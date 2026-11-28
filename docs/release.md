@@ -59,8 +59,13 @@ kill $srv
   dispatch on any ref, tag or branch, builds without pushing), SLSA
   provenance and SBOM attestations pushed to GHCR and verified back
   with `gh attestation verify`.
-- `trivy`: image scan fails on `HIGH`/`CRITICAL`; the SARIF uploads as
-  an artifact for triage when it fails.
+- `trivy`: image scan fails on `HIGH`/`CRITICAL` only. The blocking step
+  sets `limit-severities-for-sarif: "true"` (lowercase) because, with
+  `format: sarif`, the action otherwise drops the severity filter and
+  any finding, including `UNKNOWN`, `LOW`, and `MEDIUM`, would fail the
+  run. A separate non-blocking step prints every severity as a table in
+  the run log so sub-`HIGH` findings stay visible. The SARIF uploads as
+  an artifact for triage when the gate fails.
 - `build-binary`: cross-compiles `linux/amd64` and `linux/arm64`
   (statically linked; `CGO_ENABLED=1` with `netgo`/`osusergo`,
   `-trimpath`) and uploads both binaries as the
