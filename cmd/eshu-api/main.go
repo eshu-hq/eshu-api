@@ -64,10 +64,10 @@ func newServer(coreBaseURL, apiKey string, log *slog.Logger) *server {
 // log flows through log, so binary output carries the per-request
 // structured lines. The N3 credential front rides dark unless
 // ESHU_LOCAL_AUTH switches it on. The work-items, dead-letters,
-// decisions, and input-invalid-facts query lanes read through the
-// reader-role PG store when ESHU_API_ADMIN_READ_DSN mounts it; unset
-// keeps the unconfigured lane (shared-key calls answer the local
-// 503, never a forward).
+// decisions, input-invalid-facts, and poisoned-links query lanes
+// read through the reader-role PG store when
+// ESHU_API_ADMIN_READ_DSN mounts it; unset keeps the unconfigured
+// lane (shared-key calls answer the local 503, never a forward).
 func (s *server) handler() (http.Handler, error) {
 	srv := api.NewServer(s.coreBaseURL, s.apiKey).WithTelemetry(api.NewTelemetry(s.log))
 	// The mounted reader configs load first and the combined pool
@@ -114,7 +114,7 @@ func (s *server) handler() (http.Handler, error) {
 		if err != nil {
 			return nil, err
 		}
-		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithReindexProgress(store)
+		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithPoisonedLinksStore(store).WithReindexProgress(store)
 	}
 	if authCfg != nil {
 		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)

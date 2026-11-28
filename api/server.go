@@ -58,6 +58,12 @@ type Server struct {
 	// lane: shared-key calls answer the apilib local 503 and never
 	// forward.
 	inputInvalid apilibadmin.InputInvalidStore
+	// poisonedLinks is the reader-role PG source behind the promoted
+	// poisoned-links query lane (see
+	// api/admin_poisonedlinks_terminate.go). Nil is the unconfigured
+	// lane: shared-key calls answer the apilib local 503 and never
+	// forward.
+	poisonedLinks apilibadmin.PoisonedLinkStore
 	// reindexProgress is the reader-role PG source behind the
 	// promoted reindex-progress read lane (see
 	// api/admin_reindex_progress_terminate.go). Nil is the

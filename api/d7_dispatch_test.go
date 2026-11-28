@@ -417,9 +417,10 @@ func TestD7Native_DispatchViaIsNative(t *testing.T) {
 // recovery native route with exactly one upstream hit, and a D3 admin
 // read still terminates on its own lane. (The dead-letters query POST
 // promoted to its own local lane in eshu-hq/eshu-api#324, the
-// decisions query POST in eshu-hq/eshu-api#325, and the
-// input-invalid-facts query POST in eshu-hq/eshu-api#326, so the D3
-// read leg below rides poisoned-links/query instead.) The admin-four
+// decisions query POST in eshu-hq/eshu-api#325, the
+// input-invalid-facts query POST in eshu-hq/eshu-api#326, and the
+// poisoned-links query POST in eshu-hq/eshu-api#319, so the D3
+// read leg below rides replay-events/query instead.) The admin-four
 // routes
 // share no path prefix with the recovery or read routes beyond
 // /api/v0/admin, and Go matches method and path together, so the lanes
@@ -432,7 +433,7 @@ func TestD7Native_RecoveryStillNative(t *testing.T) {
 		"/api/v0/admin/reopen",
 		"/api/v0/admin/refinalize",
 		"/api/v0/admin/recover-generations",
-		"/api/v0/admin/changed-since/poisoned-links/query",
+		"/api/v0/admin/replay-events/query",
 	} {
 		core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 		mux := http.NewServeMux()
