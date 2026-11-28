@@ -224,7 +224,7 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
 ## Frozen baseline table — 3 GETs (#169–171)
 
 #169 is the remaining Gap 02 wave route: wave entry
-`api/d3trio_wave.go:64-66` (`Serve: d3ServeGated`), registered by the
+`api/d3trio_wave.go:69` (`Serve: d3ServeGated`), registered by the
 loop at `api/router.go:292-296` via `s.d3ReadGate`
 (`api/router.go:294`). #171 promoted to its own native lane in
 eshu-hq/eshu-api#171 and #170 in eshu-hq/eshu-api#170 (no wave
