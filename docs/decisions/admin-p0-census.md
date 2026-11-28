@@ -132,17 +132,18 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
     the fixed 500.
   - #319: `s.registerAdminPoisonedLinksQuery`,
     `api/router.go:258`; route const
-    (`api/admin_poisonedlinks_terminate.go:74`), server store field
+    (`api/admin_poisonedlinks_terminate.go:78`), server store field
     (`api/server.go:55`), `WithPoisonedLinksStore` option
-    (`api/admin_poisonedlinks_terminate.go:89-92`), and handler
-    (`api/admin_poisonedlinks_terminate.go:121-164`). Shared-key
+    (`api/admin_poisonedlinks_terminate.go:93-96`), and handlers
+    (`api/admin_poisonedlinks_terminate.go:113-115`,
+    `api/admin_poisonedlinks_terminate.go:125-168`). Shared-key
     calls first validate the required limit (1-500) and timeout_ms
     (1-30000) dest-side with the core-identical 400 details
-    (`api/admin_poisonedlinks_terminate.go:174-218`), then serve the
+    (`api/admin_poisonedlinks_terminate.go:178-222`), then serve the
     pinned apilib bounded-list body
     (`apilibadmin.ServePoisonedLinksQuery`,
-    `api/admin_poisonedlinks_terminate.go:163`) filing `local_ok` on
-    the native lane (`api/admin_poisonedlinks_terminate.go:160`)
+    `api/admin_poisonedlinks_terminate.go:167`) filing `local_ok` on
+    the native lane (`api/admin_poisonedlinks_terminate.go:164`)
     with zero core contact, read through the reader-role PG store
     (`internal/adminread/poisonedlinks.go`: bounded SELECT on
     `changed_since_scope_cursor` joined to `ingestion_scopes` for
@@ -185,7 +186,7 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
   `serveAdminInputInvalidFactsTerminatedAs`
   (`api/admin_inputinvalid_terminate.go:120-163`),
   `serveAdminPoisonedLinksTerminatedAs`
-  (`api/admin_poisonedlinks_terminate.go:121-164`), and
+  (`api/admin_poisonedlinks_terminate.go:125-168`), and
   `serveAdminReindexProgressTerminatedAs`
   (`api/admin_reindex_progress_terminate.go:106-140`).
 - **RequireAuth-native** — registered as
@@ -236,9 +237,9 @@ input-invalid-facts in #326, and poisoned-links in #319) and
 
 | # | Operation | Lane | Wave entry | Registration | forwardToCore site |
 | --- | --- | --- | --- | --- | --- |
-| 319 | `POST /api/v0/admin/changed-since/poisoned-links/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_poisonedlinks_terminate.go:74`) | `api/router.go:258` via `s.d3ReadGate` + `serveAdminPoisonedLinksTerminated` | none — local `apilibadmin.ServePoisonedLinksQuery` (pinned apilib v0.3.0, no replace) on the reader-role store (`local_ok`); required limit+timeout_ms enforced dest-side with core-identical 400s, optional status enforced in the apilib with the core-identical 400; forward keyset cursor carries the core-exact boundary through the reader store; foreign classes relay `api/d3_terminate.go:185` |
-| 321 | `POST /api/v0/admin/collector-failures/acknowledgements/query` | d3ReadGate-gated | `api/d3_wave.go:100` | `api/router.go:278-282` via `s.d3ReadGate` (`api/router.go:280`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
-| 322 | `POST /api/v0/admin/collector-failures/query` | d3ReadGate-gated | `api/d3_wave.go:101` | `api/router.go:278-282` via `s.d3ReadGate` (`api/router.go:280`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
+| 319 | `POST /api/v0/admin/changed-since/poisoned-links/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_poisonedlinks_terminate.go:78`) | `api/router.go:258` via `s.d3ReadGate` + `serveAdminPoisonedLinksTerminated` | none — local `apilibadmin.ServePoisonedLinksQuery` (pinned apilib v0.3.0, no replace) on the reader-role store (`local_ok`); required limit+timeout_ms enforced dest-side with core-identical 400s, optional status enforced in the apilib with the core-identical 400; forward keyset cursor carries the core-exact boundary through the reader store; foreign classes relay `api/d3_terminate.go:185` |
+| 321 | `POST /api/v0/admin/collector-failures/acknowledgements/query` | d3ReadGate-gated | `api/d3_wave.go:106` | `api/router.go:278-282` via `s.d3ReadGate` (`api/router.go:280`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
+| 322 | `POST /api/v0/admin/collector-failures/query` | d3ReadGate-gated | `api/d3_wave.go:107` | `api/router.go:278-282` via `s.d3ReadGate` (`api/router.go:280`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
 | 324 | `POST /api/v0/admin/dead-letters/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_deadletters_terminate.go:76`) | `api/router.go:249` via `s.d3ReadGate` + `serveAdminDeadLettersTerminated` | none — local `apilibadmin.ServeDeadLettersQuery` (pinned apilib v0.3.0, no replace) on the reader-role store (`local_ok`); required limit+timeout_ms enforced dest-side with core-identical 400s; updated_after/updated_before validated dest-side and applied through the reader-store core-exact range; foreign classes relay `api/d3_terminate.go:185` |
 | 325 | `POST /api/v0/admin/decisions/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_decisions_terminate.go:65`) | `api/router.go:252` via `s.d3ReadGate` + `serveAdminDecisionsTerminated` | none — local `apilibadmin.ServeDecisionsQuery` (pinned apilib v0.3.0, no replace) on the reader-role store (`local_ok`); required repository_id+source_run_id enforced in the apilib with core-identical 400s, absent limit defaults to 100 like core; per-decision evidence fan-out through the reader-store core-exact SELECT; foreign classes relay `api/d3_terminate.go:185` |
 | 326 | `POST /api/v0/admin/input-invalid-facts/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_inputinvalid_terminate.go:73`) | `api/router.go:255` via `s.d3ReadGate` + `serveAdminInputInvalidFactsTerminated` | none — local `apilibadmin.ServeInputInvalidFactsQuery` (pinned apilib v0.3.0, no replace) on the reader-role store (`local_ok`); required limit+timeout_ms enforced dest-side with core-identical 400s, required scope_id+generation_id enforced in the apilib with the core-identical 400; foreign classes relay `api/d3_terminate.go:185` |
