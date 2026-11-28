@@ -56,7 +56,7 @@ compute flag and the auth reader pool:
   traffic never borrows admin connections.
 - **Auth classes** — public pre-auth: no credential required.
   Route stays outside the auth gate
-  (`api/router.go:413`); census claim `Credential: "public"`
+  (`api/router_auth.go:175`); census claim `Credential: "public"`
   (`api/auth_providers_compute_test.go:163`).
 - **Consistency needs** — read-only discovery list; stale-tolerant
   (provider kinds change on operator cadence, not per request).
@@ -125,7 +125,7 @@ compute flag and the auth reader pool:
   an error.
 - **Auth classes** — public pre-auth: no credential required.
   Route stays outside the auth gate
-  (`api/router.go:412`, retargeted same-line to
+  (`api/router_auth.go:174`, retargeted same-line to
   `servePublicSignInPolicyRouted`); census claim `Credential:
   "public"`
   (`api/signinpolicy_compute_test.go:157`, mirroring the #191
@@ -218,7 +218,7 @@ compute flag and the auth reader pool:
   tombstoned_at` and `tenant_id, require_sso`).
 - **Auth classes** — public pre-auth: no credential required.
   Route stays outside the auth gate
-  (`api/router.go:93-94`, retargeted same lines to
+  (`api/router_auth.go:51-52`, retargeted same lines to
   `serveSetupStateRouted`); census claim `Credential: "public"`
   (`api/setupstate_compute_test.go:152-153`, mirroring the #191
   claim at `api/auth_providers_compute_test.go:163`).

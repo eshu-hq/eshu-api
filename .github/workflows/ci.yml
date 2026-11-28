@@ -158,6 +158,9 @@ jobs:
               - 'contracts/upstream/**'
               - 'scripts/check-parity.sh'
               - 'scripts/check-parity-selftest.sh'
+              # Per-wave parity fragments (#481): sourced by the gate, so a
+              # wave PR touching only .go plus a fragment still runs parity.
+              - 'scripts/parity.d/**'
               - 'docs/provenance.md'
             workflows:
               - '.github/workflows/**'
@@ -185,6 +188,7 @@ jobs:
               - '!contracts/upstream/**'
               - '!scripts/check-parity.sh'
               - '!scripts/check-parity-selftest.sh'
+              - '!scripts/parity.d/**'
               - '!docs/provenance.md'
               - '!.github/workflows/**'
               - '!Dockerfile'

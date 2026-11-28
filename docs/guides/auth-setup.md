@@ -49,8 +49,8 @@ at all". The core still makes every trust call on those routes. The
 authoritative list — all twenty routes, with method and
 trailing-slash behaviour — lives in
 [Reference: configuration](../reference/configuration.md). If you're
-auditing the surface, read the registration comments in `api/router.go`
-alongside it. They're the source of truth.
+auditing the surface, read the registration comments in `api/router.go` and
+`api/router_auth.go` alongside it. They're the source of truth.
 
 Everything else under `/api/*` sits behind the gate.
 

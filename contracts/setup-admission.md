@@ -60,7 +60,7 @@ records the new pin before consuming it.
 The four setup wizard routes are the arbiter-approved carve-out
 (C-c1 APPROVED on `eshu-hq/eshu#9669`, strict; graduated to
 D8-grade public-route handling on the satellite D10 wave, arbiter
-APPROVED-WITH-CONDITIONS): `api/router.go` registers the explicit
+APPROVED-WITH-CONDITIONS): `api/router_auth.go` registers the explicit
 routes outside `RequireAuth`, ahead of the generic proxy —
 
 - `GET /api/v0/auth/setup-state` — terminates dest-side via the

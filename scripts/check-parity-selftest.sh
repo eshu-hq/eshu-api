@@ -368,6 +368,102 @@ leg "golden missing red leg" fail \
 	"scripts/coreserve-v0.1.0-closure.txt is missing or empty" \
 	"$TMP/nogolden" "$TMP/proxy-slim"
 
+# --- parity.d include hook (#481) ---
+# run_includes DIR — drive the gate's fragment hook alone (no network
+# fetch loop) against DIR. TMPDIR points at a per-run directory so a leg
+# can prove the gate's EXIT trap still removed its scratch dir.
+run_includes() {
+	rm -rf "$TMP/gate-tmp" && mkdir -p "$TMP/gate-tmp"
+	TMPDIR="$TMP/gate-tmp" CHECK_PARITY_INCLUDES_ONLY=1 \
+		CHECK_PARITY_INCLUDE_DIR="$1" timeout 60 bash scripts/check-parity.sh
+}
+
+# inc_leg NAME WANT PATTERN DIR — WANT is ok or fail; PATTERN is a fixed
+# string the output must carry; the gate scratch dir must be gone either
+# way, and no fragment line may follow a failure marker.
+inc_leg() {
+	local name="$1" want="$2" pattern="$3"
+	if run_includes "$4" >"$LOG" 2>&1; then
+		[ "$want" = ok ] || { bad "$name (gate stayed green)"; return; }
+	else
+		[ "$want" = fail ] || { bad "$name (gate went red)"; return; }
+	fi
+	if [ -n "$(ls -A "$TMP/gate-tmp")" ]; then
+		bad "$name (gate scratch dir not cleaned by the trap)"
+		return
+	fi
+	if grep -qF "$pattern" "$LOG"; then
+		ok "$name"
+	else
+		bad "$name (output lacks: $pattern)"
+	fi
+}
+
+# Absent and empty directories pass silently: no fragment runs.
+inc_leg "includes: absent dir passes" ok "includes-only mode" "$TMP/parity-absent"
+! grep -qF "running fragment" "$LOG" || bad "includes: absent dir ran a fragment"
+mkdir -p "$TMP/parity-empty"
+inc_leg "includes: empty dir passes" ok "includes-only mode" "$TMP/parity-empty"
+! grep -qF "running fragment" "$LOG" || bad "includes: empty dir ran a fragment"
+
+# A passing fragment runs and is reported.
+mkdir -p "$TMP/parity-pass"
+printf 'echo FRAGMENT-RAN\n' >"$TMP/parity-pass/auth-g2.sh"
+inc_leg "includes: passing fragment" ok "OK: parity fragment auth-g2.sh" "$TMP/parity-pass"
+grep -qF "FRAGMENT-RAN" "$LOG" || bad "includes: passing fragment output missing"
+
+# Failures must stop the gate: an implicit failing command, a failing
+# pipeline (pipefail), and an explicit exit 1. A later fragment must not
+# run, and the failing fragment must not be reported OK.
+fail_frag() { # $1: leg name, $2: fragment body
+	local dir
+	dir="$TMP/parity-fail-$(echo "$1" | tr -c 'a-z0-9' '-')"
+	mkdir -p "$dir"
+	printf '%s\necho SHOULD-NOT-REACH\n' "$2" >"$dir/auth-g3.sh"
+	printf 'echo LATER-FRAGMENT\n' >"$dir/auth-g4.sh"
+	inc_leg "includes: $1 fails the gate" fail "running fragment auth-g3.sh" "$dir"
+	if grep -qF "SHOULD-NOT-REACH" "$LOG" || grep -qF "LATER-FRAGMENT" "$LOG" ||
+		grep -qF "OK: parity fragment auth-g3.sh" "$LOG"; then
+		bad "includes: $1 kept running after the failure"
+	fi
+}
+fail_frag "implicit command failure" 'ls /nonexistent-parity-selftest-path >/dev/null 2>&1'
+fail_frag "pipefail" 'false | cat'
+fail_frag "exit 1" 'exit 1'
+
+# Forbidden tokens fail closed before any fragment runs.
+for token in 'exit 0' 'set +e' 'set +u' 'set +o pipefail' 'set +o errexit' 'set +o nounset' 'return 0'; do
+	dir="$TMP/parity-token-$(echo "$token" | tr -c 'a-z0-9' '-')"
+	mkdir -p "$dir"
+	printf 'echo SHOULD-NOT-REACH\n' >"$dir/aaa-clean.sh"
+	printf '%s\n' "$token" >"$dir/auth-g5a.sh"
+	inc_leg "includes: forbidden token '$token'" fail "contains a forbidden token" "$dir"
+	if grep -qF "running fragment" "$LOG"; then
+		bad "includes: forbidden token '$token' ran a fragment first"
+	fi
+done
+
+# Names outside ^[a-z0-9-]+\.sh$ fail closed.
+for name in 'Bad_Name.sh' 'notes.txt' 'auth_g6.sh'; do
+	dir="$TMP/parity-name-$(echo "$name" | tr -c 'a-zA-Z0-9' '-')"
+	mkdir -p "$dir"
+	printf 'echo SHOULD-NOT-REACH\n' >"$dir/$name"
+	inc_leg "includes: bad name $name" fail "does not match" "$dir"
+done
+
+# Fragments run in C-locale lexical order even when the caller sets a
+# locale that collates punctuation away: in C, a-c.sh sorts before ab.sh
+# ('-' < 'b'); in en_US-style collation it would not.
+mkdir -p "$TMP/parity-order"
+printf 'echo ORDER-A-C\n' >"$TMP/parity-order/a-c.sh"
+printf 'echo ORDER-AB\n' >"$TMP/parity-order/ab.sh"
+LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8 run_includes "$TMP/parity-order" >"$LOG" 2>&1 || true
+first="$(grep -n 'ORDER-' "$LOG" | head -n 1 || true)"
+case "$first" in
+*ORDER-A-C) ok "includes: C-sort order (a-c.sh before ab.sh)" ;;
+*) bad "includes: C-sort order (first fragment: $first)" ;;
+esac
+
 echo "parity self-test: pass=$pass fail=$fail"
 if ! diff -u "$SNAPSHOT" <(git status --porcelain) >"$TMP/status-diff.txt" 2>&1; then
 	echo "FAIL: tree changed by the self-test run:"

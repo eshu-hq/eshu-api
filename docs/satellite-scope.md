@@ -59,7 +59,7 @@ assembled document on the exact path only — the trailing-slash twin
 stays on the gated relay. The spec self-entry stays unmarked exactly
 like core's own self-entry. Pinned by
 `TestSetupSpecPosture_StaysCoreSide` and documented at the route
-registration in `api/router.go`. This is the pre-auth branch of the
+registration in `api/router_auth.go`. This is the pre-auth branch of the
 acceptance criterion, honestly documented — no 401-vs-public
 mismatch is claimed.
 

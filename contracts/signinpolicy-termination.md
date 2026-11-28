@@ -15,7 +15,7 @@ wave.
 ## What termination means here
 
 Both routes register as exact-path native-public handlers outside
-every gate, ahead of the generic proxy (see `api/router.go`). Dest
+every gate, ahead of the generic proxy (see `api/router_auth.go`). Dest
 synthesizes the 200 from fetched core answers; no core bytes cross
 verbatim on these two paths:
 

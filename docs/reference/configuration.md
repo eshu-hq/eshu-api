@@ -45,7 +45,8 @@ link here.
 
 Most `/api/*` routes need a valid Bearer token, and a missing or wrong
 token gets a `401`. But not all of them do. Twenty `/api/*` routes
-register outside the auth gate in `api/router.go`, because they run
+register outside the auth gate in `api/router.go` and
+`api/router_auth.go`, because they run
 before a caller can have a credential: first-run setup, signing in,
 and the pages that help you sign in. They are:
 
@@ -77,7 +78,8 @@ the core still decides who gets in (including sealing setup with a
 `410` once an identity exists). Method matters too: a non-GET spelling
 of a public GET keeps the usual `401`, and trailing-slash spellings
 mostly stay on the gated relay. If you're auditing the surface, read
-the registration comments in `api/router.go` alongside this list.
+the registration comments in `api/router.go` and `api/router_auth.go`
+alongside this list.
 They're the source of truth.
 
 Everything else under `/api/*` sits behind the gate. Like the core,

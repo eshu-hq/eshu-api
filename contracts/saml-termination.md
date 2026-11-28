@@ -19,7 +19,7 @@ never names them. Core takes no code in this wave.
 ## What termination means here
 
 All three routes register as exact-path native-public handlers
-outside every gate, ahead of the generic proxy (see `api/router.go`,
+outside every gate, ahead of the generic proxy (see `api/router_auth.go`,
 lane-owned selector `samlTerminatedHandler` in
 `api/saml_terminate.go` so `routes()` stays under the file-size cap).
 Dest owns the route mapping over the versioned `SAMLLoginAdmission`
