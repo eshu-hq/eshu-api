@@ -310,12 +310,14 @@ func TestRecoveryNative_AdminFourMovedToD7Lane(t *testing.T) {
 }
 
 // TestRecoveryNative_D3ReadsForwardIntact pins that the D3 lane moves
-// this read without changing the forwarding: the replay-events query
-// POST terminates natively since D3 (api/d3_wave.go, family admin)
-// with exactly one upstream hit, path, method, and body intact on the
-// native lane. (The work-items query POST promoted to its own local
-// lane in eshu-hq/eshu-api#335, and the dead-letters query POST in
-// eshu-hq/eshu-api#324 — both ride their own anchors now, not this
+// this read without changing the forwarding: the collector-failures
+// query POST terminates natively since D3 (api/d3_wave.go, family
+// terminal_failure) with exactly one upstream hit, path, method, and
+// body intact on the native lane. (The work-items query POST promoted
+// to its own local lane in eshu-hq/eshu-api#335, the dead-letters
+// query POST in eshu-hq/eshu-api#324, the poisoned-links query POST
+// in eshu-hq/eshu-api#319, and the replay-events query POST in
+// eshu-hq/eshu-api#332 — all ride their own anchors now, not this
 // lane.) The admin-four
 // (backfill, dead-letter, reindex, skip) moved to the D7 clone lane;
 // they are unaffected above.
@@ -323,7 +325,7 @@ func TestRecoveryNative_D3ReadsForwardIntact(t *testing.T) {
 	t.Parallel()
 
 	for _, path := range []string{
-		"/api/v0/admin/replay-events/query",
+		"/api/v0/admin/collector-failures/query",
 	} {
 		core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 		mux := http.NewServeMux()
@@ -346,8 +348,8 @@ func TestRecoveryNative_D3ReadsForwardIntact(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Errorf("path %q: status = %d, want 200", path, rec.Code)
 		}
-		if got := tel.snapshot().dispatches["admin"][viaNative][outcomeCoreOK]; got != 1 {
-			t.Errorf("path %q: admin native core_ok = %d, want 1 (D3 terminated lane)", path, got)
+		if got := tel.snapshot().dispatches["terminal_failure"][viaNative][outcomeCoreOK]; got != 1 {
+			t.Errorf("path %q: terminal_failure native core_ok = %d, want 1 (D3 terminated lane)", path, got)
 		}
 	}
 }

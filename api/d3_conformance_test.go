@@ -30,16 +30,19 @@ import (
 // the admin decisions query POST, promoted to its own native lane in
 // eshu-hq/eshu-api#325, the 13th wave route, the admin
 // input-invalid-facts query POST, promoted to its own native lane in
-// eshu-hq/eshu-api#326, and the 12th wave route, the admin
+// eshu-hq/eshu-api#326, the 12th wave route, the admin
 // changed-since poisoned-links query POST, promoted to its own
-// native lane in eshu-hq/eshu-api#319;
+// native lane in eshu-hq/eshu-api#319, and the 11th wave route, the
+// admin replay-events query POST, promoted to its own native lane
+// in eshu-hq/eshu-api#332;
 // from go/cmd/api/CUTOVER_OWNERSHIP.md at the D2 lane base plus the
 // four D1 pins; no guessing):
 //
-//   - AdminReadAdmission v0 (family admin): the 1 remaining query
-//     POST served through ReadStore (replay events). The
-//     poisoned-links query POST promoted to its own native lane in
-//     eshu-hq/eshu-api#319. The 3 Gap
+//   - AdminReadAdmission v0 (family admin): no query POST served
+//     through ReadStore anymore. The poisoned-links query POST
+//     promoted to its own native lane in eshu-hq/eshu-api#319 and
+//     the replay-events query POST promoted to its own native lane
+//     in eshu-hq/eshu-api#332. The 3 Gap
 //     02 Admin GETs (delta-union completeness,
 //     reindex progress, shared-projection tuning-report) are out of
 //     this wave's scope: the trio lane in api/d3trio_wave.go
@@ -68,7 +71,6 @@ func TestD3WaveFrozen(t *testing.T) {
 	t.Parallel()
 
 	want := []string{
-		"POST /api/v0/admin/replay-events/query admin gated paths/status/admin.go",
 		"GET /api/v0/auth/admin/api-tokens admin_identity gated paths/auth/admin_reads.go",
 		"GET /api/v0/auth/admin/idp-group-mappings admin_identity gated paths/auth/admin_reads.go",
 		"GET /api/v0/auth/admin/idp-providers admin_identity gated paths/auth/admin_reads.go",
@@ -102,7 +104,6 @@ func TestD3WaveFrozen(t *testing.T) {
 // native registration (never-split), so each entry also names its
 // slash variant where the mux distinguishes it.
 var d3ConcretePaths = map[string]string{
-	"POST /api/v0/admin/replay-events/query":                       "/api/v0/admin/replay-events/query",
 	"GET /api/v0/auth/admin/api-tokens":                            "/api/v0/auth/admin/api-tokens",
 	"GET /api/v0/auth/admin/idp-group-mappings":                    "/api/v0/auth/admin/idp-group-mappings",
 	"GET /api/v0/auth/admin/idp-providers":                         "/api/v0/auth/admin/idp-providers",

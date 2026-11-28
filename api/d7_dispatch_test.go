@@ -433,7 +433,7 @@ func TestD7Native_RecoveryStillNative(t *testing.T) {
 		"/api/v0/admin/reopen",
 		"/api/v0/admin/refinalize",
 		"/api/v0/admin/recover-generations",
-		"/api/v0/admin/replay-events/query",
+		"/api/v0/admin/collector-failures/query",
 	} {
 		core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 		mux := http.NewServeMux()

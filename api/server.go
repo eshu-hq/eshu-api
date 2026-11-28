@@ -64,6 +64,12 @@ type Server struct {
 	// lane: shared-key calls answer the apilib local 503 and never
 	// forward.
 	poisonedLinks apilibadmin.PoisonedLinkStore
+	// replayEvents is the reader-role PG source behind the promoted
+	// replay-events query lane (see
+	// api/admin_replayevents_terminate.go). Nil is the unconfigured
+	// lane: shared-key calls answer the apilib local 503 and never
+	// forward.
+	replayEvents apilibadmin.ReplayEventStore
 	// reindexProgress is the reader-role PG source behind the
 	// promoted reindex-progress read lane (see
 	// api/admin_reindex_progress_terminate.go). Nil is the

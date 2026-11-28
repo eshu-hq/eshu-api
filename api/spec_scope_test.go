@@ -141,6 +141,9 @@ func specScopeMounted() []string {
 	// The promoted poisoned-links query singleton registers on its
 	// own anchor ahead of the D3 loops (likewise normalized).
 	add(adminPoisonedLinksRoute)
+	// The promoted replay-events query singleton registers on its
+	// own anchor ahead of the D3 loops (likewise normalized).
+	add(adminReplayEventsRoute)
 	// The promoted reindex-progress singleton registers on its own
 	// anchor ahead of the D3 loops (likewise normalized).
 	add(adminReindexProgressRoute)
