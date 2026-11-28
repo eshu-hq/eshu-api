@@ -162,9 +162,9 @@ func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 
 // TestProvidersCompute_FlagOffRollback rehearses the rollback: with
 // the flag explicitly OFF and a store wired, the route still
-// core-fetches (exactly one outbound call) and answers the legacy
-// bytes. The flag is the only switch; unsetting it restores the
-// pre-leaf behavior bit for bit.
+// core-fetches (exactly 2 outbound calls, list plus port, the legacy
+// shape) and answers the legacy bytes. The flag is the only switch;
+// unsetting it restores the pre-leaf behavior bit for bit.
 func TestProvidersCompute_FlagOffRollback(t *testing.T) {
 	t.Parallel()
 
