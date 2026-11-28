@@ -3244,10 +3244,12 @@ echo "OK: W7-read admin sign-in-policy lane file carries no dest-side store or p
 # github.com/eshu-hq/eshu/go/coreserve v0.1.0 — versioned, per-handler
 # mounts, no replace. Everything else under eshu-hq/eshu (go/internal
 # query tree, sdk, any other sibling) stays banned, and a
-# listing-tool failure is never proof. The check runs over DIRECT
-# imports: transitive closure of a pinned library is that library's
-# version-pinned business (apilib's stdlib-only slimness is proven
-# separately below).
+# listing-tool failure is never proof. The direct-import ban below is
+# necessary but not sufficient: the pinned transitive-closure golden
+# after it proves the version-pinned libraries pull no wider eshu
+# tree than recorded — neither growth (a new core package behind a
+# bumped pin) nor shrinkage may land silently. (apilib's
+# stdlib-only slimness is proven separately below.)
 if ! go list -deps ./api/... ./internal/... ./cmd/... >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
   echo "FAIL: go list -deps failed, no-core-import unproven" >&2
   cat "${tmpdir}/deps.err" >&2
@@ -3294,5 +3296,33 @@ if [ -s "${tmpdir}/core.deps" ]; then
   exit 1
 fi
 echo "OK: runtime packages import no eshu-hq/eshu code outside pinned go/apilib v0.3.0 and go/coreserve v0.1.0"
+
+# Pinned transitive-closure golden (satellite eshu-hq/eshu-api#191):
+# the runtime trees may reach eshu-hq/eshu ONLY through the two
+# pinned libraries above, and the full version-pinned closure they
+# pull is frozen in scripts/coreserve-v0.1.0-closure.txt (sorted
+# github.com/eshu-hq/eshu/... lines of go list -deps over the same
+# trees; own-module github.com/eshu-hq/eshu-api/... lines are the
+# runtime itself, not upstream closure, so they are filtered out).
+# ANY diff — growth (a new core package behind a bumped pin) or
+# shrinkage — fails the gate, so a silent widening of the trusted
+# upstream surface cannot land.
+if [ ! -s "${REPO_ROOT}/scripts/coreserve-v0.1.0-closure.txt" ]; then
+  echo "FAIL: scripts/coreserve-v0.1.0-closure.txt is missing or empty" >&2
+  exit 1
+fi
+if ! go list -deps ./api/... ./internal/... ./cmd/... >"${tmpdir}/closure" 2>"${tmpdir}/closure.err"; then
+  echo "FAIL: go list -deps failed, transitive closure unproven" >&2
+  cat "${tmpdir}/closure.err" >&2
+  exit 1
+fi
+{ grep '^github\.com/eshu-hq/eshu/' "${tmpdir}/closure" | grep -v '^github\.com/eshu-hq/eshu-api/' | sort || true; } >"${tmpdir}/closure.actual"
+grep -v '^#' "${REPO_ROOT}/scripts/coreserve-v0.1.0-closure.txt" >"${tmpdir}/closure.want" || true
+if ! diff -u "${tmpdir}/closure.want" "${tmpdir}/closure.actual" >"${tmpdir}/closure.diff"; then
+  echo "FAIL: transitive eshu closure differs from scripts/coreserve-v0.1.0-closure.txt (growth or shrinkage)" >&2
+  cat "${tmpdir}/closure.diff" >&2
+  exit 1
+fi
+echo "OK: transitive eshu closure matches the pinned golden"
 
 echo "parity: all checks passed"
