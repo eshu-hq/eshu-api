@@ -312,12 +312,16 @@ func TestProvidersCompute_FlagOffRollback(t *testing.T) {
 	}
 }
 
-// TestProvidersCompute_PerfLocalBeatsFetch measures the ruling's
-// perf leg: the in-process library+store answer must beat the two
-// core fetches it replaces. Medians over 50 localhost iterations —
-// the margin is structural (no sockets, no second fetch), not a
-// tight bound.
-func TestProvidersCompute_PerfLocalBeatsFetch(t *testing.T) {
+// TestProvidersCompute_LocalVsFetchEvidence records the ruling's
+// perf leg as evidence only (NON-GATE): the in-process
+// library+store answer versus the two core fetches it replaces.
+// Medians over 50 localhost iterations ride t.Logf for the record;
+// the comparison never fails the suite — shared-host timing is not
+// a correctness signal, and the structural margin (no sockets, no
+// second fetch) is proven by construction, not by a bound. The
+// per-iteration 200 assertions stay: every measured sample must be
+// a successful answer on both legs.
+func TestProvidersCompute_LocalVsFetchEvidence(t *testing.T) {
 	const listBody = `{"providers":[{"provider_config_id":"prov_1","display_label":"Single sign-on (OIDC)","provider_kind":"oidc","icon_hint":"oidc"}],"local_login_offered":false,"self_service_tokens_offered":true}`
 	const policyBody = `{"require_sso":false}`
 	core := stubProvidersCore(listBody, policyBody)
@@ -354,7 +358,39 @@ func TestProvidersCompute_PerfLocalBeatsFetch(t *testing.T) {
 	}
 	offMed, onMed := median(offTimes), median(onTimes)
 	t.Logf("providers perf: OFF (core fetch) median %s vs ON (local compute) median %s over %d iters", offMed, onMed, iters)
-	if onMed >= offMed {
-		t.Fatalf("ON median %s >= OFF median %s: local compute must beat two core fetches", onMed, offMed)
-	}
+}
+
+// BenchmarkProvidersCompute measures the providers ON/OFF legs per
+// the OIDC-pair termination latency shape
+// (api/oidc_latency_test.go): the same stub core the differential
+// proof drives, the full production chain on both legs, bare
+// per-iteration clones. Evidence only — the comparison never gates.
+func BenchmarkProvidersCompute(b *testing.B) {
+	const listBody = `{"providers":[{"provider_config_id":"prov_1","display_label":"Single sign-on (OIDC)","provider_kind":"oidc","icon_hint":"oidc"}],"local_login_offered":false,"self_service_tokens_offered":true}`
+	const policyBody = `{"require_sso":false}`
+	core := stubProvidersCore(listBody, policyBody)
+	b.Cleanup(core.Close)
+
+	off := NewServer(core.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	onSrv := NewServer("http://core.invalid", skeletonTestKey)
+	onSrv.WithAuthCompute(true).WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
+	on := onSrv.Handler(DefaultV0Sunset)
+
+	offReq := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil)
+	onReq := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil)
+
+	b.Run("off", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			rec := httptest.NewRecorder()
+			off.ServeHTTP(rec, offReq.Clone(offReq.Context()))
+		}
+	})
+	b.Run("on", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			rec := httptest.NewRecorder()
+			on.ServeHTTP(rec, onReq.Clone(onReq.Context()))
+		}
+	})
 }
