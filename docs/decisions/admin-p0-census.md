@@ -225,8 +225,9 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
 
 #169 is the remaining Gap 02 wave route: wave entry
 `api/d3trio_wave.go:69` (`Serve: d3ServeGated`), registered by the
-loop at `api/router.go:140-144` via `s.d3ReadGate`
-(`api/router.go:142`). #171 promoted to its own native lane in
+loop at `api/router.go:141-146` via `s.d3ReadGate`
+(`api/router.go:143`), whose terminal is the flag switch
+`s.d3TrioTerminal(entry)` (#169 R2b, P0 block below). #171 promoted to its own native lane in
 eshu-hq/eshu-api#171 and #170 in eshu-hq/eshu-api#170 (no wave
 entries; anchors `api/router_admin.go:19` and `api/router_admin.go:40`).
 Contract record:
@@ -237,7 +238,7 @@ Contract record:
 
 | # | Operation | Lane | Wave entry | Registration | forwardToCore site |
 | --- | --- | --- | --- | --- | --- |
-| 169 | `GET /api/v0/admin/delta-union/completeness` | d3ReadGate-gated | `api/d3trio_wave.go:69` | `api/router.go:140-144` via `s.d3ReadGate` (`api/router.go:142`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
+| 169 | `GET /api/v0/admin/delta-union/completeness` | d3ReadGate-gated; flag-gated local compute (`ESHU_API_DELTA_UNION_COMPUTE`, default OFF) | `api/d3trio_wave.go:69` (kept) | `api/router.go:141-146` via `s.d3ReadGate` + `s.d3TrioTerminal(entry)` (`api/router.go:143`, terminal `serveAdminDeltaUnionRouted`, `api/delta_union_compute.go:109`) | OFF: unchanged, `api/d3_terminate.go:96` (`viaNative`); ON, shared-key class: none — local `apilibadmin.ServeDeltaUnionCompleteness` (`api/delta_union_compute.go:166`) over the reader + graph runner (`local_ok` / `local_503` / `local_retryable_503`); foreign classes relay `api/d3_terminate.go:185` either way (P0 block below) |
 | 170 | `GET /api/v0/admin/reindex/progress` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_reindex_progress_terminate.go:68`) | `api/router_admin.go:40` via `s.d3ReadGate` + `serveAdminReindexProgressTerminated` | none — local `apilibadmin.ServeReindexProgress` (pinned apilib v0.4.0, no replace) on the reader-role store (`local_ok`); scope_id/fleet_requested_at enforced dest-side with core-identical 400s; foreign classes relay `api/d3_terminate.go:185` |
 | 171 | `GET /api/v0/admin/shared-projection/tuning-report` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_tuning_terminate.go:52`) | `api/router_admin.go:19` via `s.d3ReadGate` + `serveAdminTuningTerminated` | none — local `apilibadmin.WriteTuningReport` (`local_ok`); foreign classes relay `api/d3_terminate.go:185` |
 
@@ -557,7 +558,7 @@ UNKNOWN, never inferred from the route name.
 
 | # | Operation | Family (core) | Store (core) | Credential class | Read / mutation (core) |
 | --- | --- | --- | --- | --- | --- |
-| 169 | `GET /api/v0/admin/delta-union/completeness` | A trio | PG (active facts/generations) + Neo4j read-only | UNKNOWN beyond shared key + core backstop | read-only; explicitly never repairs |
+| 169 | `GET /api/v0/admin/delta-union/completeness` | A trio | PG (active facts/generations, core reads through the writer handle, `serve_router.go:456-459` at `725b5a89`) + Neo4j read-only; flag-gated dest lane: `internal/adminread` (primary only) + `internal/graphread`, not migrated until live proof | UNKNOWN beyond shared key + core backstop | read-only; explicitly never repairs |
 | 170 | `GET /api/v0/admin/reindex/progress` | A trio | PG-only reads (via writer-handle maintenance stores) | UNKNOWN beyond shared key + core backstop | read; no write |
 | 171 | `GET /api/v0/admin/shared-projection/tuning-report` | A trio | none (static pinned constants) | UNKNOWN beyond shared key + core backstop | read; no store |
 | 319 | `POST /api/v0/admin/changed-since/poisoned-links/query` | B query | PG-only bounded read via `readStore` | UNKNOWN beyond shared key + core backstop | read-only candidate |
@@ -595,7 +596,10 @@ proceeds) — never claim audit is transactional with the mutation.
   promoted) + 8 query POSTs (2 still wave-gated + #335, #324, #325,
   #326, #319, and #332 promoted). #171, #335, #324, #325, #326, #319,
   #332, and #170 are migrated (proofs in the verdict section above);
-  the remaining 3 stay read-candidates.
+  the remaining 3 stay read-candidates. #169 is flag-gated, not
+  migrated until live proof: its local lane ships dark behind
+  `ESHU_API_DELTA_UNION_COMPUTE` (P0 block below) and the wave entry
+  stays until R3.
 - 11 P6-candidates: 4 D7 + 4 recovery + acknowledge +
   retirement + retire-unclaimed.
 - The eshu-api gate split and the core read/mutation split agree
@@ -629,9 +633,19 @@ baseline: none.
   arithmetic x max replicas per `0002:86-88`; read-replica
   eligibility per op's consistency contract per `0002:89-93`):
   TBD-P0 for every store except the #335/#324/#325/#170 reader
-  line, filled below. Delta-union is the only op flagged PG+graph
-  synchronous; tuning-report is flagged no-store; all other pool
-  rows stay TBD until the store cells above are core-proven per op.
+  line, filled below, and the #169 lines (flag-gated, not migrated
+  until live proof; P0 block below). Delta-union is the only op
+  flagged PG+graph synchronous; tuning-report is flagged no-store;
+  all other pool rows stay TBD until the store cells above are
+  core-proven per op.
+  - #169 lines (flag-gated, dark): PG replica line unchanged at
+    `5 x (1 + 1) + 0 + 10 = 20 <= 100` (same pool, same role, same
+    DSN); the lane is primary-only, so enablement re-sizes it against
+    the primary line first. Graph line
+    `4 x (1 + 1) = 8 <= 8` (`internal/graphread/budget.go:14-22`; the
+    Neo4j ceiling is an arbiter allowance, not a measured server
+    limit). Admission 2 per replica leaves 3 of 5 PG connections to
+    the sibling lanes.
   - #335/#324/#325/#170 reader line (replica line, ops-qa scale carried
     from the sessionstore 002 worked example: server
     max_connections 100, max replicas 1, surge 1, no HPA; the
@@ -661,6 +675,122 @@ baseline: none.
   `runtime_ingester_control`, `repository_reindex_requests`, and
   `scope_generations` for the progress read, no writer
   credential).
+
+## P0 block: #169 flag-gated local compute (R2b)
+
+**Status** — flag-gated, not migrated until live proof. Merge is not
+enablement. Owner sign-off: eshu-hq/eshu-api#169 (2026-11-28:
+shared Neo4j credential for this one route under the PR #487
+compensating controls; flag-gated dark; ops-qa enablement only; a
+separate Community Neo4j user before ops-prod).
+
+- **Lane** — the D3 trio wave entry stays (`api/d3trio_wave.go:69`);
+  only its terminal changes (`api/router.go:143`,
+  `d3TrioTerminal`). `serveAdminDeltaUnionRouted`
+  (`api/delta_union_compute.go:109`) switches on
+  `ESHU_API_DELTA_UNION_COMPUTE` (`:50`, `1`/`true`, default OFF,
+  read once at boot by `applyDeltaUnionCompute`,
+  `cmd/eshu-api/delta_union_boot.go:43`, called at
+  `cmd/eshu-api/main.go:140`). OFF calls `serveD3Terminated`
+  unchanged: the d3trio tests, `api/testdata/route_table.golden`,
+  and `openapi/spec_snapshot.json` pass with zero edits, and
+  `api/d3_terminate.go` and `api/router_admin.go` are untouched.
+  OFF never loads `ESHU_API_GRAPH_READ_*` and never opens the driver
+  (`TestApplyDeltaUnionComputeOffReadsNoGraphEnv`).
+- **Store class** — PG reader role `eshu_api_admin_read` (same
+  role, DSN, and pool as the sibling lanes):
+  `(*Store).ReadDeltaUnionActive`
+  (`internal/adminread/deltaunion.go`), four statements
+  byte-identical to core at `725b5a89`
+  (`TestDeltaUnionSQLMatchesUpstream`), plus the Neo4j runner
+  (`internal/graphread`), composed by the pinned apilib
+  `DeltaUnionCompletenessChecker` (MaxRepos 0 = 500, as core).
+- **Auth class** — shared-key only. Census claim
+  `{GET /api/v0/admin/delta-union/completeness,
+  Server.serveAdminDeltaUnionLocal, shared-key}`
+  (`TestDeltaUnionCensus`), P-READ (5 postgresql + 1 neo4j spans,
+  `TestDeltaUnionProofRead`) and P-FLOW (`TestDeltaUnionProofFlow`)
+  zero-core proofs. Foreign classes and the dark N3 session-allow
+  branch still reach core through `d3ReadGate`.
+- **Consistency** — primary only. Core reads through its writer
+  handle; the check compares ACTIVE facts with the graph, and an
+  unfenced replica can be arbitrarily stale (false mismatches and
+  false completes), so ADR-0002:89-93 does not allow a replica here.
+  The reader probes `pg_is_in_recovery()` first and answers the
+  permanent unconfigured 503 on a standby. The admin DSN is
+  replica-assumed today, so enablement needs a primary DSN and a
+  primary-line budget re-size.
+- **Read-only** — SELECT only; no writes, DDL, locks, or repairs.
+- **Budgets** — 30 s request budget (`DeltaUnionRequestBudget`,
+  equal to the relay dispatch timeout, under the 45 s server write
+  timeout; the graph runner requires a deadline). Non-blocking
+  admission `min(2, graph cap)` per replica; boot refuses admission
+  below 2 and an admin pool not larger than it. Fact-row cap
+  300,000 per request: `cap = floor(0.5 x pod memory limit /
+  (admission x peak bytes per row))` with the 2Gi chart default,
+  admission 2, and 1662 B/row = the worst measured peak live heap
+  (762 to 831 B/row over three runs of
+  `BenchmarkDeltaUnionFactRowBytes`, 50,000 rows, reader plus
+  assembly) doubled for the GOGC=100 heap goal:
+  `floor(1073741824 / 3324) = 323,026`, rounded down. The no-GC
+  upper bound is 2416 B/row (net allocation). The ruling's
+  500,000 default rested on an unmeasured 1 KB/row estimate and is
+  not used.
+- **Named divergences (each pinned by a test)** —
+  (a) padded scope values: apilib trims each scope, core passes the
+  raw value and reports the padded scope skipped; ON answers for the
+  trimmed scope (`TestDeltaUnionPaddedScopeDivergence`; accepted, the
+  trimmed answer is the accurate one).
+  (b) the 30 s request budget, satellite-only
+  (`TestDeltaUnionDeadlineExpiry`; a budget expiry in the PG read
+  answers the fixed 500, as core maps a PG deadline).
+  (c) the fact-row cap, satellite-only
+  (`TestDeltaUnionReadFactRowCap`, `TestDeltaUnionVerdictMatrix`).
+  (d) the admission overflow 503 with `Retry-After: 2`,
+  satellite-only (`TestDeltaUnionAdmissionConcurrentOverflow`).
+  (e) headers core middleware adds on the relay path: unmeasured;
+  the live proof classifies each one.
+  Verdict parity: graph verdicts come from apilib
+  `DeltaUnionGraphErrorHandler` (core shapes); the unconfigured 503,
+  the scope 400, the cap 500s, the fixed 500, and the 499 are
+  written dest-side with core `{status,detail}` bytes, because
+  apilib's own non-verdict bodies are `{error,detail}`
+  (eshu-hq/eshu#11733).
+- **Security checklist** — shared API key (unchanged); reader DSN
+  by secretKeyRef (unchanged); new column grant
+  `GRANT SELECT (scope_id, generation_id, fact_kind,
+  stable_fact_key, is_tombstone, payload) ON fact_records TO
+  eshu_api_admin_read;` proven live with an ungranted column and
+  writes denied (`TestAdminReadDeltaUnionLiveProof`). Residual:
+  `payload` is the whole JSONB, so the role can read every fact
+  payload; a column grant cannot narrow JSON keys. Accepted for
+  ops-qa only (the pod already holds the shared Neo4j credential and
+  the shared API key); before ops-prod, narrow it or record owner
+  acceptance. Shared Neo4j credential on Community Edition: the
+  allowlist and read-mode sessions are not a security boundary
+  (owner sign-off on #169); ops-prod needs the separate user.
+- **Telemetry** — dispatch outcomes `local_ok`, `local_503`,
+  `local_retryable_503`, `denied`;
+  `eshu_api_delta_union_checks_total{result}`; one structured line
+  per check (`docs/telemetry.md`); one postgresql/read span per
+  statement plus `graphread.delta_union_graph_files`.
+- **Closure golden** — unchanged (476 packages; `apilib/admin`
+  already present).
+- **Rollback** — unset the flag and redeploy: the route forwards to
+  core byte for byte (`TestDeltaUnionOffRollbackRelaysByteForByte`).
+- **Live proof (gates enablement, not merge; not run)** — on ops-qa:
+  preconditions (grant applied, `pg_is_in_recovery()` false through
+  the reader DSN, `max_connections` and the primary-line arithmetic,
+  pod memory limit, Neo4j edition and user); OFF baseline call; ON
+  same call byte-equal on a quiescent scope with every header
+  difference classified; zero core-origin requests plus the
+  `local_ok` increment and the PG and Neo4j spans; the error matrix
+  in both Accept shapes; a graph outage drill only in an
+  owner-approved window; `EXPLAIN (ANALYZE, BUFFERS)` for the four
+  statements, per-scope fact-row counts against the cap, p50/p95 ON
+  versus OFF, pod RSS peak, and connection counts under three
+  concurrent calls (the third answers 503 with `Retry-After`);
+  rollback byte-equal to the first baseline.
 
 ## Unverified list (retained)
 

@@ -17,15 +17,19 @@ cardinality is bounded by (families x classes x lanes x outcomes).
 | --- | --- | --- |
 | `eshu_api_requests_total` | `family`, `class` (`2xx`–`5xx`, `unknown`) | Which family, and its status mix (gate 401s count here too). |
 | `eshu_api_request_duration_seconds` | `family` | Dest-side latency per family (end to end). |
-| `eshu_api_dispatch_total` | `family`, `via` (`native`, `relay`), `outcome` | Which lane served it, and what happened: `core_ok`, `core_503`, `core_retryable_503`, `local_503`, `denied`. |
+| `eshu_api_dispatch_total` | `family`, `via` (`native`, `relay`), `outcome` | Which lane served it, and what happened: `core_ok`, `core_503`, `core_retryable_503`, `local_ok`, `local_503`, `local_retryable_503`, `denied`. |
 | `eshu_api_core_latency_seconds` | `family`, `via` | Core-side latency. Compare with the request duration to split core-slow from dest-slow. |
 | `eshu_api_authorizer_total` | `family`, `decision` (`allow`, `deny`) | Family authorizer judgments. The deny branch is unreachable in production today (shared key maps to AllScopes), so a `deny` here is the canary for the scoped-resolver day. |
 | `eshu_api_readiness_total` | `result` (`ready`, `not_ready`), `reason` (`none`, `unconfigured`, `connection_refused`, `timeout`, `other`) | Readiness probe verdicts. Probes never pass through the instrumented chain, so this is the only series that observes them. A `not_ready` here explains the matching `local_503` spell on `/api/*`. |
+| `eshu_api_delta_union_checks_total` | `result` (`ok`, `bad_request`, `unconfigured`, `admission_rejected`, `graph_unavailable`, `graph_deadline`, `cap`, `client_canceled`, `failed`) | Delta-union completeness checks answered by the flag-on local lane (`eshu-hq/eshu-api#169`). `admission_rejected` and `graph_unavailable` both answer 503 with `Retry-After: 2`; only this counter and the log line tell them apart. Silent while the flag is off. |
 | `eshu_api_audit_drops_total`, `eshu_api_audit_dropped_events_total` | none | Swallowed audit-append failures observed through the Leaf A drop-observer hook. Dest emits no audits today, so these rest at zero until the audit-append port lands. |
 
 Outcome semantics follow the read-transport error rules: a `local_503`
 is synthesized by dest (unconfigured origin, unreachable core,
-unbuildable request) and never carries `Retry-After`; a relayed core
+unbuildable request) and never carries `Retry-After`; a
+`local_retryable_503` is a dest-side retryable verdict that does carry
+it (today only the flag-on delta-union lane: graph unavailable or its
+admission cap full); a relayed core
 503 keeps the `Retry-After` the core sent only when the verdict was
 marked retryable (`core_retryable_503` vs `core_503`). A truncated
 mid-body relay keeps the already-sent core status and outcome: the
@@ -55,6 +59,20 @@ lanes that terminate without a relay failure. A mid-copy abort files
 `timeout` or `other` beside the already-filed core outcome. A copy
 failure also emits one `relay body copy failed` error line keyed on
 the same correlation ID.
+The flag-on delta-union lane adds one line per check, keyed on the
+same correlation ID. A failure logs `delta-union completeness check
+failed` at error level with `result` (the counter label), `stage`
+(`validate`, `admission`, `active_read`, `graph_read`), `reason` (a
+closed label: the PG step such as `facts` or `facts_deadline`, the graph
+reason such as `connectivity` or `deadline`, or `admission_full`,
+`scope_cap`, `repo_cap`, `fact_row_cap`, `replica`, `scope_required`,
+`store_unset`), `neo4j_code`, `sqlstate`, `scope_count`, and
+`duration_ms`; never backend error text. A success logs `delta-union
+completeness check` at info level with `repos`, `mismatches`, `skipped`,
+and `duration_ms`. Its store spans are one `postgresql/read` per
+statement (`admin delta-union primary-check`, `active-generations`,
+`base-generations`, `facts`, `delta-paths`) plus
+`graphread.delta_union_graph_files` per repository read.
 The credential never appears. The correlation ID is the caller's
 `X-Correlation-ID` (or `X-Request-ID`) when supplied, minted otherwise,
 and the dispatch response echoes it back on the `X-Correlation-ID`
