@@ -51,6 +51,7 @@ SRC_SHA_W5ENTITY30="9bf29e5380e51e1c774122bfec22ab58898babd7"
 SRC_SHA_W6="dd4a32718aa47fbfb6fd435e4b3e5904580d0f6a"
 SRC_SHA_COMP_EXT="9bf29e5380e51e1c774122bfec22ab58898babd7"
 SRC_SHA_ROW7="901e44977c4ecdd8ce7203d8ac0e2ff299a91a80"
+SRC_SHA_DELTAUNION="725b5a8903da4888ef3926ef8a854af68d3b1702"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
@@ -943,6 +944,21 @@ check_fragment_subset_named_at "$SRC_SHA_GAP02" "go/internal/query/openapi/paths
   "openapi/paths/status/admin_tuning_report.go" \
   "26c7669744ebb6b29a18bb9d95c7186e24785421afb8d733d9d9a3a246a78eb9" \
   "AdminTuningReport"
+
+# Delta-union completeness local compute (satellite eshu-hq/eshu-api#169
+# R2b, core tag go/apilib/v0.4.0 = 725b5a89): the core ACTIVE-side PG
+# reader (internal/adminread/deltaunion.go reproduces its four
+# statements byte for byte, TestDeltaUnionSQLMatchesUpstream) and the
+# core route (api/delta_union_verdict.go reproduces its non-verdict
+# shapes, TestDeltaUnionShapesMatchUpstream). Parity evidence only;
+# neither copy is a build input.
+check_file_at "$SRC_SHA_DELTAUNION" "go/internal/storage/postgres/delta_union_completeness.go" \
+  "contracts/upstream/delta_union_completeness_postgres.go" \
+  "b554ba0bcfb30fb23b57ccabc96515886165a8b3d72b95c62af1595354dfd3fb"
+
+check_file_at "$SRC_SHA_DELTAUNION" "go/internal/query/admin/delta_union_completeness.go" \
+  "contracts/upstream/delta_union_completeness_handler.go" \
+  "262a34fe328cc02a38b289da5d05e84ddc2876a5c560cbc927dcec0113cd7cbc"
 
 # Gap 04 Compare pin (satellite eshu-hq/eshu-api#72, core
 # eshu-hq/eshu#10425 merge 3870181f): the versioned admission pin
