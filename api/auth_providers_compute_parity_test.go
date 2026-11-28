@@ -48,6 +48,34 @@ func decodeProvidersBody(t *testing.T, raw []byte) map[string]any {
 	return decoded
 }
 
+// assertProvidersCanonicalParity asserts the DifferentialParity
+// canonical standard for one OFF/ON recorder pair: 200 on both
+// lanes, bodies equal after JSON decoding (key order, escaping,
+// and trailing whitespace are unobservable in JSON), and equal
+// Cache-Control and Content-Type. Raw-byte equality is not this
+// route's contract: ON relays the pinned library rendering
+// verbatim (sorted map keys, HTML-unescaped, trailing newline)
+// while OFF synthesizes via json.Marshal over the legacy struct
+// (field order, HTML-escaped, no newline), and neither lane emits
+// a byte-derived validator — do not post-process library bytes to
+// force it (N1).
+func assertProvidersCanonicalParity(t *testing.T, leg string, offRec, onRec *httptest.ResponseRecorder) {
+	t.Helper()
+	if offRec.Code != http.StatusOK || onRec.Code != http.StatusOK {
+		t.Fatalf("%s: OFF = %d, ON = %d, want both 200", leg, offRec.Code, onRec.Code)
+	}
+	offBody, onBody := decodeProvidersBody(t, offRec.Body.Bytes()), decodeProvidersBody(t, onRec.Body.Bytes())
+	if !reflect.DeepEqual(offBody, onBody) {
+		t.Fatalf("%s decoded bodies differ:\nOFF: %v\nON:  %v", leg, offBody, onBody)
+	}
+	for _, header := range []string{"Cache-Control", "Content-Type"} {
+		if offRec.Header().Get(header) != onRec.Header().Get(header) {
+			t.Fatalf("%s %s differs: OFF %q vs ON %q", leg, header,
+				offRec.Header().Get(header), onRec.Header().Get(header))
+		}
+	}
+}
+
 // TestProvidersCompute_DifferentialParity proves the flag changes
 // nothing observable on the agreed legs: OFF (core fetch) and ON
 // (library + store) answer the same decoded shape with the same
@@ -74,19 +102,7 @@ func TestProvidersCompute_DifferentialParity(t *testing.T) {
 		onRec := httptest.NewRecorder()
 		on.Handler(DefaultV0Sunset).ServeHTTP(onRec, httptest.NewRequest(http.MethodGet, path, nil))
 
-		if offRec.Code != http.StatusOK || onRec.Code != http.StatusOK {
-			t.Fatalf("path %s: OFF = %d, ON = %d, want both 200", path, offRec.Code, onRec.Code)
-		}
-		offBody, onBody := decodeProvidersBody(t, offRec.Body.Bytes()), decodeProvidersBody(t, onRec.Body.Bytes())
-		if !reflect.DeepEqual(offBody, onBody) {
-			t.Fatalf("path %s: decoded bodies differ:\nOFF: %v\nON:  %v", path, offBody, onBody)
-		}
-		for _, header := range []string{"Cache-Control", "Content-Type"} {
-			if offRec.Header().Get(header) != onRec.Header().Get(header) {
-				t.Fatalf("path %s: %s differs: OFF %q vs ON %q", path, header,
-					offRec.Header().Get(header), onRec.Header().Get(header))
-			}
-		}
+		assertProvidersCanonicalParity(t, "path "+path, offRec, onRec)
 	}
 }
 
@@ -133,11 +149,16 @@ func TestProvidersCompute_TrailingSlashParity(t *testing.T) {
 // itself stays identical; only the gate differs. Zero core contact
 // on every ON leg.
 //
-// Equality note: the open/no-tenant legs assert decoded-shape plus
-// Cache-Control and Content-Type equality (the DifferentialParity
-// standard), not bytes — the ON lane relays the pinned library
-// rendering (map-order keys) while OFF synthesizes the legacy
-// struct order, so the bytes differ in key order only.
+// Equality note: the open/no-tenant legs assert canonical parity
+// — 200 both lanes, equal Cache-Control and Content-Type, bodies
+// equal after JSON decoding (the DifferentialParity standard) —
+// not raw bytes; ON relays the pinned library rendering verbatim
+// (sorted map keys, HTML-unescaped, trailing newline); OFF
+// synthesizes via json.Marshal over the legacy struct (field order,
+// HTML-escaped, no newline); key order, escaping, trailing
+// whitespace are unobservable in JSON and neither lane emits a
+// byte-derived validator, so raw-byte equality is not this route's
+// contract; do not post-process library bytes to force it (N1).
 func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 	t.Parallel()
 
@@ -198,17 +219,9 @@ func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 	onOpenRec := httptest.NewRecorder()
 	onOpenHandler.ServeHTTP(onOpenRec,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
-	if offOpenRec.Code != http.StatusOK || onOpenRec.Code != http.StatusOK {
-		t.Fatalf("open leg: OFF = %d, ON = %d, want both 200", offOpenRec.Code, onOpenRec.Code)
-	}
-	if offBody, onBody := decodeProvidersBody(t, offOpenRec.Body.Bytes()), decodeProvidersBody(t, onOpenRec.Body.Bytes()); !reflect.DeepEqual(offBody, onBody) {
-		t.Fatalf("open leg decoded bodies differ:\nOFF: %v\nON:  %v", offBody, onBody)
-	}
-	for _, header := range []string{"Cache-Control", "Content-Type"} {
-		if offOpenRec.Header().Get(header) != onOpenRec.Header().Get(header) {
-			t.Fatalf("open leg %s differs: OFF %q vs ON %q", header,
-				offOpenRec.Header().Get(header), onOpenRec.Header().Get(header))
-		}
+	assertProvidersCanonicalParity(t, "open leg", offOpenRec, onOpenRec)
+	if got := decodeProvidersBody(t, onOpenRec.Body.Bytes())["local_login_offered"]; got != true {
+		t.Fatalf("open leg ON local_login_offered = %v, want true (gate open)", got)
 	}
 
 	// ON with no tenant: the gate is skipped (core parity) and the
@@ -219,11 +232,9 @@ func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 	onBareRec := httptest.NewRecorder()
 	onOpenHandler.ServeHTTP(onBareRec,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers", nil))
-	if offBareRec.Code != http.StatusOK || onBareRec.Code != http.StatusOK {
-		t.Fatalf("no-tenant leg: OFF = %d, ON = %d, want both 200", offBareRec.Code, onBareRec.Code)
-	}
-	if offBody, onBody := decodeProvidersBody(t, offBareRec.Body.Bytes()), decodeProvidersBody(t, onBareRec.Body.Bytes()); !reflect.DeepEqual(offBody, onBody) {
-		t.Fatalf("no-tenant leg decoded bodies differ:\nOFF: %v\nON:  %v", offBody, onBody)
+	assertProvidersCanonicalParity(t, "no-tenant leg", offBareRec, onBareRec)
+	if got := decodeProvidersBody(t, onBareRec.Body.Bytes())["local_login_offered"]; got != true {
+		t.Fatalf("no-tenant leg ON local_login_offered = %v, want true (gate skipped)", got)
 	}
 	if got := onOpenStore.GateCalls(); got != 1 {
 		t.Fatalf("gate consultations = %d, want exactly 1 (tenant leg only; the no-tenant default skips the gate)", got)

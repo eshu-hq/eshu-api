@@ -89,9 +89,17 @@ compute flag and the auth reader pool:
   the flipped `TestProvidersCompute_SsoEnabledBoundary`
   (OFF `require_sso=true` 200/`false`; ON same tenant 503;
   ON `require_sso=false` + ON no-tenant 200 matching OFF on
-  decoded shape plus `Cache-Control`/`Content-Type` — decoded,
-  not bytes: the library renders map-order keys while OFF
-  synthesizes the legacy struct order). Full-shape parity holds
+  canonical parity — 200 both lanes, equal `Cache-Control` and
+  `Content-Type`, bodies equal after JSON decoding (the
+  DifferentialParity standard) — not raw bytes; ON relays the
+  pinned library rendering verbatim (sorted map keys,
+  HTML-unescaped, trailing newline); OFF synthesizes via
+  `json.Marshal` over the legacy struct (field order,
+  HTML-escaped, no newline); key order, escaping, trailing
+  whitespace are unobservable in JSON and neither lane emits a
+  byte-derived validator, so raw-byte equality is not this
+  route's contract; do not post-process library bytes to force
+  it (N1)). Full-shape parity holds
   for sso-disabled + empty-tenant legs
   (`TestProvidersCompute_DifferentialParity`).
 - **Rollback** — exact routing/config inverse: unset the flag and
