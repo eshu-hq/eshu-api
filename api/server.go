@@ -8,6 +8,7 @@ import (
 	"net/url"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/internal/credresolver"
 )
@@ -26,6 +27,16 @@ type Server struct {
 	httpClient  *http.Client
 	telemetry   *Telemetry
 	credentials *credresolver.Resolver
+	// authCompute is the SINGLE G1-G7 compute flag (see
+	// api/auth_providers_compute.go). Default off: every leaf stays
+	// on its legacy core-fetch path. The binary wires it from
+	// ESHU_API_AUTH_COMPUTE at boot; tests toggle it directly.
+	authCompute bool
+	// authProviders is the PG-backed provider source behind the
+	// flag-gated providers lane (see
+	// api/auth_providers_compute.go). Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	authProviders coreserve.AuthProviderStore
 	// workItems is the reader-role PG source behind the promoted
 	// work-items query lane (see api/admin_workitems_terminate.go).
 	// Nil is the unconfigured lane: shared-key calls answer the

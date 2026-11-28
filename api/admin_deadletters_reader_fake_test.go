@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
@@ -78,6 +79,8 @@ func (r *fakeDeadLetterRows) Values() ([]any, error) { return nil, nil }
 func (r *fakeDeadLetterRows) RawValues() [][]byte { return nil }
 
 func (r *fakeDeadLetterRows) Conn() *pgx.Conn { return nil }
+
+func (r *fakeDeadLetterRows) TypeMap() *pgtype.Map { return nil }
 
 // fakeDeadLetterPool binds one canned row (or a canned query error)
 // behind the adminread Pool seam: the P-READ proof runs the real

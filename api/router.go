@@ -424,7 +424,7 @@ func (s *Server) routes() *http.ServeMux {
 	// the PATCH terminates behind its family writer gate (see
 	// api/signin.go).
 	mux.Handle("GET /api/v0/auth/sign-in-policy", s.instrumented(viaNative, http.HandlerFunc(s.servePublicSignInPolicy)))
-	mux.Handle("GET /api/v0/auth/providers", s.instrumented(viaNative, http.HandlerFunc(s.serveProviders)))
+	mux.Handle("GET /api/v0/auth/providers", s.instrumented(viaNative, http.HandlerFunc(s.serveProvidersRouted)))
 	// D2 wave-public carve-out (core-public parity, Refs
 	// eshu-hq/eshu-api#164): the routes core serves pre-auth register
 	// explicitly OUTSIDE any gate, ahead of the generic proxy. Docs and

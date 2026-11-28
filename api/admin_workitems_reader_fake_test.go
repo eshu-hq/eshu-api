@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // errFakeWorkItemsExhausted fails a Scan that arrives with no row
@@ -77,6 +78,8 @@ func (r *fakeWorkItemRows) Values() ([]any, error) { return nil, nil }
 func (r *fakeWorkItemRows) RawValues() [][]byte { return nil }
 
 func (r *fakeWorkItemRows) Conn() *pgx.Conn { return nil }
+
+func (r *fakeWorkItemRows) TypeMap() *pgtype.Map { return nil }
 
 // fakeWorkItemsPool binds one canned row (or a canned query error)
 // behind the adminread Pool seam: the P-READ proof runs the real
