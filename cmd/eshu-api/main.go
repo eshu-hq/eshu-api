@@ -127,8 +127,23 @@ func (s *server) handler() (http.Handler, error) {
 	}
 	// The SINGLE G1-G7 compute flag, read once at boot: default OFF
 	// keeps every leaf on its legacy core-fetch path; ON serves the
-	// wired compute lanes (providers today, more leaves to come).
-	srv.WithAuthCompute(api.AuthComputeEnabled(os.Getenv))
+	// wired compute lanes (providers, sign-in-policy, and
+	// setup-state today, more leaves to come).
+	authCompute := api.AuthComputeEnabled(os.Getenv)
+	srv.WithAuthCompute(authCompute)
+	if authCompute {
+		// The flag-ON setup-state lane echoes the deployment
+		// bootstrap mode instead of the core fetch (see
+		// api/setupstate_compute.go): load it here, and only
+		// here, so an invalid value refuses the boot while the
+		// lane is live and changes nothing while it stays
+		// dark. Same variable the core seeding reads.
+		mode, err := api.BootstrapModeFromEnv(os.Getenv)
+		if err != nil {
+			return nil, err
+		}
+		srv.WithBootstrapMode(mode)
+	}
 	if localAuthEnabled(os.Getenv) {
 		// The session store is genuinely absent in this lane: no
 		// session-pool construction has landed yet, so no
