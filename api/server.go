@@ -82,6 +82,16 @@ type Server struct {
 	// unconfigured lane: shared-key calls answer the apilib local
 	// 503 and never forward.
 	reindexProgress apilibadmin.MaintenanceStore
+	// deltaUnionCompute is the delta-union compute flag (see
+	// api/delta_union_compute.go). Default off: the route keeps its
+	// core forward. The binary wires it from
+	// ESHU_API_DELTA_UNION_COMPUTE at boot; tests toggle it directly.
+	deltaUnionCompute bool
+	// deltaUnion is the decorated completeness store behind the
+	// flag-ON lane (admission, budget, observation around the apilib
+	// checker). Nil is the unconfigured lane: flag-ON calls answer the
+	// core-shaped 503 and never forward.
+	deltaUnion apilibadmin.DeltaUnionStore
 }
 
 // NewServer builds a Server that dispatches to coreBaseURL and gates

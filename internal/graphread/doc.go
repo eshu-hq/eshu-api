@@ -4,9 +4,11 @@
 // Package graphread is the satellite's narrow read-only Neo4j adapter for
 // the delta-union completeness lane (eshu-hq/eshu-api#169,
 // GET /api/v0/admin/delta-union/completeness). It satisfies the pinned
-// apilib DeltaUnionGraphRunner port and is NOT wired into cmd/eshu-api and
-// serves no route: until a later increment mounts it, it has zero runtime
-// effect.
+// apilib DeltaUnionGraphRunner port. cmd/eshu-api opens it only when the
+// delta-union compute flag ESHU_API_DELTA_UNION_COMPUTE is on (R2b, dark by
+// default): flag off, this package is never loaded or opened, and it has
+// zero runtime effect. The route that mounts it adds request-level
+// admission and a 30 s deadline around the checker (api/delta_union_store.go).
 //
 // # Security boundary
 //
@@ -14,9 +16,10 @@
 // ESHU_API_GRAPH_READ_USERNAME is the security boundary, not this package.
 // Neo4j Community Edition has no roles (CREATE ROLE is rejected), so any
 // credential there can write: the in-process controls below reduce
-// accidental writes only and do not contain a compromised pod. No route may
-// use this adapter before the owner sign-off on eshu-hq/eshu-api#169 is
-// recorded.
+// accidental writes only and do not contain a compromised pod. The owner
+// sign-off on eshu-hq/eshu-api#169 allows the shared credential for the
+// delta-union route only, on ops-qa; ops-prod needs a separate Community
+// user first.
 //
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a

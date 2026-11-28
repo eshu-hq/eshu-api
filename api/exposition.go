@@ -169,6 +169,16 @@ func (t *Telemetry) render() string {
 	writeCounter("eshu_api_readiness_total",
 		"Readiness probe verdicts by result and closed failure reason.", readinessRows)
 
+	var deltaUnionRows []string
+	for _, result := range deltaUnionResults {
+		if count, ok := snap.deltaUnionChecks[result]; ok {
+			deltaUnionRows = append(deltaUnionRows, fmt.Sprintf(
+				`eshu_api_delta_union_checks_total{result="%s"} %d`, result, count))
+		}
+	}
+	writeCounter("eshu_api_delta_union_checks_total",
+		"Delta-union completeness checks served locally, by closed result.", deltaUnionRows)
+
 	writeCounter("eshu_api_audit_drops_total",
 		"Swallowed audit-append failures observed through the Leaf A drop-observer hook.",
 		[]string{"eshu_api_audit_drops_total " + strconv.FormatUint(snap.auditDrops, 10)})
