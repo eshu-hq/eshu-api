@@ -15,6 +15,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/adminread"
+	"github.com/eshu-hq/eshu-api/internal/authread"
 	"github.com/eshu-hq/eshu-api/internal/credresolver"
 	"github.com/eshu-hq/eshu-api/internal/sessionstore"
 )
@@ -82,6 +83,29 @@ func (s *server) handler() (http.Handler, error) {
 		}
 		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithReindexProgress(store)
 	}
+	// The G1 providers compute lane (satellite eshu-hq/eshu-api#191)
+	// reads through its own reader-role PG store when
+	// ESHU_API_AUTH_READ_DSN mounts it; unset keeps the unconfigured
+	// lane (flag-ON calls answer the local 503, never a forward).
+	// The pool is separate from the admin reader pool so anonymous
+	// pre-auth traffic can never borrow admin lane connections.
+	if strings.TrimSpace(os.Getenv(authread.AuthReadDSNEnv)) != "" {
+		cfg, err := authread.LoadConfigFromEnv(os.Getenv)
+		if err != nil {
+			return nil, err
+		}
+		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
+		defer cancel()
+		authStore, err := authread.NewStore(openCtx, cfg)
+		if err != nil {
+			return nil, err
+		}
+		srv.WithAuthProviderStore(authStore)
+	}
+	// The SINGLE G1-G7 compute flag, read once at boot: default OFF
+	// keeps every leaf on its legacy core-fetch path; ON serves the
+	// wired compute lanes (providers today, more leaves to come).
+	srv.WithAuthCompute(api.AuthComputeEnabled(os.Getenv))
 	if localAuthEnabled(os.Getenv) {
 		// The session store is genuinely absent in this lane: no
 		// session-pool construction has landed yet, so no

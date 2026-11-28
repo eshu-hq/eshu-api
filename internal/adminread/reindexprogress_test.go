@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
@@ -152,6 +153,8 @@ func (r *stubReindexRows) Values() ([]any, error) { return nil, nil }
 func (r *stubReindexRows) RawValues() [][]byte { return nil }
 
 func (r *stubReindexRows) Conn() *pgx.Conn { return nil }
+
+func (r *stubReindexRows) TypeMap() *pgtype.Map { return nil }
 
 // TestScanProgressRowsFoldsProgressRead pins the three scans: the
 // fleet instant, the per-repository watermarks, and the per-scope

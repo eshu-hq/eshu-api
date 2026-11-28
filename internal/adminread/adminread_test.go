@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
@@ -260,6 +261,8 @@ func (r *stubWorkItemRows) Values() ([]any, error) { return nil, nil }
 func (r *stubWorkItemRows) RawValues() [][]byte { return nil }
 
 func (r *stubWorkItemRows) Conn() *pgx.Conn { return nil }
+
+func (r *stubWorkItemRows) TypeMap() *pgtype.Map { return nil }
 
 // stubPool binds canned rows or a canned query error behind the pool
 // seam: ListWorkItems success and query-failure legs without a live

@@ -3236,12 +3236,18 @@ echo "OK: W7-read admin sign-in-policy lane file carries no dest-side store or p
 
 # No-core-import proof (native-dispatch pilot, arbiter ruling (a)):
 # the runtime module must not import eshu-hq/eshu core packages; dest
-# dispatches over HTTP write-through. Single exemption, per the P1
-# shared-library GO (eshu-hq/eshu-api#456): the pinned
-# github.com/eshu-hq/eshu/go/apilib v0.3.0 — versioned, stdlib-only,
-# per-family mounts, no replace. Everything else under eshu-hq/eshu
-# (go/internal query tree, sdk, any apilib sibling) stays banned, and
-# a listing-tool failure is never proof.
+# dispatches over HTTP write-through. Two exemptions, per the P1
+# shared-library GO (eshu-hq/eshu-api#456) and the G1 auth drive
+# (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
+# the pinned github.com/eshu-hq/eshu/go/apilib v0.3.0 — versioned,
+# stdlib-only, per-family mounts, no replace — and the pinned
+# github.com/eshu-hq/eshu/go/coreserve v0.1.0 — versioned, per-handler
+# mounts, no replace. Everything else under eshu-hq/eshu (go/internal
+# query tree, sdk, any other sibling) stays banned, and a
+# listing-tool failure is never proof. The check runs over DIRECT
+# imports: transitive closure of a pinned library is that library's
+# version-pinned business (apilib's stdlib-only slimness is proven
+# separately below).
 if ! go list -deps ./api/... ./internal/... ./cmd/... >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
   echo "FAIL: go list -deps failed, no-core-import unproven" >&2
   cat "${tmpdir}/deps.err" >&2
@@ -3267,12 +3273,26 @@ if [ -s "${tmpdir}/apilib.extra" ]; then
   cat "${tmpdir}/apilib.extra" >&2
   exit 1
 fi
-{ grep '^github\.com/eshu-hq/eshu\(/\|$\)' "${tmpdir}/deps" | grep -v '^github\.com/eshu-hq/eshu/go/apilib\(/\|$\)' || true; } >"${tmpdir}/core.deps"
+coreserve_pin="$(go list -m -f '{{.Version}} {{if .Replace}}replaced{{else}}clean{{end}}' github.com/eshu-hq/eshu/go/coreserve 2>"${tmpdir}/coreserve.err")" || {
+  echo "FAIL: go list -m coreserve failed, coreserve exemption unproven" >&2
+  cat "${tmpdir}/coreserve.err" >&2
+  exit 1
+}
+if [ "${coreserve_pin}" != "v0.1.0 clean" ]; then
+  echo "FAIL: coreserve exemption needs exactly v0.1.0 with no replace, got: ${coreserve_pin}" >&2
+  exit 1
+fi
+if ! go list -f '{{join .Imports "\n"}}' ./api/... ./internal/... ./cmd/... >"${tmpdir}/direct" 2>"${tmpdir}/direct.err"; then
+  echo "FAIL: go list direct imports failed, no-core-import unproven" >&2
+  cat "${tmpdir}/direct.err" >&2
+  exit 1
+fi
+{ grep '^github\.com/eshu-hq/eshu\(/\|$\)' "${tmpdir}/direct" | grep -v '^github\.com/eshu-hq/eshu/go/apilib\(/\|$\)' | grep -v '^github\.com/eshu-hq/eshu/go/coreserve\(/\|$\)' || true; } >"${tmpdir}/core.deps"
 if [ -s "${tmpdir}/core.deps" ]; then
-  echo "FAIL: runtime packages import eshu-hq/eshu code outside pinned go/apilib (HTTP write-through or pinned apilib only)" >&2
+  echo "FAIL: runtime packages import eshu-hq/eshu code outside the pinned libraries (HTTP write-through or pinned apilib/coreserve only)" >&2
   cat "${tmpdir}/core.deps" >&2
   exit 1
 fi
-echo "OK: runtime packages import no eshu-hq/eshu code outside pinned go/apilib v0.3.0"
+echo "OK: runtime packages import no eshu-hq/eshu code outside pinned go/apilib v0.3.0 and go/coreserve v0.1.0"
 
 echo "parity: all checks passed"

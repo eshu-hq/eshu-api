@@ -89,8 +89,79 @@ func (s *Server) serveProvidersRouted(w http.ResponseWriter, r *http.Request) {
 
 // serveProvidersLocal terminates one providers GET from the local
 // PG-backed store through the pinned coreserve handler with zero
-// core contact. RED STUB: still delegates to the legacy core fetch;
-// the GREEN implementation mounts the library handler here.
+// core contact.
+//
+// The lane mounts the pinned AuthProviderListHandler (Policy stays
+// nil — the library nil-safe default, local_login_offered true;
+// see the package note for the G1-recorded boundary) and captures
+// its answer. A 200 relays byte-for-byte, preserving the library
+// Cache-Control posture (public, max-age=60). Any non-200 closes to
+// the permanent local 503 backend_unavailable with never a
+// Retry-After: a store failure must never surface as the library 500
+// and a client cancel as the 499. A nil store answers the same 503
+// without touching the library or the core: the unconfigured lane
+// fails closed, never falls back. Dest synthesizes no Location and
+// no Set-Cookie here; whatever the capture holds on the 200 path is
+// the library's own headers. The lane files local_ok on a 200 and
+// local_503 otherwise — never a core outcome, since no core
+// answered.
 func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
-	s.serveProviders(w, r)
+	if s.core == nil {
+		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+			"eshu-api: core origin is not configured; no core routes are served")
+		return
+	}
+	store := s.authProviders
+	if store == nil {
+		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+			"eshu-api: auth compute store is not configured")
+		return
+	}
+	handler := &coreserve.AuthProviderListHandler{Store: store}
+	mux := http.NewServeMux()
+	handler.Mount(mux)
+	captured := &captureResponseWriter{header: http.Header{}}
+	mux.ServeHTTP(captured, r)
+	if captured.status != http.StatusOK {
+		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+			"eshu-api: core is unavailable")
+		return
+	}
+	s.dispatchOutcome(r, viaNative, outcomeLocalOK, 0, false)
+	for key, values := range captured.header {
+		for _, value := range values {
+			w.Header().Add(key, value)
+		}
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(captured.body)
+}
+
+// captureResponseWriter records one handler answer for the
+// fail-local relay: headers, status, and body. The pinned handler
+// only writes plain Header/Write/WriteHeader calls, so no
+// Hijacker/Flusher/Pusher surface is needed.
+type captureResponseWriter struct {
+	header http.Header
+	body   []byte
+	status int
+}
+
+func (c *captureResponseWriter) Header() http.Header { return c.header }
+
+func (c *captureResponseWriter) WriteHeader(status int) {
+	if c.status == 0 {
+		c.status = status
+	}
+}
+
+func (c *captureResponseWriter) Write(b []byte) (int, error) {
+	if c.status == 0 {
+		c.status = http.StatusOK
+	}
+	c.body = append(c.body, b...)
+	return len(b), nil
 }

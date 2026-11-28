@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
@@ -237,6 +238,8 @@ func (r *stubDeadLetterRows) Values() ([]any, error) { return nil, nil }
 func (r *stubDeadLetterRows) RawValues() [][]byte { return nil }
 
 func (r *stubDeadLetterRows) Conn() *pgx.Conn { return nil }
+
+func (r *stubDeadLetterRows) TypeMap() *pgtype.Map { return nil }
 
 // TestScanDeadLettersFoldsNullables pins the scan against the core
 // fold: nullable columns stay nil when NULL and present values map

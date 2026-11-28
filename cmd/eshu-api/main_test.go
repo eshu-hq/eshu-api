@@ -281,3 +281,89 @@ func TestHandlerReaderDSNLiveServesLocally(t *testing.T) {
 		t.Errorf("body = %s, want the live row", rec.Body.String())
 	}
 }
+
+// TestHandlerAuthComputeFlagOffKeepsLegacyFetch pins the dark default
+// at the binary: with the flag unset and no store DSN, the providers
+// route still core-fetches — the stub core answers and no local lane
+// interferes.
+func TestHandlerAuthComputeFlagOffKeepsLegacyFetch(t *testing.T) {
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		if r.URL.Path == "/api/v0/auth/providers" {
+			_, _ = io.WriteString(w, `{"providers":[],"local_login_offered":false,"self_service_tokens_offered":true}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"require_sso":false}`)
+	}))
+	defer core.Close()
+
+	t.Setenv("ESHU_API_AUTH_COMPUTE", "")
+	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+
+	srv := newServer(core.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler, err := srv.handler()
+	if err != nil {
+		t.Fatalf("handler() error = %v, want no error without the flag or a store DSN", err)
+	}
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("flag-OFF providers = %d, want the legacy 200 from the stub core", rec.Code)
+	}
+}
+
+// screamingCore fails the test on any request: the fail-closed proof
+// points the binary at it, so any fallback to the core fetch (or any
+// relay) fails loudly instead of answering a confusing 503.
+func screamingCore(t *testing.T) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("screaming core reached: %s %s (flag-ON lane must never forward)", r.Method, r.URL.Path)
+		w.WriteHeader(http.StatusTeapot)
+	}))
+}
+
+// TestHandlerAuthComputeFlagOnWithoutStoreFailsClosed pins the
+// fail-closed wiring at the binary: with the flag ON and no store
+// DSN, the providers route answers the local 503 and the (live,
+// screaming) core observes zero contact — never a fallback.
+func TestHandlerAuthComputeFlagOnWithoutStoreFailsClosed(t *testing.T) {
+	core := screamingCore(t)
+	defer core.Close()
+
+	t.Setenv("ESHU_API_AUTH_COMPUTE", "1")
+	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+
+	srv := newServer(core.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler, err := srv.handler()
+	if err != nil {
+		t.Fatalf("handler() error = %v, want no error: the unconfigured lane builds fine", err)
+	}
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("flag-ON without store = %d, want fail-closed 503", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "backend_unavailable") {
+		t.Fatalf("body = %q, want backend_unavailable", rec.Body.String())
+	}
+}
+
+// TestHandlerAuthComputeBadDSNFailsBoot pins the fail-closed wiring:
+// a mounted but unreachable auth reader DSN refuses the boot instead
+// of serving a half-wired compute lane.
+func TestHandlerAuthComputeBadDSNFailsBoot(t *testing.T) {
+	t.Setenv("ESHU_API_AUTH_COMPUTE", "1")
+	t.Setenv("ESHU_API_AUTH_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
+	t.Setenv("ESHU_API_AUTH_READ_MAX_CONNS", "")
+	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+
+	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if _, err := srv.handler(); err == nil {
+		t.Fatal("handler() error = nil, want a boot refusal on an unreachable auth reader DSN")
+	}
+}

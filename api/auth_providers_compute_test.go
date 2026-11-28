@@ -5,8 +5,10 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -25,13 +27,36 @@ import (
 // the census walk reaches the fetch sinks. Both fail until GREEN.
 
 // computeFakeStore is the in-memory coreserve.AuthProviderStore the
-// RED/GREEN proof drives: one OIDC provider for any non-empty
-// tenant, mirroring the auth-safe fixture shape. Every call records
-// one finished postgresql/read span through the request context, so
-// the P-READ span evidence can only come from the store read path.
+// proof drives: the seeded items for any non-empty tenant,
+// mirroring the auth-safe fixture shape. Every call records one
+// finished postgresql/read span through the request context, so the
+// P-READ span evidence can only come from the store read path.
 type computeFakeStore struct {
 	mu    sync.Mutex
 	calls int
+	items []coreserve.AuthProviderItem
+}
+
+// seededComputeStore builds a fake store serving items.
+func seededComputeStore(items ...coreserve.AuthProviderItem) *computeFakeStore {
+	return &computeFakeStore{items: items}
+}
+
+var fixtureProviderItem = coreserve.AuthProviderItem{
+	ProviderConfigID: "fixture-oidc-1",
+	DisplayLabel:     "Single sign-on (OIDC)",
+	ProviderKind:     "oidc",
+	IconHint:         "oidc",
+}
+
+// parityProviderItem mirrors the stub-core list body the
+// differential proof serves, so both sides compute over the same
+// provider.
+var parityProviderItem = coreserve.AuthProviderItem{
+	ProviderConfigID: "prov_1",
+	DisplayLabel:     "Single sign-on (OIDC)",
+	ProviderKind:     "oidc",
+	IconHint:         "oidc",
 }
 
 func (f *computeFakeStore) ListLoginProviders(ctx context.Context, tenantID string) ([]coreserve.AuthProviderItem, error) {
@@ -42,12 +67,7 @@ func (f *computeFakeStore) ListLoginProviders(ctx context.Context, tenantID stri
 	if tenantID == "" {
 		return nil, nil
 	}
-	return []coreserve.AuthProviderItem{{
-		ProviderConfigID: "fixture-oidc-1",
-		DisplayLabel:     "Single sign-on (OIDC)",
-		ProviderKind:     "oidc",
-		IconHint:         "oidc",
-	}}, nil
+	return f.items, nil
 }
 
 func (f *computeFakeStore) Calls() int {
@@ -67,7 +87,7 @@ func TestProvidersCompute_ZeroCore(t *testing.T) {
 
 	srv := NewServer("http://core.invalid", skeletonTestKey)
 	counter := InstallCoreCallCounter(srv)
-	store := &computeFakeStore{}
+	store := seededComputeStore(fixtureProviderItem)
 	srv.WithAuthCompute(true).WithAuthProviderStore(store)
 
 	rec := &RecordingStoreSpans{}
@@ -110,5 +130,189 @@ func TestProvidersCompute_FlagDefaultsOff(t *testing.T) {
 	srv := NewServer("http://core.invalid", skeletonTestKey)
 	if srv.authCompute {
 		t.Fatal("fresh Server.authCompute = true, want false (default OFF)")
+	}
+}
+
+// TestProvidersCompute_FlagEnvForms pins the flag vocabulary: only
+// "1"/"true" (case-insensitive, trimmed) switch the compute lanes
+// on. Anything else — including "yes" and "0" — keeps the legacy
+// path.
+func TestProvidersCompute_FlagEnvForms(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		value string
+		want  bool
+	}{
+		{"1", true},
+		{"true", true},
+		{"TRUE", true},
+		{" true ", true},
+		{"", false},
+		{"0", false},
+		{"yes", false},
+		{"off", false},
+	} {
+		if got := AuthComputeEnabled(func(string) string { return tc.value }); got != tc.want {
+			t.Errorf("AuthComputeEnabled(%q) = %v, want %v", tc.value, got, tc.want)
+		}
+	}
+}
+
+// errStore is a failing coreserve.AuthProviderStore: every read
+// fails, proving the lane fails closed with zero core contact.
+type errStore struct{ err error }
+
+func (f *errStore) ListLoginProviders(_ context.Context, _ string) ([]coreserve.AuthProviderItem, error) {
+	return nil, f.err
+}
+
+// TestProvidersCompute_N4Proof runs the #449 harness itself on the
+// flag-ON lane: the P-READ success proves zero core-origin calls on
+// the production client path with the postgresql/read span, and the
+// public route answers identically for foreign credentials (no gate
+// to deny through — the route is pre-auth by design).
+func TestProvidersCompute_N4Proof(t *testing.T) {
+	t.Parallel()
+
+	srv := NewServer("http://core.invalid", skeletonTestKey)
+	counter := InstallCoreCallCounter(srv)
+	srv.WithAuthCompute(true).WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
+
+	rec := &RecordingStoreSpans{}
+	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
+
+	RunProof(t, handler, counter, rec, []ProofCase{
+		{
+			Name:         "flag-ON success",
+			Kind:         ProofRead,
+			Requests:     []ProofRequest{{Method: http.MethodGet, Path: "/api/v0/auth/providers?tenant_id=t1", Credential: "valid"}},
+			WantStatuses: []int{http.StatusOK},
+			WantSpans: []StoreSpanExpectation{
+				{System: StoreSystemPostgreSQL, Operation: StoreOpRead, Min: 1, Max: 1},
+			},
+		},
+	})
+
+	// Public route: a wrong-key caller gets the same 200 with zero
+	// core contact — there is no gate to deny through.
+	before := counter.Calls()
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil)
+	req.Header.Set("Authorization", "Bearer [REDACTED]")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, req)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("wrong-key flag-ON status = %d, want the public 200", recorder.Code)
+	}
+	if delta := counter.Calls() - before; delta != 0 {
+		t.Fatalf("wrong-key flag-ON core calls = %d, want 0", delta)
+	}
+}
+
+// TestProvidersCompute_StoreAbsentFailsClosed pins the ON-without-
+// store leg: the local 503 with zero core contact. The origin is
+// deliberately dead, so any fallback to the core fetch would count
+// a call — the counter proves the lane never falls back.
+func TestProvidersCompute_StoreAbsentFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	srv := NewServer("http://core.invalid", skeletonTestKey)
+	counter := InstallCoreCallCounter(srv)
+	srv.WithAuthCompute(true)
+
+	for _, accept := range []string{EnvelopeMIME, "application/json"} {
+		before := counter.Calls()
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil)
+		req.Header.Set("Accept", accept)
+		recorder := httptest.NewRecorder()
+		srv.Handler(DefaultV0Sunset).ServeHTTP(recorder, req)
+
+		if recorder.Code != http.StatusServiceUnavailable {
+			t.Fatalf("Accept %q: flag-ON without store status = %d, want fail-closed 503", accept, recorder.Code)
+		}
+		if got := recorder.Header().Get("Retry-After"); got != "" {
+			t.Fatalf("Accept %q: Retry-After = %q, want absent (permanent 503)", accept, got)
+		}
+		if delta := counter.Calls() - before; delta != 0 {
+			t.Fatalf("Accept %q: core calls = %d, want 0 (never fallback)", accept, delta)
+		}
+		assertBackendUnavailable(t, recorder)
+	}
+}
+
+// TestProvidersCompute_StoreErrorFailsClosed pins the
+// store-unreachable leg: a failing store closes to the permanent
+// local 503 (never the library 500) with zero core contact and
+// span silence on the failure path.
+func TestProvidersCompute_StoreErrorFailsClosed(t *testing.T) {
+	t.Parallel()
+
+	srv := NewServer("http://core.invalid", skeletonTestKey)
+	counter := InstallCoreCallCounter(srv)
+	srv.WithAuthCompute(true).WithAuthProviderStore(&errStore{err: errors.New("pool: connection refused")})
+
+	rec := &RecordingStoreSpans{}
+	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
+	for _, accept := range []string{EnvelopeMIME, "application/json"} {
+		before := counter.Calls()
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil)
+		req.Header.Set("Accept", accept)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, req)
+
+		if recorder.Code != http.StatusServiceUnavailable {
+			t.Fatalf("Accept %q: flag-ON store-error status = %d, want fail-closed 503", accept, recorder.Code)
+		}
+		if got := recorder.Header().Get("Retry-After"); got != "" {
+			t.Fatalf("Accept %q: Retry-After = %q, want absent (permanent 503)", accept, got)
+		}
+		if delta := counter.Calls() - before; delta != 0 {
+			t.Fatalf("Accept %q: core calls = %d, want 0", accept, delta)
+		}
+		assertBackendUnavailable(t, recorder)
+	}
+	AssertStoreSpans(t, rec, nil)
+}
+
+// TestProvidersCompute_EmptyTenantZeroContact pins the empty-tenant
+// leg under the flag: the library zero default (empty providers,
+// local login offered) with zero store calls, zero spans, and zero
+// core contact.
+func TestProvidersCompute_EmptyTenantZeroContact(t *testing.T) {
+	t.Parallel()
+
+	srv := NewServer("http://core.invalid", skeletonTestKey)
+	counter := InstallCoreCallCounter(srv)
+	store := seededComputeStore(fixtureProviderItem)
+	srv.WithAuthCompute(true).WithAuthProviderStore(store)
+
+	rec := &RecordingStoreSpans{}
+	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers", nil))
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("flag-ON empty-tenant status = %d, want 200", recorder.Code)
+	}
+	if body := recorder.Body.String(); !strings.Contains(body, `"providers":[]`) {
+		t.Fatalf("flag-ON empty-tenant body = %q, want the zero default", body)
+	}
+	if got := store.Calls(); got != 0 {
+		t.Fatalf("store calls = %d, want 0 on the empty-tenant default", got)
+	}
+	counter.AssertZero(t, "flag-ON empty tenant")
+	AssertStoreSpans(t, rec, nil)
+	if got := recorder.Header().Get("Cache-Control"); got != "public, max-age=60" {
+		t.Fatalf("Cache-Control = %q, want the library posture", got)
+	}
+}
+
+// assertBackendUnavailable fails t unless rec carries the permanent
+// local 503 contract: backend_unavailable in the body, in both
+// negotiated shapes.
+func assertBackendUnavailable(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	if !strings.Contains(rec.Body.String(), "backend_unavailable") {
+		t.Fatalf("503 body = %q, want backend_unavailable", rec.Body.String())
 	}
 }
