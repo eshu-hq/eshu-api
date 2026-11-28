@@ -229,3 +229,24 @@ func TestDeltaUnionTelemetryEdges(t *testing.T) {
 		t.Error("nil store must leave the lane unconfigured")
 	}
 }
+
+// TestDeltaUnionAdmissionErrorAndTerminalSelector pins the overflow
+// text (cap and the apilib sentinel, no backend detail) and that a trio
+// entry other than delta-union keeps the core-forward terminal.
+func TestDeltaUnionAdmissionErrorAndTerminalSelector(t *testing.T) {
+	t.Parallel()
+
+	err := &deltaUnionAdmissionError{cap: 2}
+	if !errors.Is(err, apilibadmin.ErrGraphUnavailable) || !strings.Contains(err.Error(), "admission cap 2") {
+		t.Errorf("admission error = %v", err)
+	}
+	core := &stubCore{status: http.StatusOK, body: `{"other":true}`}
+	upstream := httptest.NewServer(core.handler())
+	defer upstream.Close()
+	srv := NewServer(upstream.URL, skeletonTestKey).WithDeltaUnionCompute(true).WithDeltaUnionStore(&fakeDeltaUnionStore{}, 2)
+	rec := httptest.NewRecorder()
+	srv.d3TrioTerminal(d3TrioRoute{Method: "GET", Path: "/api/v0/admin/other"})(rec, authedRequest(http.MethodGet, "/api/v0/admin/other"))
+	if core.hits != 1 || rec.Body.String() != core.body {
+		t.Errorf("other trio entry: core hits %d body %q, want the core forward", core.hits, rec.Body.String())
+	}
+}

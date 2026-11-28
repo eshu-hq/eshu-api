@@ -68,27 +68,53 @@ func TestDeltaUnionVerdictMatrix(t *testing.T) {
 		envelope   string
 		retryAfter bool
 	}{
-		{"row cap", fmt.Errorf("read delta union active: %w", rowCap), http.StatusInternalServerError,
-			`{"detail":"delta union completeness covers 300001 or more fact rows, past the 300000 cap: narrow the scope filter","status":"error"}` + "\n", "", false},
-		{"repo cap", &apilibadmin.DeltaUnionCapError{Count: 501, Limit: 500, Unit: "repositories"}, http.StatusInternalServerError,
-			`{"detail":"delta union completeness covers 501 repositories, past the 500 cap: narrow the scope filter","status":"error"}` + "\n", "", false},
-		{"pg failure", fakeStepErr{step: "facts", sqlstate: "42501", err: errors.New("permission denied")}, http.StatusInternalServerError,
-			`{"detail":"delta-union completeness check failed","status":"error"}` + "\n", "", false},
-		{"pg deadline", fakeStepErr{step: "facts", sqlstate: "57014", err: context.DeadlineExceeded}, http.StatusInternalServerError,
-			`{"detail":"delta-union completeness check failed","status":"error"}` + "\n", "", false},
-		{"replica", fmt.Errorf("wrapped: %w", fakeReplicaErr{}), http.StatusServiceUnavailable,
-			`{"detail":"The delta-union completeness check is not configured on this API instance.","status":"unavailable"}` + "\n", "", false},
-		{"graph unavailable", fakeGraphErr{sentinel: apilibadmin.ErrGraphUnavailable, reason: "connectivity"}, http.StatusServiceUnavailable,
+		{
+			"row cap", fmt.Errorf("read delta union active: %w", rowCap), http.StatusInternalServerError,
+			`{"detail":"delta union completeness covers 300001 or more fact rows, past the 300000 cap: narrow the scope filter","status":"error"}` + "\n", "", false,
+		},
+		{
+			"repo cap", &apilibadmin.DeltaUnionCapError{Count: 501, Limit: 500, Unit: "repositories"}, http.StatusInternalServerError,
+			`{"detail":"delta union completeness covers 501 repositories, past the 500 cap: narrow the scope filter","status":"error"}` + "\n", "", false,
+		},
+		{
+			"pg failure",
+			fakeStepErr{step: "facts", sqlstate: "42501", err: errors.New("permission denied")},
+			http.StatusInternalServerError,
+			`{"detail":"delta-union completeness check failed","status":"error"}` + "\n", "", false,
+		},
+		{
+			"pg deadline",
+			fakeStepErr{step: "facts", sqlstate: "57014", err: context.DeadlineExceeded},
+			http.StatusInternalServerError,
+			`{"detail":"delta-union completeness check failed","status":"error"}` + "\n", "", false,
+		},
+		{
+			"replica", fmt.Errorf("wrapped: %w", fakeReplicaErr{}), http.StatusServiceUnavailable,
+			`{"detail":"The delta-union completeness check is not configured on this API instance.","status":"unavailable"}` + "\n", "", false,
+		},
+		{
+			"graph unavailable",
+			fakeGraphErr{sentinel: apilibadmin.ErrGraphUnavailable, reason: "connectivity"},
+			http.StatusServiceUnavailable,
 			`{"detail":"graph temporarily unavailable; retry after graph health is restored","status":"error"}` + "\n",
-			`{"data":null,"truth":null,"error":{"code":"backend_unavailable","message":"graph temporarily unavailable; retry after graph health is restored","capability":"operator.delta_union_completeness.check"}}` + "\n", true},
-		{"graph deadline", fakeGraphErr{sentinel: apilibadmin.ErrGraphReadDeadline, reason: "deadline", code: "Neo.ClientError.Transaction.TransactionTimedOut"}, http.StatusGatewayTimeout,
+			`{"data":null,"truth":null,"error":{"code":"backend_unavailable","message":"graph temporarily unavailable; retry after graph health is restored","capability":"operator.delta_union_completeness.check"}}` + "\n", true,
+		},
+		{
+			"graph deadline",
+			fakeGraphErr{sentinel: apilibadmin.ErrGraphReadDeadline, reason: "deadline", code: "Neo.ClientError.Transaction.TransactionTimedOut"},
+			http.StatusGatewayTimeout,
 			`{"detail":"graph query exceeded its deadline","status":"error"}` + "\n",
-			`{"data":null,"truth":null,"error":{"code":"backend_timeout","message":"graph query exceeded its deadline","capability":"operator.delta_union_completeness.check"}}` + "\n", false},
-		{"snapshot refused", apilibadmin.ErrSnapshotExportRefused, http.StatusServiceUnavailable,
+			`{"data":null,"truth":null,"error":{"code":"backend_timeout","message":"graph query exceeded its deadline","capability":"operator.delta_union_completeness.check"}}` + "\n", false,
+		},
+		{
+			"snapshot refused", apilibadmin.ErrSnapshotExportRefused, http.StatusServiceUnavailable,
 			`{"detail":"shared-snapshot read refused: the PostgreSQL reader build is not qualified for snapshot export","status":"error"}` + "\n",
-			`{"data":null,"truth":null,"error":{"code":"backend_unavailable","message":"shared-snapshot read refused: the PostgreSQL reader build is not qualified for snapshot export","capability":"operator.delta_union_completeness.check","details":{"reason":"snapshot_export_unqualified"}}}` + "\n", false},
-		{"inner cancel on a live request", fmt.Errorf("x: %w", context.Canceled), http.StatusInternalServerError,
-			`{"detail":"delta-union completeness check failed","status":"error"}` + "\n", "", false},
+			`{"data":null,"truth":null,"error":{"code":"backend_unavailable","message":"shared-snapshot read refused: the PostgreSQL reader build is not qualified for snapshot export","capability":"operator.delta_union_completeness.check","details":{"reason":"snapshot_export_unqualified"}}}` + "\n", false,
+		},
+		{
+			"inner cancel on a live request", fmt.Errorf("x: %w", context.Canceled), http.StatusInternalServerError,
+			`{"detail":"delta-union completeness check failed","status":"error"}` + "\n", "", false,
+		},
 	} {
 		for _, accept := range []string{"application/json", EnvelopeMIME} {
 			store := &fakeDeltaUnionStore{err: tc.err}

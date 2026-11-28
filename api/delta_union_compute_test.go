@@ -18,6 +18,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
 
 // TestDeltaUnionComputeFlagParsesLikeAuthCompute pins the flag forms:
@@ -158,27 +160,32 @@ func TestDeltaUnionOnValidationUsesCoreBytes(t *testing.T) {
 		status int
 		body   string
 	}{
-		{"no scope", true, "/api/v0/admin/delta-union/completeness", http.StatusBadRequest,
-			`{"detail":"delta union completeness requires at least one explicit scope filter: pass at least one ?scope= query value","status":"error"}` + "\n"},
-		{"blank scopes", true, "/api/v0/admin/delta-union/completeness?x=1" + padded, http.StatusBadRequest,
-			`{"detail":"delta union completeness requires at least one explicit scope filter: pass at least one ?scope= query value","status":"error"}` + "\n"},
-		{"501 scopes", true, "/api/v0/admin/delta-union/completeness?x=1" + many, http.StatusInternalServerError,
-			`{"detail":"delta union completeness covers 501 scopes, past the 500 cap: narrow the scope filter","status":"error"}` + "\n"},
-		{"unconfigured", false, "/api/v0/admin/delta-union/completeness?scope=s1", http.StatusServiceUnavailable,
-			`{"detail":"The delta-union completeness check is not configured on this API instance.","status":"unavailable"}` + "\n"},
+		{
+			"no scope", true, "/api/v0/admin/delta-union/completeness", http.StatusBadRequest,
+			`{"detail":"delta union completeness requires at least one explicit scope filter: pass at least one ?scope= query value","status":"error"}` + "\n",
+		},
+		{
+			"blank scopes", true, "/api/v0/admin/delta-union/completeness?x=1" + padded, http.StatusBadRequest,
+			`{"detail":"delta union completeness requires at least one explicit scope filter: pass at least one ?scope= query value","status":"error"}` + "\n",
+		},
+		{
+			"501 scopes", true, "/api/v0/admin/delta-union/completeness?x=1" + many, http.StatusInternalServerError,
+			`{"detail":"delta union completeness covers 501 scopes, past the 500 cap: narrow the scope filter","status":"error"}` + "\n",
+		},
+		{
+			"unconfigured", false, "/api/v0/admin/delta-union/completeness?scope=s1", http.StatusServiceUnavailable,
+			`{"detail":"The delta-union completeness check is not configured on this API instance.","status":"unavailable"}` + "\n",
+		},
 	} {
 		for _, accept := range []string{"", "application/json", EnvelopeMIME} {
 			store := &fakeDeltaUnionStore{}
-			var wired *fakeDeltaUnionStore
+			// A nil interface (never a typed-nil store) models the
+			// unconfigured lane.
+			var wired apilibadmin.DeltaUnionStore
 			if tc.store {
 				wired = store
 			}
-			var handler http.Handler
-			if wired != nil {
-				_, handler, _, _ = deltaUnionServer(t, wired, nil)
-			} else {
-				_, handler, _, _ = deltaUnionServer(t, nil, nil)
-			}
+			_, handler, _, _ := deltaUnionServer(t, wired, nil)
 			rec := serveDeltaUnion(handler, tc.target, accept)
 			if rec.Code != tc.status || rec.Body.String() != tc.body {
 				t.Errorf("%s Accept %q: %d %q, want %d %q", tc.name, accept, rec.Code, rec.Body.String(), tc.status, tc.body)
