@@ -26,9 +26,11 @@ import (
 // proof drives Next/Scan/Err/Close only; the pgx.Rows remainder
 // stays inert (TypeMap included for the pgx v5.11 Rows shape).
 type fakeAuthRows struct {
-	ids   []string
-	kinds []string
-	pos   int
+	ids     []string
+	kinds   []string
+	pos     int
+	scanErr error
+	rowsErr error
 }
 
 func (r *fakeAuthRows) Next() bool {
@@ -40,6 +42,9 @@ func (r *fakeAuthRows) Next() bool {
 }
 
 func (r *fakeAuthRows) Scan(dest ...any) error {
+	if r.scanErr != nil {
+		return r.scanErr
+	}
 	if r.pos == 0 || r.pos > len(r.ids) {
 		return errors.New("authread: fake scan with no row")
 	}
@@ -53,7 +58,7 @@ func (r *fakeAuthRows) Scan(dest ...any) error {
 	return nil
 }
 
-func (r *fakeAuthRows) Err() error { return nil }
+func (r *fakeAuthRows) Err() error { return r.rowsErr }
 
 func (r *fakeAuthRows) Close() {}
 

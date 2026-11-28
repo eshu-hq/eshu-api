@@ -36,6 +36,23 @@ func TestCaptureResponseWriter_WriteAfterWriteHeader(t *testing.T) {
 	}
 }
 
+// TestCaptureResponseWriter_ImplicitOK covers the implicit-200 leg: a
+// Write with no prior WriteHeader stamps StatusOK, matching net/http.
+func TestCaptureResponseWriter_ImplicitOK(t *testing.T) {
+	t.Parallel()
+
+	c := &captureResponseWriter{header: http.Header{}}
+	if n, err := c.Write([]byte("x")); n != 1 || err != nil {
+		t.Fatalf("Write = %d, %v, want 1, nil", n, err)
+	}
+	if c.status != http.StatusOK {
+		t.Fatalf("status = %d, want %d (implicit 200)", c.status, http.StatusOK)
+	}
+	if string(c.body) != "x" {
+		t.Fatalf("body = %q, want %q", c.body, "x")
+	}
+}
+
 // TestAuthComputeEnabled_NilGetenv covers the nil-getenv default leg.
 // No t.Parallel: it mutates process env directly.
 func TestAuthComputeEnabled_NilGetenv(t *testing.T) {
