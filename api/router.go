@@ -238,30 +238,8 @@ func (s *Server) routes() *http.ServeMux {
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
-	// Native termination, AdminTuningReport (satellite
-	// eshu-hq/eshu-api#171): own anchor ahead of the D3 loops.
-	s.registerAdminTuningReport(mux)
-	// Native termination, AdminWorkItemsQuery (satellite
-	// eshu-hq/eshu-api#335): own anchor ahead of the D3 loops.
-	s.registerAdminWorkItemsQuery(mux)
-	// Native termination, AdminDeadLettersQuery (satellite
-	// eshu-hq/eshu-api#324): own anchor ahead of the D3 loops.
-	s.registerAdminDeadLettersQuery(mux)
-	// Native termination, AdminDecisionsQuery (satellite
-	// eshu-hq/eshu-api#325): own anchor ahead of the D3 loops.
-	s.registerAdminDecisionsQuery(mux)
-	// Native termination, AdminInputInvalidFactsQuery (satellite
-	// eshu-hq/eshu-api#326): own anchor ahead of the D3 loops.
-	s.registerAdminInputInvalidFactsQuery(mux)
-	// Native termination, AdminPoisonedLinksQuery (satellite
-	// eshu-hq/eshu-api#319): own anchor ahead of the D3 loops.
-	s.registerAdminPoisonedLinksQuery(mux)
-	// Native termination, AdminReplayEventsQuery (satellite
-	// eshu-hq/eshu-api#332): own anchor ahead of the D3 loops.
-	s.registerAdminReplayEventsQuery(mux)
-	// Native termination, AdminReindexProgress (satellite
-	// eshu-hq/eshu-api#170): own anchor ahead of the D3 loops.
-	s.registerAdminReindexProgress(mux)
+	// Promoted admin lanes: anchors ahead of the D3 loops (api/router_admin.go).
+	s.registerAdminLanes(mux)
 	// D3 admin/identity/recovery reads termination (Refs
 	// eshu-hq/eshu#9669): the 10 D1-pinned read routes register
 	// explicitly inside the D3 wave gate, ahead of the generic proxy.
