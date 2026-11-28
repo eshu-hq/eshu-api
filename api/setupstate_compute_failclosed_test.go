@@ -60,10 +60,13 @@ func TestSetupStateCompute_StoreAbsentFailsClosed(t *testing.T) {
 
 // TestSetupStateCompute_StoreErrorFailsClosed pins the
 // store-unreachable leg: a failing seal read closes to the
-// permanent local 503 (fail-closed — an accepted named divergence
-// from the core fetch behavior, where a store outage would surface
-// core-side) with zero core contact, span silence, no Retry-After,
-// neither seal key, and no Cache-Control — in both Accept shapes.
+// permanent local 503 (fail-closed). Core handleState itself
+// answers 500 on a store error, and the OFF lane maps that to 503,
+// so the error status is not the divergence; the named divergence
+// is dest-store outage, where OFF still answers 200 via core while
+// ON answers 503. The leg runs with zero core contact, span
+// silence, no Retry-After, neither seal key, and no Cache-Control,
+// in both Accept shapes.
 // The canceled-context variant proves a caller cancel maps the same
 // way, never to a 499 or a 200.
 func TestSetupStateCompute_StoreErrorFailsClosed(t *testing.T) {

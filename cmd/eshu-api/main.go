@@ -125,24 +125,8 @@ func (s *server) handler() (http.Handler, error) {
 		}
 		srv.WithAuthProviderStore(authStore)
 	}
-	// The SINGLE G1-G7 compute flag, read once at boot: default OFF
-	// keeps every leaf on its legacy core-fetch path; ON serves the
-	// wired compute lanes (providers, sign-in-policy, and
-	// setup-state today, more leaves to come).
-	authCompute := api.AuthComputeEnabled(os.Getenv)
-	srv.WithAuthCompute(authCompute)
-	if authCompute {
-		// The flag-ON setup-state lane echoes the deployment
-		// bootstrap mode instead of the core fetch (see
-		// api/setupstate_compute.go): load it here, and only
-		// here, so an invalid value refuses the boot while the
-		// lane is live and changes nothing while it stays
-		// dark. Same variable the core seeding reads.
-		mode, err := api.BootstrapModeFromEnv(os.Getenv)
-		if err != nil {
-			return nil, err
-		}
-		srv.WithBootstrapMode(mode)
+	if err := applyAuthCompute(srv, os.Getenv); err != nil {
+		return nil, err
 	}
 	if localAuthEnabled(os.Getenv) {
 		// The session store is genuinely absent in this lane: no
@@ -160,6 +144,29 @@ func (s *server) handler() (http.Handler, error) {
 		srv.WithCredentialResolver(res)
 	}
 	return srv.Handler(api.V0SunsetFromEnv(os.Getenv)), nil
+}
+
+// applyAuthCompute reads the SINGLE G1-G7 compute flag once at boot
+// and wires it onto srv: default OFF keeps every leaf on its legacy
+// core-fetch path; ON serves the wired compute lanes (providers,
+// sign-in-policy, and setup-state today, more leaves to come). The
+// flag-ON setup-state lane echoes the deployment bootstrap mode
+// instead of the core fetch (see api/setupstate_compute.go), so the
+// mode loads here, and only here: an invalid value refuses the boot
+// while the lane is live and changes nothing while it stays dark.
+// It is the same variable the core seeding reads.
+func applyAuthCompute(srv *api.Server, getenv func(string) string) error {
+	authCompute := api.AuthComputeEnabled(getenv)
+	srv.WithAuthCompute(authCompute)
+	if !authCompute {
+		return nil
+	}
+	mode, err := api.BootstrapModeFromEnv(getenv)
+	if err != nil {
+		return err
+	}
+	srv.WithBootstrapMode(mode)
+	return nil
 }
 
 // adminReadOpenTimeout bounds reader-pool establishment at boot: a

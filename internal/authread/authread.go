@@ -38,13 +38,21 @@
 //	CREATE ROLE eshu_api_auth_read WITH LOGIN;
 //	GRANT CONNECT ON DATABASE <core> TO eshu_api_auth_read;
 //	GRANT USAGE ON SCHEMA public TO eshu_api_auth_read;
-//	GRANT SELECT ON identity_provider_configs TO eshu_api_auth_read;
-//	GRANT SELECT ON identity_sign_in_policies TO eshu_api_auth_read;
-//	GRANT SELECT ON identity_bootstrap_credentials TO eshu_api_auth_read;
-//	(The setup-state EXISTS predicate tests sealed_credential, so
-//	the predicate needs the column privilege even though the value
-//	is never selected — the grant stays table-level SELECT, the
-//	read still projects no credential column.)
+//	GRANT SELECT (provider_config_id, provider_kind, tenant_id, status, tombstoned_at)
+//	    ON identity_provider_configs TO eshu_api_auth_read;
+//	GRANT SELECT (tenant_id, require_sso)
+//	    ON identity_sign_in_policies TO eshu_api_auth_read;
+//	GRANT SELECT (tenant_id, workspace_id, consumed_at, sealed_credential)
+//	    ON identity_bootstrap_credentials TO eshu_api_auth_read;
+//
+// The grants are column-level, scoped to the columns the queries
+// reference. PostgreSQL requires SELECT privilege on every column a
+// query references, WHERE clause included, not only on projected
+// ones: the setup-state predicate requires sealed_credential to be non-empty, so
+// the role needs SELECT on that column even though the value is
+// never projected. The key_id and hash columns of
+// identity_bootstrap_credentials are never granted, so the role
+// cannot read them through any query.
 //
 // The serving pods authenticate AS that role with a per-role
 // password granted via the secret store; the DSN travels by

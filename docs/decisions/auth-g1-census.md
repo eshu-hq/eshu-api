@@ -6,7 +6,7 @@ no enablement. Any lane move after this census must diff against
 this table and update it in the same change.
 
 **Baseline identity** — branch `drive/195-auth-setup-state`,
-base `origin/main 04f4bcf` ("Merge pull request #476"). The
+base `origin/main 202f14a` ("Merge pull request #478"). The
 setup-state lane lands here (#195, last of the G1 trio); #191 and
 #196 rows below are carried unchanged. The admin census
 (`admin-p0-census.md`) explicitly scoped auth out; this file is the
@@ -34,14 +34,15 @@ compute flag and the auth reader pool:
   `api/auth_providers_compute.go:45`; enabled only by `1`/`true`,
   default OFF; zero-value `Server.authCompute` false,
   `api/server.go:34`; wired once at boot,
-  `cmd/eshu-api/main.go:131`). Flag ON serves the pinned
+  `applyAuthCompute`, `cmd/eshu-api/main.go:158-170`, called
+  at `:128`). Flag ON serves the pinned
   coreserve library handler from the PG-backed store after the
   per-tenant SSO gate (`require_sso=true` closes to the local
   503 before the handler mounts); ON with the store absent or
   unreachable fails closed with the permanent
   local 503 and never falls back to the core fetch. Library rule
   (N1 #446 no-fork): pinned `go/coreserve v0.1.0`, no replace,
-  enforced by `scripts/check-parity.sh:3276-3296`.
+  enforced by `scripts/check-parity.sh:104-112`.
 
 ## P0 row: #191 `GET /api/v0/auth/providers`
 
@@ -50,12 +51,12 @@ compute flag and the auth reader pool:
   `provider_config_id` + `provider_kind`, scoped to one
   `tenant_id`; no writes, no DDL, no locks. Pool budget
   `5 x (1 + 1) + 0 + 10 = 20 <= 100`, validated fail-closed by
-  `ReaderBudget` (`internal/authread/authread.go:131-139`);
+  `ReaderBudget` (`internal/authread/authread.go:164-173`);
   budgeted separately from the admin lane so anonymous pre-auth
   traffic never borrows admin connections.
 - **Auth classes** — public pre-auth: no credential required.
   Route stays outside the auth gate
-  (`api/router.go:431`); census claim `Credential: "public"`
+  (`api/router.go:435`); census claim `Credential: "public"`
   (`api/auth_providers_compute_test.go:163`).
 - **Consistency needs** — read-only discovery list; stale-tolerant
   (provider kinds change on operator cadence, not per request).
@@ -124,7 +125,7 @@ compute flag and the auth reader pool:
   an error.
 - **Auth classes** — public pre-auth: no credential required.
   Route stays outside the auth gate
-  (`api/router.go:430`, retargeted same-line to
+  (`api/router.go:434`, retargeted same-line to
   `servePublicSignInPolicyRouted`); census claim `Credential:
   "public"`
   (`api/signinpolicy_compute_test.go:157`, mirroring the #191
@@ -205,11 +206,16 @@ compute flag and the auth reader pool:
   projected, and the lane holds no DEK and no keyring. A missing,
   consumed, or cleared row reads as false (no retrievable
   credential), never an error. No writes, no DDL, no locks, no tx.
-  The grant block gains
-  `GRANT SELECT ON identity_bootstrap_credentials` (the predicate
-  needs the column privilege even though the value is never
-  selected — the grant stays table-level SELECT, the read still
-  projects no credential column).
+  The grant block gains the column-level
+  `GRANT SELECT (tenant_id, workspace_id, consumed_at,
+  sealed_credential) ON identity_bootstrap_credentials`:
+  PostgreSQL requires SELECT on every column a query references,
+  WHERE included, so the `sealed_credential` non-empty predicate
+  needs that column privilege even though the value is never
+  projected; the `key_id` and hash columns are never granted. The
+  providers and policy grants are likewise column-level
+  (`provider_config_id, provider_kind, tenant_id, status,
+  tombstoned_at` and `tenant_id, require_sso`).
 - **Auth classes** — public pre-auth: no credential required.
   Route stays outside the auth gate
   (`api/router.go:93-94`, retargeted same lines to
@@ -260,8 +266,11 @@ compute flag and the auth reader pool:
   (`TestSetupStateCompute_DifferentialParity`,
   `TestSetupStateCompute_NilCoreParity`,
   `TestSetupStateCompute_TrailingSlashParity`). Disclosed
-  divergences, all fail-closed ON: a store outage/absence (or a
-  reader-missing store) answers OFF 200-via-core vs ON 503;
+  divergences, all fail-closed ON: a dest-store outage/absence (or
+  a reader-missing store) answers OFF 200-via-core vs ON 503 (core
+  `handleState` returns 500 on its own store error and the OFF
+  lane maps that to 503, so a core-side store error is not the
+  divergence; this is not a fail-open divergence either);
   a dead core answers OFF 503 vs ON 200 (the ON lane never
   fetches); the replica stale window above; the env-split mode
   source above; the pre-existing deep-path dest-200 vs core-404
