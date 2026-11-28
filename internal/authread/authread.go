@@ -10,18 +10,25 @@
 // package exists to hold:
 //
 //   - the tables touched are identity_provider_configs (provider
-//     rows) and identity_sign_in_policies (the single require_sso
+//     rows), identity_sign_in_policies (the single require_sso
 //     flag behind the per-tenant SSO gate AND the flag-ON public
 //     sign-in-policy read — satellite eshu-hq/eshu-api#196, same
-//     column, same single-column point lookup, no new grant),
-//     SELECT only, each scoped to one tenant_id;
+//     column, same single-column point lookup, no new grant), and
+//     identity_bootstrap_credentials (the seal signal behind the
+//     flag-ON setup-state read — satellite eshu-hq/eshu-api#195,
+//     EXISTS-only, no credential column selected),
+//     SELECT only, each scoped to a fixed slot;
 //   - the only columns read are provider_config_id and
 //     provider_kind for the listing, plus require_sso for the gate
 //     and the public policy read — no domain, metadata URL, entity
 //     ID, secret, or group name ever leaves the row, matching the
 //     core listActiveLoginProviders projection the lane mirrors and
 //     the core selectSignInPolicy require_sso projection both
-//     readers mirror;
+//     readers mirror. The setup-state read selects NO column at
+//     all: the EXISTS predicate names sealed_credential (the seal
+//     needs the unconsumed-and-nonempty test) but the value never
+//     leaves the row — no sealed_credential, key_id, or hash is
+//     ever projected, and the lane holds no DEK and no keyring;
 //   - the display label and kind normalization re-derive in Go
 //     from provider_kind (never echoed from a stored name), so no
 //     operator-chosen string reaches the pre-auth surface.
@@ -31,8 +38,21 @@
 //	CREATE ROLE eshu_api_auth_read WITH LOGIN;
 //	GRANT CONNECT ON DATABASE <core> TO eshu_api_auth_read;
 //	GRANT USAGE ON SCHEMA public TO eshu_api_auth_read;
-//	GRANT SELECT ON identity_provider_configs TO eshu_api_auth_read;
-//	GRANT SELECT ON identity_sign_in_policies TO eshu_api_auth_read;
+//	GRANT SELECT (provider_config_id, provider_kind, tenant_id, status, tombstoned_at)
+//	    ON identity_provider_configs TO eshu_api_auth_read;
+//	GRANT SELECT (tenant_id, require_sso)
+//	    ON identity_sign_in_policies TO eshu_api_auth_read;
+//	GRANT SELECT (tenant_id, workspace_id, consumed_at, sealed_credential)
+//	    ON identity_bootstrap_credentials TO eshu_api_auth_read;
+//
+// The grants are column-level, scoped to the columns the queries
+// reference. PostgreSQL requires SELECT privilege on every column a
+// query references, WHERE clause included, not only on projected
+// ones: the setup-state predicate requires sealed_credential to be non-empty, so
+// the role needs SELECT on that column even though the value is
+// never projected. The key_id and hash columns of
+// identity_bootstrap_credentials are never granted, so the role
+// cannot read them through any query.
 //
 // The serving pods authenticate AS that role with a per-role
 // password granted via the secret store; the DSN travels by
@@ -284,82 +304,6 @@ func (s *Store) ListLoginProviders(ctx context.Context, tenantID string) ([]core
 		items = []coreserve.AuthProviderItem{}
 	}
 	return items, nil
-}
-
-// requireSSOQuery reads the tenant's require_sso flag for the
-// per-tenant SSO gate: one SELECT-only point lookup, mirroring the
-// core selectSignInPolicyQuery require_sso projection
-// (identity_sign_in_policy_sql.go: SELECT require_sso ... FROM
-// identity_sign_in_policies WHERE tenant_id = $1). A tenant with no
-// sign-in-policy row yet has no row to read; the caller maps that
-// to the core default (require_sso=false), matching
-// defaultSignInPolicy.
-const requireSSOQuery = `SELECT require_sso FROM identity_sign_in_policies WHERE tenant_id = $1`
-
-// readRequireSSO is the single SQL source behind both require_sso
-// readers: one SELECT-only point lookup of the core require_sso
-// column scoped to one tenant_id (requireSSOQuery). A tenant with
-// no sign-in-policy row reads as false (the core no-row default),
-// never an error; an empty tenant or an unconfigured store is a
-// usage error, and any query or scan failure surfaces as an error
-// so the consumer can fail closed to the local 503. The helper
-// itself emits no span: the gate caller stays silent while the
-// public caller files the P-READ evidence on success.
-func (s *Store) readRequireSSO(ctx context.Context, tenantID string) (bool, error) {
-	if s == nil || s.pool == nil {
-		return false, fmt.Errorf("authread: store is not configured")
-	}
-	tenantID = strings.TrimSpace(tenantID)
-	if tenantID == "" {
-		return false, fmt.Errorf("authread: tenant_id is required for sign-in policy gating")
-	}
-	rows, err := s.pool.Query(ctx, requireSSOQuery, tenantID)
-	if err != nil {
-		return false, fmt.Errorf("authread: read require_sso: %w", err)
-	}
-	defer rows.Close()
-	var requireSSO bool
-	if rows.Next() {
-		if err := rows.Scan(&requireSSO); err != nil {
-			return false, fmt.Errorf("authread: scan require_sso: %w", err)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return false, fmt.Errorf("authread: read require_sso: %w", err)
-	}
-	return requireSSO, nil
-}
-
-// GetRequireSSO reports the tenant's require_sso flag for the
-// per-tenant SSO gate the providers compute lane consults. It
-// shares readRequireSSO (the one SQL source) with the public
-// reader below. The read is intentionally span-silent (the policy
-// check is not a data read), so the per-request P-READ evidence
-// stays exactly-one.
-func (s *Store) GetRequireSSO(ctx context.Context, tenantID string) (bool, error) {
-	return s.readRequireSSO(ctx, tenantID)
-}
-
-// GetPublicRequireSSO reports the tenant's require_sso flag for
-// the flag-ON public sign-in-policy lane (the consumer-port read
-// behind api/publicSignInPolicyReader): the same single-column
-// point lookup the gate runs, over the same requireSSOQuery
-// constant. A tenant with no sign-in-policy row reads as false
-// (the core no-row default), never an error. Exactly one finished
-// postgresql/read span named "auth sign-in policy read" is
-// recorded per successful read; every failure path stays
-// span-silent so a failed read never files success evidence.
-func (s *Store) GetPublicRequireSSO(ctx context.Context, tenantID string) (bool, error) {
-	requireSSO, err := s.readRequireSSO(ctx, tenantID)
-	if err != nil {
-		return false, err
-	}
-	storespans.RecordStoreSpan(ctx, storespans.StoreSpan{
-		System:    storespans.StoreSystemPostgreSQL,
-		Operation: storespans.StoreOpRead,
-		Name:      "auth sign-in policy read",
-	})
-	return requireSSO, nil
 }
 
 // providerRows is the minimal row cursor scanProviderRows reads:

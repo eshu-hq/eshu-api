@@ -147,6 +147,37 @@ fetch again), no dest-side gate, and no synthesized 410. Fail-closed
 is total: unconfigured store answers 503, never 410 — mirroring the
 core's own `ready()` 503 when its store is unavailable.
 
+#### Flag-ON local source (G1 third leaf, eshu-hq/eshu-api#195)
+
+Everything above describes the flag-OFF lane, and it stays true:
+OFF still fetches the seal from the core origin and copies the
+`bootstrap_mode` echo from that fetch. Flag ON
+(`ESHU_API_AUTH_COMPUTE`, default OFF) switches the same two
+route spellings to `serveSetupStateLocal`, which reads the seal
+from the already-wired reader-role PG store over the frozen
+`SetupNeeded` port — one `SELECT EXISTS` point query over
+`identity_bootstrap_credentials` in the fixed `default`/`default`
+bootstrap slot, selecting no credential column — and echoes the
+deployment `bootstrap_mode` from `ESHU_AUTH_BOOTSTRAP_MODE`
+(empty reads as the generated default; anything outside the closed
+enum refuses the boot; the variable is read only under the flag).
+The mode rides the 200 verbatim and gates nothing, exactly like
+the core echo the OFF lane copies.
+
+The ON lane keeps every terminated-path guarantee above with two
+disclosed source changes: the seal comes from the local row
+instead of the core fetch (a store outage answers 503 where OFF
+would answer 200-via-core; a dead core answers 200 where OFF
+would 503 — both fail-closed, both `backend_unavailable`), and
+the mode comes from deployment config instead of the fetch. Same
+flat two-key 200, same no-`Cache-Control` posture (the seal is
+never cached), same never-410, same single-read no-retry shape,
+same `setup`/`native` family — the success outcome files
+`local_ok` instead of `core_ok`, since no core answered. The POST
+trio is untouched by the flag: every mutating route still
+forwards to the core and the core still re-checks the seal on the
+primary per request.
+
 ### Terminated-writer trio (W7 writers)
 
 The three credential POSTs terminate natively as writers (Refs

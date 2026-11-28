@@ -37,6 +37,12 @@ type Server struct {
 	// api/auth_providers_compute.go). Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	authProviders coreserve.AuthProviderStore
+	// bootstrapMode is the deployment-config bootstrap_mode echo
+	// the flag-ON setup-state lane answers on its 200 (see
+	// api/setupstate_compute.go). Default (zero value) is empty:
+	// the OFF lane never emits it, and the binary wires it from
+	// BootstrapModeFromEnv at boot (compute flag ON only).
+	bootstrapMode string
 	// workItems is the reader-role PG source behind the promoted
 	// work-items query lane (see api/admin_workitems_terminate.go).
 	// Nil is the unconfigured lane: shared-key calls answer the
