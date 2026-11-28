@@ -5,12 +5,12 @@ flag-gated G1 compute lanes; it changes no behavior and authorizes
 no enablement. Any lane move after this census must diff against
 this table and update it in the same change.
 
-**Baseline identity** — branch `drive/191-auth-providers`, base
-`origin/main d4a87ab` ("Merge pull request #472"). The flag and the
-auth reader store land here (#191); #196 and #195 fill their rows
-in their own leaves. The admin census
-(`admin-p0-census.md`) explicitly scoped auth out; this file is the
-auth-side counterpart for G1 only, not a full 59-leaf census.
+**Baseline identity** — branch `drive/196-auth-signin-policy`,
+base `origin/main 935c77f` ("Merge pull request #473"). The
+sign-in-policy lane lands here (#196); #195 fills its row in its
+own leaf. The admin census (`admin-p0-census.md`) explicitly scoped
+auth out; this file is the auth-side counterpart for G1 only, not a
+full 59-leaf census.
 
 ## Census scope
 
@@ -19,8 +19,8 @@ compute flag and the auth reader pool:
 
 | # | Operation | Leaf | Row |
 | --- | --- | --- | --- |
-| #191 | `GET /api/v0/auth/providers` | first (this change) | filled below |
-| #196 | `GET /api/v0/auth/sign-in-policy` | next | pending |
+| #191 | `GET /api/v0/auth/providers` | first | filled below |
+| #196 | `GET /api/v0/auth/sign-in-policy` | second (this change) | filled below |
 | #195 | `GET /api/v0/auth/setup-state` | last | pending |
 
 ## The two lanes (definitions)
@@ -107,11 +107,89 @@ compute flag and the auth reader pool:
   legacy bytes (`TestProvidersCompute_FlagOffRollback`). No data
   migration involved.
 
-## P0 rows: #196 / #195 (pending)
+## P0 row: #196 `GET /api/v0/auth/sign-in-policy`
 
-TBD in their leaves: store cells (expected: same reader role and
-pool; sign-in-policy needs the policy port coreserve v0.1.0 does
-not export — the port question must be settled there, not
-assumed), auth classes (both public pre-auth like #191, to be
-verified against the router), consistency, and parity legs. No
-numbers are invented here; silence means unrecorded.
+- **Store class** — PG reader role (`internal/authread`): the
+  SAME pool as #191 (no new DSN, no new pool, combined budget
+  unchanged: both pre-auth routes share the 5 conns/replica and
+  the `ReaderBudget` validation). Single-column minimization:
+  `identity_sign_in_policies.require_sso` ONLY — one SELECT-only
+  PK point lookup scoped to one `tenant_id` (the shared
+  `readRequireSSO` helper over the one `requireSSOQuery`
+  constant, so the gate and the public read can never drift to
+  different projections). The core 9-column select is rejected:
+  no domain, metadata URL, entity ID, secret, or group name ever
+  leaves the row. No writes, no DDL, no locks, no tx. A tenant
+  with no row reads as `false` (the core no-row default), never
+  an error.
+- **Auth classes** — public pre-auth: no credential required.
+  Route stays outside the auth gate
+  (`api/router.go:426`, retargeted same-line to
+  `servePublicSignInPolicyRouted`); census claim `Credential:
+  "public"`
+  (`api/signinpolicy_compute_test.go:157`, mirroring the #191
+  claim at `api/auth_providers_compute_test.go:163`).
+- **Consistency needs** — read-only policy flag; stale-tolerant
+  (the flag flips on operator cadence, not per request).
+  Read-replica eligible; a DSN pointed at the primary must be
+  re-sized against the primary line instead (explicit re-sizing,
+  not silent reuse) — same rule as #191, same pool.
+- **Read/mutation semantics** — pure read. True is data, never
+  denial: `require_sso=true` is the answer the route exists to
+  report, not a gate to close through (the #191 lane closes on
+  this same bit; this lane reports it). Denial non-disclosure:
+  every ON-lane failure answers the generic local 503
+  (`backend_unavailable`, no `Retry-After`), the same
+  `writeError` shape as the legacy path; no tenant/row/secret
+  data in errors, never a `require_sso` key on a 503, never a
+  `Cache-Control` except on the 200.
+- **Port settlement (the #191 open question, closed here)** —
+  coreserve v0.1.0 does not export the policy value type, so no
+  external module can implement SignInPolicyReadStore: the port
+  is UNIMPLEMENTABLE at v0.1.0 and the leaf does not attempt it.
+  The consumer port is GO-owned synthesis instead
+  (`publicSignInPolicyReader`,
+  `api/signinpolicy_compute.go`), satisfied by type assertion on
+  the already-wired store. Owed upstream (non-blocking
+  follow-up, not this leaf): an alias `SignInPolicy =
+  query.SignInPolicy` in coreserve `types.go` so a future port
+  can name the value type.
+- **Forced N1 deviation (recorded, not hidden)** — dest
+  synthesis pre-exists in the legacy lane: the OFF path already
+  terminates dest-side and synthesizes the 200 from the fetched
+  bit. This leaf changes only the boolean SOURCE, core HTTP to
+  local PG; it invents no shape, header, or status.
+- **Parity boundary (closed divergences)** — the DifferentialParity
+  canonical standard (200 both lanes, equal `Cache-Control` and
+  `Content-Type`, bodies equal after JSON decoding) holds for
+  `require_sso=true`, `require_sso=false`, the no-row tenant, the
+  missing/empty/whitespace tenant, the v1 alias, both Accepts,
+  the nil-core 503 pair, and the trailing-slash 401 pair
+  (`TestSignInPolicyCompute_DifferentialParity`,
+  `TestSignInPolicyCompute_NilCoreParity`,
+  `TestSignInPolicyCompute_TrailingSlashParity`). Disclosed
+  divergences, all fail-closed ON: a store error answers OFF
+  200-false (core fail-open) vs ON 503; a store-absent lane
+  answers ON 503 including the empty tenant; a reader-missing
+  store answers ON 503 on a tenant leg (reader-missing plus
+  empty tenant stays 200-false both lanes — the port assertion
+  lives inside the non-empty branch). The interplay proof runs
+  BOTH leaves from the same server and store (gated tenant:
+  providers 503 + sign-in 200-true; open tenant: both 200).
+- **Closure golden** — unchanged: the runtime transitive closure
+  over `github.com/eshu-hq/eshu/...` stays frozen at 476 lines
+  in `scripts/coreserve-v0.1.0-closure.txt`; the leaf adds no
+  import outside the pinned set (`go.mod`/`go.sum` untouched).
+- **Rollback** — exact routing/config inverse: unset the flag
+  and the route core-fetches exactly 1 call on a tenant leg
+  (the legacy single-fetch shape — the providers leaf fetches
+  2, this leaf fetches 1) and 0 calls on the empty leg, with
+  legacy bytes (`TestSignInPolicyCompute_FlagOffRollback`). No
+  data migration involved.
+
+## P0 row: #195 (pending)
+
+TBD in its leaf: store cell (expected: same reader role and
+pool), auth class (public pre-auth like #191/#196, to be verified
+against the router), consistency, and parity legs. No numbers are
+invented here; silence means unrecorded.
