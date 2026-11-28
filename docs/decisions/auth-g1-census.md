@@ -6,7 +6,7 @@ no enablement. Any lane move after this census must diff against
 this table and update it in the same change.
 
 **Baseline identity** — branch `drive/196-auth-signin-policy`,
-base `origin/main 935c77f` ("Merge pull request #473"). The
+base `origin/main 83dc83e` ("Merge pull request #474"). The
 sign-in-policy lane lands here (#196); #195 fills its row in its
 own leaf. The admin census (`admin-p0-census.md`) explicitly scoped
 auth out; this file is the auth-side counterpart for G1 only, not a
@@ -29,7 +29,7 @@ compute flag and the auth reader pool:
   handler forwards to core over HTTP and reshapes the response.
   Flag OFF (default) keeps every G1 route here bit for bit.
 - **Flag-gated local compute** — `serveProvidersRouted`
-  (`api/auth_providers_compute.go:82-88`) switches on
+  (`api/auth_providers_compute.go:87-93`) switches on
   `ESHU_API_AUTH_COMPUTE` (`AuthComputeEnvVar`,
   `api/auth_providers_compute.go:45`; enabled only by `1`/`true`,
   default OFF; zero-value `Server.authCompute` false,
@@ -55,7 +55,7 @@ compute flag and the auth reader pool:
   traffic never borrows admin connections.
 - **Auth classes** — public pre-auth: no credential required.
   Route stays outside the auth gate
-  (`api/router.go:427`); census claim `Credential: "public"`
+  (`api/router.go:431`); census claim `Credential: "public"`
   (`api/auth_providers_compute_test.go:163`).
 - **Consistency needs** — read-only discovery list; stale-tolerant
   (provider kinds change on operator cadence, not per request).
@@ -70,8 +70,8 @@ compute flag and the auth reader pool:
   a shape: the 503 body never carries `local_login_offered`.
 - **Closure golden** — the runtime transitive closure over
   `github.com/eshu-hq/eshu/...` is frozen in
-  `scripts/coreserve-v0.1.0-closure.txt` (476 lines, regen
-  command in the header) and gated by
+  `scripts/coreserve-v0.1.0-closure.txt` (490 lines: 476 packages
+  plus header, regen command in the header) and gated by
   `scripts/check-parity.sh`: ANY diff (growth or shrinkage)
   fails parity, so the two pinned libraries pull no wider eshu
   tree than recorded.
@@ -124,7 +124,7 @@ compute flag and the auth reader pool:
   an error.
 - **Auth classes** — public pre-auth: no credential required.
   Route stays outside the auth gate
-  (`api/router.go:426`, retargeted same-line to
+  (`api/router.go:430`, retargeted same-line to
   `servePublicSignInPolicyRouted`); census claim `Credential:
   "public"`
   (`api/signinpolicy_compute_test.go:157`, mirroring the #191
@@ -177,7 +177,8 @@ compute flag and the auth reader pool:
   BOTH leaves from the same server and store (gated tenant:
   providers 503 + sign-in 200-true; open tenant: both 200).
 - **Closure golden** — unchanged: the runtime transitive closure
-  over `github.com/eshu-hq/eshu/...` stays frozen at 476 lines
+  over `github.com/eshu-hq/eshu/...` stays frozen at 490 lines
+  (476 packages plus header)
   in `scripts/coreserve-v0.1.0-closure.txt`; the leaf adds no
   import outside the pinned set (`go.mod`/`go.sum` untouched).
 - **Rollback** — exact routing/config inverse: unset the flag
