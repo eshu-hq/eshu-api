@@ -192,7 +192,7 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
     failed store answers the fixed 500.
   All eight keep foreign-class explicit relay on the untouched gate
   and the standing 401 for credential-less callers. Family
-  authorizer for all seven: the shared `authorizeD3SharedKey` trust
+  authorizer for all eight: the shared `authorizeD3SharedKey` trust
   root (`api/d3_terminate.go:48-50`), judged in
   `serveAdminTuningTerminatedAs` (`api/admin_tuning_terminate.go:93`),
   `serveAdminWorkItemsTerminatedAs`
