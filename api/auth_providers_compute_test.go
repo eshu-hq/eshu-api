@@ -30,11 +30,18 @@ import (
 // proof drives: the seeded items for any non-empty tenant,
 // mirroring the auth-safe fixture shape. Every call records one
 // finished postgresql/read span through the request context, so the
-// P-READ span evidence can only come from the store read path.
+// P-READ span evidence can only come from the store read path. It
+// also implements the consumer-side SSO gate port (GetRequireSSO):
+// requireSSO flips the per-tenant gate, gateErr fails the gate read,
+// and gateCalls counts gate consultations (the empty-tenant default
+// skips the gate, so gateCalls stays flat there).
 type computeFakeStore struct {
-	mu    sync.Mutex
-	calls int
-	items []coreserve.AuthProviderItem
+	mu         sync.Mutex
+	calls      int
+	gateCalls  int
+	items      []coreserve.AuthProviderItem
+	requireSSO bool
+	gateErr    error
 }
 
 // seededComputeStore builds a fake store serving items.
@@ -70,10 +77,46 @@ func (f *computeFakeStore) ListLoginProviders(ctx context.Context, tenantID stri
 	return f.items, nil
 }
 
+// GetRequireSSO implements the consumer-side SSO gate port: the
+// per-tenant require_sso flag the ON lane consults before serving.
+// It is intentionally span-silent (the policy check is not a data
+// read), so the per-request P-READ evidence stays exactly-one.
+func (f *computeFakeStore) GetRequireSSO(_ context.Context, _ string) (bool, error) {
+	f.mu.Lock()
+	f.gateCalls++
+	f.mu.Unlock()
+	if f.gateErr != nil {
+		return false, f.gateErr
+	}
+	return f.requireSSO, nil
+}
+
 func (f *computeFakeStore) Calls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.calls
+}
+
+// GateCalls counts GetRequireSSO consultations.
+func (f *computeFakeStore) GateCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.gateCalls
+}
+
+// listOnlyStore is a coreserve.AuthProviderStore that deliberately
+// LACKS the consumer-side SSO gate method: it pins the fail-closed
+// leg where the wired store cannot answer the gate, so the ON lane
+// must 503 instead of serving ungated.
+type listOnlyStore struct {
+	items []coreserve.AuthProviderItem
+}
+
+func (s *listOnlyStore) ListLoginProviders(_ context.Context, tenantID string) ([]coreserve.AuthProviderItem, error) {
+	if tenantID == "" {
+		return nil, nil
+	}
+	return s.items, nil
 }
 
 // TestProvidersCompute_ZeroCore is the #191 acceptance RED: flag ON
@@ -159,12 +202,19 @@ func TestProvidersCompute_FlagEnvForms(t *testing.T) {
 	}
 }
 
-// errStore is a failing coreserve.AuthProviderStore: every read
-// fails, proving the lane fails closed with zero core contact.
+// errStore is a failing coreserve.AuthProviderStore: every list
+// read fails, proving the lane fails closed with zero core contact.
+// Its gate answers open (false, nil) so the test pins the
+// list-failure leg (library 500 relays as the local 503), not the
+// gate legs the dedicated gate tests pin.
 type errStore struct{ err error }
 
 func (f *errStore) ListLoginProviders(_ context.Context, _ string) ([]coreserve.AuthProviderItem, error) {
 	return nil, f.err
+}
+
+func (f *errStore) GetRequireSSO(_ context.Context, _ string) (bool, error) {
+	return false, nil
 }
 
 // TestProvidersCompute_N4Proof runs the #449 harness itself on the

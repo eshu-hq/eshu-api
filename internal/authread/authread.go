@@ -9,12 +9,16 @@
 // grantable to a read-only role, which is the constraint this
 // package exists to hold:
 //
-//   - the only table touched is identity_provider_configs, SELECT
-//     only, scoped to one tenant_id;
+//   - the tables touched are identity_provider_configs (provider
+//     rows) and identity_sign_in_policies (the single require_sso
+//     flag behind the per-tenant SSO gate), SELECT only, each scoped
+//     to one tenant_id;
 //   - the only columns read are provider_config_id and
-//     provider_kind — no domain, metadata URL, entity ID, secret,
-//     or group name ever leaves the row, matching the core
-//     listActiveLoginProviders projection the lane mirrors;
+//     provider_kind for the listing, plus require_sso for the gate —
+//     no domain, metadata URL, entity ID, secret, or group name ever
+//     leaves the row, matching the core listActiveLoginProviders
+//     projection the lane mirrors and the core selectSignInPolicy
+//     require_sso projection the gate mirrors;
 //   - the display label and kind normalization re-derive in Go
 //     from provider_kind (never echoed from a stored name), so no
 //     operator-chosen string reaches the pre-auth surface.
@@ -25,6 +29,7 @@
 //	GRANT CONNECT ON DATABASE <core> TO eshu_api_auth_read;
 //	GRANT USAGE ON SCHEMA public TO eshu_api_auth_read;
 //	GRANT SELECT ON identity_provider_configs TO eshu_api_auth_read;
+//	GRANT SELECT ON identity_sign_in_policies TO eshu_api_auth_read;
 //
 // The serving pods authenticate AS that role with a per-role
 // password granted via the secret store; the DSN travels by
@@ -274,6 +279,48 @@ func (s *Store) ListLoginProviders(ctx context.Context, tenantID string) ([]core
 		items = []coreserve.AuthProviderItem{}
 	}
 	return items, nil
+}
+
+// requireSSOQuery reads the tenant's require_sso flag for the
+// per-tenant SSO gate: one SELECT-only point lookup, mirroring the
+// core selectSignInPolicyQuery require_sso projection
+// (identity_sign_in_policy_sql.go: SELECT require_sso ... FROM
+// identity_sign_in_policies WHERE tenant_id = $1). A tenant with no
+// sign-in-policy row yet has no row to read; the caller maps that
+// to the core default (require_sso=false), matching
+// defaultSignInPolicy.
+const requireSSOQuery = `SELECT require_sso FROM identity_sign_in_policies WHERE tenant_id = $1`
+
+// GetRequireSSO reports the tenant's require_sso flag. A tenant
+// with no sign-in-policy row reads as false (the core no-row
+// default), never an error; an empty tenant or an unconfigured
+// store is a usage error, and any query or scan failure surfaces
+// as an error so the consumer can fail closed to the local 503.
+// The read is intentionally span-silent (the policy check is not a
+// data read), so the per-request P-READ evidence stays exactly-one.
+func (s *Store) GetRequireSSO(ctx context.Context, tenantID string) (bool, error) {
+	if s == nil || s.pool == nil {
+		return false, fmt.Errorf("authread: store is not configured")
+	}
+	tenantID = strings.TrimSpace(tenantID)
+	if tenantID == "" {
+		return false, fmt.Errorf("authread: tenant_id is required for sign-in policy gating")
+	}
+	rows, err := s.pool.Query(ctx, requireSSOQuery, tenantID)
+	if err != nil {
+		return false, fmt.Errorf("authread: read require_sso: %w", err)
+	}
+	defer rows.Close()
+	var requireSSO bool
+	if rows.Next() {
+		if err := rows.Scan(&requireSSO); err != nil {
+			return false, fmt.Errorf("authread: scan require_sso: %w", err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("authread: read require_sso: %w", err)
+	}
+	return requireSSO, nil
 }
 
 // providerRows is the minimal row cursor scanProviderRows reads:

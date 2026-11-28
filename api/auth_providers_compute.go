@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"strings"
@@ -26,12 +27,15 @@ import (
 // Library rule (N1 #446 no-fork): the leaf mounts the pinned
 // coreserve handler and never hand-copies core derivation logic.
 // The dest PG store behind it lives in internal/authread and
-// implements only the store port (coreserve.AuthProviderStore); the
-// policy port stays nil (library nil-safe: local_login_offered
-// defaults to true), recorded as the G1-known parity boundary until
-// a later leaf can back it (coreserve v0.1.0 does not export the
-// policy value type, so no external module can implement
-// SignInPolicyReadStore).
+// implements the store port (coreserve.AuthProviderStore) plus the
+// consumer-side SSO gate port (ssoGateReader) over the single
+// require_sso column. The library policy port stays nil AND
+// unreachable for gated tenants: the lane consults the gate before
+// mounting the handler, so require_sso=true closes to the local 503
+// instead of ever serving the library nil-policy default true.
+// (coreserve v0.1.0 does not export the policy value type, so no
+// external module can implement SignInPolicyReadStore; the gate
+// answers the boolean the lane actually enforces.)
 
 // AuthComputeEnvVar is the single G1-G7 compute flag. Read once at
 // boot by cmd/eshu-api; unset or any other value keeps every leaf on
@@ -87,14 +91,32 @@ func (s *Server) serveProvidersRouted(w http.ResponseWriter, r *http.Request) {
 	s.serveProviders(w, r)
 }
 
+// ssoGateReader is the consumer-side SSO gate port the flag-ON
+// providers lane consults before mounting the library handler. The
+// production authread store implements it over the single
+// require_sso column; the type assertion below keeps the lane
+// honest: a wired store that cannot answer the gate fails closed
+// instead of serving ungated.
+type ssoGateReader interface {
+	GetRequireSSO(ctx context.Context, tenantID string) (bool, error)
+}
+
 // serveProvidersLocal terminates one providers GET from the local
 // PG-backed store through the pinned coreserve handler with zero
 // core contact.
 //
-// The lane mounts the pinned AuthProviderListHandler (Policy stays
-// nil — the library nil-safe default, local_login_offered true;
-// see the package note for the G1-recorded boundary) and captures
-// its answer. A 200 relays byte-for-byte, preserving the library
+// The lane first consults the per-tenant SSO gate (empty tenant
+// skips the check — core parity, the library zero default — and a
+// missing policy row reads as require_sso=false, the core no-row
+// default): require_sso=true closes to the permanent local 503
+// backend_unavailable with never a Retry-After and never a
+// local_login_offered=true body. A gate query error closes the same
+// way — fail-closed, explicitly stricter than the core fail-open
+// default, which keeps local login offered when the policy read
+// fails — and a store without the gate method closes too, so no
+// wiring can serve ungated. Only then does the lane mount the
+// pinned AuthProviderListHandler (Policy stays nil) and capture its
+// answer. A 200 relays byte-for-byte, preserving the library
 // Cache-Control posture (public, max-age=60). Any non-200 closes to
 // the permanent local 503 backend_unavailable with never a
 // Retry-After: a store failure must never surface as the library 500
@@ -118,6 +140,28 @@ func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: auth compute store is not configured")
 		return
+	}
+	if tenant := strings.TrimSpace(r.URL.Query().Get("tenant_id")); tenant != "" {
+		gate, ok := store.(ssoGateReader)
+		if !ok {
+			s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+			writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+				"eshu-api: auth compute store cannot answer the sign-in gate")
+			return
+		}
+		requireSSO, err := gate.GetRequireSSO(r.Context(), tenant)
+		if err != nil {
+			s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+			writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+				"eshu-api: core is unavailable")
+			return
+		}
+		if requireSSO {
+			s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+			writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+				"eshu-api: core is unavailable")
+			return
+		}
 	}
 	handler := &coreserve.AuthProviderListHandler{Store: store}
 	mux := http.NewServeMux()

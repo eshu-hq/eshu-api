@@ -24,13 +24,18 @@ import (
 // fakeAuthRows is one canned result page behind the Pool seam: the
 // P-READ proof runs the real production store over this pool. The
 // proof drives Next/Scan/Err/Close only; the pgx.Rows remainder
-// stays inert (TypeMap included for the pgx v5.11 Rows shape).
+// stays inert (TypeMap included for the pgx v5.11 Rows shape). The
+// require_sso gate read scans a single bool instead of the
+// (id, kind) pair: ssoMode switches Scan to that shape and ssoVal
+// is the canned flag.
 type fakeAuthRows struct {
 	ids     []string
 	kinds   []string
 	pos     int
 	scanErr error
 	rowsErr error
+	ssoMode bool
+	ssoVal  bool
 }
 
 func (r *fakeAuthRows) Next() bool {
@@ -47,6 +52,14 @@ func (r *fakeAuthRows) Scan(dest ...any) error {
 	}
 	if r.pos == 0 || r.pos > len(r.ids) {
 		return errors.New("authread: fake scan with no row")
+	}
+	if r.ssoMode {
+		flag, ok := dest[0].(*bool)
+		if !ok {
+			return errors.New("authread: fake scan wants (*bool) in sso mode")
+		}
+		*flag = r.ssoVal
+		return nil
 	}
 	id, ok1 := dest[0].(*string)
 	kind, ok2 := dest[1].(*string)
