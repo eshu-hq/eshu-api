@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package graphread
+
+import (
+	"errors"
+	"fmt"
+
+	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+)
+
+var (
+	// ErrDeadlineRequired reports a Run whose context carries no deadline.
+	// An unbounded graph read is a caller bug, never silently allowed.
+	ErrDeadlineRequired = errors.New("graphread: read context is missing a deadline")
+	// ErrGraphReadFailed is the unclassified-failure face: the read failed
+	// for a reason that is neither unavailability nor a deadline, so the
+	// apilib handler answers its fixed 500. Its text never carries driver
+	// output.
+	ErrGraphReadFailed = errors.New("graphread: graph read failed")
+)
+
+// Closed reason labels carried on ReadError. They are the only detail a
+// log line or span may add to a sentinel.
+const (
+	reasonDeadline     = "deadline"
+	reasonConnectivity = "connectivity"
+	reasonTransient    = "transient"
+	reasonServer       = "server"
+	reasonDriver       = "driver"
+	reasonUnclassified = "unclassified"
+	reasonNoSession    = "no_session"
+)
+
+// ReadError is a classified graph-read failure. Classification consults the
+// read context first (expired is the deadline verdict, canceled stays a
+// cancel), then connectivity and transient server errors (unavailable,
+// retried once by the Runner), then everything else (failed). It
+// deliberately drops the driver's own error text: Bolt messages can quote hosts, statements, and
+// credentials, so only the sentinel, a closed Reason, and the Neo.* status
+// Code (when the server sent one) survive. Unwrap yields the sentinel, so
+// errors.Is works against the apilib verdict sentinels.
+type ReadError struct {
+	// Sentinel is the apilib verdict sentinel or ErrGraphReadFailed.
+	Sentinel error
+	// Reason is one of the closed reason labels.
+	Reason string
+	// Code is the Neo.* status code, empty when the failure was not a
+	// server response.
+	Code string
+}
+
+// Error renders the sentinel, reason, and status code only.
+func (e *ReadError) Error() string {
+	if e.Code != "" {
+		return fmt.Sprintf("%v (reason=%s code=%s)", e.Sentinel, e.Reason, e.Code)
+	}
+	return fmt.Sprintf("%v (reason=%s)", e.Sentinel, e.Reason)
+}
+
+// Unwrap returns the sentinel.
+func (e *ReadError) Unwrap() error { return e.Sentinel }
+
+// OverflowError reports that the in-flight statement cap is full. It
+// unwraps to apilib's retryable ErrGraphUnavailable, so the pinned
+// DeltaUnionGraphErrorHandler answers the retryable 503 with Retry-After.
+// ErrGraphUnavailable (not ErrReaderRetryable) is the match: the cap guards
+// the graph backend, and ErrReaderRetryable is the PG-reader face.
+type OverflowError struct {
+	// Cap is the concurrency cap that was full.
+	Cap int
+}
+
+// Error renders the cap without any backend detail.
+func (e *OverflowError) Error() string {
+	return fmt.Sprintf("graphread: concurrency cap %d reached: %v", e.Cap, apilibadmin.ErrGraphUnavailable)
+}
+
+// Unwrap returns the apilib retryable sentinel.
+func (e *OverflowError) Unwrap() error { return apilibadmin.ErrGraphUnavailable }
