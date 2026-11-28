@@ -35,8 +35,10 @@ compute flag and the auth reader pool:
   default OFF; zero-value `Server.authCompute` false,
   `api/server.go:34`; wired once at boot,
   `cmd/eshu-api/main.go:108`). Flag ON serves the pinned
-  coreserve library handler from the PG-backed store; ON with the
-  store absent or unreachable fails closed with the permanent
+  coreserve library handler from the PG-backed store after the
+  per-tenant SSO gate (`require_sso=true` closes to the local
+  503 before the handler mounts); ON with the store absent or
+  unreachable fails closed with the permanent
   local 503 and never falls back to the core fetch. Library rule
   (N1 #446 no-fork): pinned `go/coreserve v0.1.0`, no replace,
   enforced by `scripts/check-parity.sh:3276-3296`.
@@ -64,16 +66,34 @@ compute flag and the auth reader pool:
   every ON-lane failure answers the generic local 503
   (`backend_unavailable`, no `Retry-After`), the same
   `writeError` shape as the legacy path; no tenant/row/secret
-  data in errors.
-- **Parity boundary (G1-known)** — the policy port stays nil
-  (coreserve v0.1.0 exports no policy value type), so
-  `require_sso=true` diverges: legacy reports
-  `local_login_offered=false`, the ON lane reports the library
-  nil-policy default `true`. Pinned by
-  `TestProvidersCompute_SsoEnabledBoundary`. Full parity holds
-  only for sso-disabled + empty-tenant legs
-  (`TestProvidersCompute_DifferentialParity`). The boundary
-  blocks enablement, not the dark merge.
+  data in errors. The `require_sso=true` close is a denial, not
+  a shape: the 503 body never carries `local_login_offered`.
+- **Closure golden** — the runtime transitive closure over
+  `github.com/eshu-hq/eshu/...` is frozen in
+  `scripts/coreserve-v0.1.0-closure.txt` (476 lines, regen
+  command in the header) and gated by
+  `scripts/check-parity.sh`: ANY diff (growth or shrinkage)
+  fails parity, so the two pinned libraries pull no wider eshu
+  tree than recorded.
+- **Parity boundary (closed by the per-tenant SSO gate)** — the
+  ON lane consults `require_sso` through the consumer-side gate
+  (`ssoGateReader`, `api/auth_providers_compute.go`) before
+  mounting the library handler: empty `tenant_id` skips the
+  check (core parity — the library zero default), a missing
+  policy row reads as `false` (the core no-row default), `true`
+  closes to the permanent local 503 with zero core contact, and
+  a gate query error closes the same way (fail-closed,
+  explicitly stricter than the core fail-open default). The
+  library policy port stays nil but is unreachable for gated
+  tenants, so the old nil-default divergence is gone. Pinned by
+  the flipped `TestProvidersCompute_SsoEnabledBoundary`
+  (OFF `require_sso=true` 200/`false`; ON same tenant 503;
+  ON `require_sso=false` + ON no-tenant 200 matching OFF on
+  decoded shape plus `Cache-Control`/`Content-Type` — decoded,
+  not bytes: the library renders map-order keys while OFF
+  synthesizes the legacy struct order). Full-shape parity holds
+  for sso-disabled + empty-tenant legs
+  (`TestProvidersCompute_DifferentialParity`).
 - **Rollback** — exact routing/config inverse: unset the flag and
   the route core-fetches exactly 2 calls (list plus port) with
   legacy bytes (`TestProvidersCompute_FlagOffRollback`). No data
