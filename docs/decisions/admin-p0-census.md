@@ -735,7 +735,12 @@ separate Community Neo4j user before ops-prod).
   `floor(1073741824 / 3324) = 323,026`, rounded down. The no-GC
   upper bound is 2416 B/row (net allocation). The ruling's
   500,000 default rested on an unmeasured 1 KB/row estimate and is
-  not used.
+  not used. The per-row figure is noisy: reruns observed about
+  820 to 890 B/row, and at 892 B/row the formula gives 300,936, about
+  0.3% headroom over the 300,000 default. The benchmark does not
+  decide the cap; the pod RSS peak in the ops-qa live checklist
+  below is the deciding check, and the cap is lowered if that peak
+  approaches the half-limit budget.
 - **Named divergences (each pinned by a test)** —
   (a) padded scope values: apilib trims each scope, core passes the
   raw value and reports the padded scope skipped; ON answers for the
