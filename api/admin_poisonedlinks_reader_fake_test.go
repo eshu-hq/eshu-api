@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
@@ -83,6 +84,8 @@ func (r *fakePoisonedLinksRows) Values() ([]any, error) { return nil, nil }
 func (r *fakePoisonedLinksRows) RawValues() [][]byte { return nil }
 
 func (r *fakePoisonedLinksRows) Conn() *pgx.Conn { return nil }
+
+func (r *fakePoisonedLinksRows) TypeMap() *pgtype.Map { return nil }
 
 // fakePoisonedLinksPool binds one canned cursor row behind the
 // adminread Pool seam: the P-READ proof runs the real production

@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
@@ -185,6 +186,8 @@ func (r *stubPoisonedLinkRows) Values() ([]any, error) { return nil, nil }
 func (r *stubPoisonedLinkRows) RawValues() [][]byte { return nil }
 
 func (r *stubPoisonedLinkRows) Conn() *pgx.Conn { return nil }
+
+func (r *stubPoisonedLinkRows) TypeMap() *pgtype.Map { return nil }
 
 // TestScanChangedSincePoisonedLinksDerivesStatus pins the scan
 // against the core fold: a set poisoned marker derives status
