@@ -59,9 +59,10 @@ cap, the coverage floor), asserts the lane command goes red, then green, and
 leaves the tree as it found it.
 
 `make parity` also runs `bash scripts/check-parity-selftest.sh`, the
-committed self-test for the gate's apilib exemption
-(`eshu-hq/eshu-api#465`): green on the pinned module, red on hostile,
-replace, wrong-version, and non-stdlib-closure scratch modules. It also
+committed self-test for the gate's pinned-library exemptions
+(`eshu-hq/eshu-api#465`): green on the pinned modules, red on hostile,
+replace, wrong-version, non-stdlib-closure, and closure-golden
+(shrinkage, missing) scratch modules. It also
 runs standalone and leaves the tree as it found it.
 
 ## Rules that do not bend
