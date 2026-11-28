@@ -226,7 +226,7 @@ Contract record:
 ### D3-gated query POSTs (3 of 19)
 
 Wave entries in `d3Wave` (`Serve: d3ServeGated`,
-`api/d3_wave.go:68`), registered by the loop at
+`api/d3_wave.go:67`), registered by the loop at
 `api/router.go:278-282` through `s.d3ReadGate` (`api/router.go:280`).
 Same forward sites as the GETs. Contract rows:
 `contracts/d3-admin-reads.md:98` (Admin, 6 POSTs — the record still
