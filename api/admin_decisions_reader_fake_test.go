@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
@@ -75,6 +76,9 @@ func (r *fakeDecisionRows) RawValues() [][]byte { return nil }
 
 func (r *fakeDecisionRows) Conn() *pgx.Conn { return nil }
 
+// TypeMap satisfies the pgx v5.11 Rows interface (inert test fake).
+func (r *fakeDecisionRows) TypeMap() *pgtype.Map { return nil }
+
 // fakeEvidenceRows serves one canned evidence reader row in SELECT
 // column order behind pgx.Rows: the P-READ proof drives the real
 // evidence fan-out path without a live database.
@@ -131,6 +135,9 @@ func (r *fakeEvidenceRows) Values() ([]any, error) { return nil, nil }
 func (r *fakeEvidenceRows) RawValues() [][]byte { return nil }
 
 func (r *fakeEvidenceRows) Conn() *pgx.Conn { return nil }
+
+// TypeMap satisfies the pgx v5.11 Rows interface (inert test fake).
+func (r *fakeEvidenceRows) TypeMap() *pgtype.Map { return nil }
 
 // fakeDecisionsPool binds one canned decision row plus one canned
 // evidence row behind the adminread Pool seam: the P-READ proof runs
