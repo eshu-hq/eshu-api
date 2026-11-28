@@ -4,7 +4,7 @@
 package api
 
 // D3 admin/identity/recovery reads termination (Refs eshu-hq/eshu#9669,
-// part of #6707). This file owns the frozen wave table: the 11 routes
+// part of #6707). This file owns the frozen wave table: the 10 routes
 // across the 4 D1-pinned read families the satellite terminates after
 // the D2 Leaf B wave. (The 16th wave route, the admin work-items
 // query POST, promoted to its own native lane in
@@ -19,8 +19,11 @@ package api
 // api/admin_inputinvalid_terminate.go — and the 12th wave route, the
 // admin changed-since poisoned-links query POST, promoted to its
 // own native lane in eshu-hq/eshu-api#319 — see
-// api/admin_poisonedlinks_terminate.go — so the frozen table below
-// holds the remaining 11.) It mirrors the D1
+// api/admin_poisonedlinks_terminate.go — and the 11th wave route,
+// the admin replay-events query POST, promoted to its own native
+// lane in eshu-hq/eshu-api#332 — see
+// api/admin_replayevents_terminate.go — so the frozen table below
+// holds the remaining 10.) It mirrors the D1
 // pins (AdminReadAdmissionContractVersion,
 // AdminIdentityReadAdmissionContractVersion,
 // GovernanceAuditReadAdmissionContractVersion,
@@ -58,12 +61,12 @@ package api
 // credential-less callers (and junk-cookie carriers) keep the standing
 // dest 401. There is no public carve-out in this lane — every D3 read
 // is an admin/audit read the core serves authed. The promoted
-// work-items, dead-letters, decisions, input-invalid-facts, and
-// poisoned-links queries keep the same gate on their own anchors
-// (see api/admin_workitems_terminate.go,
+// work-items, dead-letters, decisions, input-invalid-facts,
+// poisoned-links, and replay-events queries keep the same gate on
+// their own anchors (see api/admin_workitems_terminate.go,
 // api/admin_deadletters_terminate.go, api/admin_decisions_terminate.go,
-// api/admin_inputinvalid_terminate.go,
-// api/admin_poisonedlinks_terminate.go); only their terminals differ.
+// api/admin_inputinvalid_terminate.go, api/admin_poisonedlinks_terminate.go,
+// api/admin_replayevents_terminate.go); only their terminals differ.
 const d3ServeGated = "gated"
 
 // d3Route is one frozen D3 wave entry: the exact cross-repo surface
@@ -78,7 +81,7 @@ type d3Route struct {
 	Fragment string
 }
 
-// d3Wave is the frozen D3 termination target: 11 routes across the 4
+// d3Wave is the frozen D3 termination target: 10 routes across the 4
 // D1-pinned families (admin query POSTs, admin identity GETs,
 // governance-audit GETs, terminal-failure query POSTs). The admin
 // work-items query POST promoted out in eshu-hq/eshu-api#335 (see
@@ -90,11 +93,12 @@ type d3Route struct {
 // input-invalid-facts query POST promoted out in
 // eshu-hq/eshu-api#326 (see api/admin_inputinvalid_terminate.go),
 // and the admin changed-since poisoned-links query POST promoted out
-// in eshu-hq/eshu-api#319 (see api/admin_poisonedlinks_terminate.go).
+// in eshu-hq/eshu-api#319 (see api/admin_poisonedlinks_terminate.go),
+// and the admin replay-events query POST promoted out in
+// eshu-hq/eshu-api#332 (see api/admin_replayevents_terminate.go).
 // TestD3WaveFrozen pins it entry by entry; a wave change moves the
 // spec, the skeleton table, and this mirror together.
 var d3Wave = []d3Route{
-	{Method: "POST", Path: "/api/v0/admin/replay-events/query", Family: "admin", Serve: d3ServeGated, Fragment: "paths/status/admin.go"},
 	{Method: "GET", Path: "/api/v0/auth/admin/api-tokens", Family: "admin_identity", Serve: d3ServeGated, Fragment: "paths/auth/admin_reads.go"},
 	{Method: "GET", Path: "/api/v0/auth/admin/idp-group-mappings", Family: "admin_identity", Serve: d3ServeGated, Fragment: "paths/auth/admin_reads.go"},
 	{Method: "GET", Path: "/api/v0/auth/admin/idp-providers", Family: "admin_identity", Serve: d3ServeGated, Fragment: "paths/auth/admin_reads.go"},

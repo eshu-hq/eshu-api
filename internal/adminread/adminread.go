@@ -7,18 +7,21 @@
 // the decisions query native lane (satellite eshu-hq/eshu-api#325),
 // the input-invalid-facts query native lane (satellite
 // eshu-hq/eshu-api#326), the poisoned-links query native lane
-// (satellite eshu-hq/eshu-api#319), and the reindex-progress read
-// native lane (satellite eshu-hq/eshu-api#170). It implements the
-// pinned apilib WorkItemStore, DeadLetterStore, DecisionStore,
-// InputInvalidStore, PoisonedLinkStore, and MaintenanceStore ports
+// (satellite eshu-hq/eshu-api#319), the replay-events query native
+// lane (satellite eshu-hq/eshu-api#332), and the reindex-progress
+// read native lane (satellite eshu-hq/eshu-api#170). It implements
+// the pinned apilib WorkItemStore, DeadLetterStore, DecisionStore,
+// InputInvalidStore, PoisonedLinkStore, ReplayEventStore, and
+// MaintenanceStore ports
 // over bounded SELECTs, issuing no
 // writes, no DDL, and no lock or advisory calls — every query is
 // grantable to a read-only role, which is the constraint this package
 // exists to hold (work-items lane; the dead-letters lane documents
 // its own contract in deadletters.go, the decisions lane in
 // decisions.go, the input-invalid-facts lane in inputinvalid.go, the
-// poisoned-links lane in poisonedlinks.go, and the reindex-progress
-// lane in reindexprogress.go):
+// poisoned-links lane in poisonedlinks.go, the replay-events lane
+// in replayevents.go, and the reindex-progress lane in
+// reindexprogress.go):
 //
 //   - the only table touched is fact_work_items, SELECT only;
 //   - the only columns read are work_item_id, scope_id,
@@ -43,6 +46,7 @@
 //	GRANT SELECT ON projection_decision_evidence TO eshu_api_admin_read;
 //	GRANT SELECT ON reducer_input_invalid_facts TO eshu_api_admin_read;
 //	GRANT SELECT ON changed_since_scope_cursor TO eshu_api_admin_read;
+//	GRANT SELECT ON fact_replay_events TO eshu_api_admin_read;
 //	GRANT SELECT ON runtime_ingester_control TO eshu_api_admin_read;
 //	GRANT SELECT ON repository_reindex_requests TO eshu_api_admin_read;
 //	GRANT SELECT ON scope_generations TO eshu_api_admin_read;
@@ -61,7 +65,10 @@
 // only the poisoned-links lane (satellite eshu-hq/eshu-api#319),
 // which reads the cursor join to the already-granted
 // ingestion_scopes: still SELECT-only, still grantable to a reader.
-// The runtime_ingester_control, repository_reindex_requests, and
+// The fact_replay_events grant serves only the replay-events lane
+// (satellite eshu-hq/eshu-api#332): still SELECT-only, still
+// grantable to a reader. The runtime_ingester_control,
+// repository_reindex_requests, and
 // scope_generations grants serve only the reindex-progress lane
 // (satellite eshu-hq/eshu-api#170): still SELECT-only, still
 // grantable to a reader.
