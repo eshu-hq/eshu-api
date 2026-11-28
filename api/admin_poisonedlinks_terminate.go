@@ -41,10 +41,12 @@ import (
 // configured (never Retry-After).
 //
 // Cookie rule (D2 follow-up lesson): only session-cookie-shaped
-// credentials relay — the gate reuses hasSessionCookie, so the
-// credential matrix is bit-identical to the wave loop this route
-// leaves. An empty-valued session cookie stays credential-less
-// (dest 401 with zero core contact), exactly as today.
+// credentials relay — the gate reuses hasSessionCookie
+// (name-shape only), so the credential matrix is bit-identical
+// to the wave loop this route leaves. A stale-suffixed or
+// otherwise non-session cookie stays credential-less (dest 401
+// with zero core contact), exactly as today; an exact-name
+// cookie of any value relays for the core to judge.
 //
 // Store rule: the reader is SELECT-only over
 // changed_since_scope_cursor joined to ingestion_scopes for the
