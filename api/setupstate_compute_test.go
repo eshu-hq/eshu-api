@@ -261,6 +261,21 @@ func TestSetupStateCompute_BootstrapModeFromEnv(t *testing.T) {
 	}
 }
 
+// TestSetupStateCompute_BootstrapModeNilGetenvReadsProcessEnv covers
+// the nil-getenv default leg: with the variable unset in the
+// process, the loader falls back to os.Getenv and returns the
+// generated default. Not parallel: it mutates process env.
+func TestSetupStateCompute_BootstrapModeNilGetenvReadsProcessEnv(t *testing.T) {
+	t.Setenv(BootstrapModeEnvVar, "")
+	got, err := BootstrapModeFromEnv(nil)
+	if err != nil {
+		t.Fatalf("BootstrapModeFromEnv(nil) with unset env = %v, want no error", err)
+	}
+	if got != "generated" {
+		t.Fatalf("BootstrapModeFromEnv(nil) with unset env = %q, want the generated default", got)
+	}
+}
+
 // TestSetupStateCompute_BootstrapModeDefaultsEmpty pins the dark
 // default: a fresh server carries the zero mode, and the OFF lane
 // never emits it — the mode only reaches the wire through the

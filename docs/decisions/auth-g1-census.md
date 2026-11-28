@@ -5,12 +5,12 @@ flag-gated G1 compute lanes; it changes no behavior and authorizes
 no enablement. Any lane move after this census must diff against
 this table and update it in the same change.
 
-**Baseline identity** — branch `drive/196-auth-signin-policy`,
-base `origin/main 4670fac` ("Merge pull request #477"). The
-sign-in-policy lane lands here (#196); #195 fills its row in its
-own leaf. The admin census (`admin-p0-census.md`) explicitly scoped
-auth out; this file is the auth-side counterpart for G1 only, not a
-full 59-leaf census.
+**Baseline identity** — branch `drive/195-auth-setup-state`,
+base `origin/main 04f4bcf` ("Merge pull request #476"). The
+setup-state lane lands here (#195, last of the G1 trio); #191 and
+#196 rows below are carried unchanged. The admin census
+(`admin-p0-census.md`) explicitly scoped auth out; this file is the
+auth-side counterpart for G1 only, not a full 59-leaf census.
 
 ## Census scope
 
@@ -20,8 +20,8 @@ compute flag and the auth reader pool:
 | # | Operation | Leaf | Row |
 | --- | --- | --- | --- |
 | #191 | `GET /api/v0/auth/providers` | first | filled below |
-| #196 | `GET /api/v0/auth/sign-in-policy` | second (this change) | filled below |
-| #195 | `GET /api/v0/auth/setup-state` | last | pending |
+| #196 | `GET /api/v0/auth/sign-in-policy` | second | filled below |
+| #195 | `GET /api/v0/auth/setup-state` | last (this change) | filled below |
 
 ## The two lanes (definitions)
 
@@ -188,9 +188,97 @@ compute flag and the auth reader pool:
   legacy bytes (`TestSignInPolicyCompute_FlagOffRollback`). No
   data migration involved.
 
-## P0 row: #195 (pending)
+## P0 row: #195 `GET /api/v0/auth/setup-state`
 
-TBD in its leaf: store cell (expected: same reader role and
-pool), auth class (public pre-auth like #191/#196, to be verified
-against the router), consistency, and parity legs. No numbers are
-invented here; silence means unrecorded.
+- **Store class** — PG reader role (`internal/authread`): the
+  SAME pool as #191/#196 (no new DSN, no new pool, combined budget
+  unchanged: all three pre-auth routes share the 5 conns/replica
+  and the `ReaderBudget` validation). Seal minimization:
+  `identity_bootstrap_credentials` EXISTS-only — one SELECT-only
+  PK point query over the fixed `default`/`default` bootstrap slot
+  (the core seeding contract
+  `pgstorage.BootstrapAdminTenantID/WorkspaceID`, never caller
+  input: the route has no tenant param), and NO credential column
+  is ever selected: the predicate names `sealed_credential`
+  (unconsumed AND non-empty is the seal) but the value never
+  leaves the row — no sealed_credential, key_id, or hash is
+  projected, and the lane holds no DEK and no keyring. A missing,
+  consumed, or cleared row reads as false (no retrievable
+  credential), never an error. No writes, no DDL, no locks, no tx.
+  The grant block gains
+  `GRANT SELECT ON identity_bootstrap_credentials` (the predicate
+  needs the column privilege even though the value is never
+  selected — the grant stays table-level SELECT, the read still
+  projects no credential column).
+- **Auth classes** — public pre-auth: no credential required.
+  Route stays outside the auth gate
+  (`api/router.go:93-94`, retargeted same lines to
+  `serveSetupStateRouted`); census claim `Credential: "public"`
+  (`api/setupstate_compute_test.go:152-153`, mirroring the #191
+  claim at `api/auth_providers_compute_test.go:163`).
+- **Consistency needs** — read-only seal signal; exactly +1 PK
+  point query per request and NO cache (a sealed seal must not be
+  cached — every GET re-reads). Read-replica eligible with a
+  disclosed stale window: a replica may report open briefly after
+  the seal, but the GET grants nothing, and the POST trio stays
+  core write-through re-checking the seal on the primary per
+  request, so the window grants no access.
+- **Read/mutation semantics** — pure read. True-or-false is data:
+  the seal bit answers the route's only question, and the
+  bootstrap_mode echo rides the same 200 verbatim as console
+  messaging only — it gates nothing dest-side, exactly like the
+  core `handleState` the lane replaces. Denial non-disclosure:
+  every ON-lane failure answers the generic local 503
+  (`backend_unavailable`, no `Retry-After`), the same
+  `writeError` shape as the legacy path; no seal material in
+  errors, never a `needs_setup`/`bootstrap_mode` key on a 503,
+  never a `Location` or `Set-Cookie`, never a 410, never a fetch
+  fallback, never a defaulted bool, and no `Cache-Control` on the
+  200 or any 503 (the seal is never cached).
+- **Bootstrap-mode wiring (the only genuinely new wiring)** —
+  the OFF lane copies the mode from the core fetch; the ON lane
+  never fetches, so the mode comes from deployment config: the
+  binary loads `ESHU_AUTH_BOOTSTRAP_MODE` (the same variable the
+  core seeding reads — no new flag, no new name) through
+  `BootstrapModeFromEnv` ONLY when the compute flag is ON
+  (empty reads as the generated default; `generated`/`sso-only`/
+  `disabled` pass through verbatim and case-sensitively; anything
+  else refuses the boot). Flag OFF never reads the variable, so
+  an invalid value changes nothing while the lane stays dark —
+  an env-split divergence by construction: the mode source
+  differs per lane by enablement, pinned by
+  `TestHandlerSetupStateBootstrapModeIgnoredWhenOff`.
+- **Parity boundary (closed divergences)** — the DifferentialParity
+  canonical standard (200 both lanes, bodies equal after JSON
+  decoding, equal `Cache-Control` and `Content-Type`) holds for
+  open true/generated, sealed false/generated, false/sso-only,
+  false/disabled, both Accepts flat, the v1 alias, the slash twin,
+  the `/setup-state/extra` subtree (both terminate with the seal
+  200 from the matched route — never the standing 401 other
+  public lanes keep on their twins), and the ignored `?wizard=1`
+  query, plus the nil-core 503 pair
+  (`TestSetupStateCompute_DifferentialParity`,
+  `TestSetupStateCompute_NilCoreParity`,
+  `TestSetupStateCompute_TrailingSlashParity`). Disclosed
+  divergences, all fail-closed ON: a store outage/absence (or a
+  reader-missing store) answers OFF 200-via-core vs ON 503;
+  a dead core answers OFF 503 vs ON 200 (the ON lane never
+  fetches); the replica stale window above; the env-split mode
+  source above; the pre-existing deep-path dest-200 vs core-404
+  (dest matched the twin subtree on both lanes — carried, not
+  introduced); telemetry OFF `core_ok` vs ON `local_ok` (no core
+  answered the ON lane). The interplay proof runs ALL THREE
+  leaves from the same server and the same store (gated tenant:
+  providers 503 + sign-in 200-true + setup-state 200 with its own
+  seal bit; open tenant: all three 200).
+- **Closure golden** — unchanged: the runtime transitive closure
+  over `github.com/eshu-hq/eshu/...` stays frozen at 490 lines
+  (476 packages plus header)
+  in `scripts/coreserve-v0.1.0-closure.txt`; the leaf adds no
+  import outside the pinned set (`go.mod`/`go.sum` untouched).
+- **Rollback** — exact routing/config inverse: unset the flag
+  and the route core-fetches exactly 1 call per spelling (exact,
+  twin, v1 — the single-fetch shape: the twin and v1 spellings
+  each fetch the canonical core path once) with legacy bytes
+  (`TestSetupStateCompute_FlagOffRollback`). No data migration
+  involved.
