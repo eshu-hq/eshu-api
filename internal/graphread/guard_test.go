@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -114,6 +115,12 @@ type driverSurface struct {
 	// hits are violations: a selector outside the allowlist, a dot or blank
 	// import, or a SessionConfig literal that is not explicitly read mode.
 	hits []string
+	// methodHits are write or transaction verbs reached as methods, or
+	// methods outside allowedDriverMethods on a driver, session, or result
+	// value. They are only enforced for the graphread package.
+	methodHits []string
+	// methodCalls counts allowlisted method calls on driver values.
+	methodCalls map[string]int
 	// sessionLiterals counts neo4j.SessionConfig composite literals.
 	sessionLiterals int
 	// newSessionCalls counts calls whose selector name is NewSession.
@@ -175,6 +182,7 @@ func scanDriverSurface(t *testing.T, name, src string) driverSurface {
 		}
 		return true
 	})
+	out.methodHits, out.methodCalls = scanDriverMethods(name, f, qualifiers)
 	return out
 }
 
@@ -228,9 +236,14 @@ func TestGuard_DriverImportIsConfinedToOneFile(t *testing.T) {
 }
 
 // TestGuard_DriverSurfaceIsTheReadOnlyAllowlist pins control (c): every
-// driver member non-test code touches is in the closed allowlist, there is
-// exactly one SessionConfig literal and it is explicitly read mode, and
-// there is exactly one NewSession call site.
+// driver package member non-test code touches is in the closed allowlist,
+// there is exactly one SessionConfig literal and it is explicitly read mode,
+// and there is exactly one NewSession call site. In the graphread package it
+// also refuses write or transaction verbs reached as methods (ExecuteWrite,
+// BeginTransaction, Query*, ...) and any method outside Run, Close, Collect,
+// NewSession on a driver, session, or result value. The method check is
+// name-based per file and scoped to graphread so unrelated stdlib calls
+// elsewhere in the module are not judged.
 func TestGuard_DriverSurfaceIsTheReadOnlyAllowlist(t *testing.T) {
 	t.Parallel()
 
@@ -244,6 +257,9 @@ func TestGuard_DriverSurfaceIsTheReadOnlyAllowlist(t *testing.T) {
 		surface := scanDriverSurface(t, file, string(src))
 		if len(surface.hits) > 0 {
 			t.Fatalf("driver surface outside the read-only allowlist: %v", surface.hits)
+		}
+		if filepath.ToSlash(filepath.Dir(file)) == filepath.ToSlash(filepath.Join(root, loneDriverImporter)) && len(surface.methodHits) > 0 {
+			t.Fatalf("driver methods outside the read-only allowlist: %v", surface.methodHits)
 		}
 		literals += surface.sessionLiterals
 		calls += surface.newSessionCalls
@@ -270,10 +286,18 @@ func TestGuard_ScannersGoRedOnViolations(t *testing.T) {
 		"explicit write mode":                    head + `var c = neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite}`,
 		"ExecuteQuery":                           head + `func f(d neo4j.DriverWithContext) { _, _ = neo4j.ExecuteQuery[any](nil, d, "CREATE ()", nil, nil) }`,
 		"legacy NewDriver":                       head + `func f() { _, _ = neo4j.NewDriver("x", nil); _ = neo4j.WriteTransaction }`,
+		"session.ExecuteWrite":                   head + `func f(s neo4j.SessionWithContext) { _, _ = s.ExecuteWrite(nil, nil) }`,
+		"session.ExecuteRead":                    head + `func f(s neo4j.SessionWithContext) { _, _ = s.ExecuteRead(nil, nil) }`,
+		"session.BeginTransaction":               head + `func f(s neo4j.SessionWithContext) { _, _ = s.BeginTransaction(nil) }`,
+		"chained NewSession.ExecuteWrite":        head + `func f(d neo4j.DriverWithContext) { _, _ = d.NewSession(nil, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead}).ExecuteWrite(nil, nil) }`,
+		"inferred session.ExecuteWrite":          head + `func f(d neo4j.DriverWithContext) { s := d.NewSession(nil, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead}); _, _ = s.ExecuteWrite(nil, nil) }`,
+		"field session non-allowlisted method":   head + `type t struct{ s neo4j.SessionWithContext }; func (x t) f() { _ = x.s.LastBookmarks() }`,
+		"driver ExecuteQueryBookmarkManager":     head + `func f(d neo4j.DriverWithContext) { _ = d.ExecuteQueryBookmarkManager() }`,
+		"any-receiver Query method":              "package x\n\nfunc f(x interface{ QueryRow() }) { x.QueryRow() }",
 		"dot import":                             "package x\n\nimport . \"github.com/neo4j/neo4j-go-driver/v5/neo4j\"\n",
 	}
 	for name, src := range violations {
-		if hits := scanDriverSurface(t, "bad.go", src).hits; len(hits) == 0 {
+		if got := scanDriverSurface(t, "bad.go", src); len(got.hits)+len(got.methodHits) == 0 {
 			t.Errorf("%s: scanner found no violation in %q", name, src)
 		}
 	}
@@ -292,12 +316,14 @@ func TestGuard_ScannersGoRedOnViolations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read driver.go: %v", err)
 	}
-	if got := scanDriverSurface(t, "driver.go", string(shipped)); len(got.hits) != 0 || got.sessionLiterals != 1 || got.newSessionCalls != 1 {
-		t.Errorf("shipped driver.go: hits=%v literals=%d calls=%d, want clean with 1 literal and 1 call", got.hits, got.sessionLiterals, got.newSessionCalls)
+	if got := scanDriverSurface(t, "driver.go", string(shipped)); len(got.hits)+len(got.methodHits) != 0 || got.sessionLiterals != 1 || got.newSessionCalls != 1 {
+		t.Errorf("shipped driver.go: hits=%v method hits=%v literals=%d calls=%d, want clean with 1 literal and 1 call", got.hits, got.methodHits, got.sessionLiterals, got.newSessionCalls)
+	} else if want := map[string]int{"NewSession": 1, "Run": 1, "Close": 2, "Collect": 1}; !reflect.DeepEqual(got.methodCalls, want) {
+		t.Errorf("shipped driver.go driver-value method calls = %v, want %v", got.methodCalls, want)
 	}
 
 	benign := "package x\n\n// AccessModeWrite, ExecuteWrite and BeginTransaction are banned here.\nvar s = \"ExecuteWrite\"\n"
-	if got := scanDriverSurface(t, "benign.go", benign); len(got.hits) != 0 {
+	if got := scanDriverSurface(t, "benign.go", benign); len(got.hits)+len(got.methodHits) != 0 {
 		t.Errorf("comment/string mentions flagged: %v", got.hits)
 	}
 

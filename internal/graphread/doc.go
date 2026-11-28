@@ -57,14 +57,6 @@
 // is not neo4j. The password never appears in an error, a span, or any
 // fmt rendering of Config.
 //
-// # Configuration
-//
-// The lane reads only its own environment names (config.go); the legacy
-// NEO4J_* variables and ESHU_GRAPH_BACKEND never count as consent, and
-// the loader fails closed when the opt-in is set while the graph backend
-// is not neo4j. The password never appears in an error, a span, or any
-// fmt rendering of Config.
-//
 // # Errors
 //
 // Classification consults the read context first: an expired read context
