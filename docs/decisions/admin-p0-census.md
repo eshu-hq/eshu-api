@@ -719,7 +719,12 @@ separate Community Neo4j user before ops-prod).
   The reader probes `pg_is_in_recovery()` first and answers the
   permanent unconfigured 503 on a standby. The admin DSN is
   replica-assumed today, so enablement needs a primary DSN and a
-  primary-line budget re-size.
+  primary-line budget re-size. The DSN must pin the primary:
+  `target_session_attrs=read-write`, or a single-host DSN that points
+  at the primary. The `pg_is_in_recovery()` probe and the four reads
+  are separate pool queries, so on a multi-host DSN without that
+  parameter a later read could land on a standby after the probe
+  passed.
 - **Read-only** — SELECT only; no writes, DDL, locks, or repairs.
 - **Budgets** — 30 s request budget (`DeltaUnionRequestBudget`,
   equal to the relay dispatch timeout, under the 45 s server write
@@ -785,7 +790,8 @@ separate Community Neo4j user before ops-prod).
   core byte for byte (`TestDeltaUnionOffRollbackRelaysByteForByte`).
 - **Live proof (gates enablement, not merge; not run)** — on ops-qa:
   preconditions (grant applied, `pg_is_in_recovery()` false through
-  the reader DSN, `max_connections` and the primary-line arithmetic,
+  the reader DSN with `target_session_attrs=read-write` or a
+  single-host primary DSN, `max_connections` and the primary-line arithmetic,
   pod memory limit, Neo4j edition and user); OFF baseline call; ON
   same call byte-equal on a quiescent scope with every header
   difference classified; zero core-origin requests plus the

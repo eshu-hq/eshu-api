@@ -152,6 +152,10 @@ forwards to core exactly as before. Flag on:
   this lane answers the unconfigured 503. Enabling it needs a DSN on the
   primary, the primary-line budget re-size, and the column-level
   `fact_records` grant (see `docs/decisions/admin-p0-census.md`, #169).
+  The DSN must pin the primary with `target_session_attrs=read-write` or
+  be a single-host primary DSN: the primary probe and the four reads are
+  separate pool queries, so a multi-host DSN without it could land a
+  later read on a standby.
 
 The graph adapter's loader rules still hold:
 
