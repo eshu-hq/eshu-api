@@ -46,13 +46,13 @@ import (
 // lane, not a defect: it answers the apilib 503 locally and never
 // forwards.
 //
-// Required fields (core parity, served by the pinned apilib v0.3.0,
+// Required fields (core parity, served by the pinned apilib v0.4.0,
 // no dest-side fork): repository_id and source_run_id are required
 // with the core-identical detail; an absent limit defaults to 100,
 // like core.
 //
 // Admission pin: the apilib decisions contract v0 (the pinned
-// external apilib v0.3.0, no replace). The served bytes are the
+// external apilib v0.4.0, no replace). The served bytes are the
 // apilib ServeDecisionsQuery rendering of the reader rows: {count,
 // decisions} with core field/RFC3339/pointer-omission parity plus
 // the joined evidence — the apilib handler owns that shape, this

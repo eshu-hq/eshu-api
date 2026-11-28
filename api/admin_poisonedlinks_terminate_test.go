@@ -46,7 +46,7 @@ import (
 // backend text).
 //
 // Required fields (core parity, limit/timeout_ms enforced dest-side
-// because the pinned apilib v0.3.0 defaults instead of requiring):
+// because the pinned apilib v0.4.0 defaults instead of requiring):
 // limit (1-500) and timeout_ms (1-30000) are required with the
 // core-identical bounds. The timeout also bounds the store call
 // through the request context. The optional status validates inside
