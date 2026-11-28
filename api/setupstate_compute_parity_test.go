@@ -90,11 +90,11 @@ func TestSetupStateCompute_DifferentialParity(t *testing.T) {
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		for _, tc := range []struct {
-			name  string
-			body  string
-			need  bool
-			mode  string
-			path  string
+			name string
+			body string
+			need bool
+			mode string
+			path string
 		}{
 			{"open", `{"needs_setup":true,"bootstrap_mode":"generated"}`, true, "generated", "/api/v0/auth/setup-state"},
 			{"sealed", `{"needs_setup":false,"bootstrap_mode":"generated"}`, false, "generated", "/api/v0/auth/setup-state"},
