@@ -54,6 +54,103 @@ SRC_SHA_ROW7="901e44977c4ecdd8ce7203d8ac0e2ff299a91a80"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
+# No-core-import proof (native-dispatch pilot, arbiter ruling (a)):
+# the runtime module must not import eshu-hq/eshu core packages; dest
+# dispatches over HTTP write-through. Two exemptions, per the P1
+# shared-library GO (eshu-hq/eshu-api#456) and the G1 auth drive
+# (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
+# the pinned github.com/eshu-hq/eshu/go/apilib v0.3.0 — versioned,
+# stdlib-only, per-family mounts, no replace — and the pinned
+# github.com/eshu-hq/eshu/go/coreserve v0.1.0 — versioned, per-handler
+# mounts, no replace. Everything else under eshu-hq/eshu (go/internal
+# query tree, sdk, any other sibling) stays banned, and a
+# listing-tool failure is never proof. The direct-import ban below is
+# necessary but not sufficient: the pinned transitive-closure golden
+# after it proves the version-pinned libraries pull no wider eshu
+# tree than recorded — neither growth (a new core package behind a
+# bumped pin) nor shrinkage may land silently. (apilib's
+# stdlib-only slimness is proven separately below.)
+# $1 is the module root to prove; the gate passes REPO_ROOT. go list
+# invocations run in subshells under $1 and the golden path is
+# root-relative, so the self-test can drive the whole block against
+# scratch modules carrying their own golden.
+check_no_core_import() {
+  local root="$1"
+  if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
+    echo "FAIL: go list -deps failed, no-core-import unproven" >&2
+    cat "${tmpdir}/deps.err" >&2
+    exit 1
+  fi
+  apilib_pin="$(cd "${root}" && go list -m -f '{{.Version}} {{if .Replace}}replaced{{else}}clean{{end}}' github.com/eshu-hq/eshu/go/apilib 2>"${tmpdir}/apilib.err")" || {
+    echo "FAIL: go list -m apilib failed, apilib exemption unproven" >&2
+    cat "${tmpdir}/apilib.err" >&2
+    exit 1
+  }
+  if [ "${apilib_pin}" != "v0.3.0 clean" ]; then
+    echo "FAIL: apilib exemption needs exactly v0.3.0 with no replace, got: ${apilib_pin}" >&2
+    exit 1
+  fi
+  if ! (cd "${root}" && go list -deps 'github.com/eshu-hq/eshu/go/apilib/...') >"${tmpdir}/apilib.deps" 2>"${tmpdir}/apilib.deps.err"; then
+    echo "FAIL: go list -deps apilib failed, apilib slimness unproven" >&2
+    cat "${tmpdir}/apilib.deps.err" >&2
+    exit 1
+  fi
+  awk -F/ '$1 ~ /\./' "${tmpdir}/apilib.deps" | grep -v '^github\.com/eshu-hq/eshu/go/apilib\(/\|$\)' >"${tmpdir}/apilib.extra" || true
+  if [ -s "${tmpdir}/apilib.extra" ]; then
+    echo "FAIL: pinned apilib closure is not stdlib-only (eshu-hq/eshu-api#456 slim rule)" >&2
+    cat "${tmpdir}/apilib.extra" >&2
+    exit 1
+  fi
+  coreserve_pin="$(cd "${root}" && go list -m -f '{{.Version}} {{if .Replace}}replaced{{else}}clean{{end}}' github.com/eshu-hq/eshu/go/coreserve 2>"${tmpdir}/coreserve.err")" || {
+    echo "FAIL: go list -m coreserve failed, coreserve exemption unproven" >&2
+    cat "${tmpdir}/coreserve.err" >&2
+    exit 1
+  }
+  if [ "${coreserve_pin}" != "v0.1.0 clean" ]; then
+    echo "FAIL: coreserve exemption needs exactly v0.1.0 with no replace, got: ${coreserve_pin}" >&2
+    exit 1
+  fi
+  if ! (cd "${root}" && go list -f '{{join .Imports "\n"}}' ./api/... ./internal/... ./cmd/...) >"${tmpdir}/direct" 2>"${tmpdir}/direct.err"; then
+    echo "FAIL: go list direct imports failed, no-core-import unproven" >&2
+    cat "${tmpdir}/direct.err" >&2
+    exit 1
+  fi
+  { grep '^github\.com/eshu-hq/eshu\(/\|$\)' "${tmpdir}/direct" | grep -v '^github\.com/eshu-hq/eshu/go/apilib\(/\|$\)' | grep -v '^github\.com/eshu-hq/eshu/go/coreserve\(/\|$\)' || true; } >"${tmpdir}/core.deps"
+  if [ -s "${tmpdir}/core.deps" ]; then
+    echo "FAIL: runtime packages import eshu-hq/eshu code outside the pinned libraries (HTTP write-through or pinned apilib/coreserve only)" >&2
+    cat "${tmpdir}/core.deps" >&2
+    exit 1
+  fi
+  echo "OK: runtime packages import no eshu-hq/eshu code outside pinned go/apilib v0.3.0 and go/coreserve v0.1.0"
+  if [ ! -s "${root}/scripts/coreserve-v0.1.0-closure.txt" ]; then
+    echo "FAIL: scripts/coreserve-v0.1.0-closure.txt is missing or empty" >&2
+    exit 1
+  fi
+  if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/closure" 2>"${tmpdir}/closure.err"; then
+    echo "FAIL: go list -deps failed, transitive closure unproven" >&2
+    cat "${tmpdir}/closure.err" >&2
+    exit 1
+  fi
+  { grep '^github\.com/eshu-hq/eshu/' "${tmpdir}/closure" | grep -v '^github\.com/eshu-hq/eshu-api/' | sort || true; } >"${tmpdir}/closure.actual"
+  grep -v '^#' "${root}/scripts/coreserve-v0.1.0-closure.txt" >"${tmpdir}/closure.want" || true
+  if ! diff -u "${tmpdir}/closure.want" "${tmpdir}/closure.actual" >"${tmpdir}/closure.diff"; then
+    echo "FAIL: transitive eshu closure differs from scripts/coreserve-v0.1.0-closure.txt (growth or shrinkage)" >&2
+    cat "${tmpdir}/closure.diff" >&2
+    exit 1
+  fi
+  echo "OK: transitive eshu closure matches the pinned golden"
+}
+
+# Self-test mode (eshu-hq/eshu-api#465): run only the no-core-import
+# proof, against CHECK_PARITY_MODULE_DIR (default REPO_ROOT), and exit.
+# scripts/check-parity-selftest.sh drives the block this way against
+# scratch modules; the gate's own Makefile/CI invocation never sets the
+# variable, so the default run is unchanged.
+if [ -n "${CHECK_PARITY_APILIB_ONLY:-}" ]; then
+  check_no_core_import "${CHECK_PARITY_MODULE_DIR:-${REPO_ROOT}}"
+  exit 0
+fi
+
 fetch() {
   local path="$1"
   curl -fsSL --retry 3 "${RAW}/${path}" -o "${tmpdir}/fetched" || {
@@ -3234,95 +3331,8 @@ for call in '.Query(' ParseForm FormValue PathValue '.RequestURI' '"tenant_id"' 
 done
 echo "OK: W7-read admin sign-in-policy lane file carries no dest-side store or parse"
 
-# No-core-import proof (native-dispatch pilot, arbiter ruling (a)):
-# the runtime module must not import eshu-hq/eshu core packages; dest
-# dispatches over HTTP write-through. Two exemptions, per the P1
-# shared-library GO (eshu-hq/eshu-api#456) and the G1 auth drive
-# (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
-# the pinned github.com/eshu-hq/eshu/go/apilib v0.3.0 — versioned,
-# stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.1.0 — versioned, per-handler
-# mounts, no replace. Everything else under eshu-hq/eshu (go/internal
-# query tree, sdk, any other sibling) stays banned, and a
-# listing-tool failure is never proof. The direct-import ban below is
-# necessary but not sufficient: the pinned transitive-closure golden
-# after it proves the version-pinned libraries pull no wider eshu
-# tree than recorded — neither growth (a new core package behind a
-# bumped pin) nor shrinkage may land silently. (apilib's
-# stdlib-only slimness is proven separately below.)
-if ! go list -deps ./api/... ./internal/... ./cmd/... >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
-  echo "FAIL: go list -deps failed, no-core-import unproven" >&2
-  cat "${tmpdir}/deps.err" >&2
-  exit 1
-fi
-apilib_pin="$(go list -m -f '{{.Version}} {{if .Replace}}replaced{{else}}clean{{end}}' github.com/eshu-hq/eshu/go/apilib 2>"${tmpdir}/apilib.err")" || {
-  echo "FAIL: go list -m apilib failed, apilib exemption unproven" >&2
-  cat "${tmpdir}/apilib.err" >&2
-  exit 1
-}
-if [ "${apilib_pin}" != "v0.3.0 clean" ]; then
-  echo "FAIL: apilib exemption needs exactly v0.3.0 with no replace, got: ${apilib_pin}" >&2
-  exit 1
-fi
-if ! go list -deps 'github.com/eshu-hq/eshu/go/apilib/...' >"${tmpdir}/apilib.deps" 2>"${tmpdir}/apilib.deps.err"; then
-  echo "FAIL: go list -deps apilib failed, apilib slimness unproven" >&2
-  cat "${tmpdir}/apilib.deps.err" >&2
-  exit 1
-fi
-awk -F/ '$1 ~ /\./' "${tmpdir}/apilib.deps" | grep -v '^github\.com/eshu-hq/eshu/go/apilib\(/\|$\)' >"${tmpdir}/apilib.extra" || true
-if [ -s "${tmpdir}/apilib.extra" ]; then
-  echo "FAIL: pinned apilib closure is not stdlib-only (eshu-hq/eshu-api#456 slim rule)" >&2
-  cat "${tmpdir}/apilib.extra" >&2
-  exit 1
-fi
-coreserve_pin="$(go list -m -f '{{.Version}} {{if .Replace}}replaced{{else}}clean{{end}}' github.com/eshu-hq/eshu/go/coreserve 2>"${tmpdir}/coreserve.err")" || {
-  echo "FAIL: go list -m coreserve failed, coreserve exemption unproven" >&2
-  cat "${tmpdir}/coreserve.err" >&2
-  exit 1
-}
-if [ "${coreserve_pin}" != "v0.1.0 clean" ]; then
-  echo "FAIL: coreserve exemption needs exactly v0.1.0 with no replace, got: ${coreserve_pin}" >&2
-  exit 1
-fi
-if ! go list -f '{{join .Imports "\n"}}' ./api/... ./internal/... ./cmd/... >"${tmpdir}/direct" 2>"${tmpdir}/direct.err"; then
-  echo "FAIL: go list direct imports failed, no-core-import unproven" >&2
-  cat "${tmpdir}/direct.err" >&2
-  exit 1
-fi
-{ grep '^github\.com/eshu-hq/eshu\(/\|$\)' "${tmpdir}/direct" | grep -v '^github\.com/eshu-hq/eshu/go/apilib\(/\|$\)' | grep -v '^github\.com/eshu-hq/eshu/go/coreserve\(/\|$\)' || true; } >"${tmpdir}/core.deps"
-if [ -s "${tmpdir}/core.deps" ]; then
-  echo "FAIL: runtime packages import eshu-hq/eshu code outside the pinned libraries (HTTP write-through or pinned apilib/coreserve only)" >&2
-  cat "${tmpdir}/core.deps" >&2
-  exit 1
-fi
-echo "OK: runtime packages import no eshu-hq/eshu code outside pinned go/apilib v0.3.0 and go/coreserve v0.1.0"
-
-# Pinned transitive-closure golden (satellite eshu-hq/eshu-api#191):
-# the runtime trees may reach eshu-hq/eshu ONLY through the two
-# pinned libraries above, and the full version-pinned closure they
-# pull is frozen in scripts/coreserve-v0.1.0-closure.txt (sorted
-# github.com/eshu-hq/eshu/... lines of go list -deps over the same
-# trees; own-module github.com/eshu-hq/eshu-api/... lines are the
-# runtime itself, not upstream closure, so they are filtered out).
-# ANY diff — growth (a new core package behind a bumped pin) or
-# shrinkage — fails the gate, so a silent widening of the trusted
-# upstream surface cannot land.
-if [ ! -s "${REPO_ROOT}/scripts/coreserve-v0.1.0-closure.txt" ]; then
-  echo "FAIL: scripts/coreserve-v0.1.0-closure.txt is missing or empty" >&2
-  exit 1
-fi
-if ! go list -deps ./api/... ./internal/... ./cmd/... >"${tmpdir}/closure" 2>"${tmpdir}/closure.err"; then
-  echo "FAIL: go list -deps failed, transitive closure unproven" >&2
-  cat "${tmpdir}/closure.err" >&2
-  exit 1
-fi
-{ grep '^github\.com/eshu-hq/eshu/' "${tmpdir}/closure" | grep -v '^github\.com/eshu-hq/eshu-api/' | sort || true; } >"${tmpdir}/closure.actual"
-grep -v '^#' "${REPO_ROOT}/scripts/coreserve-v0.1.0-closure.txt" >"${tmpdir}/closure.want" || true
-if ! diff -u "${tmpdir}/closure.want" "${tmpdir}/closure.actual" >"${tmpdir}/closure.diff"; then
-  echo "FAIL: transitive eshu closure differs from scripts/coreserve-v0.1.0-closure.txt (growth or shrinkage)" >&2
-  cat "${tmpdir}/closure.diff" >&2
-  exit 1
-fi
-echo "OK: transitive eshu closure matches the pinned golden"
+# No-core-import proof against this repo (see check_no_core_import
+# above; scripts/check-parity-selftest.sh pins its red legs).
+check_no_core_import "${REPO_ROOT}"
 
 echo "parity: all checks passed"
