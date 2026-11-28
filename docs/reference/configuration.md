@@ -13,6 +13,11 @@ walkthrough, see [Auth setup](../guides/auth-setup.md) and
 | `ESHU_API_KEY` (env) | Yes, in practice | empty | Shared Bearer token checked on gated `/api/*` routes |
 | `ESHU_API_ADMIN_READ_DSN` (env) | No | empty | Reader-role PG DSN for the work-items, dead-letters, decisions, input-invalid-facts, poisoned-links, and replay-events query lanes (one pool serves all seven); unset keeps the unconfigured lane (local 503, never a forward), set-but-bad refuses the boot |
 | `ESHU_API_ADMIN_READ_MAX_CONNS` (env) | No | `5` | Per-replica reader-pool ceiling; must stay inside the census reader budget |
+| `ESHU_API_GRAPH_READ_URI` (env) | No | empty | Reserved, not yet wired (R2a, `eshu-hq/eshu-api#169`): Bolt URI for the read-only graph adapter in `internal/graphread`. No route reads it yet; setting it changes nothing at runtime. Credentials must not be embedded in the URI |
+| `ESHU_API_GRAPH_READ_USERNAME` (env) | No | empty | Reserved, not yet wired (R2a): graph user for the adapter above. On Neo4j Enterprise or Aura, provision it with a read-only role: that role is the security boundary. Community Edition has no roles, so any user can write |
+| `ESHU_API_GRAPH_READ_PASSWORD` (env) | No | empty | Reserved, not yet wired (R2a): password for that user; env only, never printed in an error, span, or `fmt` rendering |
+| `ESHU_API_GRAPH_READ_DATABASE` (env) | No | empty | Reserved, not yet wired (R2a): the database every session is pinned to. Required once the URI is set; `system` is refused |
+| `ESHU_API_GRAPH_READ_MAX_CONNS` (env) | No | `4` | Reserved, not yet wired (R2a): pool size and the in-flight statement cap together; may only lower the default (budget `4 x (1 replica + 1 surge) = 8`) |
 | `ESHU_API_V0_SUNSET_DATE` (env) | No | `Thu, 01 Jul 2027 00:00:00 GMT` | Date sent in the `Sunset` header on `/api/v0/*` replies |
 
 A quick example:
@@ -122,3 +127,26 @@ cookie) get a middle path on several native read lanes: instead of
 being judged here, they're relayed so the core can judge them, while
 credential-less callers still get the standing `401`. You don't need to
 configure any of that. It follows from the credential you present.
+
+## Reserved: graph-read adapter (R2a)
+
+The `ESHU_API_GRAPH_READ_*` variables above belong to the read-only Neo4j
+adapter in `internal/graphread`, landed for `eshu-hq/eshu-api#169` ahead
+of any route that uses it. Nothing in `cmd/eshu-api` constructs it, so no
+route changed and the variables have no effect yet. The rules the
+adapter's loader already enforces, so the later wiring cannot loosen them:
+
+- The lane reads only these five names. The legacy `NEO4J_*` variables and
+  `ESHU_GRAPH_BACKEND` never count as consent to enable it.
+- When the URI is set, the graph backend (passed to the loader, not read
+  from the environment inside it) must be `neo4j`, or the loader refuses.
+- Setting any of the five without the URI is refused, not ignored.
+- On Neo4j Enterprise or Aura, a read-only role provisioned for the
+  username is the security boundary. Neo4j Community Edition has no roles
+  (`CREATE ROLE` is rejected), so any credential can write there. The
+  adapter opens every session in read mode, accepts only the one
+  allowlisted delta-union statement, and confines the driver import to one
+  file by CI guard, but read mode alone is not a guarantee that a write is
+  rejected, and these in-process controls do not contain a compromised
+  pod. No route may use the adapter until the owner sign-off on
+  `eshu-hq/eshu-api#169` is recorded.
