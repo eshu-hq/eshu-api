@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
@@ -162,6 +163,9 @@ func (r *stubInputInvalidRows) Values() ([]any, error) { return nil, nil }
 func (r *stubInputInvalidRows) RawValues() [][]byte { return nil }
 
 func (r *stubInputInvalidRows) Conn() *pgx.Conn { return nil }
+
+// TypeMap satisfies the pgx v5.11 Rows interface (inert test fake).
+func (r *stubInputInvalidRows) TypeMap() *pgtype.Map { return nil }
 
 // TestScanInputInvalidFactsKeepsClassification pins the scan against
 // the core fold: every column maps verbatim (the quarantine keeps
