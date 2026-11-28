@@ -90,8 +90,8 @@ func (s *Server) routes() *http.ServeMux {
 	// its route's handler for the same never-split reason. No other
 	// /api/* route leaves RequireAuth in this lane: the carve-out is
 	// exactly these four.
-	mux.Handle(setupStateRoute, s.instrumented(viaNative, http.HandlerFunc(s.serveSetupState)))
-	mux.Handle(setupStateRoute+"/", s.instrumented(viaNative, http.HandlerFunc(s.serveSetupState)))
+	mux.Handle(setupStateRoute, s.instrumented(viaNative, http.HandlerFunc(s.serveSetupStateRouted)))
+	mux.Handle(setupStateRoute+"/", s.instrumented(viaNative, http.HandlerFunc(s.serveSetupStateRouted)))
 	for _, route := range setupMutationRoutes {
 		mux.Handle(route, s.instrumented(viaNative, http.HandlerFunc(s.setupWriteThrough)))
 		mux.Handle(route+"/", s.instrumented(viaNative, http.HandlerFunc(s.setupWriteThrough)))
