@@ -34,7 +34,7 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
 
 - **d3ReadGate-gated** — registered as
   `s.d3ReadGate(http.HandlerFunc(s.serveD3Terminated))`
-  (`api/router.go:284` in the D3 loop, `api/router.go:294` in the
+  (`api/router.go:262` in the D3 loop, `api/router.go:272` in the
   trio loop). A valid shared key terminates natively; a non-key
   Bearer or session-cookie-shaped Cookie relays explicitly;
   credential-less and junk-cookie callers get the standing 401
@@ -52,14 +52,14 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
   (#332), and the reindex-progress GET (#170) keep the d3ReadGate
   credential matrix above but terminate
   locally, each registered on its own anchor ahead of the D3 loops:
-  - #171: `s.registerAdminTuningReport`, `api/router.go:243`;
+  - #171: `s.registerAdminTuningReport`, `api/router_admin.go:19`;
     route const and handler `api/admin_tuning_terminate.go:52-110`.
     Shared-key calls serve the pinned apilib static body
     (`apilibadmin.WriteTuningReport`,
     `api/admin_tuning_terminate.go:109`) filing `local_ok` on the
     native lane (`api/admin_tuning_terminate.go:108`) with zero core
     and zero store contact.
-  - #335: `s.registerAdminWorkItemsQuery`, `api/router.go:246`;
+  - #335: `s.registerAdminWorkItemsQuery`, `api/router_admin.go:22`;
     route const (`api/admin_workitems_terminate.go:57`), server
     store field (`api/server.go:33`), `WithWorkItemStore` option
     (`api/admin_workitems_terminate.go:59-67`), and handler
@@ -72,7 +72,7 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
     (`internal/adminread`: bounded SELECT on `fact_work_items`,
     SELECT-only grant). A missing store answers the apilib local
     503 (never a forward); a failed store answers the fixed 500.
-  - #324: `s.registerAdminDeadLettersQuery`, `api/router.go:249`;
+  - #324: `s.registerAdminDeadLettersQuery`, `api/router_admin.go:25`;
     route const (`api/admin_deadletters_terminate.go:76`), server
     store field (`api/server.go:34-38`), `WithDeadLetterStore`
     option (`api/admin_deadletters_terminate.go:90-97`), and handler
@@ -91,7 +91,7 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
     call through the request context. A missing store answers the
     apilib local 503 (never a forward); a failed store answers the
     fixed 500.
-  - #325: `s.registerAdminDecisionsQuery`, `api/router.go:252`;
+  - #325: `s.registerAdminDecisionsQuery`, `api/router_admin.go:28`;
     route const (`api/admin_decisions_terminate.go:65`), server
     store field (`api/server.go:43`), `WithDecisionStore` option
     (`api/admin_decisions_terminate.go:72-76`), and handler
@@ -109,7 +109,7 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
     A missing store answers the apilib local 503 (never a forward);
     a failed store answers the fixed 500.
   - #326: `s.registerAdminInputInvalidFactsQuery`,
-    `api/router.go:255`; route const
+    `api/router_admin.go:31`; route const
     (`api/admin_inputinvalid_terminate.go:73`), server store field
     (`api/server.go:49`), `WithInputInvalidStore` option
     (`api/admin_inputinvalid_terminate.go:88-91`), and handler
@@ -131,7 +131,7 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
     the apilib local 503 (never a forward); a failed store answers
     the fixed 500.
   - #319: `s.registerAdminPoisonedLinksQuery`,
-    `api/router.go:258`; route const
+    `api/router_admin.go:34`; route const
     (`api/admin_poisonedlinks_terminate.go:78`), server store field
     (`api/server.go:66`), `WithPoisonedLinksStore` option
     (`api/admin_poisonedlinks_terminate.go:93-96`), and handlers
@@ -155,7 +155,7 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
     request context. A missing store answers the apilib local 503
     (never a forward); a failed store answers the fixed 500.
   - #332: `s.registerAdminReplayEventsQuery`,
-    `api/router.go:261`; route const
+    `api/router_admin.go:37`; route const
     (`api/admin_replayevents_terminate.go:64`), server store field
     (`api/server.go:72`), `WithReplayEventStore` option
     (`api/admin_replayevents_terminate.go:71-74`), and handlers
@@ -172,7 +172,7 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
     the pinned apilib, like core. A missing store answers the
     apilib local 503 (never a forward); a failed store answers
     the fixed 500.
-  - #170: `s.registerAdminReindexProgress`, `api/router.go:264`;
+  - #170: `s.registerAdminReindexProgress`, `api/router_admin.go:40`;
     route const (`api/admin_reindex_progress_terminate.go:68`),
     server store field (`api/server.go:73-78`), `WithReindexProgress`
     option (`api/admin_reindex_progress_terminate.go:70-78`), and
@@ -225,10 +225,10 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
 
 #169 is the remaining Gap 02 wave route: wave entry
 `api/d3trio_wave.go:69` (`Serve: d3ServeGated`), registered by the
-loop at `api/router.go:292-296` via `s.d3ReadGate`
-(`api/router.go:294`). #171 promoted to its own native lane in
+loop at `api/router.go:270-274` via `s.d3ReadGate`
+(`api/router.go:272`). #171 promoted to its own native lane in
 eshu-hq/eshu-api#171 and #170 in eshu-hq/eshu-api#170 (no wave
-entries; anchors `api/router.go:243` and `api/router.go:264`).
+entries; anchors `api/router_admin.go:19` and `api/router_admin.go:40`).
 Contract record:
 `contracts/d3-admin-reads.md:26-42`, `:98-99` (Gap 02 pins v0, no D1
 `ReadStore` claim); the #171 termination proof lives in
@@ -237,9 +237,9 @@ Contract record:
 
 | # | Operation | Lane | Wave entry | Registration | forwardToCore site |
 | --- | --- | --- | --- | --- | --- |
-| 169 | `GET /api/v0/admin/delta-union/completeness` | d3ReadGate-gated | `api/d3trio_wave.go:69` | `api/router.go:292-296` via `s.d3ReadGate` (`api/router.go:294`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
-| 170 | `GET /api/v0/admin/reindex/progress` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_reindex_progress_terminate.go:68`) | `api/router.go:264` via `s.d3ReadGate` + `serveAdminReindexProgressTerminated` | none — local `apilibadmin.ServeReindexProgress` (pinned apilib v0.4.0, no replace) on the reader-role store (`local_ok`); scope_id/fleet_requested_at enforced dest-side with core-identical 400s; foreign classes relay `api/d3_terminate.go:185` |
-| 171 | `GET /api/v0/admin/shared-projection/tuning-report` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_tuning_terminate.go:52`) | `api/router.go:243` via `s.d3ReadGate` + `serveAdminTuningTerminated` | none — local `apilibadmin.WriteTuningReport` (`local_ok`); foreign classes relay `api/d3_terminate.go:185` |
+| 169 | `GET /api/v0/admin/delta-union/completeness` | d3ReadGate-gated | `api/d3trio_wave.go:69` | `api/router.go:270-274` via `s.d3ReadGate` (`api/router.go:272`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
+| 170 | `GET /api/v0/admin/reindex/progress` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_reindex_progress_terminate.go:68`) | `api/router_admin.go:40` via `s.d3ReadGate` + `serveAdminReindexProgressTerminated` | none — local `apilibadmin.ServeReindexProgress` (pinned apilib v0.4.0, no replace) on the reader-role store (`local_ok`); scope_id/fleet_requested_at enforced dest-side with core-identical 400s; foreign classes relay `api/d3_terminate.go:185` |
+| 171 | `GET /api/v0/admin/shared-projection/tuning-report` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_tuning_terminate.go:52`) | `api/router_admin.go:19` via `s.d3ReadGate` + `serveAdminTuningTerminated` | none — local `apilibadmin.WriteTuningReport` (`local_ok`); foreign classes relay `api/d3_terminate.go:185` |
 
 ## Frozen baseline table — 19 POSTs (#318–336)
 
@@ -247,7 +247,7 @@ Contract record:
 
 Wave entries in `d3Wave` (`Serve: d3ServeGated`,
 `api/d3_wave.go:70`), registered by the loop at
-`api/router.go:282-286` through `s.d3ReadGate` (`api/router.go:284`).
+`api/router.go:260-264` through `s.d3ReadGate` (`api/router.go:262`).
 Same forward sites as the GETs. Contract rows:
 `contracts/d3-admin-reads.md:98` (Admin, 6 POSTs — the record still
 lists the pre-promotion six; 0 remain on the wave, work-items
@@ -258,14 +258,14 @@ replay-events in #332) and
 
 | # | Operation | Lane | Wave entry | Registration | forwardToCore site |
 | --- | --- | --- | --- | --- | --- |
-| 319 | `POST /api/v0/admin/changed-since/poisoned-links/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_poisonedlinks_terminate.go:78`) | `api/router.go:258` via `s.d3ReadGate` + `serveAdminPoisonedLinksTerminated` | none — local `apilibadmin.ServePoisonedLinksQuery` (pinned apilib v0.4.0, no replace) on the reader-role store (`local_ok`); required limit+timeout_ms enforced dest-side with core-identical 400s, optional status enforced in the apilib with the core-identical 400; forward keyset cursor carries the core-exact boundary through the reader store; foreign classes relay `api/d3_terminate.go:185` |
-| 321 | `POST /api/v0/admin/collector-failures/acknowledgements/query` | d3ReadGate-gated | `api/d3_wave.go:110` | `api/router.go:282-286` via `s.d3ReadGate` (`api/router.go:284`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
-| 322 | `POST /api/v0/admin/collector-failures/query` | d3ReadGate-gated | `api/d3_wave.go:111` | `api/router.go:282-286` via `s.d3ReadGate` (`api/router.go:284`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
-| 324 | `POST /api/v0/admin/dead-letters/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_deadletters_terminate.go:76`) | `api/router.go:249` via `s.d3ReadGate` + `serveAdminDeadLettersTerminated` | none — local `apilibadmin.ServeDeadLettersQuery` (pinned apilib v0.4.0, no replace) on the reader-role store (`local_ok`); required limit+timeout_ms enforced dest-side with core-identical 400s; updated_after/updated_before validated dest-side and applied through the reader-store core-exact range; foreign classes relay `api/d3_terminate.go:185` |
-| 325 | `POST /api/v0/admin/decisions/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_decisions_terminate.go:65`) | `api/router.go:252` via `s.d3ReadGate` + `serveAdminDecisionsTerminated` | none — local `apilibadmin.ServeDecisionsQuery` (pinned apilib v0.4.0, no replace) on the reader-role store (`local_ok`); required repository_id+source_run_id enforced in the apilib with core-identical 400s, absent limit defaults to 100 like core; per-decision evidence fan-out through the reader-store core-exact SELECT; foreign classes relay `api/d3_terminate.go:185` |
-| 326 | `POST /api/v0/admin/input-invalid-facts/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_inputinvalid_terminate.go:73`) | `api/router.go:255` via `s.d3ReadGate` + `serveAdminInputInvalidFactsTerminated` | none — local `apilibadmin.ServeInputInvalidFactsQuery` (pinned apilib v0.4.0, no replace) on the reader-role store (`local_ok`); required limit+timeout_ms enforced dest-side with core-identical 400s, required scope_id+generation_id enforced in the apilib with the core-identical 400; foreign classes relay `api/d3_terminate.go:185` |
-| 332 | `POST /api/v0/admin/replay-events/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_replayevents_terminate.go:64`) | `api/router.go:261` via `s.d3ReadGate` + `serveAdminReplayEventsTerminated` | none — local `apilibadmin.ServeReplayEventsQuery` (pinned apilib v0.4.0, no replace) on the reader-role store (`local_ok`); core requires no fields, absent limit defaults to 100 in the apilib like core; foreign classes relay `api/d3_terminate.go:185` |
-| 335 | `POST /api/v0/admin/work-items/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_workitems_terminate.go:57`) | `api/router.go:246` via `s.d3ReadGate` + `serveAdminWorkItemsTerminated` | none — local `apilibadmin.ServeWorkItemsQuery` on the reader-role store (`local_ok`); foreign classes relay `api/d3_terminate.go:185` |
+| 319 | `POST /api/v0/admin/changed-since/poisoned-links/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_poisonedlinks_terminate.go:78`) | `api/router_admin.go:34` via `s.d3ReadGate` + `serveAdminPoisonedLinksTerminated` | none — local `apilibadmin.ServePoisonedLinksQuery` (pinned apilib v0.4.0, no replace) on the reader-role store (`local_ok`); required limit+timeout_ms enforced dest-side with core-identical 400s, optional status enforced in the apilib with the core-identical 400; forward keyset cursor carries the core-exact boundary through the reader store; foreign classes relay `api/d3_terminate.go:185` |
+| 321 | `POST /api/v0/admin/collector-failures/acknowledgements/query` | d3ReadGate-gated | `api/d3_wave.go:110` | `api/router.go:260-264` via `s.d3ReadGate` (`api/router.go:262`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
+| 322 | `POST /api/v0/admin/collector-failures/query` | d3ReadGate-gated | `api/d3_wave.go:111` | `api/router.go:260-264` via `s.d3ReadGate` (`api/router.go:262`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
+| 324 | `POST /api/v0/admin/dead-letters/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_deadletters_terminate.go:76`) | `api/router_admin.go:25` via `s.d3ReadGate` + `serveAdminDeadLettersTerminated` | none — local `apilibadmin.ServeDeadLettersQuery` (pinned apilib v0.4.0, no replace) on the reader-role store (`local_ok`); required limit+timeout_ms enforced dest-side with core-identical 400s; updated_after/updated_before validated dest-side and applied through the reader-store core-exact range; foreign classes relay `api/d3_terminate.go:185` |
+| 325 | `POST /api/v0/admin/decisions/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_decisions_terminate.go:65`) | `api/router_admin.go:28` via `s.d3ReadGate` + `serveAdminDecisionsTerminated` | none — local `apilibadmin.ServeDecisionsQuery` (pinned apilib v0.4.0, no replace) on the reader-role store (`local_ok`); required repository_id+source_run_id enforced in the apilib with core-identical 400s, absent limit defaults to 100 like core; per-decision evidence fan-out through the reader-store core-exact SELECT; foreign classes relay `api/d3_terminate.go:185` |
+| 326 | `POST /api/v0/admin/input-invalid-facts/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_inputinvalid_terminate.go:73`) | `api/router_admin.go:31` via `s.d3ReadGate` + `serveAdminInputInvalidFactsTerminated` | none — local `apilibadmin.ServeInputInvalidFactsQuery` (pinned apilib v0.4.0, no replace) on the reader-role store (`local_ok`); required limit+timeout_ms enforced dest-side with core-identical 400s, required scope_id+generation_id enforced in the apilib with the core-identical 400; foreign classes relay `api/d3_terminate.go:185` |
+| 332 | `POST /api/v0/admin/replay-events/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_replayevents_terminate.go:64`) | `api/router_admin.go:37` via `s.d3ReadGate` + `serveAdminReplayEventsTerminated` | none — local `apilibadmin.ServeReplayEventsQuery` (pinned apilib v0.4.0, no replace) on the reader-role store (`local_ok`); core requires no fields, absent limit defaults to 100 in the apilib like core; foreign classes relay `api/d3_terminate.go:185` |
+| 335 | `POST /api/v0/admin/work-items/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_workitems_terminate.go:57`) | `api/router_admin.go:22` via `s.d3ReadGate` + `serveAdminWorkItemsTerminated` | none — local `apilibadmin.ServeWorkItemsQuery` on the reader-role store (`local_ok`); foreign classes relay `api/d3_terminate.go:185` |
 
 ### RequireAuth-native mutation POSTs (11 of 19)
 
@@ -316,15 +316,17 @@ retire-unclaimed — `api/retireunclaimed.go:10-16`.
   order in `routes()` for census rows is therefore: native singles
   (`api/router.go:53`) → retire-unclaimed
   (`api/router.go:55-56`) → D7 (`api/router.go:125-128`) →
-  recovery (`api/router.go:216-219`) → tuning-report anchor
-  (`api/router.go:243`) → work-items query anchor
-  (`api/router.go:246`) → dead-letters query anchor
-  (`api/router.go:249`) → decisions query anchor
-  (`api/router.go:255`) → input-invalid-facts query anchor
-  (`api/router.go:258`) → poisoned-links query anchor
-  (`api/router.go:261`) → replay-events query anchor
-  (`api/router.go:264`) → reindex-progress anchor → D3 wave
-  (`api/router.go:282-286`) → D3 trio (`api/router.go:292-296`),
+  recovery (`api/router.go:216-219`) → `s.registerAdminLanes`
+  (`api/router.go:242`; body in `api/router_admin.go`) → tuning-report
+  anchor (`api/router_admin.go:19`) → work-items query anchor
+  (`api/router_admin.go:22`) → dead-letters query anchor
+  (`api/router_admin.go:25`) → decisions query anchor
+  (`api/router_admin.go:28`) → input-invalid-facts query anchor
+  (`api/router_admin.go:31`) → poisoned-links query anchor
+  (`api/router_admin.go:34`) → replay-events query anchor
+  (`api/router_admin.go:37`) → reindex-progress anchor
+  (`api/router_admin.go:40`) → D3 wave
+  (`api/router.go:260-264`) → D3 trio (`api/router.go:270-274`),
   all ahead of the generic
   proxy. Each anchor precedes the loops so a promoted route never
   falls through to a wave registration; the mux would panic on the
