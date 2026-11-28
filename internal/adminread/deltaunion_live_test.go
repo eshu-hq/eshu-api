@@ -146,7 +146,16 @@ func TestAdminReadDeltaUnionLiveProof(t *testing.T) {
 			t.Fatalf("grant %q: %v", grant, err)
 		}
 	}
-	conn, err := scratchPool.Acquire(ctx)
+	// The role session lives on its own pool, closed before the role
+	// cleanup runs: a connection released back to scratchPool with SET
+	// ROLE still active would run the REVOKE/DROP cleanup as the role and
+	// leak the cluster-wide role.
+	rolePool, err := pgxpool.New(ctx, withDatabase(t, base, scratch))
+	if err != nil {
+		t.Fatalf("open role pool: %v", err)
+	}
+	defer rolePool.Close()
+	conn, err := rolePool.Acquire(ctx)
 	if err != nil {
 		t.Fatalf("acquire role conn: %v", err)
 	}
