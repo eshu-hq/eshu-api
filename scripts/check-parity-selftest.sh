@@ -125,7 +125,7 @@ mkscratch() {
 run_gate() {
 	GOPROXY="file://$2" GOSUMDB=off GOFLAGS=-mod=mod \
 		GOPATH="$TMP/gopath-$(basename "$1")" GOCACHE="$TMP/gocache" \
-		GOTOOLCHAIN=local \
+		GOMODCACHE="$TMP/gopath-$(basename "$1")/pkg/mod" GOTOOLCHAIN=local \
 		CHECK_PARITY_APILIB_ONLY=1 CHECK_PARITY_MODULE_DIR="$1" \
 		timeout 120 bash scripts/check-parity.sh
 }
