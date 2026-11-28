@@ -4,13 +4,14 @@
 package main
 
 import (
-	"github.com/eshu-hq/eshu-api/api"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/api"
 )
 
 // G1 #195 boot wiring: the flag-ON setup-state lane echoes the
