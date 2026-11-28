@@ -281,6 +281,11 @@ func TestParityStaysSeparate(t *testing.T) {
 	if !strings.Contains(body, "run: bash scripts/check-parity.sh") {
 		t.Error("parity no longer runs scripts/check-parity.sh")
 	}
+	// The apilib exemption self-test (eshu-hq/eshu-api#465) rides the same
+	// job: a dropped step would un-pin the exemption's red legs.
+	if !strings.Contains(body, "run: bash scripts/check-parity-selftest.sh") {
+		t.Error("parity no longer runs scripts/check-parity-selftest.sh")
+	}
 }
 
 // aggregatorProblems returns every way run breaks the ci-complete contract:
