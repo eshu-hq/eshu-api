@@ -6,7 +6,8 @@ Pushes to `main` and tags `v*` publish. Either event builds the
 SBOM to the image. Trivy blocks the release on any `HIGH` or `CRITICAL`
 CVE in the pushed digest. The `build-binary` job cross-compiles the
 `eshu-api` server for `linux/amd64` and `linux/arm64` (matching
-`IMAGE_PLATFORMS`, `CGO_ENABLED=0`, `-trimpath`). A tag push
+`IMAGE_PLATFORMS`, statically linked via `CGO_ENABLED=1` with
+`netgo`/`osusergo` for the tree-sitter parsers, `-trimpath`). A tag push
 additionally cuts a GitHub Release carrying the SBOM and both compiled
 binaries; a push to `main` publishes the moving `main`,
 `latest`, and `sha-<full-sha>` tags with the same hardening and no
@@ -61,7 +62,8 @@ kill $srv
 - `trivy`: image scan fails on `HIGH`/`CRITICAL`; the SARIF uploads as
   an artifact for triage when it fails.
 - `build-binary`: cross-compiles `linux/amd64` and `linux/arm64`
-  with `CGO_ENABLED=0 -trimpath` and uploads both binaries as the
+  (statically linked; `CGO_ENABLED=1` with `netgo`/`osusergo`,
+  `-trimpath`) and uploads both binaries as the
   `eshu-api-binaries` run artifact.
 - `github-release`: runs only after the scan passes, on version tags
   only; the tag carries a Release with the SBOM, both binaries, and

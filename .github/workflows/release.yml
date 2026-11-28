@@ -198,14 +198,16 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - name: Install C cross-compilers
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc gcc-aarch64-linux-gnu
       - name: Build release binaries (linux/amd64+arm64)
         env:
-          CGO_ENABLED: "0"
+          CGO_ENABLED: "1"
+          CGO_CFLAGS: "-std=gnu17"
         run: |
           mkdir -p dist
-          for arch in amd64 arm64; do
-            GOOS=linux GOARCH="${arch}" go build -trimpath -o "dist/eshu-api-linux-${arch}" ./cmd/eshu-api
-          done
+          GOOS=linux GOARCH=amd64 CC=gcc go build -trimpath -tags 'netgo osusergo' -ldflags '-extldflags "-static"' -o "dist/eshu-api-linux-amd64" ./cmd/eshu-api
+          GOOS=linux GOARCH=arm64 CC=aarch64-linux-gnu-gcc go build -trimpath -tags 'netgo osusergo' -ldflags '-extldflags "-static"' -o "dist/eshu-api-linux-arm64" ./cmd/eshu-api
       - name: Upload binary artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -275,6 +277,6 @@ jobs:
           generate_release_notes: true
           body: |
             Image: `${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ needs.build-and-push.outputs.digest }}`
-            Binaries: `eshu-api-linux-amd64` and `eshu-api-linux-arm64` (CGO_ENABLED=0, `-trimpath`).
+            Binaries: `eshu-api-linux-amd64` and `eshu-api-linux-arm64` (statically linked; CGO_ENABLED=1 with netgo/osusergo for the tree-sitter parsers, `-trimpath`).
             Provenance and SBOM attestations are attached to the image in GHCR.
             Scan: Trivy HIGH/CRITICAL gate passed on this digest.
