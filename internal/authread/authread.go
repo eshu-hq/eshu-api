@@ -10,18 +10,25 @@
 // package exists to hold:
 //
 //   - the tables touched are identity_provider_configs (provider
-//     rows) and identity_sign_in_policies (the single require_sso
+//     rows), identity_sign_in_policies (the single require_sso
 //     flag behind the per-tenant SSO gate AND the flag-ON public
 //     sign-in-policy read — satellite eshu-hq/eshu-api#196, same
-//     column, same single-column point lookup, no new grant),
-//     SELECT only, each scoped to one tenant_id;
+//     column, same single-column point lookup, no new grant), and
+//     identity_bootstrap_credentials (the seal signal behind the
+//     flag-ON setup-state read — satellite eshu-hq/eshu-api#195,
+//     EXISTS-only, no credential column selected),
+//     SELECT only, each scoped to a fixed slot;
 //   - the only columns read are provider_config_id and
 //     provider_kind for the listing, plus require_sso for the gate
 //     and the public policy read — no domain, metadata URL, entity
 //     ID, secret, or group name ever leaves the row, matching the
 //     core listActiveLoginProviders projection the lane mirrors and
 //     the core selectSignInPolicy require_sso projection both
-//     readers mirror;
+//     readers mirror. The setup-state read selects NO column at
+//     all: the EXISTS predicate names sealed_credential (the seal
+//     needs the unconsumed-and-nonempty test) but the value never
+//     leaves the row — no sealed_credential, key_id, or hash is
+//     ever projected, and the lane holds no DEK and no keyring;
 //   - the display label and kind normalization re-derive in Go
 //     from provider_kind (never echoed from a stored name), so no
 //     operator-chosen string reaches the pre-auth surface.
@@ -33,6 +40,11 @@
 //	GRANT USAGE ON SCHEMA public TO eshu_api_auth_read;
 //	GRANT SELECT ON identity_provider_configs TO eshu_api_auth_read;
 //	GRANT SELECT ON identity_sign_in_policies TO eshu_api_auth_read;
+//	GRANT SELECT ON identity_bootstrap_credentials TO eshu_api_auth_read;
+//	(The setup-state EXISTS predicate tests sealed_credential, so
+//	the predicate needs the column privilege even though the value
+//	is never selected — the grant stays table-level SELECT, the
+//	read still projects no credential column.)
 //
 // The serving pods authenticate AS that role with a per-role
 // password granted via the secret store; the DSN travels by
@@ -360,6 +372,68 @@ func (s *Store) GetPublicRequireSSO(ctx context.Context, tenantID string) (bool,
 		Name:      "auth sign-in policy read",
 	})
 	return requireSSO, nil
+}
+
+// setupNeededQuery reads the wizard seal signal for the flag-ON
+// setup-state lane: whether a retrievable (unconsumed, non-empty)
+// bootstrap credential exists in the fixed bootstrap slot. The
+// slot is fixed by the core seeding contract —
+// pgstorage.BootstrapAdminTenantID / BootstrapAdminWorkspaceID
+// (internal/storage/postgres/identity_bootstrap_credential.go, both
+// "default") — so the lane binds those literals, never caller
+// input: the route has no tenant param. A missing, consumed, or
+// cleared row reads as EXISTS-false, never an error. The predicate
+// names sealed_credential (unconsumed AND non-empty is the seal)
+// but selects nothing: no sealed_credential, key_id, or hash ever
+// leaves the row, and the lane holds no DEK and no keyring. One
+// PK point query, no cache (a sealed seal must not be cached), no
+// tx, no lock, no DDL, no write — replica-eligible like the sibling
+// reads.
+const setupNeededQuery = `SELECT EXISTS(SELECT 1 FROM identity_bootstrap_credentials WHERE tenant_id = $1 AND workspace_id = $2 AND consumed_at IS NULL AND sealed_credential <> '')`
+
+// setupNeededTenantID and setupNeededWorkspaceID are the fixed
+// bootstrap slot the seal read binds: the core "default"/"default"
+// slot above, never caller input.
+const (
+	setupNeededTenantID    = "default"
+	setupNeededWorkspaceID = "default"
+)
+
+// SetupNeeded reports whether the wizard is still reachable: a
+// retrievable (unconsumed) bootstrap credential exists in the fixed
+// slot. It is the consumer-port read behind the flag-ON setup-state
+// lane (satellite eshu-hq/eshu-api#195), mirroring the frozen
+// SetupNeeded(ctx) (bool, error) signature so the lane's type
+// assertion reads against the vendored contract. A missing,
+// consumed, or cleared row reads as false (no retrievable
+// credential), never an error. Exactly one finished
+// postgresql/read span named "auth setup state read" is recorded
+// per successful read; every failure path stays span-silent so a
+// failed read never files success evidence.
+func (s *Store) SetupNeeded(ctx context.Context) (bool, error) {
+	if s == nil || s.pool == nil {
+		return false, fmt.Errorf("authread: store is not configured")
+	}
+	rows, err := s.pool.Query(ctx, setupNeededQuery, setupNeededTenantID, setupNeededWorkspaceID)
+	if err != nil {
+		return false, fmt.Errorf("authread: read setup needed: %w", err)
+	}
+	defer rows.Close()
+	var needed bool
+	if rows.Next() {
+		if err := rows.Scan(&needed); err != nil {
+			return false, fmt.Errorf("authread: scan setup needed: %w", err)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("authread: read setup needed: %w", err)
+	}
+	storespans.RecordStoreSpan(ctx, storespans.StoreSpan{
+		System:    storespans.StoreSystemPostgreSQL,
+		Operation: storespans.StoreOpRead,
+		Name:      "auth setup state read",
+	})
+	return needed, nil
 }
 
 // providerRows is the minimal row cursor scanProviderRows reads:
