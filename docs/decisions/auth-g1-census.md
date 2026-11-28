@@ -31,10 +31,10 @@ compute flag and the auth reader pool:
 - **Flag-gated local compute** — `serveProvidersRouted`
   (`api/auth_providers_compute.go:82-88`) switches on
   `ESHU_API_AUTH_COMPUTE` (`AuthComputeEnvVar`,
-  `api/auth_providers_compute.go:40`; enabled only by `1`/`true`,
+  `api/auth_providers_compute.go:45`; enabled only by `1`/`true`,
   default OFF; zero-value `Server.authCompute` false,
   `api/server.go:34`; wired once at boot,
-  `cmd/eshu-api/main.go:108`). Flag ON serves the pinned
+  `cmd/eshu-api/main.go:131`). Flag ON serves the pinned
   coreserve library handler from the PG-backed store after the
   per-tenant SSO gate (`require_sso=true` closes to the local
   503 before the handler mounts); ON with the store absent or
@@ -56,7 +56,7 @@ compute flag and the auth reader pool:
 - **Auth classes** — public pre-auth: no credential required.
   Route stays outside the auth gate
   (`api/router.go:427`); census claim `Credential: "public"`
-  (`api/auth_providers_compute_test.go:117`).
+  (`api/auth_providers_compute_test.go:163`).
 - **Consistency needs** — read-only discovery list; stale-tolerant
   (provider kinds change on operator cadence, not per request).
   Read-replica eligible; a DSN pointed at the primary must be

@@ -128,6 +128,7 @@ type ssoGateReader interface {
 // the library's own headers. The lane files local_ok on a 200 and
 // local_503 otherwise — never a core outcome, since no core
 // answered.
+
 // dispatchLocalOutcome files one native-compute dispatch step. It
 // mirrors dispatchOutcome (same row, same log line) but files the
 // elapsed time inside the lane as the local latency and always
