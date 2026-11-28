@@ -70,7 +70,8 @@ func bootServe(srv *api.Server) *httptest.ResponseRecorder {
 // TestApplyDeltaUnionComputeOffReadsNoGraphEnv pins the dark default:
 // with the flag off nothing is wired and no ESHU_API_GRAPH_READ_*
 // variable (nor the backend) is even read, so a mounted credential
-// changes nothing; the route still forwards to core.
+// changes nothing. The test asserts boot returns no error and that the
+// only environment key read is the flag; it sends no request.
 func TestApplyDeltaUnionComputeOffReadsNoGraphEnv(t *testing.T) {
 	t.Parallel()
 
@@ -142,8 +143,9 @@ func TestApplyDeltaUnionComputeMissingHalfStaysUnconfigured(t *testing.T) {
 
 // TestApplyDeltaUnionComputeWiresStore pins the wired lane: both halves
 // present opens the lazy runner (no dial) and the shared-key call runs
-// the checker locally; the unreachable graph answers a graph verdict,
-// never a core forward.
+// the checker locally. With no active rows the check skips before any
+// graph read, so the unreachable graph is never dialed and the call
+// answers a 200 skipped report, never a core forward.
 func TestApplyDeltaUnionComputeWiresStore(t *testing.T) {
 	t.Parallel()
 
