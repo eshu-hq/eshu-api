@@ -130,7 +130,7 @@ the route, and the assembled document key set is unchanged
 ## Rollback
 
 Single-commit revert: remove the `s.registerAdminSignInPolicyRead(mux)`
-call in `api/router.go` (with `api/signinpolicy_admin_terminate.go`
+call in `api/router_auth.go` (with `api/signinpolicy_admin_terminate.go`
 and its tests), restore the admin row's serve kind to `wave-gated`
 in `api/leafb_wave.go` with the LeafB census tests, and the lane
 reverts to the generic Leaf B wave gate with zero state change

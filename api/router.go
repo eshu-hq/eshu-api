@@ -68,47 +68,7 @@ func (s *Server) routes() *http.ServeMux {
 		mux.Handle(route, s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.iacWriteThrough))))
 		mux.Handle(route+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.iacWriteThrough))))
 	}
-	// Native dispatch, AdminIdentityMutations (tier C-b): the five
-	// tenant-scoped admin identity mutation routes have their explicit
-	// per-family routes with the AllScopes authorizer, ahead of the
-	// generic proxy. Each trailing-slash spelling stays on the native
-	// route for the same never-split reason; the family's reads and
-	// every other family still cross the byte-relay below.
-	for _, route := range adminIdentityRoutes {
-		mux.Handle(route, s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.adminIdentityWriteThrough))))
-		mux.Handle(route+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.adminIdentityWriteThrough))))
-	}
-	// Native dispatch, Setup (D10 GET plus W7-writers trio): the four
-	// pre-auth first-run wizard routes are the strict
-	// arbiter-approved carve-out (C-c1 APPROVED on eshu-hq/eshu#9669,
-	// graduated to D8-grade public-route handling on the D10 wave):
-	// registered explicitly OUTSIDE RequireAuth, ahead of the generic
-	// proxy. The setup-state GET terminates dest-side via the
-	// SetupNeeded port (see setup_terminate.go); the three credential
-	// POSTs terminate natively as writers on the same native-public
-	// handler (see setup.go). Each trailing-slash spelling stays on
-	// its route's handler for the same never-split reason. No other
-	// /api/* route leaves RequireAuth in this lane: the carve-out is
-	// exactly these four.
-	mux.Handle(setupStateRoute, s.instrumented(viaNative, http.HandlerFunc(s.serveSetupStateRouted)))
-	mux.Handle(setupStateRoute+"/", s.instrumented(viaNative, http.HandlerFunc(s.serveSetupStateRouted)))
-	for _, route := range setupMutationRoutes {
-		mux.Handle(route, s.instrumented(viaNative, http.HandlerFunc(s.setupWriteThrough)))
-		mux.Handle(route+"/", s.instrumented(viaNative, http.HandlerFunc(s.setupWriteThrough)))
-	}
-	// Native dispatch, AdminProviderConfigMutations (tier C-b): the six
-	// admin provider-config mutation routes have their explicit
-	// per-family routes with the AllScopes authorizer, ahead of the
-	// generic proxy. Each trailing-slash spelling stays on the native
-	// route for the same never-split reason; the family's reads and
-	// every other family still cross the byte-relay below. The create
-	// and update POSTs share path keys with the family list/detail
-	// GETs, but Go matches method and path together, so the POSTs ride
-	// the native route while those GETs stay relayed.
-	for _, route := range providerConfigRoutes {
-		mux.Handle(route, s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.providerConfigWriteThrough))))
-		mux.Handle(route+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.providerConfigWriteThrough))))
-	}
+	s.registerAuthMounts(mux)
 	// Native dispatch, AdminRecoveryMutations (tier C-c2): the four
 	// admin recovery mutation routes have their explicit per-family
 	// routes with the AllScopes authorizer, ahead of the generic proxy.
@@ -126,100 +86,10 @@ func (s *Server) routes() *http.ServeMux {
 		mux.Handle(route, s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.d7WriteThrough))))
 		mux.Handle(route+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.d7WriteThrough))))
 	}
-	// Native dispatch, SessionResolver tier-C clones (D8): the 18
-	// authed session/token-lifecycle routes cross the D8
-	// credential-class gate — a valid shared key rides the native
-	// write-through with the family authorizer; a foreign credential
-	// class (scoped token, OIDC bearer, session cookie) relays
-	// explicitly on the relay lane so core judges it;
-	// credential-less callers keep the standing 401. Each
-	// trailing-slash spelling stays on the native route for the same
-	// never-split reason. See api/d8.go and
-	// contracts/d8-session-resolver.md: tier-C dispatch only, not
-	// termination.
-	for _, route := range d8GatedRoutes {
-		gated := s.instrumented(viaNative, s.d8Gate(http.HandlerFunc(s.d8WriteThrough)))
-		mux.Handle(route, gated)
-		// The two d8SlashSkip entries skip the slash double: their
-		// slash subtree would panic against the
-		// invitations/{invite_id}/revoke wildcard sibling. Those
-		// spellings stay on the generic relay.
-		if !d8SlashSkip[route] {
-			mux.Handle(route+"/", gated)
-		}
-	}
-	// Native dispatch, SessionResolver public carve-out (D8, C-c1
-	// grade): the 4 pre-auth public routes register exactly those
-	// paths outside every gate, ahead of the generic proxy, on the
-	// public write-through handler. No other D8 route leaves the gate
-	// in this lane: the carve-out is exactly these four exact paths.
-	// Credential bodies cross as opaque bytes; the dest shared key is
-	// never injected here.
-	for _, route := range d8PublicRoutes {
-		public := s.instrumented(viaNative, http.HandlerFunc(s.d8PublicWriteThrough))
-		// Exact paths only: a trailing-slash twin would be a
-		// subtree pattern swallowing /login/* past the auth
-		// bypass, and the carve-out is exactly these four paths.
-		// The slash spellings stay on the generic relay (keyless
-		// callers keep the standing 401 there; keyed callers get
-		// core's answer for the spelled path).
-		mux.Handle(route, public)
-	}
-	// Native termination, OIDC-login pair (see
-	// api/oidc_terminate.go): the 2 pre-auth public GETs terminate
-	// dest-side, registered exactly those paths outside every gate.
-	// GitHub/SAML ride their own lanes; non-GET spellings keep the
-	// standing 401; credentials cross as opaque bytes.
-	for _, route := range d9Routes {
-		terminated := s.instrumented(viaNative, http.HandlerFunc(s.oidcTerminatedHandler(route)))
-		// Exact paths only: a trailing-slash twin would be a
-		// subtree pattern swallowing past the auth bypass, and the
-		// carve-out is exactly these two paths. The slash
-		// spellings stay on the generic relay (keyless callers keep
-		// the standing 401 there; keyed callers get core's answer
-		// for the spelled path).
-		mux.Handle(route, terminated)
-	}
-	// Native termination, GitHub-login pair (see
-	// api/github_terminate.go): the 2 pre-auth public GETs terminate
-	// dest-side, registered exactly those paths outside every gate.
-	// OIDC stays on its own landed termination lane and SAML rides
-	// its own landed lane; non-GET spellings keep the standing 401;
-	// credentials cross as opaque bytes.
-	for _, route := range d9GitHubRoutes {
-		terminated := s.instrumented(viaNative, http.HandlerFunc(s.githubTerminatedHandler(route)))
-		// Exact paths only: a trailing-slash twin would be a
-		// subtree pattern swallowing past the auth bypass, and the
-		// carve-out is exactly these two paths. The slash
-		// spellings stay on the generic relay (keyless callers keep
-		// the standing 401 there; keyed callers get core's answer
-		// for the spelled path).
-		mux.Handle(route, terminated)
-	}
-	// Native termination, SAML-login triple (see
-	// api/saml_terminate.go): the 2 pre-auth public GETs plus the
-	// pre-auth public ACS POST terminate dest-side, registered
-	// exactly those paths outside every gate. OIDC and GitHub stay
-	// on their own landed termination lanes; non-GET spellings of
-	// the metadata/login paths (plus non-POST spellings of the ACS
-	// path) keep the standing 401; credentials cross as opaque bytes.
-	for _, route := range d9SAMLRoutes {
-		terminated := s.instrumented(viaNative, http.HandlerFunc(s.samlTerminatedHandler(route)))
-		// Exact paths only: a trailing-slash twin would be a
-		// subtree pattern swallowing past the auth bypass, and the
-		// carve-out is exactly these three paths. The slash
-		// spellings stay on the generic relay (keyless callers keep
-		// the standing 401 there; keyed callers get core's answer
-		// for the spelled path).
-		mux.Handle(route, terminated)
-	}
 	for _, route := range recoveryRoutes {
 		mux.Handle(route, s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.recoveryWriteThrough))))
 		mux.Handle(route+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.recoveryWriteThrough))))
 	}
-	// W7-read admin sign-in-policy GET: family-owned termination
-	// (see api/signinpolicy_admin_terminate.go), ahead of the LeafB loop.
-	s.registerAdminSignInPolicyRead(mux)
 	// D2 Leaf B Native-now termination (Refs eshu-hq/eshu#9669): the
 	// wave-gated reads register explicitly inside the wave gate,
 	// ahead of the generic proxy. A valid shared key terminates on the
@@ -395,22 +265,6 @@ func (s *Server) routes() *http.ServeMux {
 	// proxy — never merged into the Wave-2 point-read table. See
 	// api/content_search_wave.go.
 	s.registerContentSearchWave(mux)
-	// Signinpolicy-group native termination (Refs eshu-hq/eshu#9669,
-	// satellite eshu-hq/eshu-api#72): the two public login-picker
-	// reads terminate dest-side via the SignInPolicyReadAdmission v0
-	// port (see api/signinpolicy_terminate.go), registered explicitly
-	// OUTSIDE any gate, ahead of the generic proxy and ahead of the D2
-	// wave-public loop below. Exact paths only: the trailing-slash
-	// twins and deeper subtrees stay on the generic relay behind
-	// RequireAuth (keyless callers keep the standing 401 there; keyed
-	// callers get core's answer for the spelled path), and non-GET
-	// spellings keep the standing 401. The public registration is
-	// exactly these two; the admin sign-in-policy GET terminates on
-	// its family lane (see api/signinpolicy_admin_terminate.go) and
-	// the PATCH terminates behind its family writer gate (see
-	// api/signin.go).
-	mux.Handle("GET /api/v0/auth/sign-in-policy", s.instrumented(viaNative, http.HandlerFunc(s.servePublicSignInPolicyRouted)))
-	mux.Handle("GET /api/v0/auth/providers", s.instrumented(viaNative, http.HandlerFunc(s.serveProvidersRouted)))
 	// D2 wave-public carve-out (core-public parity, Refs
 	// eshu-hq/eshu-api#164): the routes core serves pre-auth register
 	// explicitly OUTSIDE any gate, ahead of the generic proxy. Docs and

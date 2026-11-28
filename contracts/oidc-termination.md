@@ -15,7 +15,7 @@ this lane never names them. Core repo takes no code in this wave.
 ## What termination means here
 
 Both routes register as exact-path native-public handlers outside
-every gate, ahead of the generic proxy (see `api/router.go`). Dest
+every gate, ahead of the generic proxy (see `api/router_auth.go`). Dest
 owns the route mapping over the versioned `OIDCLoginAdmission` v0
 port (`oidcLoginPort.StartOIDCLogin` + `CompleteOIDCLogin`, the D0
 proof): each terminated GET makes exactly one anonymous core fetch

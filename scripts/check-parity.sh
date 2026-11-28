@@ -152,6 +152,72 @@ if [ "${CHECK_PARITY_APILIB_ONLY:-}" = 1 ]; then
   exit 0
 fi
 
+# Per-wave parity fragments (eshu-hq/eshu-api#481). Each auth wave adds
+# its parity checks as its own scripts/parity.d/auth-g<N>.sh instead of
+# editing this file, so parallel waves never collide here. The function
+# runs every fragment in lexical C order, each as the bare statement
+# `( . "$f" )` in a subshell: the gate's errexit and pipefail stay live
+# inside the fragment, and a failing fragment exits the gate non-zero
+# through the EXIT trap. Never call this under `||` or `if`: that
+# would switch errexit off inside the fragment. A missing or empty
+# directory passes with no output (git cannot track an empty one). A
+# fragment name outside ^[a-z0-9-]+\.sh$, or a fragment that could
+# weaken the gate (exit 0, return 0, set +e, set +u, set +o
+# pipefail|errexit|nounset), fails
+# closed before any fragment runs. Fragments are linted by the shell lane
+# too: start each with `# shellcheck shell=bash` (or a shebang) so
+# the linter accepts a file that has no interpreter line.
+run_parity_includes() {
+  local LC_ALL=C
+  local dir="$1" f base content
+  local had_nullglob=0 had_dotglob=0
+  local -a frags
+  if [ -e "${dir}" ] && [ ! -d "${dir}" ]; then
+    echo "FAIL: parity include path ${dir} exists but is not a directory" >&2
+    exit 1
+  fi
+  shopt -q nullglob && had_nullglob=1
+  shopt -q dotglob && had_dotglob=1
+  shopt -s nullglob dotglob
+  frags=("${dir}"/*)
+  [ "${had_nullglob}" = 1 ] || shopt -u nullglob
+  [ "${had_dotglob}" = 1 ] || shopt -u dotglob
+  # An empty array trips `set -u` on bash < 4.4: return before expanding.
+  [ "${#frags[@]}" -gt 0 ] || return 0
+  for f in "${frags[@]}"; do
+    base="${f##*/}"
+    if [[ ! "${base}" =~ ^[a-z0-9-]+\.sh$ ]]; then
+      echo "FAIL: parity fragment ${base} does not match ^[a-z0-9-]+\\.sh\$" >&2
+      exit 1
+    fi
+    content="$(<"${f}")"
+    if [[ "${content}" =~ exit[[:space:]]+0 ]] ||
+      [[ "${content}" =~ set[[:space:]]+\+[a-zA-Z]*[eu] ]] ||
+      [[ "${content}" =~ set[[:space:]]+\+o[[:space:]]+(pipefail|errexit|nounset) ]] ||
+      [[ "${content}" =~ return[[:space:]]+0 ]]; then
+      echo "FAIL: parity fragment ${base} contains a forbidden token (exit 0, return 0, set +e, set +u, set +o pipefail|errexit|nounset)" >&2
+      exit 1
+    fi
+  done
+  for f in "${frags[@]}"; do
+    base="${f##*/}"
+    echo "parity: running fragment ${base}"
+    # shellcheck source=/dev/null
+    ( . "${f}" )
+    echo "OK: parity fragment ${base}"
+  done
+}
+
+# Include-only mode (#481): run just the fragment hook against
+# CHECK_PARITY_INCLUDE_DIR (default scripts/parity.d) and exit, so
+# scripts/check-parity-selftest.sh can drive it against scratch
+# directories without the network fetch loop. Default runs never set it.
+if [ "${CHECK_PARITY_INCLUDES_ONLY:-}" = 1 ]; then
+  echo "parity: includes-only mode, full byte-exact checks skipped" >&2
+  run_parity_includes "${CHECK_PARITY_INCLUDE_DIR:-${REPO_ROOT}/scripts/parity.d}"
+  exit 0
+fi
+
 fetch() {
   local path="$1"
   curl -fsSL --retry 3 "${RAW}/${path}" -o "${tmpdir}/fetched" || {
@@ -3335,5 +3401,8 @@ echo "OK: W7-read admin sign-in-policy lane file carries no dest-side store or p
 # No-core-import proof against this repo (see check_no_core_import
 # above; scripts/check-parity-selftest.sh pins its red legs).
 check_no_core_import "${REPO_ROOT}"
+
+# Per-wave parity fragments (see run_parity_includes above); bare call.
+run_parity_includes "${REPO_ROOT}/scripts/parity.d"
 
 echo "parity: all checks passed"

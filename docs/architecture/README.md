@@ -19,7 +19,7 @@ stack. For scope and limits of the current build, see
 | Component | Job |
 | --- | --- |
 | `cmd/eshu-api` | The binary. Parses `--addr` and `--core-base-url`, reads `ESHU_API_KEY` from env, serves. |
-| `api/` | The HTTP surface: router chain (deprecation, v1 rewrite, auth gate), native lanes, relay dispatch, telemetry registry. `api/router.go` is where routes register — and where the public-route carve-outs are documented. |
+| `api/` | The HTTP surface: router chain (deprecation, v1 rewrite, auth gate), native lanes, relay dispatch, telemetry registry. `api/router.go` and `api/router_auth.go` (the auth mounts) are where routes register — and where the public-route carve-outs are documented. |
 | `internal/readclient/` | The versioned HTTP read-contract client seam to the core. |
 | `contracts/` | The versioned read contracts dispatch relies on, starting with [Core read contracts](../../contracts/core-read-contracts.md). `contracts/upstream/` holds byte-exact parity copies, never build inputs. |
 | `openapi/` | The served OpenAPI document, built from compiled constants. |

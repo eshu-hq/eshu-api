@@ -11,4 +11,4 @@ Exact values, no narrative. If you want the why, start in
 | [What this build serves](../skeleton.md) | Scope and limits of the current build |
 
 Route classification source of truth: the registration comments in
-`api/router.go`, summarised in [Configuration](configuration.md).
+`api/router.go` and `api/router_auth.go`, summarised in [Configuration](configuration.md).
