@@ -284,7 +284,7 @@ func TestDeltaUnionReadDefaultCap(t *testing.T) {
 		t.Errorf("DefaultDeltaUnionFactRowCap = %d, want 300000", DefaultDeltaUnionFactRowCap)
 	}
 	if got := (&Store{}).factRowCap(); got != DefaultDeltaUnionFactRowCap {
-		t.Errorf("default fact-row cap = %d, want 500000", got)
+		t.Errorf("default fact-row cap = %d, want %d", got, DefaultDeltaUnionFactRowCap)
 	}
 }
 
