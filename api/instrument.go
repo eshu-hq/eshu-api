@@ -19,10 +19,10 @@ func (t *Telemetry) logRequest(r *http.Request, family, via, correlationID strin
 	if t.logger == nil {
 		return
 	}
-	outcome, coreLatency, retryAfter := "", time.Duration(0), false
+	outcome, coreLatency, localLatency, retryAfter := "", time.Duration(0), time.Duration(0), false
 	failure := ""
 	if rec != nil {
-		outcome, coreLatency, retryAfter = rec.outcome, rec.coreLatency, rec.retryAfter
+		outcome, coreLatency, localLatency, retryAfter = rec.outcome, rec.coreLatency, rec.localLatency, rec.retryAfter
 		failure = rec.failure
 	}
 	t.logger.Info("api request",
@@ -35,6 +35,7 @@ func (t *Telemetry) logRequest(r *http.Request, family, via, correlationID strin
 		"failure", failure,
 		"duration_ms", duration.Milliseconds(),
 		"core_latency_ms", coreLatency.Milliseconds(),
+		"local_latency_ms", localLatency.Milliseconds(),
 		"retry_after", retryAfter,
 		"correlation_id", correlationID,
 	)
@@ -53,12 +54,16 @@ type dispatchRecordKey struct{}
 // it stays empty on success and on lanes that terminate without a
 // relay failure. A mid-copy abort files timeout or other beside the
 // already-filed core outcome, since the core status went out first.
+// localLatency carries the elapsed time inside a native compute lane
+// (the flag-ON providers lane today); relay lanes leave it zero, so
+// local_latency_ms reads 0 there.
 type dispatchRecord struct {
-	via         string
-	outcome     string
-	failure     string
-	coreLatency time.Duration
-	retryAfter  bool
+	via          string
+	outcome      string
+	failure      string
+	coreLatency  time.Duration
+	localLatency time.Duration
+	retryAfter   bool
 }
 
 // dispatchNote returns the record the middleware attached, or nil when

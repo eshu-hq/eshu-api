@@ -77,7 +77,7 @@
 #   actions/checkout v7.0.1              3d3c42e5aac5ba805825da76410c181273ba90b1
 #   actions/setup-go v7.1.0              d8cbb8045d7f43706b9177cceb36c1f91a6644d5
 #   dorny/paths-filter v4                ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
-#   eshu-hq/.github go-collector-ci v2   4d01ab90baf5dd77c21cc1ee6bdf701332613449
+#   eshu-hq/.github go-collector-ci v2   f52630d858905cb54afa00125fb87b6bb5555cd1
 # Every other action runs inside the reusable at that same pin.
 
 name: ci
@@ -206,7 +206,7 @@ jobs:
     needs: [changes]
     # No timeout-minutes: the schema forbids it on reusable-call jobs. Each
     # inner lane carries its own timeout, which bounds this job.
-    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@4d01ab90baf5dd77c21cc1ee6bdf701332613449 # v2
+    uses: eshu-hq/.github/.github/workflows/go-collector-ci.yml@f52630d858905cb54afa00125fb87b6bb5555cd1 # v2
     with:
       module: eshu-api
       go-version-file: go.mod
@@ -214,6 +214,11 @@ jobs:
       # past the 90% finish line. May only rise; pinned equal to the
       # Makefile by TestCoverageFloorParity.
       coverage-floor: 96.5
+      # The module closure compiles vendored tree-sitter C (via pinned
+      # go/coreserve) that collides with the C23 generic bsearch on newer
+      # runners (Refs eshu-hq/eshu-api#191); pin the pre-C23 standard the
+      # tree was developed under. Kept by TestLanesKeepToolPins.
+      cgo-cflags: '-std=gnu17'
       # Pin every tool the retired lanes pinned; the reusable defaults float
       # across tags and this move must neither downgrade nor silently
       # upgrade a scanner.

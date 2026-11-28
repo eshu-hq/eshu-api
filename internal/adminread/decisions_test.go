@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
@@ -163,6 +164,9 @@ func (r *stubDecisionRows) RawValues() [][]byte { return nil }
 
 func (r *stubDecisionRows) Conn() *pgx.Conn { return nil }
 
+// TypeMap satisfies the pgx v5.11 Rows interface (inert test fake).
+func (r *stubDecisionRows) TypeMap() *pgtype.Map { return nil }
+
 // stubEvidenceRows drives scanEvidence without a live database: one
 // row per programmed record, scanned in the SELECT column order.
 type stubEvidenceRows struct {
@@ -215,6 +219,9 @@ func (r *stubEvidenceRows) Values() ([]any, error) { return nil, nil }
 func (r *stubEvidenceRows) RawValues() [][]byte { return nil }
 
 func (r *stubEvidenceRows) Conn() *pgx.Conn { return nil }
+
+// TypeMap satisfies the pgx v5.11 Rows interface (inert test fake).
+func (r *stubEvidenceRows) TypeMap() *pgtype.Map { return nil }
 
 // TestScanDecisionsFoldsJSONB pins the scan against the core fold:
 // provenance_summary unfolds from JSONB, empty JSONB leaves a nil

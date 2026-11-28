@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
@@ -69,6 +70,9 @@ func (r *fakeInputInvalidRows) Values() ([]any, error) { return nil, nil }
 func (r *fakeInputInvalidRows) RawValues() [][]byte { return nil }
 
 func (r *fakeInputInvalidRows) Conn() *pgx.Conn { return nil }
+
+// TypeMap satisfies the pgx v5.11 Rows interface (inert test fake).
+func (r *fakeInputInvalidRows) TypeMap() *pgtype.Map { return nil }
 
 // fakeInputInvalidPool binds one canned quarantine row behind the
 // adminread Pool seam: the P-READ proof runs the real production

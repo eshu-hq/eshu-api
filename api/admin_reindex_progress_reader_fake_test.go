@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
@@ -120,6 +121,8 @@ func (r *scriptedProgressRows) Values() ([]any, error) { return nil, nil }
 func (r *scriptedProgressRows) RawValues() [][]byte { return nil }
 
 func (r *scriptedProgressRows) Conn() *pgx.Conn { return nil }
+
+func (r *scriptedProgressRows) TypeMap() *pgtype.Map { return nil }
 
 // fakeProgressPool binds one canned progress read per query shape
 // behind the adminread Pool seam: the fleet instant, the s1
