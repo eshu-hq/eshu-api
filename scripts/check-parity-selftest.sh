@@ -170,7 +170,7 @@ leg() {
 # (served at the pin and at the wrong version) and a fat apilib build
 # importing example.com/fat.
 mkdir -p "$TMP/src-slim" "$TMP/src-fat" "$TMP/src-fatext"
-mkdir -p "$TMP/src-core-slim" "$TMP/src-core-fat"
+mkdir -p "$TMP/src-core-slim" "$TMP/src-evil" "$TMP/src-core-evil"
 cat >"$TMP/src-core-slim/go.mod" <<'EOF'
 module github.com/eshu-hq/eshu/go/coreserve
 
@@ -185,21 +185,38 @@ import "fmt"
 // Hello returns a greeting.
 func Hello() string { return fmt.Sprint("hi") }
 EOF
-cat >"$TMP/src-core-fat/go.mod" <<'EOF'
+cat >"$TMP/src-evil/go.mod" <<'EOF'
+module github.com/eshu-hq/eshu/go/evil
+
+go 1.21
+EOF
+cat >"$TMP/src-evil/evil.go" <<'EOF'
+// Package evil is a synthetic unrecorded eshu package: nothing in any
+// golden lists it, so any closure reaching it must fail the gate.
+package evil
+
+// Marker is exported so importers keep the import.
+const Marker = 1
+EOF
+cat >"$TMP/src-core-evil/go.mod" <<'EOF'
 module github.com/eshu-hq/eshu/go/coreserve
 
 go 1.21
 
-require example.com/fat v0.1.0
+require github.com/eshu-hq/eshu/go/evil v0.1.0
 EOF
-cat >"$TMP/src-core-fat/coreserve.go" <<'EOF'
-// Package coreserve is a synthetic non-stdlib-closure stand-in.
+cat >"$TMP/src-core-evil/coreserve.go" <<'EOF'
+// Package coreserve is a synthetic growth stand-in: a pinned-version
+// coreserve whose own dependency pulls an unrecorded eshu package.
+// The direct-import ban cannot see it (it inspects only the scratch
+// module's direct imports); the transitive-closure golden must catch
+// it.
 package coreserve
 
-import "example.com/fat"
+import "github.com/eshu-hq/eshu/go/evil"
 
-// N exposes the non-stdlib dependency.
-const N = fat.X
+// N exposes the transitive dependency.
+const N = evil.Marker
 EOF
 cat >"$TMP/src-slim/go.mod" <<'EOF'
 module github.com/eshu-hq/eshu/go/apilib
@@ -250,6 +267,12 @@ mkmodzip "$TMP/proxy-slim" "github.com/eshu-hq/eshu/go/coreserve" "$COREWRONG" "
 mkmodzip "$TMP/proxy-fat" "github.com/eshu-hq/eshu/go/apilib" "$PIN" "$TMP/src-fat"
 mkmodzip "$TMP/proxy-fat" "github.com/eshu-hq/eshu/go/coreserve" "$COREPIN" "$TMP/src-core-slim"
 mkmodzip "$TMP/proxy-fat" "example.com/fat" "v0.1.0" "$TMP/src-fatext"
+# Growth proxy: the pinned coreserve whose own deps pull an unrecorded
+# eshu package. Kept separate so the slim proxies keep serving the
+# clean coreserve at the same version.
+mkmodzip "$TMP/proxy-growth" "github.com/eshu-hq/eshu/go/apilib" "$PIN" "$TMP/src-slim"
+mkmodzip "$TMP/proxy-growth" "github.com/eshu-hq/eshu/go/coreserve" "$COREPIN" "$TMP/src-core-evil"
+mkmodzip "$TMP/proxy-growth" "github.com/eshu-hq/eshu/go/evil" "v0.1.0" "$TMP/src-evil"
 
 OKLINE="OK: runtime packages import no eshu-hq/eshu code outside pinned go/apilib $PIN and go/coreserve $COREPIN"
 
@@ -320,10 +343,17 @@ mkscratch "$TMP/coreversion" "$PIN" "$COREWRONG"
 leg "coreserve version red leg" fail "got: $COREWRONG clean" \
 	"$TMP/coreversion" "$TMP/proxy-slim"
 
+# --- golden growth: a transitively-pulled unrecorded package fails ---
+# (The direct-import ban only inspects the scratch module's direct
+# imports, so a pinned library whose own deps pull an unrecorded eshu
+# package sails past it; the transitive-closure golden must catch the
+# growth. This is the golden's reason to exist alongside the ban.)
+mkscratch "$TMP/growth" "$PIN" "$COREPIN"
+leg "golden growth red leg" fail \
+	"transitive eshu closure differs from scripts/coreserve-v0.1.0-closure.txt" \
+	"$TMP/growth" "$TMP/proxy-growth"
+
 # --- golden shrinkage: a golden entry with no live package fails ---
-# (Closure growth past the golden is unreachable: any unrecorded eshu
-# package trips the direct-import ban first. Shrinkage — a stale golden
-# line — is the reachable golden failure, plus a missing golden.)
 mkscratch "$TMP/shrink" "$PIN" "$COREPIN"
 printf 'github.com/eshu-hq/eshu/go/zzstale\n' \
 	>>"$TMP/shrink/scripts/coreserve-v0.1.0-closure.txt"
