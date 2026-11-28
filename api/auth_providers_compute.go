@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
@@ -127,16 +128,33 @@ type ssoGateReader interface {
 // the library's own headers. The lane files local_ok on a 200 and
 // local_503 otherwise — never a core outcome, since no core
 // answered.
+// dispatchLocalOutcome files one native-compute dispatch step. It
+// mirrors dispatchOutcome (same row, same log line) but files the
+// elapsed time inside the lane as the local latency and always
+// leaves the core latency zero: no core answered this lane.
+func (s *Server) dispatchLocalOutcome(r *http.Request, outcome string, elapsed time.Duration) {
+	if rec := dispatchNote(r); rec != nil {
+		rec.outcome = outcome
+		rec.localLatency = elapsed
+		rec.retryAfter = false
+		return
+	}
+	if s.telemetry != nil {
+		s.telemetry.observeDispatch(classifyFamily(r.URL.Path), viaNative, outcome, 0)
+	}
+}
+
 func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
+	entryStart := time.Now()
 	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
 		return
 	}
 	store := s.authProviders
 	if store == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: auth compute store is not configured")
 		return
@@ -144,20 +162,20 @@ func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 	if tenant := strings.TrimSpace(r.URL.Query().Get("tenant_id")); tenant != "" {
 		gate, ok := store.(ssoGateReader)
 		if !ok {
-			s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+			s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 			writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 				"eshu-api: auth compute store cannot answer the sign-in gate")
 			return
 		}
 		requireSSO, err := gate.GetRequireSSO(r.Context(), tenant)
 		if err != nil {
-			s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+			s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 			writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 				"eshu-api: core is unavailable")
 			return
 		}
 		if requireSSO {
-			s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+			s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 			writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 				"eshu-api: core is unavailable")
 			return
@@ -169,12 +187,12 @@ func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 	captured := &captureResponseWriter{header: http.Header{}}
 	mux.ServeHTTP(captured, r)
 	if captured.status != http.StatusOK {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core is unavailable")
 		return
 	}
-	s.dispatchOutcome(r, viaNative, outcomeLocalOK, 0, false)
+	s.dispatchLocalOutcome(r, outcomeLocalOK, time.Since(entryStart))
 	for key, values := range captured.header {
 		for _, value := range values {
 			w.Header().Add(key, value)

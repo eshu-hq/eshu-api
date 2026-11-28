@@ -5,12 +5,15 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
@@ -364,5 +367,84 @@ func assertBackendUnavailable(t *testing.T, rec *httptest.ResponseRecorder) {
 	t.Helper()
 	if !strings.Contains(rec.Body.String(), "backend_unavailable") {
 		t.Fatalf("503 body = %q, want backend_unavailable", rec.Body.String())
+	}
+}
+
+// TestProvidersCompute_LogLineFilesLocalLatency pins the lane
+// telemetry: the one structured log line carries local_latency_ms
+// (the elapsed time inside serveProvidersLocal) on both the
+// local_ok 200 and the local_503 gate-closed 503, while
+// core_latency_ms stays 0 on both — no core answered either leg.
+func TestProvidersCompute_LogLineFilesLocalLatency(t *testing.T) {
+	var logs strings.Builder
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+
+	openStore := seededComputeStore(parityProviderItem)
+	openSrv := NewServer("http://core.invalid", skeletonTestKey)
+	openSrv.WithTelemetry(NewTelemetry(logger))
+	openSrv.WithAuthCompute(true).WithAuthProviderStore(openStore)
+	openHandler := openSrv.Handler(DefaultV0Sunset)
+
+	closedStore := seededComputeStore(parityProviderItem)
+	closedStore.requireSSO = true
+	closedSrv := NewServer("http://core.invalid", skeletonTestKey)
+	closedSrv.WithTelemetry(NewTelemetry(logger))
+	closedSrv.WithAuthCompute(true).WithAuthProviderStore(closedStore)
+	closedHandler := closedSrv.Handler(DefaultV0Sunset)
+
+	openRec := httptest.NewRecorder()
+	openHandler.ServeHTTP(openRec,
+		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
+	if openRec.Code != http.StatusOK {
+		t.Fatalf("open leg status = %d, want 200", openRec.Code)
+	}
+	closedRec := httptest.NewRecorder()
+	closedHandler.ServeHTTP(closedRec,
+		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
+	if closedRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("closed leg status = %d, want the local 503", closedRec.Code)
+	}
+
+	lines := strings.Split(strings.TrimSpace(logs.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("log lines = %d, want 2 (one structured line per request)", len(lines))
+	}
+	wantOutcome := map[int]string{0: outcomeLocalOK, 1: outcomeLocal503}
+	for i, line := range lines {
+		var entry map[string]any
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatalf("log line %d is not JSON: %v", i, err)
+		}
+		if entry["outcome"] != wantOutcome[i] {
+			t.Fatalf("log line %d outcome = %v, want %q", i, entry["outcome"], wantOutcome[i])
+		}
+		if _, ok := entry["local_latency_ms"]; !ok {
+			t.Fatalf("log line %d (%s) has no local_latency_ms key: %v", i, wantOutcome[i], entry)
+		}
+		if entry["core_latency_ms"] != float64(0) {
+			t.Fatalf("log line %d (%s) core_latency_ms = %v, want 0 (no core answered)", i, wantOutcome[i], entry["core_latency_ms"])
+		}
+	}
+}
+
+// TestDispatchLocalOutcome_DirectPathFilesDispatch covers the
+// uninstrumented call path: outside the middleware chain (no
+// record), the helper files the dispatch row with a zero core
+// latency, mirroring dispatchOutcome.
+func TestDispatchLocalOutcome_DirectPathFilesDispatch(t *testing.T) {
+	t.Parallel()
+
+	tel := NewTelemetry(discardLogger())
+	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv.telemetry = tel
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil)
+	srv.dispatchLocalOutcome(req, outcomeLocalOK, 2*time.Millisecond)
+	srv.dispatchLocalOutcome(req, outcomeLocal503, 3*time.Millisecond)
+	snap := tel.snapshot()
+	if got := snap.dispatches["auth_providers"]["native"][outcomeLocalOK]; got != 1 {
+		t.Errorf("dispatches[auth_providers][native][local_ok] = %d, want 1", got)
+	}
+	if got := snap.dispatches["auth_providers"]["native"][outcomeLocal503]; got != 1 {
+		t.Errorf("dispatches[auth_providers][native][local_503] = %d, want 1", got)
 	}
 }
