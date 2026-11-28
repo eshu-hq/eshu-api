@@ -11,14 +11,17 @@
 //
 //   - the tables touched are identity_provider_configs (provider
 //     rows) and identity_sign_in_policies (the single require_sso
-//     flag behind the per-tenant SSO gate), SELECT only, each scoped
-//     to one tenant_id;
+//     flag behind the per-tenant SSO gate AND the flag-ON public
+//     sign-in-policy read — satellite eshu-hq/eshu-api#196, same
+//     column, same single-column point lookup, no new grant),
+//     SELECT only, each scoped to one tenant_id;
 //   - the only columns read are provider_config_id and
-//     provider_kind for the listing, plus require_sso for the gate —
-//     no domain, metadata URL, entity ID, secret, or group name ever
-//     leaves the row, matching the core listActiveLoginProviders
-//     projection the lane mirrors and the core selectSignInPolicy
-//     require_sso projection the gate mirrors;
+//     provider_kind for the listing, plus require_sso for the gate
+//     and the public policy read — no domain, metadata URL, entity
+//     ID, secret, or group name ever leaves the row, matching the
+//     core listActiveLoginProviders projection the lane mirrors and
+//     the core selectSignInPolicy require_sso projection both
+//     readers mirror;
 //   - the display label and kind normalization re-derive in Go
 //     from provider_kind (never echoed from a stored name), so no
 //     operator-chosen string reaches the pre-auth surface.
@@ -293,14 +296,16 @@ func (s *Store) ListLoginProviders(ctx context.Context, tenantID string) ([]core
 // defaultSignInPolicy.
 const requireSSOQuery = `SELECT require_sso FROM identity_sign_in_policies WHERE tenant_id = $1`
 
-// GetRequireSSO reports the tenant's require_sso flag. A tenant
-// with no sign-in-policy row reads as false (the core no-row
-// default), never an error; an empty tenant or an unconfigured
-// store is a usage error, and any query or scan failure surfaces
-// as an error so the consumer can fail closed to the local 503.
-// The read is intentionally span-silent (the policy check is not a
-// data read), so the per-request P-READ evidence stays exactly-one.
-func (s *Store) GetRequireSSO(ctx context.Context, tenantID string) (bool, error) {
+// readRequireSSO is the single SQL source behind both require_sso
+// readers: one SELECT-only point lookup of the core require_sso
+// column scoped to one tenant_id (requireSSOQuery). A tenant with
+// no sign-in-policy row reads as false (the core no-row default),
+// never an error; an empty tenant or an unconfigured store is a
+// usage error, and any query or scan failure surfaces as an error
+// so the consumer can fail closed to the local 503. The helper
+// itself emits no span: the gate caller stays silent while the
+// public caller files the P-READ evidence on success.
+func (s *Store) readRequireSSO(ctx context.Context, tenantID string) (bool, error) {
 	if s == nil || s.pool == nil {
 		return false, fmt.Errorf("authread: store is not configured")
 	}
@@ -322,6 +327,38 @@ func (s *Store) GetRequireSSO(ctx context.Context, tenantID string) (bool, error
 	if err := rows.Err(); err != nil {
 		return false, fmt.Errorf("authread: read require_sso: %w", err)
 	}
+	return requireSSO, nil
+}
+
+// GetRequireSSO reports the tenant's require_sso flag for the
+// per-tenant SSO gate the providers compute lane consults. It
+// shares readRequireSSO (the one SQL source) with the public
+// reader below. The read is intentionally span-silent (the policy
+// check is not a data read), so the per-request P-READ evidence
+// stays exactly-one.
+func (s *Store) GetRequireSSO(ctx context.Context, tenantID string) (bool, error) {
+	return s.readRequireSSO(ctx, tenantID)
+}
+
+// GetPublicRequireSSO reports the tenant's require_sso flag for
+// the flag-ON public sign-in-policy lane (the consumer-port read
+// behind api/publicSignInPolicyReader): the same single-column
+// point lookup the gate runs, over the same requireSSOQuery
+// constant. A tenant with no sign-in-policy row reads as false
+// (the core no-row default), never an error. Exactly one finished
+// postgresql/read span named "auth sign-in policy read" is
+// recorded per successful read; every failure path stays
+// span-silent so a failed read never files success evidence.
+func (s *Store) GetPublicRequireSSO(ctx context.Context, tenantID string) (bool, error) {
+	requireSSO, err := s.readRequireSSO(ctx, tenantID)
+	if err != nil {
+		return false, err
+	}
+	storespans.RecordStoreSpan(ctx, storespans.StoreSpan{
+		System:    storespans.StoreSystemPostgreSQL,
+		Operation: storespans.StoreOpRead,
+		Name:      "auth sign-in policy read",
+	})
 	return requireSSO, nil
 }
 
