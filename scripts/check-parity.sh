@@ -146,7 +146,8 @@ check_no_core_import() {
 # scripts/check-parity-selftest.sh drives the block this way against
 # scratch modules; the gate's own Makefile/CI invocation never sets the
 # variable, so the default run is unchanged.
-if [ -n "${CHECK_PARITY_APILIB_ONLY:-}" ]; then
+if [ "${CHECK_PARITY_APILIB_ONLY:-}" = 1 ]; then
+  echo "parity: apilib-only mode, full byte-exact checks skipped" >&2
   check_no_core_import "${CHECK_PARITY_MODULE_DIR:-${REPO_ROOT}}"
   exit 0
 fi
