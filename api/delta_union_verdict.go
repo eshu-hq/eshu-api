@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -183,7 +184,8 @@ func deltaUnionNoteFrom(ctx context.Context) *deltaUnionNote {
 
 // observeDeltaUnionCheck files one check on the counter and emits its
 // structured log line: error level for a non-ok check (closed labels,
-// SQLSTATE and Neo.* code only, never backend text), info for success.
+// SQLSTATE and Neo.* code only, never backend text), warn for the two
+// client-side outcomes (bad_request, client_canceled), info for success.
 // A result the note never set (a store that is not the guard) files
 // failed. Nil-safe.
 func (t *Telemetry) observeDeltaUnionCheck(r *http.Request, sw *deltaUnionStatusWriter, note *deltaUnionNote, scopeCount int, elapsed time.Duration) {
@@ -215,7 +217,11 @@ func (t *Telemetry) observeDeltaUnionCheck(r *http.Request, sw *deltaUnionStatus
 		)
 		return
 	}
-	t.logger.Error("delta-union completeness check failed",
+	level := slog.LevelError
+	if result == deltaUnionResultBadRequest || result == deltaUnionResultCanceled {
+		level = slog.LevelWarn
+	}
+	t.logger.Log(r.Context(), level, "delta-union completeness check failed",
 		"correlation_id", correlationID,
 		"result", result,
 		"stage", note.stage,

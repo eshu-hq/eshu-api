@@ -147,9 +147,10 @@ func TestDeltaUnionClassifiesEveryResult(t *testing.T) {
 }
 
 // TestDeltaUnionTelemetryLogAndMetrics pins the operator signals: the
-// counter on /metrics, one error line per non-ok check with closed
-// fields and no backend text, one info line per success, and the
-// dispatch outcome labels.
+// counter on /metrics, one log line per non-ok check (error for a
+// failure, warn for a client-side outcome) with closed fields and no
+// backend text, one info line per success, and the dispatch outcome
+// labels.
 func TestDeltaUnionTelemetryLogAndMetrics(t *testing.T) {
 	t.Parallel()
 
@@ -178,7 +179,7 @@ func TestDeltaUnionTelemetryLogAndMetrics(t *testing.T) {
 	if c := checks[0]; c["level"] != "INFO" || c["repos"] != float64(2) || c["mismatches"] != float64(1) || c["skipped"] != float64(1) {
 		t.Errorf("success line = %v", c)
 	}
-	if c := checks[1]; c["result"] != deltaUnionResultBadRequest || c["stage"] != deltaUnionStageValidate || c["scope_count"] != float64(0) {
+	if c := checks[1]; c["level"] != "WARN" || c["result"] != deltaUnionResultBadRequest || c["stage"] != deltaUnionStageValidate || c["scope_count"] != float64(0) {
 		t.Errorf("bad request line = %v", c)
 	}
 	if c := checks[2]; c["level"] != "ERROR" || c["result"] != deltaUnionResultFailed || c["stage"] != deltaUnionStageActive ||
@@ -248,5 +249,36 @@ func TestDeltaUnionAdmissionErrorAndTerminalSelector(t *testing.T) {
 	srv.d3TrioTerminal(d3TrioRoute{Method: "GET", Path: "/api/v0/admin/other"})(rec, authedRequest(http.MethodGet, "/api/v0/admin/other"))
 	if core.hits != 1 || rec.Body.String() != core.body {
 		t.Errorf("other trio entry: core hits %d body %q, want the core forward", core.hits, rec.Body.String())
+	}
+}
+
+// TestDeltaUnionClientOutcomesLogAtWarn pins the log level per result:
+// a bad request or a client cancel is the caller's doing and logs at
+// WARN, every other non-ok result is a service failure and logs at
+// ERROR, so an alert on ERROR never pages for a caller typo or a hangup.
+func TestDeltaUnionClientOutcomesLogAtWarn(t *testing.T) {
+	t.Parallel()
+
+	for result, want := range map[string]string{
+		deltaUnionResultBadRequest:       "WARN",
+		deltaUnionResultCanceled:         "WARN",
+		deltaUnionResultFailed:           "ERROR",
+		deltaUnionResultUnconfigured:     "ERROR",
+		deltaUnionResultAdmission:        "ERROR",
+		deltaUnionResultGraphUnavailable: "ERROR",
+		deltaUnionResultGraphDeadline:    "ERROR",
+		deltaUnionResultCap:              "ERROR",
+	} {
+		var buf bytes.Buffer
+		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&buf, nil)))
+		sw := &deltaUnionStatusWriter{ResponseWriter: httptest.NewRecorder(), status: http.StatusBadRequest}
+		tel.observeDeltaUnionCheck(httptest.NewRequest(http.MethodGet, "/x", nil), sw, &deltaUnionNote{result: result}, 1, 0)
+		var entry map[string]any
+		if err := json.Unmarshal(buf.Bytes(), &entry); err != nil {
+			t.Fatalf("%s: log line %q: %v", result, buf.String(), err)
+		}
+		if entry["level"] != want || entry["result"] != result {
+			t.Errorf("%s: logged %v at %v, want level %s", result, entry["result"], entry["level"], want)
+		}
 	}
 }
