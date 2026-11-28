@@ -21,12 +21,13 @@ import (
 // credentials present.
 
 // d3SpecKeys are the path keys the D3 wave adds to the served
-// document: the one remaining admin query POST (work-items query
+// document: no remaining admin query POST (work-items query
 // promoted to its own native lane in eshu-hq/eshu-api#335, the
 // dead-letters query in eshu-hq/eshu-api#324, the decisions query in
 // eshu-hq/eshu-api#325, the input-invalid-facts query in
-// eshu-hq/eshu-api#326, and the poisoned-links query in
-// eshu-hq/eshu-api#319, each keeping the same served key) plus the
+// eshu-hq/eshu-api#326, the poisoned-links query in
+// eshu-hq/eshu-api#319, and the replay-events query in
+// eshu-hq/eshu-api#332, each keeping the same served key) plus the
 // invitations list GET (whose create
 // POST shares the key and stays relay until D8, so the served entry
 // is get-only).

@@ -27,9 +27,11 @@ Hermetic stub-core comparison, same binary, same caller shape:
   the decisions query POST in eshu-hq/eshu-api#325 with
   `BenchmarkAdminDecisionsTerminated`, the input-invalid-facts
   query POST in eshu-hq/eshu-api#326 with
-  `BenchmarkAdminInputInvalidFactsTerminated`, and the
+  `BenchmarkAdminInputInvalidFactsTerminated`, the
   poisoned-links query POST in eshu-hq/eshu-api#319 with
-  `BenchmarkAdminPoisonedLinksTerminated`.)
+  `BenchmarkAdminPoisonedLinksTerminated`, and the
+  replay-events query POST in eshu-hq/eshu-api#332 with
+  `BenchmarkAdminReplayEventsTerminated`.)
 - Both legs hit the same in-process stub core, so the numbers isolate
   dest-side cost, not core or network time.
 - `bash scripts/measure-d3-latency.sh` runs each leg `-count=5`,

@@ -27,7 +27,7 @@ bound to snapshot order by this document.
 
 Out of scope (disclosed, not silent): the 8 non-`/api/v0/admin/`
 routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
-`auth/admin/audit` GETs, `api/d3_wave.go:98-105`), and all
+`auth/admin/audit` GETs, `api/d3_wave.go:102-109`), and all
 `auth/admin` mutations. They do not appear in the 22-row table.
 
 ## The two lanes (definitions)
@@ -44,12 +44,12 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
   Family authorizer: `authorizeD3SharedKey`
   (`api/d3_terminate.go:48-50`), invoked in `serveD3TerminatedAs`
   (`api/d3_terminate.go:84`).
-- **d3ReadGate-gated, locally terminated (#171, #335, #324, #325, #326, #319, #170)** —
+- **d3ReadGate-gated, locally terminated (#171, #335, #324, #325, #326, #319, #332, #170)** —
   the tuning-report GET (#171), the work-items query POST (#335),
   the dead-letters query POST (#324), the decisions query POST
   (#325), the input-invalid-facts query POST (#326), the
-  poisoned-links query POST (#319), and the reindex-progress GET
-  (#170) keep the d3ReadGate
+  poisoned-links query POST (#319), the replay-events query POST
+  (#332), and the reindex-progress GET (#170) keep the d3ReadGate
   credential matrix above but terminate
   locally, each registered on its own anchor ahead of the D3 loops:
   - #171: `s.registerAdminTuningReport`, `api/router.go:243`;
@@ -133,7 +133,7 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
   - #319: `s.registerAdminPoisonedLinksQuery`,
     `api/router.go:258`; route const
     (`api/admin_poisonedlinks_terminate.go:78`), server store field
-    (`api/server.go:55`), `WithPoisonedLinksStore` option
+    (`api/server.go:66`), `WithPoisonedLinksStore` option
     (`api/admin_poisonedlinks_terminate.go:93-96`), and handlers
     (`api/admin_poisonedlinks_terminate.go:113-115`,
     `api/admin_poisonedlinks_terminate.go:125-168`). Shared-key
@@ -154,9 +154,27 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
     page). The timeout also bounds the store call through the
     request context. A missing store answers the apilib local 503
     (never a forward); a failed store answers the fixed 500.
-  - #170: `s.registerAdminReindexProgress`, `api/router.go:261`;
+  - #332: `s.registerAdminReplayEventsQuery`,
+    `api/router.go:261`; route const
+    (`api/admin_replayevents_terminate.go:64`), server store field
+    (`api/server.go:72`), `WithReplayEventStore` option
+    (`api/admin_replayevents_terminate.go:71-74`), and handlers
+    (`api/admin_replayevents_terminate.go:90-92`,
+    `api/admin_replayevents_terminate.go:102-135`). Shared-key
+    calls serve the pinned apilib bounded-list body
+    (`apilibadmin.ServeReplayEventsQuery`,
+    `api/admin_replayevents_terminate.go:134`) filing `local_ok`
+    on the native lane (`api/admin_replayevents_terminate.go:133`)
+    with zero core contact, read through the reader-role PG store
+    (`internal/adminread/replayevents.go`: bounded SELECT on
+    `fact_replay_events`, SELECT-only grant). Core requires no
+    fields on this read; an absent limit defaults to 100 inside
+    the pinned apilib, like core. A missing store answers the
+    apilib local 503 (never a forward); a failed store answers
+    the fixed 500.
+  - #170: `s.registerAdminReindexProgress`, `api/router.go:264`;
     route const (`api/admin_reindex_progress_terminate.go:68`),
-    server store field (`api/server.go:56-62`), `WithReindexProgress`
+    server store field (`api/server.go:73-78`), `WithReindexProgress`
     option (`api/admin_reindex_progress_terminate.go:70-78`), and
     handler (`api/admin_reindex_progress_terminate.go:90-140`).
     Shared-key calls serve the pinned apilib progress body
@@ -172,7 +190,7 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
     fleet_requested_at dest-side with the core-identical 400s. A
     missing store answers the apilib local 503 (never a forward); a
     failed store answers the fixed 500.
-  All seven keep foreign-class explicit relay on the untouched gate
+  All eight keep foreign-class explicit relay on the untouched gate
   and the standing 401 for credential-less callers. Family
   authorizer for all seven: the shared `authorizeD3SharedKey` trust
   root (`api/d3_terminate.go:48-50`), judged in
@@ -186,7 +204,9 @@ routes in the same D3 wave (6 `auth/admin` / `auth/local` GETs and 2
   `serveAdminInputInvalidFactsTerminatedAs`
   (`api/admin_inputinvalid_terminate.go:120-163`),
   `serveAdminPoisonedLinksTerminatedAs`
-  (`api/admin_poisonedlinks_terminate.go:125-168`), and
+  (`api/admin_poisonedlinks_terminate.go:125-168`),
+  `serveAdminReplayEventsTerminatedAs`
+  (`api/admin_replayevents_terminate.go:102-135`), and
   `serveAdminReindexProgressTerminatedAs`
   (`api/admin_reindex_progress_terminate.go:106-140`).
 - **RequireAuth-native** — registered as
@@ -226,24 +246,25 @@ Contract record:
 ### D3-gated query POSTs (3 of 19)
 
 Wave entries in `d3Wave` (`Serve: d3ServeGated`,
-`api/d3_wave.go:67`), registered by the loop at
+`api/d3_wave.go:70`), registered by the loop at
 `api/router.go:278-282` through `s.d3ReadGate` (`api/router.go:280`).
 Same forward sites as the GETs. Contract rows:
 `contracts/d3-admin-reads.md:98` (Admin, 6 POSTs — the record still
-lists the pre-promotion six; 1 remains on the wave, work-items
+lists the pre-promotion six; 0 remain on the wave, work-items
 promoted in #335, dead-letters in #324, decisions in #325,
-input-invalid-facts in #326, and poisoned-links in #319) and
+input-invalid-facts in #326, poisoned-links in #319, and
+replay-events in #332) and
 `contracts/d3-admin-reads.md:102` (TerminalFailure, 2 POSTs).
 
 | # | Operation | Lane | Wave entry | Registration | forwardToCore site |
 | --- | --- | --- | --- | --- | --- |
 | 319 | `POST /api/v0/admin/changed-since/poisoned-links/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_poisonedlinks_terminate.go:78`) | `api/router.go:258` via `s.d3ReadGate` + `serveAdminPoisonedLinksTerminated` | none — local `apilibadmin.ServePoisonedLinksQuery` (pinned apilib v0.3.0, no replace) on the reader-role store (`local_ok`); required limit+timeout_ms enforced dest-side with core-identical 400s, optional status enforced in the apilib with the core-identical 400; forward keyset cursor carries the core-exact boundary through the reader store; foreign classes relay `api/d3_terminate.go:185` |
-| 321 | `POST /api/v0/admin/collector-failures/acknowledgements/query` | d3ReadGate-gated | `api/d3_wave.go:106` | `api/router.go:278-282` via `s.d3ReadGate` (`api/router.go:280`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
-| 322 | `POST /api/v0/admin/collector-failures/query` | d3ReadGate-gated | `api/d3_wave.go:107` | `api/router.go:278-282` via `s.d3ReadGate` (`api/router.go:280`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
+| 321 | `POST /api/v0/admin/collector-failures/acknowledgements/query` | d3ReadGate-gated | `api/d3_wave.go:110` | `api/router.go:278-282` via `s.d3ReadGate` (`api/router.go:280`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
+| 322 | `POST /api/v0/admin/collector-failures/query` | d3ReadGate-gated | `api/d3_wave.go:111` | `api/router.go:278-282` via `s.d3ReadGate` (`api/router.go:280`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
 | 324 | `POST /api/v0/admin/dead-letters/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_deadletters_terminate.go:76`) | `api/router.go:249` via `s.d3ReadGate` + `serveAdminDeadLettersTerminated` | none — local `apilibadmin.ServeDeadLettersQuery` (pinned apilib v0.3.0, no replace) on the reader-role store (`local_ok`); required limit+timeout_ms enforced dest-side with core-identical 400s; updated_after/updated_before validated dest-side and applied through the reader-store core-exact range; foreign classes relay `api/d3_terminate.go:185` |
 | 325 | `POST /api/v0/admin/decisions/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_decisions_terminate.go:65`) | `api/router.go:252` via `s.d3ReadGate` + `serveAdminDecisionsTerminated` | none — local `apilibadmin.ServeDecisionsQuery` (pinned apilib v0.3.0, no replace) on the reader-role store (`local_ok`); required repository_id+source_run_id enforced in the apilib with core-identical 400s, absent limit defaults to 100 like core; per-decision evidence fan-out through the reader-store core-exact SELECT; foreign classes relay `api/d3_terminate.go:185` |
 | 326 | `POST /api/v0/admin/input-invalid-facts/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_inputinvalid_terminate.go:73`) | `api/router.go:255` via `s.d3ReadGate` + `serveAdminInputInvalidFactsTerminated` | none — local `apilibadmin.ServeInputInvalidFactsQuery` (pinned apilib v0.3.0, no replace) on the reader-role store (`local_ok`); required limit+timeout_ms enforced dest-side with core-identical 400s, required scope_id+generation_id enforced in the apilib with the core-identical 400; foreign classes relay `api/d3_terminate.go:185` |
-| 332 | `POST /api/v0/admin/replay-events/query` | d3ReadGate-gated | `api/d3_wave.go:97` | `api/router.go:278-282` via `s.d3ReadGate` (`api/router.go:280`) | `api/d3_terminate.go:96` (`viaNative`); relay `api/d3_terminate.go:185` |
+| 332 | `POST /api/v0/admin/replay-events/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_replayevents_terminate.go:64`) | `api/router.go:261` via `s.d3ReadGate` + `serveAdminReplayEventsTerminated` | none — local `apilibadmin.ServeReplayEventsQuery` (pinned apilib v0.3.0, no replace) on the reader-role store (`local_ok`); core requires no fields, absent limit defaults to 100 in the apilib like core; foreign classes relay `api/d3_terminate.go:185` |
 | 335 | `POST /api/v0/admin/work-items/query` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_workitems_terminate.go:57`) | `api/router.go:246` via `s.d3ReadGate` + `serveAdminWorkItemsTerminated` | none — local `apilibadmin.ServeWorkItemsQuery` on the reader-role store (`local_ok`); foreign classes relay `api/d3_terminate.go:185` |
 
 ### RequireAuth-native mutation POSTs (11 of 19)
@@ -271,15 +292,15 @@ retire-unclaimed — `api/retireunclaimed.go:10-16`.
 
 ## Reconciliation
 
-- 22 = 4 d3ReadGate-gated (1 wave GET + 3 query POSTs) + 7
+- 22 = 3 d3ReadGate-gated (1 wave GET + 2 query POSTs) + 8
   d3ReadGate-gated, locally terminated (#171 no-store, #335, #324,
-  #325, #326, #319, and #170 reader-role PG) + 11 RequireAuth-native (4 D7 + 4
+  #325, #326, #319, #332, and #170 reader-role PG) + 11 RequireAuth-native (4 D7 + 4
   recovery + acknowledge + retirement + retire-unclaimed). No census
   operation rides the generic byte-relay as its primary lane today;
   relay appears only as the d3ReadGate explicit-relay branch for
   unresolvable credential classes
-  (`api/d3_terminate.go:175-186`), which #171, #335, #324, #325, #326, #319, and
-  #170 keep for their foreign classes.
+  (`api/d3_terminate.go:175-186`), which #171, #335, #324, #325, #326, #319, #332,
+  and #170 keep for their foreign classes.
 - Every native handler passes `allScopes=true` today (e.g.
   `api/d7.go:115-117`, `api/recovery.go:81-83`,
   `api/terminalfailure.go:50-52`, `api/retirement.go:37-39`,
@@ -300,15 +321,16 @@ retire-unclaimed — `api/retireunclaimed.go:10-16`.
   (`api/router.go:246`) → dead-letters query anchor
   (`api/router.go:249`) → decisions query anchor
   (`api/router.go:252`) → input-invalid-facts query anchor
-  (`api/router.go:255`) → reindex-progress anchor
-  (`api/router.go:258`) → D3 wave (`api/router.go:274-278`) →
-  D3 trio (`api/router.go:284-288`), all ahead of the generic
+  (`api/router.go:255`) → replay-events query anchor
+  (`api/router.go:258`) → reindex-progress anchor
+  (`api/router.go:261`) → D3 wave (`api/router.go:278-282`) →
+  D3 trio (`api/router.go:288-292`), all ahead of the generic
   proxy. Each anchor precedes the loops so a promoted route never
   falls through to a wave registration; the mux would panic on the
   duplicate pattern if the wave entry had not been deleted with the
   promotion.
 - Wave-freeze tests pinning the gated tables exist by reference in
-  the wave files (`TestD3WaveFrozen`, `api/d3_wave.go:90-102`;
+  the wave files (`TestD3WaveFrozen`, `api/d3_wave.go:98-109`;
   `TestD3TrioWaveFrozen`, `api/d3trio_wave.go:58-67`); the promoted
   tuning-report lane pins its own freeze in
   `api/admin_tuning_terminate_test.go`
@@ -347,7 +369,15 @@ retire-unclaimed — `api/retireunclaimed.go:10-16`.
   `TestAdminInputInvalidFactsBoundedListParity`,
   `TestAdminInputInvalidFactsProofRead`) and
   `api/admin_inputinvalid_parity_test.go`
-  (`TestAdminInputInvalidFactsCensus`), and the promoted
+  (`TestAdminInputInvalidFactsCensus`), the promoted replay-events
+  lane pins its own freeze, parity, and zero-core proof in
+  `api/admin_replayevents_terminate_test.go`
+  (`TestAdminReplayEventsRouteFrozen`,
+  `TestAdminReplayEventsTerminatesLocally`,
+  `TestAdminReplayEventsBoundedListParity`,
+  `TestAdminReplayEventsProofRead`) and
+  `api/admin_replayevents_parity_test.go`
+  (`TestAdminReplayEventsCensus`), and the promoted
   reindex-progress lane pins its own freeze, parity, and zero-core
   proof in `api/admin_reindex_progress_terminate_test.go`
   (`TestAdminReindexProgressRouteFrozen`,
@@ -360,7 +390,8 @@ retire-unclaimed — `api/retireunclaimed.go:10-16`.
   ./cmd/... ./internal/...`, plus the env-gated live reader proofs
   `TestAdminReadLiveProof`, `TestAdminReadDeadLettersLiveProof`,
   `TestAdminReadDecisionsLiveProof`,
-  `TestAdminReadInputInvalidFactsLiveProof`, and
+  `TestAdminReadInputInvalidFactsLiveProof`,
+  `TestAdminReadReplayEventsLiveProof`, and
   `TestAdminReadReindexProgressLiveProof` against local PG).
   `make pre-pr` / `pre-push` stay coordinator-owned.
 
@@ -390,7 +421,12 @@ retire-unclaimed — `api/retireunclaimed.go:10-16`.
   (`api/admin_inputinvalid_terminate_test.go`,
   `api/admin_inputinvalid_parity_test.go`, live reader proof
   `TestAdminReadInputInvalidFactsLiveProof` in
-  `internal/adminread/inputinvalid_live_test.go`); and #170
+  `internal/adminread/inputinvalid_live_test.go`); #332 terminated
+  locally under its own proof
+  (`api/admin_replayevents_terminate_test.go`,
+  `api/admin_replayevents_parity_test.go`, live reader proof
+  `TestAdminReadReplayEventsLiveProof` in
+  `internal/adminread/replayevents_live_test.go`); and #170
   terminated locally under its own proof
   (`api/admin_reindex_progress_terminate_test.go`,
   `api/admin_reindex_progress_parity_test.go`, live reader proof
@@ -420,7 +456,7 @@ retire-unclaimed — `api/retireunclaimed.go:10-16`.
 
 ## Migration verdict (ADR-0002 test)
 
-Six of 22 are migrated under ADR-0002's test
+Eight of 22 are migrated under ADR-0002's test
 (`docs/decisions/0002-eshu-api-owns-api-compute.md:53-57`:
 migrated means `eshu-api` executes the handler against a store with
 zero core HTTP calls; forwarding labelled `viaNative` is not
@@ -457,6 +493,22 @@ termination):
   and the live PG proof of the bounded decision SELECTs plus the
   SELECT-only grant on both tables in
   `TestAdminReadDecisionsLiveProof`).
+- #326 executes the pinned apilib input-invalid-facts query
+  against the reader-role PG store with zero core HTTP calls
+  (store-backed class — the evidence is the P-READ case with >= 1
+  postgresql/read span plus the counting-transport zero in
+  `api/admin_inputinvalid_terminate_test.go`, the required-field
+  parity in `TestAdminInputInvalidFactsRequiredFieldsParity`, and
+  the live PG proof of the bounded quarantine SELECT plus the
+  SELECT-only grants in `TestAdminReadInputInvalidFactsLiveProof`).
+- #332 executes the pinned apilib replay-events query against the
+  reader-role PG store with zero core HTTP calls (store-backed
+  class — the evidence is the P-READ case with >= 1
+  postgresql/read span plus the counting-transport zero in
+  `api/admin_replayevents_terminate_test.go`, the bounded-list
+  parity in `TestAdminReplayEventsBoundedListParity`, and the live
+  PG proof of the bounded audit SELECT plus the SELECT-only grant
+  in `TestAdminReadReplayEventsLiveProof`).
 - #170 executes the pinned apilib reindex-progress read against the
   reader-role PG store with zero core HTTP calls (store-backed
   class — the evidence is the P-READ case with >= 1
@@ -466,15 +518,15 @@ termination):
   `TestAdminReindexProgressShapeParity`, and the live PG proof of
   the three bounded SELECTs plus the SELECT-only grant on all four
   tables in `TestAdminReadReindexProgressLiveProof`).
-The other 16 rows still end at `forwardToCore`
+The other 14 rows still end at `forwardToCore`
 (`api/dispatch.go:252`; lane tables `## Frozen baseline table`).
 The config surface is `--core-base-url`
 (`cmd/eshu-api/main.go`, required flag) plus `ESHU_API_KEY`
 (`cmd/eshu-api/main.go:26`; `docs/reference/configuration.md`),
 plus the reader-role `ESHU_API_ADMIN_READ_DSN` (and optional
-`ESHU_API_ADMIN_READ_MAX_CONNS`) that only the #335, #324, and #325
-lanes read (`internal/adminread`, wired once in `cmd/eshu-api/main.go` —
-one pool serves all four lanes;
+`ESHU_API_ADMIN_READ_MAX_CONNS`) that the #335, #324, #325, #326,
+#319, #332, and #170 lanes read (`internal/adminread`, wired once in
+`cmd/eshu-api/main.go` — one pool serves all seven lanes;
 `docs/reference/configuration.md`): no writer credential exists in
 `eshu-api`, and none may be granted merely because the ADR exists
 (`0002:12-13`).
@@ -535,10 +587,10 @@ proceeds) — never claim audit is transactional with the mutation.
 ## Provisional split (candidates only, no phase assignment)
 
 - 11 reads: 3 trio GETs (1 still wave-gated + #171 and #170
-  promoted) + 8 query POSTs (3 still wave-gated + #335, #324, #325,
-  #326, and #319 promoted). #171, #335, #324, #325, #326, #319, and
-  #170 are migrated (proofs in the verdict section above); the
-  remaining 4 stay read-candidates.
+  promoted) + 8 query POSTs (2 still wave-gated + #335, #324, #325,
+  #326, #319, and #332 promoted). #171, #335, #324, #325, #326, #319,
+  #332, and #170 are migrated (proofs in the verdict section above);
+  the remaining 3 stay read-candidates.
 - 11 P6-candidates: 4 D7 + 4 recovery + acknowledge +
   retirement + retire-unclaimed.
 - The eshu-api gate split and the core read/mutation split agree

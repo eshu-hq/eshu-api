@@ -256,11 +256,14 @@ func (s *Server) routes() *http.ServeMux {
 	// Native termination, AdminPoisonedLinksQuery (satellite
 	// eshu-hq/eshu-api#319): own anchor ahead of the D3 loops.
 	s.registerAdminPoisonedLinksQuery(mux)
+	// Native termination, AdminReplayEventsQuery (satellite
+	// eshu-hq/eshu-api#332): own anchor ahead of the D3 loops.
+	s.registerAdminReplayEventsQuery(mux)
 	// Native termination, AdminReindexProgress (satellite
 	// eshu-hq/eshu-api#170): own anchor ahead of the D3 loops.
 	s.registerAdminReindexProgress(mux)
 	// D3 admin/identity/recovery reads termination (Refs
-	// eshu-hq/eshu#9669): the 11 D1-pinned read routes register
+	// eshu-hq/eshu#9669): the 10 D1-pinned read routes register
 	// explicitly inside the D3 wave gate, ahead of the generic proxy.
 	// A valid shared key terminates on the native lane; a foreign
 	// credential class (scoped token, OIDC bearer, session cookie)
@@ -273,7 +276,8 @@ func (s *Server) routes() *http.ServeMux {
 	// (tuning-report promoted to its own lane in #171, work-items
 	// query in #335, dead-letters query in #324, decisions query in
 	// #325, input-invalid-facts query in #326, poisoned-links query
-	// in #319, reindex progress in #170); every other family still
+	// in #319, replay-events query in #332, reindex progress in
+	// #170); every other family still
 	// crosses its existing lane.
 	for _, entry := range d3Wave {
 		pattern := entry.Method + " " + entry.Path
