@@ -6,7 +6,7 @@ no enablement. Any lane move after this census must diff against
 this table and update it in the same change.
 
 **Baseline identity** — branch `drive/196-auth-signin-policy`,
-base `origin/main 83dc83e` ("Merge pull request #474"). The
+base `origin/main e7087ff` ("Merge pull request #475"). The
 sign-in-policy lane lands here (#196); #195 fills its row in its
 own leaf. The admin census (`admin-p0-census.md`) explicitly scoped
 auth out; this file is the auth-side counterpart for G1 only, not a
