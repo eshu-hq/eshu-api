@@ -153,8 +153,11 @@ jobs:
             parity:
               # Byte-exact upstream copies plus the script and pin record
               # that prove them; never build inputs (see docs/provenance.md).
+              # The gate self-test (eshu-hq/eshu-api#465) rides this class
+              # so a change to it runs the parity job that executes it.
               - 'contracts/upstream/**'
               - 'scripts/check-parity.sh'
+              - 'scripts/check-parity-selftest.sh'
               - 'docs/provenance.md'
             workflows:
               - '.github/workflows/**'
@@ -181,6 +184,7 @@ jobs:
               - '!**/*.sh'
               - '!contracts/upstream/**'
               - '!scripts/check-parity.sh'
+              - '!scripts/check-parity-selftest.sh'
               - '!docs/provenance.md'
               - '!.github/workflows/**'
               - '!Dockerfile'
@@ -200,6 +204,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Contract parity vs pinned source
         run: bash scripts/check-parity.sh
+      - name: Parity gate apilib self-test
+        run: bash scripts/check-parity-selftest.sh
 
   lanes:
     name: lanes

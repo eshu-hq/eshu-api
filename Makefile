@@ -26,6 +26,7 @@ pre-push: ci
 
 parity:
 	bash scripts/check-parity.sh
+	bash scripts/check-parity-selftest.sh
 
 lint:
 	@set -e; if [ -f go.mod ]; then \

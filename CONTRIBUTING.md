@@ -28,7 +28,7 @@ reusable pin, those gates, the tool pins, and the coverage floor.
 | Go sources (`**/*.go` outside `contracts/upstream/**`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact) |
 | Fixtures/config tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`) | `test` only |
 | Shell scripts (`**/*.sh`) | `shell` only |
-| `contracts/upstream/**`, `scripts/check-parity.sh`, `docs/provenance.md` | `parity` |
+| `contracts/upstream/**`, `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `docs/provenance.md` | `parity` |
 | `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec` to prove the lanes still work |
 | `Dockerfile`, `.dockerignore` | `image` (build only, no push) |
 | Push to `main`, tag `v*` | `release`: multi-arch push to `ghcr.io/eshu-hq/eshu-api` with provenance, SBOM, Trivy gate; GitHub Release on tags only (see `docs/release.md`) |
@@ -57,6 +57,13 @@ locally.
 gate): it plants a defect per lane (vet, lint, format, race, tidy, the 500-line
 cap, the coverage floor), asserts the lane command goes red, then green, and
 leaves the tree as it found it.
+
+`make parity` also runs `bash scripts/check-parity-selftest.sh`, the
+committed self-test for the gate's pinned-library exemptions
+(`eshu-hq/eshu-api#465`): green on the pinned modules, red on hostile,
+replace, wrong-version, non-stdlib-closure, and closure-golden
+(shrinkage, missing) scratch modules. It also
+runs standalone and leaves the tree as it found it.
 
 ## Rules that do not bend
 
