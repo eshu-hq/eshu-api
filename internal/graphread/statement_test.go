@@ -154,6 +154,17 @@ func TestCypherWriteFindings_TokenAware(t *testing.T) {
 		"MATCH (n) ON CREATE SET n.x = 1":   "CREATE",
 		"MATCH (n:SET) RETURN n":            "SET",
 		"MATCH (n) RETURN n // ok\nSET n.x": "SET",
+		"DROP INDEX f_idx":                  "DROP",
+		"drop constraint c IF EXISTS":       "DROP",
+		"USE neo4j MATCH (n) RETURN n":      "USE",
+		"GRANT ROLE admin TO bob":           "GRANT",
+		"DENY WRITE ON GRAPH * TO r":        "DENY",
+		"REVOKE ROLE r FROM bob":            "REVOKE",
+		"ALTER USER bob SET PASSWORD 'x'":   "ALTER",
+		"RENAME ROLE a TO b":                "RENAME",
+		"START DATABASE neo4j":              "START",
+		"STOP DATABASE neo4j":               "STOP",
+		"TERMINATE TRANSACTIONS 'x'":        "TERMINATE",
 	}
 	for stmt, want := range flagged {
 		found := cypherWriteFindings(stmt)

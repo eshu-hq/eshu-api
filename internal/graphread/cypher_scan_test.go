@@ -10,11 +10,18 @@ import (
 )
 
 // writeKeywords are the Cypher clauses the allowlisted statement must
-// never contain. LOAD CSV is matched as two adjacent tokens; apoc. and
-// dbms. are matched as namespace prefixes of a dotted name.
+// never contain: the data-write clauses, plus the schema, security and
+// administration command heads (DROP INDEX/CONSTRAINT, GRANT, DENY,
+// REVOKE, ALTER, RENAME, START/STOP DATABASE, TERMINATE TRANSACTIONS)
+// and USE, which redirects the session to another database. LOAD CSV is
+// matched as two adjacent tokens; apoc. and dbms. are matched as
+// namespace prefixes of a dotted name.
 var writeKeywords = map[string]bool{
 	"CREATE": true, "MERGE": true, "SET": true, "DELETE": true,
 	"REMOVE": true, "DETACH": true, "FOREACH": true, "CALL": true,
+	"DROP": true, "USE": true, "GRANT": true, "DENY": true,
+	"REVOKE": true, "ALTER": true, "RENAME": true, "START": true,
+	"STOP": true, "TERMINATE": true,
 }
 
 // writeNamespaces are procedure namespaces refused by prefix.
