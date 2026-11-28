@@ -70,33 +70,56 @@ func newServer(coreBaseURL, apiKey string, log *slog.Logger) *server {
 // 503, never a forward).
 func (s *server) handler() (http.Handler, error) {
 	srv := api.NewServer(s.coreBaseURL, s.apiKey).WithTelemetry(api.NewTelemetry(s.log))
+	// The mounted reader configs load first and the combined pool
+	// ceiling validates before any NewStore dial: with both reader
+	// pools mounted, admin + auth per-replica ceilings sum through
+	// the single census source (adminread.ReaderBudget), so the two
+	// separately pooled lanes stay jointly budgeted under the
+	// server ceiling. A single mounted pool passes its own value
+	// through its own LoadConfigFromEnv check, unchanged.
+	var adminCfg *adminread.Config
 	if strings.TrimSpace(os.Getenv(adminread.AdminReadDSNEnv)) != "" {
 		cfg, err := adminread.LoadConfigFromEnv(os.Getenv)
 		if err != nil {
 			return nil, err
 		}
-		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
-		defer cancel()
-		store, err := adminread.NewStore(openCtx, cfg)
-		if err != nil {
-			return nil, err
-		}
-		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithReindexProgress(store)
+		adminCfg = &cfg
 	}
 	// The G1 providers compute lane (satellite eshu-hq/eshu-api#191)
 	// reads through its own reader-role PG store when
 	// ESHU_API_AUTH_READ_DSN mounts it; unset keeps the unconfigured
 	// lane (flag-ON calls answer the local 503, never a forward).
 	// The pool is separate from the admin reader pool so anonymous
-	// pre-auth traffic can never borrow admin lane connections.
+	// pre-auth traffic can never borrow admin lane connections, and
+	// the two stay jointly budgeted under the ceiling below.
+	var authCfg *authread.Config
 	if strings.TrimSpace(os.Getenv(authread.AuthReadDSNEnv)) != "" {
 		cfg, err := authread.LoadConfigFromEnv(os.Getenv)
 		if err != nil {
 			return nil, err
 		}
+		authCfg = &cfg
+	}
+	if adminCfg != nil && authCfg != nil {
+		combined := int(adminCfg.MaxConns + authCfg.MaxConns)
+		if err := adminread.ReaderBudget(combined).Validate(); err != nil {
+			return nil, fmt.Errorf("eshu-api: combined reader budget (admin %d + auth %d per replica): %w",
+				adminCfg.MaxConns, authCfg.MaxConns, err)
+		}
+	}
+	if adminCfg != nil {
 		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
 		defer cancel()
-		authStore, err := authread.NewStore(openCtx, cfg)
+		store, err := adminread.NewStore(openCtx, *adminCfg)
+		if err != nil {
+			return nil, err
+		}
+		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithReindexProgress(store)
+	}
+	if authCfg != nil {
+		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
+		defer cancel()
+		authStore, err := authread.NewStore(openCtx, *authCfg)
 		if err != nil {
 			return nil, err
 		}

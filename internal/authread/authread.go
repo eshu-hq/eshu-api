@@ -44,8 +44,10 @@
 // and fails closed on any violation, so an oversized
 // ESHU_API_AUTH_READ_MAX_CONNS refuses to start instead of
 // overrunning the server ceiling. The two reader pools (admin +
-// auth) are budgeted separately: anonymous pre-auth traffic must
-// never borrow the admin lane's connections.
+// auth) are separately pooled, jointly budgeted: anonymous pre-auth
+// traffic must never borrow the admin lane's connections, and the
+// boot refuses a combined ceiling that overflows the server budget
+// (see cmd/eshu-api).
 package authread
 
 import (
