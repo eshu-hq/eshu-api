@@ -157,6 +157,41 @@ func TestAdminPoisonedLinksTerminatesLocally(t *testing.T) {
 	}
 }
 
+// TestAdminPoisonedLinksDeeperSubtreeTerminatesLocally pins the
+// twin-subtree contract: under Go 1.22+ mux semantics the
+// trailing-slash twin is a subtree match, so a deeper POST spelling
+// terminates on the native lane with zero core contact — exactly
+// like the wave loop's own twin registration.
+func TestAdminPoisonedLinksDeeperSubtreeTerminatesLocally(t *testing.T) {
+	t.Parallel()
+
+	core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
+	mux := http.NewServeMux()
+	mux.Handle("/", core.handler())
+	upstream := httptest.NewServer(mux)
+	defer upstream.Close()
+
+	store := &fakePoisonedLinksStore{items: []apilibadmin.ChangedSincePoisonedLink{
+		{ScopeID: "scope-1", Status: "poisoned", ActivationSeq: 41, AttemptCount: 3},
+	}}
+
+	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(NewTelemetry(nil)).WithPoisonedLinksStore(store)
+	counter := InstallCoreCallCounter(srv)
+	handler := srv.Handler(DefaultV0Sunset)
+
+	req := poisonedLinksAuthedPOST(t, "/api/v0/admin/changed-since/poisoned-links/query/extra", poisonedLinksValidBody)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("deeper POST: status = %d, want the terminated 200", rec.Code)
+	}
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (twin subtree terminates locally)", core.hits)
+	}
+	counter.AssertZero(t, "deeper-subtree local termination")
+}
+
 // TestAdminPoisonedLinksRequiredFieldsParity pins the
 // required-field and bounds validation: limit (1-500) and
 // timeout_ms (1-30000) are required with the core-identical bounds

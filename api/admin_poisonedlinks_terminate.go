@@ -71,8 +71,10 @@ import (
 
 // adminPoisonedLinksRoute is the promoted singleton: the
 // poisoned-links query POST. Registered ahead of the D3 loops with
-// its trailing-slash twin on the same gate (never-split); deeper
-// subtrees and non-POST spellings stay on the generic relay.
+// its trailing-slash twin on the same gate (never-split), exactly
+// like the wave loop below; under Go 1.22+ mux semantics the twin
+// is a subtree match, so deeper POST spellings terminate locally
+// too, while non-POST spellings stay on the generic relay.
 const adminPoisonedLinksRoute = "POST /api/v0/admin/changed-since/poisoned-links/query"
 
 // Poisoned-links query bounds (core parity, mirrored from the core
