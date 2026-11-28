@@ -214,3 +214,47 @@ func TestMainHeadGuardAcceptsOnlyMainHead(t *testing.T) {
 		}
 	}
 }
+
+const (
+	trivyGateStep   = "Scan image for HIGH/CRITICAL CVEs"
+	trivyReportStep = "Report all-severity Trivy findings (non-blocking)"
+)
+
+// TestTrivyGateHonorsHighCriticalForSarif pins the blocking scan to its
+// documented policy. With format sarif and no limit-severities-for-sarif, the
+// trivy-action entrypoint unsets TRIVY_SEVERITY, so exit-code 1 would fire on
+// UNKNOWN, LOW, and MEDIUM findings too. The input must be the lowercase
+// string "true": the entrypoint compares it without lowercasing.
+func TestTrivyGateHonorsHighCriticalForSarif(t *testing.T) {
+	step := releaseStep(t, trivyGateStep)
+	for _, want := range []string{
+		"format: sarif",
+		"severity: HIGH,CRITICAL",
+		`exit-code: "1"`,
+		`limit-severities-for-sarif: "true"`,
+	} {
+		if !strings.Contains(step, want) {
+			t.Errorf("blocking Trivy step lost %q:\n%s", want, step)
+		}
+	}
+}
+
+// TestTrivyReportStepIsNonBlockingAndUnfiltered pins the full-visibility scan:
+// every severity, table format, and an exit code that cannot fail the job.
+func TestTrivyReportStepIsNonBlockingAndUnfiltered(t *testing.T) {
+	step := releaseStep(t, trivyReportStep)
+	for _, want := range []string{
+		"aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25",
+		"format: table",
+		`exit-code: "0"`,
+	} {
+		if !strings.Contains(step, want) {
+			t.Errorf("report Trivy step lost %q:\n%s", want, step)
+		}
+	}
+	for _, banned := range []string{"severity:", "limit-severities-for-sarif", "continue-on-error"} {
+		if strings.Contains(step, banned) {
+			t.Errorf("report Trivy step must not set %q:\n%s", banned, step)
+		}
+	}
+}
