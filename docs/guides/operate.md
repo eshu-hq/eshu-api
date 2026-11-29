@@ -49,9 +49,52 @@ startup, look for the `eshu-api serving` line with the contract
 versions and listen address. If boot fails, the process exits with
 code `1` and logs `eshu-api exited` with the error.
 
-One rollout note: there's no graceful-shutdown handler wired in the
-binary today, so an orchestrator's SIGTERM simply ends the process.
-Drain at the load balancer, not here.
+## Shutdown and drain
+
+The binary drains on the first SIGTERM or SIGINT, in four bounded
+phases:
+
+1. `/readyz` turns `503` with reason `draining` at once, and the
+   process keeps serving every request for
+   `ESHU_API_DRAIN_READINESS_DELAY` (default `5s`). Kubernetes removes
+   the pod from its endpoints at the same time it sends SIGTERM, so
+   proxies can still route here for a moment. `/health` stays `200`.
+2. The listener closes and in-flight requests get
+   `ESHU_API_DRAIN_BUDGET` (default `60s`, floor `57s`) to finish.
+   A clean drain logs `eshu-api drain complete` and exits `0`.
+3. When the budget runs out, or a second signal arrives, every
+   request still running has its context cancelled and its connection
+   closed; handlers get 5 s to return. The process logs
+   `eshu-api drain forced` with the counts and exits `1`.
+4. The backing pools (graph reader, auth reader, admin reader) close
+   last, within 5 s in total.
+
+The worst case with the defaults is 5 s readiness delay + 60 s budget
++ 5 s forced settle + 5 s pool close = 75 s. Set the pod's
+`terminationGracePeriodSeconds` to at least `preStop` sleep + readiness
+delay + budget + 10 s + 15 s margin, which is `90` with the defaults
+(75 s worst case plus 15 s for signal delivery and process exit). The
+Kubernetes default of 30 s kills the pod mid-drain. The chart change
+(`terminationGracePeriodSeconds` of at least 90, the drain environment
+values, and a PodDisruptionBudget) is tracked in
+[eshu-hq/eshu-deploy#58](https://github.com/eshu-hq/eshu-deploy/issues/58). If
+the chart adds a native `preStop` sleep, set the readiness delay to
+`0s` and add the sleep to the grace period instead. The image is
+distroless, so an exec `preStop` that runs `sleep` is not available.
+
+Every SIGTERM or SIGINT now waits at least the readiness delay before
+the process exits, even when no request is in flight: an idle pod
+takes 5 s to stop with the defaults, where it used to exit at once. A
+second Ctrl-C during a local run skips the rest of the drain and exits
+`1`; `ESHU_API_DRAIN_READINESS_DELAY=0s` removes the wait.
+
+The boot refuses a readiness delay above `60s` or a budget above `10m`,
+and names the variable. Both ceilings catch unit slips (`60m` for
+`60s`), not tuning: a value above them holds a terminating pod well
+past any sensible grace period.
+
+Drain does not cover an OOM kill, node loss, or SIGKILL: those still
+end the process without it.
 
 ## Releases
 

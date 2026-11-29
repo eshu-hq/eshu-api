@@ -262,9 +262,9 @@ func TestHandlerAdminMutationFlagOnAnswersUnconfigured503(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
-	handler, err := newServer(core.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil))).handler()
+	handler, err := testHandler(t, newServer(core.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil))))
 	if err != nil {
-		t.Fatalf("handler() error = %v, want nil", err)
+		t.Fatalf("build() error = %v, want nil", err)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/admin/replay", strings.NewReader(`{}`))
 	req.Header.Set("Authorization", "Bearer key")

@@ -21,6 +21,8 @@ walkthrough, see [Auth setup](../guides/auth-setup.md) and
 | `ESHU_API_GRAPH_READ_DATABASE` (env) | Only with the flag on | empty | The database every session is pinned to. Required once the URI is set; `system` is refused |
 | `ESHU_API_GRAPH_READ_MAX_CONNS` (env) | No | `4` | Pool size and the in-flight statement cap together; may only lower the default (budget `4 x (1 replica + 1 surge) = 8`). Below `2` the flag-on boot refuses: the lane admits `min(2, cap)` checks per replica |
 | `ESHU_API_ADMIN_MUTATION_<OP>_COMPUTE` (env, 11 flags) | No | off | Per-operation admin mutation local compute (`eshu-hq/eshu-api#497`, dark by default). One flag per mutation route, no master flag; see [Admin mutation lanes](#admin-mutation-lanes-s3-host). **Do not set one on this build:** no operation can serve locally yet, so a set flag turns that route into a permanent local 503 |
+| `ESHU_API_DRAIN_READINESS_DELAY` (env) | No | `5s` | Go duration. After the first SIGTERM or SIGINT, `/readyz` answers `503` with reason `draining` and the process keeps serving every request for this long before it closes the listener, while the endpoint removal propagates. `0s` is allowed (use it when the chart sleeps in a native `preStop`). Ceiling `60s`; above the ceiling, negative, or unparsable refuses the boot and names the variable. Every SIGTERM or SIGINT waits this long, even with no request in flight |
+| `ESHU_API_DRAIN_BUDGET` (env) | No | `60s` | Go duration. How long in-flight requests get to finish after the listener closes. Floor `57s` (read 10 s + write 45 s + 2 s ledger finalize), ceiling `10m`; below the floor, above the ceiling, negative, or unparsable refuses the boot and names the variable |
 | `ESHU_API_V0_SUNSET_DATE` (env) | No | `Thu, 01 Jul 2027 00:00:00 GMT` | Date sent in the `Sunset` header on `/api/v0/*` replies |
 
 A quick example:
@@ -108,7 +110,8 @@ the connection opens. With no origin configured, or when the dial
 fails, it answers `503` with `status "unavailable"` and the closed
 failure reason in `details.reason` (`unconfigured`,
 `connection_refused`, `timeout`, `other` — the same vocabulary the
-relay lane reports). Every verdict also files
+relay lane reports). Once the process has begun its graceful drain it
+answers `503` with reason `draining` without dialing the core. Every verdict also files
 `eshu_api_readiness_total{result,reason}`, so a failing probe is
 visible on `/metrics` without reading the probe body. Point the
 Kubernetes readiness probe at `/readyz`, never `/health`.
@@ -124,6 +127,10 @@ hold a worker indefinitely:
 | `ReadTimeout` | 10 s | Bounds the full request read, body included |
 | `WriteTimeout` | 45 s | Clears the 30 s relay bound with room for the body copy, so it never cuts a relay that is still within its own budget |
 | `IdleTimeout` | 60 s | Recycles idle keep-alive connections |
+
+Shutdown drain (`eshu-hq/eshu-api#499`) never changes these bounds. A
+lane that adds a handler budget above `WriteTimeout` must raise the
+`57s` drain floor in the same change (see [Operate](../guides/operate.md)).
 
 Foreign credential classes (a scoped token, an OIDC bearer, a session
 cookie) get a middle path on several native read lanes: instead of

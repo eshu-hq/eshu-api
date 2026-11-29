@@ -40,18 +40,22 @@ const graphBackendEnvVar = "ESHU_GRAPH_BACKEND"
 // every reader connection from the sibling lanes. Precedent:
 // applyAuthCompute refuses invalid values while live and changes
 // nothing while dark.
-func applyDeltaUnionCompute(srv *api.Server, getenv func(string) string, active apilibadmin.DeltaUnionActiveSource, adminMaxConns int, log *slog.Logger) error {
+//
+// It returns the opened graph runner so the boot owner can close it at
+// drain (eshu-hq/eshu-api#499); the runner is nil whenever the lane is
+// dark, unconfigured, or refused.
+func applyDeltaUnionCompute(srv *api.Server, getenv func(string) string, active apilibadmin.DeltaUnionActiveSource, adminMaxConns int, log *slog.Logger) (*graphread.Runner, error) {
 	on := api.DeltaUnionComputeEnabled(getenv)
 	srv.WithDeltaUnionCompute(on)
 	if !on {
-		return nil
+		return nil, nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
 	cfg, enabled, err := graphread.LoadConfig(getenv, getenv(graphBackendEnvVar))
 	if err != nil {
-		return fmt.Errorf("eshu-api: delta-union compute: %w", err)
+		return nil, fmt.Errorf("eshu-api: delta-union compute: %w", err)
 	}
 	var missing []string
 	if !enabled {
@@ -64,20 +68,20 @@ func applyDeltaUnionCompute(srv *api.Server, getenv func(string) string, active 
 		log.Error("delta-union compute is on but the lane is unconfigured",
 			"flag", api.DeltaUnionComputeEnvVar,
 			"missing", strings.Join(missing, ", "))
-		return nil
+		return nil, nil
 	}
 	admission := api.DeltaUnionAdmission(cfg.ConcurrencyCap)
 	if admission < api.MinDeltaUnionAdmission {
-		return fmt.Errorf("eshu-api: delta-union compute: admission %d (graph cap %d) is below %d; raise %s",
+		return nil, fmt.Errorf("eshu-api: delta-union compute: admission %d (graph cap %d) is below %d; raise %s",
 			admission, cfg.ConcurrencyCap, api.MinDeltaUnionAdmission, graphread.EnvMaxConns)
 	}
 	if adminMaxConns <= admission {
-		return fmt.Errorf("eshu-api: delta-union compute: admin reader pool %d must exceed the admission %d",
+		return nil, fmt.Errorf("eshu-api: delta-union compute: admin reader pool %d must exceed the admission %d",
 			adminMaxConns, admission)
 	}
 	runner, err := graphread.Open(cfg)
 	if err != nil {
-		return fmt.Errorf("eshu-api: delta-union compute: %w", err)
+		return nil, fmt.Errorf("eshu-api: delta-union compute: %w", err)
 	}
 	srv.WithDeltaUnionStore(&apilibadmin.DeltaUnionCompletenessChecker{Active: active, Graph: runner}, admission)
 	log.Info("delta-union compute lane wired",
@@ -85,5 +89,5 @@ func applyDeltaUnionCompute(srv *api.Server, getenv func(string) string, active 
 		"graph_pool", cfg.PoolSize,
 		"admin_pool", adminMaxConns,
 		"request_budget_ms", api.DeltaUnionRequestBudget.Milliseconds())
-	return nil
+	return runner, nil
 }

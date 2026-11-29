@@ -28,9 +28,9 @@ func TestHandlerServesHealth(t *testing.T) {
 	t.Parallel()
 
 	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	handler, err := srv.handler()
+	handler, err := testHandler(t, srv)
 	if err != nil {
-		t.Fatalf("handler() error = %v, want no error without a reader DSN", err)
+		t.Fatalf("build() error = %v, want no error without a reader DSN", err)
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
@@ -67,9 +67,9 @@ func TestHandlerServesHealth(t *testing.T) {
 	}))
 	defer live.Close()
 	liveSrv := newServer(live.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	liveHandler, err := liveSrv.handler()
+	liveHandler, err := testHandler(t, liveSrv)
 	if err != nil {
-		t.Fatalf("handler() error = %v, want no error without a reader DSN", err)
+		t.Fatalf("build() error = %v, want no error without a reader DSN", err)
 	}
 	liveReq := httptest.NewRequest(http.MethodGet, "/readyz", nil)
 	liveRec := httptest.NewRecorder()
@@ -108,9 +108,9 @@ func TestHandlerGatesAPIWithoutKey(t *testing.T) {
 	t.Parallel()
 
 	srv := newServer("https://core:8443", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	handler, err := srv.handler()
+	handler, err := testHandler(t, srv)
 	if err != nil {
-		t.Fatalf("handler() error = %v, want no error without a reader DSN", err)
+		t.Fatalf("build() error = %v, want no error without a reader DSN", err)
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/repositories", nil)
@@ -153,9 +153,9 @@ func TestHandlerReaderDSNUnsetKeepsUnconfiguredLane(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 
 	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	handler, err := srv.handler()
+	handler, err := testHandler(t, srv)
 	if err != nil {
-		t.Fatalf("handler() error = %v, want no error without a reader DSN", err)
+		t.Fatalf("build() error = %v, want no error without a reader DSN", err)
 	}
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/admin/work-items/query", strings.NewReader(`{"limit":10}`))
@@ -175,8 +175,8 @@ func TestHandlerReaderDSNBadFailsBoot(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_MAX_CONNS", "")
 
 	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if _, err := srv.handler(); err == nil {
-		t.Fatal("handler() error = nil, want a boot refusal on an unreachable reader DSN")
+	if _, err := testHandler(t, srv); err == nil {
+		t.Fatal("build() error = nil, want a boot refusal on an unreachable reader DSN")
 	}
 }
 
@@ -188,9 +188,9 @@ func TestHandlerReaderDSNBadConfigFailsBoot(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_MAX_CONNS", "many")
 
 	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	_, err := srv.handler()
+	_, err := testHandler(t, srv)
 	if err == nil || !strings.Contains(err.Error(), "ESHU_API_ADMIN_READ_MAX_CONNS") {
-		t.Fatalf("handler() error = %v, want a ceiling config refusal", err)
+		t.Fatalf("build() error = %v, want a ceiling config refusal", err)
 	}
 }
 
@@ -265,9 +265,9 @@ func TestHandlerReaderDSNLiveServesLocally(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_MAX_CONNS", "")
 
 	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	handler, err := srv.handler()
+	handler, err := testHandler(t, srv)
 	if err != nil {
-		t.Fatalf("handler() error = %v, want the wired reader lane", err)
+		t.Fatalf("build() error = %v, want the wired reader lane", err)
 	}
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/admin/work-items/query", strings.NewReader(`{"limit":10}`))
@@ -302,9 +302,9 @@ func TestHandlerAuthComputeFlagOffKeepsLegacyFetch(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 
 	srv := newServer(core.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	handler, err := srv.handler()
+	handler, err := testHandler(t, srv)
 	if err != nil {
-		t.Fatalf("handler() error = %v, want no error without the flag or a store DSN", err)
+		t.Fatalf("build() error = %v, want no error without the flag or a store DSN", err)
 	}
 
 	rec := httptest.NewRecorder()
@@ -338,9 +338,9 @@ func TestHandlerAuthComputeFlagOnWithoutStoreFailsClosed(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 
 	srv := newServer(core.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	handler, err := srv.handler()
+	handler, err := testHandler(t, srv)
 	if err != nil {
-		t.Fatalf("handler() error = %v, want no error: the unconfigured lane builds fine", err)
+		t.Fatalf("build() error = %v, want no error: the unconfigured lane builds fine", err)
 	}
 
 	rec := httptest.NewRecorder()
@@ -363,7 +363,7 @@ func TestHandlerAuthComputeBadDSNFailsBoot(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 
 	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if _, err := srv.handler(); err == nil {
-		t.Fatal("handler() error = nil, want a boot refusal on an unreachable auth reader DSN")
+	if _, err := testHandler(t, srv); err == nil {
+		t.Fatal("build() error = nil, want a boot refusal on an unreachable auth reader DSN")
 	}
 }

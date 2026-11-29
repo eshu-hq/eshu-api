@@ -103,6 +103,9 @@ func (s *Server) readyDialAddress() (string, bool) {
 // and otherwise the closed relay-failure reason, so the probe body
 // and the readiness metric share one vocabulary with the relay lane.
 func (s *Server) checkReady() (bool, string) {
+	if s.draining.Load() {
+		return false, reasonDraining
+	}
 	addr, ok := s.readyDialAddress()
 	if !ok {
 		return false, reasonUnconfigured

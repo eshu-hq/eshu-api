@@ -6,6 +6,7 @@ package api
 import (
 	"net/http"
 	"net/url"
+	"sync/atomic"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -98,6 +99,9 @@ type Server struct {
 	// the eleven mutation routes keep their write-through. The binary
 	// wires it at boot; it is read-only while serving.
 	adminMutation adminMutationHost
+	// draining is set once by BeginDrain (see api/drain.go) and turns
+	// every later /readyz into the not-ready draining verdict.
+	draining atomic.Bool
 }
 
 // NewServer builds a Server that dispatches to coreBaseURL and gates
