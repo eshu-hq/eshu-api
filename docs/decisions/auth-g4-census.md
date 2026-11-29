@@ -292,6 +292,17 @@ audit roles keep their G2 sets; the overlap of UPDATE on
   with a 22-connection admin writer reservation, leaving 1. Auth-G5 and
   later need a fresh primary census first.
 - **OIDC bearer** — dark, as on G2.
+- **Primary pin** — ruling section 6 says the preflight must check that
+  the session_write DSN is primary-pinned (`target_session_attrs=read-write`).
+  `cmd/eshu-api-l2-preflight` (`flagDSNs` in `internal/l2preflight`)
+  checks presence only: the DSN arrives through a `secretKeyRef`, and the
+  preflight never reads a secret value. The pin is enforced at boot
+  instead: `authwrite.Open` opens every pool through
+  `adminwrite.OpenPinned`, which refuses a standby or read-only server on
+  connect (`TestPinRefusalsThroughOpenPinned` in `internal/authwrite`
+  proves the refusal on that shared path, which session_write takes too).
+  A misrouted DSN fails closed on its first connect rather than serving
+  stale reads.
 
 ## Closure golden
 
