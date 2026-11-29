@@ -28,9 +28,11 @@ type boot struct {
 	handler http.Handler
 	api     *api.Server
 	pools   []poolCloser
-	// authPools are the auth library session and audit pools the
+	// authPools are the auth library session, audit, admin_read,
+	// session_write, identity_login, and identity_write pools the
 	// flag-ON boot opened lazily (issue #512); nil with the flag off or
-	// no G2 DSN. With both open, the G2 library mux runs on them (#514).
+	// no pool DSN. With session and audit open, the G2 library mux runs
+	// on them (#514).
 	authPools *authwrite.Pools
 	// libraryAuth is the coreserve v0.3.0 auth wiring the flag-ON boot
 	// built (issue #508); nil with the flag off. Its g2 mux, when built,
