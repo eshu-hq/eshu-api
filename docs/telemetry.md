@@ -89,6 +89,9 @@ wirer (`eshu-hq/eshu-api#336`, `workflow_retire_unclaimed` first) registers
 one writer pool per ON lane as `admin_mutation_<operation>` (for example
 `admin_mutation_workflow_retire_unclaimed`) and the separate governance
 audit pool as `admin_mutation_audit`; with every lane OFF none registers.
+The replay lane (`eshu-hq/eshu-api#331`) registers `admin_mutation_replay`,
+and core's handler emits `eshu_dp_reducer_requeue_total{reason="admin_replay"}`
+and `eshu_dp_superseded_generation_fence_total` on the lane instruments.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 10 at the defaults (session 4,
 audit 2, admin read 2, session write 2; 8 before the session write

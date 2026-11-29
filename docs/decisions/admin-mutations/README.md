@@ -3,10 +3,12 @@
 Status: source-read design record; authorizes no enablement and no writer
 credential; grant manifests are source-derived and are superseded by core's
 exported manifest and live least-privilege test operation by operation, as
-each core PR of eshu-hq/eshu#11666 merges. Only #336 has: its manifest is
-core's measured one at eshu-hq/eshu `5170221d7359`, and its lane is merged
-dark on coreserve v0.3.0 with its own live least-privilege proof (see
-[336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md)).
+each core PR of eshu-hq/eshu#11666 merges. Only #336 and #331 have: their
+manifests are core's measured ones (#336 at eshu-hq/eshu `5170221d7359`,
+#331 at the consumed parent `f0b5ae9a3661`), and their lanes are merged
+dark on coreserve v0.3.0, each with its own live least-privilege proof (see
+[336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md) and
+[331-replay.md](331-replay.md)).
 
 This folder holds one design record per admin mutation that the P6 phase
 of ADR-0002 moves from a core relay to a local lane (`0002:131-132`). It
@@ -62,7 +64,7 @@ lives once in this README and the records link to it.
 | --- | --- | --- | --- | --- |
 | #336 | `POST /api/v0/admin/workflow-retire-unclaimed` | [336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md) | 1 | lane merged dark; enablement blockers in the record |
 | #320 | `POST /api/v0/admin/collector-failures/acknowledge` | [320-collector-failures-acknowledge.md](320-collector-failures-acknowledge.md) | 2 | common blockers |
-| #331 | `POST /api/v0/admin/replay` | [331-replay.md](331-replay.md) | 3 | common blockers |
+| #331 | `POST /api/v0/admin/replay` | [331-replay.md](331-replay.md) | 3 | lane merged dark; enablement blockers in the record |
 | #330 | `POST /api/v0/admin/reopen` | [330-reopen.md](330-reopen.md) | 3 | common blockers |
 | #328 | `POST /api/v0/admin/refinalize` | [328-refinalize.md](328-refinalize.md) | 4 | common blockers, route-level deadline design |
 | #327 | `POST /api/v0/admin/recover-generations` | [327-recover-generations.md](327-recover-generations.md) | 4 | common blockers, route-level deadline design |
@@ -140,8 +142,8 @@ apilib ports to coreserve.
   `MountAdminReopen`; `go/coreserve/mutation.go:92-159`), and
   `ContextWithSharedAuthContext` (`go/coreserve/auth.go:120`). The
   satellite wires the bounded connector, the probe, the registry, the
-  audit append grants, `ContextWithSharedAuthContext` and the #336 mount;
-  the other three mounts are not wired.
+  audit append grants, `ContextWithSharedAuthContext`, the #336 mount and
+  the #331 mount (`MountAdminReplay`); the other two mounts are not wired.
 - Planned tags, from the sequence ruling on eshu-hq/eshu#11666 (comment
   7250419265 of 2026-11-29). This is a plan in an issue comment, not merged
   code: v0.3.0 carries the foundation and #336; v0.4.0 #320, #331 and #330 and the
@@ -398,7 +400,8 @@ are open.
   grant manifest is measured by core's live least-privilege test at
   `5170221d7359`, and its lane by
   `TestAdminMutationWorkflowRetireUnclaimedLive` here, both on PostgreSQL
-  18.7.
+  18.7. #331 too: its lane by `TestAdminMutationReplayLive` here on
+  PostgreSQL 18.7, against core's replay manifest at `f0b5ae9a3661`.
 - The coreserve v0.3.0 surface (tagged and pinned at `go.mod:7`): only the
   exported names cited under Library vehicle were read for this record,
   not their behavior.
