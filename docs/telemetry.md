@@ -72,11 +72,25 @@ collectors.
 | `eshu_api_metrics_gather_errors_total` | none beyond the constant labels | Tail families a scrape could not gather. It starts at `0`. When it rises, the healthy families are still served and one ERROR line, `eshu-api metrics scrape dropped OTEL families that failed to gather`, names the failing family (`error_count`, `error`, capped at 2048 bytes). |
 | `eshu_api_db_pool_max_open_connections`, `eshu_api_db_pool_open_connections`, `eshu_api_db_pool_in_use_connections`, `eshu_api_db_pool_idle_connections` | `pool` | Gauges read from `sql.DBStats` at scrape time for each pool registered through `otelsdk.Providers.RegisterDBStats`. `in_use` at `max_open` means callers are queueing. |
 | `eshu_api_db_pool_waits_total`, `eshu_api_db_pool_wait_duration_seconds_total` | `pool` | Cumulative waits for a free connection and the seconds spent waiting. A rising `rate()` is pool starvation. |
+| `eshu_api_auth_audit_events_total` | `result` (`ok`, `error`) | Governance audit events the auth-G2 library appended through the audit pool. Both results start at `0`. The library drops append errors, so a rising `error` rate is lost audit rows; each failed batch also logs `eshu-api auth audit append failed; the library dropped the events` at WARN with `events` and `reason` (`canceled`, `deadline`, `other`), never the driver text. Present only when the G2 reads are mounted. |
 
 `pool` is a code constant matching `^[a-z][a-z0-9_]*$`, registered once
-per pool. No pool registers on this build: the G2 session and audit
-pools register when they land. A pool closed during the drain keeps
-reporting its final counts.
+per pool. With the auth-G2 reads mounted (`eshu-hq/eshu-api#514`) the
+session and audit pools register as `auth_library_session` and
+`auth_library_audit`; otherwise no pool registers. A pool closed during
+the drain keeps reporting its final counts.
+
+The auth-G2 reads file the dispatch row on the native lane with
+`local_ok` for every library answer except a `503`, and `local_503` (or
+`local_retryable_503` when the library set `Retry-After`) for a library
+`503` or the unconfigured lane. They never file a core outcome or a core
+latency. The request log line says `retry_after=true` beside
+`local_retryable_503`. Families: `browser_session`, `session_list`,
+`profile`. With the compute flag on and the G2 reads unmounted (a G2 DSN
+unset, or no auth enforcement source), the boot logs one WARN,
+`auth-G2 routes are not mounted: ...`, with `flag` and `absent` (the
+missing variable names, never a value); the three routes then answer the
+local `503` and log no WARN per request.
 
 Traces: the library's store spans (`postgres.exec`, `postgres.query`,
 with `db.system`, `db.operation`, and `eshu.store`) use the otel global

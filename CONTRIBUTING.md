@@ -17,7 +17,10 @@ throwaway PostgreSQL service container; it fails if any of them skips,
 see `internal/sessionstore/migrations/README.md`), `live-postgres` (the
 `ESHU_TEST_PG_DSN` live proofs under `-race` against the same pinned
 PostgreSQL service image; it fails if any of them skips,
-`eshu-hq/eshu-api#540`), and `ci-complete`. The lanes inside `lanes` are `lint`, `test`, `race`,
+`eshu-hq/eshu-api#540`), `auth-g2-fixtures` (the `cmd/eshu-api`
+`TestFixture_AuthG2*` differential suites against their own throwaway
+PostgreSQL, under `-race`; it fails if any of them skips, see
+`docs/decisions/auth-g2-census.md`), and `ci-complete`. The lanes inside `lanes` are `lint`, `test`, `race`,
 `shell`, `image`, `govulncheck`, `gosec`, and `actionlint`; they show up as
 `lanes / <lane>` in the checks list. `ci-complete` is the only context a
 `main` ruleset requires. It passes when needed lanes passed and fails when
@@ -38,11 +41,11 @@ drift unnoticed.
 | PR changes | Lanes that run |
 | --- | --- |
 | Docs only | no lane, `ci-complete` succeeds |
-| Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `gosec`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, plus `parity` for everything but `.golangci.yml` (the parity row) |
-| Fixtures and docs tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`, `contracts/*.md`, `docs/provenance.md`, the parity scripts) | `test`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres` |
+| Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `gosec`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `auth-g2-fixtures`, plus `parity` for everything but `.golangci.yml` (the parity row) |
+| Fixtures and docs tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`, `contracts/*.md`, `docs/provenance.md`, the parity scripts) | `test`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `auth-g2-fixtures` |
 | Shell scripts (`**/*.sh`) | `shell` (the parity scripts also run the fixtures and parity rows) |
 | Parity inputs: `contracts/upstream/**`, `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `scripts/parity.d/**`, `docs/provenance.md`, `**/*.go`, `go.mod`, `go.sum`, `openapi/components.json`, `contracts/content-search-read-admission.md`, `contracts/code-search-read-admission.md` | `parity` (each file also runs the other rows it matches) |
-| `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`quarantine-fixtures`/`live-postgres` to prove the lanes still work |
+| `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`quarantine-fixtures`/`live-postgres`/`auth-g2-fixtures` to prove the lanes still work |
 | `Dockerfile`, `.dockerignore` | `image` (build only, no push) |
 | Push to `main`, tag `v*` | `release`: multi-arch push to `ghcr.io/eshu-hq/eshu-api` with provenance, SBOM, Trivy gate; GitHub Release on tags only (see `docs/release.md`) |
 
@@ -50,8 +53,8 @@ Anything unclassified runs the full Go lanes. `contracts/upstream/**` holds
 byte-exact source copies (parity evidence, not build inputs), but the
 derivation tests in `api/` and `internal/` open them and the 500-line cap
 counts the `.go` ones, so a pin-only PR runs every lane that reads the
-pinned copies: `test`, `coreserve-consumer`, `quarantine-fixtures` and
-`live-postgres`, plus `lint`, `race` and `gosec` for the `.go` copies
+pinned copies: `test`, `coreserve-consumer`, `quarantine-fixtures`,
+`live-postgres` and `auth-g2-fixtures`, plus `lint`, `race` and `gosec` for the `.go` copies
 (`eshu-hq/eshu-api#537`). `scripts/check-parity.sh` runs `go list` over
 `api/`, `internal/` and `cmd/`, reads `go.mod` and the closure golden, and
 byte-compares the `openapi/` copies, `openapi/components.json` and two

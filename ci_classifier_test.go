@@ -230,9 +230,9 @@ func selectedLanes(t *testing.T, paths []string) []string {
 }
 
 var (
-	goDerivationLanes  = []string{"coreserve-consumer", "gosec", "lint", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}
-	pinDerivationLanes = []string{"coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "test"}
-	parityScriptLanes  = []string{"coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "shell", "test"}
+	goDerivationLanes  = []string{"auth-g2-fixtures", "coreserve-consumer", "gosec", "lint", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}
+	pinDerivationLanes = []string{"auth-g2-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "test"}
+	parityScriptLanes  = []string{"auth-g2-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "shell", "test"}
 )
 
 // TestClassifierPinOnlyRunsDerivationLanes pins eshu-hq/eshu-api#537: the

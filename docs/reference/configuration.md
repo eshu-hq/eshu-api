@@ -193,8 +193,9 @@ operation gets its own enablement change.
 
 `ESHU_API_AUTH_COMPUTE` (`1` or `true`, any case) also makes the boot
 build core's auth wiring from the pinned library (coreserve v0.2.0,
-`eshu-hq/eshu-api#508`). Nothing serves it yet: no route moves, and the
-auth lanes answer exactly as before. The build is a startup check only.
+`eshu-hq/eshu-api#508`). With both library pools set it also serves the
+three auth-G2 reads (see the G2 section below); otherwise no route moves
+and the build is a startup check only.
 It reads the same variables core-api reads, unfiltered, and refuses the
 boot whenever core-api would:
 
@@ -207,22 +208,25 @@ boot whenever core-api would:
 - **`ESHU_AUTH_COOKIE_SECURE`:** empty means `auto`. A value the library
   does not recognize refuses the boot.
 - **Provider login (`ESHU_AUTH_OIDC_*`, `ESHU_AUTH_GITHUB_*`,
-  `ESHU_SAML_PROVIDERS_JSON`):** these need Postgres, and this build
-  gives the wiring no database. Turning any of them on (an
-  `_ENABLED=true`, a `_CONFIG_FILE`, or a non-empty providers JSON)
-  with the flag on refuses the boot. Do not copy core-api's
-  provider-login settings onto eshu-api yet.
+  `ESHU_SAML_PROVIDERS_JSON`):** these need Postgres, and the boot's
+  startup check builds the wiring with no database, even when the G2
+  pools are set. Turning any of them on (an `_ENABLED=true`, a
+  `_CONFIG_FILE`, or a non-empty providers JSON) with the flag on
+  refuses the boot. Do not copy core-api's provider-login settings onto
+  eshu-api yet.
 - **`ESHU_GOVERNANCE_*`:** loaded for the hosted-governance posture, the
   way core-api loads it.
 
 On success the boot logs one info line, `library auth wiring built; no
-library route is mounted`.
+library route is mounted` (or `library auth wiring built; auth-G2 routes
+are mounted`), with `auth_g2_mounted`.
 
 ## Auth compute flag: library session and audit pools
 
 With `ESHU_API_AUTH_COMPUTE` on, the boot also loads two Postgres pools
-for the auth library (`eshu-hq/eshu-api#512`). Nothing uses them yet: no
-route moves. Both pools connect lazily, so the boot never dials, and both
+for the auth library (`eshu-hq/eshu-api#512`). With both set, the auth-G2
+reads run on them (next section); with one or none, nothing uses them.
+Both pools connect lazily, so the boot never dials, and both
 pin the primary. A connection to a standby, a read-only primary, or a
 superuser login is refused. The superuser check needs the server to
 report `is_superuser`, so it can miss behind a connection pooler. Both
@@ -258,9 +262,60 @@ is an unknown setting to the server, so the connect fails.
   inputs are QA census numbers. Run a fresh census before you set
   either DSN on a live primary.
 
-The boot logs one info line, `auth library pools configured; no route
-is mounted`, with the configured and absent pools, the per-replica
-demand, and the primary-line total. It never logs a DSN.
+The boot logs one info line, `auth library pools configured`, with the
+configured and absent pools, the per-replica demand, and the
+primary-line total. It never logs a DSN. Whether the G2 reads mount is
+reported by the library wiring line (`auth_g2_mounted`).
+
+## Auth compute flag: G2 session and self reads
+
+`GET /api/v0/auth/browser-session`, `GET /api/v0/auth/sessions`, and
+`GET /api/v0/auth/profile`, plus their trailing-slash spellings, switch on
+`ESHU_API_AUTH_COMPUTE` (`eshu-hq/eshu-api#514`). Merging this change
+enables nothing; the live flip is its own change.
+
+- **Flag off (the default):** the routes answer exactly as before (the
+  D8 gate and the core write-through, or the `ESHU_LOCAL_AUTH` front).
+- **Flag on with both `ESHU_API_AUTH_SESSION_DSN` and
+  `ESHU_API_AUTH_AUDIT_DSN`:** the pinned core library answers these
+  routes itself, from the session pool, and appends its denial audit
+  rows through the audit pool. It judges every credential (the shared
+  key, scoped tokens, session cookies) and nothing reaches core. The
+  answers are the library's bytes, unchanged.
+- **Flag on with either DSN unset (or both):** these routes answer a
+  permanent local `503` (`backend_unavailable`, `auth compute store is
+  not configured`), the same answer the providers route gives without
+  its store. The boot logs one WARN, `auth-G2 routes are not mounted`,
+  naming every missing variable.
+- **Flag on with an empty `ESHU_API_KEY` and no scoped-token file:** the
+  library would have no enforcement source and would open its reads, so
+  the routes stay unmounted and answer the same local `503`. The boot
+  logs that WARN naming `ESHU_API_KEY`.
+- **`ESHU_AUTH_RESOURCE_URI` with both DSNs set:** refuses the boot. OIDC
+  bearer tokens are not judged on these routes yet; until their own
+  change, an OIDC bearer here gets a `401`. The check reads only
+  eshu-api's own environment: a value set only on core-api is invisible
+  to it, and OIDC bearers on these routes then get silent `401`s.
+  Compare both sides before the flip (`eshu-hq/eshu-api#525`).
+- **Audit writes:** with the flag on, every credential-less or denied
+  request on these routes reaches the library and inserts one
+  `governance_audit_events` row through the 2-connection audit pool.
+  Flag off, a credential-less request answers `401` with no database
+  contact. Size the audit pool and the primary for the denial rate.
+- **Grants:** the census (`docs/decisions/auth-g2-census.md`) lists the
+  column grants each role needs. The session role also needs
+  `UPDATE (revoked_at)` on `browser_sessions`: every cookie check first
+  revokes a stale OIDC session.
+
+**Upgrade trap:** with the flag on and no G2 DSNs, an image at or past
+this change turns these three routes, which relay to core today, into
+permanent `503`s. Never run the flag on such an image without both G2
+DSNs set in the same change.
+
+**Rollback:** unsetting a G2 DSN does not restore service: with the flag
+on the routes answer the local `503`. The only rollback to a working
+lane is unsetting `ESHU_API_AUTH_COMPUTE`, which also reverts the G1
+reads.
 
 ## OpenTelemetry providers (compute flag on)
 

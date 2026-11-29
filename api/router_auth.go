@@ -77,9 +77,12 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 	// trailing-slash spelling stays on the native route for the same
 	// never-split reason. See api/d8.go and
 	// contracts/d8-session-resolver.md: tier-C dispatch only, not
-	// termination.
+	// termination. The auth-G2 seam (api/auth_g2_wave.go) returns the
+	// d8 chain unchanged for every route but the three G2 reads, which
+	// switch on the compute flag per request; the registered patterns
+	// are identical either way.
 	for _, route := range d8GatedRoutes {
-		gated := s.instrumented(viaNative, s.d8Gate(http.HandlerFunc(s.d8WriteThrough)))
+		gated := s.instrumented(viaNative, s.authG2Seam(route, s.d8Gate(http.HandlerFunc(s.d8WriteThrough))))
 		mux.Handle(route, gated)
 		// The two d8SlashSkip entries skip the slash double: their
 		// slash subtree would panic against the

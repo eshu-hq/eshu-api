@@ -26,7 +26,9 @@ var openAuthWritePools = authwrite.Open
 const adminWritePerReplica = 0
 
 // openAuthPools loads and opens the auth library session and audit pools
-// (issue #512, auth-G2 L0b). Nothing mounts them on this build.
+// (issue #512, auth-G2 L0b). The library auth step mounts the auth-G2
+// reads on them when both are configured (issue #514,
+// cmd/eshu-api/auth_g2_boot.go).
 //
 //   - Flag off (the default): reads only the compute flag and returns
 //     nil.
@@ -64,9 +66,11 @@ func openAuthPools(getenv func(string) string, log *slog.Logger) (*authwrite.Poo
 	if err := validatePrimaryLine(authPerReplica, adminWritePerReplica); err != nil {
 		return nil, fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
 	}
-	// Info, not Error: flag on without the G2 DSNs is the legitimate G1
-	// state, since the flag is shared.
-	log.Info("auth library pools configured; no route is mounted",
+	// Info: this line reports the pool config only. Flag on without both
+	// G2 DSNs is not a healthy state after auth-G2 L1 (#514): the three G2
+	// reads answer the local 503, and the library step logs that WARN once
+	// (cmd/eshu-api/auth_g2_boot.go, warnAuthG2Unmounted).
+	log.Info("auth library pools configured",
 		"flag", api.AuthComputeEnvVar,
 		"configured", authwrite.Names(cfg.Configured()),
 		"absent", authwrite.Names(cfg.Absent()),

@@ -39,6 +39,11 @@ type Server struct {
 	// api/auth_providers_compute.go). Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	authProviders coreserve.AuthProviderStore
+	// authG2Library is the coreserve library mux behind the flag-gated
+	// G2 session/self reads (see api/auth_g2_wave.go). Nil is the
+	// unconfigured lane: flag-ON calls answer the G1 local 503 and
+	// never forward.
+	authG2Library http.Handler
 	// bootstrapMode is the deployment-config bootstrap_mode echo
 	// the flag-ON setup-state lane answers on its 200 (see
 	// api/setupstate_compute.go). Default (zero value) is empty:

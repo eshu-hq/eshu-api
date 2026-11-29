@@ -30,11 +30,11 @@ type boot struct {
 	pools   []poolCloser
 	// authPools are the auth library session and audit pools the
 	// flag-ON boot opened lazily (issue #512); nil with the flag off or
-	// no G2 DSN. Nothing mounts them on this build.
+	// no G2 DSN. With both open, the G2 library mux runs on them (#514).
 	authPools *authwrite.Pools
 	// libraryAuth is the coreserve v0.2.0 auth wiring the flag-ON boot
-	// built (issue #508); nil with the flag off. Nothing mounts it on
-	// this build: G2 does.
+	// built (issue #508); nil with the flag off. Its g2 mux, when built,
+	// serves the auth-G2 routes (#514).
 	libraryAuth *libraryAuth
 }
 
@@ -142,7 +142,9 @@ func (s *server) build() (*boot, error) {
 		b.opened("auth_read", func(context.Context) { authStore.Close() })
 		srv.WithAuthProviderStore(authStore)
 	}
-	lib, err := applyAuthCompute(srv, os.Getenv, s.apiKey, s.log)
+	// With both auth library pools open, the flag-ON step also mounts
+	// the auth-G2 library mux on the G2 seam (#514).
+	lib, err := applyAuthComputeWith(srv, os.Getenv, s.apiKey, authPools, s.log)
 	if err != nil {
 		return fail(err)
 	}
