@@ -47,6 +47,13 @@ type libraryAuth struct {
 	// enforcement source is absent: the seven G4 session and token
 	// lifecycle routes then answer the G1 local 503.
 	g4 http.Handler
+	// g5a and g5b are the NewCoreServeMux over the identity_login and
+	// identity_write pools behind the G5 seam (G5 ruling section 10), or
+	// nil when unbuilt: the G5 routes then answer the G1 local 503.
+	// buildAuthG5a and buildAuthG5b (auth_g5a_boot.go, auth_g5b_boot.go)
+	// build nothing until the G5 L1 leaves land.
+	g5a http.Handler
+	g5b http.Handler
 	// chain is the auth chain every wave's mux shares (auth_mux_build.go),
 	// or nil when G2 left it unbuilt.
 	chain *authLibraryChain
@@ -86,6 +93,12 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 	if lib.g4 != nil {
 		srv.WithAuthG4Library(lib.g4)
 	}
+	if lib.g5a != nil {
+		srv.WithAuthG5aLibrary(lib.g5a)
+	}
+	if lib.g5b != nil {
+		srv.WithAuthG5bLibrary(lib.g5b)
+	}
 	return lib, nil
 }
 
@@ -109,8 +122,10 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 // too it builds the G3 library mux (buildAuthG3): a third wiring over the
 // admin_read pool on the same auth chain. With the session_write pool
 // configured it builds the G4 library mux (buildAuthG4): a wiring over the
-// session_write pool, again on the same chain. Every error names the
-// compute flag and never a DSN.
+// session_write pool, again on the same chain. The G5a and G5b steps
+// (buildAuthG5a, buildAuthG5b) follow on the same chain; they build nothing
+// until the G5 L1 leaves land. Every error names the compute flag and
+// never a DSN.
 func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey string, pools *authwrite.Pools, log *slog.Logger) (*libraryAuth, error) {
 	cookieSecure, err := coreserve.ValidateCookieSecureMode(getenv(coreserve.CookieSecureModeEnv))
 	if err != nil {
@@ -149,7 +164,7 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 		log:           log,
 	}
 	// G2 first: it builds the shared auth chain the later muxes reuse.
-	for _, build := range []func(*libraryAuth, authLibraryInputs) error{buildAuthG2, buildAuthG3, buildAuthG4} {
+	for _, build := range []func(*libraryAuth, authLibraryInputs) error{buildAuthG2, buildAuthG3, buildAuthG4, buildAuthG5a, buildAuthG5b} {
 		if err := build(lib, in); err != nil {
 			tel.shutdown(context.Background())
 			return nil, err
@@ -160,7 +175,7 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 	if mounted := lib.mountedWaves(); len(mounted) > 0 {
 		message = "library auth wiring built; " + strings.Join(mounted, ", ") + " routes are mounted"
 	}
-	log.Info(message,
+	attrs := []any{
 		"flag", api.AuthComputeEnvVar,
 		"cookie_secure_mode", string(cookieSecure),
 		"bootstrap_mode", bootstrapMode,
@@ -168,7 +183,10 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 		"auth_g2_mounted", lib.g2 != nil,
 		"auth_g3_mounted", lib.g3 != nil,
 		"auth_g4_mounted", lib.g4 != nil,
-	)
+	}
+	attrs = append(attrs, lib.authG5aLogAttrs()...)
+	attrs = append(attrs, lib.authG5bLogAttrs()...)
+	log.Info(message, attrs...)
 	return lib, nil
 }
 
@@ -179,7 +197,7 @@ func (lib *libraryAuth) mountedWaves() []string {
 	for _, w := range []struct {
 		name string
 		mux  http.Handler
-	}{{"auth-G2", lib.g2}, {"auth-G3", lib.g3}, {"auth-G4", lib.g4}} {
+	}{{"auth-G2", lib.g2}, {"auth-G3", lib.g3}, {"auth-G4", lib.g4}, {"auth-G5a", lib.g5a}, {"auth-G5b", lib.g5b}} {
 		if w.mux != nil {
 			out = append(out, w.name)
 		}

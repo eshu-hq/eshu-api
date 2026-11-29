@@ -16,3 +16,17 @@ func (s *Server) registerAuthG5bWave(mux *http.ServeMux) {}
 // and owns testdata/route_table_auth_g5b.golden. Nil until the wave
 // lands, which the golden test exempts from the empty-table check.
 func authG5bRouteTable() any { return nil }
+
+// authG5bRoutes are the G5b patterns ("POST <path>") the G5 seam
+// (api/auth_g5_seam.go) sends to the identity_write library mux. Empty until the
+// G5b L1 leaf fills in its ten routes; an empty table keeps every
+// seamed registration on its legacy chain.
+var authG5bRoutes []string
+
+// AuthG5bRoutes returns the G5b route patterns, the single source of
+// truth for which requests the G5 seam sends to the G5b library. It
+// returns a copy.
+func AuthG5bRoutes() []string { return append([]string(nil), authG5bRoutes...) }
+
+// authG5bRouteSet is authG5bRoutes as a lookup set for the seam.
+var authG5bRouteSet = authRouteSet(authG5bRoutes)
