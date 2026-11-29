@@ -2,7 +2,7 @@ module github.com/eshu-hq/eshu-api/coreserveconsumer
 
 go 1.26.11
 
-require github.com/eshu-hq/eshu/go/coreserve v0.1.0
+require github.com/eshu-hq/eshu/go/coreserve v0.2.0
 
 require (
 	github.com/UserNobody14/tree-sitter-dart v0.0.0-20260520003023-a9bdfa3db2fb // indirect
@@ -14,12 +14,15 @@ require (
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/coreos/go-oidc/v3 v3.19.0 // indirect
 	github.com/crewjam/saml v0.5.2 // indirect
 	github.com/dekobon/tree-sitter-groovy v0.2.2 // indirect
 	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4 // indirect
-	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261117021456-ec5cfef48073 // indirect
-	github.com/eshu-hq/eshu/go v0.0.0-20261128062449-b49a63fd4569 // indirect
+	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261128235517-7d614fe2a6de // indirect
+	github.com/eshu-hq/eshu/go v0.0.0-20261128230627-78c0eae629d2 // indirect
+	github.com/eshu-hq/eshu/go/apilib v0.4.0 // indirect
 	github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1 // indirect
+	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
@@ -75,6 +78,7 @@ require (
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/mod v0.41.0 // indirect
 	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.43.0 // indirect

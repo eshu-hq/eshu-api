@@ -6,11 +6,14 @@
 // (github.com/eshu-hq/eshu/go/coreserve) and serves /readyz plus one auth
 // read against fixture stores with zero core-origin HTTP calls routed via
 // http.DefaultTransport (custom Transports or direct dials bypass the
-// test guard and are out of this proof's scope).
+// test guard and are out of this proof's scope). Since v0.2.0 (issue #508)
+// it also builds the authed mux from the exported auth builders
+// (BuildAuthWiring, BuildScopedTokenAuth, GovernanceStatusConfigFromEnv)
+// and pins the missing-DEK refusal.
 //
-// Status: LANDED. The go/coreserve library is tagged v0.1.0 in
+// Status: LANDED. The go/coreserve library is tagged v0.2.0 in
 // eshu-hq/eshu, this module requires exactly
-// github.com/eshu-hq/eshu/go/coreserve v0.1.0, and the proof command
+// github.com/eshu-hq/eshu/go/coreserve v0.2.0, and the proof command
 // `cd coreserveconsumer && go vet ./... && go test -race ./... -count=1`
 // passes locally and in the coreserve-consumer CI job. No replace directive
 // is present in the committed go.mod. Production paths (cmd/eshu-api,

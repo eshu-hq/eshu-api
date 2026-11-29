@@ -34,9 +34,11 @@ import (
 // unreachable for gated tenants: the lane consults the gate before
 // mounting the handler, so require_sso=true closes to the local 503
 // instead of ever serving the library nil-policy default true.
-// (coreserve v0.1.0 does not export the policy value type, so no
-// external module can implement SignInPolicyReadStore; the gate
-// answers the boolean the lane actually enforces.)
+// (coreserve v0.1.0 did not export the policy value type, so the G1
+// leaf could not implement SignInPolicyReadStore; the gate answers
+// the boolean the lane actually enforces. coreserve v0.2.0 exports
+// SignInPolicy and SignInPolicyReadStore (types.go:29, :67), but the
+// gate stays consumer-owned until a G-wave revisits it.)
 
 // AuthComputeEnvVar is the single G1-G7 compute flag. Read once at
 // boot by cmd/eshu-api; unset or any other value keeps every leaf on

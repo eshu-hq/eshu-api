@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -39,7 +40,7 @@ func serveBootSetupState(t *testing.T, core *httptest.Server, vars map[string]st
 	t.Helper()
 
 	srv := api.NewServer(core.URL, "key").WithAuthProviderStore(bootSealStore{})
-	if err := applyAuthCompute(srv, bootEnv(vars)); err != nil {
+	if _, err := applyAuthCompute(srv, bootEnv(vars), "key", slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("applyAuthCompute() = %v, want no error", err)
 	}
 	rec := httptest.NewRecorder()
@@ -56,8 +57,9 @@ func TestApplyAuthComputeEchoesBootstrapModeWhenOn(t *testing.T) {
 	core := screamingCore(t)
 	defer core.Close()
 	rec := serveBootSetupState(t, core, map[string]string{
-		"ESHU_API_AUTH_COMPUTE": "1",
-		api.BootstrapModeEnvVar: "sso-only",
+		"ESHU_API_AUTH_COMPUTE":    "1",
+		api.BootstrapModeEnvVar:    "sso-only",
+		"ESHU_AUTH_SECRET_ENC_KEY": testDEK(t),
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("flag-ON setup-state = %d, want 200 from the wired store", rec.Code)
@@ -93,10 +95,10 @@ func TestApplyAuthComputeLeavesLaneDarkWhenOff(t *testing.T) {
 // that refuses the boot.
 func TestApplyAuthComputeRefusesBogusModeWhenOn(t *testing.T) {
 	srv := api.NewServer("https://core:8443", "key")
-	err := applyAuthCompute(srv, bootEnv(map[string]string{
+	_, err := applyAuthCompute(srv, bootEnv(map[string]string{
 		"ESHU_API_AUTH_COMPUTE": "1",
 		api.BootstrapModeEnvVar: "bogus",
-	}))
+	}), "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil {
 		t.Fatal("applyAuthCompute() with bogus mode and flag ON = nil, want an error")
 	}

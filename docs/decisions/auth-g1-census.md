@@ -41,7 +41,8 @@ compute flag and the auth reader pool:
   503 before the handler mounts); ON with the store absent or
   unreachable fails closed with the permanent
   local 503 and never falls back to the core fetch. Library rule
-  (N1 #446 no-fork): pinned `go/coreserve v0.1.0`, no replace,
+  (N1 #446 no-fork): pinned `go/coreserve v0.2.0` (bumped from
+  v0.1.0 by #508), no replace,
   enforced by `scripts/check-parity.sh:104-112`.
 
 ## P0 row: #191 `GET /api/v0/auth/providers`
@@ -71,8 +72,10 @@ compute flag and the auth reader pool:
   a shape: the 503 body never carries `local_login_offered`.
 - **Closure golden** — the runtime transitive closure over
   `github.com/eshu-hq/eshu/...` is frozen in
-  `scripts/coreserve-v0.1.0-closure.txt` (490 lines: 476 packages
-  plus header, regen command in the header) and gated by
+  `scripts/coreserve-v0.2.0-closure.txt` (495 lines: 481 packages
+  plus header, regen command in the header; #508 renamed it from
+  the v0.1.0 golden and added the five auth packages behind the
+  v0.2.0 builders) and gated by
   `scripts/check-parity.sh`: ANY diff (growth or shrinkage)
   fails parity, so the two pinned libraries pull no wider eshu
   tree than recorded.
@@ -151,10 +154,13 @@ compute flag and the auth reader pool:
   The consumer port is GO-owned synthesis instead
   (`publicSignInPolicyReader`,
   `api/signinpolicy_compute.go`), satisfied by type assertion on
-  the already-wired store. Owed upstream (non-blocking
+  the already-wired store. Owed upstream at the time (non-blocking
   follow-up, not this leaf): an alias `SignInPolicy =
   query.SignInPolicy` in coreserve `types.go` so a future port
-  can name the value type.
+  can name the value type. Delivered by coreserve v0.2.0
+  (`types.go:67`, beside `SignInPolicyReadStore` at `:29`,
+  consumed by #508); the port stays consumer-owned until a G-wave
+  revisits it.
 - **Forced N1 deviation (recorded, not hidden)** — dest
   synthesis pre-exists in the legacy lane: the OFF path already
   terminates dest-side and synthesizes the 200 from the fetched
@@ -178,9 +184,9 @@ compute flag and the auth reader pool:
   BOTH leaves from the same server and store (gated tenant:
   providers 503 + sign-in 200-true; open tenant: both 200).
 - **Closure golden** — unchanged: the runtime transitive closure
-  over `github.com/eshu-hq/eshu/...` stays frozen at 490 lines
-  (476 packages plus header)
-  in `scripts/coreserve-v0.1.0-closure.txt`; the leaf adds no
+  over `github.com/eshu-hq/eshu/...` stayed frozen at 490 lines
+  (476 packages plus header) in the v0.1.0 golden (now
+  `scripts/coreserve-v0.2.0-closure.txt`, see #508); the leaf adds no
   import outside the pinned set (`go.mod`/`go.sum` untouched).
 - **Rollback** — exact routing/config inverse: unset the flag
   and the route core-fetches exactly 1 call on a tenant leg
@@ -281,9 +287,9 @@ compute flag and the auth reader pool:
   providers 503 + sign-in 200-true + setup-state 200 with its own
   seal bit; open tenant: all three 200).
 - **Closure golden** — unchanged: the runtime transitive closure
-  over `github.com/eshu-hq/eshu/...` stays frozen at 490 lines
-  (476 packages plus header)
-  in `scripts/coreserve-v0.1.0-closure.txt`; the leaf adds no
+  over `github.com/eshu-hq/eshu/...` stayed frozen at 490 lines
+  (476 packages plus header) in the v0.1.0 golden (now
+  `scripts/coreserve-v0.2.0-closure.txt`, see #508); the leaf adds no
   import outside the pinned set (`go.mod`/`go.sum` untouched).
 - **Rollback** — exact routing/config inverse: unset the flag
   and the route core-fetches exactly 1 call per spelling (exact,

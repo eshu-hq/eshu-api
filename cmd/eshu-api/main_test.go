@@ -336,6 +336,7 @@ func TestHandlerAuthComputeFlagOnWithoutStoreFailsClosed(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_COMPUTE", "1")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
+	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
 
 	srv := newServer(core.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
