@@ -84,7 +84,12 @@ as `auth_library_admin_read`. The auth session write pool
 (`eshu-hq/eshu-api#568`) is reserved the label
 `auth_library_session_write`; no series carries it until the auth-G4
 routes mount on it (`eshu-hq/eshu-api#569`), so this build emits nothing
-new. Connection budget: the auth library pools' `max_open` ceilings sum
+new. An admin mutation lane turned ON with a
+wirer (`eshu-hq/eshu-api#336`, `workflow_retire_unclaimed` first) registers
+one writer pool per ON lane as `admin_mutation_<operation>` (for example
+`admin_mutation_workflow_retire_unclaimed`) and the separate governance
+audit pool as `admin_mutation_audit`; with every lane OFF none registers.
+Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 10 at the defaults (session 4,
 audit 2, admin read 2, session write 2; 8 before the session write
 pool), out of the 33-per-replica share they split with the admin writer
@@ -92,6 +97,26 @@ pools. A 22-connection admin writer reservation would leave 1, so any
 later pool needs a fresh primary connection census first
 ([configuration](reference/configuration.md)). A pool closed during
 the drain keeps reporting its final counts.
+
+An admin mutation lane turned ON (`eshu-hq/eshu-api#336`) logs two boot
+events, both from closed vocabularies and integers (no DSN, role login,
+or error text). `admin mutation pools configured` (info) carries
+`configured` and `missing` (the operation names with and without a
+writer DSN), `audit` (whether the audit DSN is present),
+`per_replica_conns`, and `primary_line_total` (the joint primary-line
+demand with the auth library pools). `admin mutation schema probe
+passed` (info), `admin mutation schema probe unknown: the database is
+ahead of the pinned core; serving` (warn), `admin mutation schema probe
+incompatible` (warn) and `admin mutation schema probe failed` (warn) each
+carry `role` (`audit` or the operation name), `verdict` (`compatible`,
+`unknown`, `incompatible`, `failed`), `duration_ms`, and, except `failed`,
+the integers `migrations_expected`, `migrations_missing`,
+`migrations_changed`, `migrations_unrecognized` and `findings`; `failed`
+carries `reason` instead (`input`, `connect_<connect reason>`, `timeout`,
+`canceled`, `failed`). `incompatible` and `failed` leave that
+lane's route answering the local `503` (`"reason":"unconfigured"`);
+`unknown` serves (the policy is owner decision 8 in the
+[admin mutations record](decisions/admin-mutations/README.md)).
 
 The auth-G2 reads file the dispatch row on the native lane with
 `local_ok` for every library answer except a `503`, and `local_503` (or
@@ -241,11 +266,12 @@ three, since no request was forced.
 began), `abandoned_requests` (still running after the 5 s settle), and
 `drain_budget_ms`; the process then exits `1`. `eshu-api pool close
 timed out` (error) carries `pool` (`otel_providers`, `auth_library_pools`,
-`admin_read`, `auth_read`, `graph_read`) for each closer not finished
+`admin_mutation_pools`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
 within the 5 s bound. `auth_library_pools` is the auth library session,
 audit, admin read, and session write pools, opened only with `ESHU_API_AUTH_COMPUTE` on
 and one of their DSNs set; it closes last, because pools close in reverse open order and
-it opens first. With the compute flag on, `otel_providers` closes first: it
+it opens first. `admin_mutation_pools` is the admin mutation writer and
+audit pools, opened only for an ON lane with a wirer. With the compute flag on, `otel_providers` closes first: it
 flushes queued spans and stops the OTEL providers within its own 2 s
 sub-bound, so a stuck collector cannot starve the pools behind it. If
 that flush is cut short, it logs `eshu-api otel providers shutdown
