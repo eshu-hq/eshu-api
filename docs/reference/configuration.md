@@ -168,6 +168,10 @@ only the shared key passes, and every other caller gets the same local
   `admin mutation lane is on but unconfigured`, naming the operation,
   the flag, and what is missing. A missing piece never refuses the boot.
   Only a handler's own invalid configuration refuses it.
+- **On with no core origin configured:** the lane answers the same local
+  `503` bytes as the off lane and never runs a handler, so flipping a
+  flag on an instance without a core origin changes nothing a client
+  sees.
 
 On this build every flag lands in the unconfigured case. No operation
 handler exists yet. The pinned core library (coreserve v0.1.0) also
