@@ -134,6 +134,10 @@ func TestAdminWriteLiveProof(t *testing.T) {
 			if !errors.As(err, &pgErr) || pgErr.Code != "42704" {
 				t.Fatalf("%s: err = %v, want SQLSTATE 42704", key, err)
 			}
+			var ce *ConnectError
+			if !errors.As(err, &ce) || ce.Reason() != ReasonUnavailable {
+				t.Fatalf("%s: ConnectError = %+v, want reason %s", key, ce, ReasonUnavailable)
+			}
 		}
 	})
 
