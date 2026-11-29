@@ -180,7 +180,10 @@ func (d *drainer) serve(ln net.Listener, signals <-chan os.Signal) error {
 	go func() { serveErr <- d.srv.Serve(ln) }()
 	select {
 	case err := <-serveErr:
-		d.cancelBase(err)
+		// Cancel with errDrainForced so a handler that returns silently on
+		// this path is aborted by the tracker instead of answered with an
+		// implicit 200 (the Serve error itself is still what serve returns).
+		d.cancelBase(errDrainForced)
 		_ = d.srv.Close()
 		d.tracker.waitIdle(d.cfg.settle)
 		closePools(d.pools, d.cfg.poolClose, d.log)

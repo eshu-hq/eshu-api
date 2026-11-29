@@ -83,10 +83,12 @@ func TestDrainForcedCauseAbortsUnwrittenResponse(t *testing.T) {
 	}
 }
 
-// TestDrainForcedGETNeverAnswers200 runs the same case through the
-// whole forced path: a GET whose handler returns on cancellation
-// without writing outlives the budget, and the client sees the
-// connection end with no response, never a 200.
+// TestDrainForcedGETNeverAnswers200 runs a GET through the whole forced
+// path: a handler that returns on cancellation without writing outlives
+// the budget and the client sees the connection end with no response,
+// never a 200. It is an end-to-end smoke check; srv.Close usually wins
+// the race on its own, so the deterministic guard for the abort panic is
+// TestDrainForcedCauseAbortsUnwrittenResponse.
 func TestDrainForcedGETNeverAnswers200(t *testing.T) {
 	t.Parallel()
 

@@ -92,7 +92,7 @@ text). `eshu-api drain started` (info) carries `signal` (`SIGTERM`,
 `eshu-api drain complete` carries `outcome`, `abandoned_requests`
 (tracked handlers still running after the 5 s settle, so the pools
 closed under them), `shutdown_error` (`none`, `listener_close`),
-`inflight_at_shutdown`, `drain_ms` (Shutdown only), and `total_ms`. It
+`inflight_at_shutdown`, `drain_ms` (from the Shutdown call until the settle wait and the pool close finish), and `total_ms`. It
 logs at info with outcome `clean`, and at warn with outcome
 `abandoned` (any abandoned request, which wins) or `shutdown_error`
 (Shutdown failed to close the listener); the process exits `0` in all
@@ -104,7 +104,12 @@ began), `abandoned_requests` (still running after the 5 s settle), and
 timed out` (error) carries `pool` (`admin_read`, `auth_read`,
 `graph_read`) for each pool not closed within the 5 s bound. The drain
 adds no metric: the listener is closed by then and nothing would scrape
-it, so the scrapeable drain signal is the readiness `draining` reason.
+it, so the scrapeable drain signal is the readiness `draining` reason. Requests
+cut by a forced drain are recorded by the request telemetry with the status
+their handler had reached (a handler that returned without writing counts as
+200, a relay as `local_503`, a delta-union check as `client_canceled`) because
+the abort happens after that record; the ERROR `drain forced` line carries the
+true count.
 The credential never appears. The correlation ID is the caller's
 `X-Correlation-ID` (or `X-Request-ID`) when supplied, minted otherwise,
 and the dispatch response echoes it back on the `X-Correlation-ID`
