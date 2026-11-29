@@ -228,6 +228,18 @@ func TestAuthG2FlagOffHasNoDeadline(t *testing.T) {
 	if lib.left <= 0 || lib.left > AuthG2RequestBudget {
 		t.Fatalf("flag on: library deadline in %s, want within the %s default budget", lib.left, AuthG2RequestBudget)
 	}
+	// The deadline is stamped microseconds before the library reads it, so
+	// it must sit near the full budget. This is the lower bound: a budget
+	// shrunk toward zero would still pass every upper-bound check above.
+	if lib.left < AuthG2RequestBudget-time.Second {
+		t.Fatalf("flag on: library deadline in %s, want at least %s of the %s default budget", lib.left, AuthG2RequestBudget-time.Second, AuthG2RequestBudget)
+	}
+	// The budget itself stays inside the window the design needs: long
+	// enough for a healthy read, short of the 5s pool connect timeout so a
+	// stalled handshake ends on the budget (api/auth_g2_budget.go).
+	if AuthG2RequestBudget < 2*time.Second || AuthG2RequestBudget >= 5*time.Second {
+		t.Fatalf("AuthG2RequestBudget = %s, want in [2s, 5s)", AuthG2RequestBudget)
+	}
 }
 
 // recordingDeadlineLibrary records the deadline its request carried.
