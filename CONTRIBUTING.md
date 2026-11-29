@@ -19,26 +19,33 @@ see `internal/sessionstore/migrations/README.md`), and `ci-complete`. The lanes 
 `lanes / <lane>` in the checks list. `ci-complete` is the only context a
 `main` ruleset requires. It passes when needed lanes passed and fails when
 any needed lane failed — legitimately skipped lanes are fine, so docs-only
-PRs (`README.md`, other `**/*.md` except `docs/provenance.md`, `LICENSE`)
-run no lane. `docs/provenance.md` is a parity input (see the table below),
-not a prose page. Each `run-*` gate in `ci.yml` selects its lane from the
+PRs (`README.md`, other `**/*.md` except `docs/provenance.md` and the
+pinned copies under `contracts/upstream/**`, `LICENSE`) run no lane.
+`docs/provenance.md` is a parity input (see the table below), not a prose
+page. Each `run-*` gate in `ci.yml` selects its lane from the
 `changes` outputs; `ci_workflow_test.go` freezes the job names, the
-reusable pin, those gates, the tool pins, and the coverage floor.
+reusable pin, those gates, the tool pins, and the coverage floor, and
+`ci_classifier_test.go` replays the path filter against fixed path lists
+so the lane set a PR gets (this table) cannot drift unnoticed.
 
 | PR changes | Lanes that run |
 | --- | --- |
 | Docs only | no lane, `ci-complete` succeeds |
-| Go sources (`**/*.go` outside `contracts/upstream/**`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `coreserve-consumer`, `quarantine-fixtures` |
-| Fixtures/config tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`) | `test`, `coreserve-consumer`, `quarantine-fixtures` |
+| Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `gosec`, `coreserve-consumer`, `quarantine-fixtures` |
+| Fixtures/config tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`) | `test`, `coreserve-consumer`, `quarantine-fixtures` |
 | Shell scripts (`**/*.sh`) | `shell` only |
-| `contracts/upstream/**`, `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `docs/provenance.md` | `parity` |
+| `contracts/upstream/**`, `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `scripts/parity.d/**`, `docs/provenance.md` | `parity` (pinned `.go` copies also run the Go sources row, and every pinned copy runs the fixtures row) |
 | `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`quarantine-fixtures` to prove the lanes still work |
 | `Dockerfile`, `.dockerignore` | `image` (build only, no push) |
 | Push to `main`, tag `v*` | `release`: multi-arch push to `ghcr.io/eshu-hq/eshu-api` with provenance, SBOM, Trivy gate; GitHub Release on tags only (see `docs/release.md`) |
 
 Anything unclassified runs the full Go lanes. `contracts/upstream/**` holds
-byte-exact source copies (parity evidence, not build inputs) and never
-triggers Go lanes on its own.
+byte-exact source copies (parity evidence, not build inputs), but the
+derivation tests in `api/` and `internal/` open them and the 500-line cap
+counts the `.go` ones, so a pin-only PR runs every lane that reads the
+pinned copies: `test`, `coreserve-consumer` and `quarantine-fixtures`, plus
+`lint`, `race` and `gosec` for the `.go` copies (`eshu-hq/eshu-api#537`). The parity scripts run `parity` and
+`shell` only: no Go test reads them.
 
 ## Local proof
 

@@ -68,8 +68,15 @@
 # deprecation, read-contract client, health/readyz binary).
 # contracts/upstream/** holds byte-exact source copies (parity evidence,
 # not build inputs): the nested module marker in that directory keeps the
-# parent toolchain from loading them, and they stay excluded from the `go`
-# path class so parity bumps never pay for Go lanes.
+# parent toolchain from loading them. They are still lane inputs
+# (eshu-hq/eshu-api#537): the derivation tests in api/ and internal/ open
+# them, and the lint lane's 500-line cap counts the .go ones. So a pinned
+# .go copy rides the `go` class, every pinned copy rides `fixtures`, and a
+# pin-only PR runs every lane that reads the copies (test, coreserve-consumer,
+# quarantine-fixtures, plus lint, race and gosec for .go copies). The parity
+# scripts stay on parity and shell on purpose: no Go test reads scripts/.
+# ci_classifier_test.go replays
+# the filter against fixed path lists to keep that true.
 #
 # The coverage ratchet is live: coverage-floor sits at the measured total
 # (past the 90% finish line), is pinned equal to the Makefile by
@@ -136,8 +143,9 @@ jobs:
           predicate-quantifier: 'some-with-excludes'
           filters: |
             go:
+              # Pinned .go copies included (#537): lint's 500-line cap and
+              # the derivation tests read contracts/upstream/**/*.go.
               - '**/*.go'
-              - '!contracts/upstream/**'
               - 'go.mod'
               - 'go.sum'
               - '.golangci.yml'
@@ -150,6 +158,9 @@ jobs:
               - '**/*.yaml'
               - '**/*.yml'
               - '**/*.example.*'
+              # Every pinned copy (#537): api/ and internal/ tests open the
+              # .go and .md copies (the .sql one in DSN-gated live tests).
+              - 'contracts/upstream/**'
               - '!.github/**'
               - '!.golangci.yml'
             shell:
