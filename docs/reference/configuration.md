@@ -250,8 +250,10 @@ of them used answers `409` on the other. Core caps nothing on the body's
 `ESHU_API_AUTH_COMPUTE` (`1` or `true`, any case) also makes the boot
 build core's auth wiring from the pinned library (coreserve v0.3.0;
 wired by `eshu-hq/eshu-api#508` at v0.2.0). With both library pools set it also serves the
-three auth-G2 reads, and with the admin read pool set too the nine auth-G3
-admin reads (see the G2 and G3 sections below); otherwise no route moves
+three auth-G2 reads, with the admin read pool set too the nine auth-G3
+admin reads, and with the session write pool set the seven auth-G4
+session and token lifecycle routes (see the G2, G3 and G4 sections
+below); otherwise no route moves
 and the build is a startup check only.
 It reads the same variables core-api reads, unfiltered, and refuses the
 boot whenever core-api would:
@@ -275,9 +277,10 @@ boot whenever core-api would:
   way core-api loads it.
 
 On success the boot logs one info line, `library auth wiring built; no
-library route is mounted` (or `library auth wiring built; auth-G2 routes
-are mounted`, or `library auth wiring built; auth-G2 and auth-G3 routes
-are mounted`), with `auth_g2_mounted` and `auth_g3_mounted`.
+library route is mounted` (or `library auth wiring built; <waves> routes
+are mounted`, naming the mounted waves in order, such as `auth-G2,
+auth-G3, auth-G4`), with `auth_g2_mounted`, `auth_g3_mounted`, and
+`auth_g4_mounted`.
 
 ## Auth compute flag: library session, audit, admin read, and session write pools
 
@@ -287,9 +290,10 @@ admin read (`eshu-hq/eshu-api#556`), and session write
 (`eshu-hq/eshu-api#568`). With session and audit both
 set, the auth-G2 reads run on them (next section); with one or none,
 nothing uses them. With all three set, the auth-G3 admin reads run on the
-admin read pool (`eshu-hq/eshu-api#557`, the G3 section below). No route
-uses the session write pool on this build; the auth-G4 session and token
-lifecycle routes will run on it (`eshu-hq/eshu-api#569`). Every pool
+admin read pool (`eshu-hq/eshu-api#557`, the G3 section below). With
+session, audit and session write set, the auth-G4 session and token
+lifecycle routes run on the session write pool (`eshu-hq/eshu-api#569`,
+the G4 section below). Every pool
 connects lazily, so the boot never dials, and every pool
 pins the primary. A connection to a standby, a read-only primary, or a
 superuser login is refused. The superuser check needs the server to
@@ -343,9 +347,9 @@ is an unknown setting to the server, so the connect fails.
 
 The boot logs one info line, `auth library pools configured`, with the
 configured and absent pools, the per-replica demand, and the
-primary-line total. It never logs a DSN. Whether the G2 and G3 reads
-mount is reported by the library wiring line (`auth_g2_mounted`,
-`auth_g3_mounted`).
+primary-line total. It never logs a DSN. Whether the G2, G3 and G4
+routes mount is reported by the library wiring line (`auth_g2_mounted`,
+`auth_g3_mounted`, `auth_g4_mounted`).
 
 ## Auth compute flag: G2 session and self reads
 
@@ -437,6 +441,52 @@ past this change turns these nine routes, which relay to core today, into
 permanent `503`s. The admin read role, its secret, and its DSN must be
 live before such an image rolls to a flag-on deployment, and the image
 bump sets the DSN in the same change.
+
+## Auth compute flag: G4 session and token lifecycle
+
+`POST` and `DELETE /api/v0/auth/browser-session`, `PATCH
+/api/v0/auth/browser-session/context`, `GET` and `POST
+/api/v0/auth/local/api-tokens`, and `POST
+/api/v0/auth/local/api-tokens/{token_id}/revoke` and `.../rotate`, plus
+their trailing-slash spellings, switch on `ESHU_API_AUTH_COMPUTE`
+(`eshu-hq/eshu-api#569`). Merging this change enables nothing; the live
+flip is its own change.
+
+- **Flag off (the default):** the routes answer exactly as before (the
+  D8 gate and the core write-through, or the `ESHU_LOCAL_AUTH` front).
+- **Flag on with `ESHU_API_AUTH_SESSION_WRITE_DSN`, both G2 DSNs, and an
+  enforcement source:** the pinned core library answers these routes
+  itself. Its handlers write the session write pool; it judges every
+  credential (the shared key, scoped tokens, session cookies and their
+  CSRF header) on the same chain as the G2 reads (session pool); the
+  token routes append their audit rows through the audit pool. Nothing
+  reaches core. The answers are the library's bytes, unchanged, except
+  after the request budget: a write the library answers with a `2xx`
+  after it passes through unchanged, and any other late answer becomes a
+  `503` with no `Retry-After` whose message says the outcome is unknown
+  (see [telemetry](../telemetry.md)). Check before retrying: the library
+  has no idempotency, so a retried create mints a second session or
+  token.
+- **Flag on with any of those unset (or no enforcement source):** these
+  routes answer the permanent local `503` (`backend_unavailable`,
+  `auth compute store is not configured`), never the relay. The boot logs
+  one WARN, `auth-G4 routes are not mounted`, naming every missing
+  variable, never a value, and the seven routes.
+- **Grants:** the census (`docs/decisions/auth-g4-census.md`) lists the
+  146 column-level grants the session write role needs: no `DELETE`, no
+  table-level grant, no read of `token_hash`, nothing on the audit
+  table. The session and audit roles keep their G2 grants.
+- **Primary pin:** set the session write DSN on the primary
+  (`target_session_attrs=read-write`), like the session DSN, so a cookie
+  or token minted on one pool resolves on the other at once.
+
+**Upgrade trap:** with the flag on and no session write DSN, an image at
+or past this change turns these seven routes, which relay to core today,
+into permanent `503`s: logout, workspace switch, and token management
+stop working. The session write role, its secret, and its DSN must be
+live before such an image rolls to a flag-on deployment, and the image
+bump sets the DSN in the same change. `cmd/eshu-api-l2-preflight` fails a
+flag-on render without it.
 
 **Rollback:** unsetting the admin read DSN does not restore service: with
 the flag on the routes answer the local `503`. The only rollback to a

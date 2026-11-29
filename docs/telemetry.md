@@ -17,7 +17,7 @@ cardinality is bounded by (families x classes x lanes x outcomes).
 | --- | --- | --- |
 | `eshu_api_requests_total` | `family`, `class` (`2xx`–`5xx`, `unknown`) | Which family, and its status mix (gate 401s count here too). |
 | `eshu_api_request_duration_seconds` | `family` | Dest-side latency per family (end to end). |
-| `eshu_api_dispatch_total` | `family`, `via` (`native`, `relay`), `outcome` | Which lane served it, and what happened: `core_ok`, `core_503`, `core_retryable_503`, `local_ok`, `local_503`, `local_retryable_503`, `denied`. |
+| `eshu_api_dispatch_total` | `family`, `via` (`native`, `relay`), `outcome` | Which lane served it, and what happened: `core_ok`, `core_503`, `core_retryable_503`, `local_ok`, `local_503`, `local_retryable_503`, `local_unknown_outcome_503` (an auth-G4 write whose outcome is unknown after the request budget; never `Retry-After`), `denied`. |
 | `eshu_api_core_latency_seconds` | `family`, `via` | Core-side latency. Compare with the request duration to split core-slow from dest-slow. |
 | `eshu_api_authorizer_total` | `family`, `decision` (`allow`, `deny`) | Family authorizer judgments. The deny branch is unreachable in production today (shared key maps to AllScopes), so a `deny` here is the canary for the scoped-resolver day. |
 | `eshu_api_readiness_total` | `result` (`ready`, `not_ready`), `reason` (`none`, `unconfigured`, `connection_refused`, `timeout`, `other`, `draining`) | Readiness probe verdicts. `draining` is filed once the process has begun its graceful drain: the probe answers `503` without dialing the core. Probes never pass through the instrumented chain, so this is the only series that observes them. A `not_ready` here explains the matching `local_503` spell on `/api/*`. |
@@ -72,19 +72,18 @@ collectors.
 | `eshu_api_metrics_gather_errors_total` | none beyond the constant labels | Tail families a scrape could not gather. It starts at `0`. When it rises, the healthy families are still served and one ERROR line, `eshu-api metrics scrape dropped OTEL families that failed to gather`, names the failing family (`error_count`, `error`, capped at 2048 bytes). |
 | `eshu_api_db_pool_max_open_connections`, `eshu_api_db_pool_open_connections`, `eshu_api_db_pool_in_use_connections`, `eshu_api_db_pool_idle_connections` | `pool` | Gauges read from `sql.DBStats` at scrape time for each pool registered through `otelsdk.Providers.RegisterDBStats`. `in_use` at `max_open` means callers are queueing. |
 | `eshu_api_db_pool_waits_total`, `eshu_api_db_pool_wait_duration_seconds_total` | `pool` | Cumulative waits for a free connection and the seconds spent waiting. A rising `rate()` is pool starvation. |
-| `eshu_api_db_pool_connect_failures_total` | `pool`, `reason` (`canceled`, `timeout`, `superuser`, `not_primary`, `read_only`, `auth`, `refused`, `dns`, `unavailable`) | Failed pool connects, counted once per dial at the pool's connector, the background opener's dials included. Registered with a `0` row for every `pool` and `reason` (18 series for the two auth-G2 pools, 27 with the auth-G3 admin read pool), so the first failure is an `increase()`. `refused` is a typed `ECONNREFUSED` (nothing listens at the address), `dns` a typed lookup failure, `auth` SQLSTATE class 28, and `superuser`, `not_primary`, `read_only` the primary-pin refusals; `unavailable` is every other failure, a TLS refusal included. Query-time errors, such as a revoked grant (`42501`), are not connect failures and do not move it. Present only when the G2 reads are mounted; the admin read pool's rows only when the G3 reads are mounted too. |
-| `eshu_api_auth_audit_events_total` | `result` (`ok`, `error`) | Governance audit events the auth-G2 and auth-G3 libraries appended through the audit pool (one counter: both muxes share the counted appender). Both results start at `0`. The library drops append errors, so a rising `error` rate is lost audit rows; each failed batch also logs `eshu-api auth audit append failed; the library dropped the events` at WARN with `events` and `reason` (`canceled`, `deadline`, `other`), never the driver text. Present only when the G2 reads are mounted. |
+| `eshu_api_db_pool_connect_failures_total` | `pool`, `reason` (`canceled`, `timeout`, `superuser`, `not_primary`, `read_only`, `auth`, `refused`, `dns`, `unavailable`) | Failed pool connects, counted once per dial at the pool's connector, the background opener's dials included. Registered with a `0` row for every `pool` and `reason` (18 series for the two auth-G2 pools, 27 with the auth-G3 admin read pool, 27 with the auth-G4 session write pool instead, 36 with both), so the first failure is an `increase()`. `refused` is a typed `ECONNREFUSED` (nothing listens at the address), `dns` a typed lookup failure, `auth` SQLSTATE class 28, and `superuser`, `not_primary`, `read_only` the primary-pin refusals; `unavailable` is every other failure, a TLS refusal included. Query-time errors, such as a revoked grant (`42501`), are not connect failures and do not move it. Present only when the G2 reads are mounted; the admin read pool's rows only when the G3 reads are mounted too, and the session write pool's only when the G4 routes are mounted. |
+| `eshu_api_auth_audit_events_total` | `result` (`ok`, `error`) | Governance audit events the auth-G2, auth-G3 and auth-G4 libraries appended through the audit pool (one counter: every mux shares the counted appender, and the auth-G4 wiring's token lifecycle rows count on it through its audit decorator). Both results start at `0`. The library drops append errors, so a rising `error` rate is lost audit rows; each failed batch also logs `eshu-api auth audit append failed; the library dropped the events` at WARN with `events` and `reason` (`canceled`, `deadline`, `other`), never the driver text. Present only when the G2 reads are mounted. |
 
 `pool` is a code constant matching `^[a-z][a-z0-9_]*$`, registered once
 per pool. With the auth-G2 reads mounted (`eshu-hq/eshu-api#514`) the
 session and audit pools register as `auth_library_session` and
 `auth_library_audit`; otherwise no pool registers. With the auth-G3 admin
 reads mounted too (`eshu-hq/eshu-api#557`) the admin read pool registers
-as `auth_library_admin_read`. The auth session write pool
-(`eshu-hq/eshu-api#568`) is reserved the label
-`auth_library_session_write`; no series carries it until the auth-G4
-routes mount on it (`eshu-hq/eshu-api#569`), so this build emits nothing
-new. An admin mutation lane turned ON with a
+as `auth_library_admin_read`. With the auth-G4 session and token
+lifecycle routes mounted (`eshu-hq/eshu-api#569`) the session write pool
+(`eshu-hq/eshu-api#568`) registers as `auth_library_session_write`. An
+admin mutation lane turned ON with a
 wirer (`eshu-hq/eshu-api#336`, `workflow_retire_unclaimed` first) registers
 one writer pool per ON lane as `admin_mutation_<operation>` (for example
 `admin_mutation_workflow_retire_unclaimed`) and the separate governance
@@ -150,7 +149,22 @@ the pool's redacted connect error, which names the pool and a closed
 reason, never a host or role. The three provider-config reads keep the
 core relay and its signals.
 
-Each flag-on auth-G2 and auth-G3 library call runs under one request deadline,
+The auth-G4 session and token lifecycle routes (`eshu-hq/eshu-api#569`)
+file the same way on the native lane, never a core outcome, with one
+addition on the six writes (see the write budget below):
+`local_unknown_outcome_503`. With the compute flag on and the G4 routes
+unmounted (the session write DSN, a G2 DSN, or an enforcement source
+absent), the boot logs one WARN, `auth-G4 routes are not mounted: ...`,
+naming the seven routes (from the seam's own list, `api.AuthG4Routes`),
+with `flag` and `absent`; the seven routes then answer the local `503`
+and log no WARN per request. The four token routes append a
+`token_lifecycle` audit row through the auth-G4 wiring's audit decorator,
+which runs each append on a context the request's end cannot cancel
+(bounded by 500ms) and counts it on `eshu_api_auth_audit_events_total`,
+so an append lost to an expired request shows as `result="error"`
+instead of disappearing.
+
+Each flag-on auth-G2, auth-G3 and auth-G4 library call runs under one request deadline,
 `api.AuthG2RequestBudget` (4s, a design default below the 5s pool
 connect timeout; `eshu-hq/eshu-api#524`). When the library first writes
 after the deadline passed, the lane drops the library's headers and
@@ -170,7 +184,19 @@ before it, and for the scheduler slack just after it, where the timer may
 not have fired yet when the library writes) can get the library's `401`
 (core does too, with no budget at all). Anywhere earlier than that window
 the budget never lets a stalled store turn into a `401`; once the deadline
-has passed at the library's first write, the lane answers its `503`. Flag off, the d8 lane gets no deadline. After a stalled
+has passed at the library's first write, the lane answers its `503`. The
+six auth-G4 writes (`eshu-hq/eshu-api#569`) differ after the deadline,
+because their answer may carry a committed result: a library `2xx` first
+written after it passes through unchanged (status, headers including
+`Set-Cookie`, body) and files `local_ok` with `failure=late_commit` on the
+request log line; any other first write after it, or none, answers `503`
+`backend_unavailable` with no `Retry-After`, the message `eshu-api: the
+auth write did not finish within the request budget; outcome unknown,
+verify before retrying`, and `details.reason` `outcome_unknown`, and files
+`local_unknown_outcome_503` with `failure=outcome_unknown`. A caller must
+check the result (list its tokens, read its session) before retrying: a
+retried create mints a second row. The G4 token list keeps the retryable
+`503`. Flag off, the d8 lane gets no deadline. After a stalled
 handshake, `eshu_api_db_pool_open_connections` and
 `eshu_api_db_pool_in_use_connections` can stay up after the `503`s went
 out. database/sql counts a dial in progress as open and in use, and a
