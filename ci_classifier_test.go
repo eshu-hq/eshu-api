@@ -202,7 +202,11 @@ func selectedLanes(t *testing.T, paths []string) []string {
 			gates[lane] = gate
 		}
 	}
-	for _, job := range []string{"parity", "coreserve-consumer", "quarantine-fixtures"} {
+	jobs, _ := jobBlocks(t)
+	for _, job := range jobs {
+		if job == "changes" || job == "lanes" || job == "ci-complete" {
+			continue
+		}
 		m := jobIfLine.FindStringSubmatch(block(t, job))
 		if m == nil {
 			t.Fatalf("job %s has no if: gate", job)
@@ -228,13 +232,15 @@ func selectedLanes(t *testing.T, paths []string) []string {
 var (
 	goDerivationLanes  = []string{"coreserve-consumer", "gosec", "lint", "parity", "quarantine-fixtures", "race", "test"}
 	pinDerivationLanes = []string{"coreserve-consumer", "parity", "quarantine-fixtures", "test"}
+	parityScriptLanes  = []string{"coreserve-consumer", "parity", "quarantine-fixtures", "shell", "test"}
 )
 
 // TestClassifierPinOnlyRunsDerivationLanes pins eshu-hq/eshu-api#537: the
 // Go derivation tests in api/ and internal/ open the contracts/upstream/**
 // copies, and the lint lane's 500-line cap counts the .go ones, so a
-// pin-only PR must run every lane that reads the copies. Parity scripts stay on
-// parity and shell (no Go test reads them); docs-only PRs stay laneless.
+// pin-only PR must run every lane that reads the copies. Parity scripts also
+// run the test lanes since #540 (ci_classifier_inputs_test.go reads them);
+// docs-only PRs stay laneless.
 func TestClassifierPinOnlyRunsDerivationLanes(t *testing.T) {
 	t.Parallel()
 
@@ -247,11 +253,12 @@ func TestClassifierPinOnlyRunsDerivationLanes(t *testing.T) {
 		"pinned .md copy":       {[]string{"contracts/upstream/terminal-failure-acknowledgement.md"}, pinDerivationLanes},
 		"pinned .txt copy":      {[]string{"contracts/upstream/admin-read-wire-shapes.txt"}, pinDerivationLanes},
 		"nested module marker":  {[]string{"contracts/upstream/go.mod"}, pinDerivationLanes},
-		"parity fragment":       {[]string{"scripts/parity.d/admin-322-collector-failures.sh"}, []string{"parity", "shell"}},
-		"parity gate":           {[]string{"scripts/check-parity.sh"}, []string{"parity", "shell"}},
-		"parity gate self-test": {[]string{"scripts/check-parity-selftest.sh"}, []string{"parity", "shell"}},
+		"parity fragment":       {[]string{"scripts/parity.d/admin-322-collector-failures.sh"}, parityScriptLanes},
+		"parity gate":           {[]string{"scripts/check-parity.sh"}, parityScriptLanes},
+		"parity gate self-test": {[]string{"scripts/check-parity-selftest.sh"}, parityScriptLanes},
+		"other shell script":    {[]string{"scripts/api-seed-matrix.sh"}, []string{"shell"}},
 		"docs only":             {[]string{"README.md", "CONTRIBUTING.md", "docs/parity.md", "LICENSE"}, []string{}},
-		"go source":             {[]string{"api/family.go"}, []string{"coreserve-consumer", "gosec", "lint", "quarantine-fixtures", "race", "test"}},
+		"go source":             {[]string{"api/family.go"}, goDerivationLanes},
 		"docs plus a pin":       {[]string{"README.md", "contracts/upstream/collector_terminal_failure_ack.go"}, goDerivationLanes},
 	} {
 		if got := selectedLanes(t, tc.paths); !slices.Equal(got, tc.want) {
@@ -317,6 +324,10 @@ func TestClassifierGlobSubset(t *testing.T) {
 		{"contracts/upstream/**", "contracts/upstream/x/y.md", true},
 		{"contracts/upstream/**", "contracts/upstreamx/a", false},
 		{".github/**", ".github/workflows/ci.yml", true},
+		{"contracts/*.md", "contracts/a.md", true},
+		{"contracts/*.md", "contracts/.a.md", true},
+		{"contracts/*.md", "contracts/upstream/a.md", false},
+		{"contracts/*.md", "docs/a.md", false},
 	} {
 		re, err := globRegexp(tc.pattern)
 		if err != nil {

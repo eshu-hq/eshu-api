@@ -161,6 +161,16 @@ jobs:
               # Every pinned copy (#537): api/ and internal/ tests open the
               # .go and .md copies (the .sql one in DSN-gated live tests).
               - 'contracts/upstream/**'
+              # Contract docs and the pin record (#540): api/version_test.go
+              # and the D7 pin tests read them, so they are test inputs,
+              # not prose.
+              - 'contracts/*.md'
+              - 'docs/provenance.md'
+              # The parity scripts (#540): ci_classifier_inputs_test.go reads
+              # them to prove every local file they name selects parity.
+              - 'scripts/check-parity.sh'
+              - 'scripts/check-parity-selftest.sh'
+              - 'scripts/parity.d/**'
               - '!.github/**'
               - '!.golangci.yml'
             shell:
@@ -180,6 +190,17 @@ jobs:
               # wave PR touching only .go plus a fragment still runs parity.
               - 'scripts/parity.d/**'
               - 'docs/provenance.md'
+              # Local inputs the gate reads besides the pinned copies (#540):
+              # go list over api/, internal/ and cmd/, the lane-file greps and
+              # the verbatim openapi/ copies (.go), the library pins and
+              # closure (go.mod, go.sum), the component schemas, and the two
+              # verbatim contract docs kept outside upstream/.
+              - '**/*.go'
+              - 'go.mod'
+              - 'go.sum'
+              - 'openapi/components.json'
+              - 'contracts/content-search-read-admission.md'
+              - 'contracts/code-search-read-admission.md'
             workflows:
               - '.github/workflows/**'
             image:
