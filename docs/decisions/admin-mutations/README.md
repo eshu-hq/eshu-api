@@ -3,12 +3,13 @@
 Status: source-read design record; authorizes no enablement and no writer
 credential; grant manifests are source-derived and are superseded by core's
 exported manifest and live least-privilege test operation by operation, as
-each core PR of eshu-hq/eshu#11666 merges. Only #336 and #331 have: their
+each core PR of eshu-hq/eshu#11666 merges. Only #336, #331 and #320 have: their
 manifests are core's measured ones (#336 at eshu-hq/eshu `5170221d7359`,
-#331 at the consumed parent `f0b5ae9a3661`), and their lanes are merged
+#331 and #320 at the consumed parent `f0b5ae9a3661`), and their lanes are merged
 dark on coreserve v0.3.0, each with its own live least-privilege proof (see
-[336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md) and
-[331-replay.md](331-replay.md)).
+[336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md),
+[331-replay.md](331-replay.md) and
+[320-collector-failures-acknowledge.md](320-collector-failures-acknowledge.md)).
 
 This folder holds one design record per admin mutation that the P6 phase
 of ADR-0002 moves from a core relay to a local lane (`0002:131-132`). It
@@ -63,7 +64,7 @@ lives once in this README and the records link to it.
 | Census | Route | Record | Order | Blocked on |
 | --- | --- | --- | --- | --- |
 | #336 | `POST /api/v0/admin/workflow-retire-unclaimed` | [336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md) | 1 | lane merged dark; enablement blockers in the record |
-| #320 | `POST /api/v0/admin/collector-failures/acknowledge` | [320-collector-failures-acknowledge.md](320-collector-failures-acknowledge.md) | 2 | common blockers |
+| #320 | `POST /api/v0/admin/collector-failures/acknowledge` | [320-collector-failures-acknowledge.md](320-collector-failures-acknowledge.md) | 2 | lane merged dark; enablement blockers in the record |
 | #331 | `POST /api/v0/admin/replay` | [331-replay.md](331-replay.md) | 3 | lane merged dark; enablement blockers in the record |
 | #330 | `POST /api/v0/admin/reopen` | [330-reopen.md](330-reopen.md) | 3 | common blockers |
 | #328 | `POST /api/v0/admin/refinalize` | [328-refinalize.md](328-refinalize.md) | 4 | common blockers, route-level deadline design |
@@ -75,8 +76,9 @@ lives once in this README and the records link to it.
 | #333 | `POST /api/v0/admin/repository-retirements` | [333-repository-retirements.md](333-repository-retirements.md) | 6 | owner purge-authority decision, deadline design |
 
 Route rows are `census:275-285`. Common blockers are the scaffolding below,
-core's coreserve vehicle (v0.3.0 for #336, later tags for the others; see
-Library vehicle), and an owner-approved per-operation writer role.
+core's coreserve vehicle (v0.3.0 for the rows marked "lane merged dark",
+later tags for the others; see Library vehicle), and an owner-approved
+per-operation writer role.
 
 ## Wave order
 
@@ -142,8 +144,9 @@ apilib ports to coreserve.
   `MountAdminReopen`; `go/coreserve/mutation.go:92-159`), and
   `ContextWithSharedAuthContext` (`go/coreserve/auth.go:120`). The
   satellite wires the bounded connector, the probe, the registry, the
-  audit append grants, `ContextWithSharedAuthContext`, the #336 mount and
-  the #331 mount (`MountAdminReplay`); the other two mounts are not wired.
+  audit append grants, `ContextWithSharedAuthContext`, the #336 mount,
+  the #331 mount (`MountAdminReplay`) and the #320 mount
+  (`MountAdminCollectorFailuresAcknowledge`); the reopen mount is not wired.
 - Planned tags, from the sequence ruling on eshu-hq/eshu#11666 (comment
   7250419265 of 2026-11-29). This is a plan in an issue comment, not merged
   code: v0.3.0 carries the foundation and #336; v0.4.0 #320, #331 and #330 and the
@@ -402,6 +405,9 @@ are open.
   `TestAdminMutationWorkflowRetireUnclaimedLive` here, both on PostgreSQL
   18.7. #331 too: its lane by `TestAdminMutationReplayLive` here on
   PostgreSQL 18.7, against core's replay manifest at `f0b5ae9a3661`.
+  #320 too: its lane by
+  `TestAdminMutationCollectorFailuresAcknowledgeLive` here, on PostgreSQL
+  18.7, over core's manifest at `f0b5ae9a3661`.
 - The coreserve v0.3.0 surface (tagged and pinned at `go.mod:7`): only the
   exported names cited under Library vehicle were read for this record,
   not their behavior.
