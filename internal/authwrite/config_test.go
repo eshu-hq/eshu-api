@@ -23,8 +23,8 @@ func envMap(m map[string]string) func(string) string {
 }
 
 func TestPoolContract(t *testing.T) {
-	if got := All(); !slices.Equal(got, []Pool{Session, Audit, AdminRead, SessionWrite}) {
-		t.Fatalf("All = %v, want [session audit admin_read session_write]", got)
+	if got := All(); !slices.Equal(got, []Pool{Session, Audit, AdminRead, SessionWrite, IdentityLogin, IdentityWrite}) {
+		t.Fatalf("All = %v, want [session audit admin_read session_write identity_login identity_write]", got)
 	}
 	All()[0] = "mutated"
 	if All()[0] != Session {
@@ -39,6 +39,8 @@ func TestPoolContract(t *testing.T) {
 		{Audit, "ESHU_API_AUTH_AUDIT_DSN", "ESHU_API_AUTH_AUDIT_MAX_CONNS", "eshu-api-authlib-audit", 2},
 		{AdminRead, "ESHU_API_AUTH_ADMIN_READ_DSN", "ESHU_API_AUTH_ADMIN_READ_MAX_CONNS", "eshu-api-authlib-admin_read", 2},
 		{SessionWrite, "ESHU_API_AUTH_SESSION_WRITE_DSN", "ESHU_API_AUTH_SESSION_WRITE_MAX_CONNS", "eshu-api-authlib-session_write", 2},
+		{IdentityLogin, "ESHU_API_AUTH_IDENTITY_LOGIN_DSN", "ESHU_API_AUTH_IDENTITY_LOGIN_MAX_CONNS", "eshu-api-authlib-identity_login", 2},
+		{IdentityWrite, "ESHU_API_AUTH_IDENTITY_WRITE_DSN", "ESHU_API_AUTH_IDENTITY_WRITE_MAX_CONNS", "eshu-api-authlib-identity_write", 2},
 	}
 	for _, tc := range cases {
 		if !tc.p.Valid() || tc.p.DSNEnv() != tc.dsn || tc.p.MaxConnsEnv() != tc.max ||
@@ -64,7 +66,7 @@ func TestLoadConfigUnsetIsAbsentNotRefused(t *testing.T) {
 		t.Fatalf("cfg = %v, want nothing configured", cfg)
 	}
 	if got := cfg.Absent(); !slices.Equal(got, All()) {
-		t.Fatalf("Absent = %v, want [session audit admin_read session_write]", got)
+		t.Fatalf("Absent = %v, want [session audit admin_read session_write identity_login identity_write]", got)
 	}
 	cfg.Absent()[0] = "mutated"
 	if cfg.Absent()[0] != Session {
@@ -83,8 +85,8 @@ func TestLoadConfigDefaults(t *testing.T) {
 	if got := cfg.Configured(); len(got) != 2 || got[0] != Session || got[1] != Audit {
 		t.Fatalf("Configured = %v", got)
 	}
-	if got := cfg.Absent(); !slices.Equal(got, []Pool{AdminRead, SessionWrite}) {
-		t.Fatalf("Absent = %v, want [admin_read session_write]", got)
+	if got := cfg.Absent(); !slices.Equal(got, []Pool{AdminRead, SessionWrite, IdentityLogin, IdentityWrite}) {
+		t.Fatalf("Absent = %v, want [admin_read session_write identity_login identity_write]", got)
 	}
 	// (4 + 2) x (1 + 1) = 12 on top of the 933 worst case.
 	if got := poolbudget.PrimaryLine(cfg.PerReplicaConns()).Total(); got != 945 {
@@ -97,8 +99,8 @@ func TestLoadConfigOnePoolAbsentAndOverride(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
-	if got := cfg.Absent(); !slices.Equal(got, []Pool{Session, AdminRead, SessionWrite}) {
-		t.Fatalf("Absent = %v, want [session admin_read session_write]", got)
+	if got := cfg.Absent(); !slices.Equal(got, []Pool{Session, AdminRead, SessionWrite, IdentityLogin, IdentityWrite}) {
+		t.Fatalf("Absent = %v, want [session admin_read session_write identity_login identity_write]", got)
 	}
 	if cfg.MaxConns(Audit) != 3 || cfg.MaxConns(Session) != 0 || cfg.MaxConns("nope") != 0 {
 		t.Fatalf("MaxConns audit=%d session=%d", cfg.MaxConns(Audit), cfg.MaxConns(Session))

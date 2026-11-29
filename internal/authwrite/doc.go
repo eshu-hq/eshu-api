@@ -15,12 +15,17 @@
 // eshu-hq/eshu-api#514, cmd/eshu-api/auth_g2_boot.go) runs its session
 // resolver, scoped-token chain, and auth handlers on Session and its
 // governance audit appends on Audit. AdminRead (issue
-// eshu-hq/eshu-api#556, the auth-G3 L0b leaf) opens the same way; no
-// the auth-G3 mux (issue eshu-hq/eshu-api#557) runs the twelve admin
-// reads on it. SessionWrite (issue eshu-hq/eshu-api#568, the auth-G4
-// L0b leaf) opens the same way; no route uses it yet, and the auth-G4
-// mux (issue eshu-hq/eshu-api#569) will run the seven session and token
-// lifecycle routes on it.
+// eshu-hq/eshu-api#556, the auth-G3 L0b leaf) opens the same way; the
+// auth-G3 mux (issue eshu-hq/eshu-api#557) runs the nine admin reads on
+// it. SessionWrite (issue eshu-hq/eshu-api#568, the auth-G4 L0b leaf)
+// opens the same way; the auth-G4 mux (issue eshu-hq/eshu-api#569) runs
+// the seven session and token lifecycle routes on it. IdentityLogin and
+// IdentityWrite (issue eshu-hq/eshu-api#579, the auth-G5 L0b leaf) open
+// the same way; no route uses them yet. The auth-G5a mux will run the
+// five local credential routes (login, password rotate, break-glass
+// session, TOTP begin and confirm) on IdentityLogin, and the auth-G5b
+// mux the ten identity lifecycle and first-run setup routes on
+// IdentityWrite.
 //
 // # Pools and roles
 //
@@ -36,6 +41,12 @@
 //   - SessionWrite: ESHU_API_AUTH_SESSION_WRITE_DSN, ceiling
 //     ESHU_API_AUTH_SESSION_WRITE_MAX_CONNS (default 2), role
 //     eshu_api_authlib_session_write (column-level grants, no DELETE).
+//   - IdentityLogin: ESHU_API_AUTH_IDENTITY_LOGIN_DSN, ceiling
+//     ESHU_API_AUTH_IDENTITY_LOGIN_MAX_CONNS (default 2), role
+//     eshu_api_authlib_identity_login (column-level grants).
+//   - IdentityWrite: ESHU_API_AUTH_IDENTITY_WRITE_DSN, ceiling
+//     ESHU_API_AUTH_IDENTITY_WRITE_MAX_CONNS (default 2), role
+//     eshu_api_authlib_identity_write (column-level grants).
 //
 // No DSN may reuse eshu_api_session_rw (its migration grants it
 // table-wide), the G1 reader, or the owner login. The loader refuses
@@ -59,8 +70,8 @@
 // # Budget
 //
 // LoadConfig validates this package's demand on the live primary line
-// (poolbudget.PrimaryLine): 4 + 2 + 2 + 2 = 10 per replica, (4 + 2 + 2
-// + 2) x (1 + 1) = 20 at the defaults, against the 33-per-replica share
+// (poolbudget.PrimaryLine): 4 + 2 + 2 + 2 + 2 + 2 = 14 per replica,
+// 14 x (1 + 1) = 28 at the defaults, against the 33-per-replica share
 // (poolbudget.PrimaryPerReplicaShare). The boot re-validates it summed
 // with the adminwrite demand.
 //

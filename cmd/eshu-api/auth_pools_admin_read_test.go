@@ -50,7 +50,7 @@ func TestOpenAuthPoolsOpensAdminRead(t *testing.T) {
 		t.Fatalf("pools = %v, opens = %d, want admin_read open at 2", pools, len(*opened))
 	}
 	out := logs.String()
-	for _, want := range []string{"configured=\"[session audit admin_read]\"", "absent=[session_write]", "per_replica_conns=8", "primary_line_total=949"} {
+	for _, want := range []string{"configured=\"[session audit admin_read]\"", "absent=\"[session_write identity_login identity_write]\"", "per_replica_conns=8", "primary_line_total=949"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("log %q missing %s", out, want)
 		}
@@ -78,7 +78,7 @@ func TestOpenAuthPoolsAdminReadAbsentListed(t *testing.T) {
 	if _, ok := pools.DB(authwrite.AdminRead); ok || pools.MaxConns(authwrite.AdminRead) != 0 {
 		t.Fatal("an unset admin_read DSN must leave the pool unopened")
 	}
-	if out := logs.String(); !strings.Contains(out, "absent=\"[admin_read session_write]\"") || !strings.Contains(out, "per_replica_conns=6") {
+	if out := logs.String(); !strings.Contains(out, "absent=\"[admin_read session_write identity_login identity_write]\"") || !strings.Contains(out, "per_replica_conns=6") {
 		t.Fatalf("log = %q, want admin_read absent and 6 per replica", out)
 	}
 }

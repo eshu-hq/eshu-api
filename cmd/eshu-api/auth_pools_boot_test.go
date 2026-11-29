@@ -64,10 +64,12 @@ func TestOpenAuthPoolsFlagOffReadsNothing(t *testing.T) {
 // variables and never a value.
 func TestOpenAuthPoolsRefusesLocalAuthConflict(t *testing.T) {
 	for name, dsnEnv := range map[string]string{
-		"session":       authwrite.SessionDSNEnv,
-		"audit":         authwrite.AuditDSNEnv,
-		"admin_read":    authwrite.AdminReadDSNEnv,
-		"session_write": authwrite.SessionWriteDSNEnv,
+		"session":        authwrite.SessionDSNEnv,
+		"audit":          authwrite.AuditDSNEnv,
+		"admin_read":     authwrite.AdminReadDSNEnv,
+		"session_write":  authwrite.SessionWriteDSNEnv,
+		"identity_login": authwrite.IdentityLoginDSNEnv,
+		"identity_write": authwrite.IdentityWriteDSNEnv,
 	} {
 		t.Run(name, func(t *testing.T) {
 			opened := stubAuthPoolOpen(t)
@@ -108,7 +110,7 @@ func TestOpenAuthPoolsLocalAuthWithoutDSNsPasses(t *testing.T) {
 		t.Fatalf("openAuthPools = (%v, %v), want (nil, nil)", pools, err)
 	}
 	out := logs.String()
-	if !strings.Contains(out, "level=INFO") || !strings.Contains(out, "absent=\"[session audit admin_read session_write]\"") {
+	if !strings.Contains(out, "level=INFO") || !strings.Contains(out, "absent=\"[session audit admin_read session_write identity_login identity_write]\"") {
 		t.Fatalf("log = %q, want one info line listing every pool absent", out)
 	}
 }

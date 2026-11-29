@@ -21,6 +21,14 @@ const (
 	// (role eshu_api_authlib_session_write, column-level grants;
 	// eshu-hq/eshu-api#568).
 	SessionWrite Pool = "session_write"
+	// IdentityLogin is the auth-G5a local credential login pool (role
+	// eshu_api_authlib_identity_login, column-level grants;
+	// eshu-hq/eshu-api#579).
+	IdentityLogin Pool = "identity_login"
+	// IdentityWrite is the auth-G5b identity lifecycle and first-run
+	// setup write pool (role eshu_api_authlib_identity_write,
+	// column-level grants; eshu-hq/eshu-api#579).
+	IdentityWrite Pool = "identity_write"
 )
 
 // Environment names. A DSN travels by environment only
@@ -44,6 +52,16 @@ const (
 	// SessionWriteMaxConnsEnv optionally overrides the session write
 	// pool ceiling.
 	SessionWriteMaxConnsEnv = "ESHU_API_AUTH_SESSION_WRITE_MAX_CONNS"
+	// IdentityLoginDSNEnv names the identity login pool DSN.
+	IdentityLoginDSNEnv = "ESHU_API_AUTH_IDENTITY_LOGIN_DSN"
+	// IdentityLoginMaxConnsEnv optionally overrides the identity login
+	// pool ceiling.
+	IdentityLoginMaxConnsEnv = "ESHU_API_AUTH_IDENTITY_LOGIN_MAX_CONNS"
+	// IdentityWriteDSNEnv names the identity write pool DSN.
+	IdentityWriteDSNEnv = "ESHU_API_AUTH_IDENTITY_WRITE_DSN"
+	// IdentityWriteMaxConnsEnv optionally overrides the identity write
+	// pool ceiling.
+	IdentityWriteMaxConnsEnv = "ESHU_API_AUTH_IDENTITY_WRITE_MAX_CONNS"
 )
 
 // Pool ceilings. The floor is 2 for the reason the adminwrite floor is 2
@@ -63,6 +81,13 @@ const (
 	// DefaultSessionWriteMaxConns is the session write ceiling when
 	// MAX_CONNS is not given.
 	DefaultSessionWriteMaxConns = 2
+	// DefaultIdentityLoginMaxConns is the identity login ceiling when
+	// MAX_CONNS is not given. Login is bound by bcrypt CPU, not by
+	// connections, so 2 is enough.
+	DefaultIdentityLoginMaxConns = 2
+	// DefaultIdentityWriteMaxConns is the identity write ceiling when
+	// MAX_CONNS is not given.
+	DefaultIdentityWriteMaxConns = 2
 	// MinMaxConns is the smallest ceiling LoadConfig accepts.
 	MinMaxConns = 2
 )
@@ -71,14 +96,15 @@ const (
 const appNamePrefix = "eshu-api-authlib-"
 
 // order is the stable order every listing and rendering uses.
-var order = []Pool{Session, Audit, AdminRead, SessionWrite}
+var order = []Pool{Session, Audit, AdminRead, SessionWrite, IdentityLogin, IdentityWrite}
 
 // All returns the closed pool set in stable order. It returns a copy.
 func All() []Pool { return append([]Pool(nil), order...) }
 
 // Valid reports whether p is one of the closed pools.
 func (p Pool) Valid() bool {
-	return p == Session || p == Audit || p == AdminRead || p == SessionWrite
+	return p == Session || p == Audit || p == AdminRead || p == SessionWrite ||
+		p == IdentityLogin || p == IdentityWrite
 }
 
 // DSNEnv is the DSN variable for p, or empty for an unknown pool.
@@ -92,6 +118,10 @@ func (p Pool) DSNEnv() string {
 		return AdminReadDSNEnv
 	case SessionWrite:
 		return SessionWriteDSNEnv
+	case IdentityLogin:
+		return IdentityLoginDSNEnv
+	case IdentityWrite:
+		return IdentityWriteDSNEnv
 	}
 	return ""
 }
@@ -108,6 +138,10 @@ func (p Pool) MaxConnsEnv() string {
 		return AdminReadMaxConnsEnv
 	case SessionWrite:
 		return SessionWriteMaxConnsEnv
+	case IdentityLogin:
+		return IdentityLoginMaxConnsEnv
+	case IdentityWrite:
+		return IdentityWriteMaxConnsEnv
 	}
 	return ""
 }
@@ -124,6 +158,10 @@ func (p Pool) DefaultMaxConns() int {
 		return DefaultAdminReadMaxConns
 	case SessionWrite:
 		return DefaultSessionWriteMaxConns
+	case IdentityLogin:
+		return DefaultIdentityLoginMaxConns
+	case IdentityWrite:
+		return DefaultIdentityWriteMaxConns
 	}
 	return 0
 }

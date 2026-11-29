@@ -50,7 +50,7 @@ func TestOpenAuthPoolsOpensSessionWrite(t *testing.T) {
 	}
 	out := logs.String()
 	for _, want := range []string{
-		"configured=\"[session audit admin_read session_write]\"", "absent=[]",
+		"configured=\"[session audit admin_read session_write]\"", "absent=\"[identity_login identity_write]\"",
 		"per_replica_conns=10", "primary_line_total=953",
 	} {
 		if !strings.Contains(out, want) {
@@ -78,7 +78,7 @@ func TestOpenAuthPoolsSessionWriteAbsentListed(t *testing.T) {
 	if _, ok := pools.DB(authwrite.SessionWrite); ok || pools.MaxConns(authwrite.SessionWrite) != 0 {
 		t.Fatal("an unset session_write DSN must leave the pool unopened")
 	}
-	if out := logs.String(); !strings.Contains(out, "absent=[session_write]") || !strings.Contains(out, "per_replica_conns=8") {
+	if out := logs.String(); !strings.Contains(out, "absent=\"[session_write identity_login identity_write]\"") || !strings.Contains(out, "per_replica_conns=8") {
 		t.Fatalf("log = %q, want session_write absent and 8 per replica", out)
 	}
 }
