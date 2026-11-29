@@ -140,7 +140,7 @@ The common lane proof applies. Operation-specific additions:
   says apilib).
 - An owner-approved writer role, including the `ingestion_scopes` UPDATE
   residual.
-- Graceful shutdown and drain before enablement (no issue tracks it yet).
+- Graceful shutdown and drain before enablement (tracked as eshu-hq/eshu-api#499).
 
 ## Owner decisions
 

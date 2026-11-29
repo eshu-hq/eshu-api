@@ -159,7 +159,7 @@ The common lane proof applies. Operation-specific additions:
   says apilib).
 - The route-level deadline design.
 - An owner-approved writer role, including `LOCK TABLE` and DELETE authority.
-- Graceful shutdown and drain before enablement (no issue tracks it yet).
+- Graceful shutdown and drain before enablement (tracked as eshu-hq/eshu-api#499).
 
 ## Owner decisions
 

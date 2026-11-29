@@ -151,7 +151,7 @@ The common lane proof applies. Operation-specific additions:
   v0.3.0 with a per-operation mount (eshu-hq/eshu#11666; its title still
   says apilib).
 - An owner-approved writer role for this operation.
-- Graceful shutdown and drain before enablement (no issue tracks it yet).
+- Graceful shutdown and drain before enablement (tracked as eshu-hq/eshu-api#499).
 
 ## Owner decisions
 

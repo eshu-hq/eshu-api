@@ -264,7 +264,7 @@ The common lane proof applies. Operation-specific additions:
   title still says apilib).
 - The owner's purge-authority decision (README, Owner decisions 3).
 - The route-level deadline design (above).
-- Graceful shutdown and drain before enablement (no issue tracks it yet).
+- Graceful shutdown and drain before enablement (tracked as eshu-hq/eshu-api#499).
 
 ## Owner decisions
 
