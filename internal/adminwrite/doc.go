@@ -39,21 +39,23 @@
 // after a failover is caught when its connections recycle (30 minutes at
 // most); the real controls are the per-operation least-privilege role
 // grants and the primary-line budget the wiring re-validates with
-// PrimaryBudget over every primary-line pool.
+// poolbudget.PrimaryLine over every primary-line pool.
 //
 // # Lazy pools
 //
-// Open builds one *sql.DB per configured operation through a single
-// connector-building function (pool.go). sql.OpenDB does not dial, so a
-// primary outage cannot block API boot. Pool settings are fixed design
-// defaults, not measured values.
+// Open builds one *sql.DB per configured operation through OpenPinned
+// and its single connector-building function (pool.go). sql.OpenDB does
+// not dial, so a primary outage cannot block API boot. Pool settings are
+// fixed design defaults, not measured values. internal/authwrite opens
+// the auth library pools through the same OpenPinned seam and labels its
+// connect errors with ConnectReason, so the pin is never copied.
 //
 // # Budget
 //
 // Each pool ceiling is at least MinMaxConns. LoadConfig validates the sum
-// of the configured ceilings against the primary-line arithmetic
-// (budget.go). The inputs are census constants, not environment knobs.
-// PrimaryBudget and Config.PerReplicaConns are exported so the wiring can
+// of the configured ceilings against the live primary line
+// (poolbudget.PrimaryLine). The inputs are census constants, not
+// environment knobs. Config.PerReplicaConns is exported so the wiring can
 // add the other primary-line pools to the same formula.
 //
 // # Redaction

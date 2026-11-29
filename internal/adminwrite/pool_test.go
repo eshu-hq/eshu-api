@@ -85,7 +85,7 @@ func TestConnConfigForDefaultsAndOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cc := connConfigFor(Reindex, bare)
+	cc := connConfigFor(appNamePrefix+string(Reindex), bare)
 	if got := cc.RuntimeParams["application_name"]; got != "eshu-api-adminwrite-reindex" {
 		t.Fatalf("application_name = %q", got)
 	}
@@ -103,7 +103,7 @@ func TestConnConfigForDefaultsAndOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cc = connConfigFor(Reindex, given)
+	cc = connConfigFor(appNamePrefix+string(Reindex), given)
 	if cc.RuntimeParams["application_name"] != "custom" || cc.ConnectTimeout != 2*time.Second {
 		t.Fatalf("DSN values must win: %q %v", cc.RuntimeParams["application_name"], cc.ConnectTimeout)
 	}
@@ -114,7 +114,7 @@ func TestConnectorExposesInnerDriver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := buildConnector(Replay, parsed)
+	c := buildConnector(appNamePrefix+string(Replay), parsed, nil)
 	if c.Driver() == nil {
 		t.Fatal("connector must expose the pgx stdlib driver")
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"github.com/eshu-hq/eshu-api/internal/authread"
+	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/credresolver"
 	"github.com/eshu-hq/eshu-api/internal/sessionstore"
 )
@@ -27,6 +28,10 @@ type boot struct {
 	handler http.Handler
 	api     *api.Server
 	pools   []poolCloser
+	// authPools are the auth library session and audit pools the
+	// flag-ON boot opened lazily (issue #512); nil with the flag off or
+	// no G2 DSN. Nothing mounts them on this build.
+	authPools *authwrite.Pools
 	// libraryAuth is the coreserve v0.2.0 auth wiring the flag-ON boot
 	// built (issue #508); nil with the flag off. Nothing mounts it on
 	// this build: G2 does.
@@ -94,6 +99,16 @@ func (s *server) build() (*boot, error) {
 			return nil, fmt.Errorf("eshu-api: combined reader budget (admin %d + auth %d per replica): %w",
 				adminCfg.MaxConns, authCfg.MaxConns, err)
 		}
+	}
+	// The auth library pools (#512) load, budget-check, and open lazily
+	// with the compute flag on; flag off reads nothing else.
+	authPools, err := openAuthPools(os.Getenv, s.log)
+	if err != nil {
+		return fail(err)
+	}
+	if authPools != nil {
+		b.authPools = authPools
+		b.opened("auth_library_pools", func(context.Context) { _ = authPools.Close() })
 	}
 	// deltaActive stays a nil interface (never a typed-nil store) when
 	// no admin reader is mounted, so the delta-union lane sees the gap.

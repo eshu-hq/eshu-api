@@ -30,10 +30,10 @@
 //     lists may ride the read replica only when the caller opts in
 //     with WithReplica, because the replica trails by replication
 //     lag; read-your-writes flows stay on the primary.
-//  3. Global pool arithmetic. PoolBudget pins per-replica ceilings so
+//  3. Global pool arithmetic. internal/poolbudget (moved out of this
+//     package by eshu-hq/eshu-api#512) pins per-replica ceilings so
 //     that PerReplicaMaxConns x (MaxReplicas + SurgeReplicas) plus the
-//     core-api budget and headroom fits server max_connections. A bare
-//     per-pod number is rejected by Validate.
+//     core-api budget and headroom fits server max_connections.
 //
 // Secrets enter only through secret references: LoadCredentialFromEnv
 // reads env-mapped secret keys and fails closed on empty input, and

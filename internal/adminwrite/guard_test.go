@@ -16,35 +16,39 @@ import (
 )
 
 // TestGuardNonTestSourcesAreStatementFree scans every non-test file in the
-// package: no statement execution call, no statement word in any string
-// literal, no EnsureSchema identifier, and only allowlisted imports. The
-// package configures and opens pools; the stores run statements. A leaf
-// that needs more extends the allowlists here under review.
+// package and in its sibling ../authwrite (eshu-hq/eshu-api#512), which
+// opens its pools through OpenPinned: no statement execution call, no
+// statement word in any string literal, no EnsureSchema identifier, and
+// only allowlisted imports. Both packages configure and open pools; the
+// stores run statements. A leaf that needs more extends the allowlists
+// here under review.
 func TestGuardNonTestSourcesAreStatementFree(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	scanned := 0
-	for _, name := range files {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		src, err := os.ReadFile(name)
+	for pattern, minFiles := range map[string]int{"*.go": 7, "../authwrite/*.go": 5} {
+		files, err := filepath.Glob(pattern)
 		if err != nil {
 			t.Fatal(err)
 		}
-		findings, err := scanSource(name, string(src))
-		if err != nil {
-			t.Fatalf("parse %s: %v", name, err)
+		scanned := 0
+		for _, name := range files {
+			if strings.HasSuffix(name, "_test.go") {
+				continue
+			}
+			src, err := os.ReadFile(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			findings, err := scanSource(name, string(src))
+			if err != nil {
+				t.Fatalf("parse %s: %v", name, err)
+			}
+			for _, f := range findings {
+				t.Errorf("guard: %s", f)
+			}
+			scanned++
 		}
-		for _, f := range findings {
-			t.Errorf("guard: %s", f)
+		if scanned < minFiles {
+			t.Fatalf("%s: scanned %d non-test files, want the whole package (at least %d)", pattern, scanned, minFiles)
 		}
-		scanned++
-	}
-	if scanned < 6 {
-		t.Fatalf("scanned %d non-test files, want the whole package", scanned)
 	}
 }
 
@@ -118,9 +122,11 @@ func TestScanSourceParseError(t *testing.T) {
 const adminwriteImportPath = "github.com/eshu-hq/eshu-api/internal/adminwrite"
 
 // allowedOutsideImporters lists repo-relative directories (slash-separated)
-// that may import the package. It is empty on purpose: the S3 wiring leaf
-// adds its importer here deliberately, under review.
-var allowedOutsideImporters = map[string]bool{}
+// that may import the package. internal/authwrite reuses the primary pin
+// through OpenPinned and ConnectReason (eshu-hq/eshu-api#512) and opens
+// no adminwrite pool. The S3 wiring leaf adds its importer here
+// deliberately, under review.
+var allowedOutsideImporters = map[string]bool{"internal/authwrite": true}
 
 // importsPackage reports whether the Go source in src imports path. It
 // parses the import block only.

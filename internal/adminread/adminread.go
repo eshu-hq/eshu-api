@@ -151,7 +151,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/eshu-hq/eshu-api/internal/sessionstore"
+	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
 
 // Environment inputs for the reader-role DSN config. The DSN travels
@@ -223,10 +223,10 @@ func LoadConfigFromEnv(getenv func(string) string) (Config, error) {
 }
 
 // ReaderBudget builds the census-recorded replica-line budget for a
-// per-replica ceiling: the same global arithmetic sessionstore
-// PoolBudget enforces, with the census-pinned inputs above.
-func ReaderBudget(maxConns int) sessionstore.PoolBudget {
-	return sessionstore.PoolBudget{
+// per-replica ceiling: the same global arithmetic poolbudget
+// Budget enforces, with the census-pinned inputs above.
+func ReaderBudget(maxConns int) poolbudget.Budget {
+	return poolbudget.Budget{
 		ServerMaxConnections: budgetServerMaxConns,
 		CoreAPIBudget:        budgetCoreAPIBudget,
 		Headroom:             budgetHeadroom,

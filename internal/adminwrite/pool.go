@@ -40,30 +40,46 @@ func Open(cfg Config) (*Pools, error) {
 		if oc.conn == nil {
 			return nil, fmt.Errorf("adminwrite: %s has no connection configuration", oc.op)
 		}
-		db := sql.OpenDB(buildConnector(oc.op, oc.conn))
-		db.SetMaxOpenConns(oc.maxConns)
-		db.SetMaxIdleConns(oc.maxConns)
-		db.SetConnMaxIdleTime(connMaxIdleTime)
-		db.SetConnMaxLifetime(connMaxLifetime)
-		p.dbs[oc.op] = db
-		p.maxes[oc.op] = oc.maxConns
+		op := oc.op
+		p.dbs[op] = OpenPinned(oc.conn, appNamePrefix+string(op), oc.maxConns, func(err error) error {
+			return newConnectError(op, err)
+		})
+		p.maxes[op] = oc.maxConns
 	}
 	return p, nil
 }
 
-// buildConnector is the single place a connector is built, so a later
-// scaffold PR can swap in core's exported bounded connector without
-// changing callers.
-func buildConnector(op Operation, parsed *pgx.ConnConfig) driver.Connector {
-	return redactingConnector{op: op, inner: stdlib.GetConnector(*connConfigFor(op, parsed))}
+// OpenPinned opens one lazily connecting, primary-pinned pool over a
+// parsed connection configuration. It is the shared seam for every
+// primary-line pool family (this package and internal/authwrite), so
+// the pin has one implementation. It never dials. appName fills
+// application_name when the DSN leaves it out. maxConns sets both the
+// open and idle ceilings. wrap turns each connect error into the
+// caller's redacted error; a nil wrap, or a wrap that returns nil,
+// passes the driver error through. parsed must not be nil and is never
+// mutated.
+func OpenPinned(parsed *pgx.ConnConfig, appName string, maxConns int, wrap func(error) error) *sql.DB {
+	db := sql.OpenDB(buildConnector(appName, parsed, wrap))
+	db.SetMaxOpenConns(maxConns)
+	db.SetMaxIdleConns(maxConns)
+	db.SetConnMaxIdleTime(connMaxIdleTime)
+	db.SetConnMaxLifetime(connMaxLifetime)
+	return db
+}
+
+// buildConnector is the single place a connector is built, for both
+// pool families, so a later scaffold PR can swap in core's exported
+// bounded connector without changing callers.
+func buildConnector(appName string, parsed *pgx.ConnConfig, wrap func(error) error) driver.Connector {
+	return redactingConnector{wrap: wrap, inner: stdlib.GetConnector(*connConfigFor(appName, parsed))}
 }
 
 // connConfigFor copies the parsed configuration, fills the defaults the DSN
 // left out, and installs the primary pin.
-func connConfigFor(op Operation, parsed *pgx.ConnConfig) *pgx.ConnConfig {
+func connConfigFor(appName string, parsed *pgx.ConnConfig) *pgx.ConnConfig {
 	cc := parsed.Copy()
 	if _, ok := cc.RuntimeParams["application_name"]; !ok {
-		cc.RuntimeParams["application_name"] = appNamePrefix + string(op)
+		cc.RuntimeParams["application_name"] = appName
 	}
 	if cc.ConnectTimeout == 0 {
 		cc.ConnectTimeout = connectTimeout

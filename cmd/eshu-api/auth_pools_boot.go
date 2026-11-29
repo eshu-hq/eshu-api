@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"fmt"
+	"log/slog"
+	"strings"
+
+	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/authwrite"
+	"github.com/eshu-hq/eshu-api/internal/poolbudget"
+)
+
+// openAuthWritePools builds the auth library pools. It is a variable so
+// the boot-unwind test can observe the pools it built; production never
+// reassigns it.
+var openAuthWritePools = authwrite.Open
+
+// adminWritePerReplica is the adminwrite pool demand this build adds to
+// the primary line: zero, because no adminwrite pool opens yet (the
+// admin mutation registry is empty and the boot passes it no deps). The
+// first leaf that opens writer pools replaces it with their
+// Config.PerReplicaConns.
+const adminWritePerReplica = 0
+
+// openAuthPools loads and opens the auth library session and audit pools
+// (issue #512, auth-G2 L0b). Nothing mounts them on this build.
+//
+//   - Flag off (the default): reads only the compute flag and returns
+//     nil.
+//   - Flag on with ESHU_LOCAL_AUTH on and any G2 DSN set: refuses, naming
+//     the variables and never a value. The N3 credential front and the
+//     library session pools are two auth paths and never run together.
+//   - Otherwise: loads the config (an unset DSN leaves that pool absent),
+//     validates the joint primary-line budget, and opens the configured
+//     pools lazily (no dial). It logs one info line, and returns nil
+//     when no pool is configured.
+func openAuthPools(getenv func(string) string, log *slog.Logger) (*authwrite.Pools, error) {
+	if !api.AuthComputeEnabled(getenv) {
+		return nil, nil
+	}
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	if localAuthEnabled(getenv) {
+		var set []string
+		for _, p := range authwrite.All() {
+			if strings.TrimSpace(getenv(p.DSNEnv())) != "" {
+				set = append(set, p.DSNEnv())
+			}
+		}
+		if len(set) > 0 {
+			return nil, fmt.Errorf("eshu-api: %s on: %s cannot be combined with %s; unset one of them",
+				api.AuthComputeEnvVar, localAuthEnvVar, strings.Join(set, ", "))
+		}
+	}
+	cfg, err := authwrite.LoadConfig(getenv)
+	if err != nil {
+		return nil, fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
+	}
+	authPerReplica := cfg.PerReplicaConns()
+	if err := validatePrimaryLine(authPerReplica, adminWritePerReplica); err != nil {
+		return nil, fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
+	}
+	// Info, not Error: flag on without the G2 DSNs is the legitimate G1
+	// state, since the flag is shared.
+	log.Info("auth library pools configured; no route is mounted",
+		"flag", api.AuthComputeEnvVar,
+		"configured", authwrite.Names(cfg.Configured()),
+		"absent", authwrite.Names(cfg.Absent()),
+		"per_replica_conns", authPerReplica,
+		"primary_line_total", poolbudget.PrimaryLine(authPerReplica+adminWritePerReplica).Total(),
+	)
+	if len(cfg.Configured()) == 0 {
+		return nil, nil
+	}
+	pools, err := openAuthWritePools(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
+	}
+	return pools, nil
+}
+
+// validatePrimaryLine checks the summed per-replica demand of every
+// primary-line pool family against the live primary line. Zero demand
+// opens nothing and passes.
+func validatePrimaryLine(authPerReplica, adminWritePerReplica int) error {
+	total := authPerReplica + adminWritePerReplica
+	if total == 0 {
+		return nil
+	}
+	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
+		return fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d per replica): %w",
+			authPerReplica, adminWritePerReplica, err)
+	}
+	return nil
+}

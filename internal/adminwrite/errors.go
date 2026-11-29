@@ -74,12 +74,20 @@ func (e *ConnectError) SQLState() string { return e.sqlState }
 
 func newConnectError(op Operation, cause error) *ConnectError {
 	e := &ConnectError{op: op, cause: cause}
-	var pgErr *pgconn.PgError
-	if errors.As(cause, &pgErr) {
-		e.sqlState = pgErr.Code
-	}
-	e.reason = classify(cause, e.sqlState)
+	e.reason, e.sqlState = ConnectReason(cause)
 	return e
+}
+
+// ConnectReason classifies a pool connect error into one of the closed
+// Reason labels and returns the server SQLSTATE when the error carries
+// one. It is exported so internal/authwrite labels its own redacted
+// connect errors with the same closed set instead of a copy.
+func ConnectReason(err error) (reason, sqlState string) {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		sqlState = pgErr.Code
+	}
+	return classify(err, sqlState), sqlState
 }
 
 // classify picks the reason in a fixed order: context first, then the pin
@@ -104,16 +112,22 @@ func classify(err error, sqlState string) string {
 }
 
 // redactingConnector wraps the inner connector so every Connect error
-// becomes a ConnectError.
+// goes through the pool family's wrap (a ConnectError here, the
+// authwrite ConnectError there).
 type redactingConnector struct {
-	op    Operation
+	wrap  func(error) error
 	inner driver.Connector
 }
 
 func (c redactingConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	conn, err := c.inner.Connect(ctx)
 	if err != nil {
-		return nil, newConnectError(c.op, err)
+		if c.wrap != nil {
+			if wrapped := c.wrap(err); wrapped != nil {
+				return nil, wrapped
+			}
+		}
+		return nil, err
 	}
 	return conn, nil
 }

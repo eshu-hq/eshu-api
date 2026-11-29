@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
 
 // opConfig is one operation's validated configuration. The parsed
@@ -150,7 +152,7 @@ func LoadConfig(getenv func(string) string, enabled []Operation) (Config, error)
 		cfg.ops = append(cfg.ops, oc)
 	}
 	if perReplica := cfg.PerReplicaConns(); perReplica > 0 {
-		if err := PrimaryBudget(perReplica).Validate(); err != nil {
+		if err := poolbudget.PrimaryLine(perReplica).Validate(); err != nil {
 			return Config{}, fmt.Errorf("adminwrite: writer pool budget refused: %w", err)
 		}
 	}

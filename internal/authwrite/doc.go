@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package authwrite holds the configuration and the lazily opened,
+// primary-pinned connection pools the coreserve auth library needs for
+// the auth-G2 routes (issue eshu-hq/eshu-api#512, the auth-G2 L0b leaf
+// of epic eshu-hq/eshu-api#69). It is a sibling of internal/authread
+// (the G1 reader) and internal/adminwrite (the admin writer pools). It
+// does not execute statements: the library's stores take the *sql.DB
+// this package hands out.
+//
+// Unwired: nothing mounts a route on these pools in this leaf. The boot
+// (cmd/eshu-api/auth_pools_boot.go) loads and opens them only with
+// ESHU_API_AUTH_COMPUTE on; with the flag off it reads nothing.
+//
+// # Pools and roles
+//
+//   - Session: ESHU_API_AUTH_SESSION_DSN, ceiling
+//     ESHU_API_AUTH_SESSION_MAX_CONNS (default 4), role
+//     eshu_api_authlib_session.
+//   - Audit: ESHU_API_AUTH_AUDIT_DSN, ceiling
+//     ESHU_API_AUTH_AUDIT_MAX_CONNS (default 2), role
+//     eshu_api_authlib_audit.
+//
+// Neither DSN may reuse eshu_api_session_rw (its migration grants it
+// table-wide), the G1 reader, or the owner login. The loader refuses
+// both pools on one login identity (parsed user plus the role runtime
+// parameter). An unset DSN leaves that pool absent: Config.Absent lists
+// it and the boot does not refuse.
+//
+// # Primary pin and redaction
+//
+// Every pool opens through adminwrite.OpenPinned, so the superuser,
+// standby, and read-only refusals have one implementation and the
+// adminwrite connector-building function stays the single swap point
+// for both pool families. Connect errors become this package's
+// ConnectError, labeled with adminwrite.ConnectReason. Config, Pools,
+// and their entries render without any DSN text under every fmt verb,
+// JSON, and slog; loader errors name variables, never values, and never
+// wrap pgx parse text.
+//
+// # Budget
+//
+// LoadConfig validates this package's demand on the live primary line
+// (poolbudget.PrimaryLine): (4 + 2) x (1 + 1) = 12 at the defaults. The
+// boot re-validates it summed with the adminwrite demand.
+//
+// # Telemetry hooks
+//
+// Pools.Configured, MaxConns, and Stats are nil-receiver safe, and the
+// pool label set is closed (All), so the telemetry leaf
+// (eshu-hq/eshu-api#513) can emit sql.DBStats gauges without this
+// package importing OTEL.
+package authwrite
