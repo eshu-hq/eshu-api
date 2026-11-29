@@ -53,14 +53,14 @@ import (
 // apilib 503 locally and never forwards.
 //
 // Required fields (core parity, limit/timeout_ms enforced dest-side
-// because the pinned apilib v0.4.0 defaults instead of requiring):
+// because the pinned apilib v0.5.0 defaults instead of requiring):
 // scope_id and generation_id are required with the core-identical
 // detail (served by the pinned apilib), limit (1-500) and timeout_ms
 // (1-30000) are required with the core-identical bounds. The timeout
 // also bounds the store call through the request context.
 //
 // Admission pin: the apilib input-invalid-facts contract v0 (the
-// pinned external apilib v0.4.0, no replace). The served bytes are the
+// pinned external apilib v0.5.0, no replace). The served bytes are the
 // apilib ServeInputInvalidFactsQuery rendering of the reader rows:
 // {count, items} with core field/RFC3339 parity — the apilib handler
 // owns that shape, this lane owns only the gate, the required-field

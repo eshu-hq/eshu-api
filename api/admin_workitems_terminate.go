@@ -44,7 +44,7 @@ import (
 // defect: it answers the apilib 503 locally and never forwards.
 //
 // Admission pin: the apilib work-items contract v0 (the pinned
-// external apilib v0.1.0, no replace). The served bytes are the
+// external apilib v0.5.0, no replace). The served bytes are the
 // apilib ServeWorkItemsQuery rendering of the reader rows: {count,
 // items} with core field/RFC3339/pointer-omission parity — the
 // apilib handler owns that shape, this lane owns only the gate, the

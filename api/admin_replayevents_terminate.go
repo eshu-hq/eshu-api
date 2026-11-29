@@ -47,7 +47,7 @@ import (
 // locally and never forwards.
 //
 // Admission pin: the apilib replay-events contract v0 (the pinned
-// external apilib v0.4.0, no replace). The served bytes are the
+// external apilib v0.5.0, no replace). The served bytes are the
 // apilib ServeReplayEventsQuery rendering of the reader rows:
 // {count, events} with core field/RFC3339/pointer-omission parity —
 // the apilib handler owns that shape, this lane owns only the gate,

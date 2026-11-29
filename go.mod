@@ -3,7 +3,7 @@ module github.com/eshu-hq/eshu-api
 go 1.26.11
 
 require (
-	github.com/eshu-hq/eshu/go/apilib v0.4.0
+	github.com/eshu-hq/eshu/go/apilib v0.5.0
 	github.com/eshu-hq/eshu/go/coreserve v0.1.0
 	github.com/jackc/pgx/v5 v5.11.0
 	github.com/neo4j/neo4j-go-driver/v5 v5.28.4

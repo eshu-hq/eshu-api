@@ -60,7 +60,7 @@ trap 'rm -rf "$tmpdir"' EXIT
 # dispatches over HTTP write-through. Two exemptions, per the P1
 # shared-library GO (eshu-hq/eshu-api#456) and the G1 auth drive
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
-# the pinned github.com/eshu-hq/eshu/go/apilib v0.4.0 — versioned,
+# the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
 # github.com/eshu-hq/eshu/go/coreserve v0.1.0 — versioned, per-handler
 # mounts, no replace. Everything else under eshu-hq/eshu (go/internal
@@ -87,8 +87,8 @@ check_no_core_import() {
     cat "${tmpdir}/apilib.err" >&2
     exit 1
   }
-  if [ "${apilib_pin}" != "v0.4.0 clean" ]; then
-    echo "FAIL: apilib exemption needs exactly v0.4.0 with no replace, got: ${apilib_pin}" >&2
+  if [ "${apilib_pin}" != "v0.5.0 clean" ]; then
+    echo "FAIL: apilib exemption needs exactly v0.5.0 with no replace, got: ${apilib_pin}" >&2
     exit 1
   fi
   if ! (cd "${root}" && go list -deps 'github.com/eshu-hq/eshu/go/apilib/...') >"${tmpdir}/apilib.deps" 2>"${tmpdir}/apilib.deps.err"; then
@@ -122,7 +122,7 @@ check_no_core_import() {
     cat "${tmpdir}/core.deps" >&2
     exit 1
   fi
-  echo "OK: runtime packages import no eshu-hq/eshu code outside pinned go/apilib v0.4.0 and go/coreserve v0.1.0"
+  echo "OK: runtime packages import no eshu-hq/eshu code outside pinned go/apilib v0.5.0 and go/coreserve v0.1.0"
   if [ ! -s "${root}/scripts/coreserve-v0.1.0-closure.txt" ]; then
     echo "FAIL: scripts/coreserve-v0.1.0-closure.txt is missing or empty" >&2
     exit 1

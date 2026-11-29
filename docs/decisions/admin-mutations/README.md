@@ -76,7 +76,7 @@ vehicle to coreserve v0.3.0 and the title was not updated.
 
 - apilib exports reads only and forbids widening: "Do not add handlers,
   routes, or store methods beyond the proof reads"
-  (`go/apilib/AGENTS.md:17`). The satellite pins apilib v0.4.0
+  (`go/apilib/AGENTS.md:17`). The satellite pins apilib v0.5.0
   (`go.mod:6`) and coreserve v0.1.0 (`go.mod:7`).
 - Core registers every admin route at once
   (`go/internal/query/admin/handler.go:291-317`) and coreserve exports the

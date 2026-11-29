@@ -46,7 +46,7 @@ import (
 // backend text).
 //
 // Required fields (core parity, limit/timeout_ms enforced dest-side
-// because the pinned apilib v0.4.0 defaults instead of requiring):
+// because the pinned apilib v0.5.0 defaults instead of requiring):
 // scope_id and generation_id are required with the core-identical
 // detail (served by the pinned apilib), limit (1-500) and timeout_ms
 // (1-30000) are required with the core-identical bounds. The timeout

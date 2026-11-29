@@ -48,14 +48,14 @@ import (
 // and never forwards.
 //
 // Progress validation (core parity, preserved dest-side by the
-// pinned apilib v0.4.0): scope_id is required (1-100 scope IDs, none
+// pinned apilib v0.5.0): scope_id is required (1-100 scope IDs, none
 // blank, trimmed, deduplicated, sorted) and fleet_requested_at must
 // be RFC 3339 when present — the apilib renders the core-identical
 // detail strings, this lane owns only the gate, the store handle, and
 // the telemetry.
 //
 // Admission pin: the apilib reindex-progress contract v0 (the pinned
-// external apilib v0.4.0, no replace). The served bytes are the
+// external apilib v0.5.0, no replace). The served bytes are the
 // apilib ServeReindexProgress rendering of the reader rows:
 // {status, fleet_requested_at, counts, scopes, truncated} with core
 // field/RFC3339 parity — the apilib handler owns that shape, this

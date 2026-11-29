@@ -47,7 +47,7 @@ import (
 // never the backend text.
 //
 // Progress validation (core parity, preserved dest-side by the
-// pinned apilib v0.4.0): scope_id is required (1-100, none blank,
+// pinned apilib v0.5.0): scope_id is required (1-100, none blank,
 // trimmed, deduplicated, sorted) and fleet_requested_at must be
 // RFC 3339 when present — the apilib renders the core-identical
 // details, this lane owns only the gate, the store handle, and the
