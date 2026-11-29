@@ -27,8 +27,10 @@ import (
 // both G2 pools point at a PostgreSQL wire server that accepts and stalls,
 // either in the startup handshake or after it, on the first library
 // query. Every G2 route and credential class that reaches the store must
-// answer the lane's retryable 503 (never the library's false 401) within
-// the production budget plus slack, and every pool must drain to no
+// answer the lane's retryable 503 within the production budget plus slack
+// (a cookie request may instead get the library's native 401, but only in
+// the few milliseconds around the deadline that the judge's stallEdge
+// window allows; never earlier, and never for another credential class), and every pool must drain to no
 // connection in use within the bound drainBound documents.
 
 // stallSlack is the headroom over api.AuthG2RequestBudget a stalled
@@ -212,8 +214,9 @@ func stallDest(t *testing.T, pg *stallPG, sessionConns int) (http.Handler, *auth
 // stalls in the handshake and mid-query. Each request answers a retryable
 // 503 with Retry-After inside the budget plus slack (the lane's
 // backend_unavailable, or the library's own identity store unavailable
-// text when a sibling's expiry closed its connection first), never a 401,
-// and both pools drain to no connection in use. The session pool runs
+// text when a sibling's expiry closed its connection first). The one 401
+// allowed is a cookie request's native library 401 inside the judge's edge
+// window (stallAnswerProblems), and both pools drain to no connection in use. The session pool runs
 // once sized to the burst, where it must drain at once, and once at the
 // production default, where queued dials may hold it up to drainBound.
 func TestAuthG2StalledStoreReturnsWithinBudget(t *testing.T) {
