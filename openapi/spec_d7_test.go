@@ -7,17 +7,20 @@ import (
 	"testing"
 )
 
-// D7 admin-four spec proof (Refs eshu-hq/eshu#9669, part of #6707).
-// The D7 lane ports one line-verbatim subset (AdminD7: the backfill,
-// dead-letter, reindex, and skip POSTs) into the served document.
-// Byte identity of every ported line rides scripts/check-parity.sh;
-// these tests pin the served assembly around those bytes.
+// D7 admin-four spec proof (Refs eshu-hq/eshu#9669, part of #6707;
+// re-pinned to eshu-hq/eshu#11783 by eshu-hq/eshu-api#535). The D7 lane
+// ports the four lane entries (AdminD7: the reindex, dead-letter, skip,
+// and backfill POSTs) into the served document. scripts/check-parity.sh
+// pins the three core source files byte-for-byte, and
+// TestSpec_D7FragmentMatchesPinnedCore proves AdminD7 equals their
+// evaluated entries; these tests pin the served assembly around those
+// bytes.
 //
 // New $refs the D7 lane introduces beyond the existing components
-// block: none — the four entries name only the versioned response
-// $refs (BadRequest, Conflict, InternalError, ServiceUnavailable)
-// every lane already carries. The generic TestSpec_LocalRefsResolve
-// covers them without edits.
+// block: none. The four entries name the versioned response $refs
+// (BadRequest, Conflict, InternalError, ServiceUnavailable) and the
+// ErrorResponse schema every lane already carries. The generic
+// TestSpec_LocalRefsResolve covers them without edits.
 
 // TestSpec_ServesD7Families pins the native-spec contract for the D7
 // admin-four family: the assembled document is valid JSON and carries
@@ -56,8 +59,8 @@ func TestSpec_ServesD7Families(t *testing.T) {
 // TestSpec_D7FamilySectionMatchesFragment pins lossless assembly for
 // the D7 keys: the served path objects equal the ported fragment's
 // parsed path objects, so the only reviewed delta to the pinned core
-// fragment is the fragment file itself (gated line-verbatim by
-// scripts/check-parity.sh).
+// entries is the fragment file itself (proven equal to them by
+// TestSpec_D7FragmentMatchesPinnedCore).
 func TestSpec_D7FamilySectionMatchesFragment(t *testing.T) {
 	t.Parallel()
 
@@ -80,6 +83,70 @@ func TestSpec_D7FamilySectionMatchesFragment(t *testing.T) {
 		}
 		if !jsonEqual(got, want) {
 			t.Errorf("served %s differs from the ported fragment", path)
+		}
+	}
+}
+
+// d7SuccessCodes maps each D7 path to the status code of its success
+// response.
+var d7SuccessCodes = map[string]string{
+	"/api/v0/admin/backfill":    "200",
+	"/api/v0/admin/dead-letter": "200",
+	"/api/v0/admin/reindex":     "202",
+	"/api/v0/admin/skip":        "200",
+}
+
+// TestSpec_D7DocumentsIdempotencyKey pins the keyed contract on each of
+// the four served D7 operations: exactly one parameter, the optional
+// Idempotency-Key header of 1 to 255 visible ASCII characters; a 409
+// for a key conflict; and the idempotency_key and duplicate success
+// properties, both optional because a keyless request carries neither.
+func TestSpec_D7DocumentsIdempotencyKey(t *testing.T) {
+	t.Parallel()
+
+	served := decodePaths(t, Spec())
+	for path, code := range d7SuccessCodes {
+		item, _ := served[path].(map[string]any)
+		op, ok := item["post"].(map[string]any)
+		if !ok {
+			t.Errorf("served spec lacks POST %s", path)
+			continue
+		}
+
+		params, _ := op["parameters"].([]any)
+		if len(params) != 1 {
+			t.Errorf("%s documents %d parameters, want exactly the Idempotency-Key header", path, len(params))
+		} else {
+			param, _ := params[0].(map[string]any)
+			schema, _ := param["schema"].(map[string]any)
+			if param["name"] != "Idempotency-Key" || param["in"] != "header" || param["required"] != false {
+				t.Errorf("%s parameter = %v %v required=%v, want optional header Idempotency-Key", path, param["name"], param["in"], param["required"])
+			}
+			if schema["type"] != "string" || schema["minLength"] != float64(1) || schema["maxLength"] != float64(255) || schema["pattern"] != "^[!-~]+$" {
+				t.Errorf("%s Idempotency-Key schema = %v, want string 1..255 matching ^[!-~]+$", path, schema)
+			}
+		}
+
+		responses, _ := op["responses"].(map[string]any)
+		if _, ok := responses["409"]; !ok {
+			t.Errorf("%s documents no 409 for an Idempotency-Key conflict", path)
+		}
+
+		success, _ := responses[code].(map[string]any)
+		content, _ := success["content"].(map[string]any)
+		media, _ := content["application/json"].(map[string]any)
+		schema, _ := media["schema"].(map[string]any)
+		props, _ := schema["properties"].(map[string]any)
+		required, _ := schema["required"].([]any)
+		for _, field := range []string{"idempotency_key", "duplicate"} {
+			if _, ok := props[field]; !ok {
+				t.Errorf("%s %s schema lacks property %s", path, code, field)
+			}
+			for _, name := range required {
+				if name == field {
+					t.Errorf("%s %s schema requires %s, want it optional (keyless requests omit it)", path, code, field)
+				}
+			}
 		}
 	}
 }

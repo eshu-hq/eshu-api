@@ -24,7 +24,7 @@ SRC_SHA_D0="ec1643d67f"
 SRC_SHA_WAVE="17feac86e089a6da208fe6c93b5d89b8fb7ef3cc"
 SRC_SHA_D6="6b66e6b23efe226970b4571c955aed1dc42f987a"
 SRC_SHA_STATUS_EXTRA="0ab602df5cda205dc326a44fae02c383c5a653b3"
-SRC_SHA_D7="19de7346d11a184bf88d8f307b5d7a9ced0a4657"
+SRC_SHA_D7="1b0fb89a56270036d213f257f5a1e99d0ffed3ab"
 SRC_SHA_D8="aa58debdd8102042f6c7e8b8e2e2944805889ef3"
 SRC_SHA_D9="40e88be128ca876f7333588137af5a780bf31b93"
 SRC_SHA_D9_GITHUB="8c2324693320c8f69ef3e8078c795956b549d7ad"
@@ -629,8 +629,10 @@ check_file_at "$SRC_SHA_W6A" "go/internal/query/codequery/code_flow_read_admissi
   "contracts/upstream/code_flow_read_admission_contract_test.go" \
   "2c7b1e5e9e5527ba91cb6ce578eeb2ed098b9408876e612bfc7b58f71efeaa79"
 
-# D7 admin-four pins (eshu-hq/eshu#10312, unwired seams): the four
-# frozen method-set tests, byte-identical to the pinned core commit.
+# D7 admin-four pins (eshu-hq/eshu#10312, unwired seams; amended by
+# eshu-hq/eshu#11783, which bumps Skip to v1 with ResolveReopenTarget):
+# the four frozen method-set tests, byte-identical to the pinned core
+# commit.
 check_file_at "$SRC_SHA_D7" "go/internal/query/admin/backfill_admission_contract_test.go" \
   "contracts/upstream/backfill_admission_contract_test.go" \
   "50fb9462a3aa2d4869bf43cab7e8af69a92dc5a7a9625339fd6b86be34b5efbe"
@@ -645,7 +647,7 @@ check_file_at "$SRC_SHA_D7" "go/internal/query/admin/reindex_admission_contract_
 
 check_file_at "$SRC_SHA_D7" "go/internal/query/admin/skip_admission_contract_test.go" \
   "contracts/upstream/skip_admission_contract_test.go" \
-  "0486124e708486faaa0dafd9e00fb387a03f228ea8676e9c82ca63c60d67eaae"
+  "e37e12fae27a7dd620d2b1e5233e2b218dc8c57db504ffdb662beb35ffaaab0d"
 
 # Native spec (Decision 5(c)): the admin-recovery OpenAPI fragment is a
 # line-verbatim subset of the pinned core file. Core ships the lane
@@ -661,19 +663,27 @@ check_fragment_subset_named_at "$SRC_SHA_RECOVERY" "go/internal/query/openapi/pa
   "26c7669744ebb6b29a18bb9d95c7186e24785421afb8d733d9d9a3a246a78eb9" \
   "AdminRecovery"
 
-# Native spec (Decision 5(c)): the admin-four OpenAPI fragment is a
-# line-verbatim subset of the pinned core file at the D7 merge. The D7
-# merge leaves admin.go byte-identical to the recovery pin (same
-# sha256), so the gate pins that same whole-file hash at the D7 commit
-# and proves every payload line of the dest fragment appears verbatim
-# in it. The four lane path keys (backfill, dead-letter, reindex,
-# skip) are unique to this lane and separable from the C-c2, D3, and
-# relay keys sharing that file, so no served key duplicates another
-# lane's route.
-check_fragment_subset_named_at "$SRC_SHA_D7" "go/internal/query/openapi/paths/status/admin.go" \
-  "openapi/paths/status/admin_d7.go" \
-  "26c7669744ebb6b29a18bb9d95c7186e24785421afb8d733d9d9a3a246a78eb9" \
-  "AdminD7"
+# Native spec (Decision 5(c)): the admin-four OpenAPI fragment derives
+# from three core path files at the D7 merge. Core splits the four lane
+# entries across admin.go (reindex) and admin_queries.go (dead-letter,
+# skip, backfill) and splices schema constants from admin_schemas.go
+# into them with string concatenation, so no line-presence subset can
+# prove the served bytes. The gate pins each file byte-for-byte here;
+# TestSpec_D7FragmentMatchesPinnedCore (openapi/spec_d7_upstream_test.go)
+# evaluates the pinned constants and proves AdminD7 equals the four
+# entries byte for byte. The four lane path keys are unique to this
+# lane, so no served key duplicates another lane's route.
+check_file_at "$SRC_SHA_D7" "go/internal/query/openapi/paths/status/admin.go" \
+  "contracts/upstream/openapi_status_admin.go" \
+  "17069f5d54e55b33322d6fea1bb767e8c15cfa0593d8466b2621ab26f8b52d2a"
+
+check_file_at "$SRC_SHA_D7" "go/internal/query/openapi/paths/status/admin_queries.go" \
+  "contracts/upstream/openapi_status_admin_queries.go" \
+  "abc6f3bba763b9b56732f1443d9caf6cdb7685668e70509221bd3e3d7c11c9c0"
+
+check_file_at "$SRC_SHA_D7" "go/internal/query/openapi/paths/status/admin_schemas.go" \
+  "contracts/upstream/openapi_status_admin_schemas.go" \
+  "d8d014e833ef87d81849b2adfe0a72facce26c16f0508c2f44089dc6fadbcc76"
 
 # Native spec (Decision 5(c)): the retire-unclaimed OpenAPI fragment is
 # a byte-identical port of the pinned core file. The fragment predates

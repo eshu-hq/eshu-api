@@ -127,8 +127,9 @@ after the move.
   components block extended by the CoordinatorSource and
   TerraformStateSource schemas the status entries reference,
   and the D7 admin-four tier-C clone lane: the backfill, dead-letter,
-  reindex, and skip entries (`openapi/paths/status/admin_d7.go`, one
-  line-verbatim subset, no new schemas),
+  reindex, and skip entries (`openapi/paths/status/admin_d7.go`, the
+  four core entries with the five schema constants they splice, proven
+  byte-equal to the evaluated pinned core copies, no new components),
   and the D8 session-resolver tier-C clone lane: the browser-session
   lifecycle, session-list, profile, and local-identity entries (five
   line-verbatim `routes.go` subsets, one merged into the D3
