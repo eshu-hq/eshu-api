@@ -41,6 +41,20 @@
 // grants and the primary-line budget the wiring re-validates with
 // poolbudget.PrimaryLine over every primary-line pool.
 //
+// # Search path
+//
+// Every pool sends search_path=public as a startup parameter
+// (eshu-hq/eshu-api#529). Core's trigger functions resolve unqualified
+// names, core's manifests name schema public, and core's least-privilege
+// proof runs its writer sessions under this value. The value is forced,
+// like the primary pin: a search_path in the DSN, in the DSN options
+// parameter, on the role, or on the database does not change it, because
+// the server gives the startup parameter precedence. It rides the
+// existing startup message, so it costs no round trip. It holds at
+// session start only: a statement that changes the search path changes
+// it for that pooled connection until the connection recycles. The
+// authwrite pools carry it through the same OpenPinned seam.
+//
 // # Lazy pools
 //
 // Open builds one *sql.DB per configured operation through OpenPinned
