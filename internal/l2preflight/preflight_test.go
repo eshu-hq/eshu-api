@@ -275,8 +275,10 @@ func TestPreflightEnvFromIsUnknownNotPass(t *testing.T) {
 // wave's L1 the flag-on routes of a wave whose DSN is unset answer the
 // local 503, so each absence is a FAIL.
 func TestPreflightFlagOnRequiresEveryAuthDSN(t *testing.T) {
-	dsns := []string{"ESHU_API_AUTH_READ_DSN", "ESHU_API_AUTH_SESSION_DSN", "ESHU_API_AUTH_AUDIT_DSN",
-		"ESHU_API_AUTH_ADMIN_READ_DSN", "ESHU_API_AUTH_SESSION_WRITE_DSN"}
+	dsns := []string{
+		"ESHU_API_AUTH_READ_DSN", "ESHU_API_AUTH_SESSION_DSN", "ESHU_API_AUTH_AUDIT_DSN",
+		"ESHU_API_AUTH_ADMIN_READ_DSN", "ESHU_API_AUTH_SESSION_WRITE_DSN",
+	}
 	for i, missing := range dsns {
 		t.Run(missing+" missing", func(t *testing.T) {
 			dest := g2Dest()
