@@ -23,7 +23,7 @@ Common rules, the common harness and the common lane proof are in
 - The route is one of four in `d7Routes` (`api/d7.go:38-49`), registered
   inside `RequireAuth` with its slash twin (`api/router.go:85-88`), and
   forwards to core after the all-scopes authorizer (`api/d7.go:126-149`).
-  The contract is `contracts/d7-admin-four.md:115-120`.
+  The contract is `contracts/d7-admin-four.md:128-133`.
 - Core records a reindex watermark and answers 202. With the default
   workspace scope it upserts one fleet watermark for the `repository`
   ingester; with `scope: repository` and 1 to 100 selectors it resolves
@@ -124,10 +124,10 @@ the separate audit role. A keyed request needs the
   (`go/internal/query/admin/reindex_admission.go:74-78` at
   `5170221d7359`).
 - The satellite contract still carries the pre-#11783 wording
-  (`contracts/d7-admin-four.md:129-149`); its refresh is outside this
+  (`contracts/d7-admin-four.md:142-162`); its refresh is outside this
   folder.
 - A satellite-side key table, dedup cache or single-flight is forbidden
-  (`contracts/d7-admin-four.md:98-101`).
+  (`contracts/d7-admin-four.md:111-114`).
 
 ## Audit ordering
 

@@ -23,7 +23,7 @@ Common rules, the common harness and the common lane proof are in
 - The route is one of four in `d7Routes` (`api/d7.go:36-49`), registered
   inside `RequireAuth` with its slash twin (`api/router.go:85-88`), and
   forwards to core after the all-scopes authorizer (`api/d7.go:126-149`).
-  The contract is `contracts/d7-admin-four.md:129-139`.
+  The contract is `contracts/d7-admin-four.md:142-152`.
 - Core inserts one durable operator backfill request row. At least one of
   `scope_id` or `generation_id` is required
   (`go/internal/query/admin/facts.go:212-264`).
@@ -91,10 +91,10 @@ needs the `admin_replay_requests` verbs (see below). Neither is measured.
   (`go/internal/query/admin/backfill_admission.go:56-74` at
   `5170221d7359`).
 - The satellite contract still carries the pre-#11783 wording
-  (`contracts/d7-admin-four.md:129-149`); its refresh is outside this
+  (`contracts/d7-admin-four.md:142-162`); its refresh is outside this
   folder.
 - A satellite-side key table, dedup cache or single-flight is forbidden
-  (`contracts/d7-admin-four.md:98-101`). Everything lands once in core.
+  (`contracts/d7-admin-four.md:111-114`). Everything lands once in core.
 
 ## Audit ordering
 

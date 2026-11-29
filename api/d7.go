@@ -17,9 +17,10 @@ import (
 // the four native paths share no prefix with each other beyond
 // /api/v0/admin, and Go matches method and path together, so the POSTs
 // ride the native route while every other method and every other path
-// stays relayed. The OpenAPI fragment is a line-verbatim subset of the
-// pinned core file (see contracts/d7-admin-four.md): it holds only the
-// four route entries whose path keys are unique to this lane.
+// stays relayed. The OpenAPI fragment holds the four route entries
+// whose path keys are unique to this lane, moved verbatim from the
+// pinned core files and proven byte-equal to them (see
+// contracts/d7-admin-four.md).
 //
 // Scope honesty (binding): this lane is tier-C dispatch only — HTTP
 // write-through to the current core handlers — not termination, not
@@ -60,8 +61,8 @@ var d7Routes = []string{
 // core-side on every forwarded request.
 //
 // Per-operation obligations (core-side since eshu-hq/eshu#11783, merge
-// 1b0fb89a56; the satellite pin records still hold the v0 text at
-// 19de7346d1, and core's SkipAdmission is now v1, not re-pinned here):
+// 1b0fb89a56, the pin the satellite records and parity gate hold;
+// SkipAdmission is v1 there, the other three pins stay v0):
 //
 //   - All four: the key is an optional Idempotency-Key HEADER. A keyless
 //     request claims nothing and runs as before. A keyed request claims

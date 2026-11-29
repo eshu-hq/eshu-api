@@ -18,17 +18,21 @@
 // keys are unique to the D3 lane (AdminReads, a line-verbatim subset
 // of the same pinned core file); and the admin-four family: the
 // backfill, dead-letter, reindex, and skip POSTs whose path keys are
-// unique to the D7 tier-C clone lane (AdminD7, a line-verbatim subset
-// of the same pinned core file at the D7 merge); and the
+// unique to the D7 tier-C clone lane (AdminD7, the four core entries
+// plus the schema constants they splice, proven equal to the evaluated
+// pinned core files by TestSpec_D7FragmentMatchesPinnedCore); and the
 // retire-unclaimed family: POST
 // /api/v0/admin/workflow-retire-unclaimed (WorkflowRetireUnclaimed, a
 // whole-file byte-identical port).
 //
-// Each file holds exactly one exported string constant. This package
-// imports nothing; openapi/spec.go imports this package, never the other
-// way around. Each fragment file is a byte-identical port or a
-// line-verbatim subset of the pinned core source (see
-// scripts/check-parity.sh); keep fragments in lockstep with their
+// Each file holds exactly one exported string constant (admin_d7.go and
+// collector_extraction_readiness.go also hold unexported schema
+// constants their fragment splices). This package imports nothing;
+// openapi/spec.go imports this package, never the other way around.
+// Each fragment file is a byte-identical port, a line-verbatim subset
+// of the pinned core source (see scripts/check-parity.sh), or, for
+// AdminD7, a byte-equal copy of the evaluated core entries proven by a
+// Go test over the pinned copies; keep fragments in lockstep with their
 // handlers and contracts/retirement-admission.md,
 // contracts/terminal-failure-admission.md,
 // contracts/recovery-admission.md, contracts/d7-admin-four.md, and

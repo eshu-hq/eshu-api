@@ -8,7 +8,11 @@ table and update it in the same change.
 **Baseline identity** — branch `drive/admin-p0-census-69`, HEAD
 `b9611793f70859c21046eb2e8008e1cbe68e1849` ("Merge pull request #166
 from eshu-hq/docs/adr-0002-compute-ownership"). Served-spec snapshot:
-`spec_sha256 a4a940d979beda142ad81d401f60136f7ab08ad7ea75527125ef2592cc1c2c7a`,
+`spec_sha256 a4a940d979beda142ad81d401f60136f7ab08ad7ea75527125ef2592cc1c2c7a`
+at that baseline HEAD (the D7 re-pin to core `1b0fb89a56` in
+`eshu-hq/eshu-api#535` moved it to
+`17868179ebea51a8a8445c6e856f1c63657e7f4d5e2dd987caf22a2294798f22`;
+`openapi/spec_snapshot.json` carries the current value),
 `served 279`, `mounted 284`, `disclosed_absent 5`
 (`openapi/spec_snapshot.json:1-5` region; metadata keys verified by
 parse).
@@ -285,7 +289,7 @@ replay-events in #332) and
 | 336 | `POST /api/v0/admin/workflow-retire-unclaimed` | RequireAuth-native (writer) | `api/retireunclaimed.go:16` | `api/router.go:55-56` direct `mux.Handle`, `RequireAuth(... s.retireUnclaimedWriteThrough)` | `api/retireunclaimed.go:88` | `authorizeRetireUnclaimedAdmin` `api/retireunclaimed.go:99-101`, checked `api/retireunclaimed.go:76` |
 
 Contract records for the native rows: D7 four —
-`contracts/d7-admin-four.md:151-165` (routes inside `RequireAuth`,
+`contracts/d7-admin-four.md:164-178` (routes inside `RequireAuth`,
 tier-C dispatch only, not termination); recovery four — handler
 record `api/recovery.go:10-25`; acknowledge —
 `api/terminalfailure.go:10-17`; retirement — `api/retirement.go:10-15`;
@@ -405,7 +409,7 @@ retire-unclaimed — `api/retireunclaimed.go:10-16`.
 
 - This is a lane census, not a termination or removal-readiness
   claim for any row. D7 rows stay tier-C dispatch per
-  `contracts/d7-admin-four.md:201-208`; the remaining D3 wave rows
+  `contracts/d7-admin-four.md:224-231`; the remaining D3 wave rows
   stay provisional per `contracts/d3-admin-reads.md:44-54`
   (blocker B1). #171 terminated locally under its own proof
   (`api/admin_tuning_terminate_test.go`); #335 terminated locally
@@ -569,16 +573,16 @@ UNKNOWN, never inferred from the route name.
 | 326 | `POST /api/v0/admin/input-invalid-facts/query` | B query | PG-only bounded read via `readStore` | UNKNOWN beyond shared key + core backstop | read-only candidate |
 | 332 | `POST /api/v0/admin/replay-events/query` | B query | PG-only bounded read via `readStore` | UNKNOWN beyond shared key + core backstop | read-only candidate |
 | 335 | `POST /api/v0/admin/work-items/query` | B query | PG-only bounded read via `readStore` | UNKNOWN beyond shared key + core backstop | read-only candidate |
-| 318 | `POST /api/v0/admin/backfill` | F recovery/D7 | PG writer (single INSERT `fact_backfill_requests`) | UNKNOWN beyond shared key + core backstop | mutation; NOT idempotent — re-run records a second request (`go/internal/query/admin/facts.go:264-265`, re-verified) |
+| 318 | `POST /api/v0/admin/backfill` | F recovery/D7 | PG writer (single INSERT `fact_backfill_requests`) | UNKNOWN beyond shared key + core backstop | mutation; keyless re-run records a second request, by decision (`go/internal/query/admin/facts.go:264-265`, re-verified at the baseline); core `1b0fb89a56` adds an optional `Idempotency-Key` header (one row per key via the shared `admin_replay_requests` ledger) and the `backfill_accepted` audit event; keyless still runs as before |
 | 320 | `POST /api/v0/admin/collector-failures/acknowledge` | C terminal-failure | PG writer (one READ COMMITTED tx, ack-row upsert) + shared `admin_replay_requests` ledger claim/complete + per-decision governance audit | UNKNOWN beyond shared key + core backstop | mutation; key + reason mandatory |
-| 323 | `POST /api/v0/admin/dead-letter` | F recovery/D7 | PG writer (single autocommit UPDATE, ordered `FOR NO KEY UPDATE` lock + status recheck) | UNKNOWN beyond shared key + core backstop | mutation; state-idempotent; no key; no success audit |
+| 323 | `POST /api/v0/admin/dead-letter` | F recovery/D7 | PG writer (single autocommit UPDATE, ordered `FOR NO KEY UPDATE` lock + status recheck) | UNKNOWN beyond shared key + core backstop | mutation; state-idempotent; core `1b0fb89a56` adds an optional `Idempotency-Key` header (shared `admin_replay_requests` ledger) and the `dead_letter_accepted` / deny audit events; keyless still runs as before |
 | 327 | `POST /api/v0/admin/recover-generations` | F recovery | PG writer (one tx: reducer claim fence + projector work + reindex request) with mandatory key + ledger + audit | UNKNOWN beyond shared key + core backstop | mutation; key + reason + ledger + audit |
 | 328 | `POST /api/v0/admin/refinalize` | F recovery | PG writer (same one-tx Refinalize as recover-generations) but NO key and NO governance audit (telemetry only) | UNKNOWN beyond shared key + core backstop | mutation; no key; no audit — asymmetry with recover-generations is intentional and must not be smoothed over |
-| 329 | `POST /api/v0/admin/reindex` | F recovery/D7 | PG writer (watermark upserts only; effect async in ingesters) | UNKNOWN beyond shared key + core backstop | mutation; no key; no audit |
+| 329 | `POST /api/v0/admin/reindex` | F recovery/D7 | PG writer (watermark upserts only; effect async in ingesters) | UNKNOWN beyond shared key + core backstop | mutation; core `1b0fb89a56` adds an optional `Idempotency-Key` header (shared `admin_replay_requests` ledger) and the `reindex_accepted` / `repository_reindex_accepted` / deny audit events; keyless still runs as before |
 | 330 | `POST /api/v0/admin/reopen` | F recovery | PG writer (ledger + one tx, `SKIP LOCKED` + scope `FOR UPDATE`) | UNKNOWN beyond shared key + core backstop | mutation; ledger-claimed |
 | 331 | `POST /api/v0/admin/replay` | F recovery | PG writer (ledger-claimed; work-items UPDATE + replay-event INSERT are NOT one atomic unit — `in_progress` stranded-on-error is by design) | UNKNOWN beyond shared key + core backstop | mutation; ledger-claimed |
 | 333 | `POST /api/v0/admin/repository-retirements` | D retirement | PG-only synchronously (catalog resolve is `ingestion_scopes` SQL despite ContentReader name); mark (`ON CONFLICT` same-key resume) -> fence (one tx, advisory + EXCLUSIVE `fact_work_items` lock) -> purge (per-repo tx, NOWAIT) is a resumable sequence, NOT one transaction; graph retraction deferred (keys captured in PG) | UNKNOWN beyond shared key + core backstop | mutation; key + reason mandatory; per-repo audit |
-| 334 | `POST /api/v0/admin/skip` | F recovery/D7 | PG writer (single-statement UPDATE, same lock order as dead-letter + EvalPlanQual recheck); denial-only audit | UNKNOWN beyond shared key + core backstop | mutation; state-idempotent; no key |
+| 334 | `POST /api/v0/admin/skip` | F recovery/D7 | PG writer (single-statement UPDATE, same lock order as dead-letter + EvalPlanQual recheck); denial audit at the baseline, accepted and deny audit events at core `1b0fb89a56` | UNKNOWN beyond shared key + core backstop | mutation; state-idempotent; core `1b0fb89a56` adds an optional `Idempotency-Key` header (shared `admin_replay_requests` ledger; a keyed skip resolves its selector before the claim) and the `skip_accepted` / deny audit events; keyless still runs as before |
 | 336 | `POST /api/v0/admin/workflow-retire-unclaimed` | E retire-unclaimed | PG workflow work-items (distinct table/domain from `fact_work_items`); autocommit gate + `SKIP LOCKED` retire; audit accepted/denied; NO idempotency key | UNKNOWN beyond shared key + core backstop | mutation; state-idempotent (repeat = no-op); NOT ledger-backed |
 
 Cross-cutting, carried verbatim from the core census: synchronous
@@ -616,7 +620,7 @@ proceeds) — never claim audit is transactional with the mutation.
   tx/lock/idempotency/audit behavior re-verified by test, not
   source reading. Until then the labels stay "candidate", and the
   D3-provisional (`contracts/d3-admin-reads.md:44-54`, blocker B1)
-  / D7-tier-C (`contracts/d7-admin-four.md:201-208`) caveats
+  / D7-tier-C (`contracts/d7-admin-four.md:224-231`) caveats
   above stay in force.
 
 ## P5 dependency and carve-out decision (open, not assumed)
