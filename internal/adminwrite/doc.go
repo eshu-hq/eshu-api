@@ -52,7 +52,9 @@
 //
 // # Budget
 //
-// Each pool ceiling is at least MinMaxConns. LoadConfig validates the sum
+// Each pool ceiling is at least MinMaxConns and at most the primary's
+// max_connections (poolbudget.PrimaryServerMaxConnections); the sums
+// saturate instead of wrapping. LoadConfig validates the sum
 // of the configured ceilings against the live primary line
 // (poolbudget.PrimaryLine). The inputs are census constants, not
 // environment knobs. Config.PerReplicaConns is exported so the wiring can

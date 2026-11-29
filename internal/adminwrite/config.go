@@ -64,7 +64,7 @@ func (c Config) Missing() []Operation {
 func (c Config) PerReplicaConns() int {
 	total := 0
 	for _, o := range c.ops {
-		total += o.maxConns
+		total = poolbudget.SaturatingAdd(total, o.maxConns)
 	}
 	return total
 }
@@ -111,8 +111,9 @@ func names(ops []Operation) []string {
 // An enabled operation with no DSN is listed by Config.Missing, not
 // refused. The boot refuses: an unknown or duplicate operation, a
 // MAX_CONNS value without a DSN, a MAX_CONNS value that is not an integer
-// of at least MinMaxConns, a DSN pgx cannot parse, two operations that
-// resolve to the same login identity, and a budget overflow. No error
+// from MinMaxConns to the primary's max_connections, a DSN pgx cannot
+// parse, two operations that resolve to the same login identity, and a
+// budget overflow. No error
 // echoes an environment value or wraps pgx parse text, which prints the
 // user, host, and database.
 func LoadConfig(getenv func(string) string, enabled []Operation) (Config, error) {
@@ -177,9 +178,13 @@ func loadOperation(getenv func(string) string, op Operation) (opConfig, bool, er
 	}
 	maxConns := DefaultMaxConns
 	if rawMax != "" {
+		// The upper bound keeps the budget arithmetic from overflowing;
+		// the budget itself refuses far below it. The refusal names the
+		// variable only, never the value.
 		n, err := strconv.Atoi(rawMax)
-		if err != nil || n < MinMaxConns {
-			return opConfig{}, false, fmt.Errorf("adminwrite: %s must be an integer of at least %d", op.MaxConnsEnv(), MinMaxConns)
+		if err != nil || n < MinMaxConns || n > poolbudget.PrimaryServerMaxConnections {
+			return opConfig{}, false, fmt.Errorf("adminwrite: %s must be an integer from %d to %d",
+				op.MaxConnsEnv(), MinMaxConns, poolbudget.PrimaryServerMaxConnections)
 		}
 		maxConns = n
 	}

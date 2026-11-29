@@ -62,7 +62,7 @@ func (c Config) Absent() []Pool { return append([]Pool(nil), c.absent...) }
 func (c Config) PerReplicaConns() int {
 	total := 0
 	for _, e := range c.entries {
-		total += e.maxConns
+		total = poolbudget.SaturatingAdd(total, e.maxConns)
 	}
 	return total
 }
