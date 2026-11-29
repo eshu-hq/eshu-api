@@ -173,7 +173,7 @@ func TestIaCNative_RelaysByteForByte(t *testing.T) {
 					core := &stubCore{status: relay.status, header: relay.header, body: relay.body}
 					mux := http.NewServeMux()
 					mux.Handle("/", core.handler())
-					upstream := httptest.NewServer(mux)
+					upstream := newLingerServer(t, mux)
 					defer upstream.Close()
 
 					srv := NewServer(upstream.URL, skeletonTestKey)
@@ -229,7 +229,7 @@ func TestIaCNative_TrailingSlashStaysNative(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"data":[],"error":null}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -274,7 +274,7 @@ func TestIaCNative_MatchesNativeDead(t *testing.T) {
 			core := &stubCore{status: fixture.status, body: fixture.body}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)

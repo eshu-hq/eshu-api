@@ -48,7 +48,7 @@ func TestFreshnessAuthorizerCountersPinned(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
@@ -140,7 +140,7 @@ func TestFreshnessWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 				}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
@@ -191,7 +191,7 @@ func TestFreshnessWaveJunkCookieStays401(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -225,7 +225,7 @@ func TestFreshnessWaveCredentiallessStays401(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)

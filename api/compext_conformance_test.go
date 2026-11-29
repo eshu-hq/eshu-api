@@ -41,7 +41,7 @@ func TestCompextTerminatedByteForByte(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"ok":true,"lane":"native"}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
@@ -91,7 +91,7 @@ func TestCompextSlashSpellingsTerminateNatively(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)

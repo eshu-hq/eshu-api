@@ -29,7 +29,7 @@ func TestSetupTerminated_CarveOutIsExactlyFour(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -71,7 +71,7 @@ func TestSetupTerminated_TelemetryExtended(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"needs_setup":true,"bootstrap_mode":"generated"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	var logs strings.Builder
@@ -122,7 +122,7 @@ func TestSetupMFAIssuedSessionUsableThroughD8(t *testing.T) {
 
 	const sessionCookie = "eshu_session=opaque-session-proof"
 	var hits atomic.Int32
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if r.URL.Path == "/api/v0/auth/setup/mfa" {
 			w.Header().Set("Set-Cookie", sessionCookie+"; Path=/; HttpOnly")

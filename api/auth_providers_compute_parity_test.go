@@ -26,7 +26,8 @@ import (
 // stubProvidersCore serves the fixture core for the OFF legs and
 // the differential proof: the canonical providers route and the
 // canonical sign-in-policy route with caller-controlled bodies.
-func stubProvidersCore(listBody, policyBody string) *httptest.Server {
+func stubProvidersCore(tb testing.TB, listBody, policyBody string) *httptest.Server {
+	tb.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -36,7 +37,7 @@ func stubProvidersCore(listBody, policyBody string) *httptest.Server {
 		}
 		_, _ = io.WriteString(w, policyBody)
 	})
-	return httptest.NewServer(mux)
+	return newLingerServer(tb, mux)
 }
 
 func decodeProvidersBody(t *testing.T, raw []byte) map[string]any {
@@ -86,7 +87,7 @@ func TestProvidersCompute_DifferentialParity(t *testing.T) {
 
 	const listBody = `{"providers":[{"provider_config_id":"prov_1","display_label":"Single sign-on (OIDC)","provider_kind":"oidc","icon_hint":"oidc"}],"local_login_offered":false,"self_service_tokens_offered":true}`
 	const policyBody = `{"require_sso":false}`
-	core := stubProvidersCore(listBody, policyBody)
+	core := stubProvidersCore(t, listBody, policyBody)
 	defer core.Close()
 
 	off := NewServer(core.URL, skeletonTestKey)
@@ -113,7 +114,7 @@ func TestProvidersCompute_DifferentialParity(t *testing.T) {
 func TestProvidersCompute_TrailingSlashParity(t *testing.T) {
 	t.Parallel()
 
-	core := stubProvidersCore(`{"providers":[]}`, `{"require_sso":false}`)
+	core := stubProvidersCore(t, `{"providers":[]}`, `{"require_sso":false}`)
 	defer core.Close()
 
 	off := NewServer(core.URL, skeletonTestKey)
@@ -165,7 +166,7 @@ func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 	const listBody = `{"providers":[{"provider_config_id":"prov_1","display_label":"Single sign-on (OIDC)","provider_kind":"oidc","icon_hint":"oidc"}],"local_login_offered":false,"self_service_tokens_offered":true}`
 
 	// OFF with require_sso=true: 200 with local_login_offered=false.
-	policyClosed := stubProvidersCore(listBody, `{"require_sso":true}`)
+	policyClosed := stubProvidersCore(t, listBody, `{"require_sso":true}`)
 	defer policyClosed.Close()
 	offClosed := NewServer(policyClosed.URL, skeletonTestKey)
 	offClosedRec := httptest.NewRecorder()
@@ -202,7 +203,7 @@ func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 
 	// OFF with require_sso=false: the 200 baseline the open ON legs
 	// must match.
-	policyOpen := stubProvidersCore(listBody, `{"require_sso":false}`)
+	policyOpen := stubProvidersCore(t, listBody, `{"require_sso":false}`)
 	defer policyOpen.Close()
 	offOpen := NewServer(policyOpen.URL, skeletonTestKey)
 
@@ -300,7 +301,7 @@ func TestProvidersCompute_FlagOffRollback(t *testing.T) {
 
 	const listBody = `{"providers":[{"provider_config_id":"prov_1","display_label":"Single sign-on (OIDC)","provider_kind":"oidc","icon_hint":"oidc"}],"local_login_offered":false,"self_service_tokens_offered":true}`
 	const policyBody = `{"require_sso":false}`
-	core := stubProvidersCore(listBody, policyBody)
+	core := stubProvidersCore(t, listBody, policyBody)
 	defer core.Close()
 
 	srv := NewServer(core.URL, skeletonTestKey)
@@ -335,7 +336,7 @@ func TestProvidersCompute_FlagOffRollback(t *testing.T) {
 func TestProvidersCompute_LocalVsFetchEvidence(t *testing.T) {
 	const listBody = `{"providers":[{"provider_config_id":"prov_1","display_label":"Single sign-on (OIDC)","provider_kind":"oidc","icon_hint":"oidc"}],"local_login_offered":false,"self_service_tokens_offered":true}`
 	const policyBody = `{"require_sso":false}`
-	core := stubProvidersCore(listBody, policyBody)
+	core := stubProvidersCore(t, listBody, policyBody)
 	defer core.Close()
 
 	off := NewServer(core.URL, skeletonTestKey).Handler(DefaultV0Sunset)
@@ -379,7 +380,7 @@ func TestProvidersCompute_LocalVsFetchEvidence(t *testing.T) {
 func BenchmarkProvidersCompute(b *testing.B) {
 	const listBody = `{"providers":[{"provider_config_id":"prov_1","display_label":"Single sign-on (OIDC)","provider_kind":"oidc","icon_hint":"oidc"}],"local_login_offered":false,"self_service_tokens_offered":true}`
 	const policyBody = `{"require_sso":false}`
-	core := stubProvidersCore(listBody, policyBody)
+	core := stubProvidersCore(b, listBody, policyBody)
 	b.Cleanup(core.Close)
 
 	off := NewServer(core.URL, skeletonTestKey).Handler(DefaultV0Sunset)

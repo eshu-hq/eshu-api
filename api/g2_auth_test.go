@@ -48,7 +48,7 @@ func TestG2AuthorizerCountersPinned(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
@@ -145,7 +145,7 @@ func TestG2WaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 				}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
@@ -204,7 +204,7 @@ func TestG2WaveJunkCookieStays401(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -242,7 +242,7 @@ func TestG2WaveCredentiallessStays401(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)

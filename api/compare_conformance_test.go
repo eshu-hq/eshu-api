@@ -83,7 +83,7 @@ func TestCompareWaveAheadOfRelay(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"workload":"w1","story":"same"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
@@ -121,7 +121,7 @@ func TestCompareSlashSpellingTerminatesNatively(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"workload":"w1","story":"same"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
@@ -182,13 +182,13 @@ func TestCompareTerminatedMatchesRelayByteForByte(t *testing.T) {
 				nativeCore := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
 				nativeMux := http.NewServeMux()
 				nativeMux.Handle("/", nativeCore.handler())
-				nativeUpstream := httptest.NewServer(nativeMux)
+				nativeUpstream := newLingerServer(t, nativeMux)
 				defer nativeUpstream.Close()
 
 				relayCore := &stubCore{status: outcome.status, header: relayHeaders(outcome.header), body: outcome.body}
 				relayMux := http.NewServeMux()
 				relayMux.Handle("/", relayCore.handler())
-				relayUpstream := httptest.NewServer(relayMux)
+				relayUpstream := newLingerServer(t, relayMux)
 				defer relayUpstream.Close()
 
 				nativeSrv := NewServer(nativeUpstream.URL, skeletonTestKey)

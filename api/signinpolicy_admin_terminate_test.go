@@ -67,7 +67,7 @@ func TestAdminSignInPolicyReadTerminatesAheadOfRelay(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"tenant_id":"tenant_a","require_sso":false}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
@@ -143,7 +143,7 @@ func TestAdminSignInPolicyAuthorizerAllowFiled(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"tenant_id":"tenant_a","require_sso":false}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
@@ -221,7 +221,7 @@ func TestAdminSignInPolicyTerminatedAs_Deny403(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"tenant_id":"tenant_a"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -254,7 +254,7 @@ func TestAdminSignInPolicyReadGate_EmptyKey401(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"tenant_id":"tenant_a"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, "")

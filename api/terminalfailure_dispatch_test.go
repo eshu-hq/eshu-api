@@ -131,7 +131,7 @@ func TestTerminalFailureNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 			core := &stubCore{status: tc.status, body: tc.body}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -192,7 +192,7 @@ func TestTerminalFailureNative_D3ReadsForwardIntact(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"count":0,"items":[]}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		tel := NewTelemetry(nil)
@@ -275,7 +275,7 @@ func TestTerminalFailureNative_BothSpellingsWriteThrough(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"status":"acknowledged","idempotency_key":"k1"}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -349,7 +349,7 @@ func TestTerminalFailureNative_CanceledContextFailsClosedWithoutRetry(t *testing
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			slow := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				time.Sleep(500 * time.Millisecond)
 				w.WriteHeader(http.StatusOK)
 			}))
@@ -400,7 +400,7 @@ func TestTerminalFailureNative_ParallelProbe(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int32
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -457,7 +457,7 @@ func TestTerminalFailureNative_V1AliasOrderingUnchanged(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"acknowledged","idempotency_key":"k1"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

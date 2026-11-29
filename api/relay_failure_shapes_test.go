@@ -68,7 +68,7 @@ func TestRelayFailureShapes_RefusedConnectionNamesReason(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-	relay := httptest.NewServer(srv.Handler(DefaultV0Sunset))
+	relay := newLingerServer(t, srv.Handler(DefaultV0Sunset))
 	defer relay.Close()
 
 	resp, err := relayGet(t, relay.URL, "/api/v0/repositories")
@@ -101,7 +101,7 @@ func TestRelayFailureShapes_RefusedConnectionNamesReason(t *testing.T) {
 func TestRelayFailureShapes_PreHeaderTimeoutNamesReason(t *testing.T) {
 	t.Parallel()
 
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	core := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		time.Sleep(2 * time.Second)
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -111,7 +111,7 @@ func TestRelayFailureShapes_PreHeaderTimeoutNamesReason(t *testing.T) {
 	bound := dispatchClient()
 	bound.Timeout = 200 * time.Millisecond
 	srv.httpClient = bound
-	relay := httptest.NewServer(srv.Handler(DefaultV0Sunset))
+	relay := newLingerServer(t, srv.Handler(DefaultV0Sunset))
 	defer relay.Close()
 
 	resp, err := relayGet(t, relay.URL, "/api/v0/repositories")
@@ -145,7 +145,7 @@ func TestRelayFailureShapes_RefusedEnvelopeNamesReason(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-	relay := httptest.NewServer(srv.Handler(DefaultV0Sunset))
+	relay := newLingerServer(t, srv.Handler(DefaultV0Sunset))
 	defer relay.Close()
 
 	req, err := http.NewRequest(http.MethodGet, relay.URL+"/api/v0/repositories", nil)
@@ -229,7 +229,7 @@ func TestRelayFailureShapes_PostHeaderStallAborts(t *testing.T) {
 	t.Parallel()
 
 	const partial = `{"data":[`
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	core := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, partial)
@@ -242,7 +242,7 @@ func TestRelayFailureShapes_PostHeaderStallAborts(t *testing.T) {
 	bound := dispatchClient()
 	bound.Timeout = 300 * time.Millisecond
 	srv.httpClient = bound
-	relay := httptest.NewServer(srv.Handler(DefaultV0Sunset))
+	relay := newLingerServer(t, srv.Handler(DefaultV0Sunset))
 	defer relay.Close()
 
 	resp, err := relayGet(t, relay.URL, "/api/v0/repositories")
@@ -273,7 +273,7 @@ func TestRelayFailureShapes_GetWithBodyRelaysUntouched(t *testing.T) {
 	t.Parallel()
 
 	const payload = `{"q":"body-on-get"}`
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	core := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.Copy(w, r.Body)
@@ -281,7 +281,7 @@ func TestRelayFailureShapes_GetWithBodyRelaysUntouched(t *testing.T) {
 	defer core.Close()
 
 	srv := NewServer(core.URL, skeletonTestKey)
-	relay := httptest.NewServer(srv.Handler(DefaultV0Sunset))
+	relay := newLingerServer(t, srv.Handler(DefaultV0Sunset))
 	defer relay.Close()
 
 	req, err := http.NewRequest(http.MethodGet, relay.URL+"/api/v0/repositories", strings.NewReader(payload))
@@ -315,7 +315,7 @@ func TestRelayFailureShapes_MidCopyErrorAborts(t *testing.T) {
 	t.Parallel()
 
 	const partial = `{"data":[1,2`
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	core := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Content-Length", "100")
 		w.WriteHeader(http.StatusOK)
@@ -324,7 +324,7 @@ func TestRelayFailureShapes_MidCopyErrorAborts(t *testing.T) {
 	defer core.Close()
 
 	srv := NewServer(core.URL, skeletonTestKey)
-	relay := httptest.NewServer(srv.Handler(DefaultV0Sunset))
+	relay := newLingerServer(t, srv.Handler(DefaultV0Sunset))
 	defer relay.Close()
 
 	resp, err := relayGet(t, relay.URL, "/api/v0/repositories")

@@ -89,7 +89,7 @@ func TestD3TrioWaveRoutesAheadOfRelay(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"data":[],"error":null,"truth":null}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
@@ -158,7 +158,7 @@ func TestD3TrioWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 				}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
@@ -204,7 +204,7 @@ func TestD3TrioWaveJunkCookieStays401(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -250,7 +250,7 @@ func TestD3TrioGated_TrailingSlashStaysNative(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
@@ -289,7 +289,7 @@ func TestD3TrioGated_V1AliasTerminates(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

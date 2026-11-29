@@ -24,7 +24,7 @@ func TestD9Public_CarveOutServesKeyless(t *testing.T) {
 			core := &stubCore{status: http.StatusFound, header: http.Header{"Location": []string{"https://idp.example.com/authorize"}}, body: ``}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -68,7 +68,7 @@ func TestD9Public_CarveOutIsExactlyTwo(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -105,7 +105,7 @@ func TestD9Public_AuthedCallerKeyCrossesUntouched(t *testing.T) {
 	core := &stubCore{status: http.StatusFound, header: http.Header{"Location": []string{"https://idp.example.com/authorize"}}, body: ``}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -138,7 +138,7 @@ func TestD9Public_SlashSpellingStaysRelayed(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -187,7 +187,7 @@ func TestD9Native_V1AliasOrderingUnchanged(t *testing.T) {
 	core := &stubCore{status: http.StatusFound, header: http.Header{"Location": []string{"https://idp.example.com/authorize"}}, body: ``}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -224,7 +224,7 @@ func TestD9Native_NeighborLanesSAMLLanded(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -273,7 +273,7 @@ func TestD9Public_QueryCarriesNoBody(t *testing.T) {
 	core := &stubCore{status: http.StatusFound, header: http.Header{"Location": []string{"https://idp.example.com/authorize"}}, body: ``}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

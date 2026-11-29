@@ -47,7 +47,7 @@ func TestCodeInvestigationAuthorizerCountersPinned(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"results":[]}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
@@ -145,7 +145,7 @@ func TestCodeInvestigationWaveRelayExplicitForUnresolvableIdentities(t *testing.
 				core := &stubCore{status: http.StatusOK, body: `{"results":[]}`}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
@@ -206,7 +206,7 @@ func TestCodeInvestigationWaveGateEmptyKey401(t *testing.T) {
 				core := &stubCore{status: http.StatusOK, body: `{"results":[]}`}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				srv := NewServer(upstream.URL, "")
@@ -248,7 +248,7 @@ func TestCodeInvestigationWaveJunkCookieStays401(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"results":[]}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -288,7 +288,7 @@ func TestCodeInvestigationWaveCredentiallessStays401(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"results":[]}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)

@@ -59,7 +59,7 @@ func matrixServer(t *testing.T, store *matrixSessions) (*Server, *stubCore) {
 	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 	res := credresolver.New(skeletonTestKey, store)
 	res.Enabled = true
@@ -368,7 +368,7 @@ func TestCredentialFrontDarkKeepsLegacyBytes(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		return core, upstream
 	}
 
@@ -416,7 +416,7 @@ func TestCredentialFrontEmptyKeyFailsClosed(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	store := &matrixSessions{}

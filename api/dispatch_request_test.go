@@ -17,7 +17,7 @@ func TestDispatch_UnbuildableUpstreamRequestAnswers503(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{t: t, status: http.StatusOK, body: `{}`}
-	origin := httptest.NewServer(core.handler())
+	origin := newLingerServer(t, core.handler())
 	defer origin.Close()
 
 	srv := NewServer(origin.URL, "key")

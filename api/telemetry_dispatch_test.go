@@ -49,7 +49,7 @@ func TestTelemetry_MetricsEndpoint(t *testing.T) {
 
 	tel := NewTelemetry(discardLogger())
 	core := &stubCore{status: http.StatusOK, body: `{}`}
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
 	srv := NewServer(upstream.URL, skeletonTestKey)
 	srv.telemetry = tel
@@ -121,7 +121,7 @@ func TestTelemetry_CorrelationEchoAndLogs(t *testing.T) {
 	tel := NewTelemetry(logger)
 
 	core := &stubCore{status: http.StatusOK, body: `{}`}
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -184,7 +184,7 @@ func TestTelemetry_TraceContextPropagatesToCore(t *testing.T) {
 	t.Parallel()
 
 	var gotTraceparent, gotTracestate, gotCorrelation string
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotTraceparent = r.Header.Get("traceparent")
 		gotTracestate = r.Header.Get("tracestate")
 		gotCorrelation = r.Header.Get("X-Correlation-ID")
@@ -231,7 +231,7 @@ func TestTelemetry_BoundedCardinality(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{}`}
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -271,7 +271,7 @@ func TestTelemetry_NilTelemetryPassesThrough(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

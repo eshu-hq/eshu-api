@@ -67,7 +67,7 @@ func TestSetupNative_PublicWithoutCredential(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"needs_setup":true,"bootstrap_mode":"generated"}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		withKey := NewServer(upstream.URL, skeletonTestKey)
@@ -136,7 +136,7 @@ func TestSetupNative_V1AliasStaysPublic(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"claimed"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -175,7 +175,7 @@ func TestSetupNative_NoSharedKeyInjection(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"status":"claimed"}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -271,7 +271,7 @@ func TestSetupNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 			core := &stubCore{status: tc.status, header: tc.header, body: tc.body}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)

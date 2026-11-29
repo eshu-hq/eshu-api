@@ -46,7 +46,7 @@ func TestLeafBAuthorizerCountersPinned(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
@@ -125,7 +125,7 @@ func TestLeafBGated_UnauthenticatedIs401(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -167,7 +167,7 @@ func TestLeafBGated_JunkCookieIs401WithoutCoreContact(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -238,7 +238,7 @@ func TestLeafBGated_TrailingSlashStaysNative(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
@@ -279,7 +279,7 @@ func TestLeafBGated_V1AliasTerminates(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

@@ -84,7 +84,7 @@ func deltaUnionServer(t *testing.T, store apilibadmin.DeltaUnionStore, tel *Tele
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 	if tel == nil {
 		tel = NewTelemetry(nil)

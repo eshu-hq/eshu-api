@@ -69,7 +69,7 @@ func TestSetupNative_SealedCoreSingleHit(t *testing.T) {
 		core := &stubCore{status: tc.status, body: tc.body}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -139,7 +139,7 @@ func TestSetupNative_CredentialBodyNeverLogged(t *testing.T) {
 	// The terminated GET resolves the seal shape while the POST
 	// legs keep their credential bodies: one mux branches by path so
 	// every secret still crosses exactly one carve-out request.
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		if r.Method == http.MethodGet {
 			_, _ = io.WriteString(w, `{"needs_setup":true,"bootstrap_mode":"generated"}`)
@@ -209,7 +209,7 @@ func TestSetupNative_ParallelWriteThrough(t *testing.T) {
 
 	const parallel = 8
 	var hits atomic.Int32
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -272,7 +272,7 @@ func TestSetupNative_SealedStateSuite(t *testing.T) {
 	sealed := &stubCore{status: http.StatusGone, body: sealedBody}
 	sealedMux := http.NewServeMux()
 	sealedMux.Handle("/", sealed.handler())
-	sealedUpstream := httptest.NewServer(sealedMux)
+	sealedUpstream := newLingerServer(t, sealedMux)
 	defer sealedUpstream.Close()
 
 	sealedHandler := NewServer(sealedUpstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
@@ -300,7 +300,7 @@ func TestSetupNative_SealedStateSuite(t *testing.T) {
 	open := &stubCore{status: http.StatusOK, body: `{"needs_setup":false,"bootstrap_mode":"generated"}`}
 	openMux := http.NewServeMux()
 	openMux.Handle("/", open.handler())
-	openUpstream := httptest.NewServer(openMux)
+	openUpstream := newLingerServer(t, openMux)
 	defer openUpstream.Close()
 
 	openHandler := NewServer(openUpstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
@@ -330,7 +330,7 @@ func TestSetupNative_Indistinguishable401(t *testing.T) {
 		core := &stubCore{status: http.StatusUnauthorized, body: deniedBody}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -385,7 +385,7 @@ func TestSetupNative_BothSpellingsWriteThrough(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)

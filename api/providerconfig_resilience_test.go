@@ -90,7 +90,7 @@ func TestProviderConfigNative_BothSpellingsWriteThrough(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -163,7 +163,7 @@ func TestProviderConfigNative_CanceledContextFailsClosedWithoutRetry(t *testing.
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			slow := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				time.Sleep(500 * time.Millisecond)
 				w.WriteHeader(http.StatusOK)
 			}))
@@ -213,7 +213,7 @@ func TestProviderConfigNative_ParallelProbe(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int32
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -268,7 +268,7 @@ func TestProviderConfigNative_V1AliasOrderingUnchanged(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"provider_config_id":"prov_1","revision_id":"rev_1","status":"draft","changed":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

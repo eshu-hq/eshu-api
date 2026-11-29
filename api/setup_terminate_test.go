@@ -44,7 +44,7 @@ func TestSetupTerminated_OpenStateSemanticParity(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: tc.coreBody}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -103,7 +103,7 @@ func TestSetupTerminated_SealedStateBox(t *testing.T) {
 	const sealedState = `{"needs_setup":false,"bootstrap_mode":"generated"}`
 
 	var hits atomic.Int32
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if r.Method == http.MethodGet {
 			w.WriteHeader(http.StatusOK)
@@ -173,7 +173,7 @@ func TestSetupTerminated_CoreErrorFailsClosed(t *testing.T) {
 			core := &stubCore{status: tc.coreStatus, body: tc.coreBody}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -324,7 +324,7 @@ func TestSetupTerminated_SlashTwinUsesCanonicalFetch(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"needs_setup":true,"bootstrap_mode":"generated"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -357,7 +357,7 @@ func TestSetupTerminated_SlashTwinSubtree(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"needs_setup":true,"bootstrap_mode":"generated"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -385,7 +385,7 @@ func TestSetupTerminated_V1AliasTerminates(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"needs_setup":true,"bootstrap_mode":"generated"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

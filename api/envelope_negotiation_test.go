@@ -64,7 +64,7 @@ func TestEnvelopeNegotiation_RelaysCoreEnvelope(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: envelopeBody}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -116,7 +116,7 @@ func TestEnvelopeNegotiation_FlatStaysFlat(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: flatBody}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -156,7 +156,7 @@ func TestEnvelopeNegotiation_PlainCallerKeepsPlainShape(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: flatBody}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -192,7 +192,7 @@ func TestEnvelopeNegotiation_SetupStateFlatBothShapes(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: coreBody}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)

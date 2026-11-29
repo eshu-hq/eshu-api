@@ -121,7 +121,7 @@ func TestDeadCodeWaveAheadOfRelay(t *testing.T) {
 				core := &stubCore{status: http.StatusOK, body: `{"candidates":[]}`}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
@@ -174,7 +174,7 @@ func TestDeadCodeSlashSpellingsTerminateNatively(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"candidates":[]}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
@@ -208,7 +208,7 @@ func TestDeadCodeTerminated_ForwardsCallerBytes(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"candidates":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)

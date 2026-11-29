@@ -47,7 +47,7 @@ func TestRelationshipAuthorizerCountersPinned(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"entity_id":"e1"}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
@@ -143,7 +143,7 @@ func TestRelationshipWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 				core := &stubCore{status: http.StatusOK, body: `{"entity_id":"e1"}`}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
@@ -204,7 +204,7 @@ func TestRelationshipWaveGateEmptyKey401(t *testing.T) {
 				core := &stubCore{status: http.StatusOK, body: `{"entity_id":"e1"}`}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				srv := NewServer(upstream.URL, "")
@@ -246,7 +246,7 @@ func TestRelationshipWaveJunkCookieStays401(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"entity_id":"e1"}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -286,7 +286,7 @@ func TestRelationshipWaveCredentiallessStays401(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"entity_id":"e1"}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)

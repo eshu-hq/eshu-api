@@ -34,7 +34,7 @@ func TestStoryByteParity(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: coreBody}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -88,7 +88,7 @@ func TestStoryScopedEmptyGrantRelay(t *testing.T) {
 			core := &stubCore{status: http.StatusNotFound, body: refusal}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)

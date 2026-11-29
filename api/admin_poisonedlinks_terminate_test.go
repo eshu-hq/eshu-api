@@ -95,7 +95,7 @@ func TestAdminPoisonedLinksTerminatesLocally(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	store := &fakePoisonedLinksStore{items: []apilibadmin.ChangedSincePoisonedLink{
@@ -168,7 +168,7 @@ func TestAdminPoisonedLinksDeeperSubtreeTerminatesLocally(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	store := &fakePoisonedLinksStore{items: []apilibadmin.ChangedSincePoisonedLink{
@@ -219,7 +219,7 @@ func TestAdminPoisonedLinksRequiredFieldsParity(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			store := &fakePoisonedLinksStore{}
@@ -262,7 +262,7 @@ func TestAdminPoisonedLinksBoundedListParity(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	serve := func(store apilibadmin.PoisonedLinkStore, body string) *httptest.ResponseRecorder {

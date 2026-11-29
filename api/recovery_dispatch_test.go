@@ -168,7 +168,7 @@ func TestRecoveryNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 				core := &stubCore{status: tc.status, header: tc.header, body: tc.body}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				srv := NewServer(upstream.URL, skeletonTestKey)
@@ -233,7 +233,7 @@ func TestRecoveryNative_DispatchViaIsNative(t *testing.T) {
 
 	tel := NewTelemetry(discardLogger())
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 	srv := NewServer(upstream.URL, skeletonTestKey)
 	srv.telemetry = tel
@@ -279,7 +279,7 @@ func TestRecoveryNative_AdminFourMovedToD7Lane(t *testing.T) {
 
 	tel := NewTelemetry(discardLogger())
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -330,7 +330,7 @@ func TestRecoveryNative_D3ReadsForwardIntact(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		tel := NewTelemetry(nil)

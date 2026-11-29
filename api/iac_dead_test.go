@@ -54,7 +54,7 @@ func TestIaCDead_AheadOfRelay(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"data":{"total":0},"error":null}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		tel := NewTelemetry(nil)
@@ -109,7 +109,7 @@ func TestIaCDead_UnauthenticatedIs401(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[],"error":null}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -270,7 +270,7 @@ func TestIaCDead_RelaysByteForByte(t *testing.T) {
 				core := &stubCore{status: tc.status, header: tc.header, body: tc.body}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				srv := NewServer(upstream.URL, skeletonTestKey)
@@ -325,7 +325,7 @@ func TestIaCDead_TrailingSlashStaysNative(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[],"error":null}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -399,7 +399,7 @@ func TestIaCDead_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			slow := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				time.Sleep(500 * time.Millisecond)
 				w.WriteHeader(http.StatusOK)
 			}))

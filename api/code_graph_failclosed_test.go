@@ -168,7 +168,7 @@ func TestCodeGraphNative_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 			t.Run(tc.name+" POST "+path, func(t *testing.T) {
 				t.Parallel()
 
-				slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				slow := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 					time.Sleep(500 * time.Millisecond)
 					w.WriteHeader(http.StatusOK)
 				}))
@@ -216,7 +216,7 @@ func TestCodeGraphNative_ParallelProbe(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int32
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, `{"chains":[]}`)

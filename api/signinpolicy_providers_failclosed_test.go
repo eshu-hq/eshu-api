@@ -31,7 +31,7 @@ func TestProviders_V1AliasTerminates(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, `{"require_sso":false}`)
 	})
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -90,7 +90,7 @@ func TestProviders_KeyedTwinRelaysNotSynthesizes(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -129,7 +129,7 @@ func TestProviders_ExplicitNullProvidersFailsClosed(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, `{"require_sso":false}`)
 	})
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

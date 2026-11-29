@@ -109,7 +109,7 @@ func TestSuppressionPilot_WriteThroughRelaysCoreBytes(t *testing.T) {
 			core := &stubCore{status: tc.status, body: tc.body}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -159,7 +159,7 @@ func TestSuppressionPilot_OtherFamiliesStillProxy(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[],"error":null}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -237,7 +237,7 @@ func TestSuppressionPilot_BothSpellingsWriteThrough(t *testing.T) {
 		core := &stubCore{status: http.StatusCreated, body: `{"status":"created"}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -295,7 +295,7 @@ func TestSuppressionPilot_V1AliasOrderingUnchanged(t *testing.T) {
 	core := &stubCore{status: http.StatusCreated, body: `{"status":"created"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

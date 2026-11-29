@@ -40,7 +40,7 @@ func TestSAMLTerm_NoRetryOnUnstable(t *testing.T) {
 		core := &stubCore{status: tc.status, header: tc.header, body: tc.body}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -172,7 +172,7 @@ func TestSAMLTerm_DisabledProviderDenyShape(t *testing.T) {
 		core := &stubCore{status: http.StatusServiceUnavailable, body: `{"error":"Service Unavailable","detail":"saml login is unavailable"}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -208,7 +208,7 @@ func TestSAMLTerm_UnknownProviderForwards(t *testing.T) {
 	core := &stubCore{status: http.StatusNotFound, body: `{"error":"Not Found","detail":"saml provider not found"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -261,7 +261,7 @@ func TestSAMLTerm_SiblingPathsStayRelayed(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -301,7 +301,7 @@ func TestSAMLTerm_TerminatedFilesNoAuthorizer(t *testing.T) {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusFound)
 	})
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

@@ -320,7 +320,7 @@ func TestRecoveryNative_DuplicateDeliveryCollapsesToOneEffect(t *testing.T) {
 	t.Parallel()
 
 	core := newRecoveryLedgerCore(t)
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -375,7 +375,7 @@ func TestRecoveryNative_KeyReuseAcrossTargetsIs409(t *testing.T) {
 	t.Parallel()
 
 	core := newRecoveryLedgerCore(t)
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -407,7 +407,7 @@ func TestRecoveryNative_InProgressKeyIs409(t *testing.T) {
 	t.Parallel()
 
 	core := newRecoveryLedgerCore(t)
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -437,7 +437,7 @@ func TestRecoveryNative_RefusalBeforeClaimLeavesKeyUnconsumed(t *testing.T) {
 	t.Parallel()
 
 	core := newRecoveryLedgerCore(t)
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

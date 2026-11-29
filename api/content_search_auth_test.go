@@ -49,7 +49,7 @@ func TestContentSearchAuthorizerCountersPinned(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"results":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
@@ -88,7 +88,7 @@ func TestContentSearchDenyBranchShapePinned(t *testing.T) {
 				core := &stubCore{status: http.StatusOK, body: `{"results":[]}`}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				srv := NewServer(upstream.URL, skeletonTestKey)
@@ -143,7 +143,7 @@ func TestContentSearchWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 				}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
@@ -194,7 +194,7 @@ func TestContentSearchWaveGateEmptyKey401(t *testing.T) {
 				core := &stubCore{status: http.StatusOK, body: `{"results":[]}`}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				srv := NewServer(upstream.URL, "")
@@ -228,7 +228,7 @@ func TestContentSearchWaveJunkCookieStays401(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"results":[]}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -262,7 +262,7 @@ func TestContentSearchWaveCredentiallessStays401(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"results":[]}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)

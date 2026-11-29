@@ -32,7 +32,7 @@ func TestAdminInputInvalidFactsV1AliasServesLocal(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey).WithInputInvalidStore(&fakeInputInvalidStore{items: []apilibadmin.InputInvalidFact{
@@ -213,7 +213,7 @@ func TestAdminInputInvalidFactsDenial401ZeroCore(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey).WithInputInvalidStore(&fakeInputInvalidStore{})
@@ -267,7 +267,7 @@ func TestAdminInputInvalidFactsForeignRelayExplicit(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
@@ -309,7 +309,7 @@ func TestAdminInputInvalidFactsJunkCookieStays401(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey).WithInputInvalidStore(&fakeInputInvalidStore{})

@@ -188,7 +188,7 @@ func TestTerminalFailureNative_DuplicateDeliveryCollapsesToOneEffect(t *testing.
 	t.Parallel()
 
 	core := newLedgerCore(t)
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -248,7 +248,7 @@ func TestTerminalFailureNative_KeyReuseAcrossTargetsIs409(t *testing.T) {
 	t.Parallel()
 
 	core := newLedgerCore(t)
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -296,7 +296,7 @@ func TestTerminalFailureNative_ParallelDuplicateDeliveries(t *testing.T) {
 	t.Parallel()
 
 	core := newLedgerCore(t)
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

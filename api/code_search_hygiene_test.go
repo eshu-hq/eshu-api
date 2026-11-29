@@ -94,7 +94,7 @@ func TestCodeSearchTermNative_BodyHygiene(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"query":"render-canary-9f2c4e"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	var logs bytes.Buffer

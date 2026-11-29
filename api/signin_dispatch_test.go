@@ -117,7 +117,7 @@ func TestSignInPolicyNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 			core := &stubCore{status: tc.status, header: tc.header, body: tc.body}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -173,7 +173,7 @@ func TestSignInPolicyNative_ReadsStillProxy(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"require_sso":false}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -252,7 +252,7 @@ func TestSignInPolicyNative_BothSpellingsWriteThrough(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"require_sso":false}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -326,7 +326,7 @@ func TestSignInPolicyNative_CanceledContextFailsClosedWithoutRetry(t *testing.T)
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			slow := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				time.Sleep(500 * time.Millisecond)
 				w.WriteHeader(http.StatusOK)
 			}))
@@ -376,7 +376,7 @@ func TestSignInPolicyNative_ParallelProbe(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int32
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if r.Method != http.MethodPatch {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -431,7 +431,7 @@ func TestSignInPolicyNative_V1AliasOrderingUnchanged(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"require_sso":false}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

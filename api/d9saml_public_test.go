@@ -27,7 +27,7 @@ func TestD9SAMLPublic_CarveOutServesKeyless(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -84,7 +84,7 @@ func TestD9SAMLPublic_CarveOutIsExactlyThree(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -126,7 +126,7 @@ func TestD9SAMLPublic_EmptyProviderCleansThenDenies(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -166,7 +166,7 @@ func TestD9SAMLPublic_EscapedSlashAgreesWithCore(t *testing.T) {
 	core := &stubCore{status: http.StatusFound, header: http.Header{"Location": []string{"https://idp.example.com/sso?SAMLRequest=opaque"}}, body: ``}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -198,7 +198,7 @@ func TestD9SAMLPublic_HeadOnGetForwardsOnce(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -234,7 +234,7 @@ func TestD9SAMLPublic_AuthedCallerKeyCrossesUntouched(t *testing.T) {
 	core := &stubCore{status: http.StatusFound, header: http.Header{"Location": []string{"https://idp.example.com/sso"}}, body: ``}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -277,7 +277,7 @@ func TestD9SAMLPublic_SlashSpellingStaysRelayed(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -331,7 +331,7 @@ func TestD9SAMLNative_V1AliasOrderingUnchanged(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -377,7 +377,7 @@ func TestD9SAMLNative_NeighborLanes(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -422,7 +422,7 @@ func TestD9SAMLPublic_QueryCarriesNoDestBody(t *testing.T) {
 	core := &stubCore{status: http.StatusFound, header: http.Header{"Location": []string{"https://idp.example.com/sso"}}, body: ``}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -455,7 +455,7 @@ func TestD9SAMLNative_ServedEnvelopeParity(t *testing.T) {
 		}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)

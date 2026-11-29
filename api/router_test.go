@@ -115,7 +115,7 @@ func TestRouter_HealthAndReadyArePublic(t *testing.T) {
 	}
 
 	// With a live core the probe keeps the historical 200 shape.
-	live := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	live := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer live.Close()
@@ -190,7 +190,7 @@ func TestRouter_FullChain(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"data":[],"error":null,"truth":null}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -220,7 +220,7 @@ func TestRouter_FullChain(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -295,7 +295,7 @@ func TestRouter_EnvelopeDispatchRelays(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

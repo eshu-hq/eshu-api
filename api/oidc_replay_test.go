@@ -38,7 +38,7 @@ func TestOIDCTerm_ParallelDuplicateCallbackExactlyOnce(t *testing.T) {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = io.WriteString(w, `{"error":"Forbidden","detail":"oidc login denied"}`)
 	})
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
