@@ -22,7 +22,9 @@
 // instead of exporting over a protocol the operator did not ask for.
 //
 // RegisterDBStats publishes database/sql pool statistics for one named
-// pool. Shutdown flushes queued spans and stops both providers within
+// pool. RegisterConnectFailures exports a zero-baseline
+// connect-failure counter for one named pool and a closed reason set,
+// and returns the function that counts one failure. Shutdown flushes queued spans and stops both providers within
 // the caller's context; the drain calls it before the pools close.
 //
 // The package sets no otel global: the boot does that once the whole

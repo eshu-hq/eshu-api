@@ -8,7 +8,9 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"net"
 	"strings"
+	"syscall"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -39,9 +41,25 @@ const (
 	ReasonReadOnly = "read_only"
 	// ReasonAuth is a login failure (SQLSTATE class 28).
 	ReasonAuth = "auth"
+	// ReasonRefused is a dial the server host refused (a typed
+	// ECONNREFUSED): nothing listens at the address.
+	ReasonRefused = "refused"
+	// ReasonDNS is a failed host lookup (a typed *net.DNSError).
+	ReasonDNS = "dns"
 	// ReasonUnavailable is every other connect failure.
 	ReasonUnavailable = "unavailable"
 )
+
+// connectReasons is the closed reason set in classify order.
+var connectReasons = []string{
+	ReasonCanceled, ReasonTimeout, ReasonSuperuser, ReasonNotPrimary,
+	ReasonReadOnly, ReasonAuth, ReasonRefused, ReasonDNS, ReasonUnavailable,
+}
+
+// ConnectReasons returns every label ConnectReason can return, in
+// classify order. It returns a copy, so a caller can pre-register one
+// series per label without the set growing at runtime.
+func ConnectReasons() []string { return append([]string(nil), connectReasons...) }
 
 // ConnectError is the only error a pool connect returns. Its text is fixed
 // and carries the operation and a closed reason label, never the user,
@@ -91,8 +109,14 @@ func ConnectReason(err error) (reason, sqlState string) {
 }
 
 // classify picks the reason in a fixed order: context first, then the pin
-// refusals, then the login class, then everything else.
+// refusals, then the login class, then the refused dial and the failed
+// lookup, then everything else. refused and dns match typed errors only
+// (errors.Is ECONNREFUSED, errors.As *net.DNSError), never driver text,
+// so an untyped failure stays unavailable rather than under-counting a
+// label. There is no tls label: pgx reports a server that refuses TLS
+// with an untyped error.
 func classify(err error, sqlState string) string {
+	var dnsErr *net.DNSError
 	switch {
 	case errors.Is(err, context.Canceled):
 		return ReasonCanceled
@@ -106,6 +130,10 @@ func classify(err error, sqlState string) string {
 		return ReasonReadOnly
 	case strings.HasPrefix(sqlState, "28"):
 		return ReasonAuth
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return ReasonRefused
+	case errors.As(err, &dnsErr):
+		return ReasonDNS
 	default:
 		return ReasonUnavailable
 	}
