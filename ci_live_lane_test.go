@@ -21,13 +21,13 @@ import (
 var (
 	livePkgsLine = regexp.MustCompile(`(?m)^pkgs=\(([^)\n]+)\)$`)
 	liveRunLine  = regexp.MustCompile(`(?m)^go test -race "\$\{pkgs\[@\]\}" -run '([^']+)' -count=1 -timeout 5m -v `)
-	topLevelFunc = regexp.MustCompile(`^func (?:\([^)]*\) )?([A-Za-z0-9_]+)\(`)
 )
 
-// checkLiveProofRegistration walks the test sources: every non-comment line
-// that names env must sit in a Test function the job's -run selector picks,
-// in a package the job's pkgs=(...) line names, so a new proof cannot skip
-// unseen.
+// checkLiveProofRegistration parses the test sources (liveEnvOwners): every
+// string literal that names env must sit in a top-level Test function the
+// job's -run selector picks, in a package the job's pkgs=(...) line names, so
+// a new proof cannot skip unseen. A mention in a package-level var or const
+// fails: a non-Live test could read it and skip unseen.
 func checkLiveProofRegistration(t *testing.T, job, env string) {
 	t.Helper()
 
@@ -67,15 +67,14 @@ func checkLiveProofRegistration(t *testing.T, job, env string) {
 		if err != nil {
 			return err
 		}
-		fn := ""
-		for _, line := range strings.Split(string(raw), "\n") {
-			if m := topLevelFunc.FindStringSubmatch(line); m != nil {
-				fn = m[1]
-			}
-			if !strings.Contains(line, env) || strings.HasPrefix(strings.TrimSpace(line), "//") {
-				continue
-			}
+		owners, err := liveEnvOwners(path, raw, env)
+		if err != nil {
+			return err
+		}
+		for _, fn := range owners {
 			switch {
+			case fn == "":
+				t.Errorf("%s: %s is named outside a function body (package-level var, const or func literal), want a Test function so the lane can list it", path, env)
 			case !strings.HasPrefix(fn, "Test"):
 				t.Errorf("%s: %s is named in %q, want a Test function so the lane can list it", path, env, fn)
 			case !selector.MatchString(fn):

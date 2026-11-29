@@ -32,7 +32,8 @@ const (
 // so fixture-only PRs need not start a JVM), gets exactly one service image
 // (the digest-pinned GHCR Community copy the header records), proves Bolt
 // and auth healthy before the step starts, points the URI only at that
-// container, and runs the proof under -race.
+// container, and runs the proof under -race. TestLiveNeo4jProofOpensNoFile
+// (ci_live_neo4j_files_test.go) keeps the run-race gate choice honest.
 func TestLiveNeo4jJobShape(t *testing.T) {
 	t.Parallel()
 
