@@ -8,8 +8,10 @@
 | Wave | 1, first lane after scaffolding |
 | Core pin | eshu-hq/eshu `6a415f553821` |
 | Manifest pin | eshu-hq/eshu `5170221d7359` (merge of PR #11803) |
+| Consumed pin | coreserve v0.3.0 (`go.mod:7`), parent eshu-hq/eshu `f0b5ae9a3661` (`go.mod:35`) |
 
-Status: design record; authorizes no enablement and no writer credential.
+Status: lane merged dark (PR-B of eshu-hq/eshu-api#336; see Lane below).
+It authorizes no enablement and no writer credential.
 "Tables and verbs" holds core's measured manifest at the manifest pin, and
 any `go/internal/core/admin/mutation/` citation or `(measured)` label in
 the record is at that pin; every other section is a source read at the core
@@ -18,7 +20,7 @@ harness and the common lane proof are in [README.md](README.md).
 
 ## Today
 
-- The route is registered with its slash twin inside `RequireAuth` ahead of
+- Flag off (the default), as before: the route is registered with its slash twin inside `RequireAuth` ahead of
   the generic relay (`api/router.go:55-56`) and forwards to core after the
   all-scopes authorizer (`api/retireunclaimed.go:76-88`).
 - Core retires at most 100 never-claimed pending `workflow_work_items` rows
@@ -32,6 +34,7 @@ harness and the common lane proof are in [README.md](README.md).
   guard (`go/internal/core/admin/mutation/retire_unclaimed.go:17-35`,
   `go/internal/query/admin/mutation_mounts.go:77-81`, both at the manifest
   pin).
+- Flag on: the lane below runs core's own handler in eshu-api.
 
 ## Core handler and store
 
@@ -81,11 +84,17 @@ Registrations row: necessary under `force_generic_plan` (measured). The
 guard trigger is `BEFORE UPDATE OF status` with no WHEN clause
 (`go/internal/storage/postgres/migrations/260_scanner_public_advisory_completion_guard.sql:86-89`,
 read). Retention (read): kept until core migration 372 is applied in every
-target environment; eshu-hq/eshu#11800 and PR eshu-hq/eshu#11804 were OPEN
-on 2026-11-29 and core main ends at 371. The PR landing 372 exempts the row
-from the necessity check rather than deleting it
+target environment. Correction: 372 is embedded at the consumed parent
+`f0b5ae9a3661`. A corebootstrap run at that parent applied 398 migrations,
+the last `372_scanner_public_advisory_completion_guard_when.sql` (measured
+ad hoc, 2026-11-29, PostgreSQL 18.7). The row carries `RetiredBy` that
+migration (`go/internal/core/admin/mutation/retire_unclaimed.go` at
+`f0b5ae9a3661`): it still renders and is still granted, but the necessity
+check exempts it rather than deleting it
 (`go/internal/core/admin/mutation/AGENTS.md:33-38`,
-`go/internal/core/admin/mutation/README.md:57-60`).
+`go/internal/core/admin/mutation/README.md:57-60`, both at the manifest
+pin). The earlier "core main ends at 371" line was true at the manifest
+pin only.
 
 Attempts rows: without any one of the 4 attempts units the git retire
 works and the `scanner_worker` retire is denied with no row changed
@@ -225,29 +234,87 @@ The common lane proof applies (README). Operation-specific additions:
   with `search_path` `public` (`go/internal/core/admin/mutation/harness_test.go:153`):
   the attempt function pins none (`go/internal/storage/postgres/migrations/240a_scanner_image_targets.sql:64-65`).
 
+## Lane
+
+Built dark on the S3 host (eshu-hq/eshu-api#497). Files:
+`cmd/eshu-api/admin_mut_workflow_retire_unclaimed_boot.go` (the wirer),
+`cmd/eshu-api/admin_mutation_pools.go` (writer and audit pools, the only
+production importer of `internal/adminwrite`),
+`cmd/eshu-api/admin_mutation_probe.go` (boot probe policy) and the host's
+two-pass boot in `cmd/eshu-api/admin_mutation_boot.go`.
+
+- Flag `ESHU_API_ADMIN_MUTATION_WORKFLOW_RETIRE_UNCLAIMED_COMPUTE`, read once
+  at boot. Off: no pool, no probe, today's forward byte for byte.
+- On: one writer pool on `ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN`
+  and one governance audit pool on `ESHU_API_ADMIN_WRITE_AUDIT_DSN`, two
+  logins, `search_path` forced to `public`, primary pin, opened lazily
+  through `coreserve.NewBoundedConnector`. The two ceilings join the auth
+  library pools on the primary line (`validatePrimaryLine`).
+- Boot probe (`ProbeAdminMutationSchema`, 5 s): the writer role against the
+  `AdminMutationOperations` row (7 rows, 29 units), the audit role against
+  `GovernanceAuditAppendGrants` (3 rows, 17 units); both also hold
+  `AdminMutationSchemaProbeGrants`. Compatible serves. Unknown serves with
+  one WARN. Incompatible or a failed probe is a missing piece (local 503).
+- The handler is `coreserve.MountAdminWorkflowRetireUnclaimed` on its own
+  mux, behind `RequireSharedPrincipal`. The host injects
+  `coreserve.ContextWithSharedAuthContext` after `RequireAuth` accepts the
+  shared key, which closes the #497 injector item. Non-shared callers get
+  the host 401 before the guard, so the guard's 403 is unreachable here.
+- ON requires the audit appender (README, Lane gate), stricter than
+  core's nil-disable. That owner decision is taken here: a nil appender is a
+  missing piece.
+- Statements per request (core's): the gate SELECT on
+  `collector_instances`, one retire statement on `workflow_work_items`
+  (candidate SELECT, `FOR NO KEY UPDATE SKIP LOCKED`, UPDATE RETURNING) with
+  the two invoker triggers, and the audit INSERT ... `ON CONFLICT (event_id)
+  DO NOTHING` on the audit pool. Per boot: at most three read-only SELECTs
+  per probed role.
+
+Proof (measured, 2026-11-29, PostgreSQL 18.7, scratch database
+bootstrapped by corebootstrap at `f0b5ae9a3661`):
+`TestAdminMutationWorkflowRetireUnclaimedLive` in the live-postgres CI
+job, roles built only from `Grant.Statement`, schema USAGE revoked from
+PUBLIC. In `force_generic_plan`, `force_custom_plan` and `auto` (asserted
+with `current_setting`): 200 count 8, re-run 200 count 0, `/api/v1` alias
+200, `scanner_worker` 200 count 2 with both attempts finished, 404 and 409
+naming `kind/instance`, 400, host 401, slash twin and subpath 404; audit
+rows +4 accepted, +1 per refusal, actor class `shared_token`. Denied as
+42501: the writer on `configuration`, `last_failure_message`, `SELECT *`,
+UPDATE of `attempt_count` and any `governance_audit_events` access; the
+audit role on `workflow_work_items` and `configuration`. Fail closed (local
+503, no row, no audit): one UPDATE unit revoked, a superuser writer login,
+an audit role without the probe rows, either DSN absent; one login for both
+pools refuses the boot. Contention: two boots with writer and audit pools of
+4, four clients each, 250 items: counts sum to 250, every row retired once,
+zero 5xx, zero deadlocks, one accepted audit row per 200; a committed
+reactivation then answers 409 and changes nothing. Mutation check: with the
+probe policy passing incompatible, the revoked-unit boot answered 500 and
+the unprobed audit role served, so the fail-closed subtests fail.
+Cold corebootstrap build: 13.0 s wall, 78 s user on 16 cores (measured
+locally; the CI runner cost is NOT_CHECKED until the first CI run).
+
 ## Blocked on
 
-- Core's mount, manifest and live proof merged at `5170221d7359` in the
-  internal package `go/internal/core/admin/mutation`, which the satellite
-  cannot import. coreserve v0.3.0, pinned at `go.mod:7` (read), re-exports
-  the mount as `MountAdminWorkflowRetireUnclaimed`
-  (`go/coreserve/mutation.go:115`); eshu-hq/eshu#11666 stays OPEN. The
-  satellite does not consume the mount yet.
-- Scaffolding: audit appender and instruments wiring, coreserve consume,
-  harness, schema compatibility probe consume (coreserve v0.3.0 exports
-  `ProbeAdminMutationSchema`, `go/coreserve/probe.go:101`). The lane host and flag switch merged in PR eshu-hq/eshu-api#506;
-  eshu-hq/eshu-api#497 stays OPEN until the shared auth-context injector is
-  wired. Writer pool eshu-hq/eshu-api#496 is CLOSED.
-- An owner-approved writer role (with the attempts decision) and the lane's
-  pinned-plan live grant proof. The registrations row is a retention rule.
+Merging the lane enables nothing. Enablement waits on:
+
+- An owner-approved writer role and audit role per environment, with a
+  role-level `statement_timeout` set at provisioning: the lane has no
+  deadline of its own (Deadlines and drain), so a hung statement holds one
+  of the 2 default connections per replica.
+- Re-probe without a restart: a primary outage at boot leaves the lane on
+  the local 503 until the pod restarts.
+- The retire against the live claim path (Contention proof, second
+  bullet): no core claim actor is exported to the satellite, so that proof
+  needs one or a cited core proof.
+- README Owner decisions 1 and 2.
 
 ## Owner decisions
 
 - Writer credential in the internet-facing pod, and enabling before P5 is
   green (README, Owner decisions 1 and 2).
-- Whether ON must require a non-nil audit appender, which is stricter than
-  core's nil-disable.
-- Open: grant SELECT(`scan_scope_id`, `work_item_id`) and
+- Decided by the lane: ON requires a non-nil audit appender (Lane).
+- Closed by the probe: the boot probe needs the full manifest, so the
+  writer role holds the attempts rows. The options as they stood: grant SELECT(`scan_scope_id`, `work_item_id`) and
   UPDATE(`finished_at`, `status`) on `scanner_image_target_attempts` to the
   #336 role, or refuse `scanner_worker` instances in the lane. Grant: column
   grants are table-wide, so the role can set `status` and `finished_at` on
@@ -258,15 +325,13 @@ The common lane proof applies (README). Operation-specific additions:
 
 ## Unverified
 
-- The retire statement was not run against a database here, so the claim
-  that a claim and a retire never deadlock rests on the lock-order comment
-  and core's own tests, which were not read.
-- PostgreSQL versions other than 18.7; the manifest after migration 372
-  (PR eshu-hq/eshu#11804 is unmerged); whether 372 is applied anywhere; the
-  `role` startup parameter behind a connection pooler.
+- Retire against a live claim loop on the same rows: no claim actor is
+  exported, so the lock-order claim rests on the lock-order comment and
+  core's own tests.
+- PostgreSQL versions other than 18.7; whether 372 is applied in any
+  deployed environment; the `role` startup parameter behind a connection
+  pooler.
 - Sufficiency under `auto` is a positive check only.
-- That adminwrite pools resolve `public` against the satellite's own
-  lane: the pools force `search_path=public`
-  (`internal/adminwrite/pool.go:108-111` at `76b3076`,
-  eshu-hq/eshu-api#529 closed, live-proven against postgres 18 in that PR).
-  No test here ran the #336 lane through those pools.
+- The cold corebootstrap build on a 4-vCPU CI runner.
+- Core's retire log line goes to `slog.Default`, outside the boot's JSON
+  logger unless the process default is set; not checked in `main.go`.

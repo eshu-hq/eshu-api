@@ -4,7 +4,8 @@ Status: source-read design record; authorizes no enablement and no writer
 credential; grant manifests are source-derived and are superseded by core's
 exported manifest and live least-privilege test operation by operation, as
 each core PR of eshu-hq/eshu#11666 merges. Only #336 has: its manifest is
-core's measured one at eshu-hq/eshu `5170221d7359` (see
+core's measured one at eshu-hq/eshu `5170221d7359`, and its lane is merged
+dark on coreserve v0.3.0 with its own live least-privilege proof (see
 [336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md)).
 
 This folder holds one design record per admin mutation that the P6 phase
@@ -59,7 +60,7 @@ lives once in this README and the records link to it.
 
 | Census | Route | Record | Order | Blocked on |
 | --- | --- | --- | --- | --- |
-| #336 | `POST /api/v0/admin/workflow-retire-unclaimed` | [336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md) | 1 | common blockers, scanner attempts grant decision |
+| #336 | `POST /api/v0/admin/workflow-retire-unclaimed` | [336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md) | 1 | lane merged dark; enablement blockers in the record |
 | #320 | `POST /api/v0/admin/collector-failures/acknowledge` | [320-collector-failures-acknowledge.md](320-collector-failures-acknowledge.md) | 2 | common blockers |
 | #331 | `POST /api/v0/admin/replay` | [331-replay.md](331-replay.md) | 3 | common blockers |
 | #330 | `POST /api/v0/admin/reopen` | [330-reopen.md](330-reopen.md) | 3 | common blockers |
@@ -85,9 +86,11 @@ then #331 and #330, then #328 and #327, then the D7 four (#318, #323, #329,
 last.
 
 Merged scaffolding: the writer pool (eshu-hq/eshu-api#496, PR #503), the
-lane host and flag switch (PR #506; eshu-hq/eshu-api#497 stays open until
-the shared auth-context injector is wired) and the graceful drain
-(eshu-hq/eshu-api#499, PR #507). Library work waited on eshu-hq/eshu#11709
+lane host and flag switch (PR #506), the graceful drain
+(eshu-hq/eshu-api#499, PR #507), and with the #336 lane the shared
+auth-context injector, the audit pool and appender wiring, the
+instruments wiring, the coreserve consume and the boot schema probe
+(eshu-hq/eshu-api#497's remaining item). Library work waited on eshu-hq/eshu#11709
 (closed; it delivered coreserve v0.2.0) and then on eshu-hq/eshu#11666,
 whose title now names coreserve per-operation admin mutation mounts. That
 issue is still open; its coreserve v0.3.0 tag is pinned at `go.mod:7`. A re-scope comment of 2026-11-29 changed the vehicle from
@@ -136,7 +139,9 @@ apilib ports to coreserve.
   `MountAdminCollectorFailuresAcknowledge`, `MountAdminReplay`,
   `MountAdminReopen`; `go/coreserve/mutation.go:92-159`), and
   `ContextWithSharedAuthContext` (`go/coreserve/auth.go:120`). The
-  satellite wires none of them yet.
+  satellite wires the bounded connector, the probe, the registry, the
+  audit append grants, `ContextWithSharedAuthContext` and the #336 mount;
+  the other three mounts are not wired.
 - Planned tags, from the sequence ruling on eshu-hq/eshu#11666 (comment
   7250419265 of 2026-11-29). This is a plan in an issue comment, not merged
   code: v0.3.0 carries the foundation and #336; v0.4.0 #320, #331 and #330 and the
@@ -163,8 +168,10 @@ apilib ports to coreserve.
   forwarded calls. Core exports that value as `ContextWithSharedAuthContext`
   (`go/internal/query/auth.go:127-134` at `5170221d7359`). The lane host
   takes it as the `AuthContext` boot dependency and leaves every ON lane
-  unconfigured while it is nil (`cmd/eshu-api/admin_mutation_boot.go:16-25`,
-  `cmd/eshu-api/admin_mutation_boot.go:94-96`).
+  unconfigured while it is nil; the binary passes
+  `coreserve.ContextWithSharedAuthContext` (`cmd/eshu-api/admin_mutation_pools.go`,
+  `adminMutationDeps`). The #336 live proof measured actor class
+  `shared_token` on the appended rows.
 - Never replace `RequireAuth` with the credential resolver on these routes
   before the library auth middleware is mounted. Six handlers have no
   in-handler admin gate: refinalize
@@ -241,6 +248,11 @@ apilib ports to coreserve.
   calls.
 - ON and unconfigured (missing DSN, missing audit appender for an
   auditing operation, failed schema probe): a local 503, never a forward.
+- Schema probe policy, at boot only, per role: `compatible` serves;
+  `unknown` (the database is ahead of the pinned core) serves with one
+  WARN, as core's own readiness does; `incompatible` or a failed probe is
+  a missing piece. A lane left unconfigured by a probe stays so until the
+  next restart (`cmd/eshu-api/admin_mutation_probe.go`).
   Precedent: `api/delta_union_compute.go:109-115`,
   `cmd/eshu-api/delta_union_boot.go:47-72`,
   `docs/decisions/auth-g1-census.md:41-43`.
@@ -367,9 +379,11 @@ are open.
 ## Unverified
 
 - No test, build or live database run backs these records; every claim rests
-  on a source read at the pinned core commit. The exception is the #336
-  grant manifest, measured by core's live least-privilege test at
-  `5170221d7359` on PostgreSQL 18.7.
+  on a source read at the pinned core commit. The exception is #336: its
+  grant manifest is measured by core's live least-privilege test at
+  `5170221d7359`, and its lane by
+  `TestAdminMutationWorkflowRetireUnclaimedLive` here, both on PostgreSQL
+  18.7.
 - The coreserve v0.3.0 surface (tagged and pinned at `go.mod:7`): only the
   exported names cited under Library vehicle were read for this record,
   not their behavior.
@@ -379,4 +393,3 @@ are open.
 - The #333 purge manifest beyond the DELETE statements and the FK cascade.
 - PostgreSQL server version, pool numbers, replica counts, ingress POST
   retry behavior.
-- Whether core records a migration level a boot probe can read.
