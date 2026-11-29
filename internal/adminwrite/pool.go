@@ -32,29 +32,55 @@ const (
 	searchPathValue = "public"
 )
 
-// Pools holds one lazily connecting *sql.DB per configured operation.
+// Pools holds one lazily connecting *sql.DB per configured operation, and
+// the audit pool when the Config carries one.
 type Pools struct {
-	dbs   map[Operation]*sql.DB
-	maxes map[Operation]int
+	dbs      map[Operation]*sql.DB
+	maxes    map[Operation]int
+	audit    *sql.DB
+	auditMax int
 }
 
-// Open builds one pool per configured operation. It never dials and never
-// pings: sql.OpenDB connects on first use, so a primary outage cannot block
-// API boot. An empty Config opens nothing.
-func Open(cfg Config) (*Pools, error) {
+// Open builds one pool per configured operation, plus the audit pool when
+// cfg carries one. It never dials and never pings: sql.OpenDB connects on
+// first use, so a primary outage cannot block API boot. An empty Config
+// opens nothing. A failure closes every pool already built.
+func Open(cfg Config, opts ...OpenOption) (*Pools, error) {
+	var o openOptions
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&o)
+		}
+	}
 	p := &Pools{
 		dbs:   make(map[Operation]*sql.DB, len(cfg.ops)),
 		maxes: make(map[Operation]int, len(cfg.ops)),
 	}
-	for _, oc := range cfg.ops {
+	open := func(oc opConfig) (*sql.DB, error) {
 		if oc.conn == nil {
 			return nil, fmt.Errorf("adminwrite: %s has no connection configuration", oc.op)
 		}
 		op := oc.op
-		p.dbs[op] = OpenPinned(oc.conn, appNamePrefix+string(op), oc.maxConns, func(err error) error {
+		return openPinned(oc.conn, appNamePrefix+string(op), oc.maxConns, func(err error) error {
 			return newConnectError(op, err)
-		})
-		p.maxes[op] = oc.maxConns
+		}, o.connector)
+	}
+	for _, oc := range cfg.ops {
+		db, err := open(oc)
+		if err != nil {
+			_ = p.Close()
+			return nil, err
+		}
+		p.dbs[oc.op] = db
+		p.maxes[oc.op] = oc.maxConns
+	}
+	if cfg.audit != nil {
+		db, err := open(*cfg.audit)
+		if err != nil {
+			_ = p.Close()
+			return nil, err
+		}
+		p.audit, p.auditMax = db, cfg.audit.maxConns
 	}
 	return p, nil
 }
@@ -72,19 +98,44 @@ func Open(cfg Config) (*Pools, error) {
 // passes the driver error through. parsed must not be nil and is never
 // mutated.
 func OpenPinned(parsed *pgx.ConnConfig, appName string, maxConns int, wrap func(error) error) *sql.DB {
-	db := sql.OpenDB(buildConnector(appName, parsed, wrap))
+	// A nil hook never fails.
+	db, _ := openPinned(parsed, appName, maxConns, wrap, nil)
+	return db
+}
+
+// openPinned is OpenPinned with an optional connector hook (WithConnector).
+// It fails only when the hook returns no connector.
+func openPinned(parsed *pgx.ConnConfig, appName string, maxConns int, wrap func(error) error, hook func(driver.Connector) driver.Connector) (*sql.DB, error) {
+	c, err := buildConnectorWith(appName, parsed, wrap, hook)
+	if err != nil {
+		return nil, err
+	}
+	db := sql.OpenDB(c)
 	db.SetMaxOpenConns(maxConns)
 	db.SetMaxIdleConns(maxConns)
 	db.SetConnMaxIdleTime(connMaxIdleTime)
 	db.SetConnMaxLifetime(connMaxLifetime)
-	return db
+	return db, nil
 }
 
-// buildConnector is the single place a connector is built, for both
-// pool families, so a later scaffold PR can swap in core's exported
-// bounded connector without changing callers.
+// buildConnector is buildConnectorWith with no hook.
 func buildConnector(appName string, parsed *pgx.ConnConfig, wrap func(error) error) driver.Connector {
-	return redactingConnector{wrap: wrap, inner: stdlib.GetConnector(*connConfigFor(appName, parsed))}
+	c, _ := buildConnectorWith(appName, parsed, wrap, nil)
+	return c
+}
+
+// buildConnectorWith is the single place a connector is built, for both
+// pool families. hook, when present, wraps the pgx stdlib connector
+// directly (core's bounded connector type-asserts the raw pgx connection);
+// the redacting connector always stays outermost.
+func buildConnectorWith(appName string, parsed *pgx.ConnConfig, wrap func(error) error, hook func(driver.Connector) driver.Connector) (driver.Connector, error) {
+	inner := driver.Connector(stdlib.GetConnector(*connConfigFor(appName, parsed)))
+	if hook != nil {
+		if inner = hook(inner); inner == nil {
+			return nil, errors.New("adminwrite: the connector hook returned no connector")
+		}
+	}
+	return redactingConnector{wrap: wrap, inner: inner}, nil
 }
 
 // connConfigFor copies the parsed configuration, fills the defaults the DSN
@@ -134,8 +185,8 @@ func (p *Pools) Stats(op Operation) sql.DBStats {
 	return sql.DBStats{}
 }
 
-// Close closes every pool. It is safe to call more than once: closing a
-// closed *sql.DB returns nil.
+// Close closes every pool, the audit pool last. It is safe to call more
+// than once: closing a closed *sql.DB returns nil.
 func (p *Pools) Close() error {
 	var errs []error
 	for _, op := range operations {
@@ -143,6 +194,11 @@ func (p *Pools) Close() error {
 			if err := db.Close(); err != nil {
 				errs = append(errs, fmt.Errorf("adminwrite: close %s pool: %w", op, err))
 			}
+		}
+	}
+	if p.audit != nil {
+		if err := p.audit.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("adminwrite: close %s pool: %w", auditPool, err))
 		}
 	}
 	return errors.Join(errs...)

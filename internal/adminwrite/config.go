@@ -42,6 +42,9 @@ func (c opConfig) LogValue() slog.Value {
 type Config struct {
 	ops     []opConfig
 	missing []Operation
+	// audit is the governance audit pool, read only under WithAuditPool;
+	// nil when absent.
+	audit *opConfig
 }
 
 // Configured lists the operations that have a DSN, in stable order.
@@ -66,6 +69,9 @@ func (c Config) PerReplicaConns() int {
 	for _, o := range c.ops {
 		total = poolbudget.SaturatingAdd(total, o.maxConns)
 	}
+	if c.audit != nil {
+		total = poolbudget.SaturatingAdd(total, c.audit.maxConns)
+	}
 	return total
 }
 
@@ -80,8 +86,8 @@ func (c Config) MaxConns(op Operation) int {
 }
 
 func (c Config) String() string {
-	return fmt.Sprintf("adminwrite.Config{configured=%v missing=%v per_replica_conns=%d}",
-		c.Configured(), c.missing, c.PerReplicaConns())
+	return fmt.Sprintf("adminwrite.Config{configured=%v missing=%v audit=%v per_replica_conns=%d}",
+		c.Configured(), c.missing, c.AuditConfigured(), c.PerReplicaConns())
 }
 
 // GoString keeps %#v from printing the parsed connection configuration.
@@ -92,6 +98,7 @@ func (c Config) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.Any("configured", names(c.Configured())),
 		slog.Any("missing", names(c.missing)),
+		slog.Bool("audit", c.AuditConfigured()),
 		slog.Int("per_replica_conns", c.PerReplicaConns()),
 	)
 }
@@ -113,12 +120,21 @@ func names(ops []Operation) []string {
 // MAX_CONNS value without a DSN, a MAX_CONNS value that is not an integer
 // from MinMaxConns to the primary's max_connections, a DSN pgx cannot
 // parse, two operations that resolve to the same login identity, and a
-// budget overflow. No error
+// budget overflow. With WithAuditPool and at least one enabled operation it
+// also reads AuditDSNEnv and AuditMaxConnsEnv under the same rules; the
+// audit login must differ from every operation login, and its ceiling joins
+// the budget. No error
 // echoes an environment value or wraps pgx parse text, which prints the
 // user, host, and database.
-func LoadConfig(getenv func(string) string, enabled []Operation) (Config, error) {
+func LoadConfig(getenv func(string) string, enabled []Operation, opts ...LoadOption) (Config, error) {
 	if getenv == nil {
 		getenv = os.Getenv
+	}
+	var o loadOptions
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&o)
+		}
 	}
 	want := make(map[Operation]bool, len(enabled))
 	for _, op := range enabled {
@@ -145,12 +161,24 @@ func LoadConfig(getenv func(string) string, enabled []Operation) (Config, error)
 			cfg.missing = append(cfg.missing, op)
 			continue
 		}
-		id := oc.conn.User + "\x00" + oc.conn.RuntimeParams["role"]
+		id := loginIdentity(oc)
 		if prev, dup := identities[id]; dup {
 			return Config{}, fmt.Errorf("adminwrite: operations %s and %s share a login identity", prev, op)
 		}
 		identities[id] = op
 		cfg.ops = append(cfg.ops, oc)
+	}
+	if o.audit && len(want) > 0 {
+		ac, ok, err := loadPool(getenv, auditPool, AuditDSNEnv, AuditMaxConnsEnv, DefaultAuditMaxConns)
+		if err != nil {
+			return Config{}, err
+		}
+		if ok {
+			if prev, dup := identities[loginIdentity(ac)]; dup {
+				return Config{}, fmt.Errorf("adminwrite: operation %s and the audit pool share a login identity", prev)
+			}
+			cfg.audit = &ac
+		}
 	}
 	if perReplica := cfg.PerReplicaConns(); perReplica > 0 {
 		if err := poolbudget.PrimaryLine(perReplica).Validate(); err != nil {
@@ -160,23 +188,34 @@ func LoadConfig(getenv func(string) string, enabled []Operation) (Config, error)
 	return cfg, nil
 }
 
+// loginIdentity is the parsed user plus the role runtime parameter.
+func loginIdentity(oc opConfig) string {
+	return oc.conn.User + "\x00" + oc.conn.RuntimeParams["role"]
+}
+
 // loadOperation reads one operation's variables. ok is false when the
 // operation has no DSN.
 func loadOperation(getenv func(string) string, op Operation) (opConfig, bool, error) {
-	dsn := strings.TrimSpace(getenv(op.DSNEnv()))
-	rawMax := strings.TrimSpace(getenv(op.MaxConnsEnv()))
+	return loadPool(getenv, op, op.DSNEnv(), op.MaxConnsEnv(), DefaultMaxConns)
+}
+
+// loadPool reads one pool's two variables. ok is false when the pool has
+// no DSN.
+func loadPool(getenv func(string) string, op Operation, dsnEnv, maxEnv string, defaultMax int) (opConfig, bool, error) {
+	dsn := strings.TrimSpace(getenv(dsnEnv))
+	rawMax := strings.TrimSpace(getenv(maxEnv))
 	if dsn == "" {
 		if rawMax != "" {
-			return opConfig{}, false, fmt.Errorf("adminwrite: %s is present but %s is empty", op.MaxConnsEnv(), op.DSNEnv())
+			return opConfig{}, false, fmt.Errorf("adminwrite: %s is present but %s is empty", maxEnv, dsnEnv)
 		}
 		return opConfig{}, false, nil
 	}
 	conn, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		// Never wrap err: pgx parse text prints user, host, and database.
-		return opConfig{}, false, fmt.Errorf("adminwrite: %s is not a parseable connection string", op.DSNEnv())
+		return opConfig{}, false, fmt.Errorf("adminwrite: %s is not a parseable connection string", dsnEnv)
 	}
-	maxConns := DefaultMaxConns
+	maxConns := defaultMax
 	if rawMax != "" {
 		// The upper bound keeps the budget arithmetic from overflowing;
 		// the budget itself refuses far below it. The refusal names the
@@ -184,7 +223,7 @@ func loadOperation(getenv func(string) string, op Operation) (opConfig, bool, er
 		n, err := strconv.Atoi(rawMax)
 		if err != nil || n < MinMaxConns || n > poolbudget.PrimaryServerMaxConnections {
 			return opConfig{}, false, fmt.Errorf("adminwrite: %s must be an integer from %d to %d",
-				op.MaxConnsEnv(), MinMaxConns, poolbudget.PrimaryServerMaxConnections)
+				maxEnv, MinMaxConns, poolbudget.PrimaryServerMaxConnections)
 		}
 		maxConns = n
 	}

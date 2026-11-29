@@ -22,7 +22,11 @@ walkthrough, see [Auth setup](../guides/auth-setup.md) and
 | `ESHU_API_GRAPH_READ_PASSWORD` (env) | Only with the flag on | empty | Password for that user; env only, never printed in an error, span, or `fmt` rendering |
 | `ESHU_API_GRAPH_READ_DATABASE` (env) | Only with the flag on | empty | The database every session is pinned to. Required once the URI is set; `system` is refused |
 | `ESHU_API_GRAPH_READ_MAX_CONNS` (env) | No | `4` | Pool size and the in-flight statement cap together; may only lower the default (budget `4 x (1 replica + 1 surge) = 8`). Below `2` the flag-on boot refuses: the lane admits `min(2, cap)` checks per replica |
-| `ESHU_API_ADMIN_MUTATION_<OP>_COMPUTE` (env, 11 flags) | No | off | Per-operation admin mutation local compute (`eshu-hq/eshu-api#497`, dark by default). One flag per mutation route, no master flag; see [Admin mutation lanes](#admin-mutation-lanes-s3-host). **Do not set one on this build:** no operation can serve locally yet, so a set flag turns that route into a permanent local 503 |
+| `ESHU_API_ADMIN_MUTATION_<OP>_COMPUTE` (env, 11 flags) | No | off | Per-operation admin mutation local compute (`eshu-hq/eshu-api#497`, dark by default). One flag per mutation route, no master flag; see [Admin mutation lanes](#admin-mutation-lanes-s3-host). Only `workflow_retire_unclaimed` can serve locally on this build, and only with its writer and audit pools below; any other set flag turns its route into a permanent local 503 |
+| `ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `workflow_retire_unclaimed` lane (`eshu-hq/eshu-api#336`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's manifest for the operation plus the schema probe rows. Unset leaves the lane on the local 503 |
+| `ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
+| `ESHU_API_ADMIN_WRITE_AUDIT_DSN` (env, secret) | Only with a mutation lane on | empty | Governance audit role DSN for the admin mutation lanes. Read only when a lane with a handler is on. A separate login from every writer role, holding only core's audit append manifest plus the schema probe rows. Unset leaves the lane on the local 503 |
+| `ESHU_API_ADMIN_WRITE_AUDIT_MAX_CONNS` (env) | No | `2` | Per-replica audit pool ceiling, from `2` up; set without the DSN refuses the boot |
 | `ESHU_API_DRAIN_READINESS_DELAY` (env) | No | `5s` | Go duration. After the first SIGTERM or SIGINT, `/readyz` answers `503` with reason `draining` and the process keeps serving every request for this long before it closes the listener, while the endpoint removal propagates. `0s` is allowed (use it when the chart sleeps in a native `preStop`). Ceiling `60s`; above the ceiling, negative, or unparsable refuses the boot and names the variable. Every SIGTERM or SIGINT waits this long, even with no request in flight |
 | `ESHU_API_DRAIN_BUDGET` (env) | No | `60s` | Go duration. How long in-flight requests get to finish after the listener closes. Floor `57s` (read 10 s + write 45 s + 2 s ledger finalize), ceiling `10m`; below the floor, above the ceiling, negative, or unparsable refuses the boot and names the variable |
 | `ESHU_API_V0_SUNSET_DATE` (env) | No | `Thu, 01 Jul 2027 00:00:00 GMT` | Date sent in the `Sunset` header on `/api/v0/*` replies |
@@ -182,13 +186,47 @@ only the shared key passes, and every other caller gets the same local
   flag on an instance without a core origin changes nothing a client
   sees.
 
-On this build every flag lands in the unconfigured case. No operation
-handler exists yet. The pinned core library (coreserve v0.3.0) exports
-`ContextWithSharedAuthContext`, but this build does not wire it, so
-core's shared auth context is never set. Setting a flag
-therefore turns that mutation into a permanent local `503` on every
-replica that carries it. Merging this host enables nothing; each
-operation gets its own enablement change.
+On this build only `workflow_retire_unclaimed` has a handler (see the
+next section). The boot injects core's shared auth context
+(`ContextWithSharedAuthContext`, coreserve v0.3.0) after the shared key
+passes. Every other flag lands in the unconfigured case: setting one
+turns that mutation into a permanent local `503` on every replica that
+carries it. Merging this host enables nothing; each operation gets its
+own enablement change.
+
+### `workflow_retire_unclaimed` lane
+
+With its flag on, the route runs core's own handler
+(`MountAdminWorkflowRetireUnclaimed`, behind core's shared-principal
+guard) in this process. It needs all of these, or it answers the local
+`503` and logs what is missing:
+
+- the writer pool (`ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN`)
+  and the audit pool (`ESHU_API_ADMIN_WRITE_AUDIT_DSN`), on two different
+  logins. Both open lazily through core's bounded connector, with
+  `search_path` forced to `public` and the primary pin;
+- a boot schema probe of each role against core's manifest (5 s bound).
+  Only `compatible` serves. `unknown` (a database ahead of the pinned
+  core, which logs one WARN), `incompatible` and a failed probe each
+  leave the lane on the `503`. A failed probe clears on the next restart,
+  so a primary outage at boot needs a restart once the primary is back;
+  `unknown` clears only after eshu-api re-pins to a core that embeds the
+  newer migrations;
+- a working governance audit appender. The lane never runs with audit
+  off, which is stricter than core.
+
+With no writer DSN set, nothing opens: the audit pool and the lane's OTEL
+providers stay closed even when the audit DSN is present, and the lane
+answers the local `503`.
+
+Invalid pool configuration refuses the boot: a ceiling without its DSN,
+an unparseable DSN, the two pools on one login, or a primary-line budget
+that the writer and audit pools overrun together with the auth library
+pools. The pools publish `eshu_api_db_pool_*` gauges under
+`pool="admin_mutation_workflow_retire_unclaimed"` and
+`pool="admin_mutation_audit"`, and close at drain as
+`admin_mutation_pools`. With `ESHU_API_AUTH_COMPUTE` off the lane builds
+its own OTEL providers, so `GET /metrics` also carries the OTEL registry.
 
 ## Auth compute flag: library auth wiring
 

@@ -8,8 +8,11 @@
 // not execute statements: no query text, no DDL, no mutation, no schema
 // probe lives here. The stores that run mutations come from the pinned
 // coreserve vehicle (ADR-0002) and take the *sql.DB this package hands
-// out. Merging this package enables nothing; no package under cmd/ or api/
-// imports it until the flag-gated wiring (scaffold S3) lands.
+// out. Merging this package enables nothing. Outside internal/authwrite, the
+// only importer is the flag-gated admin mutation boot,
+// cmd/eshu-api/admin_mutation_pools.go (eshu-hq/eshu-api#336), which calls
+// LoadConfig and Open only for the lanes whose flag is on; guard_test.go
+// pins that allowlist file by file.
 //
 // # Per-operation login
 //
@@ -18,6 +21,16 @@
 // ESHU_API_ADMIN_WRITE_<NAME>_MAX_CONNS. Two operations that resolve to the
 // same login identity (parsed user plus the role runtime parameter) are
 // refused at load, so a credential grants one operation.
+//
+// # Audit pool
+//
+// Core appends the admin mutation audit events through a governance audit
+// role separate from every operation role. With WithAuditPool and at least
+// one enabled operation, LoadConfig also reads ESHU_API_ADMIN_WRITE_AUDIT_DSN
+// and ESHU_API_ADMIN_WRITE_AUDIT_MAX_CONNS (default 2). A missing audit DSN
+// leaves the pool absent, not an error. The audit login must differ from
+// every operation login, its ceiling joins PerReplicaConns, and Pools.AuditDB
+// returns it. Without the option the audit variables are never read.
 //
 // LoadConfig reads the environment only for the operations the caller
 // passes as enabled. An empty list reads nothing and yields an empty
@@ -89,13 +102,14 @@
 // becomes a ConnectError with a fixed text and a closed reason label; the
 // cause stays behind Unwrap so errors.Is and errors.As still classify.
 //
-// # Pending work
+// # Connector hook
 //
 // The ConnectError wrapper only bounds config, parse, and connect errors.
-// Core wraps its writer connector with an internal bounded-error package
-// for statement-phase errors; the satellite needs core to export that
-// connector (eshu-hq/eshu#11666) before any flag-ON lane ships. A later
-// scaffold PR can swap it in by changing only the connector-building
-// function. The schema probe (scaffold S7) needs a reviewed extension of
-// the no-statement guard in guard_test.go.
+// Core bounds statement-phase errors with its own connector, exported as
+// coreserve.NewBoundedConnector. This package must not import coreserve, so
+// Open takes WithConnector: the caller passes a wrapper that Open applies to
+// each pool's pgx stdlib connector, with the redacting connector kept
+// outside it. The flag-ON boot passes core's bounded connector there. The
+// schema probe runs in the boot through coreserve.ProbeAdminMutationSchema,
+// not here, so the no-statement guard in guard_test.go is unchanged.
 package adminwrite

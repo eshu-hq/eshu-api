@@ -5,23 +5,40 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
 
 // adminMutationBootDeps is what a leaf wirer receives at boot. Getenv
 // and Log default to the boot getenv and logger. AuthContext injects
-// core's shared auth context; nil leaves every lane unconfigured. S2,
-// S4, and S7 add their fields here (writer pool, audit appender, schema
-// probe).
+// core's shared auth context; nil leaves every lane unconfigured.
+//
+// The remaining fields are the shared lane resources the boot builds
+// once (cmd/eshu-api/admin_mutation_pools.go). Prepare runs once, before
+// any wirer, with the ops the boot will wire; it opens their writer pools
+// and the audit pool, so a pool never opens for a lane that cannot
+// serve. After it returns, Writer hands a wirer its op's pool (or the
+// missing pieces), Audit the probed governance audit appender (or the
+// missing pieces), Probe runs the schema probe policy on a pool and
+// returns the missing pieces (none on a pass), and Instruments returns
+// core's instruments (nil turns emission off). A nil field reads as
+// absent.
 type adminMutationBootDeps struct {
 	Getenv      func(string) string
 	Log         *slog.Logger
 	AuthContext func(context.Context) context.Context
+	Prepare     func([]api.AdminMutationOp) error
+	Writer      func(api.AdminMutationOp) (*sql.DB, []string)
+	Audit       func() (coreserve.GovernanceAuditAppender, []string)
+	Probe       func(ctx context.Context, role string, db *sql.DB, grants []coreserve.AdminMutationGrant) []string
+	Instruments func() *coreserve.Instruments
 }
 
 // adminMutationWirer builds one operation's local handler. It returns
@@ -59,13 +76,16 @@ func addAdminMutationWirer(registry map[api.AdminMutationOp]adminMutationWirer, 
 }
 
 // applyAdminMutationLanes reads each op's flag once at boot (satellite
-// eshu-hq/eshu-api#497, S3) and wires the lanes in table order.
+// eshu-hq/eshu-api#497, S3) and wires the lanes in table order, in two
+// passes.
 //
-//   - OFF (default): only that flag is read and nothing is called; the
-//     route keeps its write-through.
-//   - ON: the lane switches on. A nil deps.AuthContext or no registered
-//     wirer leaves it unconfigured without calling the wirer, so no
-//     pool opens for a lane that cannot serve.
+//   - Pass one reads every flag and switches each lane. The ops that are
+//     on, have a registered wirer, and have an auth context go to
+//     deps.Prepare in one call (skipped when there are none); a Prepare
+//     error refuses the boot.
+//   - Pass two runs per ON op. OFF (default) calls nothing; the route
+//     keeps its write-through. A nil deps.AuthContext or no registered
+//     wirer leaves the lane unconfigured without calling the wirer.
 //   - A wirer error refuses the boot. A missing list, or a nil handler,
 //     leaves the lane unconfigured. A handler wires the lane.
 //
@@ -83,40 +103,65 @@ func applyAdminMutationLanes(srv *api.Server, getenv func(string) string, wirers
 		deps.Log = log
 	}
 	srv.WithAdminMutationAuthContext(deps.AuthContext)
+	var on, wirable []api.AdminMutationOp
 	for _, op := range api.AdminMutationOps() {
-		on := api.AdminMutationComputeEnabled(op, getenv)
-		srv.WithAdminMutationCompute(op, on)
-		if !on {
+		enabled := api.AdminMutationComputeEnabled(op, getenv)
+		srv.WithAdminMutationCompute(op, enabled)
+		if !enabled {
 			continue
 		}
-		flag := api.AdminMutationComputeEnvVar(op)
-		var missing []string
-		if deps.AuthContext == nil {
-			missing = append(missing, "shared auth context (coreserve library consume)")
+		on = append(on, op)
+		if deps.AuthContext != nil && wirers[op] != nil {
+			wirable = append(wirable, op)
 		}
-		wirer := wirers[op]
-		if wirer == nil {
-			missing = append(missing, "operation handler (no wirer registered in this build)")
+	}
+	if len(wirable) > 0 && deps.Prepare != nil {
+		if err := deps.Prepare(wirable); err != nil {
+			flags := make([]string, len(wirable))
+			names := make([]string, len(wirable))
+			for i, op := range wirable {
+				flags[i], names[i] = api.AdminMutationComputeEnvVar(op), string(op)
+			}
+			return fmt.Errorf("eshu-api: admin mutation %s (%s): %w",
+				strings.Join(names, ", "), strings.Join(flags, ", "), err)
+		}
+	}
+	for _, op := range on {
+		if err := wireAdminMutationLane(srv, op, wirers[op], deps, log); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// wireAdminMutationLane is pass two for one ON op.
+func wireAdminMutationLane(srv *api.Server, op api.AdminMutationOp, wirer adminMutationWirer, deps adminMutationBootDeps, log *slog.Logger) error {
+	flag := api.AdminMutationComputeEnvVar(op)
+	var missing []string
+	if deps.AuthContext == nil {
+		missing = append(missing, "shared auth context (coreserve library consume)")
+	}
+	if wirer == nil {
+		missing = append(missing, "operation handler (no wirer registered in this build)")
+	}
+	if len(missing) == 0 {
+		handler, wirerMissing, err := wirer(deps)
+		if err != nil {
+			return fmt.Errorf("eshu-api: admin mutation %s (%s): %w", op, flag, err)
+		}
+		missing = wirerMissing
+		if len(missing) == 0 && handler == nil {
+			missing = []string{"operation handler (wirer returned none)"}
 		}
 		if len(missing) == 0 {
-			handler, wirerMissing, err := wirer(deps)
-			if err != nil {
-				return fmt.Errorf("eshu-api: admin mutation %s (%s): %w", op, flag, err)
-			}
-			missing = wirerMissing
-			if len(missing) == 0 && handler == nil {
-				missing = []string{"operation handler (wirer returned none)"}
-			}
-			if len(missing) == 0 {
-				srv.WithAdminMutationHandler(op, handler)
-				log.Info("admin mutation lane wired", "operation", string(op), "flag", flag)
-				continue
-			}
+			srv.WithAdminMutationHandler(op, handler)
+			log.Info("admin mutation lane wired", "operation", string(op), "flag", flag)
+			return nil
 		}
-		log.Error("admin mutation lane is on but unconfigured",
-			"operation", string(op),
-			"flag", flag,
-			"missing", strings.Join(missing, ", "))
 	}
+	log.Error("admin mutation lane is on but unconfigured",
+		"operation", string(op),
+		"flag", flag,
+		"missing", strings.Join(missing, ", "))
 	return nil
 }
