@@ -28,6 +28,11 @@ These pages predate the tree above and stay where they are:
 - [Release](release.md) — tags, images, and how to check a published digest.
 - [Core read contracts](../contracts/core-read-contracts.md) — the versioned read contracts dispatch relies on.
 
+## Rollout checks
+
+- [Auth-G2 L2 preflight](auth-g2-l2-preflight.md) — the rendered-manifest
+  check to run before the auth-G2 L2 flag flip.
+
 ## Maintainer history
 
 Extraction records, kept for provenance rather than day-to-day reading:

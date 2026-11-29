@@ -1,0 +1,113 @@
+# Auth-G2 L2 preflight
+
+`eshu-api-l2-preflight` checks a rendered manifest set before the auth-G2
+L2 enablement flips `ESHU_API_AUTH_COMPUTE` on (gate B4,
+`eshu-hq/eshu-api#525`, epic #69). It reads the environment of one core-api
+container and one eshu-api container the way the kubelet would build it,
+and answers the B4 matrix. The checks live in `internal/l2preflight`. The
+binary links only the standard library.
+
+It replaces nothing at boot. The eshu-api boot refusals still run. The
+preflight covers what the boot cannot see: the core-api side, and a change
+that sets the flag without its DSNs.
+
+## Run it
+
+Render the exact change, convert it to JSON, and name both workloads and
+containers:
+
+```bash
+helm template ... \
+  | kubectl apply --dry-run=client -o json -f - \
+  | go run ./cmd/eshu-api-l2-preflight \
+      -core Deployment/<core-api workload> -core-container <container> \
+      -dest Deployment/<eshu-api workload> -dest-container <container>
+```
+
+`yq -o=json` works in place of `kubectl` (a stream of JSON documents).
+`-f <file>` reads a file instead of stdin. `-core-namespace` and
+`-dest-namespace` narrow a name that the render has in more than one
+namespace. A Pod, a CronJob, and any kind with `spec.template` (Deployment,
+StatefulSet, DaemonSet, Job, Rollout) resolve.
+
+Exit status: `0` when every row passes, `1` on any `FAIL` or `UNKNOWN`,
+`2` on a usage or input error.
+
+## What it checks
+
+| Check | Rule | Fails when |
+| --- | --- | --- |
+| `resource_uri` | `ESHU_AUTH_RESOURCE_URI` absent on both sides | either container defines it, even empty. The eshu-api boot refusal sees only its own environment, so a value on the core side alone means silent 401s on OIDC bearers. |
+| `scoped_tokens_file` | `ESHU_SCOPED_TOKENS_FILE` parity | one side sets it and the other does not, the paths differ, or the secret, configMap or projected volume source behind the path differs (mount `subPath` and the path inside the mount included) |
+| `api_key` | `ESHU_API_KEY` on dest | it is absent, an empty literal, or comes from anything other than a literal or a `secretKeyRef` |
+| `flag_dsns` | a truthy flag (`1` or `true`, trimmed, any case) needs `ESHU_API_AUTH_READ_DSN`, `ESHU_API_AUTH_SESSION_DSN` and `ESHU_API_AUTH_AUDIT_DSN` | the flag is on and a DSN is absent or an empty literal (the upgrade trap in [the census](decisions/auth-g2-census.md#upgrade-trap)) |
+| `local_auth` | `ESHU_LOCAL_AUTH` not on beside a G2 DSN | local auth is on and a session or audit DSN is set. The boot refuses this pair only with the flag on; the preflight refuses it either way. |
+| `env_from` | every `envFrom` source resolves from the render | never fails: an unresolved source is always `UNKNOWN` |
+
+`UNKNOWN` means the render cannot decide, and it never counts as a pass.
+The causes:
+
+- an `envFrom` `secretRef`, or a `configMapRef` whose ConfigMap is not in
+  the render in the workload's namespace. Any variable it could set is
+  `UNKNOWN` too, unless an `env` entry sets the variable (env wins) or the
+  source's prefix cannot match the name.
+- an optional `secretKeyRef`, or a `configMapKeyRef` (required or
+  optional) whose ConfigMap is not in the render, or is in it twice in the
+  namespace. A DSN set that way is `UNKNOWN`, never `PASS`: the tool has
+  not seen the value. When the ConfigMap is in the render and
+  lacks the key, the kubelet skips the entry. An earlier `env` entry or an
+  `envFrom` source then sets the variable, as it would in the pod.
+- a literal holding a `$(NAME)` reference. The kubelet expands it at start
+  and the preflight does not. A flag, `ESHU_LOCAL_AUTH`, or a scoped-token
+  path written that way is `UNKNOWN`. A DSN or key is set only when the
+  text outside its references is not blank. `$$(NAME)` is an escape, not a
+  reference.
+- a flag value that comes from a secret.
+- a scoped-token path behind a secret, a relative path, a path on the
+  image filesystem or on an `emptyDir`, hostPath, claim or CSI volume, a
+  `subPathExpr` mount, or two workloads in different namespaces.
+
+Resolve an `UNKNOWN` by changing the render so the preflight can see the
+answer, or record why it holds in the L2 issue. Do not treat it as a pass.
+
+## What the output carries
+
+Each row holds the check, the variable name, the side (`core` or `dest`),
+the source kind (`absent`, `literal`, `secretKeyRef`, `configMapKeyRef`,
+`envFrom`, `fieldRef`, `resourceFieldRef`, `valueFrom`), the result, and a
+reason from a fixed list. A row never carries a value, namespace, object
+name, image or host. Errors follow the same rule: a workload that is not
+found is reported without its name, and a JSON error gives only a byte
+offset. `TestPreflightOutputCarriesNoValuesOrObjectNames` plants sentinel
+strings in every field and checks that none reaches the report or an error.
+You can paste the output into the L2 issue as it is.
+
+## Sample run (synthetic fixture)
+
+```text
+CHECK               VARIABLE                   SIDE  SOURCE        RESULT   REASON
+resource_uri        ESHU_AUTH_RESOURCE_URI     core  absent        PASS     absent
+resource_uri        ESHU_AUTH_RESOURCE_URI     dest  envFrom       UNKNOWN  presence_unknown
+scoped_tokens_file  ESHU_SCOPED_TOKENS_FILE    core  literal       PASS     same_path_same_source
+scoped_tokens_file  ESHU_SCOPED_TOKENS_FILE    dest  literal       PASS     same_path_same_source
+api_key             ESHU_API_KEY               dest  secretKeyRef  PASS     secret
+flag_dsns           ESHU_API_AUTH_COMPUTE      dest  literal       PASS     on
+flag_dsns           ESHU_API_AUTH_READ_DSN     dest  secretKeyRef  PASS     set
+flag_dsns           ESHU_API_AUTH_SESSION_DSN  dest  secretKeyRef  PASS     set
+flag_dsns           ESHU_API_AUTH_AUDIT_DSN    dest  secretKeyRef  PASS     set
+local_auth          ESHU_LOCAL_AUTH            dest  envFrom       UNKNOWN  undecided
+env_from            -                          dest  envFrom       UNKNOWN  secret_ref
+verdict: UNKNOWN
+```
+
+This dest container also loads an `envFrom` `secretRef`. The preflight
+cannot rule out `ESHU_AUTH_RESOURCE_URI` or `ESHU_LOCAL_AUTH` coming from
+it, so the run exits `1`.
+
+## What it does not cover
+
+The preflight reads the render only. It does not check live traffic,
+secret contents, or the running pods. Checks that need the live cluster
+belong to `eshu-hq/eshu-api#528`: no OIDC bearer traffic on the three
+routes, the audit-pool capacity against the live denial rate, and the
+owner sign-off.
