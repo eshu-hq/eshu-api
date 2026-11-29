@@ -96,6 +96,10 @@ With the `collector_failures_acknowledge` lane on (`eshu-hq/eshu-api#320`),
 eshu-api emits `eshu_dp_collector_terminal_failure_acknowledgements_total`
 (`outcome` `acknowledged`, `duplicate`, `refused`) and its writer pool
 registers as `admin_mutation_collector_failures_acknowledge`.
+
+The reopen lane (`eshu-hq/eshu-api#330`) registers `admin_mutation_reopen`,
+and core's store emits `eshu_dp_reducer_requeue_total{reason="admin_reopen"}`
+on the lane instruments.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 10 at the defaults (session 4,
 audit 2, admin read 2, session write 2; 8 before the session write
