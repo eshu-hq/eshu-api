@@ -119,3 +119,81 @@ func TestRenderingsNeverEchoDSN(t *testing.T) {
 		t.Fatalf("String = %q, want configured and missing operations", got)
 	}
 }
+
+// TestPoolsRenderingsNeverEchoDSN proves a Pools built by Open from a DSN
+// with sentinel credentials renders only operation names and ceilings under
+// every formatting verb, json.Marshal, and both slog handlers.
+func TestPoolsRenderingsNeverEchoDSN(t *testing.T) {
+	env := map[string]string{Replay.DSNEnv(): sentinelDSN(), Skip.DSNEnv(): strings.Replace(sentinelDSN(), sentUser, sentUser+"2", 1)}
+	cfg, err := LoadConfig(envMap(env), []Operation{Replay, Skip})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pools, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pools.Close() }()
+	for _, v := range []any{pools, *pools} {
+		for _, verb := range []string{"%v", "%+v", "%#v", "%s"} {
+			got := fmt.Sprintf(verb, v)
+			assertClean(t, verb, got)
+			if !strings.Contains(got, "replay") || !strings.Contains(got, "skip") {
+				t.Errorf("%s lost the operation names: %s", verb, got)
+			}
+		}
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatalf("json: %v", err)
+		}
+		assertClean(t, "json", string(raw))
+		handlers := map[string]func(*bytes.Buffer) slog.Handler{
+			"text": func(b *bytes.Buffer) slog.Handler { return slog.NewTextHandler(b, nil) },
+			"json": func(b *bytes.Buffer) slog.Handler { return slog.NewJSONHandler(b, nil) },
+		}
+		for name, mk := range handlers {
+			var buf bytes.Buffer
+			slog.New(mk(&buf)).Info("pools", "v", v)
+			assertClean(t, "slog "+name, buf.String())
+			if !strings.Contains(buf.String(), "replay") || !strings.Contains(buf.String(), "max_conns") {
+				t.Errorf("slog %s output lost operation or ceiling: %s", name, buf.String())
+			}
+		}
+	}
+	if got := fmt.Sprint(pools); !strings.Contains(got, "replay") || !strings.Contains(got, "skip") {
+		t.Fatalf("String = %q", got)
+	}
+}
+
+func TestPoolsRenderEmptyAndShape(t *testing.T) {
+	empty, err := Open(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := empty.String(); got != "adminwrite.Pools{}" {
+		t.Fatalf("empty String = %q", got)
+	}
+	raw, err := json.Marshal(empty)
+	if err != nil || string(raw) != "{}" {
+		t.Fatalf("empty json = %q, %v", raw, err)
+	}
+	cfg, err := LoadConfig(envMap(map[string]string{Replay.DSNEnv(): sentinelDSN(), Replay.MaxConnsEnv(): "3"}), []Operation{Replay})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pools, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pools.Close() }()
+	if got, want := pools.String(), "adminwrite.Pools{replay:max_conns=3}"; got != want {
+		t.Fatalf("String = %q, want %q", got, want)
+	}
+	if got := fmt.Sprintf("%#v", pools); got != pools.String() {
+		t.Fatalf("GoString = %q", got)
+	}
+	raw, err = json.Marshal(pools)
+	if err != nil || string(raw) != `{"replay":{"max_conns":3}}` {
+		t.Fatalf("json = %q, %v", raw, err)
+	}
+}
