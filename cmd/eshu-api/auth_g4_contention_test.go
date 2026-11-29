@@ -208,9 +208,11 @@ func TestFixture_AuthG4Contention(t *testing.T) {
 
 	targets := []struct{ workspace, policy string }{{"w-1", "sha256:5eed0e1a"}, {"w-2", g4PolicyW2}}
 	both("switch", func(i int) g4Case {
-		return g4Case{method: http.MethodPatch, path: "/api/v0/auth/browser-session/context",
+		return g4Case{
+			method: http.MethodPatch, path: "/api/v0/auth/browser-session/context",
 			body:  `{"tenant_id":"t-active","workspace_id":"` + targets[i%2].workspace + `"}`,
-			apply: csrfCookie(g4CookieSwitchRace, "csrf-"+g4CookieSwitchRace)}
+			apply: csrfCookie(g4CookieSwitchRace, "csrf-"+g4CookieSwitchRace),
+		}
 	}, func(side string, db *sql.DB, a []g4RaceAnswer) {
 		for _, x := range a {
 			if x.status != http.StatusOK && x.status != http.StatusUnauthorized {

@@ -133,8 +133,10 @@ func TestFixture_AuthG4ReadYourWrites(t *testing.T) {
 	// all_scopes); a session minted from a scoped token is not one, so
 	// the switch leg moves the seeded all-scopes cookie.
 	admin := cookie("__Host-eshu_session", g2CookieValid)
-	switched := g4Raw(dest, g4Case{method: http.MethodPatch, path: "/api/v0/auth/browser-session/context",
-		body: `{"tenant_id":"t-active","workspace_id":"w-2"}`, apply: csrfCookie(g2CookieValid, "csrf-"+g2CookieValid)})
+	switched := g4Raw(dest, g4Case{
+		method: http.MethodPatch, path: "/api/v0/auth/browser-session/context",
+		body: `{"tenant_id":"t-active","workspace_id":"w-2"}`, apply: csrfCookie(g2CookieValid, "csrf-"+g2CookieValid),
+	})
 	if switched.Code != http.StatusOK {
 		t.Fatalf("switch = %d %q, want 200", switched.Code, switched.Body.String())
 	}
@@ -151,21 +153,27 @@ func TestFixture_AuthG4ReadYourWrites(t *testing.T) {
 	list := func(token string) int {
 		return g4Raw(dest, g4Case{method: http.MethodGet, path: "/api/v0/auth/local/api-tokens", apply: bearer(token)}).Code
 	}
-	id, first := g4MintedToken(t, g4Raw(dest, g4Case{method: http.MethodPost, path: "/api/v0/auth/local/api-tokens",
-		body: g4TokenBody("g4-ryw"), apply: bearer(g2FixtureKey)}))
+	id, first := g4MintedToken(t, g4Raw(dest, g4Case{
+		method: http.MethodPost, path: "/api/v0/auth/local/api-tokens",
+		body: g4TokenBody("g4-ryw"), apply: bearer(g2FixtureKey),
+	}))
 	if code := list(first); code != http.StatusOK {
 		t.Fatalf("minted token list = %d, want 200", code)
 	}
-	newID, second := g4MintedToken(t, g4Raw(dest, g4Case{method: http.MethodPost, path: "/api/v0/auth/local/api-tokens/" + id + "/rotate",
-		body: g4RotateBody, apply: bearer(g2FixtureKey)}))
+	newID, second := g4MintedToken(t, g4Raw(dest, g4Case{
+		method: http.MethodPost, path: "/api/v0/auth/local/api-tokens/" + id + "/rotate",
+		body: g4RotateBody, apply: bearer(g2FixtureKey),
+	}))
 	if code := list(first); code != http.StatusUnauthorized {
 		t.Fatalf("rotated-out token list = %d, want 401", code)
 	}
 	if code := list(second); code != http.StatusOK {
 		t.Fatalf("rotated-in token list = %d, want 200", code)
 	}
-	if rec := g4Raw(dest, g4Case{method: http.MethodPost, path: "/api/v0/auth/local/api-tokens/" + newID + "/revoke",
-		body: g4RevokeBody, apply: bearer(g2FixtureKey)}); rec.Code != http.StatusNoContent {
+	if rec := g4Raw(dest, g4Case{
+		method: http.MethodPost, path: "/api/v0/auth/local/api-tokens/" + newID + "/revoke",
+		body: g4RevokeBody, apply: bearer(g2FixtureKey),
+	}); rec.Code != http.StatusNoContent {
 		t.Fatalf("revoke = %d %q, want 204", rec.Code, rec.Body.String())
 	}
 	if code := list(second); code != http.StatusUnauthorized {

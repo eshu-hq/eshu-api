@@ -70,8 +70,10 @@ func TestFixture_AuthG4Differential(t *testing.T) {
 		t.Fatalf("dest contacted core %d times on the G4 routes, want 0", n)
 	}
 	off := api.NewServer(core.URL, g2FixtureKey)
-	g4Do(t, off.Handler(""), p.dest.owner, g4Case{name: "control", method: http.MethodGet,
-		path: "/api/v0/auth/local/api-tokens", apply: bearer(g2FixtureKey)})
+	g4Do(t, off.Handler(""), p.dest.owner, g4Case{
+		name: "control", method: http.MethodGet,
+		path: "/api/v0/auth/local/api-tokens", apply: bearer(g2FixtureKey),
+	})
 	if n := calls.Load(); n != 1 {
 		t.Fatalf("positive control: the flag-off lane did not reach core (total %d)", n)
 	}
