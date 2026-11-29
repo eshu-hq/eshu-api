@@ -142,8 +142,8 @@ func TestLiveNeo4jProofOpensNoFile(t *testing.T) {
 				if f == "import embed" {
 					t.Errorf("%s: %s: the closure embeds files, so a fixture-only change can alter the proof; move live-neo4j to the run-test gate", path, f)
 				}
-				if name == "live_test.go" {
-					t.Errorf("%s: %s: the live proof reads a file, so fixture-only PRs can change it; move live-neo4j to the run-test gate", path, f)
+				if name == "live_test.go" || (!isTest && strings.HasPrefix(f, "os.")) {
+					t.Errorf("%s: %s: the live proof or its non-test closure reads a file, so fixture-only PRs can change it; move live-neo4j to the run-test gate", path, f)
 				}
 			}
 		}

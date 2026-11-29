@@ -27,7 +27,10 @@ var (
 // string literal that names env must sit in a top-level Test function the
 // job's -run selector picks, in a package the job's pkgs=(...) line names, so
 // a new proof cannot skip unseen. A mention in a package-level var or const
-// fails: a non-Live test could read it and skip unseen.
+// fails: a non-Live test could read it and skip unseen. The scan sees single
+// string literals only: an env name built by concatenation ("ESHU_TEST_" +
+// "NEO4J_URI") is a known gap, because catching deliberate obfuscation needs
+// dataflow tracking and this guard is a tripwire for honest mistakes.
 func checkLiveProofRegistration(t *testing.T, job, env string) {
 	t.Helper()
 
