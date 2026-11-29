@@ -4,8 +4,13 @@
 package adminwrite
 
 import (
+	"fmt"
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -103,6 +108,104 @@ func TestScanSourceFindings(t *testing.T) {
 
 func TestScanSourceParseError(t *testing.T) {
 	if _, err := scanSource("x.go", "not go"); err == nil {
+		t.Fatal("want a parse error")
+	}
+}
+
+// adminwriteImportPath is the import path no code outside this package may
+// use until a scaffold-wiring leaf adds its importer to
+// allowedOutsideImporters.
+const adminwriteImportPath = "github.com/eshu-hq/eshu-api/internal/adminwrite"
+
+// allowedOutsideImporters lists repo-relative directories (slash-separated)
+// that may import the package. It is empty on purpose: the S3 wiring leaf
+// adds its importer here deliberately, under review.
+var allowedOutsideImporters = map[string]bool{}
+
+// importsPackage reports whether the Go source in src imports path. It
+// parses the import block only.
+func importsPackage(name, src, path string) (bool, error) {
+	f, err := parser.ParseFile(token.NewFileSet(), name, src, parser.ImportsOnly)
+	if err != nil {
+		return false, err
+	}
+	for _, imp := range f.Imports {
+		if got, err := strconv.Unquote(imp.Path.Value); err == nil && got == path {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// TestGuardNoOutsideImporters fails when any Go file outside this directory
+// imports the package: nothing wires the writer pools until a later leaf
+// does so on purpose.
+func TestGuardNoOutsideImporters(t *testing.T) {
+	pkgDir, err := filepath.Abs(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Clean(filepath.Join(pkgDir, "..", ".."))
+	scanned := 0
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if path == pkgDir || d.Name() == "vendor" || d.Name() == ".git" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		if allowedOutsideImporters[filepath.ToSlash(filepath.Dir(rel))] {
+			return nil
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		scanned++
+		hit, err := importsPackage(path, string(src), adminwriteImportPath)
+		if err != nil {
+			return fmt.Errorf("parse %s: %w", rel, err)
+		}
+		if hit {
+			t.Errorf("%s imports %s; the writer pools are not wired yet, add the importer to allowedOutsideImporters deliberately", rel, adminwriteImportPath)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scanned < 10 {
+		t.Fatalf("scanned %d outside files, want the whole repo", scanned)
+	}
+}
+
+func TestImportsPackageDetectsImporter(t *testing.T) {
+	const importer = "package x\n\nimport (\n\t\"fmt\"\n\taw \"" + adminwriteImportPath + "\"\n)\n"
+	hit, err := importsPackage("x.go", importer, adminwriteImportPath)
+	if err != nil || !hit {
+		t.Fatalf("importer = (%v, %v), want (true, nil)", hit, err)
+	}
+	for name, src := range map[string]string{
+		"no import":      "package x\n",
+		"sibling path":   "package x\n\nimport _ \"" + adminwriteImportPath + "/sub\"\n",
+		"other package":  "package x\n\nimport _ \"fmt\"\n",
+		"path in string": "package x\n\nvar s = \"" + adminwriteImportPath + "\"\n",
+	} {
+		if hit, err := importsPackage("x.go", src, adminwriteImportPath); err != nil || hit {
+			t.Errorf("%s = (%v, %v), want (false, nil)", name, hit, err)
+		}
+	}
+	if _, err := importsPackage("x.go", "not go", adminwriteImportPath); err == nil {
 		t.Fatal("want a parse error")
 	}
 }
