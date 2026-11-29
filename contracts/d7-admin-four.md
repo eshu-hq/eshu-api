@@ -14,38 +14,51 @@ holds no backfill, dead-letter, reindex, or skip state.
 ## Pin records (satellite-side, D1/D6 precedent)
 
 Pins minted core-side in `eshu-hq/eshu#10312` (merge
-`19de7346d11a184bf88d8f307b5d7a9ced0a4657`), unwired seams, recorded
-here byte-identical under `contracts/upstream/` at that commit:
+`19de7346d11a184bf88d8f307b5d7a9ced0a4657`) and amended by
+`eshu-hq/eshu#11783` (merge
+`1b0fb89a56270036d213f257f5a1e99d0ffed3ab`, the optional
+Idempotency-Key header), unwired seams, recorded here byte-identical
+under `contracts/upstream/` at `1b0fb89a56` (re-pinned by
+`eshu-hq/eshu-api#535`; every input below is byte-identical at core
+main `d148933fa2`):
 
 | Core source at pin | Satellite record | sha256 | Treatment |
 | --- | --- | --- | --- |
 | `go/internal/query/admin/backfill_admission_contract_test.go` | `contracts/upstream/backfill_admission_contract_test.go` | `50fb9462a3aa2d4869bf43cab7e8af69a92dc5a7a9625339fd6b86be34b5efbe` | verbatim |
 | `go/internal/query/admin/dead_letter_admission_contract_test.go` | `contracts/upstream/dead_letter_admission_contract_test.go` | `9c583e7ce8c06384b8c6642f1fea0c1d4581b40d84ca7dae3f94f2f192a56ddb` | verbatim |
 | `go/internal/query/admin/reindex_admission_contract_test.go` | `contracts/upstream/reindex_admission_contract_test.go` | `061092ea83a6447af59298e3df5d49ff7878eff0df72bc43e3b7c8fafef44767` | verbatim |
-| `go/internal/query/admin/skip_admission_contract_test.go` | `contracts/upstream/skip_admission_contract_test.go` | `0486124e708486faaa0dafd9e00fb387a03f228ea8676e9c82ca63c60d67eaae` | verbatim |
+| `go/internal/query/admin/skip_admission_contract_test.go` | `contracts/upstream/skip_admission_contract_test.go` | `e37e12fae27a7dd620d2b1e5233e2b218dc8c57db504ffdb662beb35ffaaab0d` | verbatim |
+| `go/internal/query/openapi/paths/status/admin.go` | `contracts/upstream/openapi_status_admin.go` | `17069f5d54e55b33322d6fea1bb767e8c15cfa0593d8466b2621ab26f8b52d2a` | verbatim |
+| `go/internal/query/openapi/paths/status/admin_queries.go` | `contracts/upstream/openapi_status_admin_queries.go` | `abc6f3bba763b9b56732f1443d9caf6cdb7685668e70509221bd3e3d7c11c9c0` | verbatim |
+| `go/internal/query/openapi/paths/status/admin_schemas.go` | `contracts/upstream/openapi_status_admin_schemas.go` | `d8d014e833ef87d81849b2adfe0a72facce26c16f0508c2f44089dc6fadbcc76` | verbatim |
 
-Each file pins `*AdmissionContractVersion = "v0"` plus the frozen
-method set:
+Each pinned test asserts one version and a frozen method set
+(`TestD7ContractRecordsPins` derives both from the copies above and
+fails when this list drifts):
 
-- `BackfillAdmission v0`: `RequestBackfill` only (call
-  `facts.go:258`); `Store`-as-a-whole, `ReadStore`,
+- `BackfillAdmissionContractVersion = "v0"`: `RequestBackfill` only
+  (call `facts.go:336`); `Store`-as-a-whole, `ReadStore`,
   `RecoveryService`, and `audit.Appender` explicitly out.
-- `DeadLetterAdmission v0`: `DeadLetterWorkItems` only (call
-  `facts.go:165`); the sibling `dead-letters/query` read stays under
-  the D1 `AdminReadAdmission`; `Store`-as-a-whole, `ReadStore`,
-  `RecoveryService`, and `audit.Appender` explicitly out.
-- `ReindexAdmission v0`: embeds exactly the three branch ports —
-  fleet `ReindexRequester`, repository `RepositoryCatalogMatcher`,
-  repository `RepositoryReindexRequester` (branches at `reindex.go:58`,
-  `reindex_repository.go:60`/:87); `Store`-as-a-whole, `ReadStore`,
+- `DeadLetterAdmissionContractVersion = "v0"`: `DeadLetterWorkItems`
+  only (call `facts.go:166`); the sibling `dead-letters/query` read
+  stays under the D1 `AdminReadAdmission`; `Store`-as-a-whole,
+  `ReadStore`, `RecoveryService`, and `audit.Appender` explicitly out.
+- `ReindexAdmissionContractVersion = "v0"`: embeds exactly the three
+  branch ports: fleet `RequestReindex` (call `reindex.go:83`),
+  repository `MatchRepositories` (call `reindex_repository.go:67`),
+  and repository `RequestRepositoryReindex` (call
+  `reindex_repository.go:112`); `Store`-as-a-whole, `ReadStore`,
   `RecoveryService`, `audit.Appender`, and the `reindex/progress`
   read explicitly out.
-- `SkipAdmission v0`: `SkipRepositoryWorkItems` only (call
-  `facts.go:212`); `Store`-as-a-whole, `ReadStore`,
+- `SkipAdmissionContractVersion = "v1"`: `SkipRepositoryWorkItems`
+  (call `facts.go:234`) plus `ResolveReopenTarget` (call
+  `facts.go:266`), added by `#11783` so a keyed skip resolves its
+  selector before the idempotency claim and an ambiguous selector
+  leaves the key unused; `Store`-as-a-whole, `ReadStore`,
   `RecoveryService`, and `audit.Appender` explicitly out.
 
-`scripts/check-parity.sh` gates all four at `SRC_SHA_D7`
-(`19de7346d11a184bf88d8f307b5d7a9ced0a4657`).
+`scripts/check-parity.sh` gates all seven files at `SRC_SHA_D7`
+(`1b0fb89a56270036d213f257f5a1e99d0ffed3ab`).
 
 ## Arbiter binding conditions (eshu-hq/eshu#10312, APPROVED-WITH-CONDITIONS)
 
@@ -185,18 +198,28 @@ This lane re-implements nothing.
 `eshu-hq/eshu` import) alongside the carve-out, sealed-state, 401,
 no-retry, envelope-parity, and duplicate proofs above.
 
-OpenAPI: the four route entries move as a line-verbatim subset of the
-pinned core file at the D7 merge (satellite-design Decision 5(c); the
-D7 merge leaves `admin.go` byte-identical to the recovery pin, same
-sha256). The four path keys (`backfill`, `dead-letter`, `reindex`,
-`skip`) are unique to this lane and separable from the C-c2, D3, and
-relayed keys sharing that file: none of the four entries references a
-shared schema (only the versioned response `$ref`s every lane already
-carries), so this lane ports no schemas alongside the entries.
-Assembly adds no new components; `TestSpec_LocalRefsResolve` fails
-closed on a dangling `$ref`. The served dest spec therefore covers
-exactly the landed families, and no served key duplicates another
-lane's route.
+OpenAPI: the four route entries move verbatim from the pinned core
+files at the D7 merge (satellite-design Decision 5(c)): reindex from
+`admin.go`, dead-letter, skip, and backfill from `admin_queries.go`,
+with the five `admin_schemas.go` constants they splice
+(`adminWorkItemSchema`, `adminBackfillRequestSchema`,
+`adminIdempotencyKeyParameter`, `adminKeyedFields`,
+`adminWorkItemMutationSchema`) kept as Go source in
+`openapi/paths/status/admin_d7.go`. Because core splices those
+constants with string concatenation, no line-presence subset proves the
+served bytes: `scripts/check-parity.sh` pins the three core files
+byte-for-byte, and `TestSpec_D7FragmentMatchesPinnedCore` evaluates the
+pinned constants and requires `AdminD7` to equal the four entries byte
+for byte. Each entry documents the optional `Idempotency-Key` header
+(1 to 255 visible ASCII characters), a 409 for a key conflict, and the
+optional `idempotency_key` and `duplicate` response fields
+(`TestSpec_D7DocumentsIdempotencyKey`). The four path keys are unique
+to this lane and separable from the C-c2, D3, and relayed keys sharing
+those files. Assembly adds no new components: the entries reference
+only `ErrorResponse` and the versioned response `$ref`s every lane
+already carries, and `TestSpec_LocalRefsResolve` fails closed on a
+dangling `$ref`. The served dest spec therefore covers exactly the
+landed families, and no served key duplicates another lane's route.
 
 ## Envelope scope-honesty label
 
