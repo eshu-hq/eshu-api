@@ -16,7 +16,10 @@ import (
 )
 
 // Collector terminal-failure acknowledgements reader (satellite
-// eshu-hq/eshu-api#321). ListTerminalFailureAcks satisfies the pinned
+// eshu-hq/eshu-api#321). Differential oracle, not wired, removed in the
+// follow-up: since #322 PR 1 the lane serves through core's reader
+// (internal/failureread, coreserve.NewCollectorFailureReader), and
+// TestCollectorFailureReaderLive compares the two byte for byte. ListTerminalFailureAcks satisfies the pinned
 // apilib TerminalFailureAckReader port behind the flag-gated
 // acknowledgements query lane. It follows core
 // TerminalFailureAckStore.ListTerminalFailureAcks at eshu 826eb8b9d2

@@ -24,13 +24,14 @@
 // local DefaultReconcileInterval). A pin refresh therefore fails the
 // test until the mirror moves in the same change.
 //
-// The mirror is a transition vehicle. It is replaced by a core export of
-// the terminal-failure reader once core ships one; until then the lane
-// that uses it stays flag-gated and is not counted as migrated (see
-// docs/decisions/admin-p0-census.md, #322 block). Vocabulary skew is the
-// named risk: after a core deploy that registers a new class, this
-// mirror reports it as unknown or extension_defined until the pin and
-// the mirror are refreshed.
+// The mirror is now the differential oracle, not wired, removed in the
+// follow-up. Core ships the reader (coreserve v0.3.0
+// NewCollectorFailureReader), and since eshu-hq/eshu-api#322 PR 1 both
+// lanes serve through it (internal/failureread); only the unwired
+// internal/adminread oracle readers import this package.
+// vocabulary_differential_test.go requires the mirror to equal the real
+// reader's bounding over every kind and class (see
+// docs/decisions/admin-p0-census.md, #322 block).
 //
 // The package is a stdlib-only leaf: it reads no store and logs nothing.
 // Its outputs are bounded tokens, so a raw persisted class or operation
