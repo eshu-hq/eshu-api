@@ -286,22 +286,26 @@ ahead of the generic relay with the AllScopes family authorizer,
 method, path, query, headers, and body forwarded to the same core
 route, core bytes relayed back unmodified. Dest mints no idempotency
 key, keeps no ledger row, appends no audit event, and runs no
-finalize — the claim/complete pair (where the core handler has one)
-runs core-side on every forwarded request. Proof per clone:
+finalize — since eshu-hq/eshu#11783 the optional `Idempotency-Key`
+header claim and complete on the shared `admin_replay_requests` ledger
+and the accepted and deny audit events run core-side on every
+forwarded request. Proof per clone:
 failing-first conformance, idempotency-key bytes forwarded untouched
-(validity stays core's judgment), zero dest retries with the
+(validity stays core's judgment), the optional `Idempotency-Key` header
+forwarded exactly as sent with an omitted header staying absent
+(`TestD7Native_IdempotencyKeyHeaderReachesCore`), zero dest retries with the
 unstable-core matrix (500, retryable and permanent 503s, dead core,
 pre-cancel and mid-flight cancel — exactly one upstream hit each),
 response-envelope parity vs the legacy relay (byte-identical status,
 headers, body across the outcome matrix in both shapes), duplicate
 deliveries no worse than direct core (2 hits, recorded outcome
-replayed; backfill records a second row — not even state-idempotent,
-disclosed), no-core-import, the contract with revert-to-relay
+replayed; a keyless backfill records a second row — not even
+state-idempotent, disclosed), no-core-import, the contract with revert-to-relay
 rollback, and the satellite-owned clone-latency gate
 (`docs/d7-latency.md`: dead-letter 0.91x, reindex 0.90x vs the 1.50
 budget). Scope honesty: tier-C dispatch only — not termination, not
-removal readiness. The ledger deficit stays open; serialization
-dest-side is not a substitute for it. Termination stays last among
+removal readiness. Serialization dest-side is no substitute for
+core's ledger. Termination stays last among
 mutations on D0-proven transport.
 
 ## Tier-C dispatch clones (D8)

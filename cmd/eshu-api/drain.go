@@ -36,7 +36,10 @@ type readinessFlipper interface{ BeginDrain() }
 // poolCloser is one backing pool the drain closes last. name is the
 // closed pool vocabulary of the timeout log line: otel_providers (the
 // flag-ON OTEL providers, closed first; see (*boot).closers),
-// admin_read, auth_read, graph_read.
+// auth_library_pools, admin_read, auth_read, graph_read.
+// auth_library_pools (the auth library session and audit pools, opened
+// only with ESHU_API_AUTH_COMPUTE on and a G2 DSN set) closes last:
+// pools close in reverse open order and it opens first.
 type poolCloser struct {
 	name  string
 	close func(context.Context)

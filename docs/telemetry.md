@@ -168,9 +168,12 @@ three, since no request was forced.
 `second_signal`), `forced_requests` (in flight when the forced close
 began), `abandoned_requests` (still running after the 5 s settle), and
 `drain_budget_ms`; the process then exits `1`. `eshu-api pool close
-timed out` (error) carries `pool` (`otel_providers`, `admin_read`,
-`auth_read`, `graph_read`) for each closer not finished within the 5 s
-bound. With the compute flag on, `otel_providers` closes first: it
+timed out` (error) carries `pool` (`otel_providers`, `auth_library_pools`,
+`admin_read`, `auth_read`, `graph_read`) for each closer not finished
+within the 5 s bound. `auth_library_pools` is the auth library session
+and audit pools, opened only with `ESHU_API_AUTH_COMPUTE` on and a G2
+DSN set; it closes last, because pools close in reverse open order and
+it opens first. With the compute flag on, `otel_providers` closes first: it
 flushes queued spans and stops the OTEL providers within its own 2 s
 sub-bound, so a stuck collector cannot starve the pools behind it. If
 that flush is cut short, it logs `eshu-api otel providers shutdown
