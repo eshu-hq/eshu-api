@@ -4,6 +4,7 @@
 package poolbudget
 
 import (
+	"math"
 	"strings"
 	"testing"
 )
@@ -192,5 +193,58 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	}
 	if got := PrimaryLine(22 + 6).Total(); got != 989 {
 		t.Fatalf("adminwrite plus auth total = %d, want 989", got)
+	}
+}
+
+// TestSaturatingArithmeticNeverWraps pins the overflow guard behind
+// Total: terms that wrap a naive int sum or product clamp to MaxInt.
+func TestSaturatingArithmeticNeverWraps(t *testing.T) {
+	t.Parallel()
+	if got := SaturatingAdd(2, 3); got != 5 {
+		t.Fatalf("SaturatingAdd(2,3) = %d", got)
+	}
+	if got := SaturatingAdd(math.MaxInt, 1); got != math.MaxInt {
+		t.Fatalf("SaturatingAdd(MaxInt,1) = %d, want MaxInt", got)
+	}
+	if got := SaturatingAdd(math.MaxInt/2+1, math.MaxInt/2+1); got != math.MaxInt {
+		t.Fatalf("half+half = %d, want MaxInt", got)
+	}
+	if got := SaturatingAdd(math.MinInt, -1); got != math.MinInt {
+		t.Fatalf("SaturatingAdd(MinInt,-1) = %d, want MinInt", got)
+	}
+	if got := SaturatingMul(7, 6); got != 42 {
+		t.Fatalf("SaturatingMul(7,6) = %d", got)
+	}
+	if got := SaturatingMul(math.MaxInt, 2); got != math.MaxInt {
+		t.Fatalf("SaturatingMul(MaxInt,2) = %d, want MaxInt", got)
+	}
+	if got := SaturatingMul(math.MaxInt/2+1, 2); got != math.MaxInt {
+		t.Fatalf("SaturatingMul(half+1,2) = %d, want MaxInt", got)
+	}
+	if got := SaturatingMul(0, math.MaxInt); got != 0 {
+		t.Fatalf("SaturatingMul(0,MaxInt) = %d, want 0", got)
+	}
+}
+
+// TestTotalAndValidateRefuseHugePerReplica proves a per-replica ceiling
+// whose product with the replica count wraps still refuses.
+func TestTotalAndValidateRefuseHugePerReplica(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int{math.MaxInt, math.MaxInt - 1, math.MaxInt/2 + 1, math.MaxInt / 2} {
+		b := PrimaryLine(n)
+		if got := b.Total(); got <= b.ServerMaxConnections {
+			t.Fatalf("PrimaryLine(%d).Total() = %d wrapped under the server ceiling", n, got)
+		}
+		if err := b.Validate(); err == nil {
+			t.Fatalf("PrimaryLine(%d) must refuse", n)
+		}
+	}
+	b := Budget{ServerMaxConnections: 10, PerReplicaMaxConns: 1, MaxReplicas: math.MaxInt, SurgeReplicas: 1}
+	if err := b.Validate(); err == nil {
+		t.Fatal("replica sum that wraps must refuse")
+	}
+	b = Budget{ServerMaxConnections: 10, PerReplicaMaxConns: 2, MaxReplicas: math.MaxInt / 2, SurgeReplicas: 1}
+	if err := b.Validate(); err == nil {
+		t.Fatal("per-replica x replicas that wraps must refuse")
 	}
 }

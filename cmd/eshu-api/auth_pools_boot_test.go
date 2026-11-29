@@ -8,6 +8,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -230,5 +231,20 @@ func TestBootAuthPoolsCloseOnLaterFailure(t *testing.T) {
 	defer cancel()
 	if _, err := db.Conn(ctx); err == nil || !strings.Contains(err.Error(), "database is closed") {
 		t.Fatalf("db.Conn after the failed boot = %v, want the closed-pool error", err)
+	}
+}
+
+// TestValidatePrimaryLineNeverWraps pins that two family demands whose
+// naive sum wraps negative still refuse (#518).
+func TestValidatePrimaryLineNeverWraps(t *testing.T) {
+	for _, tc := range [][2]int{
+		{math.MaxInt, math.MaxInt},
+		{math.MaxInt/2 + 1, math.MaxInt/2 + 1},
+		{math.MaxInt, 1},
+		{math.MaxInt / 2, 0},
+	} {
+		if err := validatePrimaryLine(tc[0], tc[1]); err == nil {
+			t.Fatalf("validatePrimaryLine(%d, %d) must refuse", tc[0], tc[1])
+		}
 	}
 }

@@ -5,6 +5,7 @@ package poolbudget
 
 import (
 	"fmt"
+	"math"
 )
 
 // Budget pins the global connection arithmetic from ADR-0002: the
@@ -43,9 +44,42 @@ func (b Budget) Formula() string {
 	return "PerReplicaMaxConns x (MaxReplicas + SurgeReplicas) + CoreAPIBudget + Headroom <= ServerMaxConnections"
 }
 
-// Total is the fleet-wide connection demand this budget implies.
+// Total is the fleet-wide connection demand this budget implies. Every
+// add and multiply saturates at math.MaxInt (or math.MinInt), so an
+// oversized ceiling reads as an oversized demand instead of wrapping
+// negative and slipping under ServerMaxConnections.
 func (b Budget) Total() int {
-	return b.PerReplicaMaxConns*(b.MaxReplicas+b.SurgeReplicas) + b.CoreAPIBudget + b.Headroom
+	replicas := SaturatingAdd(b.MaxReplicas, b.SurgeReplicas)
+	fleet := SaturatingMul(b.PerReplicaMaxConns, replicas)
+	return SaturatingAdd(SaturatingAdd(fleet, b.CoreAPIBudget), b.Headroom)
+}
+
+// SaturatingAdd returns a+b clamped to [math.MinInt, math.MaxInt]. It
+// never wraps.
+func SaturatingAdd(a, b int) int {
+	if b > 0 && a > math.MaxInt-b {
+		return math.MaxInt
+	}
+	if b < 0 && a < math.MinInt-b {
+		return math.MinInt
+	}
+	return a + b
+}
+
+// SaturatingMul returns a*b clamped to [math.MinInt, math.MaxInt]. It
+// never wraps.
+func SaturatingMul(a, b int) int {
+	if a == 0 || b == 0 {
+		return 0
+	}
+	p := a * b
+	if (a == -1 && b == math.MinInt) || (b == -1 && a == math.MinInt) || p/b != a {
+		if (a > 0) == (b > 0) {
+			return math.MaxInt
+		}
+		return math.MinInt
+	}
+	return p
 }
 
 // Validate fails closed on any budget that overflows the server

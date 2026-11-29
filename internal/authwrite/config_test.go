@@ -5,6 +5,7 @@ package authwrite
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -180,5 +181,22 @@ func TestLoginIdentityIncludesRole(t *testing.T) {
 	env[AuditDSNEnv] = "postgres://shared:p@h/db?role=role_a"
 	if _, err := LoadConfig(envMap(env)); err == nil {
 		t.Fatal("same user and role must refuse")
+	}
+}
+
+// TestPerReplicaConnsNeverWraps builds a config directly so the sum is
+// proven overflow-safe independent of the per-pool cap (#518).
+func TestPerReplicaConnsNeverWraps(t *testing.T) {
+	var cfg Config
+	cfg.entries = append(cfg.entries,
+		poolConfig{pool: Session, maxConns: math.MaxInt},
+		poolConfig{pool: Audit, maxConns: math.MaxInt},
+	)
+	got := cfg.PerReplicaConns()
+	if got <= 0 {
+		t.Fatalf("PerReplicaConns = %d, wrapped negative", got)
+	}
+	if err := poolbudget.PrimaryLine(got).Validate(); err == nil {
+		t.Fatal("a saturated demand must refuse")
 	}
 }

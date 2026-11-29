@@ -71,7 +71,7 @@ func openAuthPools(getenv func(string) string, log *slog.Logger) (*authwrite.Poo
 		"configured", authwrite.Names(cfg.Configured()),
 		"absent", authwrite.Names(cfg.Absent()),
 		"per_replica_conns", authPerReplica,
-		"primary_line_total", poolbudget.PrimaryLine(authPerReplica+adminWritePerReplica).Total(),
+		"primary_line_total", poolbudget.PrimaryLine(poolbudget.SaturatingAdd(authPerReplica, adminWritePerReplica)).Total(),
 	)
 	if len(cfg.Configured()) == 0 {
 		return nil, nil
@@ -87,7 +87,7 @@ func openAuthPools(getenv func(string) string, log *slog.Logger) (*authwrite.Poo
 // primary-line pool family against the live primary line. Zero demand
 // opens nothing and passes.
 func validatePrimaryLine(authPerReplica, adminWritePerReplica int) error {
-	total := authPerReplica + adminWritePerReplica
+	total := poolbudget.SaturatingAdd(authPerReplica, adminWritePerReplica)
 	if total == 0 {
 		return nil
 	}
