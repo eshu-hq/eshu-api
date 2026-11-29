@@ -263,9 +263,21 @@ these grants to iac; diff it against this list.
 - **Telemetry** — OFF `core_ok` vs ON `local_ok`; ON adds no core latency.
 - **Pool budget** — the two pools are the #512 budget,
   `(4 + 2) x (1 + 1) = 12` on the primary line at the defaults.
-- **No request budget** — the G2 lane sets no per-request deadline of
-  its own yet; a slow identity store holds the request until the client
-  or the pool gives up. Tracked by `eshu-hq/eshu-api#524`.
+- **Request budget** — the G2 lane bounds each library call with one
+  deadline, `api.AuthG2RequestBudget` (4s, a design default below the 5s
+  pool connect timeout), applied once in `serveAuthG2Local` and never per
+  store (`eshu-hq/eshu-api#524`). The library has no budget of its own,
+  and on a context error its cookie path answers a bare 401: a false
+  denial of a valid cookie. So when the library first writes after the
+  deadline, the lane drops the library's headers and answers its own
+  `503` `backend_unavailable` with `Retry-After`, filed
+  `local_retryable_503` with `failure=timeout`. This is a recorded N1
+  deviation limited to answers written after expiry; core has no budget,
+  so there is no core answer to match. An answer written before the
+  deadline passes through byte for byte, a canceled caller is not an
+  expiry, and flag off the d8 lane gets no deadline
+  (`TestAuthG2StalledStoreReturnsWithinBudget`, the
+  `TestAuthG2Budget*` unit tests).
 - **Credential-less traffic writes audit rows** — flag off, a
   credential-less request answers the D8 401 with no database contact.
   Flag on, every such request reaches the library and `INSERT`s one

@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgproto3"
+
+	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/authwrite"
+)
+
+// Auth-G2 request budget (eshu-hq/eshu-api#524) against the real library:
+// both G2 pools point at a PostgreSQL wire server that accepts and stalls,
+// either in the startup handshake or after it, on the first library
+// query. Every G2 route and credential class that reaches the store must
+// answer the lane's retryable 503 (never the library's false 401) within
+// the production budget plus slack, and leave no connection checked out.
+
+// stallSlack is the headroom over api.AuthG2RequestBudget a stalled
+// request may take: the expiry answer is written synchronously at the
+// library's first commit, after its store call returns on the deadline.
+const stallSlack = 1500 * time.Millisecond
+
+// stallSessionConns sizes the session pool to the parallel request burst,
+// so every dial runs under a request context. A request that queues for a
+// connection instead makes database/sql hand the dial to its single
+// background opener, which dials with no request context: against a
+// stalled handshake each such dial holds an open slot for the full 5s
+// connect timeout, one after another, after the requests already answered.
+const stallSessionConns = 9
+
+// stallPG is a PostgreSQL wire server on a unix socket that never answers
+// a library query. With midQuery false it never answers the startup
+// either; with midQuery true it completes the startup and the two
+// primary-pin probes (simple queries) and then stalls on the first
+// extended-protocol message.
+type stallPG struct {
+	dir      string
+	midQuery bool
+
+	mu    sync.Mutex
+	conns []net.Conn
+}
+
+func newStallPG(t *testing.T, midQuery bool) *stallPG {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "pgstall")
+	if err != nil {
+		t.Fatalf("socket dir: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	ln, err := net.Listen("unix", filepath.Join(dir, ".s.PGSQL.5432"))
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	s := &stallPG{dir: dir, midQuery: midQuery}
+	t.Cleanup(func() {
+		_ = ln.Close()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, c := range s.conns {
+			_ = c.Close()
+		}
+	})
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			s.mu.Lock()
+			s.conns = append(s.conns, c)
+			s.mu.Unlock()
+			go s.serve(c)
+		}
+	}()
+	return s
+}
+
+func (s *stallPG) serve(c net.Conn) {
+	defer func() { _ = c.Close() }()
+	if !s.midQuery {
+		_, _ = io.Copy(io.Discard, c) // stall the handshake until the client gives up
+		return
+	}
+	be := pgproto3.NewBackend(c, c)
+	for {
+		m, err := be.ReceiveStartupMessage()
+		if err != nil {
+			return
+		}
+		if _, ok := m.(*pgproto3.SSLRequest); ok {
+			if _, err := c.Write([]byte("N")); err != nil {
+				return
+			}
+			continue
+		}
+		if _, ok := m.(*pgproto3.StartupMessage); !ok {
+			return // a cancel request or anything else: hang up
+		}
+		break
+	}
+	be.Send(&pgproto3.AuthenticationOk{})
+	be.Send(&pgproto3.BackendKeyData{ProcessID: 1, SecretKey: []byte{0, 0, 0, 1}})
+	be.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
+	if err := be.Flush(); err != nil {
+		return
+	}
+	for {
+		m, err := be.Receive()
+		if err != nil {
+			return
+		}
+		q, ok := m.(*pgproto3.Query)
+		if !ok {
+			_, _ = io.Copy(io.Discard, c) // stall mid-query until the client gives up
+			return
+		}
+		val := "1"
+		switch {
+		case strings.Contains(q.String, "pg_is_in_recovery"):
+			val = "f"
+		case strings.Contains(q.String, "transaction_read_only"):
+			val = "off"
+		}
+		be.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
+			{Name: []byte("c"), DataTypeOID: 25, DataTypeSize: -1, TypeModifier: -1},
+		}})
+		be.Send(&pgproto3.DataRow{Values: [][]byte{[]byte(val)}})
+		be.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
+		be.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
+		if err := be.Flush(); err != nil {
+			return
+		}
+	}
+}
+
+// stallDest boots one flag-ON dest the production way with both G2 pools
+// on pg and returns its handler and the pools.
+func stallDest(t *testing.T, pg *stallPG) (http.Handler, *authwrite.Pools) {
+	t.Helper()
+	restoreOtelGlobal(t)
+	dsn := func(user string) string {
+		return "postgres://" + user + "@/eshu?sslmode=disable&host=" + pg.dir
+	}
+	env := map[string]string{
+		api.AuthComputeEnvVar:        "1",
+		"ESHU_AUTH_SECRET_ENC_KEY":   testDEK(t),
+		authwrite.SessionDSNEnv:      dsn("g2stall_session"),
+		authwrite.AuditDSNEnv:        dsn("g2stall_audit"),
+		authwrite.SessionMaxConnsEnv: strconv.Itoa(stallSessionConns),
+	}
+	cfg, err := authwrite.LoadConfig(bootEnv(env))
+	if err != nil {
+		t.Fatalf("authwrite.LoadConfig: %v", err)
+	}
+	pools, err := authwrite.Open(cfg)
+	if err != nil {
+		t.Fatalf("authwrite.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = pools.Close() })
+	core, calls := failingCore(t)
+	t.Cleanup(func() {
+		if n := calls.Load(); n != 0 {
+			t.Errorf("dest contacted core %d times with the store stalled, want 0", n)
+		}
+	})
+	srv := api.NewServer(core.URL, g2FixtureKey)
+	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("applyAuthComputeWith: %v", err)
+	}
+	shutdownLibraryAuth(t, lib)
+	if lib == nil || lib.g2 == nil {
+		t.Fatal("dest boot did not mount the G2 library")
+	}
+	return srv.Handler(""), pools
+}
+
+// TestAuthG2StalledStoreReturnsWithinBudget drives every G2 route with a
+// session cookie, the shared key, and a scoped token against a store that
+// stalls in the handshake and mid-query. Each request answers the lane
+// 503 with Retry-After inside the budget plus slack, never the library's
+// 401, and both pools end with no connection in use.
+func TestAuthG2StalledStoreReturnsWithinBudget(t *testing.T) {
+	routes := []string{"/api/v0/auth/browser-session", "/api/v0/auth/sessions", "/api/v0/auth/profile"}
+	creds := []g2Case{
+		{name: "cookie", apply: cookie("__Host-eshu_session", g2CookieValid)},
+		{name: "shared_key", apply: bearer(g2FixtureKey)},
+		{name: "scoped_token", apply: bearer(g2TokenValid)},
+	}
+	for _, mode := range []struct {
+		name     string
+		midQuery bool
+	}{{"handshake", false}, {"mid_query", true}} {
+		t.Run(mode.name, func(t *testing.T) {
+			t.Parallel()
+			dest, pools := stallDest(t, newStallPG(t, mode.midQuery))
+			// Plain goroutines, not parallel subtests: the whole burst must be
+			// in flight at once whatever -parallel allows.
+			var wg sync.WaitGroup
+			for _, path := range routes {
+				for _, c := range creds {
+					wg.Add(1)
+					go func() {
+						defer wg.Done()
+						stallRequest(t, dest, path, c)
+					}()
+				}
+			}
+			wg.Wait()
+			for _, pool := range []authwrite.Pool{authwrite.Session, authwrite.Audit} {
+				waitNoneInUse(t, pools, pool)
+			}
+		})
+	}
+}
+
+// stallRequest runs one request against the stalled dest and checks the
+// lane 503 arrives inside the budget plus slack. It reports with Errorf
+// only, so goroutines may call it.
+func stallRequest(t *testing.T, dest http.Handler, path string, c g2Case) {
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	c.apply(req)
+	rec := httptest.NewRecorder()
+	start := time.Now()
+	dest.ServeHTTP(rec, req)
+	elapsed := time.Since(start)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("GET %s [%s] = %d %q after %s, want the lane 503", path, c.name, rec.Code, rec.Body.String(), elapsed)
+		return
+	}
+	if rec.Header().Get("Retry-After") == "" {
+		t.Errorf("GET %s [%s] 503 has no Retry-After", path, c.name)
+	}
+	if !strings.Contains(rec.Body.String(), `"backend_unavailable"`) {
+		t.Errorf("GET %s [%s] body %q, want backend_unavailable", path, c.name, rec.Body.String())
+	}
+	if limit := api.AuthG2RequestBudget + stallSlack; elapsed > limit {
+		t.Errorf("GET %s [%s] took %s, want under %s", path, c.name, elapsed, limit)
+	}
+}
+
+// waitNoneInUse waits briefly for pool to report no connection in use.
+// database/sql counts a dial in progress as in use, so the bound holds
+// only while no request queued for a connection (see stallSessionConns).
+func waitNoneInUse(t *testing.T, pools *authwrite.Pools, pool authwrite.Pool) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for {
+		inUse := pools.Stats(pool).InUse
+		if inUse == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s pool in_use = %d after the stalled requests, want 0", pool, inUse)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
