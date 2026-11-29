@@ -1061,7 +1061,7 @@ the owner accepts the vocabulary skew in writing.
   is not `projection_current` answers the fixed 500 where core answers
   200 (`TestListTerminalFailureAcksInstanceRule`, the live proof, and
   the not-current leg). For a fence-suppressed disabled public-advisory
-  instance this is permanent until the core issue below lands. The
+  instance this is permanent until eshu-hq/eshu#11755 (the core issue below) lands. The
   instance, kind, or scope filter excludes the row and serves the rest.
   (c) the 30 s budget answers the fixed 500 on expiry.
   (d) headers that core middleware adds on the relay path are
@@ -1117,7 +1117,7 @@ the owner accepts the vocabulary skew in writing.
   A core deploy that registers a new class changes both the bounded
   class and which records are hosted-sensitive, until the pin and the
   mirror are refreshed.
-- **Core issue (to file in eshu-hq/eshu; not yet filed)** —
+- **Core issue (tracked on eshu-hq/eshu#11755, which carries the #321 addition comment)** —
   "collector_instances projection: fence-suppressed disabled
   public-advisory rows never become projection_current; the satellite
   acknowledgements reader needs every acknowledged instance projected".
@@ -1138,7 +1138,7 @@ the owner accepts the vocabulary skew in writing.
   i.collector_kind WHERE i.projection_current IS NOT TRUE GROUP BY 1,
   2`. Enable only when it returns zero rows, or when every listed
   instance answers 200 under ON with its `instance_id` filter.
-  Otherwise enablement waits on core issue (i).
+  Otherwise enablement waits on core issue (i) (eshu-hq/eshu#11755).
 - **Live proof (gates enablement and the epic tick; not run)** — on
   ops-qa. Preconditions: deployed core contains `826eb8b9d2` with 367
   and 368 applied; `git diff --stat` between the pin and the deployed
