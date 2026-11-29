@@ -93,8 +93,10 @@ Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 10 at the defaults (session 4,
 audit 2, admin read 2, session write 2; 8 before the session write
 pool), out of the 33-per-replica share they split with the admin writer
-pools. A 22-connection admin writer reservation would leave 1, so any
-later pool needs a fresh primary connection census first
+pools. One enabled admin mutation lane reserves 4 at the defaults
+(14 of 33 with these pools) and each further lane adds its own, with 22
+the ceiling the joint check admits, so any later pool needs a fresh
+primary connection census first
 ([configuration](reference/configuration.md)). A pool closed during
 the drain keeps reporting its final counts.
 
