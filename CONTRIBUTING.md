@@ -110,8 +110,9 @@ on Docker Hub, which is PostgreSQL 18.7. The org's GHCR copy,
 an older index that is PostgreSQL 18.6. The lanes pass on 18.6, but they
 stay on 18.7 because 18.7 changed privilege checks that these
 least-privilege proofs exist to see. They move to the GHCR copy once it
-carries the same digest (eshu-hq/eshu-api#545). Until then the lanes use
-Docker Hub's anonymous pull limit: a job that fails in
+carries the same digest (eshu-hq/eshu-api#545, blocked on the mirror refresh
+eshu-hq/eshu#11819). Until then the lanes share Docker Hub's anonymous pull
+limit: a job that fails in
 `Initialize containers` with `toomanyrequests` hit that limit, so re-run it.
 
 The `ESHU_TEST_NEO4J_URI` graph-read proof also skips without a server;
