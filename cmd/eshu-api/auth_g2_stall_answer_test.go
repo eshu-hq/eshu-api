@@ -48,9 +48,11 @@ const stallLibraryUnauthenticated = `"unauthenticated"`
 // session resolver answers a bare 401 for any store error, including that
 // same closed connection, so a cookie request can get the library's 401 in
 // the few milliseconds before its own deadline (core answers it too, with
-// no budget at all). It is accepted only when it is committed inside
-// stallEdge of the budget, where the sibling expiries cluster; a 401
-// anywhere earlier is a false denial the budget must not allow, and a
+// no budget at all). It is accepted only when it is committed from
+// stallEdge before the budget up to the slack after it (the post-budget
+// tail is the same window the 503 answers get), where the sibling
+// expiries cluster; a 401 anywhere earlier is a false denial the budget
+// must not allow, and a
 // shared-key or scoped-token 401 is never accepted. It returns one line per
 // violation.
 func stallAnswerProblems(cred string, code int, h http.Header, body string, answered time.Duration) []string {
