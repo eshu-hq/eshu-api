@@ -53,12 +53,12 @@ The ruling's clone-lane conditions are binding on this lane, and each
 is discharged or recorded below:
 
 1. **Client-stable idempotency keys with request fingerprints.**
-   Tier-C clones neither mint nor validate keys: the key bytes forward
-   untouched and core judges them (`TestD7Native_IdempotencyKeyForwardsUntouched`:
-   a present key arrives core-side byte-identical; a missing key still
-   forwards exactly once and relays core's 400). The ledger that makes
-   a retried key safe is the open termination obligation, not dest
-   behavior. Dest invents, strips, or synthesizes no key field.
+   Tier-C clones neither mint nor validate keys. Core's key is the
+   `Idempotency-Key` header, which crosses with every other non-hop
+   header (`forwardToCore`); `TestD7Native_IdempotencyKeyHeaderReachesCore`
+   pins it (once, omitted, blank, repeated). The ledger
+   that makes a retried key safe is core's `admin_replay_requests`,
+   not dest behavior. Dest invents, strips, or synthesizes no key.
 2. **Finalize/audit bound stack.** The real model is `WithoutCancel` +
    2s `defaultFinalizeTimeout` with a nested 500ms `audit.AppendTimeout`
    per append — and it runs entirely core-side on every forwarded
@@ -66,11 +66,11 @@ is discharged or recorded below:
    Dest adds no finalize of its own; the only dest-side bound on the
    lane is the shared 30s dispatch timeout. Audit posture per clone:
    best-effort-after-commit core-side, unchanged from direct core
-   (parity, not a behavior change) — dest appends nothing, and where
-   core emits no allow-path event today (backfill, dead-letter,
-   reindex, skip-allow) the clone emits none either. No fail-closed
-   audit is introduced by this lane; the termination lane must state
-   its choice explicitly.
+   (parity, not a behavior change) — dest appends nothing. Since
+   `eshu-hq/eshu#11783` core appends an accepted event after each
+   commit and a deny event for an invalid or reused key. No
+   fail-closed audit is introduced by this lane; the termination lane
+   must state its choice explicitly.
 3. **No single core object satisfies ReindexAdmission.** Dest composes
    nothing: this clone forwards to the already-composed core route
    (`POST /api/v0/admin/reindex`), which fans out to the fleet branch
@@ -97,8 +97,8 @@ is discharged or recorded below:
    revert-to-relay (below).
 5. **Serialization is not a substitute for the replay ledger.** Dest
    holds no queue, no dedup cache, no single-flight: the parallel
-   probe pins 16 callers to 16 upstream hits. The ledger deficit stays
-   open in this contract (see per-operation obligations).
+   probe pins 16 callers to 16 upstream hits. The ledger is core's and
+   covers keyed requests only (see per-operation obligations).
 6. **Termination stays last among mutations on D0-proven transport.**
    These are clones, not termination: the in-tree routes stay
    authoritative, and the served spec carries the clone label, not a
@@ -106,12 +106,12 @@ is discharged or recorded below:
 
 ## HTTP shape
 
-- Backfill: explicit reason (and the key field the termination lane
-  will claim; today core records the request without claiming it). A
-  200 carries the recorded request; a re-run records a second row.
-- Dead-letter: explicit work-item selection, reason, and the key field
-  the termination lane will claim. A 200 sets the same `dead_letter`
-  state again on re-run.
+- All four: an optional `Idempotency-Key` header, one value of 1 to
+  255 visible ASCII bytes; blank, repeated, or longer answers 400.
+- Backfill: `scope_id` or `generation_id`, plus the operator note. A
+  200 carries the recorded request.
+- Dead-letter: `work_item_ids`, `scope_id`, or `stage` (optional
+  `failure_class`, `limit`), plus the operator note. A 200 carries the count and the items (a keyed duplicate omits them).
 - Reindex: `ingester` (repository only), `scope` (workspace default,
   repository), `repositories` selectors (required with scope
   repository, rejected with scope workspace), `force` (must be true or
@@ -128,25 +128,25 @@ is discharged or recorded below:
 
 ## Per-operation idempotency/audit obligations (from the pin contracts)
 
-Each pin self-gates its operation the same way: until the termination
-lane lands the per-request key claimed core-side, the allow/deny audit
-event via `audit.Appender`, and the bounded finalize, with fresh
-arbiter review, the route stays relay-only. The clone lane does not
-discharge these — it preserves them core-side by forwarding to the
-handlers that own them:
+Core discharged these in `eshu-hq/eshu#11783` (merge `1b0fb89a5627`);
+the clone lane only forwards. The key is optional: a request with no
+`Idempotency-Key` header runs as before. With one, core claims it on
+`admin_replay_requests`: a same-key retry answers the recorded outcome,
+an unfinished or reused key answers 409, and a failed mutation or
+finalize leaves the key `in_progress` with no expiry.
 
-- Backfill: claims no key, holds no ledger row, appends no audit
-  event, runs no bounded finalize. Not even state-idempotent.
-- Dead-letter: claims no key, holds no ledger row, appends no audit
-  event, runs no bounded finalize. State-convergent; concurrent
-  duplicates both execute.
-- Reindex: claims no key, holds no ledger row, appends no audit
-  event, runs no bounded finalize. Watermark-safe on re-run;
-  concurrent duplicates both execute.
-- Skip: claims no key, holds no ledger row, runs no bounded finalize.
-  State-convergent; concurrent duplicates both execute. Only the deny
-  path audits today (`skip_refused_ambiguous_scope`); there is no
-  allow-path event.
+- Backfill: keyless, a re-run records a second row, by decision.
+  Keyed, one row per key. Accepted event `backfill_accepted`.
+- Dead-letter: keyless, state-convergent, and concurrent duplicates
+  both execute. Keyed, a retry answers the recorded count and ids.
+  Accepted event `dead_letter_accepted`.
+- Reindex: keyless, watermark-safe, and concurrent duplicates both
+  execute. Keyed, a retry answers the recorded watermarks. Accepted
+  events `reindex_accepted` and `repository_reindex_accepted`.
+- Skip: keyless and keyed as dead-letter; accepted event
+  `skip_accepted`. A keyed skip resolves its selector before the
+  claim, so an ambiguous one answers 409 with the key unused
+  (`skip_refused_ambiguous_scope`, the deny event on both paths).
 
 ## Native dispatch (tier C, D7)
 
@@ -183,7 +183,7 @@ This lane re-implements nothing.
 `scripts/check-parity.sh` gates the lane with the no-core-import proof
 (`go list -deps` over the runtime packages must show no
 `eshu-hq/eshu` import) alongside the carve-out, sealed-state, 401,
-no-retry, envelope-parity, and ledger-deficit proofs above.
+no-retry, envelope-parity, and duplicate proofs above.
 
 OpenAPI: the four route entries move as a line-verbatim subset of the
 pinned core file at the D7 merge (satellite-design Decision 5(c); the
@@ -218,3 +218,17 @@ conformance suite against the reverted tree: the ahead-of-relay
 assertions go red (the routes relay again) while every other suite
 stays green. No Plan A rehearsal is consumed by this rollback — it
 restores a proxy path, not durable state.
+
+## Core state after the pin (as of `eshu-hq/eshu` `1b0fb89a5627`)
+
+The pin records and parity gate above stay at the D7 pin (`19de7346d11a`). Core has moved
+since, in `eshu-hq/eshu#11783`:
+
+- `skip_admission_contract_test.go` now pins `SkipAdmission v1`, which
+  adds `ResolveReopenTarget`. The other three pin tests are unchanged.
+- Core's OpenAPI under `go/internal/query/openapi/paths/status/` now
+  documents the header, the 409s, and the keyed response fields. The
+  served dest fragment (`openapi/paths/status/admin_d7.go`) is the
+  subset of `admin.go` at the pin and does not carry the header.
+- The full keyed contract is core's
+  `docs/public/reference/http-api/admin-idempotency-key.md`.
