@@ -36,6 +36,40 @@ type libraryAuth struct {
 	// g2 is the NewCoreServeMux behind the G2 seam (issue #514), or nil
 	// when a pool is absent: the G2 routes then answer the G1 local 503.
 	g2 http.Handler
+	// chain is the auth chain every wave's mux shares (auth_mux_build.go),
+	// or nil when G2 left it unbuilt.
+	chain *authLibraryChain
+	// connectCounters are the per-pool connect-failure counters the waves
+	// registered so far (registerAuthPoolTelemetry).
+	connectCounters map[authwrite.Pool]func(string)
+}
+
+// applyAuthComputeWith is applyAuthCompute with the auth library pools
+// the boot opened (nil when none). With the flag on it attaches every
+// wave library mux the boot built to srv.
+func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey string, pools *authwrite.Pools, log *slog.Logger) (*libraryAuth, error) {
+	authCompute := api.AuthComputeEnabled(getenv)
+	srv.WithAuthCompute(authCompute)
+	if !authCompute {
+		return nil, nil
+	}
+	mode, err := api.BootstrapModeFromEnv(getenv)
+	if err != nil {
+		return nil, err
+	}
+	srv.WithBootstrapMode(mode)
+	lib, err := buildLibraryAuthWith(getenv, mode, apiKey, pools, log)
+	if err != nil {
+		return nil, err
+	}
+	// The flag-ON OTEL registry (issue #513) follows the hand-rolled
+	// series on GET /metrics; flag off sets no appender, so the bytes
+	// stay the base golden.
+	srv.WithMetricsAppender(lib.telemetry.writeMetrics)
+	if lib.g2 != nil {
+		srv.WithAuthG2Library(lib.g2)
+	}
+	return lib, nil
 }
 
 // buildLibraryAuthWith builds the library auth wiring for the flag-ON
@@ -85,7 +119,7 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 		governance: coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		telemetry:  tel,
 	}
-	if err := buildAuthG2(lib, authG2Inputs{
+	if err := buildAuthG2(lib, authLibraryInputs{
 		getenv:        getenv,
 		apiKey:        apiKey,
 		cookieSecure:  cookieSecure,

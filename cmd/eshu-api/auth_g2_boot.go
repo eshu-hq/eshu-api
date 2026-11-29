@@ -4,17 +4,14 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"log/slog"
 	"strings"
-	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
-	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
 // Auth-G2 L1 boot (eshu-hq/eshu-api#514, arbiter ruling on epic #69):
@@ -47,6 +44,10 @@ import (
 //     set together with both pools refuses the boot instead of letting
 //     the library start judging OIDC bearers.
 //
+// The chain, the mux, and the pool telemetry come from the shared builder
+// (cmd/eshu-api/auth_mux_build.go); this file keeps only the G2 pool
+// preconditions, the G2 WARN, and the G2 pool labels.
+//
 // Shutdown: the mux holds no closer of its own. The drain closes the
 // OTEL providers first and then the auth library pools, after the last
 // handler returned ((*boot).closers).
@@ -55,11 +56,6 @@ import (
 // bearer resolver on inside BuildScopedTokenAuth.
 const oidcBearerAudienceEnv = "ESHU_AUTH_RESOURCE_URI"
 
-// scopedTokensFileEnv is the core variable that points BuildScopedTokenAuth
-// at a scoped-token registry file, the second enforcement source besides
-// the shared key (core: internal/scopedtoken/env.go FileEnvVar).
-const scopedTokensFileEnv = "ESHU_SCOPED_TOKENS_FILE"
-
 // Pool labels on the eshu_api_db_pool_* gauges (closed set, code
 // constants).
 const (
@@ -67,53 +63,11 @@ const (
 	authG2AuditPoolLabel   = "auth_library_audit"
 )
 
-// authG2BuildTimeout bounds the scoped-token chain build. It reads a
-// registry file at most (the OIDC bearer resolver, the only builder that
-// could dial, stays off), so the bound only guards a hung filesystem.
-const authG2BuildTimeout = 30 * time.Second
-
-// authG2Inputs carries what buildAuthG2 needs besides the library holder.
-type authG2Inputs struct {
-	getenv        func(string) string
-	apiKey        string
-	cookieSecure  coreserve.CookieSecureMode
-	bootstrapMode string
-	pools         *authwrite.Pools
-	log           *slog.Logger
-}
-
-// applyAuthComputeWith is applyAuthCompute with the auth library pools
-// the boot opened (nil when none). With the flag on and both pools set
-// it also attaches the G2 library mux to srv.
-func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey string, pools *authwrite.Pools, log *slog.Logger) (*libraryAuth, error) {
-	authCompute := api.AuthComputeEnabled(getenv)
-	srv.WithAuthCompute(authCompute)
-	if !authCompute {
-		return nil, nil
-	}
-	mode, err := api.BootstrapModeFromEnv(getenv)
-	if err != nil {
-		return nil, err
-	}
-	srv.WithBootstrapMode(mode)
-	lib, err := buildLibraryAuthWith(getenv, mode, apiKey, pools, log)
-	if err != nil {
-		return nil, err
-	}
-	// The flag-ON OTEL registry (issue #513) follows the hand-rolled
-	// series on GET /metrics; flag off sets no appender, so the bytes
-	// stay the base golden.
-	srv.WithMetricsAppender(lib.telemetry.writeMetrics)
-	if lib.g2 != nil {
-		srv.WithAuthG2Library(lib.g2)
-	}
-	return lib, nil
-}
-
 // buildAuthG2 builds the G2 library mux onto lib when both pools are
-// configured, and leaves lib.g2 nil otherwise. On error the caller shuts
+// configured, and leaves lib.g2 nil otherwise. It also leaves the shared
+// auth chain on lib.chain for the later waves. On error the caller shuts
 // the telemetry down.
-func buildAuthG2(lib *libraryAuth, in authG2Inputs) error {
+func buildAuthG2(lib *libraryAuth, in authLibraryInputs) error {
 	session, haveSession := in.pools.DB(authwrite.Session)
 	audit, haveAudit := in.pools.DB(authwrite.Audit)
 	if !haveSession || !haveAudit {
@@ -139,126 +93,32 @@ func buildAuthG2(lib *libraryAuth, in authG2Inputs) error {
 		return fmt.Errorf("eshu-api: %s on: %s cannot be set while %s and %s are set: OIDC bearer resolution stays dark until its own wave; unset it",
 			api.AuthComputeEnvVar, oidcBearerAudienceEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv)
 	}
-	tel := lib.telemetry
-	store := coreserve.NewGovernanceAuditStore(audit, tel.instruments, in.log)
-	appender := coreserve.NewGovernanceAuditAppender(store)
-	if store == nil || appender == nil {
-		return fmt.Errorf("eshu-api: %s on: the governance audit store has no append surface", api.AuthComputeEnvVar)
-	}
-	counted, err := newCountingAuditAppender(appender, tel.providers.MeterProvider(), in.log)
+	store := coreserve.NewGovernanceAuditStore(audit, lib.telemetry.instruments, in.log)
+	chain, err := buildAuthLibraryChain(lib, in, session, store)
 	if err != nil {
-		return fmt.Errorf("eshu-api: %s on: audit counter: %w", api.AuthComputeEnvVar, err)
+		return err
 	}
-	// Only the mux's GovernanceAudit goes through the counted appender.
-	// The other wiring handlers (LocalIdentity, Setup, OIDC, SAML) append
-	// through this raw store, uncounted; none of them is mounted in L1.
-	wiring, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{
-		Getenv:          in.getenv,
-		DB:              session,
-		Instruments:     tel.instruments,
-		CookieSecure:    in.cookieSecure,
-		BootstrapMode:   in.bootstrapMode,
-		GovernanceAudit: store,
-		Logger:          in.log,
-	})
-	if err != nil {
-		return fmt.Errorf("eshu-api: %s on: auth-G2 library wiring: %w", api.AuthComputeEnvVar, err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), authG2BuildTimeout)
-	defer cancel()
-	scoped, err := coreserve.BuildScopedTokenAuth(ctx, coreserve.ScopedTokenDeps{
-		Getenv:      in.getenv,
-		DB:          session,
-		Instruments: tel.instruments,
-		Logger:      in.log,
-		APIKey:      in.apiKey,
-	})
-	if err != nil {
-		return fmt.Errorf("eshu-api: %s on: auth-G2 scoped-token chain: %w", api.AuthComputeEnvVar, err)
-	}
-	// The guard sits at the mux build, which later waves reuse: with no
-	// enforcement source (an empty shared key and no scoped-token file)
-	// the library opens dev-mode reads (core: internal/query/auth.go:178),
-	// while the flag-off D8 gate fails closed on the empty key. Never
-	// widen access on the flip: leave G2 unmounted.
-	if !scoped.EnforcementConfigured {
+	// The guard sits at the chain build, which later waves reuse: with no
+	// enforcement source the chain is nil. Never widen access on the flip:
+	// leave G2 unmounted.
+	if chain == nil {
 		warnAuthG2Unmounted(in.log, noEnforcementReason, []string{apiKeyEnvVar})
 		return nil
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
-		// DB, Graph, and Getenv stay nil: only the auth chain and the
-		// three G2 handlers ever see a request, and every other handler
-		// in this mux stays fail-closed.
-		DB:                        nil,
-		Graph:                     nil,
-		Getenv:                    nil,
-		APIKey:                    in.apiKey,
-		ScopedTokenResolver:       scoped.Resolver,
-		BrowserSessionResolver:    coreserve.NewBrowserSessionResolver(session, tel.instruments),
-		AuthEnforcementConfigured: scoped.EnforcementConfigured,
-		Governance:                lib.governance,
-		GovernanceAudit:           counted,
-		CookieSecure:              in.cookieSecure,
-		BootstrapMode:             in.bootstrapMode,
-		Instruments:               tel.instruments,
-		Logger:                    in.log,
-		Auth:                      wiring,
-	})
+	mux, wiring, err := buildAuthLibraryMux(lib, in, chain, authMuxClass{wave: "auth-G2", db: session, audit: store})
 	if err != nil {
-		return fmt.Errorf("eshu-api: %s on: auth-G2 library mux: %w", api.AuthComputeEnvVar, err)
+		return err
 	}
-	if err := tel.providers.RegisterDBStats(authG2SessionPoolLabel, session); err != nil {
-		return fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
-	}
-	if err := tel.providers.RegisterDBStats(authG2AuditPoolLabel, audit); err != nil {
-		return fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
-	}
-	if err := observeAuthG2ConnectFailures(tel.providers, in.pools); err != nil {
+	if err := registerAuthPoolTelemetry(lib, in.pools, map[authwrite.Pool]string{
+		authwrite.Session: authG2SessionPoolLabel,
+		authwrite.Audit:   authG2AuditPoolLabel,
+	}); err != nil {
 		return fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
 	}
 	lib.wiring = wiring
+	lib.chain = chain
 	lib.g2 = mux
 	return nil
-}
-
-// observeAuthG2ConnectFailures registers the connect-failure counter
-// (eshu-hq/eshu-api#523) for both auth library pools, under the same pool
-// labels as the gauges and with a zero row for every connect reason,
-// then points the pools' observer at it. It binds late: the pools opened
-// before the providers existed, and they never dial before first use, so
-// no failure precedes it. 2 pools x 9 reasons = 18 fixed series.
-func observeAuthG2ConnectFailures(providers *otelsdk.Providers, pools *authwrite.Pools) error {
-	reasons := authwrite.ConnectReasons()
-	count := make(map[authwrite.Pool]func(string), 2)
-	for pool, label := range map[authwrite.Pool]string{
-		authwrite.Session: authG2SessionPoolLabel,
-		authwrite.Audit:   authG2AuditPoolLabel,
-	} {
-		fn, err := providers.RegisterConnectFailures(label, reasons)
-		if err != nil {
-			return err
-		}
-		count[pool] = fn
-	}
-	pools.SetConnectObserver(func(pool authwrite.Pool, reason string) {
-		if fn, ok := count[pool]; ok {
-			fn(reason)
-		}
-	})
-	return nil
-}
-
-// noEnforcementReason is the WARN wording for a boot with no auth
-// enforcement source.
-const noEnforcementReason = "the library has no auth enforcement source (an empty shared key and no scoped-token file)"
-
-// noEnforcementSource reports, from the environment alone, that neither
-// the shared key nor a scoped-token registry file is set. It stands in
-// for the chain's EnforcementConfigured on the path that has no pools to
-// build the chain over; the OIDC bearer source cannot count, because the
-// boot refuses ESHU_AUTH_RESOURCE_URI whenever both pools are set.
-func noEnforcementSource(in authG2Inputs) bool {
-	return in.apiKey == "" && strings.TrimSpace(in.getenv(scopedTokensFileEnv)) == ""
 }
 
 // warnAuthG2Unmounted logs the one boot-time WARN for a flag-ON boot that
