@@ -15,11 +15,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // TestAdminWriteLiveProof runs the pool against a real PostgreSQL. It
 // proves a non-superuser login role connects through Open, every session
-// runs with search_path=public over a role default and a DSN value, and a
+// runs with search_path=public over a role default and a DSN value in any
+// key case, a mixed-case options key fails closed, and a
 // superuser DSN is refused with ErrSuperuser. It runs only when ESHU_TEST_PG_DSN
 // names a superuser DSN; otherwise it skips, per the repo fixture
 // convention.
@@ -83,9 +85,17 @@ func TestAdminWriteLiveProof(t *testing.T) {
 		}
 	})
 
+	// pgx sends every startup parameter in map order and the server folds
+	// parameter names, so a differently cased DSN key that survived beside
+	// the forced one would win on some connections and lose on others.
+	// Each pair runs on freshPools new pools, so a per-connection flip is
+	// caught.
 	t.Run("DSN search_path is overridden", func(t *testing.T) {
+		const freshPools = 40
 		for pair, want := range map[string]string{
 			"search_path=adminwrite_live_dsn":                "adminwrite_live_dsn",
+			"SEARCH_PATH=adminwrite_live_upper":              "adminwrite_live_upper",
+			"Search_Path=adminwrite_live_mixed":              "adminwrite_live_mixed",
 			"options=-c%20search_path%3Dadminwrite_live_opt": "adminwrite_live_opt",
 		} {
 			dsn := withQuery(login, pair)
@@ -99,8 +109,30 @@ func TestAdminWriteLiveProof(t *testing.T) {
 			if err != nil || rawPath != want {
 				t.Errorf("%s: positive control: raw search_path = %q (%v), want %q", pair, rawPath, err, want)
 			}
-			if got := showSearchPath(ctx, t, liveDB(t, dsn)); got != "public" {
-				t.Errorf("%s: search_path = %q, want public", pair, got)
+			seen := map[string]int{}
+			for range freshPools {
+				seen[freshPoolSearchPath(ctx, t, dsn)]++
+			}
+			if seen["public"] != freshPools {
+				t.Errorf("%s: search_path over %d fresh pools = %v, want public every time", pair, freshPools, seen)
+			}
+		}
+	})
+
+	// The server matches the options startup parameter by exact name, so
+	// a differently cased options key is an unknown setting and the
+	// connect fails. It cannot carry a search_path into a session.
+	t.Run("mixed-case options key fails closed", func(t *testing.T) {
+		for _, key := range []string{"Options", "OPTIONS"} {
+			db := liveDB(t, withQuery(login, key+"=-c%20search_path%3Dadminwrite_live_opt"))
+			c, err := db.Conn(ctx)
+			if err == nil {
+				_ = c.Close()
+				t.Fatalf("%s: connect succeeded, want a refused startup", key)
+			}
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "42704" {
+				t.Fatalf("%s: err = %v, want SQLSTATE 42704", key, err)
 			}
 		}
 	})
@@ -132,6 +164,24 @@ func liveDB(t *testing.T, dsn string) *sql.DB {
 	t.Cleanup(func() { _ = pools.Close() })
 	db, _ := pools.DB(Replay)
 	return db
+}
+
+// freshPoolSearchPath opens a new writer pool for dsn, reads the session
+// search_path of its first connection, and closes the pool, so a long
+// loop never holds more than one server connection.
+func freshPoolSearchPath(ctx context.Context, t *testing.T, dsn string) string {
+	t.Helper()
+	cfg, err := LoadConfig(envMap(map[string]string{Replay.DSNEnv(): dsn}), []Operation{Replay})
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	pools, err := Open(cfg)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = pools.Close() }()
+	db, _ := pools.DB(Replay)
+	return showSearchPath(ctx, t, db)
 }
 
 func withUser(t *testing.T, base, user, pass string) string {

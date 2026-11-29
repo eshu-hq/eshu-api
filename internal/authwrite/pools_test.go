@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -63,6 +65,55 @@ func TestOpenDoesNotDialUntilFirstUse(t *testing.T) {
 	}
 	if got := f.queries.Load(); got != 2 {
 		t.Fatalf("pin probes = %d, want 2", got)
+	}
+}
+
+// TestEveryPoolSendsPinnedSearchPath proves, on the wire, that the
+// session and audit pools open through the shared adminwrite seam: each
+// startup message carries exactly one search_path parameter, public,
+// although the DSN asks for other schemas under three key cases.
+// application_name is the positive control that the capture reads the
+// right connection.
+func TestEveryPoolSendsPinnedSearchPath(t *testing.T) {
+	f := newFakePG(t, "f", "off", "off")
+	env := map[string]string{}
+	for _, p := range All() {
+		env[p.DSNEnv()] = "postgres://u_" + string(p) + ":pw@/db?sslmode=disable" +
+			"&search_path=dsn_schema&SEARCH_PATH=dsn_upper&Search_Path=dsn_mixed&host=" + f.host()
+	}
+	cfg, err := LoadConfig(envMap(env))
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	pools, err := Open(cfg)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = pools.Close() })
+	for _, p := range All() {
+		db, ok := pools.DB(p)
+		if !ok {
+			t.Fatalf("%s pool missing", p)
+		}
+		c, err := connect(t, db)
+		if err != nil {
+			t.Fatalf("%s connect: %v", p, err)
+		}
+		_ = c.Close()
+		got := f.startupFor("u_" + string(p))
+		if got["application_name"] != p.AppName() {
+			t.Fatalf("%s application_name = %q, want %q", p, got["application_name"], p.AppName())
+		}
+		var keys []string
+		for k := range got {
+			if strings.EqualFold(k, "search_path") {
+				keys = append(keys, k)
+			}
+		}
+		if len(keys) != 1 || got["search_path"] != "public" {
+			sort.Strings(keys)
+			t.Fatalf("%s: search_path keys = %v (search_path = %q), want exactly [search_path] = public", p, keys, got["search_path"])
+		}
 	}
 }
 
