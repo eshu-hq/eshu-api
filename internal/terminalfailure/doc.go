@@ -3,7 +3,9 @@
 
 // Package terminalfailure mirrors the core collector terminal-failure
 // vocabulary the satellite collector-failures list needs (satellite
-// eshu-hq/eshu-api#322): the failure-class tables and
+// eshu-hq/eshu-api#322), which the acknowledgements query (satellite
+// eshu-hq/eshu-api#321) also bounds its classes with: the failure-class
+// tables and
 // BoundedFailureClassForInstance (core
 // go/internal/status/collector/terminal_failure_classes.go),
 // BoundedFailureOperation (core
