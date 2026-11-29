@@ -101,6 +101,8 @@ func (s *server) build() (*boot, error) {
 	// failuresStore follows the same nil-interface rule for the
 	// collector-failures lane (#322).
 	var failuresStore apilibadmin.CollectorFailureStore
+	// acksStore follows it for the acknowledgements lane (#321).
+	var acksStore apilibadmin.TerminalFailureAckReader
 	adminMaxConns := 0
 	if adminCfg != nil {
 		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
@@ -113,6 +115,7 @@ func (s *server) build() (*boot, error) {
 		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithPoisonedLinksStore(store).WithReplayEventStore(store).WithReindexProgress(store)
 		deltaActive, adminMaxConns = store, int(adminCfg.MaxConns)
 		failuresStore = store
+		acksStore = store
 	}
 	if authCfg != nil {
 		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
@@ -141,6 +144,9 @@ func (s *server) build() (*boot, error) {
 	// The collector-failures lane (#322) rides dark behind its own flag
 	// on the same admin reader pool.
 	applyCollectorFailuresCompute(srv, os.Getenv, failuresStore, s.log)
+	// The acknowledgements lane (#321) rides dark behind its own flag on
+	// the same pool.
+	applyCollectorAcksCompute(srv, os.Getenv, acksStore, s.log)
 	// The admin mutation lanes (#497 S3) ride dark behind one flag per
 	// operation. coreserve v0.2.0 exports no constructor for core's
 	// shared auth context, so AuthContext stays nil until a library
