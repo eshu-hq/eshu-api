@@ -253,8 +253,10 @@ two-pass boot in `cmd/eshu-api/admin_mutation_boot.go`.
 - Boot probe (`ProbeAdminMutationSchema`, 5 s): the writer role against the
   `AdminMutationOperations` row (7 rows, 29 units), the audit role against
   `GovernanceAuditAppendGrants` (3 rows, 17 units); both also hold
-  `AdminMutationSchemaProbeGrants`. Compatible serves. Unknown serves with
-  one WARN, a host policy that core does not set (README, Owner decision 8). Incompatible or a failed probe is a missing piece (local 503).
+  `AdminMutationSchemaProbeGrants`. Only compatible serves. Unknown (a
+  database ahead of the pinned core) logs one WARN and, like incompatible
+  or a failed probe, is a missing piece (local 503): a host policy that
+  core does not set, decided by the owner (README, Owner decision 8).
 - The handler is `coreserve.MountAdminWorkflowRetireUnclaimed` on its own
   mux, behind `RequireSharedPrincipal`. The host injects
   `coreserve.ContextWithSharedAuthContext` after `RequireAuth` accepts the

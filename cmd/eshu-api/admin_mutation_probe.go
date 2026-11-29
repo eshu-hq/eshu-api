@@ -29,13 +29,13 @@ type adminMutationProbeFunc func(context.Context, *sql.DB, []coreserve.AdminMuta
 // with grants, and applies the lane gate policy (README "Lane gate"):
 //
 //   - compatible passes;
-//   - unknown passes with one WARN carrying the migration counts (ledger
-//     rows the pinned core does not embed, or changed checksums). This is
-//     this host's own policy: core leaves it to the host and consumes the
-//     verdict nowhere;
-//   - incompatible, refused input, or any probe failure returns one
-//     missing piece, so the lane answers the local 503 and never runs
-//     with an unprobed role.
+//   - unknown (ledger rows the pinned core does not embed, or changed
+//     checksums), incompatible, refused input, or any probe failure
+//     returns one missing piece, so the lane answers the local 503 and
+//     never runs with an unprobed role. Unknown fails closed by owner
+//     decision 8 until eshu-api re-pins to a core that embeds the newer
+//     migrations; core itself leaves the policy to the host and consumes
+//     the verdict nowhere (go/internal/core/admin/mutation/probe.go).
 //
 // It never refuses the boot, so a primary outage at boot leaves the lane
 // unconfigured until the next restart. Every outcome logs one line with a
@@ -68,8 +68,8 @@ func probeAdminMutationRole(ctx context.Context, probe adminMutationProbeFunc, t
 		log.Info("admin mutation schema probe passed", attrs...)
 		return nil
 	case coreserve.AdminMutationSchemaUnknown:
-		log.Warn("admin mutation schema probe unknown: the database is ahead of the pinned core; serving", attrs...)
-		return nil
+		log.Warn("admin mutation schema probe unknown: the database is ahead of the pinned core; lane left unconfigured", attrs...)
+		return []string{fmt.Sprintf("schema probe for the %s role: unknown (database is ahead of the pinned core: %s)", role, adminMutationFindingCounts(report))}
 	default:
 		log.Warn("admin mutation schema probe incompatible", attrs...)
 		return []string{fmt.Sprintf("schema probe for the %s role: incompatible (%s)", role, adminMutationFindingCounts(report))}

@@ -247,13 +247,14 @@ apilib ports to coreserve.
 - ON and configured: the library handler runs locally with zero core
   calls.
 - ON and unconfigured (missing DSN, missing audit appender for an
-  auditing operation, failed schema probe): a local 503, never a forward.
-- Schema probe policy, at boot only, per role: `compatible` serves;
+  auditing operation, a schema probe that is not `compatible`): a local 503, never a forward.
+- Schema probe policy, at boot only, per role: only `compatible` serves.
   `unknown` (ledger rows the pinned core does not embed, or changed
-  checksums) serves with one WARN, a host policy; `incompatible` or a
-  failed probe is
-  a missing piece. A lane left unconfigured by a probe stays so until the
-  next restart (`cmd/eshu-api/admin_mutation_probe.go`).
+  checksums), `incompatible` and a failed probe are each a missing piece
+  (owner decision 8). A lane left unconfigured by a probe stays so until
+  the next restart, and an `unknown` lane until eshu-api re-pins to a core
+  that embeds the newer migrations
+  (`cmd/eshu-api/admin_mutation_probe.go`).
   Precedent: `api/delta_union_compute.go:109-115`,
   `cmd/eshu-api/delta_union_boot.go:47-72`,
   `docs/decisions/auth-g1-census.md:41-43`.
@@ -338,17 +339,19 @@ are open.
    counts.
 7. Open residuals: UPDATE on an `ingestion_scopes` column for the reopen
    row lock; an append-only audit role can still forge events.
-8. Open: the schema probe `unknown` policy. This repo's lane gate serves
-   with one WARN on `unknown` (ledger rows the pinned core does not embed,
-   or changed checksums) and fails closed on `incompatible` or a failed
-   probe. Earlier text said this mirrors core's own readiness. It does not:
+8. DECIDED by the owner: the schema probe `unknown` policy fails closed.
+   This repo's lane gate answers the local 503 `unconfigured` on `unknown`
+   (ledger rows the pinned core does not embed, or changed checksums),
+   `incompatible` and a failed probe alike, until eshu-api re-pins to a
+   core that embeds the newer migrations. Earlier text said the gate
+   mirrors core's own readiness. It does not:
    core defines no policy and has no caller of the verdict outside tests.
    Core states "The host chooses its policy; it is not fatal here"
    (`go/internal/core/admin/mutation/probe.go:24`, repeated at
    `go/internal/core/admin/mutation/doc.go:84`, checked at core worktree
    `396421ac4d`; `ProbeSchema` is only re-exported at
-   `go/coreserve/probe.go:102`). The serve-on-unknown choice is therefore
-   this repo's own, pending owner confirmation.
+   `go/coreserve/probe.go:102`). The fail-closed choice is therefore this
+   repo's own, confirmed by the owner.
 
 ## Cross-cutting risks
 

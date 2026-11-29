@@ -206,10 +206,12 @@ guard) in this process. It needs all of these, or it answers the local
   logins. Both open lazily through core's bounded connector, with
   `search_path` forced to `public` and the primary pin;
 - a boot schema probe of each role against core's manifest (5 s bound).
-  `compatible` serves. `unknown`, a database ahead of the pinned core,
-  serves with one WARN. `incompatible` or a failed probe leaves the lane
-  on the `503` until the next restart, so a primary outage at boot needs
-  a restart once the primary is back;
+  Only `compatible` serves. `unknown` (a database ahead of the pinned
+  core, which logs one WARN), `incompatible` and a failed probe each
+  leave the lane on the `503`. A failed probe clears on the next restart,
+  so a primary outage at boot needs a restart once the primary is back;
+  `unknown` clears only after eshu-api re-pins to a core that embeds the
+  newer migrations;
 - a working governance audit appender. The lane never runs with audit
   off, which is stricter than core.
 

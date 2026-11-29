@@ -29,10 +29,10 @@ func fixedProbe(report coreserve.AdminMutationSchemaReport, err error) adminMuta
 	}
 }
 
-// TestAdminMutationProbePolicy pins the verdict policy: compatible and
-// unknown pass (unknown with one WARN carrying the counts); incompatible,
-// refused input, a driver failure, and a timeout each name one missing
-// piece with a closed reason and never the driver text.
+// TestAdminMutationProbePolicy pins the verdict policy: only compatible
+// passes; unknown (owner decision 8: fail closed), incompatible, refused
+// input, a driver failure, and a timeout each name one missing piece with
+// a closed reason and never the driver text.
 func TestAdminMutationProbePolicy(t *testing.T) {
 	t.Parallel()
 
@@ -63,7 +63,7 @@ func TestAdminMutationProbePolicy(t *testing.T) {
 		wantLevel   string
 	}{
 		{"compatible", fixedProbe(compatible, nil), "", `"level":"INFO"`},
-		{"unknown", fixedProbe(unknown, nil), "", `"level":"WARN"`},
+		{"unknown", fixedProbe(unknown, nil), "unknown (database is ahead of the pinned core: migration_unrecognized=2)", `"level":"WARN"`},
 		{"incompatible", fixedProbe(incompatible, nil), "incompatible (migration_missing=1, privilege_missing=2)", `"level":"WARN"`},
 		{"ledger not read", fixedProbe(coreserve.AdminMutationSchemaReport{}, nil), "incompatible (ledger_unread)", `"level":"WARN"`},
 		{"input refused", fixedProbe(coreserve.AdminMutationSchemaReport{}, fmt.Errorf("x: %w", coreserve.ErrAdminMutationSchemaProbeInput)), "failed (reason=input)", `"level":"WARN"`},
@@ -94,8 +94,9 @@ func TestAdminMutationProbePolicy(t *testing.T) {
 	}
 }
 
-// TestAdminMutationProbeUnknownCarriesCounts pins the WARN fields an
-// operator reads for a database ahead of the pin.
+// TestAdminMutationProbeUnknownCarriesCounts pins the missing piece and the
+// WARN fields an operator reads for a database ahead of the pin: the lane
+// fails closed, and the counts name why.
 func TestAdminMutationProbeUnknownCarriesCounts(t *testing.T) {
 	t.Parallel()
 
@@ -104,8 +105,12 @@ func TestAdminMutationProbeUnknownCarriesCounts(t *testing.T) {
 		LedgerRead: true, MigrationsExpected: 398, MigrationsUnrecognized: 3, MigrationsChanged: 1,
 		Findings: []coreserve.AdminMutationSchemaFinding{{Kind: coreserve.AdminMutationFindingMigrationChanged, Migration: "1.sql"}},
 	}
-	if missing := probeAdminMutationRole(context.Background(), fixedProbe(report, nil), time.Second, log, "audit", nil, nil); len(missing) != 0 {
-		t.Fatalf("unknown verdict must pass, missing = %v", missing)
+	missing := probeAdminMutationRole(context.Background(), fixedProbe(report, nil), time.Second, log, "audit", nil, nil)
+	if len(missing) != 1 || !strings.Contains(missing[0], "unknown (database is ahead of the pinned core: migration_changed=1)") {
+		t.Fatalf("unknown verdict must fail closed with one missing piece, missing = %v", missing)
+	}
+	if !strings.Contains(buf.String(), `"level":"WARN"`) || strings.Contains(buf.String(), "serving") {
+		t.Fatalf("logs = %s, want a WARN that does not claim to serve", buf.String())
 	}
 	for _, want := range []string{`"verdict":"unknown"`, `"migrations_expected":398`, `"migrations_unrecognized":3`, `"migrations_changed":1`} {
 		if !strings.Contains(buf.String(), want) {

@@ -106,16 +106,16 @@ writer DSN), `audit` (whether the audit DSN is present),
 `per_replica_conns`, and `primary_line_total` (the joint primary-line
 demand with the auth library pools). `admin mutation schema probe
 passed` (info), `admin mutation schema probe unknown: the database is
-ahead of the pinned core; serving` (warn), `admin mutation schema probe
+ahead of the pinned core; lane left unconfigured` (warn), `admin mutation schema probe
 incompatible` (warn) and `admin mutation schema probe failed` (warn) each
 carry `role` (`audit` or the operation name), `verdict` (`compatible`,
 `unknown`, `incompatible`, `failed`), `duration_ms`, and, except `failed`,
 the integers `migrations_expected`, `migrations_missing`,
 `migrations_changed`, `migrations_unrecognized` and `findings`; `failed`
 carries `reason` instead (`input`, `connect_<connect reason>`, `timeout`,
-`canceled`, `failed`). `incompatible` and `failed` leave that
-lane's route answering the local `503` (`"reason":"unconfigured"`);
-`unknown` serves (the policy is owner decision 8 in the
+`canceled`, `failed`). `incompatible`, `unknown` and `failed` leave that
+lane's route answering the local `503` (`"reason":"unconfigured"`); only
+`compatible` serves (the `unknown` policy is owner decision 8 in the
 [admin mutations record](decisions/admin-mutations/README.md)).
 
 The auth-G2 reads file the dispatch row on the native lane with
