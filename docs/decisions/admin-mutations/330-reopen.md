@@ -331,7 +331,8 @@ writer and audit role; three probe passes). In `force_generic_plan`,
   change.
 - Two replicas, writer and audit pools of 4, four clients each with
   distinct keys, `limit` 10, 251 succeeded rows on one scope: counts sum to
-  251 over 34 requests in 82 ms, 0 failures, 0 deadlocks, every row
+  251 over 34 requests (75 to 82 ms wall over three local warm runs),
+  0 failures, 0 deadlocks, every row
   `pending` with `admin_reopen`, one accepted audit row per 200. One key
   posted 8 times across both replicas: one fresh 200 and seven in-progress
   409 (the test also accepts a completed duplicate 200), the row reopened
