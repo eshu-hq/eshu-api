@@ -45,6 +45,11 @@ type Server struct {
 	// unconfigured lane: flag-ON calls answer the G1 local 503 and
 	// never forward.
 	authG2Library http.Handler
+	// authG3Library is the coreserve library mux over the admin_read
+	// pool behind the flag-gated G3 admin reads (see
+	// api/auth_g3_wave.go). Nil is the unconfigured lane: flag-ON calls
+	// answer the G1 local 503 and never forward.
+	authG3Library http.Handler
 	// authG2Budget bounds one flag-ON G2 library call (see
 	// api/auth_g2_budget.go). Zero is the AuthG2RequestBudget default;
 	// tests shorten it.

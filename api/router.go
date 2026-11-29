@@ -127,9 +127,13 @@ func (s *Server) routes() *http.ServeMux {
 	// in #319, replay-events query in #332, reindex progress in
 	// #170); every other family still
 	// crosses its existing lane (#322: d3WaveTerminal picks each terminal).
+	// The auth-G3 seam (api/auth_g3_wave.go) returns the gated chain
+	// unchanged for every entry but the eight G3 admin reads, which switch
+	// on the compute flag per request; the registered patterns are
+	// identical either way.
 	for _, entry := range d3Wave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.d3ReadGate(s.d3WaveTerminal(entry)))
+		gated := s.instrumented(viaNative, s.authG3Seam(pattern, s.d3ReadGate(s.d3WaveTerminal(entry))))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
