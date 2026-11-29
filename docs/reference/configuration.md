@@ -22,9 +22,11 @@ walkthrough, see [Auth setup](../guides/auth-setup.md) and
 | `ESHU_API_GRAPH_READ_PASSWORD` (env) | Only with the flag on | empty | Password for that user; env only, never printed in an error, span, or `fmt` rendering |
 | `ESHU_API_GRAPH_READ_DATABASE` (env) | Only with the flag on | empty | The database every session is pinned to. Required once the URI is set; `system` is refused |
 | `ESHU_API_GRAPH_READ_MAX_CONNS` (env) | No | `4` | Pool size and the in-flight statement cap together; may only lower the default (budget `4 x (1 replica + 1 surge) = 8`). Below `2` the flag-on boot refuses: the lane admits `min(2, cap)` checks per replica |
-| `ESHU_API_ADMIN_MUTATION_<OP>_COMPUTE` (env, 11 flags) | No | off | Per-operation admin mutation local compute (`eshu-hq/eshu-api#497`, dark by default). One flag per mutation route, no master flag; see [Admin mutation lanes](#admin-mutation-lanes-s3-host). Only `workflow_retire_unclaimed` can serve locally on this build, and only with its writer and audit pools below; any other set flag turns its route into a permanent local 503 |
+| `ESHU_API_ADMIN_MUTATION_<OP>_COMPUTE` (env, 11 flags) | No | off | Per-operation admin mutation local compute (`eshu-hq/eshu-api#497`, dark by default). One flag per mutation route, no master flag; see [Admin mutation lanes](#admin-mutation-lanes-s3-host). Only `workflow_retire_unclaimed` and `replay` can serve locally on this build, and only with their writer and audit pools below; any other set flag turns its route into a permanent local 503 |
 | `ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `workflow_retire_unclaimed` lane (`eshu-hq/eshu-api#336`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's manifest for the operation plus the schema probe rows. Unset leaves the lane on the local 503 |
 | `ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
+| `ESHU_API_ADMIN_WRITE_REPLAY_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `replay` lane (`eshu-hq/eshu-api#331`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's manifest for the operation plus the schema probe rows. Unset leaves the lane on the local 503 |
+| `ESHU_API_ADMIN_WRITE_REPLAY_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
 | `ESHU_API_ADMIN_WRITE_AUDIT_DSN` (env, secret) | Only with a mutation lane on | empty | Governance audit role DSN for the admin mutation lanes. Read only when a lane with a handler is on. A separate login from every writer role, holding only core's audit append manifest plus the schema probe rows. Unset leaves the lane on the local 503 |
 | `ESHU_API_ADMIN_WRITE_AUDIT_MAX_CONNS` (env) | No | `2` | Per-replica audit pool ceiling, from `2` up; set without the DSN refuses the boot |
 | `ESHU_API_DRAIN_READINESS_DELAY` (env) | No | `5s` | Go duration. After the first SIGTERM or SIGINT, `/readyz` answers `503` with reason `draining` and the process keeps serving every request for this long before it closes the listener, while the endpoint removal propagates. `0s` is allowed (use it when the chart sleeps in a native `preStop`). Ceiling `60s`; above the ceiling, negative, or unparsable refuses the boot and names the variable. Every SIGTERM or SIGINT waits this long, even with no request in flight |
@@ -186,8 +188,8 @@ only the shared key passes, and every other caller gets the same local
   flag on an instance without a core origin changes nothing a client
   sees.
 
-On this build only `workflow_retire_unclaimed` has a handler (see the
-next section). The boot injects core's shared auth context
+On this build only `workflow_retire_unclaimed` and `replay` have a
+handler (see the next sections). The boot injects core's shared auth context
 (`ContextWithSharedAuthContext`, coreserve v0.3.0) after the shared key
 passes. Every other flag lands in the unconfigured case: setting one
 turns that mutation into a permanent local `503` on every replica that
@@ -227,6 +229,21 @@ pools. The pools publish `eshu_api_db_pool_*` gauges under
 `pool="admin_mutation_audit"`, and close at drain as
 `admin_mutation_pools`. With `ESHU_API_AUTH_COMPUTE` off the lane builds
 its own OTEL providers, so `GET /metrics` also carries the OTEL registry.
+
+### `replay` lane
+
+With `ESHU_API_ADMIN_MUTATION_REPLAY_COMPUTE` on, `POST /api/v0/admin/replay`
+runs core's own handler (`MountAdminReplay`, behind core's shared-principal
+guard) in this process, with the same requirements and failure behavior as
+the `workflow_retire_unclaimed` lane: the writer pool
+(`ESHU_API_ADMIN_WRITE_REPLAY_DSN`, pool label `admin_mutation_replay`) and
+the shared audit pool on two logins, a passing boot schema probe of each
+role, and a working audit appender; anything missing answers the local
+`503`. The body's `idempotency_key` is mandatory and is claimed on
+`admin_replay_requests`, the ledger core shares with reopen, so a key one
+of them used answers `409` on the other. Core caps nothing on the body's
+`limit` (default 100) and this lane adds no cap; see
+[331-replay.md](../decisions/admin-mutations/331-replay.md).
 
 ## Auth compute flag: library auth wiring
 
