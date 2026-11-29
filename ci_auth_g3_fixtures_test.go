@@ -72,8 +72,10 @@ func TestAuthG3FixturesFailOnSkip(t *testing.T) {
 		t.Fatalf("bash is required to execute the workflow script: %v", err)
 	}
 	script := jobRunScript(t, "auth-g3-fixtures")
-	five := []string{"TestFixture_AuthG3Differential", "TestFixture_AuthG3StoreDown", "TestFixture_AuthG3NegativeGrants",
-		"TestFixture_AuthG3CrossTenantNonDisclosure", "TestFixture_AuthG3AuditSummaryUnderRealRoles"}
+	five := []string{
+		"TestFixture_AuthG3Differential", "TestFixture_AuthG3StoreDown", "TestFixture_AuthG3NegativeGrants",
+		"TestFixture_AuthG3CrossTenantNonDisclosure", "TestFixture_AuthG3AuditSummaryUnderRealRoles",
+	}
 	var allPass strings.Builder
 	for _, name := range five {
 		allPass.WriteString("=== RUN   " + name + "\n--- PASS: " + name + " (0.10s)\n")

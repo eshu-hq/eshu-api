@@ -149,18 +149,30 @@ func TestAuthG3BootWithoutAdminReadPoolMountsNothing(t *testing.T) {
 		wantG2                    bool
 		absent, present           []string
 	}{
-		{name: "G2 pools only", key: "key", session: true, audit: true, wantG2: true,
-			absent: []string{authwrite.AdminReadDSNEnv}, present: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv, apiKeyEnvVar}},
-		{name: "no pools", key: "key",
-			absent: []string{authwrite.AdminReadDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{apiKeyEnvVar}},
-		{name: "admin_read only", key: "key", adminRead: true,
-			absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{authwrite.AdminReadDSNEnv, apiKeyEnvVar}},
-		{name: "admin_read and session", key: "key", session: true, adminRead: true,
-			absent: []string{authwrite.AuditDSNEnv}, present: []string{authwrite.AdminReadDSNEnv, authwrite.SessionDSNEnv, apiKeyEnvVar}},
-		{name: "all pools, empty key", session: true, audit: true, adminRead: true,
-			absent: []string{apiKeyEnvVar}, present: []string{authwrite.AdminReadDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}},
-		{name: "admin_read absent, empty key", session: true, audit: true,
-			absent: []string{authwrite.AdminReadDSNEnv, apiKeyEnvVar}, present: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}},
+		{
+			name: "G2 pools only", key: "key", session: true, audit: true, wantG2: true,
+			absent: []string{authwrite.AdminReadDSNEnv}, present: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv, apiKeyEnvVar},
+		},
+		{
+			name: "no pools", key: "key",
+			absent: []string{authwrite.AdminReadDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{apiKeyEnvVar},
+		},
+		{
+			name: "admin_read only", key: "key", adminRead: true,
+			absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{authwrite.AdminReadDSNEnv, apiKeyEnvVar},
+		},
+		{
+			name: "admin_read and session", key: "key", session: true, adminRead: true,
+			absent: []string{authwrite.AuditDSNEnv}, present: []string{authwrite.AdminReadDSNEnv, authwrite.SessionDSNEnv, apiKeyEnvVar},
+		},
+		{
+			name: "all pools, empty key", session: true, audit: true, adminRead: true,
+			absent: []string{apiKeyEnvVar}, present: []string{authwrite.AdminReadDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv},
+		},
+		{
+			name: "admin_read absent, empty key", session: true, audit: true,
+			absent: []string{authwrite.AdminReadDSNEnv, apiKeyEnvVar}, present: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

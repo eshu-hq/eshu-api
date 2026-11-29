@@ -26,7 +26,7 @@ import (
 //     docs/decisions/auth-g3-census.md). Its GovernanceAudit is a
 //     NewGovernanceAuditStore over the admin_read pool too: the shared-key
 //     audit summary (#174) reads through it (core:
-//     internal/core/auth/adapters_identity_admin.go:237-243), and the
+//     internal/core/auth/adapters_identity_admin.go:237-244), and the
 //     audit-pool store, whose role holds only SELECT(event_id), would
 //     answer permission denied.
 //   - Chain: the G2 step's chain, shared (cmd/eshu-api/auth_mux_build.go):
