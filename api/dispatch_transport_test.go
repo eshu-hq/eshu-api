@@ -19,13 +19,14 @@ import (
 // eshu-hq/eshu#9669).
 //
 // Measurement-first: dispatchClient sets a timeout and a redirect rule
-// but no Transport, so the relay uses http.DefaultTransport with
-// DefaultMaxIdleConnsPerHost = 2 idle connections per host against the
-// single core host. The theory (unproven) is that bursts wider than 2
-// pay connection-setup latency under concurrent load. This file proves
-// the pool behavior and measures the latency cost, if any: a stub core
-// with a 50ms handler, 64 concurrent requests through the production
-// Handler, new-connection counting via ConnState, p50/p99 latency.
+// over a private clone of http.DefaultTransport (eshu-hq/eshu-api#490),
+// so the relay keeps DefaultMaxIdleConnsPerHost = 2 idle connections
+// per host against the single core host. The theory (unproven) is that
+// bursts wider than 2 pay connection-setup latency under concurrent
+// load. This file proves the pool behavior and measures the latency
+// cost, if any: a stub core with a 50ms handler, 64 concurrent
+// requests through the production Handler, new-connection counting via
+// ConnState, p50/p99 latency.
 //
 // Stopping rule (#131): if the tuned transport shows no material
 // latency improvement, the issue closes with the numbers and no
