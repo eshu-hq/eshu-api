@@ -27,8 +27,9 @@ const (
 // window with /readyz already not-ready. The image is distroless, so
 // an exec-sleep preStop is not available to cover it.
 //
-// minDrainBudget is derived, not chosen: a request that has read its
-// header (serverReadHeaderTimeout) and is within its write bound
+// minDrainBudget is derived, not chosen: a request that has been fully
+// read (serverReadTimeout bounds the whole read, headers and body) and
+// is within its write bound
 // (serverWriteTimeout) can still be answered, and a committed ledger
 // mutation then runs its detached finalize (ledgerFinalizeBudget, the
 // 2 s bound core finalize uses). A budget at or above the floor can
@@ -50,7 +51,7 @@ const (
 	defaultDrainBudget    = 60 * time.Second
 	defaultReadinessDelay = 5 * time.Second
 	ledgerFinalizeBudget  = 2 * time.Second
-	minDrainBudget        = serverReadHeaderTimeout + serverWriteTimeout + ledgerFinalizeBudget
+	minDrainBudget        = serverReadTimeout + serverWriteTimeout + ledgerFinalizeBudget
 	maxDrainBudget        = 10 * time.Minute
 	maxReadinessDelay     = 60 * time.Second
 	forcedSettleTimeout   = 5 * time.Second
@@ -85,8 +86,8 @@ func loadDrainConfig(getenv func(string) string) (drainConfig, error) {
 		return drainConfig{}, err
 	}
 	if budget < minDrainBudget {
-		return drainConfig{}, fmt.Errorf("eshu-api: %s=%s is below the %s floor (read-header %s + write %s + finalize %s)",
-			drainBudgetEnvVar, budget, minDrainBudget, serverReadHeaderTimeout, serverWriteTimeout, ledgerFinalizeBudget)
+		return drainConfig{}, fmt.Errorf("eshu-api: %s=%s is below the %s floor (read %s + write %s + finalize %s)",
+			drainBudgetEnvVar, budget, minDrainBudget, serverReadTimeout, serverWriteTimeout, ledgerFinalizeBudget)
 	}
 	if budget > maxDrainBudget {
 		return drainConfig{}, fmt.Errorf("eshu-api: %s=%s is above the %s ceiling", drainBudgetEnvVar, budget, maxDrainBudget)

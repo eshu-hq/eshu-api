@@ -60,7 +60,7 @@ phases:
    the pod from its endpoints at the same time it sends SIGTERM, so
    proxies can still route here for a moment. `/health` stays `200`.
 2. The listener closes and in-flight requests get
-   `ESHU_API_DRAIN_BUDGET` (default `60s`, floor `52s`) to finish.
+   `ESHU_API_DRAIN_BUDGET` (default `60s`, floor `57s`) to finish.
    A clean drain logs `eshu-api drain complete` and exits `0`.
 3. When the budget runs out, or a second signal arrives, every
    request still running has its context cancelled and its connection

@@ -41,14 +41,14 @@ func TestLoadDrainConfigAcceptsValid(t *testing.T) {
 	t.Parallel()
 
 	cfg, err := loadDrainConfig(drainEnv(map[string]string{
-		drainBudgetEnvVar:         " 52s ",
+		drainBudgetEnvVar:         " 57s ",
 		drainReadinessDelayEnvVar: "0s",
 	}))
 	if err != nil {
-		t.Fatalf("loadDrainConfig(52s, 0s) = %v, want accepted", err)
+		t.Fatalf("loadDrainConfig(57s, 0s) = %v, want accepted", err)
 	}
-	if cfg.budget != 52*time.Second || cfg.readinessDelay != 0 {
-		t.Errorf("loadDrainConfig(52s, 0s) = %+v, want budget 52s and delay 0s", cfg)
+	if cfg.budget != 57*time.Second || cfg.readinessDelay != 0 {
+		t.Errorf("loadDrainConfig(57s, 0s) = %+v, want budget 57s and delay 0s", cfg)
 	}
 	cfg, err = loadDrainConfig(drainEnv(map[string]string{drainBudgetEnvVar: "2m", drainReadinessDelayEnvVar: "10s"}))
 	if err != nil || cfg.budget != 2*time.Minute || cfg.readinessDelay != 10*time.Second {
@@ -62,7 +62,7 @@ func TestLoadDrainConfigAcceptsValid(t *testing.T) {
 }
 
 // TestLoadDrainConfigRefusesBoot pins every refusal: each names the
-// variable, and the below-floor refusal names the 52s floor.
+// variable, and the below-floor refusal names the 57s floor.
 func TestLoadDrainConfigRefusesBoot(t *testing.T) {
 	t.Parallel()
 
@@ -73,8 +73,8 @@ func TestLoadDrainConfigRefusesBoot(t *testing.T) {
 	}{
 		{"unparsable budget", map[string]string{drainBudgetEnvVar: "soon"}, []string{drainBudgetEnvVar, "not a Go duration"}},
 		{"negative budget", map[string]string{drainBudgetEnvVar: "-60s"}, []string{drainBudgetEnvVar, "negative"}},
-		{"below-floor budget", map[string]string{drainBudgetEnvVar: "10s"}, []string{drainBudgetEnvVar, "52s floor"}},
-		{"just below floor", map[string]string{drainBudgetEnvVar: "51.999s"}, []string{drainBudgetEnvVar, "52s floor"}},
+		{"below-floor budget", map[string]string{drainBudgetEnvVar: "10s"}, []string{drainBudgetEnvVar, "57s floor"}},
+		{"just below floor", map[string]string{drainBudgetEnvVar: "56.999s"}, []string{drainBudgetEnvVar, "57s floor"}},
 		{"unparsable delay", map[string]string{drainReadinessDelayEnvVar: "five"}, []string{drainReadinessDelayEnvVar, "not a Go duration"}},
 		{"negative delay", map[string]string{drainReadinessDelayEnvVar: "-1s"}, []string{drainReadinessDelayEnvVar, "negative"}},
 		{"budget above ceiling", map[string]string{drainBudgetEnvVar: "10m1s"}, []string{drainBudgetEnvVar, "10m0s ceiling"}},
@@ -104,11 +104,11 @@ func TestLoadDrainConfigRefusesBoot(t *testing.T) {
 func TestLoadDrainConfigFloorPinnedToTimeouts(t *testing.T) {
 	t.Parallel()
 
-	if minDrainBudget != serverReadHeaderTimeout+serverWriteTimeout+2*time.Second {
-		t.Errorf("minDrainBudget = %s, want read-header + write + 2s finalize", minDrainBudget)
+	if minDrainBudget != serverReadTimeout+serverWriteTimeout+2*time.Second {
+		t.Errorf("minDrainBudget = %s, want read + write + 2s finalize", minDrainBudget)
 	}
-	if minDrainBudget != 52*time.Second {
-		t.Errorf("minDrainBudget = %s, want the documented 52s", minDrainBudget)
+	if minDrainBudget != 57*time.Second {
+		t.Errorf("minDrainBudget = %s, want the documented 57s", minDrainBudget)
 	}
 	if defaultDrainBudget < minDrainBudget {
 		t.Errorf("defaultDrainBudget %s is below the floor %s", defaultDrainBudget, minDrainBudget)
@@ -130,8 +130,8 @@ func TestRunRefusesBadDrainBudgetBeforeServing(t *testing.T) {
 	t.Setenv(drainReadinessDelayEnvVar, "")
 	logs := &syncBuffer{}
 	err := run([]string{"--addr", "127.0.0.1:0", "--core-base-url", "https://core:8443"}, slog.New(slog.NewJSONHandler(logs, nil)))
-	if err == nil || !strings.Contains(err.Error(), drainBudgetEnvVar) || !strings.Contains(err.Error(), "52s") {
-		t.Fatalf("run() with a 10s budget = %v, want a refusal naming %s and the 52s floor", err, drainBudgetEnvVar)
+	if err == nil || !strings.Contains(err.Error(), drainBudgetEnvVar) || !strings.Contains(err.Error(), "57s") {
+		t.Fatalf("run() with a 10s budget = %v, want a refusal naming %s and the 57s floor", err, drainBudgetEnvVar)
 	}
 	if recs := logs.records(t); len(recs) != 0 {
 		t.Errorf("refused boot logged %v, want nothing (no serving line)", recs)
