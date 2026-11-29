@@ -264,5 +264,8 @@ The common lane proof applies (README). Operation-specific additions:
   (PR eshu-hq/eshu#11804 is unmerged); whether 372 is applied anywhere; the
   `role` startup parameter behind a connection pooler.
 - Sufficiency under `auto` is a positive check only.
-- That adminwrite pools resolve `public`: `internal/adminwrite/pool.go:81-82`
-  sets only `application_name`. No test here ran against those pools.
+- That adminwrite pools resolve `public` against the satellite's own
+  lane: the pools force `search_path=public`
+  (`internal/adminwrite/pool.go:108-111` at `76b3076`,
+  eshu-hq/eshu-api#529 closed, live-proven against postgres 18 in that PR).
+  No test here ran the #336 lane through those pools.

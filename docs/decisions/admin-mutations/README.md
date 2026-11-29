@@ -47,7 +47,7 @@ lives once in this README and the records link to it.
   that commit too: `go/internal/query/admin/mutation_mounts.go`,
   `go/internal/query/admin/idempotency_key.go` and the amended D7 admission
   pins do not exist in that form at `6a415f553821`.
-- Repository-relative citations were re-read at eshu-api `2ca6a9f` for
+- Repository-relative citations were re-read at eshu-api `76b3076` for
   eshu-hq/eshu-api#530.
 - No test, build or live database run backs any claim, except the #336
   grant manifest, which core's committed live least-privilege test
@@ -133,7 +133,8 @@ apilib ports to coreserve.
   cannot import an internal package, so none of it is consumable yet.
 - Planned tags, from the sequence ruling on eshu-hq/eshu#11666 (comment
   7250419265 of 2026-11-29). This is a plan in an issue comment, not merged
-  code: v0.3.0 carries the foundation and #336; v0.4.0 #320, #331 and #330;
+  code: v0.3.0 carries the foundation and #336; v0.4.0 #320, #331 and #330 and the
+  instance reader #320 needs;
   v0.5.0 #328, #327 and the D7 four; v0.6.0 #333. Each tag waits for the
   owner's go-ahead.
 
@@ -336,9 +337,10 @@ are open.
 - Stranded ledger keys. eshu-api drains on SIGTERM or SIGINT since PR
   eshu-hq/eshu-api#507 (merge `2016bd8ed77b`, eshu-hq/eshu-api#499 closed).
   `/readyz` flips to not ready at once (`cmd/eshu-api/drain.go:199-201`,
-  `api/drain.go:20-21`); serving continues through a 5 s readiness delay,
-  and in-flight requests get a 60 s budget
-  (`cmd/eshu-api/drain_config.go:51-52`). The budget floor is 57 s: the
+  `api/drain.go:20-21`); serving continues through a default 5 s readiness delay,
+  and in-flight requests get a default 60 s budget
+  (`cmd/eshu-api/drain_config.go:51-52`; `ESHU_API_DRAIN_READINESS_DELAY` and
+  `ESHU_API_DRAIN_BUDGET` override the defaults, `cmd/eshu-api/drain_config.go:16-19`). The budget floor is 57 s: the
   10 s read timeout, the 45 s write timeout and the 2 s ledger finalize
   (`cmd/eshu-api/drain_config.go:54`). A request still running when the
   budget ends is force-closed: its context is canceled, connections close,

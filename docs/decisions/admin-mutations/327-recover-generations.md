@@ -133,7 +133,7 @@ eshu-api drain floor in the same change
 detached at 2 s (`go/internal/query/admin/finalize.go:36-42`). SIGTERM no
 longer strands a key: eshu-api drains first (README, Cross-cutting risks).
 A SIGKILL, OOM kill or node loss between claim and finalize still does, a
-forced close at the end of the 60 s drain budget cancels a refinalize that
+forced close at the end of the default 60 s drain budget cancels a refinalize that
 has not committed, and ledger rows never expire.
 
 ## Contention proof

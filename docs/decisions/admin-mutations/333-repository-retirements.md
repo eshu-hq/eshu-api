@@ -235,7 +235,7 @@ floor in the same change (`cmd/eshu-api/drain_config.go:30-38`,
 is resumed only by the same key. SIGTERM no longer strands a key: eshu-api
 drains first (README, Cross-cutting risks). A SIGKILL, OOM kill or node
 loss still does, and ledger rows never expire. A request still running when
-the 60 s drain budget ends is force-closed; its fence deadline is 5
+the default 60 s drain budget ends is force-closed; its fence deadline is 5
 minutes 30 seconds, far above that budget. A forced close cancels a step
 that has not committed.
 
