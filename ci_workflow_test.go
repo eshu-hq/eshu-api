@@ -204,13 +204,13 @@ func TestCallerCallsPinnedReusable(t *testing.T) {
 // api-specific parity lane, the reusable call, the #446 external-consumer
 // proof lane, the #482 quarantine-fixture lane, the #540 live-PostgreSQL
 // proof lane, the #514 auth-G2 fixture lane, the #557 auth-G3 fixture lane,
-// the #543 live-Neo4j proof lane,
+// the #569 auth-G4 fixture lane, the #543 live-Neo4j proof lane,
 // and the only ruleset-required context.
 func TestCallerKeepsFrozenJobNames(t *testing.T) {
 	t.Parallel()
 
 	got, _ := jobBlocks(t)
-	want := []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "auth-g2-fixtures", "auth-g3-fixtures", "live-neo4j", "ci-complete"}
+	want := []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "live-neo4j", "ci-complete"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("ci.yml jobs = %v, want exactly %v", got, want)
 	}
@@ -328,7 +328,7 @@ func TestCICompleteAggregatesEveryLane(t *testing.T) {
 	for _, name := range strings.Split(m[1], ",") {
 		needed[strings.TrimSpace(name)] = true
 	}
-	for _, name := range []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "auth-g2-fixtures", "auth-g3-fixtures", "live-neo4j"} {
+	for _, name := range []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "live-neo4j"} {
 		if !needed[name] {
 			t.Errorf("ci-complete needs %q missing: its failure would not fail the required context", name)
 		}
