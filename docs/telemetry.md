@@ -118,7 +118,8 @@ demand with the auth library pools). `admin mutation schema probe
 passed` (info), `admin mutation schema probe unknown: the database is
 ahead of the pinned core; lane left unconfigured` (warn), `admin mutation schema probe
 incompatible` (warn) and `admin mutation schema probe failed` (warn) each
-carry `role` (`audit` or the operation name), `verdict` (`compatible`,
+carry `role` (`audit`, or `<operation> writer` for a lane's writer role,
+for example `replay writer`), `verdict` (`compatible`,
 `unknown`, `incompatible`, `failed`), `duration_ms`, and, except `failed`,
 the integers `migrations_expected`, `migrations_missing`,
 `migrations_changed`, `migrations_unrecognized` and `findings`; `failed`
