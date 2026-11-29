@@ -111,7 +111,7 @@ is discharged or recorded below:
 - Backfill: `scope_id` or `generation_id`, plus the operator note. A
   200 carries the recorded request.
 - Dead-letter: `work_item_ids`, `scope_id`, or `stage` (optional
-  `failure_class`, `limit`), plus the operator note. A 200 carries the count and the items.
+  `failure_class`, `limit`), plus the operator note. A 200 carries the count and the items (a keyed duplicate omits them).
 - Reindex: `ingester` (repository only), `scope` (workspace default,
   repository), `repositories` selectors (required with scope
   repository, rejected with scope workspace), `force` (must be true or
@@ -221,7 +221,7 @@ restores a proxy path, not durable state.
 
 ## Core state after the pin (as of `eshu-hq/eshu` `1b0fb89a5627`)
 
-The records above stay at the D7 pin (`19de7346d11a`). Core has moved
+The pin records and parity gate above stay at the D7 pin (`19de7346d11a`). Core has moved
 since, in `eshu-hq/eshu#11783`:
 
 - `skip_admission_contract_test.go` now pins `SkipAdmission v1`, which

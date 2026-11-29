@@ -80,7 +80,7 @@ Kubernetes default of 30 s kills the pod mid-drain.
 The [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) chart sets
 this up from chart `0.0.3-pre-release-38`
 ([eshu-hq/eshu-deploy#60](https://github.com/eshu-hq/eshu-deploy/pull/60),
-which closed eshu-hq/eshu-deploy#58), when `extractedApi.enabled` is
+which resolved eshu-hq/eshu-deploy#58), when `extractedApi.enabled` is
 true:
 
 - `extractedApi.drain.readinessDelaySeconds` (default `5`) and
