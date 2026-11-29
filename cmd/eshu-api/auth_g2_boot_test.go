@@ -91,10 +91,16 @@ func g2ApplyKey(t *testing.T, core, key string, vars map[string]string, pools *a
 	return srv, lib, logs, err
 }
 
-// warnLines returns the WARN-or-above lines of a JSON log.
+// warnLines returns the WARN-or-above lines of a JSON log, except the
+// auth-G3 unmounted WARN: these boots set no admin_read DSN, and that
+// WARN is G3's own signal, pinned by cmd/eshu-api/auth_g3_boot_test.go
+// (eshu-hq/eshu-api#557).
 func warnLines(logs string) []string {
 	var out []string
 	for _, line := range strings.Split(logs, "\n") {
+		if strings.Contains(line, authG3UnmountedPrefix) {
+			continue
+		}
 		if strings.Contains(line, `"level":"WARN"`) || strings.Contains(line, `"level":"ERROR"`) {
 			out = append(out, line)
 		}
