@@ -29,8 +29,9 @@ Outcome semantics follow the read-transport error rules: a `local_503`
 is synthesized by dest (unconfigured origin, unreachable core,
 unbuildable request) and never carries `Retry-After`; a
 `local_retryable_503` is a dest-side retryable verdict that does carry
-it (today only the flag-on delta-union lane: graph unavailable or its
-admission cap full); a relayed core
+it (the flag-on delta-union lane: graph unavailable or its admission
+cap full; and the flag-on admin mutation lane, when a handler's 503
+carries `Retry-After`); a relayed core
 503 keeps the `Retry-After` the core sent only when the verdict was
 marked retryable (`core_retryable_503` vs `core_503`). A truncated
 mid-body relay keeps the already-sent core status and outcome: the
