@@ -242,7 +242,7 @@ func TestDeltaUnionAdmissionErrorAndTerminalSelector(t *testing.T) {
 		t.Errorf("admission error = %v", err)
 	}
 	core := &stubCore{status: http.StatusOK, body: `{"other":true}`}
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 	srv := NewServer(upstream.URL, skeletonTestKey).WithDeltaUnionCompute(true).WithDeltaUnionStore(&fakeDeltaUnionStore{}, 2)
 	rec := httptest.NewRecorder()

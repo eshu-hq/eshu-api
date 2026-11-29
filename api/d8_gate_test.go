@@ -26,7 +26,7 @@ func TestD8Native_BootstrapKeepsSharedOperatorGate(t *testing.T) {
 	core := &stubCore{status: http.StatusForbidden, body: `{"error":"Forbidden","detail":"setup is already complete"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -84,7 +84,7 @@ func TestD8Public_SlashSpellingStaysRelayed(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -164,7 +164,7 @@ func TestD8Gate_ForeignCredentialRelaysExplicit(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		t.Cleanup(upstream.Close)
 		tel := NewTelemetry(discardLogger())
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -300,7 +300,7 @@ func TestD8Native_DuplicateIsNoWorseThanCore(t *testing.T) {
 	} {
 		method, path, _ := strings.Cut(tc.route, " ")
 		stub := &d8DuplicateStub{t: t}
-		upstream := httptest.NewServer(stub.handler())
+		upstream := newLingerServer(t, stub.handler())
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)

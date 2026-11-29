@@ -71,7 +71,7 @@ func TestRetireUnclaimedNative_CanceledContextFailsClosedWithoutRetry(t *testing
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			slow := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				time.Sleep(500 * time.Millisecond)
 				w.WriteHeader(http.StatusOK)
 			}))
@@ -121,7 +121,7 @@ func TestRetireUnclaimedNative_ParallelProbe(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int32
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -179,7 +179,7 @@ func TestRetireUnclaimedNative_SequentialDuplicateIsNoWorseThanCore(t *testing.T
 	t.Parallel()
 
 	var hits atomic.Int32
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if n := hits.Add(1); n == 1 {
 			w.WriteHeader(http.StatusOK)
 			_, _ = io.WriteString(w, `{"count":2,"items":[{"work_item_id":"w-1","scope_id":"s-1"},{"work_item_id":"w-2","scope_id":"s-2"}]}`)
@@ -237,7 +237,7 @@ func TestRetireUnclaimedNative_RevertToRelayRehearsal(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: coreBody}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

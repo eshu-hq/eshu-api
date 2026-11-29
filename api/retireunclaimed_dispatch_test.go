@@ -132,7 +132,7 @@ func TestRetireUnclaimedNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 			core := &stubCore{status: tc.status, header: tc.header, body: tc.body}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
@@ -200,7 +200,7 @@ func TestRetireUnclaimedNative_SuccessOrderAndCount(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"count":2,"items":[{"work_item_id":"w-1","scope_id":"s-1"},{"work_item_id":"w-2","scope_id":"s-2"}]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -257,7 +257,7 @@ func TestRetireUnclaimedNative_CallerCredentialAndCorrelationIntact(t *testing.T
 
 	var mu sync.Mutex
 	var lastAuth, lastCorrelation string
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		mu.Lock()
 		lastAuth, lastCorrelation = r.Header.Get("Authorization"), r.Header.Get(correlationHeader)
@@ -372,7 +372,7 @@ func TestRetireUnclaimedNative_BothSpellingsWriteThrough(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"count":0,"items":[]}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -400,7 +400,7 @@ func TestRetireUnclaimedNative_V1AliasOrderingUnchanged(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"count":0,"items":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

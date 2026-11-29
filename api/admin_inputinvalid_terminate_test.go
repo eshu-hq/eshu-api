@@ -94,7 +94,7 @@ func TestAdminInputInvalidFactsTerminatesLocally(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	store := &fakeInputInvalidStore{items: []apilibadmin.InputInvalidFact{
@@ -186,7 +186,7 @@ func TestAdminInputInvalidFactsRequiredFieldsParity(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			store := &fakeInputInvalidStore{}
@@ -229,7 +229,7 @@ func TestAdminInputInvalidFactsBoundedListParity(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"data":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	serve := func(store apilibadmin.InputInvalidStore, body string) *httptest.ResponseRecorder {

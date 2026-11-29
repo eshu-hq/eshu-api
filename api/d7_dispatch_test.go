@@ -173,7 +173,7 @@ func TestD7Native_WriteThroughRelaysCoreBytes(t *testing.T) {
 				core := &stubCore{status: tc.status, header: tc.header, body: tc.body}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				srv := NewServer(upstream.URL, skeletonTestKey)
@@ -247,7 +247,7 @@ func TestD7Native_IdempotencyKeyForwardsUntouched(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -341,7 +341,7 @@ func TestD7Native_DuplicateIsNoWorseThanCore(t *testing.T) {
 		{"/api/v0/admin/skip", `{"repository_id":"repo-1","note":"n","idempotency_key":"k-dup-s"}`, 1},
 	} {
 		stub := newD7DuplicateStub(t)
-		upstream := httptest.NewServer(stub.handler(tc.route))
+		upstream := newLingerServer(t, stub.handler(tc.route))
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -380,7 +380,7 @@ func TestD7Native_DispatchViaIsNative(t *testing.T) {
 
 	tel := NewTelemetry(discardLogger())
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 	srv := NewServer(upstream.URL, skeletonTestKey)
 	srv.telemetry = tel
@@ -438,7 +438,7 @@ func TestD7Native_RecoveryStillNative(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)

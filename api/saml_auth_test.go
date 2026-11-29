@@ -30,7 +30,7 @@ func TestSAMLTermGroup_PublicExactnessRED(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -85,7 +85,7 @@ func TestSAMLTermGroup_KeyedExactIsNative(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -135,7 +135,7 @@ func TestSAMLTermGroup_KeyedTwinRelays(t *testing.T) {
 	core := &stubCore{status: http.StatusTeapot, body: `{"spelled":"twin"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -180,7 +180,7 @@ func TestSAMLTermGroup_OIDCGitHubUntouched(t *testing.T) {
 	core := &stubCore{status: http.StatusFound, header: http.Header{"Location": []string{"https://idp.example.com/authorize"}}, body: ``}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -223,7 +223,7 @@ func TestSAMLTermGroup_V1AliasTerminates(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

@@ -73,7 +73,7 @@ func TestR130_ReadyZUnconfiguredCoreIsNotOK(t *testing.T) {
 func TestR130_ReadyZLiveCoreIsOKControl(t *testing.T) {
 	t.Parallel()
 
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer upstream.Close()
@@ -273,7 +273,7 @@ func TestR130_ReadinessMetricFilesVerdict(t *testing.T) {
 		t.Errorf("dead-core readiness = %v, want one not_ready verdict with a closed reason", deadSnap.readiness)
 	}
 
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer upstream.Close()

@@ -54,7 +54,7 @@ func TestD9SAMLNative_RedirectUnfollowed(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -131,7 +131,7 @@ func TestD9SAMLNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 				core := &stubCore{status: tc.status, header: tc.header, body: tc.body}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				srv := NewServer(upstream.URL, skeletonTestKey)

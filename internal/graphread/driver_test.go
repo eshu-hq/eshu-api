@@ -111,10 +111,7 @@ func TestOpen_RefusesInvalidConfig(t *testing.T) {
 func TestOpen_ConnectionRefusedMapsToUnavailable(t *testing.T) {
 	t.Parallel()
 
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
+	ln := listenLocal(t)
 	addr := ln.Addr().String()
 	if err := ln.Close(); err != nil {
 		t.Fatalf("close listener: %v", err)
@@ -155,10 +152,7 @@ func TestOpen_ConnectionRefusedMapsToUnavailable(t *testing.T) {
 func TestOpen_BlackholedServerIsTheDeadlineVerdict(t *testing.T) {
 	t.Parallel()
 
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
+	ln := listenLocal(t)
 	defer func() { _ = ln.Close() }()
 	go func() {
 		for {
@@ -187,6 +181,26 @@ func TestOpen_BlackholedServerIsTheDeadlineVerdict(t *testing.T) {
 	if errors.Is(err, apilibadmin.ErrGraphUnavailable) {
 		t.Fatalf("Run against a blackhole = %v, must not be ErrGraphUnavailable", err)
 	}
+}
+
+// listenLocal binds a loopback listener on an ephemeral port, falling
+// back to [::1]:0 when 127.0.0.1:0 fails, the same fallback
+// httptest.Server uses (Refs eshu-hq/eshu-api#501). A port-0 bind fails
+// with EADDRINUSE when concurrent test packages hold the IPv4 ephemeral
+// range in TIME_WAIT (net.ipv4.ip_autobind_reuse=0 counts those ports
+// as taken); IPv4 TIME_WAIT entries do not conflict with an IPv6 [::1]
+// bind, so the fallback still finds a port.
+func listenLocal(t *testing.T) net.Listener {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err == nil {
+		return ln
+	}
+	ln, err6 := net.Listen("tcp6", "[::1]:0")
+	if err6 != nil {
+		t.Fatalf("listen: %v; [::1] fallback: %v", err, err6)
+	}
+	return ln
 }
 
 // fakeNeoDriver embeds the driver interface and overrides only what the

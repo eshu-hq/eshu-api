@@ -48,7 +48,7 @@ func TestContentPointReadsAuthorizerCountersPinned(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"repo_id":"repo-1"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
@@ -147,7 +147,7 @@ func TestContentPointReadsWaveRelayExplicitForUnresolvableIdentities(t *testing.
 				}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
@@ -203,7 +203,7 @@ func TestContentPointReadsWaveJunkCookieStays401(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"repo_id":"repo-1"}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -238,7 +238,7 @@ func TestContentPointReadsWaveCredentiallessStays401(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"repo_id":"repo-1"}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)

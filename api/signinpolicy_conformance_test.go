@@ -125,7 +125,7 @@ func TestSigninpolicyGroup_TerminatedFilesNoAuthorizer(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, `{"require_sso":false}`)
 	})
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -174,7 +174,7 @@ func TestSigninpolicyGroup_SynthesizedKeysAreExact(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, `{"require_sso":true,"tenant_id":"tenant_a"}`)
 	})
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

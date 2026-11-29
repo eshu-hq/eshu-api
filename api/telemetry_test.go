@@ -214,7 +214,7 @@ func TestTelemetry_RequestCountsPerFamily(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -243,7 +243,7 @@ func TestTelemetry_StatusClasses(t *testing.T) {
 	t.Parallel()
 
 	core := &stubCore{status: http.StatusTeapot, body: `{"teapot":true}`}
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -438,7 +438,7 @@ func telemetryWithCore(t *testing.T, stub *stubCore, coreURL string) (*Telemetry
 	tel := NewTelemetry(discardLogger())
 	if stub != nil {
 		stub.t = t
-		upstream := httptest.NewServer(stub.handler())
+		upstream := newLingerServer(t, stub.handler())
 		t.Cleanup(upstream.Close)
 		srv := NewServer(upstream.URL, skeletonTestKey)
 		srv.telemetry = tel

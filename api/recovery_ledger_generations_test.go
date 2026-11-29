@@ -6,7 +6,6 @@ package api
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"sort"
 	"sync"
 	"testing"
@@ -82,7 +81,7 @@ func TestRecoveryNative_RecoverGenerationsLedgerProtocol(t *testing.T) {
 	t.Parallel()
 
 	core := newRecoveryLedgerCore(t)
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -117,7 +116,7 @@ func TestRecoveryNative_ParallelDuplicateDeliveries(t *testing.T) {
 	t.Parallel()
 
 	core := newRecoveryLedgerCore(t)
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

@@ -100,7 +100,7 @@ func TestLeafBPublicDataReads(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: stubBody}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		tel := NewTelemetry(nil)
@@ -161,7 +161,7 @@ func TestLeafBProbesStayGreen(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

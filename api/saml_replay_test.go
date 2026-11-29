@@ -40,7 +40,7 @@ func TestSAMLTerm_ParallelDuplicateACSExactlyOnce(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 		_, _ = io.WriteString(w, `{"error":"Unauthorized","detail":"authentication is required"}`)
 	})
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

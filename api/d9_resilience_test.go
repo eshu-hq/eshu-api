@@ -149,7 +149,7 @@ func TestD9Native_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			slow := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				time.Sleep(500 * time.Millisecond)
 				w.WriteHeader(http.StatusOK)
 			}))
@@ -199,7 +199,7 @@ func TestD9Native_ParallelProbe(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int32
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if r.Method != http.MethodGet {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -282,7 +282,7 @@ func TestD9Native_DuplicateIsNoWorseThanCore(t *testing.T) {
 	} {
 		method, path, _ := strings.Cut(tc.route, " ")
 		stub := &d9DuplicateStub{t: t}
-		upstream := httptest.NewServer(stub.handler())
+		upstream := newLingerServer(t, stub.handler())
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -317,7 +317,7 @@ func TestD9Native_DisabledProviderRelaysCoreAnswer(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int32
-	unmounted := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	unmounted := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		hits.Add(1)
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, "404 page not found\n")
@@ -373,7 +373,7 @@ func TestD9Native_CredentialHygiene(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	var logs bytes.Buffer

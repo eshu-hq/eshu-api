@@ -65,7 +65,7 @@ func TestProviders_SynthesizesPosture(t *testing.T) {
 				}
 				_, _ = io.WriteString(w, tc.policyBody)
 			})
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -114,7 +114,7 @@ func TestProviders_EmptyTenantZeroContact(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"providers":[{"provider_config_id":"p"}],"local_login_offered":false,"self_service_tokens_offered":true}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -164,7 +164,7 @@ func TestProviders_ListFailureFailsClosed(t *testing.T) {
 			}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)
@@ -209,7 +209,7 @@ func TestProviders_PortFailureFailsClosed(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 		_, _ = io.WriteString(w, `{"error_code":"server_failure"}`)
 	})
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -246,7 +246,7 @@ func TestProviders_RedirectStripped(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, policyBody)
 	})
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -298,7 +298,7 @@ func TestProviders_FetchesForwardNegotiationWithoutCredential(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, `{"require_sso":true}`)
 	})
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

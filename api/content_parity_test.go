@@ -71,12 +71,12 @@ func TestContentPointReadsTerminatedMatchesRelayByteForByte(t *testing.T) {
 					nativeCore := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
 					nativeMux := http.NewServeMux()
 					nativeMux.Handle("/", nativeCore.handler())
-					nativeUpstream := httptest.NewServer(nativeMux)
+					nativeUpstream := newLingerServer(t, nativeMux)
 
 					relayCore := &stubCore{status: outcome.status, header: relayHeaders(outcome.header), body: outcome.body}
 					relayMux := http.NewServeMux()
 					relayMux.Handle("/", relayCore.handler())
-					relayUpstream := httptest.NewServer(relayMux)
+					relayUpstream := newLingerServer(t, relayMux)
 
 					build := func(target, body string) *http.Request {
 						req := contentAuthedPost(target, body, accept)
@@ -136,7 +136,7 @@ func TestContentPointReadsBodiesForwarded(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"repo_id":"repo-1"}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			srv := NewServer(upstream.URL, skeletonTestKey)

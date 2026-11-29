@@ -26,13 +26,14 @@ import (
 // stubSetupStateCore serves the fixture core for the OFF legs and
 // the differential proof: the canonical setup-state route with a
 // caller-controlled body.
-func stubSetupStateCore(stateBody string) *httptest.Server {
+func stubSetupStateCore(tb testing.TB, stateBody string) *httptest.Server {
+	tb.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, stateBody)
 	})
-	return httptest.NewServer(mux)
+	return newLingerServer(tb, mux)
 }
 
 // assertSetupStateCanonicalParity asserts the DifferentialParity
@@ -69,8 +70,9 @@ func assertSetupStateCanonicalParity(t *testing.T, leg string, offRec, onRec *ht
 // setupStateOffOn builds the OFF (core fetch) and ON (local store)
 // servers over the same seal bit: core answers stateBody for every
 // fetch, the store answers needed, and the ON lane echoes mode verbatim.
-func setupStateOffOn(stateBody string, needed bool, mode string) (off, on *Server, core *httptest.Server) {
-	core = stubSetupStateCore(stateBody)
+func setupStateOffOn(tb testing.TB, stateBody string, needed bool, mode string) (off, on *Server, core *httptest.Server) {
+	tb.Helper()
+	core = stubSetupStateCore(tb, stateBody)
 	off = NewServer(core.URL, skeletonTestKey)
 	on = NewServer("http://core.invalid", skeletonTestKey)
 	on.WithAuthCompute(true).WithAuthProviderStore(seededSetupStateStore(needed)).WithBootstrapMode(mode)
@@ -105,7 +107,7 @@ func TestSetupStateCompute_DifferentialParity(t *testing.T) {
 			{"extra-subtree", `{"needs_setup":true,"bootstrap_mode":"generated"}`, true, "generated", "/api/v0/auth/setup-state/extra"},
 			{"wizard-query-ignored", `{"needs_setup":true,"bootstrap_mode":"generated"}`, true, "generated", "/api/v0/auth/setup-state?wizard=1"},
 		} {
-			off, on, core := setupStateOffOn(tc.body, tc.need, tc.mode)
+			off, on, core := setupStateOffOn(t, tc.body, tc.need, tc.mode)
 			defer core.Close()
 
 			offRec := httptest.NewRecorder()
@@ -132,7 +134,7 @@ func TestSetupStateCompute_DifferentialParity(t *testing.T) {
 func TestSetupStateCompute_TrailingSlashParity(t *testing.T) {
 	t.Parallel()
 
-	core := stubSetupStateCore(`{"needs_setup":true,"bootstrap_mode":"generated"}`)
+	core := stubSetupStateCore(t, `{"needs_setup":true,"bootstrap_mode":"generated"}`)
 	defer core.Close()
 
 	off := NewServer(core.URL, skeletonTestKey)
@@ -170,7 +172,7 @@ func TestSetupStateCompute_TrailingSlashParity(t *testing.T) {
 func TestSetupStateCompute_FlagOffRollback(t *testing.T) {
 	t.Parallel()
 
-	core := stubSetupStateCore(`{"needs_setup":true,"bootstrap_mode":"generated"}`)
+	core := stubSetupStateCore(t, `{"needs_setup":true,"bootstrap_mode":"generated"}`)
 	defer core.Close()
 
 	srv := NewServer(core.URL, skeletonTestKey)
@@ -291,7 +293,7 @@ func TestSetupStateCompute_SharedFlagInterplay(t *testing.T) {
 // stay: every measured sample must be a successful answer on both
 // legs.
 func TestSetupStateCompute_LocalVsFetchEvidence(t *testing.T) {
-	core := stubSetupStateCore(`{"needs_setup":true,"bootstrap_mode":"generated"}`)
+	core := stubSetupStateCore(t, `{"needs_setup":true,"bootstrap_mode":"generated"}`)
 	defer core.Close()
 
 	off := NewServer(core.URL, skeletonTestKey).Handler(DefaultV0Sunset)
@@ -333,7 +335,7 @@ func TestSetupStateCompute_LocalVsFetchEvidence(t *testing.T) {
 // proof drives, the full production chain on both legs, bare
 // per-iteration clones. Evidence only — the comparison never gates.
 func BenchmarkSetupStateCompute(b *testing.B) {
-	core := stubSetupStateCore(`{"needs_setup":true,"bootstrap_mode":"generated"}`)
+	core := stubSetupStateCore(b, `{"needs_setup":true,"bootstrap_mode":"generated"}`)
 	b.Cleanup(core.Close)
 
 	off := NewServer(core.URL, skeletonTestKey).Handler(DefaultV0Sunset)

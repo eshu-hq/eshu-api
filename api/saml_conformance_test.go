@@ -191,7 +191,7 @@ func TestSAMLTermOversizeACSFilesDenied(t *testing.T) {
 		hits.Add(1)
 		w.WriteHeader(http.StatusOK)
 	})
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -316,7 +316,7 @@ func TestSAMLTerm_MatchesRelayByteForByte(t *testing.T) {
 				core := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 
 				nativeSrv := NewServer(upstream.URL, skeletonTestKey)
 				nativeHandler := nativeSrv.Handler(DefaultV0Sunset)
@@ -354,7 +354,7 @@ func TestSAMLTerm_MatchesRelayByteForByte(t *testing.T) {
 				relayCore := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
 				relayMux := http.NewServeMux()
 				relayMux.Handle("/", relayCore.handler())
-				relayUpstream := httptest.NewServer(relayMux)
+				relayUpstream := newLingerServer(t, relayMux)
 				defer relayUpstream.Close()
 
 				relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
@@ -411,7 +411,7 @@ func TestSAMLTerm_RedirectUnfollowed(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -451,7 +451,7 @@ func TestSAMLTerm_ACS303CarriesCookiesBeforeRedirect(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

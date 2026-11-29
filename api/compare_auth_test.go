@@ -49,7 +49,7 @@ func TestCompareAuthorizerCountersPinned(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"workload":"w1"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
@@ -129,7 +129,7 @@ func TestCompareWaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 			}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
@@ -175,7 +175,7 @@ func TestCompareWaveJunkCookieStays401(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"workload":"w1"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -204,7 +204,7 @@ func TestCompareWaveCredentiallessStays401(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"workload":"w1"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

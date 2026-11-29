@@ -62,7 +62,7 @@ func TestSetupWriter_NilCore503Filed(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"claimed"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
@@ -108,7 +108,7 @@ func TestSetupWriter_TerminatesAheadOfRelay(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"claimed"}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
@@ -237,13 +237,13 @@ func TestSetupWriter_MatchesRelayByteForByte(t *testing.T) {
 				nativeCore := &stubCore{status: tc.status, header: tc.header, body: tc.body}
 				nativeMux := http.NewServeMux()
 				nativeMux.Handle("/", nativeCore.handler())
-				nativeUpstream := httptest.NewServer(nativeMux)
+				nativeUpstream := newLingerServer(t, nativeMux)
 				defer nativeUpstream.Close()
 
 				relayCore := &stubCore{status: tc.status, header: relayHeaders(tc.header), body: tc.body}
 				relayMux := http.NewServeMux()
 				relayMux.Handle("/", relayCore.handler())
-				relayUpstream := httptest.NewServer(relayMux)
+				relayUpstream := newLingerServer(t, relayMux)
 				defer relayUpstream.Close()
 
 				build := func(target string) *http.Request {

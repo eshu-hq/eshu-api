@@ -21,7 +21,7 @@ func TestIaCDead_ParallelProbe(t *testing.T) {
 	t.Parallel()
 
 	var hits atomic.Int32
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if r.Method != http.MethodPost {
 			w.WriteHeader(http.StatusMethodNotAllowed)
@@ -81,13 +81,13 @@ func TestIaCDeadNative_MatchesGenericRelay(t *testing.T) {
 	nativeCore := &stubCore{status: http.StatusOK, body: stubBody}
 	nativeMux := http.NewServeMux()
 	nativeMux.Handle("/", nativeCore.handler())
-	nativeUpstream := httptest.NewServer(nativeMux)
+	nativeUpstream := newLingerServer(t, nativeMux)
 	defer nativeUpstream.Close()
 
 	relayCore := &stubCore{status: http.StatusOK, body: stubBody}
 	relayMux := http.NewServeMux()
 	relayMux.Handle("/", relayCore.handler())
-	relayUpstream := httptest.NewServer(relayMux)
+	relayUpstream := newLingerServer(t, relayMux)
 	defer relayUpstream.Close()
 
 	nativeTel := NewTelemetry(nil)

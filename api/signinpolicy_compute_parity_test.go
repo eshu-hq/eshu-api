@@ -27,13 +27,14 @@ import (
 // stubSignInPolicyCore serves the fixture core for the OFF legs and
 // the differential proof: the canonical public sign-in-policy route
 // with a caller-controlled body.
-func stubSignInPolicyCore(policyBody string) *httptest.Server {
+func stubSignInPolicyCore(tb testing.TB, policyBody string) *httptest.Server {
+	tb.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, policyBody)
 	})
-	return httptest.NewServer(mux)
+	return newLingerServer(tb, mux)
 }
 
 // assertSignInPolicyCanonicalParity asserts the DifferentialParity
@@ -73,8 +74,9 @@ func assertSignInPolicyCanonicalParity(t *testing.T, leg string, offRec, onRec *
 // for every fetch, the store answers storeVal for tenant t1 and the
 // core no-row default (false) for every other tenant. The caller
 // closes the returned core.
-func signInPolicyOffOn(policyBody string, storeVal bool) (off, on *Server, core *httptest.Server) {
-	core = stubSignInPolicyCore(policyBody)
+func signInPolicyOffOn(tb testing.TB, policyBody string, storeVal bool) (off, on *Server, core *httptest.Server) {
+	tb.Helper()
+	core = stubSignInPolicyCore(tb, policyBody)
 	off = NewServer(core.URL, skeletonTestKey)
 	on = NewServer("http://core.invalid", skeletonTestKey)
 	on.WithAuthCompute(true).WithAuthProviderStore(seededSignInPolicyStore(map[string]bool{"t1": storeVal}))
@@ -110,7 +112,7 @@ func TestSignInPolicyCompute_DifferentialParity(t *testing.T) {
 			{"whitespace-tenant", `{"require_sso":false}`, true, "/api/v0/auth/sign-in-policy?tenant_id=%20%20"},
 			{"v1-alias", `{"require_sso":false}`, false, "/api/v1/auth/sign-in-policy?tenant_id=t1"},
 		} {
-			off, on, core := signInPolicyOffOn(tc.policyBody, tc.storeVal)
+			off, on, core := signInPolicyOffOn(t, tc.policyBody, tc.storeVal)
 			defer core.Close()
 
 			offRec := httptest.NewRecorder()
@@ -136,7 +138,7 @@ func TestSignInPolicyCompute_DifferentialParity(t *testing.T) {
 func TestSignInPolicyCompute_FailOpenBoundary(t *testing.T) {
 	t.Parallel()
 
-	core := stubSignInPolicyCore(`{"require_sso":false}`)
+	core := stubSignInPolicyCore(t, `{"require_sso":false}`)
 	defer core.Close()
 
 	off := NewServer(core.URL, skeletonTestKey)
@@ -247,7 +249,7 @@ func TestSignInPolicyCompute_SharedFlagProvidersInterplay(t *testing.T) {
 func TestSignInPolicyCompute_TrailingSlashParity(t *testing.T) {
 	t.Parallel()
 
-	core := stubSignInPolicyCore(`{"require_sso":false}`)
+	core := stubSignInPolicyCore(t, `{"require_sso":false}`)
 	defer core.Close()
 
 	off := NewServer(core.URL, skeletonTestKey)
@@ -312,7 +314,7 @@ func TestSignInPolicyCompute_NilCoreParity(t *testing.T) {
 func TestSignInPolicyCompute_FlagOffRollback(t *testing.T) {
 	t.Parallel()
 
-	core := stubSignInPolicyCore(`{"require_sso":true}`)
+	core := stubSignInPolicyCore(t, `{"require_sso":true}`)
 	defer core.Close()
 
 	srv := NewServer(core.URL, skeletonTestKey)
@@ -357,7 +359,7 @@ func TestSignInPolicyCompute_FlagOffRollback(t *testing.T) {
 // stay: every measured sample must be a successful answer on both
 // legs.
 func TestSignInPolicyCompute_LocalVsFetchEvidence(t *testing.T) {
-	core := stubSignInPolicyCore(`{"require_sso":false}`)
+	core := stubSignInPolicyCore(t, `{"require_sso":false}`)
 	defer core.Close()
 
 	off := NewServer(core.URL, skeletonTestKey).Handler(DefaultV0Sunset)
@@ -399,7 +401,7 @@ func TestSignInPolicyCompute_LocalVsFetchEvidence(t *testing.T) {
 // proof drives, the full production chain on both legs, bare
 // per-iteration clones. Evidence only — the comparison never gates.
 func BenchmarkSignInPolicyCompute(b *testing.B) {
-	core := stubSignInPolicyCore(`{"require_sso":false}`)
+	core := stubSignInPolicyCore(b, `{"require_sso":false}`)
 	b.Cleanup(core.Close)
 
 	off := NewServer(core.URL, skeletonTestKey).Handler(DefaultV0Sunset)

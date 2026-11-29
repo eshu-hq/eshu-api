@@ -127,7 +127,7 @@ func TestD8Native_RegisteredAheadOfRelay(t *testing.T) {
 
 	tel := NewTelemetry(discardLogger())
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
-	upstream := httptest.NewServer(core.handler())
+	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 	srv := NewServer(upstream.URL, skeletonTestKey)
 	srv.telemetry = tel
@@ -250,7 +250,7 @@ func TestD8Native_MatchesRelayByteForByte(t *testing.T) {
 				core := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 
 				nativeSrv := NewServer(upstream.URL, skeletonTestKey)
 				nativeHandler := nativeSrv.Handler(DefaultV0Sunset)
@@ -273,7 +273,7 @@ func TestD8Native_MatchesRelayByteForByte(t *testing.T) {
 				relayCore := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
 				relayMux := http.NewServeMux()
 				relayMux.Handle("/", relayCore.handler())
-				relayUpstream := httptest.NewServer(relayMux)
+				relayUpstream := newLingerServer(t, relayMux)
 
 				relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
 				legacy := relaySrv.instrumented(viaRelay, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))

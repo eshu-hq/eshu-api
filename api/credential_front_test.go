@@ -43,7 +43,7 @@ func TestCredentialFrontLitPaths(t *testing.T) {
 		darkCore := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
 		darkMux := http.NewServeMux()
 		darkMux.Handle("/", darkCore.handler())
-		darkUpstream := httptest.NewServer(darkMux)
+		darkUpstream := newLingerServer(t, darkMux)
 		defer darkUpstream.Close()
 		darkSrv := NewServer(darkUpstream.URL, skeletonTestKey)
 		darkCode, darkBody := serve(darkSrv.Handler(DefaultV0Sunset), route.method, route.path, withBearer(skeletonTestKey))

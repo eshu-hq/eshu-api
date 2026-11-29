@@ -251,7 +251,7 @@ func zeroCoreFixtureChain(srv *Server, rec *RecordingStoreSpans, fixture http.Ha
 func TestZeroCore_PositiveControlRelayCountsOne(t *testing.T) {
 	t.Parallel()
 
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	core := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	}))
 	defer core.Close()

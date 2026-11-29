@@ -124,7 +124,7 @@ func TestCodeDivergenceWaveAheadOfRelay(t *testing.T) {
 				core := &stubCore{status: http.StatusOK, body: `{"findings":[]}`}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
@@ -177,7 +177,7 @@ func TestCodeDivergenceSlashSpellingsTerminateNatively(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"findings":[]}`}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
@@ -211,7 +211,7 @@ func TestCodeDivergenceTerminated_ForwardsCallerBytes(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"findings":[]}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)

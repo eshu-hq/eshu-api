@@ -69,7 +69,7 @@ func TestRetirementNative_MatchesRelayByteForByte(t *testing.T) {
 			core := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
 			mux := http.NewServeMux()
 			mux.Handle("/", core.handler())
-			upstream := httptest.NewServer(mux)
+			upstream := newLingerServer(t, mux)
 
 			nativeSrv := NewServer(upstream.URL, skeletonTestKey)
 			nativeHandler := nativeSrv.Handler(DefaultV0Sunset)
@@ -90,7 +90,7 @@ func TestRetirementNative_MatchesRelayByteForByte(t *testing.T) {
 			relayCore := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
 			relayMux := http.NewServeMux()
 			relayMux.Handle("/", relayCore.handler())
-			relayUpstream := httptest.NewServer(relayMux)
+			relayUpstream := newLingerServer(t, relayMux)
 			defer relayUpstream.Close()
 
 			relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)

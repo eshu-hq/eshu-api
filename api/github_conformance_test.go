@@ -137,7 +137,7 @@ func TestGitHubTerm_MatchesRelayByteForByte(t *testing.T) {
 				core := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
-				upstream := httptest.NewServer(mux)
+				upstream := newLingerServer(t, mux)
 
 				nativeSrv := NewServer(upstream.URL, skeletonTestKey)
 				nativeHandler := nativeSrv.Handler(DefaultV0Sunset)
@@ -161,7 +161,7 @@ func TestGitHubTerm_MatchesRelayByteForByte(t *testing.T) {
 				relayCore := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
 				relayMux := http.NewServeMux()
 				relayMux.Handle("/", relayCore.handler())
-				relayUpstream := httptest.NewServer(relayMux)
+				relayUpstream := newLingerServer(t, relayMux)
 				defer relayUpstream.Close()
 
 				relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
@@ -211,7 +211,7 @@ func TestGitHubTerm_RedirectUnfollowed(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)
@@ -254,7 +254,7 @@ func TestGitHubTerm_NoRetryOnUnstable(t *testing.T) {
 		core := &stubCore{status: tc.status, header: tc.header, body: tc.body}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -358,7 +358,7 @@ func TestGitHubTerm_DisabledProviderDenyShape(t *testing.T) {
 		core := &stubCore{status: http.StatusServiceUnavailable, body: `{"error":"Service Unavailable","detail":"github login is unavailable"}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -396,7 +396,7 @@ func TestGitHubTerm_OAuthErrorParamShape(t *testing.T) {
 		core := &stubCore{status: http.StatusForbidden, body: `{"error":"Forbidden","detail":"github login denied"}`}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -436,7 +436,7 @@ func TestGitHubTerm_TerminatedFilesNoAuthorizer(t *testing.T) {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusFound)
 	})
-	upstream := httptest.NewServer(mux)
+	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
 	srv := NewServer(upstream.URL, skeletonTestKey)

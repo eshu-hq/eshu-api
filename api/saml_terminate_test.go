@@ -37,7 +37,7 @@ func TestSAMLTerminated_MetadataSynthesizesXML(t *testing.T) {
 		}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -82,7 +82,7 @@ func TestSAMLTerminated_LoginSynthesizesRedirect(t *testing.T) {
 		}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
@@ -129,7 +129,7 @@ func TestSAMLTerminated_ACSSynthesizesSession(t *testing.T) {
 		}
 		mux := http.NewServeMux()
 		mux.Handle("/", core.handler())
-		upstream := httptest.NewServer(mux)
+		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
 		srv := NewServer(upstream.URL, skeletonTestKey)
