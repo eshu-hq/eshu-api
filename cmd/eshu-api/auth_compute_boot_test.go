@@ -40,9 +40,11 @@ func serveBootSetupState(t *testing.T, core *httptest.Server, vars map[string]st
 	t.Helper()
 
 	srv := api.NewServer(core.URL, "key").WithAuthProviderStore(bootSealStore{})
-	if _, err := applyAuthCompute(srv, bootEnv(vars), "key", slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+	lib, err := applyAuthCompute(srv, bootEnv(vars), "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
 		t.Fatalf("applyAuthCompute() = %v, want no error", err)
 	}
+	shutdownLibraryAuth(t, lib)
 	rec := httptest.NewRecorder()
 	srv.Handler(api.V0SunsetFromEnv(bootEnv(nil))).ServeHTTP(rec,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil))

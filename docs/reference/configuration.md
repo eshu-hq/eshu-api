@@ -257,6 +257,37 @@ The boot logs one info line, `auth library pools configured; no route
 is mounted`, with the configured and absent pools, the per-replica
 demand, and the primary-line total. It never logs a DSN.
 
+## OpenTelemetry providers (compute flag on)
+
+With `ESHU_API_AUTH_COMPUTE` on, the boot builds the OTEL providers
+the library auth wiring records into (`eshu-hq/eshu-api#513`). Flag off
+(the default), no `OTEL_*` variable is read, no provider exists, and
+the otel globals stay untouched. The providers never dial at boot, so
+a collector that is down does not delay or refuse the boot.
+
+- **Metrics:** need no configuration. They are served on the existing
+  `GET /metrics`, after the hand-rolled series (see
+  [telemetry](../telemetry.md)). There is no OTLP metric export.
+- **`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or
+  `OTEL_EXPORTER_OTLP_ENDPOINT`:** either one switches on trace export
+  through the OTLP gRPC exporter and makes it the otel global tracer.
+  With both unset, no span is exported. The exporter reads the other
+  standard variables itself (`OTEL_EXPORTER_OTLP_[TRACES_]HEADERS`,
+  `_INSECURE`, `_TIMEOUT`, `_COMPRESSION`, `_CERTIFICATE`).
+- **`OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` or
+  `OTEL_EXPORTER_OTLP_PROTOCOL`:** the exporter speaks gRPC only and
+  never reads these. With an endpoint set, a value other than `grpc`
+  (the traces variable wins over the generic one) refuses the boot,
+  naming the compute flag and the variable. Without an endpoint they
+  are ignored.
+- **Resource:** fixed to `service.name=eshu-api` and
+  `service.namespace=eshu`. `OTEL_RESOURCE_ATTRIBUTES` and
+  `OTEL_SERVICE_NAME` are not read.
+
+The `library auth wiring built` info line carries `trace_export`
+(`true` when spans are exported). On drain the providers flush first,
+within a 2 s bound inside the 5 s pool-close bound.
+
 ## Delta-union completeness lane (R2b)
 
 `ESHU_API_DELTA_UNION_COMPUTE` is the only consent: a mounted graph

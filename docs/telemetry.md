@@ -50,6 +50,44 @@ eshu-hq/eshu-api#129), and relayed core bytes never gain a `details`
 field — dest only annotates errors it owns (Refs
 eshu-hq/eshu-api#130).
 
+## OTEL tail (compute flag on)
+
+With `ESHU_API_AUTH_COMPUTE` on, the boot builds an OpenTelemetry SDK
+meter provider over a private Prometheus registry
+(`internal/otelsdk`, `eshu-hq/eshu-api#513`) and `GET /metrics` writes
+that registry after every series above. The hand-rolled bytes do not
+change: with the flag off there is no tail and the body matches
+`api/testdata/metrics_flag_off.golden`. No family is declared in both
+halves. Every tail series carries the constant labels
+`service_name="eshu-api"` and `service_namespace="eshu"` (core-api is
+`eshu-core-api`, so the two never share a series) plus the exporter's
+scope labels `otel_scope_name`, `otel_scope_version`, and
+`otel_scope_schema_url`. The tail adds no Go runtime or process
+collectors.
+
+| Instrument | Labels | What it tells the operator |
+| --- | --- | --- |
+| `target_info` | `service_name`, `service_namespace` | Always `1` while the providers run. A scrape with the flag on and no `target_info` means the tail is missing. |
+| `eshu_dp_*` | as core defines them, scope `eshu/go/data-plane` | The coreserve library's own series, from the same instruments core-api registers. At zero traffic only `eshu_dp_supply_chain_impact_winners_resweep_in_flight_age_seconds` shows, with one `0` row per `path` (`audit`, `full`, `keyed`): `NewInstruments` registers that gauge for every binary, and it stays `0` here because eshu-api runs no resweep. Library store calls add `eshu_dp_postgres_query_duration_seconds` with `operation` and `store`. |
+| `eshu_api_metrics_gather_errors_total` | none beyond the constant labels | Tail families a scrape could not gather. It starts at `0`. When it rises, the healthy families are still served and one ERROR line, `eshu-api metrics scrape dropped OTEL families that failed to gather`, names the failing family (`error_count`, `error`, capped at 2048 bytes). |
+| `eshu_api_db_pool_max_open_connections`, `eshu_api_db_pool_open_connections`, `eshu_api_db_pool_in_use_connections`, `eshu_api_db_pool_idle_connections` | `pool` | Gauges read from `sql.DBStats` at scrape time for each pool registered through `otelsdk.Providers.RegisterDBStats`. `in_use` at `max_open` means callers are queueing. |
+| `eshu_api_db_pool_waits_total`, `eshu_api_db_pool_wait_duration_seconds_total` | `pool` | Cumulative waits for a free connection and the seconds spent waiting. A rising `rate()` is pool starvation. |
+
+`pool` is a code constant matching `^[a-z][a-z0-9_]*$`, registered once
+per pool. No pool registers on this build: the G2 session and audit
+pools register when they land. A pool closed during the drain keeps
+reporting its final counts.
+
+Traces: the library's store spans (`postgres.exec`, `postgres.query`,
+with `db.system`, `db.operation`, and `eshu.store`) use the otel global
+tracer. The boot installs its tracer provider as the global only when
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT` is
+set, and only after the whole flag-on wiring has built. Otherwise the
+global stays a no-op and no span leaves the process. eshu-api opens no
+server span yet, so library spans are trace roots unless the caller's
+context already carries a span. OTEL SDK errors, such as a dead
+collector or a dropped batch, log `eshu-api otel sdk error` at WARN.
+
 ## Logs
 
 One `api request` line per dispatch request at info level with
@@ -130,8 +168,13 @@ three, since no request was forced.
 `second_signal`), `forced_requests` (in flight when the forced close
 began), `abandoned_requests` (still running after the 5 s settle), and
 `drain_budget_ms`; the process then exits `1`. `eshu-api pool close
-timed out` (error) carries `pool` (`admin_read`, `auth_read`,
-`graph_read`) for each pool not closed within the 5 s bound. The drain
+timed out` (error) carries `pool` (`otel_providers`, `admin_read`,
+`auth_read`, `graph_read`) for each closer not finished within the 5 s
+bound. With the compute flag on, `otel_providers` closes first: it
+flushes queued spans and stops the OTEL providers within its own 2 s
+sub-bound, so a stuck collector cannot starve the pools behind it. If
+that flush is cut short, it logs `eshu-api otel providers shutdown
+incomplete` (warn) with `closer` and `reason` (`deadline`, `other`). The drain
 adds no metric: the listener is closed by then and nothing would scrape
 it, so the scrapeable drain signal is the readiness `draining` reason. Requests
 cut by a forced drain are recorded by the request telemetry with the status
