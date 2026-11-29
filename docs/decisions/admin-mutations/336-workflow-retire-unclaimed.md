@@ -229,12 +229,13 @@ The common lane proof applies (README). Operation-specific additions:
 
 - Core's mount, manifest and live proof merged at `5170221d7359` in the
   internal package `go/internal/core/admin/mutation`, which the satellite
-  cannot import. Missing: the `go/coreserve` re-export and a tag
-  (eshu-hq/eshu#11666, OPEN); the newest tag is v0.2.0, pinned at
-  `go.mod:7` (read).
+  cannot import. coreserve v0.3.0, pinned at `go.mod:7` (read), re-exports
+  the mount as `MountAdminWorkflowRetireUnclaimed`
+  (`go/coreserve/mutation.go:115`); eshu-hq/eshu#11666 stays OPEN. The
+  satellite does not consume the mount yet.
 - Scaffolding: audit appender and instruments wiring, coreserve consume,
-  harness, schema compatibility probe (core PR 4 of eshu-hq/eshu#11666, not
-  merged). The lane host and flag switch merged in PR eshu-hq/eshu-api#506;
+  harness, schema compatibility probe consume (coreserve v0.3.0 exports
+  `ProbeAdminMutationSchema`, `go/coreserve/probe.go:101`). The lane host and flag switch merged in PR eshu-hq/eshu-api#506;
   eshu-hq/eshu-api#497 stays OPEN until the shared auth-context injector is
   wired. Writer pool eshu-hq/eshu-api#496 is CLOSED.
 - An owner-approved writer role (with the attempts decision) and the lane's

@@ -70,7 +70,7 @@ func newServer(coreBaseURL, apiKey string, log *slog.Logger) *server {
 // mode loads here, and only here: an invalid value refuses the boot
 // while the lane is live and changes nothing while it stays dark.
 // It is the same variable the core seeding reads. Flag ON also builds
-// the coreserve v0.2.0 library auth wiring (issue #508, see
+// the coreserve v0.3.0 library auth wiring (issue #508, see
 // buildLibraryAuthWith) and returns it for the boot to hold. Flag ON also
 // appends the library's OTEL registry to GET /metrics. Flag OFF returns
 // before reading any library or OTEL input and holds nothing. This form

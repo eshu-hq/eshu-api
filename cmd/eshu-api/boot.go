@@ -32,7 +32,7 @@ type boot struct {
 	// flag-ON boot opened lazily (issue #512); nil with the flag off or
 	// no G2 DSN. With both open, the G2 library mux runs on them (#514).
 	authPools *authwrite.Pools
-	// libraryAuth is the coreserve v0.2.0 auth wiring the flag-ON boot
+	// libraryAuth is the coreserve v0.3.0 auth wiring the flag-ON boot
 	// built (issue #508); nil with the flag off. Its g2 mux, when built,
 	// serves the auth-G2 routes (#514).
 	libraryAuth *libraryAuth
@@ -165,9 +165,9 @@ func (s *server) build() (*boot, error) {
 	// the same pool.
 	applyCollectorAcksCompute(srv, os.Getenv, acksStore, s.log)
 	// The admin mutation lanes (#497 S3) ride dark behind one flag per
-	// operation. coreserve v0.2.0 exports no constructor for core's
-	// shared auth context, so AuthContext stays nil until a library
-	// version exports one: a flag set on this build answers the local 503.
+	// operation. coreserve v0.3.0 exports ContextWithSharedAuthContext,
+	// but this build does not wire it yet, so AuthContext stays nil: a
+	// flag set on this build answers the local 503.
 	if err := applyAdminMutationLanes(srv, os.Getenv, adminMutationWirers, adminMutationBootDeps{}, s.log); err != nil {
 		return fail(err)
 	}

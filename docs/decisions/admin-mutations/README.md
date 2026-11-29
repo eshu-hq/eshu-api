@@ -30,17 +30,17 @@ lives once in this README and the records link to it.
   `docs/decisions/admin-p0-census.md`. Census line numbers are the ones
   after the four-line pointer edit that adds this folder (lines after 604
   shifted by four).
-- Pin skew: this repository pins core `78c0eae629d2` (`go.mod:35`,
-  indirect, set by coreserve v0.2.0 at `go.mod:7`). That commit is 40
-  commits behind the core pin and already contains the
+- Pin skew: this repository pins core `f0b5ae9a3661` (`go.mod:35`,
+  indirect, set by coreserve v0.3.0 at `go.mod:7`). That commit is 109
+  commits ahead of the core pin and contains the
   `last_requeue_reason` write
   (`go/internal/query/admin/store/replay.go:46-47`) and migration 364
   (`go/internal/storage/postgres/migrations/364_fact_work_items_last_requeue_reason.sql`).
-  It predates PR eshu-hq/eshu#11783 (merge `1b0fb89a5627`), PR
+  It also contains PR eshu-hq/eshu#11783 (merge `1b0fb89a5627`), PR
   eshu-hq/eshu#11799 (merge `ed721d444f2b`) and PR eshu-hq/eshu#11803
-  (merge `5170221d7359`); the core pin `6a415f553821` predates them too.
-  The records read the newer pin. Each leaf re-verifies its file at the
-  pin it consumes.
+  (merge `5170221d7359`); the core pin `6a415f553821` predates all three.
+  The records read the manifest pin below. Each leaf re-verifies its file
+  at the pin it consumes.
 - Manifest pin: eshu-hq/eshu `5170221d7359` (merge of PR #11803). Citations
   under `go/internal/core/admin/mutation/` are at this commit; the path does
   not exist at `6a415f553821`. Citations marked "at `5170221d7359`" are at
@@ -88,9 +88,9 @@ Merged scaffolding: the writer pool (eshu-hq/eshu-api#496, PR #503), the
 lane host and flag switch (PR #506; eshu-hq/eshu-api#497 stays open until
 the shared auth-context injector is wired) and the graceful drain
 (eshu-hq/eshu-api#499, PR #507). Library work waited on eshu-hq/eshu#11709
-(closed; coreserve v0.2.0 is tagged and pinned at `go.mod:7`) and now waits
-on eshu-hq/eshu#11666, whose title now names coreserve per-operation admin
-mutation mounts. A re-scope comment of 2026-11-29 changed the vehicle from
+(closed; it delivered coreserve v0.2.0) and then on eshu-hq/eshu#11666,
+whose title now names coreserve per-operation admin mutation mounts. That
+issue is still open; its coreserve v0.3.0 tag is pinned at `go.mod:7`. A re-scope comment of 2026-11-29 changed the vehicle from
 apilib ports to coreserve.
 
 ## Library vehicle
@@ -98,15 +98,15 @@ apilib ports to coreserve.
 - apilib exports reads only and forbids widening: "Do not add handlers,
   routes, or store methods beyond the proof reads"
   (`go/apilib/AGENTS.md:17`). The satellite pins apilib v0.5.0
-  (`go.mod:6`) and coreserve v0.2.0 (`go.mod:7`).
+  (`go.mod:6`) and coreserve v0.3.0 (`go.mod:7`).
 - At the core pin, core registers every admin route at once
   (`go/internal/query/admin/handler.go:291-317`) and coreserve exports the
   auth family only (`go/coreserve/handlers.go:15-46`). The mutation wiring
   is private today (`go/internal/query/serve_adapters_data.go:270-326`,
   `go/internal/query/serve_router.go:450-460`).
-- The needed packages are already in the pinned closure
-  (`scripts/coreserve-v0.2.0-closure.txt:177-183`, `:289`, `:438`). Only the
-  exported surface is missing.
+- The needed packages are in the pinned closure
+  (`scripts/coreserve-v0.3.0-closure.txt:178-184`, `:290`, `:439`); v0.3.0
+  adds `go/internal/core/admin/mutation` (`:38`).
 - ADR-0002 forbids a second hand-maintained copy (`0002:65-72`). The
   satellite therefore does not author mutation SQL or stores.
 - The coreserve releases of eshu-hq/eshu#11666 must deliver: per-operation
@@ -124,19 +124,26 @@ apilib ports to coreserve.
   eshu-hq/eshu#11803 (merge `5170221d7359`) adds the #336 mount
   `MountWorkflowRetireUnclaimed`, the grant manifests as data
   (`Operations`, `AuditAppendGrants`) and their live least-privilege test,
-  in the internal package `go/internal/core/admin/mutation`. Not merged,
-  and no open PR on 2026-11-29: the schema compatibility probe (PR 4 of the
-  plan) and the `go/coreserve` re-export (PR 5), then a v0.3.0 tag. The
-  registry lists one operation
-  (`go/internal/core/admin/mutation/operation.go:26-37`). The newest
-  coreserve tag is v0.2.0, which has no `postgres.go`, and the satellite
-  cannot import an internal package, so none of it is consumable yet.
+  in the internal package `go/internal/core/admin/mutation`. Not merged at
+  that commit: the schema compatibility probe (PR 4 of the plan) and the
+  `go/coreserve` re-export (PR 5), then a v0.3.0 tag. The registry lists
+  one operation (`go/internal/core/admin/mutation/operation.go:26-37`).
+- coreserve v0.3.0 (tag `go/coreserve/v0.3.0`, eshu-hq/eshu
+  `945e87d9266c`), pinned at `go.mod:7`, exports the bounded connector
+  (`go/coreserve/postgres.go:28`), the schema compatibility probe
+  (`go/coreserve/probe.go:84-101`), the operation registry, the audit
+  append grants and four mounts (`MountAdminWorkflowRetireUnclaimed`,
+  `MountAdminCollectorFailuresAcknowledge`, `MountAdminReplay`,
+  `MountAdminReopen`; `go/coreserve/mutation.go:92-159`), and
+  `ContextWithSharedAuthContext` (`go/coreserve/auth.go:120`). The
+  satellite wires none of them yet.
 - Planned tags, from the sequence ruling on eshu-hq/eshu#11666 (comment
   7250419265 of 2026-11-29). This is a plan in an issue comment, not merged
   code: v0.3.0 carries the foundation and #336; v0.4.0 #320, #331 and #330 and the
   instance reader #320 needs;
   v0.5.0 #328, #327 and the D7 four; v0.6.0 #333. Each tag waits for the
-  owner's go-ahead.
+  owner's go-ahead. As tagged, v0.3.0 also carries the #320, #331 and #330
+  mounts (see the bullet above).
 
 ## Common rules
 
@@ -322,8 +329,8 @@ are open.
 ## Cross-cutting risks
 
 - Library and schema skew. Migration 364 was the example, and the current
-  pin `78c0eae629d2` contains it (see Citation roots). That pin predates
-  PRs eshu-hq/eshu#11783, #11799 and #11803. The schema and pin-skew gate is
+  pin `f0b5ae9a3661` contains it (see Citation roots), as it does PRs
+  eshu-hq/eshu#11783, #11799 and #11803. The schema and pin-skew gate is
   scaffolding.
 - Refinalize against the write timeout. Three numbers apply: core's
   reducer drain of up to 5 minutes
@@ -363,8 +370,9 @@ are open.
   on a source read at the pinned core commit. The exception is the #336
   grant manifest, measured by core's live least-privilege test at
   `5170221d7359` on PostgreSQL 18.7.
-- The coreserve v0.2.0 surface (tagged and pinned at `go.mod:7`; its
-  exported names were not re-read for this record).
+- The coreserve v0.3.0 surface (tagged and pinned at `go.mod:7`): only the
+  exported names cited under Library vehicle were read for this record,
+  not their behavior.
 - Which database handle core's repository catalog matcher reads in the
   satellite (see #329 and #333).
 - How a reopen `lock_timeout` maps to an HTTP status.

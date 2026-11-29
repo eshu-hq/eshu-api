@@ -34,8 +34,8 @@ func runtimeDEKEnv(t *testing.T) func(string) string {
 	return func(name string) string { return vars[name] }
 }
 
-// serveAuthedMux builds the authed library mux from the v0.2.0 exported
-// builders only: BuildAuthWiring (nil DB, so DB-backed routes fail closed
+// serveAuthedMux builds the authed library mux from the exported builders
+// (exported since v0.2.0) only: BuildAuthWiring (nil DB, so DB-backed routes fail closed
 // at request time), BuildScopedTokenAuth (shared key), and the governance
 // posture from GovernanceStatusConfigFromEnv. The provider list keeps the
 // fixture store so the public read stays observable without a database.
@@ -90,8 +90,8 @@ func serveAuthed(mux http.Handler, path, bearer string) *httptest.ResponseRecord
 }
 
 // TestAuthedMuxViaLibraryBuilders is the #508 acceptance: an external
-// consumer builds the authed library mux from coreserve v0.2.0 exported
-// names only, the auth chain gates the session routes, the nil-DB session
+// consumer builds the authed library mux from coreserve exported names
+// only (exported since v0.2.0), the auth chain gates the session routes, the nil-DB session
 // store fails closed, and the public provider read still answers, all with
 // zero outbound HTTP on the default transport.
 func TestAuthedMuxViaLibraryBuilders(t *testing.T) {
@@ -135,7 +135,7 @@ func TestAuthedMuxViaLibraryBuilders(t *testing.T) {
 
 // TestBuildAuthWiringRefusesMissingDEK is the negative control: without a
 // provider-config DEK the library builder refuses, the same startup
-// failure core-api has. No exported sentinel exists in v0.2.0, so the
+// failure core-api has. No exported sentinel exists in v0.3.0, so the
 // documented message substring is the contract.
 func TestBuildAuthWiringRefusesMissingDEK(t *testing.T) {
 	_, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{

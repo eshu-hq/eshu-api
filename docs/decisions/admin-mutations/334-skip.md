@@ -36,7 +36,7 @@ Common rules, the common harness and the common lane proof are in
   optional `Idempotency-Key` header, claims it on the shared ledger and
   writes allow and deny audit events
   (`go/internal/query/admin/skip_admission.go:61-81` at `5170221d7359`). The
-  satellite's pinned core `78c0eae629d2` (`go.mod:35`) predates it. There is
+  satellite's pinned core `f0b5ae9a3661` (`go.mod:35`) contains it. There is
   still no in-handler gate; the guarded mount `MountSkip` sits on the route
   (`go/internal/query/admin/mutation_mounts.go:89-92` at `5170221d7359`).
 
