@@ -5,8 +5,6 @@ package sessionstore
 
 import (
 	"context"
-	"database/sql"
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -16,34 +14,14 @@ import (
 // a real PostgreSQL fixture: parallel-consume single-winner,
 // replay/expiry/boundary denial, cross-provider and secondary-hash
 // scoping, and duplicate-create failure without resurrection. It runs
-// only when the fixture environment sets ESHU_TEST_PG_DSN; otherwise
-// it skips and single-use stays UNPROVEN by the fake-DB unit tests
+// only when the fixture environment sets ESHU_API_N2_QUARANTINE_PG_DSN;
+// otherwise it skips and single-use stays UNPROVEN by the fake-DB unit tests
 // alone. The fake-DB tests pin shapes and routing; this test pins the
 // row-lock atomicity that fakes cannot prove.
 func TestFixture_LoginState(t *testing.T) {
-	dsn := os.Getenv("ESHU_TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("ESHU_TEST_PG_DSN unset: fixture-PostgreSQL scenarios need a live database")
-	}
-	var driver string
-	for _, name := range sql.Drivers() {
-		driver = name
-		break
-	}
-	if driver == "" {
-		t.Skip("no database/sql driver registered: fixture needs a postgres driver (e.g. pgx stdlib)")
-	}
-	db, err := sql.Open(driver, dsn)
-	if err != nil {
-		t.Fatalf("open fixture db: %v", err)
-	}
-	defer db.Close()
+	db := quarantineDB(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := db.PingContext(ctx); err != nil {
-		t.Fatalf("ping fixture db: %v", err)
-	}
-	applyMigrations(t, db)
 	s := NewStore(&SQLDB{DB: db})
 	now := time.Now().UTC()
 
@@ -159,31 +137,12 @@ func TestFixture_LoginState(t *testing.T) {
 // (consumed or not, including expires_at exactly on the cutoff)
 // are deleted, rows within retention survive with unchanged consume
 // verdicts, and a rerun deletes nothing. It runs only when the
-// fixture environment sets ESHU_TEST_PG_DSN; otherwise it skips.
+// fixture environment sets ESHU_API_N2_QUARANTINE_PG_DSN; otherwise
+// it skips.
 func TestFixture_LoginStatePurge(t *testing.T) {
-	dsn := os.Getenv("ESHU_TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("ESHU_TEST_PG_DSN unset: fixture-PostgreSQL scenarios need a live database")
-	}
-	var driver string
-	for _, name := range sql.Drivers() {
-		driver = name
-		break
-	}
-	if driver == "" {
-		t.Skip("no database/sql driver registered: fixture needs a postgres driver (e.g. pgx stdlib)")
-	}
-	db, err := sql.Open(driver, dsn)
-	if err != nil {
-		t.Fatalf("open fixture db: %v", err)
-	}
-	defer db.Close()
+	db := quarantineDB(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := db.PingContext(ctx); err != nil {
-		t.Fatalf("ping fixture db: %v", err)
-	}
-	applyMigrations(t, db)
 	s := NewStore(&SQLDB{DB: db})
 	now := time.Now().UTC()
 	cutoff := now.Add(-LoginStateRetention)
