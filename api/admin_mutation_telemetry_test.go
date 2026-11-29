@@ -171,6 +171,9 @@ func TestAdminMutationPanicCountsFailed(t *testing.T) {
 	if len(lines) != 1 || lines[0]["level"] != "ERROR" || lines[0]["result"] != "failed" {
 		t.Fatalf("panic log lines = %v, want one error line with result failed", lines)
 	}
+	if status, ok := lines[0]["status"]; ok && status != float64(0) {
+		t.Fatalf("panic log status = %v, want 0 or absent: nothing was written, so no status can be claimed", status)
+	}
 }
 
 // TestAdminMutationDirectCallFilesDispatch pins the dispatch filing

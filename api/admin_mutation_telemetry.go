@@ -58,8 +58,14 @@ func (s *Server) fileAdminMutationOutcome(r *http.Request, sw *adminMutationStat
 	if correlationID == "" {
 		correlationID = CorrelationID(r)
 	}
-	s.telemetry.observeAdminMutation(r, op, result, status, elapsed, correlationID)
-	if result == adminMutationResultFailed && sw.status == 0 {
+	panicked := result == adminMutationResultFailed && sw.status == 0
+	logStatus := status
+	if panicked {
+		// Nothing was written, so the log must not claim the implicit 200.
+		logStatus = 0
+	}
+	s.telemetry.observeAdminMutation(r, op, result, logStatus, elapsed, correlationID)
+	if panicked {
 		// The handler panicked before writing: the connection aborts
 		// and the instrumented chain files nothing either.
 		return
