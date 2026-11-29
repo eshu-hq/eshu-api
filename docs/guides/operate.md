@@ -69,10 +69,15 @@ phases:
 4. The backing pools (graph reader, auth reader, admin reader) close
    last, within 5 s in total.
 
-The worst case is delay + budget + 10 s (75 s with the defaults). Set
-the pod's `terminationGracePeriodSeconds` to at least `preStop` sleep
-+ readiness delay + budget + 10 s + 15 s margin, which is `90` with the
-defaults. The Kubernetes default of 30 s kills the pod mid-drain. If
+The worst case with the defaults is 5 s readiness delay + 60 s budget
++ 5 s forced settle + 5 s pool close = 75 s. Set the pod's
+`terminationGracePeriodSeconds` to at least `preStop` sleep + readiness
+delay + budget + 10 s + 15 s margin, which is `90` with the defaults
+(75 s worst case plus 15 s for signal delivery and process exit). The
+Kubernetes default of 30 s kills the pod mid-drain. The chart change
+(`terminationGracePeriodSeconds` of at least 90, the drain environment
+values, and a PodDisruptionBudget) is tracked in
+[eshu-hq/eshu-deploy#58](https://github.com/eshu-hq/eshu-deploy/issues/58). If
 the chart adds a native `preStop` sleep, set the readiness delay to
 `0s` and add the sleep to the grace period instead. The image is
 distroless, so an exec `preStop` that runs `sleep` is not available.
