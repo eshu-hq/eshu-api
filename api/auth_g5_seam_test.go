@@ -66,8 +66,9 @@ func TestAuthG5NoRouteInTwoWaves(t *testing.T) {
 
 // TestAuthG5RoutesRideASeamSite pins the seam's assumptions for every G5
 // route: it is a POST (the seam serves the write lane) and it is an entry
-// of one of the three tables whose loop calls authG5Seam, so it is
-// actually reached.
+// of one of the three tables whose loop calls authG5Seam. It checks table
+// membership only and has nothing to check while the sets are empty;
+// TestAuthG5SeamIsAtEveryRegistrationSite proves each loop calls the seam.
 func TestAuthG5RoutesRideASeamSite(t *testing.T) {
 	sited := map[string]bool{}
 	for _, table := range authG5SeamSites() {
@@ -224,6 +225,96 @@ func TestAuthG5RoutedSwitch(t *testing.T) {
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "auth compute store is not configured") {
 			t.Errorf("flag on, no %s library = %d %q, want the G1 local 503", name, rec.Code, rec.Body.String())
 		}
+	}
+	if n := core.calls.Load(); n != 0 {
+		t.Fatalf("core calls = %d, want 0", n)
+	}
+}
+
+// laneLibrary is a recordingLibrary that also records whether each request
+// reached it through the write lane: serveAuthLibraryWrite hands the
+// library its authG4WriteWriter, the read lane never does.
+type laneLibrary struct {
+	recordingLibrary
+	writeLane []bool
+}
+
+func (l *laneLibrary) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	_, write := w.(*authG4WriteWriter)
+	l.mu.Lock()
+	l.writeLane = append(l.writeLane, write)
+	l.mu.Unlock()
+	l.recordingLibrary.ServeHTTP(w, r)
+}
+
+func (l *laneLibrary) lanes() []bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]bool(nil), l.writeLane...)
+}
+
+// TestAuthG5SeamIsAtEveryRegistrationSite pins that each of the three
+// registration loops really calls authG5Seam, so the G5a and G5b L1 leaves
+// only fill their route sets and never edit api/router_auth.go. It seeds
+// one route from each loop (setup, d8 gated, d8 public) into the G5a set
+// and one more gated route into the G5b set, builds a flag-on server with
+// both libraries attached, and requires every seeded exact path to reach
+// its own library through the write lane with no core call. The setup and
+// gated loops register the slash twin on the same seamed handler, so the
+// twin reaches the library too; the public loop registers exact paths
+// only, so the public slash spelling stays off the library.
+//
+// It is sequential on purpose: it swaps the package route sets, and
+// top-level parallel tests run only after every sequential one finishes.
+func TestAuthG5SeamIsAtEveryRegistrationSite(t *testing.T) {
+	prevA, prevB := authG5aRouteSet, authG5bRouteSet
+	t.Cleanup(func() { authG5aRouteSet, authG5bRouteSet = prevA, prevB })
+	authG5aRouteSet = map[string]bool{setupClaimRoute: true, d8Bootstrap: true, d8Login: true}
+	authG5bRouteSet = map[string]bool{d8TOTPBegin: true}
+
+	core := newCountingCore(t)
+	libA, libB := &laneLibrary{}, &laneLibrary{}
+	h := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true).
+		WithAuthG5aLibrary(libA).WithAuthG5bLibrary(libB).Handler("")
+	noCred := func(*http.Request) {}
+
+	seeded := []struct {
+		site  string
+		route string
+		lib   *laneLibrary
+		slash bool // the loop registers the slash twin on the seamed handler
+	}{
+		{"setupMutationRoutes", setupClaimRoute, libA, true},
+		{"d8GatedRoutes", d8Bootstrap, libA, true},
+		{"d8PublicRoutes", d8Login, libA, false},
+		{"d8GatedRoutes", d8TOTPBegin, libB, true},
+	}
+	for _, s := range seeded {
+		method, path, _ := strings.Cut(s.route, " ")
+		probes := []string{path}
+		if s.slash {
+			probes = append(probes, path+"/")
+		}
+		for _, probe := range probes {
+			before := len(s.lib.served())
+			rec := g5Serve(h, method, probe, noCred)
+			served := s.lib.served()
+			if rec.Code != http.StatusAccepted || rec.Body.String() != g2LibraryBody || len(served) != before+1 || served[before] != method+" "+probe {
+				t.Errorf("%s %s %s = %d %q (library served %v), want the seeded library through the seam",
+					s.site, method, probe, rec.Code, rec.Body.String(), served)
+				continue
+			}
+			if lanes := s.lib.lanes(); !lanes[len(lanes)-1] {
+				t.Errorf("%s %s %s reached the library outside the write lane", s.site, method, probe)
+			}
+		}
+	}
+
+	method, path, _ := strings.Cut(d8Login, " ")
+	before := len(libA.served()) + len(libB.served())
+	rec := g5Serve(h, method, path+"/", noCred)
+	if after := len(libA.served()) + len(libB.served()); after != before || rec.Code == http.StatusAccepted {
+		t.Errorf("public slash spelling %s %s/ = %d, reached a G5 library; the public loop is exact paths only", method, path, rec.Code)
 	}
 	if n := core.calls.Load(); n != 0 {
 		t.Fatalf("core calls = %d, want 0", n)
