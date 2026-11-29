@@ -66,21 +66,44 @@ phases:
    request still running has its context cancelled and its connection
    closed; handlers get 5 s to return. The process logs
    `eshu-api drain forced` with the counts and exits `1`.
-4. The backing pools (graph reader, auth reader, admin reader) close
-   last, within 5 s in total.
+4. With `ESHU_API_AUTH_COMPUTE` on, the OTEL providers flush first,
+   within 2 s. Then the open backing pools (graph reader, auth reader,
+   admin reader, auth library pools) close, all within 5 s in total.
 
 The worst case with the defaults is 5 s readiness delay + 60 s budget
 + 5 s forced settle + 5 s pool close = 75 s. Set the pod's
 `terminationGracePeriodSeconds` to at least `preStop` sleep + readiness
 delay + budget + 10 s + 15 s margin, which is `90` with the defaults
 (75 s worst case plus 15 s for signal delivery and process exit). The
-Kubernetes default of 30 s kills the pod mid-drain. The chart change
-(`terminationGracePeriodSeconds` of at least 90, the drain environment
-values, and a PodDisruptionBudget) is tracked in
-[eshu-hq/eshu-deploy#58](https://github.com/eshu-hq/eshu-deploy/issues/58). If
-the chart adds a native `preStop` sleep, set the readiness delay to
-`0s` and add the sleep to the grace period instead. The image is
-distroless, so an exec `preStop` that runs `sleep` is not available.
+Kubernetes default of 30 s kills the pod mid-drain.
+
+The [eshu-deploy](https://github.com/eshu-hq/eshu-deploy) chart sets
+this up from chart `0.0.3-pre-release-38`
+([eshu-hq/eshu-deploy#60](https://github.com/eshu-hq/eshu-deploy/pull/60),
+which closed eshu-hq/eshu-deploy#58), when `extractedApi.enabled` is
+true:
+
+- `extractedApi.drain.readinessDelaySeconds` (default `5`) and
+  `extractedApi.drain.budgetSeconds` (default `60`) render the two
+  variables. Setting either variable through `env`,
+  `extractedApi.env`, or `extractedApi.extraEnv` fails the render.
+- The grace period is derived as readiness delay + budget + 25, which
+  is `90` with the defaults.
+  `extractedApi.terminationGracePeriodSeconds` overrides it, and a
+  value below the derived one fails the render.
+- A PodDisruptionBudget with `maxUnavailable: 1`
+  (`extractedApi.podDisruptionBudget.maxUnavailable`).
+
+The chart adds no `preStop` sleep: the readiness delay covers that
+window. In a manifest of your own with a native `preStop` sleep, set
+the readiness delay to `0s` and add the sleep to the grace period
+instead. The image is distroless, so an exec `preStop` that runs
+`sleep` is not available.
+
+The drain needs an image built after eshu-hq/eshu-api#507. Every tag
+up to `v0.6.0` predates it: those images do not drain and ignore both
+variables. At chart `0.0.3-pre-release-38` the default
+`extractedApi.image.tag` is `0.2.0`, one of them.
 
 Every SIGTERM or SIGINT now waits at least the readiness delay before
 the process exits, even when no request is in flight: an idle pod
