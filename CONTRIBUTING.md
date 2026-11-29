@@ -101,6 +101,20 @@ CGO_CFLAGS=-std=gnu17 go test -race -count=1 -run Live -v \
 docker rm -f eshu-api-pg
 ```
 
+CI pins the three PostgreSQL lanes (`quarantine-fixtures`, `live-postgres`,
+`auth-g2-fixtures`) to
+`postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71`
+on Docker Hub, which is PostgreSQL 18.7. The org's GHCR copy,
+`ghcr.io/eshu-hq/ci-postgres-alpine`, holds
+`sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873`,
+an older index that is PostgreSQL 18.6. The lanes pass on 18.6, but they
+stay on 18.7 because 18.7 changed privilege checks that these
+least-privilege proofs exist to see. They move to the GHCR copy once it
+carries the same digest (eshu-hq/eshu-api#545, blocked on the mirror refresh
+eshu-hq/eshu#11819). Until then the lanes share Docker Hub's anonymous pull
+limit: a job that fails in
+`Initialize containers` with `toomanyrequests` hit that limit, so re-run it.
+
 The `ESHU_TEST_NEO4J_URI` graph-read proof also skips without a server;
 CI runs it in `live-neo4j`. To run it locally against a disposable
 Community Neo4j (the image CI uses; the proof writes its own fixture and

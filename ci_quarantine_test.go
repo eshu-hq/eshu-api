@@ -159,3 +159,32 @@ func TestQuarantineFixturesFailOnSkip(t *testing.T) {
 		})
 	}
 }
+
+// postgresLanes are the jobs that start the pinned PostgreSQL service
+// container; the ci.yml header names the same three.
+var postgresLanes = []string{"quarantine-fixtures", "live-postgres", "auth-g2-fixtures"}
+
+// TestPostgresLanesShareOnePinnedImage keeps the header's claim true: every
+// PostgreSQL lane has exactly one service image, all three on the same
+// digest pin, and the header records that reference verbatim. A partial
+// bump would leave the lanes on different PostgreSQL minors
+// (eshu-hq/eshu-api#545).
+func TestPostgresLanesShareOnePinnedImage(t *testing.T) {
+	t.Parallel()
+
+	want := strings.TrimSpace(postgresServiceImage.FindString(block(t, postgresLanes[0])))
+	if want == "" {
+		t.Fatalf("%s has no digest-pinned postgres:18-alpine service image", postgresLanes[0])
+	}
+	for _, job := range postgresLanes {
+		body := block(t, job)
+		if n := strings.Count(body, "\n        image: "); n != 1 || !strings.Contains(body, "\n        "+want+"\n") {
+			t.Errorf("%s: %d service image line(s); want exactly one, equal to the %s pin %q", job, n, postgresLanes[0], want)
+		}
+	}
+	ref := strings.TrimPrefix(want, "image: ")
+	header, _, ok := strings.Cut(readFile(t, ".github/workflows/ci.yml"), "\nname: ci\n")
+	if !ok || !strings.Contains(header, "\n#     "+ref+"\n") {
+		t.Errorf("ci.yml header does not record the pinned service image %s", ref)
+	}
+}
