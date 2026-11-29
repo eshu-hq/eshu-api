@@ -91,6 +91,11 @@ audit pool as `admin_mutation_audit`; with every lane OFF none registers.
 The replay lane (`eshu-hq/eshu-api#331`) registers `admin_mutation_replay`,
 and core's handler emits `eshu_dp_reducer_requeue_total{reason="admin_replay"}`
 and `eshu_dp_superseded_generation_fence_total` on the lane instruments.
+
+With the `collector_failures_acknowledge` lane on (`eshu-hq/eshu-api#320`),
+eshu-api emits `eshu_dp_collector_terminal_failure_acknowledgements_total`
+(`outcome` `acknowledged`, `duplicate`, `refused`) and its writer pool
+registers as `admin_mutation_collector_failures_acknowledge`.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 10 at the defaults (session 4,
 audit 2, admin read 2, session write 2; 8 before the session write
