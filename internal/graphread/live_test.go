@@ -19,22 +19,20 @@ import (
 // READ-mode transaction.
 const accessModeCode = "Neo.ClientError.Statement.AccessMode"
 
-// liveEnv reads the fixture environment; it skips when unset. The proof
-// runs against a local throwaway neo4j:2026.08.1-community container only,
-// never against ops-qa.
-func liveEnv(t *testing.T) (uri, user, pass, database string) {
-	t.Helper()
-	uri = strings.TrimSpace(os.Getenv("ESHU_TEST_NEO4J_URI"))
-	if uri == "" {
-		t.Skip("ESHU_TEST_NEO4J_URI unset: graph-read live proof needs a local neo4j container")
-	}
+// liveCredentials reads the rest of the fixture environment. The URI stays
+// in TestLiveGraphReadProof itself: the CI live-neo4j lane requires every
+// line that names it to sit in a Test function it lists and runs
+// (eshu-hq/eshu-api#543). The proof runs against a throwaway Community
+// neo4j-community-2026.08.1 container only (the CI service container or the
+// CONTRIBUTING.md local command), never against ops-qa.
+func liveCredentials() (user, pass, database string) {
 	user = strings.TrimSpace(os.Getenv("ESHU_TEST_NEO4J_USERNAME"))
 	pass = os.Getenv("ESHU_TEST_NEO4J_PASSWORD")
 	database = strings.TrimSpace(os.Getenv("ESHU_TEST_NEO4J_DATABASE"))
 	if database == "" {
 		database = "neo4j"
 	}
-	return uri, user, pass, database
+	return user, pass, database
 }
 
 // liveExec runs one statement in a write session and returns the first
@@ -67,7 +65,11 @@ func liveExec(ctx context.Context, t *testing.T, driver neo4j.DriverWithContext,
 // independent of the allowlist. It is evidence for defense in depth, not a
 // claim that read mode is the security boundary.
 func TestLiveGraphReadProof(t *testing.T) {
-	uri, user, pass, database := liveEnv(t)
+	uri := strings.TrimSpace(os.Getenv("ESHU_TEST_NEO4J_URI"))
+	if uri == "" {
+		t.Skip("ESHU_TEST_NEO4J_URI unset: graph-read live proof needs a local neo4j container")
+	}
+	user, pass, database := liveCredentials()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
