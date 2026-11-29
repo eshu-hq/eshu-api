@@ -5,12 +5,16 @@
 | Route | `POST /api/v0/admin/skip` |
 | Census row | #334 (`census:284`) |
 | Leaf issue | eshu-hq/eshu-api#334 |
-| Wave | 5, the D7 four, after eshu-hq/eshu#11759 |
+| Wave | 5, the D7 four (eshu-hq/eshu#11759 closed by PR eshu-hq/eshu#11783) |
 | Core pin | eshu-hq/eshu `6a415f553821` |
 
 Status: source-read design record; authorizes no enablement and no writer
-credential; grant manifests are source-derived and are superseded by core's
-exported manifest and live least-privilege test (eshu-hq/eshu#11666).
+credential; grant manifests are source-derived and not measured. Core's
+registry lists only #336
+(`go/internal/core/admin/mutation/operation.go:26-37` at `5170221d7359`);
+core's exported manifest and live least-privilege test replace this
+record's manifest when this operation's core PR of eshu-hq/eshu#11666
+merges (planned for coreserve v0.5.0; README, Library vehicle).
 Common rules, the common harness and the common lane proof are in
 [README.md](README.md).
 
@@ -27,19 +31,28 @@ Common rules, the common harness and the common lane proof are in
   (`go/internal/query/admin/facts.go:164-208`). An unknown selector skips
   nothing and answers a zero count
   (`go/internal/query/admin/store/postgres.go:142-149`).
-- There is no in-handler admin gate, no key and no ledger. Only the deny
-  path audits.
+- At the core pin there is no in-handler admin gate, no key and no ledger.
+  Only the deny path audits. Since PR eshu-hq/eshu#11783, core takes the
+  optional `Idempotency-Key` header, claims it on the shared ledger and
+  writes allow and deny audit events
+  (`go/internal/query/admin/skip_admission.go:61-81` at `5170221d7359`). The
+  satellite's pinned core `78c0eae629d2` (`go.mod:35`) predates it. There is
+  still no in-handler gate; the guarded mount `MountSkip` sits on the route
+  (`go/internal/query/admin/mutation_mounts.go:89-92` at `5170221d7359`).
 
 ## Core handler and store
 
 - Handler: `go/internal/query/admin/facts.go:167-208`.
 - Store: `go/internal/query/admin/store/postgres.go:122-209`; selector
   resolver `go/internal/query/admin/store/scope_selector.go:18-58`.
-- Admission pin: `go/internal/query/admin/skip_admission.go:57-74`.
+- Admission pin: `go/internal/query/admin/skip_admission.go:57-74` at the
+  core pin; amended by PR eshu-hq/eshu#11783 to
+  `go/internal/query/admin/skip_admission.go:61-81` at `5170221d7359`.
 
 ## Tables and verbs
 
-Source-derived, superseded by core's exported manifest.
+Source-derived and not measured; core's exported manifest replaces it
+when merged.
 
 | Table | Verbs | Reason | Citation |
 | --- | --- | --- | --- |
@@ -47,8 +60,9 @@ Source-derived, superseded by core's exported manifest.
 | `fact_work_items` | SELECT, UPDATE | select, `FOR NO KEY UPDATE`, dead-letter UPDATE with RETURNING | `go/internal/query/admin/store/postgres.go:151-207` |
 
 Audit events add INSERT on `governance_audit_events` through the separate
-audit role; a ledger needs the `admin_replay_requests` verbs once the
-optional key lands.
+audit role; core writes allow and deny events since PR
+eshu-hq/eshu#11783. A keyed request needs the `admin_replay_requests`
+verbs. Neither is measured.
 
 ## Transaction and locks
 
@@ -72,33 +86,49 @@ optional key lands.
 
 ## Idempotency and ledger
 
-- Today: claims no key, holds no ledger row, and is state-idempotent: a
-  re-run touches only rows still pending, retrying or failed
-  (`go/internal/query/admin/facts.go:197-200`). Concurrent duplicates both
-  execute.
+- At the core pin: claims no key, holds no ledger row, and is
+  state-idempotent: a re-run touches only rows still pending, retrying or
+  failed (`go/internal/query/admin/facts.go:197-200`). Concurrent duplicates
+  both execute.
 - Owner decision of 2026-11-29 on eshu-hq/eshu#11759: the idempotency key
   is optional. When an `Idempotency-Key` is sent the request dedupes on the
   shared `admin_replay_requests` ledger; when absent it behaves as today.
-- The core pin still says termination MUST mint a per-request key claimed
-  before the update commits, append the allow-path audit event beside the
-  existing deny-path event, bound the finalize at 2 s, and that until the
-  arbiter reviews it the route stays relay-only
-  (`go/internal/query/admin/skip_admission.go:57-74`). The satellite
-  contract repeats it (`contracts/d7-admin-four.md:129-136`). This record
-  states the decision and the unresolved pin wording and does not resolve
-  it.
+- Carrier, at `5170221d7359`: the `Idempotency-Key` header, one value of 1
+  to 255 visible ASCII bytes after trimming. An invalid header answers 400
+  with a deny event and never falls back to keyless
+  (`go/internal/query/admin/idempotency_key.go:21-29`,
+  `go/internal/query/admin/idempotency_key.go:72-97`).
+- The amended pin (PR eshu-hq/eshu#11783): a keyed request claims the key
+  on the shared ledger in one autocommit statement before the update. A
+  same-key retry answers the recorded count and work item ids, a
+  concurrent same-key request answers 409 in progress, and a key reused
+  for a different request answers 409. A failed mutation or finalize
+  leaves the key `in_progress` with no expiry
+  (`go/internal/query/admin/skip_admission.go:61-81` at
+  `5170221d7359`).
+- A keyed skip resolves the selector first, so an ambiguous selector
+  answers 409 with the key unconsumed
+  (`go/internal/query/admin/skip_admission.go:72-74` at
+  `5170221d7359`).
+- The satellite contract still carries the pre-#11783 wording
+  (`contracts/d7-admin-four.md:129-149`); its refresh is outside this
+  folder.
 - A satellite-side key table, dedup cache or single-flight is forbidden
   (`contracts/d7-admin-four.md:98-101`).
 
 ## Audit ordering
 
-- Today the only event is the deny path: an ambiguous selector appends
-  `skip_refused_ambiguous_scope` inline on the request context before the
-  409 (`go/internal/query/admin/facts.go:190-196`). The pin records that
-  there is no allow-path event
+- At the core pin the only event is the deny path: an ambiguous selector
+  appends `skip_refused_ambiguous_scope` inline on the request context
+  before the 409 (`go/internal/query/admin/facts.go:190-196`). The pin
+  records that there is no allow-path event
   (`go/internal/query/admin/skip_admission.go:62-66`).
-- Per eshu-hq/eshu#11759, core adds the allow-path event after the
-  mutation, ordered and detached as replay does, with a bounded finalize.
+- Since PR eshu-hq/eshu#11783, deny events (an invalid or reused key)
+  append before any mutation. After the mutation commits, the ledger
+  finalize (keyed only) and the accepted event `skip_accepted` run on the
+  detached finalize context bounded at 2 s
+  (`go/internal/query/admin/skip_admission.go:75-81` at
+  `5170221d7359`). The ON lane must preserve them.
 - Audit stays non-transactional and a nil appender drops events (README,
   Audit).
 
@@ -106,10 +136,12 @@ optional key lands.
 
 - One autocommit UPDATE over at most 100 rows. Inside the relay bound of
   30 s (`api/dispatch.go:46`) and the write timeout of 45 s
-  (`cmd/eshu-api/main.go:224`), unless the row lock waits on another writer.
-- A keyed request gains the ledger strand risk: a pod kill between claim
-  and finalize, with no graceful shutdown (`cmd/eshu-api/main.go:211`) and
-  no ledger expiry (`go/internal/query/admin/finalize.go:27-35`).
+  (`cmd/eshu-api/main.go:156`), unless the row lock waits on another writer.
+- For keyed requests only, the ledger strand risk applies. SIGTERM no longer
+  strands a key: eshu-api drains first (README, Cross-cutting risks). A
+  SIGKILL, OOM kill or node loss between claim and finalize still does, a
+  forced close cancels a mutation that has not committed, and ledger rows
+  never expire (`go/internal/query/admin/finalize.go:27-35`).
 
 ## Contention proof
 
@@ -120,7 +152,7 @@ Added to the common harness:
   (`go/internal/query/admin/store/postgres.go:138-141`). Zero 40P01.
 - A selector matching two scopes answers 409 with the deny event and
   changes nothing.
-- After eshu-hq/eshu#11759: the same key across replicas gives one
+- Keyed (PR eshu-hq/eshu#11783): the same key across replicas gives one
   execution plus replays.
 
 ## Lane proof
@@ -128,15 +160,16 @@ Added to the common harness:
 The common lane proof applies. Operation-specific additions:
 
 - The deny event and the 409 body match core; the allow event and the
-  optional-key behavior match core once eshu-hq/eshu#11759 lands.
+  optional-key behavior match core at the consumed pin.
 - An unknown selector answers 200 with a zero count in both lanes.
 
 ## Blocked on
 
-- Pins amended by eshu-hq/eshu#11759 plus arbiter review.
-- The common blockers (README, Operations): scaffolding and coreserve
-  v0.3.0 with a per-operation mount (eshu-hq/eshu#11666; its title still
-  says apilib).
+- The common blockers (README, Operations): scaffolding and the coreserve
+  release that exports this operation's mount and manifest (planned v0.5.0,
+  not merged; eshu-hq/eshu#11666). Core already has the guarded mount
+  `MountSkip` (`go/internal/query/admin/mutation_mounts.go:89-92` at
+  `5170221d7359`), in an internal package.
 - An owner-approved writer role for this operation.
 
 ## Owner decisions
@@ -144,12 +177,16 @@ The common lane proof applies. Operation-specific additions:
 - Writer credential in the internet-facing pod, and enabling before P5 is
   green (README, Owner decisions 1 and 2).
 - Decided, not open: the optional key (README, Owner decisions 5).
-- Whether the lane is enabled before the keyed behavior and the allow
-  event exist.
+- Moot: whether the lane is enabled before the keyed behavior and the
+  allow event exist.
+  The guarded mount commit `ed721d444f2b` already contains PR
+  eshu-hq/eshu#11783, so no coreserve release can carry this mount
+  without it.
 
 ## Unverified
 
 - No test, build or live database run backs this record.
-- The carrier and wire shape of the optional key is core's to define on
-  eshu-hq/eshu#11759.
+- The keyed handler body at `5170221d7359` was not re-read line by line;
+  only the amended pin and `go/internal/query/admin/idempotency_key.go`
+  were.
 - The `PriorFailureWorkSQL` note fold was not read.
