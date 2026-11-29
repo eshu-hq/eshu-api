@@ -25,16 +25,19 @@ var openAuthWritePools = authwrite.Open
 // Config.PerReplicaConns.
 const adminWritePerReplica = 0
 
-// openAuthPools loads and opens the auth library session and audit pools
-// (issue #512, auth-G2 L0b). The library auth step mounts the auth-G2
-// reads on them when both are configured (issue #514,
-// cmd/eshu-api/auth_g2_boot.go).
+// openAuthPools loads and opens the auth library session, audit, and
+// admin_read pools (issue #512, auth-G2 L0b; issue #556, auth-G3 L0b).
+// The library auth step mounts the auth-G2 reads on session and audit
+// when both are configured (issue #514, cmd/eshu-api/auth_g2_boot.go).
+// No route uses admin_read on this build; the auth-G3 mux mounts the
+// admin reads on it (issue #557).
 //
 //   - Flag off (the default): reads only the compute flag and returns
 //     nil.
-//   - Flag on with ESHU_LOCAL_AUTH on and any G2 DSN set: refuses, naming
-//     the variables and never a value. The N3 credential front and the
-//     library session pools are two auth paths and never run together.
+//   - Flag on with ESHU_LOCAL_AUTH on and any auth library DSN set:
+//     refuses, naming the variables and never a value. The N3 credential
+//     front and the library pools are two auth paths and never run
+//     together.
 //   - Otherwise: loads the config (an unset DSN leaves that pool absent),
 //     validates the joint primary-line budget, and opens the configured
 //     pools lazily (no dial). It logs one info line, and returns nil
@@ -88,7 +91,9 @@ func openAuthPools(getenv func(string) string, log *slog.Logger) (*authwrite.Poo
 }
 
 // validatePrimaryLine checks the summed per-replica demand of every
-// primary-line pool family against the live primary line. Zero demand
+// primary-line pool family (the auth library pools, admin_read included,
+// and the adminwrite writer pools) against the live primary line, whose
+// per-replica share is poolbudget.PrimaryPerReplicaShare. Zero demand
 // opens nothing and passes.
 func validatePrimaryLine(authPerReplica, adminWritePerReplica int) error {
 	total := poolbudget.SaturatingAdd(authPerReplica, adminWritePerReplica)
@@ -96,8 +101,8 @@ func validatePrimaryLine(authPerReplica, adminWritePerReplica int) error {
 		return nil
 	}
 	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d per replica): %w",
-			authPerReplica, adminWritePerReplica, err)
+		return fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d per replica, share %d): %w",
+			authPerReplica, adminWritePerReplica, poolbudget.PrimaryPerReplicaShare(), err)
 	}
 	return nil
 }

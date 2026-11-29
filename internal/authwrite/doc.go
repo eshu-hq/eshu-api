@@ -14,7 +14,10 @@
 // With both pools open, the auth-G2 library mux (issue
 // eshu-hq/eshu-api#514, cmd/eshu-api/auth_g2_boot.go) runs its session
 // resolver, scoped-token chain, and auth handlers on Session and its
-// governance audit appends on Audit.
+// governance audit appends on Audit. AdminRead (issue
+// eshu-hq/eshu-api#556, the auth-G3 L0b leaf) opens the same way; no
+// route uses it yet, and the auth-G3 mux (issue eshu-hq/eshu-api#557)
+// will run the twelve admin reads on it.
 //
 // # Pools and roles
 //
@@ -24,10 +27,13 @@
 //   - Audit: ESHU_API_AUTH_AUDIT_DSN, ceiling
 //     ESHU_API_AUTH_AUDIT_MAX_CONNS (default 2), role
 //     eshu_api_authlib_audit.
+//   - AdminRead: ESHU_API_AUTH_ADMIN_READ_DSN, ceiling
+//     ESHU_API_AUTH_ADMIN_READ_MAX_CONNS (default 2), role
+//     eshu_api_authlib_admin_read (SELECT-only).
 //
-// Neither DSN may reuse eshu_api_session_rw (its migration grants it
+// No DSN may reuse eshu_api_session_rw (its migration grants it
 // table-wide), the G1 reader, or the owner login. The loader refuses
-// both pools on one login identity (parsed user plus the role runtime
+// any two pools on one login identity (parsed user plus the role runtime
 // parameter). An unset DSN leaves that pool absent: Config.Absent lists
 // it and the boot does not refuse.
 //
@@ -47,8 +53,10 @@
 // # Budget
 //
 // LoadConfig validates this package's demand on the live primary line
-// (poolbudget.PrimaryLine): (4 + 2) x (1 + 1) = 12 at the defaults. The
-// boot re-validates it summed with the adminwrite demand.
+// (poolbudget.PrimaryLine): 4 + 2 + 2 = 8 per replica, (4 + 2 + 2) x
+// (1 + 1) = 16 at the defaults, against the 33-per-replica share
+// (poolbudget.PrimaryPerReplicaShare). The boot re-validates it summed
+// with the adminwrite demand.
 //
 // # Telemetry hooks
 //

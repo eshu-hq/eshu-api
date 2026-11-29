@@ -63,7 +63,11 @@ func TestOpenAuthPoolsFlagOffReadsNothing(t *testing.T) {
 // front and the library pools never run together. The error names the
 // variables and never a value.
 func TestOpenAuthPoolsRefusesLocalAuthConflict(t *testing.T) {
-	for name, dsnEnv := range map[string]string{"session": authwrite.SessionDSNEnv, "audit": authwrite.AuditDSNEnv} {
+	for name, dsnEnv := range map[string]string{
+		"session":    authwrite.SessionDSNEnv,
+		"audit":      authwrite.AuditDSNEnv,
+		"admin_read": authwrite.AdminReadDSNEnv,
+	} {
 		t.Run(name, func(t *testing.T) {
 			opened := stubAuthPoolOpen(t)
 			env := bootEnv(map[string]string{
@@ -103,8 +107,8 @@ func TestOpenAuthPoolsLocalAuthWithoutDSNsPasses(t *testing.T) {
 		t.Fatalf("openAuthPools = (%v, %v), want (nil, nil)", pools, err)
 	}
 	out := logs.String()
-	if !strings.Contains(out, "level=INFO") || !strings.Contains(out, "absent=\"[session audit]\"") {
-		t.Fatalf("log = %q, want one info line listing both pools absent", out)
+	if !strings.Contains(out, "level=INFO") || !strings.Contains(out, "absent=\"[session audit admin_read]\"") {
+		t.Fatalf("log = %q, want one info line listing every pool absent", out)
 	}
 }
 

@@ -103,13 +103,13 @@ func Names(pools []Pool) []string {
 	return out
 }
 
-// LoadConfig reads both pools' variables. A nil getenv reads the process
+// LoadConfig reads every pool's variables. A nil getenv reads the process
 // environment.
 //
 // A pool with no DSN is listed by Config.Absent, never refused. The boot
 // refuses: a MAX_CONNS value without a DSN, a MAX_CONNS value that is not
 // an integer from MinMaxConns to the server ceiling, a DSN pgx cannot
-// parse, both pools on one login identity, and a primary-line budget
+// parse, any two pools on one login identity, and a primary-line budget
 // overflow. No error echoes an environment value or wraps pgx parse
 // text, which prints the user, host, and database.
 func LoadConfig(getenv func(string) string) (Config, error) {

@@ -40,6 +40,16 @@ const (
 	PrimarySurgeReplicas = 1
 )
 
+// PrimaryPerReplicaShare is the largest summed per-replica demand the
+// live primary line admits: (PrimaryServerMaxConnections -
+// PrimaryStandingFleet - PrimaryHeadroom) / (PrimaryMaxReplicas +
+// PrimarySurgeReplicas), 33 today. Every primary-line pool family (the
+// authwrite library pools and the adminwrite writer pools) splits it.
+func PrimaryPerReplicaShare() int {
+	return (PrimaryServerMaxConnections - PrimaryStandingFleet - PrimaryHeadroom) /
+		(PrimaryMaxReplicas + PrimarySurgeReplicas)
+}
+
 // PrimaryLine returns the live primary-line budget for a per-replica
 // connection demand. Callers pass the sum of every primary-line pool
 // ceiling they open, so the families stay jointly budgeted.

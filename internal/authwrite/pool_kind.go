@@ -14,6 +14,9 @@ const (
 	// Audit is the governance-audit append pool (role
 	// eshu_api_authlib_audit).
 	Audit Pool = "audit"
+	// AdminRead is the auth-G3 admin read pool (role
+	// eshu_api_authlib_admin_read, SELECT-only; eshu-hq/eshu-api#556).
+	AdminRead Pool = "admin_read"
 )
 
 // Environment names. A DSN travels by environment only
@@ -27,6 +30,11 @@ const (
 	AuditDSNEnv = "ESHU_API_AUTH_AUDIT_DSN"
 	// AuditMaxConnsEnv optionally overrides the audit pool ceiling.
 	AuditMaxConnsEnv = "ESHU_API_AUTH_AUDIT_MAX_CONNS"
+	// AdminReadDSNEnv names the admin read pool DSN.
+	AdminReadDSNEnv = "ESHU_API_AUTH_ADMIN_READ_DSN"
+	// AdminReadMaxConnsEnv optionally overrides the admin read pool
+	// ceiling.
+	AdminReadMaxConnsEnv = "ESHU_API_AUTH_ADMIN_READ_MAX_CONNS"
 )
 
 // Pool ceilings. The floor is 2 for the reason the adminwrite floor is 2
@@ -40,6 +48,9 @@ const (
 	// DefaultAuditMaxConns is the audit ceiling when MAX_CONNS is not
 	// given.
 	DefaultAuditMaxConns = 2
+	// DefaultAdminReadMaxConns is the admin read ceiling when MAX_CONNS
+	// is not given.
+	DefaultAdminReadMaxConns = 2
 	// MinMaxConns is the smallest ceiling LoadConfig accepts.
 	MinMaxConns = 2
 )
@@ -48,13 +59,13 @@ const (
 const appNamePrefix = "eshu-api-authlib-"
 
 // order is the stable order every listing and rendering uses.
-var order = []Pool{Session, Audit}
+var order = []Pool{Session, Audit, AdminRead}
 
 // All returns the closed pool set in stable order. It returns a copy.
 func All() []Pool { return append([]Pool(nil), order...) }
 
 // Valid reports whether p is one of the closed pools.
-func (p Pool) Valid() bool { return p == Session || p == Audit }
+func (p Pool) Valid() bool { return p == Session || p == Audit || p == AdminRead }
 
 // DSNEnv is the DSN variable for p, or empty for an unknown pool.
 func (p Pool) DSNEnv() string {
@@ -63,6 +74,8 @@ func (p Pool) DSNEnv() string {
 		return SessionDSNEnv
 	case Audit:
 		return AuditDSNEnv
+	case AdminRead:
+		return AdminReadDSNEnv
 	}
 	return ""
 }
@@ -75,6 +88,8 @@ func (p Pool) MaxConnsEnv() string {
 		return SessionMaxConnsEnv
 	case Audit:
 		return AuditMaxConnsEnv
+	case AdminRead:
+		return AdminReadMaxConnsEnv
 	}
 	return ""
 }
@@ -87,6 +102,8 @@ func (p Pool) DefaultMaxConns() int {
 		return DefaultSessionMaxConns
 	case Audit:
 		return DefaultAuditMaxConns
+	case AdminRead:
+		return DefaultAdminReadMaxConns
 	}
 	return 0
 }
