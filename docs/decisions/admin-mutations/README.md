@@ -257,7 +257,8 @@ are open.
   `internal` outside tests. ADR-0002 requires draining
   (`0002:94-97`) and ledger rows never expire
   (`go/internal/query/admin/finalize.go:27-35`). A pod kill in the window
-  between a ledger claim and its finalize strands the key. This is an
+  between a ledger claim and its finalize strands the key (tracked as
+  eshu-hq/eshu-api#499). This is an
   enablement blocker for the five ledger-backed records (#320, #331, #330,
   #327, #333). It does not block merging dark lanes.
 - Fleet-wide claim stalls from the `fact_work_items` table lock held by
@@ -265,9 +266,8 @@ are open.
 
 ## Unverified
 
-- No test, build or live database run. The record checker used for this PR
-  proves that citations resolve and that cited ranges name each grant-row
-  table; it does not prove prose claims.
+- No test, build or live database run backs these records; every claim rests
+  on a source read at the pinned core commit.
 - The coreserve v0.2.0 surface (eshu-hq/eshu#11709 is open; no tag read).
 - Which database handle core's repository catalog matcher reads in the
   satellite (see #329 and #333).

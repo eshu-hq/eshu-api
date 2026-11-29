@@ -128,6 +128,7 @@ The common lane proof applies. Operation-specific additions:
 ## Unverified
 
 - No test, build or live database run backs this record.
+- Findings from the eshu-hq/eshu#11759 ruling that touch this route: a backfill of an unknown `scope_id` fails on the foreign key (SQLSTATE 23503) and answers 500 instead of a 4xx, and with a key it strands the key `in_progress`; the `idempotency_key` length is unbounded on body-key routes.
 - The carrier and wire shape of the optional key (header or body field) is
   core's to define on eshu-hq/eshu#11759.
 - The `fact_backfill_requests` DDL and any consumer of the rows were not
