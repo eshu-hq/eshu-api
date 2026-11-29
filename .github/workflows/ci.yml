@@ -490,11 +490,19 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Auth-G2 fixtures against throwaway PostgreSQL (fail on any skip)
+        # cmd/eshu-api links the shared library's tree-sitter graph, whose
+        # vendored BSD bsearch.h (go-sitter-forest/perl) collides with
+        # glibc's _Generic bsearch in C23 mode: pin the pre-C23 standard,
+        # as the coreserve-consumer job does.
         env:
+          CGO_CFLAGS: -std=gnu17
           ESHU_API_AUTH_G2_PG_DSN: postgres://postgres:authg2@localhost:5432/postgres?sslmode=disable
         run: |
           set -euo pipefail
-          mapfile -t fixtures < <(go test ./cmd/eshu-api/ -list '^TestFixture_AuthG2' | grep '^TestFixture_AuthG2')
+          # Capture the listing first so a compile failure fails the step
+          # with its own error instead of a bare "listed 0".
+          listing="$(go test ./cmd/eshu-api/ -list '^TestFixture_AuthG2')"
+          mapfile -t fixtures < <(grep '^TestFixture_AuthG2' <<<"$listing")
           if [ "${#fixtures[@]}" -lt 4 ]; then
             echo "::error::expected at least 4 TestFixture_AuthG2* tests, listed ${#fixtures[@]}"
             exit 1

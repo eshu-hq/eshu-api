@@ -72,7 +72,18 @@ func TestAuthG2FixturesJobShape(t *testing.T) {
 	if n := strings.Count(readFile(t, ".github/workflows/ci.yml"), "ESHU_API_AUTH_G2_PG_DSN:"); n != 1 {
 		t.Errorf("ci.yml sets ESHU_API_AUTH_G2_PG_DSN %d times, want only the auth-g2-fixtures step", n)
 	}
+	// The shared library's transitive tree-sitter graph vendors a BSD
+	// bsearch.h that does not build in C23 mode (the runner's default
+	// toolchain); the first CI run of this job failed to compile the test
+	// binary until the same CGO_CFLAGS pin the coreserve-consumer job uses
+	// was set. The step env must carry it.
+	if !strings.Contains(body, "\n          CGO_CFLAGS: -std=gnu17\n") {
+		t.Error("auth-g2-fixtures step env must pin CGO_CFLAGS: -std=gnu17 like coreserve-consumer")
+	}
 	script := jobRunScript(t, "auth-g2-fixtures")
+	if strings.Contains(script, "-list '^TestFixture_AuthG2' | grep") {
+		t.Error("the -list pipeline hides a build failure behind a bare count; capture the listing first so set -e fails on a build error")
+	}
 	for _, want := range []string{
 		"set -euo pipefail",
 		"go test ./cmd/eshu-api/ -list '^TestFixture_AuthG2'",
