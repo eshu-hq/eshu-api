@@ -95,11 +95,14 @@ func g2ApplyKey(t *testing.T, core, key string, vars map[string]string, pools *a
 // auth-G3 and auth-G4 unmounted WARNs: these boots set no admin_read or
 // session_write DSN, and those WARNs are the later waves' own signals,
 // pinned by cmd/eshu-api/auth_g3_boot_test.go (eshu-hq/eshu-api#557) and
-// cmd/eshu-api/auth_g4_boot_test.go (eshu-hq/eshu-api#569).
+// cmd/eshu-api/auth_g4_boot_test.go (eshu-hq/eshu-api#569). The auth-G5a
+// WARN (no identity_login DSN) is skipped the same way, pinned by
+// cmd/eshu-api/auth_g5a_boot_test.go (eshu-hq/eshu-api#581).
 func warnLines(logs string) []string {
 	var out []string
 	for _, line := range strings.Split(logs, "\n") {
-		if strings.Contains(line, authG3UnmountedPrefix) || strings.Contains(line, authG4UnmountedPrefix) {
+		if strings.Contains(line, authG3UnmountedPrefix) || strings.Contains(line, authG4UnmountedPrefix) ||
+			strings.Contains(line, authG5aUnmountedPrefix) {
 			continue
 		}
 		// The auth-G5b unmounted WARN (eshu-hq/eshu-api#582), pinned by
