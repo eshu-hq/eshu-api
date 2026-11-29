@@ -206,9 +206,9 @@ func requireAckLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows
 
 // requireAckLaneContention runs two replicas (two independent boots, each
 // with writer and audit pools of 4) with 4 clients each against one
-// seeded failure: first one idempotency key from all 8 clients, then 8
-// distinct keys while a fixture writer (not core's failure writer) keeps
-// updating the scope's workflow_work_items rows. Nothing answers 5xx and
+// seeded failure: first one idempotency key from all 8 clients, then two
+// batches of 8 distinct keys while a fixture writer (not core's failure
+// writer) keeps updating the scope's workflow_work_items rows. Nothing answers 5xx and
 // the database records no deadlock in either run.
 func requireAckLaneContention(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
@@ -267,12 +267,16 @@ func requireAckLaneContention(t *testing.T, db *retireLiveDB, writer, audit live
 	}
 
 	// The fixture writer holds the scope's row locks for 20 ms per
-	// transaction, and the distinct-key run starts only once the first lock
-	// is held, so the requests overlap a held lock.
+	// transaction and signals each time it holds them. The distinct-key
+	// batch runs twice, each batch started only after a lock window the
+	// writer opened after the previous batch finished, so the requests
+	// overlap two separate held locks. A final window opens before the
+	// writer is stopped, and a window always commits, so at least two fixture
+	// writes commit without any sleep in the assertions.
 	var stop atomic.Bool
 	var fixtureWrites atomic.Int64
 	t.Cleanup(func() { stop.Store(true) })
-	locked := make(chan struct{})
+	windows := make(chan struct{}, 1024)
 	fixtureDone := make(chan error, 1)
 	go func() {
 		fixtureDone <- func() error {
@@ -286,8 +290,9 @@ func requireAckLaneContention(t *testing.T, db *retireLiveDB, writer, audit live
 					_ = tx.Rollback(context.Background())
 					return err
 				}
-				if first {
-					close(locked)
+				select {
+				case windows <- struct{}{}:
+				default:
 				}
 				if _, err := tx.Exec(context.Background(), `SELECT pg_sleep(0.02)`); err != nil {
 					_ = tx.Rollback(context.Background())
@@ -301,22 +306,40 @@ func requireAckLaneContention(t *testing.T, db *retireLiveDB, writer, audit live
 			return nil
 		}()
 	}()
-	select {
-	case <-locked:
-	case err := <-fixtureDone:
-		t.Fatalf("fixture writer: %v", err)
+	// freshWindow returns once the writer holds a lock window that opened
+	// after the call began, so the batch that follows starts under a lock.
+	freshWindow := func() {
+		for drained := false; !drained; {
+			select {
+			case <-windows:
+			default:
+				drained = true
+			}
+		}
+		select {
+		case <-windows:
+		case err := <-fixtureDone:
+			t.Fatalf("fixture writer: %v", err)
+		}
 	}
 	before = db.auditReasons(t)
-	distinct := run(func(i int) string { return fmt.Sprintf("cn-distinct-%d", i) })
+	var distinct [2]map[string]int
+	for batch := range distinct {
+		freshWindow()
+		distinct[batch] = run(func(i int) string { return fmt.Sprintf("cn-distinct-%d-%d", batch, i) })
+	}
+	freshWindow()
 	stop.Store(true)
 	if err := <-fixtureDone; err != nil {
 		t.Fatalf("fixture writer: %v", err)
 	}
-	if distinct["acknowledged"] != 8 {
-		t.Fatalf("distinct keys x8 = %v, want 8 acknowledged", distinct)
+	for batch, got := range distinct {
+		if got["acknowledged"] != 8 {
+			t.Fatalf("distinct keys batch %d x8 = %v, want 8 acknowledged", batch, got)
+		}
 	}
-	if d := db.auditReasons(t)["ack_recorded"] - before["ack_recorded"]; d != 8 {
-		t.Fatalf("distinct keys ack_recorded = +%d, want +8", d)
+	if d := db.auditReasons(t)["ack_recorded"] - before["ack_recorded"]; d != 16 {
+		t.Fatalf("distinct keys ack_recorded = +%d, want +16", d)
 	}
 	if n := db.count(t, `SELECT count(*) FROM collector_terminal_failure_acknowledgements WHERE collector_instance_id = $1`, target.instance); n != 1 {
 		t.Fatalf("acknowledgement rows = %d, want 1 (last writer wins)", n)
@@ -327,8 +350,8 @@ func requireAckLaneContention(t *testing.T, db *retireLiveDB, writer, audit live
 	if d := db.deadlocks(t) - deadlocksBefore; d != 0 {
 		t.Fatalf("deadlocks during contention = %d, want 0", d)
 	}
-	if fixtureWrites.Load() == 0 {
-		t.Fatal("the fixture writer never committed: the overlap proves nothing")
+	if fixtureWrites.Load() < 2 {
+		t.Fatalf("fixture writes = %d, want at least 2 committed lock windows: the overlap proves nothing", fixtureWrites.Load())
 	}
 	t.Logf("contention: same key %v; distinct keys %v with %d fixture writes; 0 deadlocks", same, distinct, fixtureWrites.Load())
 }

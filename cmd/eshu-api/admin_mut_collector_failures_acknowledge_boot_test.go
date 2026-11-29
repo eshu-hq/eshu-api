@@ -238,12 +238,23 @@ func TestCollectorFailuresAcknowledgeLaneOnInjectsSharedPrincipal(t *testing.T) 
 func TestCollectorFailuresAcknowledgeLaneOnUnconfigured(t *testing.T) {
 	t.Parallel()
 
-	auditRows := len(coreserve.GovernanceAuditAppendGrants())
 	incompatible := fixedProbe(coreserve.AdminMutationSchemaReport{}, nil)
 	compatible := fixedProbe(coreserve.AdminMutationSchemaReport{LedgerRead: true}, nil)
+	// The probe seam (adminMutationProbeFunc) receives the pool and the
+	// grants, not the role name, so the failing role is told apart by what
+	// it probes: only the audit role's grants include governance_audit_events
+	// (TestCollectorFailuresAcknowledgeManifestPin pins that the writer
+	// manifest grants nothing there). The role name each missing piece
+	// carries comes from the wirer and is asserted in wantMissing, so a
+	// swapped role fails the Contains check. A grant row count would make
+	// both probes fail the day the two counts match.
 	incompatibleFor := func(audit bool) adminMutationProbeFunc {
 		return func(ctx context.Context, db *sql.DB, grants []coreserve.AdminMutationGrant) (coreserve.AdminMutationSchemaReport, error) {
-			if (len(grants) == auditRows) == audit {
+			isAudit := false
+			for _, g := range grants {
+				isAudit = isAudit || g.Table == "governance_audit_events"
+			}
+			if isAudit == audit {
 				return incompatible(ctx, db, grants)
 			}
 			return compatible(ctx, db, grants)
