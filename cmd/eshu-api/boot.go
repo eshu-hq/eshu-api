@@ -94,6 +94,9 @@ func (s *server) build() (*boot, error) {
 	// deltaActive stays a nil interface (never a typed-nil store) when
 	// no admin reader is mounted, so the delta-union lane sees the gap.
 	var deltaActive apilibadmin.DeltaUnionActiveSource
+	// failuresStore follows the same nil-interface rule for the
+	// collector-failures lane (#322).
+	var failuresStore apilibadmin.CollectorFailureStore
 	adminMaxConns := 0
 	if adminCfg != nil {
 		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
@@ -105,6 +108,7 @@ func (s *server) build() (*boot, error) {
 		b.opened("admin_read", func(context.Context) { store.Close() })
 		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithPoisonedLinksStore(store).WithReplayEventStore(store).WithReindexProgress(store)
 		deltaActive, adminMaxConns = store, int(adminCfg.MaxConns)
+		failuresStore = store
 	}
 	if authCfg != nil {
 		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
@@ -128,6 +132,9 @@ func (s *server) build() (*boot, error) {
 	if runner != nil {
 		b.opened("graph_read", func(ctx context.Context) { _ = runner.Close(ctx) })
 	}
+	// The collector-failures lane (#322) rides dark behind its own flag
+	// on the same admin reader pool.
+	applyCollectorFailuresCompute(srv, os.Getenv, failuresStore, s.log)
 	// The admin mutation lanes (#497 S3) ride dark behind one flag per
 	// operation. coreserve v0.1.0 exports no constructor for core's
 	// shared auth context, so AuthContext stays nil until the library

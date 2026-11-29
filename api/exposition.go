@@ -181,6 +181,17 @@ func (t *Telemetry) render() string {
 
 	writeCounter("eshu_api_admin_mutation_lane_total",
 		"Admin mutation requests answered by a flag-on local lane, by operation and closed result.", snap.adminMutationRows())
+	var terminalFailureRows []string
+	for _, operation := range terminalFailureReadOperations {
+		for _, result := range terminalFailureReadResults {
+			if count, ok := snap.terminalFailureReads[operation][result]; ok {
+				terminalFailureRows = append(terminalFailureRows, fmt.Sprintf(
+					`eshu_api_terminal_failure_reads_total{operation="%s",result="%s"} %d`, operation, result, count))
+			}
+		}
+	}
+	writeCounter("eshu_api_terminal_failure_reads_total",
+		"Flag-gated terminal-failure reads served locally, by closed operation and result.", terminalFailureRows)
 
 	writeCounter("eshu_api_audit_drops_total",
 		"Swallowed audit-append failures observed through the Leaf A drop-observer hook.",

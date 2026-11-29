@@ -57,6 +57,9 @@ type telemetrySnapshot struct {
 	adminMutations     map[string]map[string]uint64
 	auditDrops         uint64
 	auditDroppedEvents uint64
+
+	// terminalFailureReads is by operation, then result.
+	terminalFailureReads map[string]map[string]uint64
 }
 
 // Telemetry is the in-process destination signal registry behind
@@ -106,6 +109,11 @@ type Telemetry struct {
 	adminMutations     map[string]map[string]uint64
 	auditDrops         uint64
 	auditDroppedEvents uint64
+
+	// terminalFailureReads files one count per flag-gated
+	// terminal-failure read by closed operation and result (see
+	// api/terminal_failure_reads_observe.go).
+	terminalFailureReads map[string]map[string]uint64
 }
 
 // NewTelemetry builds a registry that logs request lines through
@@ -306,6 +314,16 @@ func (t *Telemetry) snapshot() telemetrySnapshot {
 			copied[result] = count
 		}
 		snap.adminMutations[op] = copied
+	}
+	for operation, results := range t.terminalFailureReads {
+		if snap.terminalFailureReads == nil {
+			snap.terminalFailureReads = make(map[string]map[string]uint64, len(t.terminalFailureReads))
+		}
+		copied := make(map[string]uint64, len(results))
+		for result, count := range results {
+			copied[result] = count
+		}
+		snap.terminalFailureReads[operation] = copied
 	}
 	snap.auditDrops = t.auditDrops
 	snap.auditDroppedEvents = t.auditDroppedEvents

@@ -126,10 +126,10 @@ func (s *Server) routes() *http.ServeMux {
 	// #325, input-invalid-facts query in #326, poisoned-links query
 	// in #319, replay-events query in #332, reindex progress in
 	// #170); every other family still
-	// crosses its existing lane.
+	// crosses its existing lane (#322: d3WaveTerminal picks each terminal).
 	for _, entry := range d3Wave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.d3ReadGate(http.HandlerFunc(s.serveD3Terminated)))
+		gated := s.instrumented(viaNative, s.d3ReadGate(s.d3WaveTerminal(entry)))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
