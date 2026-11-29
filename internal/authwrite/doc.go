@@ -34,9 +34,9 @@
 // standby, and read-only refusals have one implementation and the
 // adminwrite connector-building function stays the single swap point
 // for both pool families. The same seam forces search_path=public on
-// every session; a search_path in the DSN does not change it. Connect
-// errors become this package's
-// ConnectError, labeled with adminwrite.ConnectReason. Config, Pools,
+// every session; a search_path in the DSN, under any key case, does not
+// change it. Connect errors become this package's ConnectError, labeled
+// with adminwrite.ConnectReason. Config, Pools,
 // and their entries render without any DSN text under every fmt verb,
 // JSON, and slog; loader errors name variables, never values, and never
 // wrap pgx parse text.

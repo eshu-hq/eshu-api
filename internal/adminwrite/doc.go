@@ -49,11 +49,17 @@
 // proof runs its writer sessions under this value. The value is forced,
 // like the primary pin: a search_path in the DSN, in the DSN options
 // parameter, on the role, or on the database does not change it, because
-// the server gives the startup parameter precedence. It rides the
-// existing startup message, so it costs no round trip. It holds at
-// session start only: a statement that changes the search path changes
-// it for that pooled connection until the connection recycles. The
-// authwrite pools carry it through the same OpenPinned seam.
+// the server gives the startup parameter precedence. The server folds
+// parameter names, so the override is case-insensitive: every DSN key
+// that folds to search_path (SEARCH_PATH, Search_Path) is dropped before
+// the forced one is set, and the startup message carries exactly one. The
+// server matches the options parameter by exact name, so a differently
+// cased options key is an unknown setting and fails the connect. The
+// forced value rides the existing startup message, so it costs no round
+// trip. It holds at session start only: a statement that changes the
+// search path changes it for that pooled connection until the connection
+// recycles. The authwrite pools carry it through the same OpenPinned
+// seam.
 //
 // # Lazy pools
 //
