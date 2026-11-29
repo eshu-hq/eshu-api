@@ -60,10 +60,10 @@ and the provider-config leg of `TestFixture_AuthG3Differential`).
 ## The lanes (definitions)
 
 - **Flag OFF (default)** — the legacy lane, unchanged. `authG3Seam`
-  (`api/auth_g3_wave.go:88`) hands the gated chain back untouched for
+  (`api/auth_g3_wave.go:94`) hands the gated chain back untouched for
   every route but the nine.
 - **Flag ON, G3 mux wired** — `serveAuthG3Routed`
-  (`api/auth_g3_wave.go:101`) skips the legacy gate, and the admin_read
+  (`api/auth_g3_wave.go:107`) skips the legacy gate, and the admin_read
   library mux (`cmd/eshu-api/auth_g3_boot.go:52`) judges every credential
   class and answers through the shared lane `serveAuthLibraryLocal`
   (`api/auth_library_lane.go:23`): a status-only observer, no capture, no
