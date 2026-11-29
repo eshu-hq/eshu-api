@@ -14,7 +14,7 @@ import (
 
 var (
 	docPinLanes   = []string{"auth-g2-fixtures", "coreserve-consumer", "live-postgres", "quarantine-fixtures", "test"}
-	goSourceLanes = []string{"auth-g2-fixtures", "coreserve-consumer", "gosec", "lint", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}
+	goSourceLanes = []string{"auth-g2-fixtures", "coreserve-consumer", "gosec", "lint", "live-neo4j", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}
 
 	// parityScriptPath finds repo-relative path literals in the parity
 	// scripts. Upstream source paths match too; only the ones that exist
@@ -93,8 +93,8 @@ func TestClassifierParityInputsSelectParity(t *testing.T) {
 		"openapi copy":      {[]string{"openapi/paths/status/compare.go"}, goSourceLanes},
 		"go.mod":            {[]string{"go.mod"}, append([]string{"auth-g2-fixtures", "coreserve-consumer", "gosec", "govulncheck"}, goSourceLanes[3:]...)},
 		"component schemas": {[]string{"openapi/components.json"}, []string{"auth-g2-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "test"}},
-		"closure golden":    {[]string{"scripts/coreserve-v0.2.0-closure.txt"}, []string{"auth-g2-fixtures", "coreserve-consumer", "image", "lint", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}},
-		"lint config":       {[]string{".golangci.yml"}, []string{"auth-g2-fixtures", "coreserve-consumer", "gosec", "lint", "live-postgres", "quarantine-fixtures", "race", "test"}},
+		"closure golden":    {[]string{"scripts/coreserve-v0.2.0-closure.txt"}, []string{"auth-g2-fixtures", "coreserve-consumer", "image", "lint", "live-neo4j", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}},
+		"lint config":       {[]string{".golangci.yml"}, []string{"auth-g2-fixtures", "coreserve-consumer", "gosec", "lint", "live-neo4j", "live-postgres", "quarantine-fixtures", "race", "test"}},
 	} {
 		if got := selectedLanes(t, tc.paths); !slices.Equal(got, tc.want) {
 			t.Errorf("%s %v: lanes = %v, want %v", name, tc.paths, got, tc.want)
