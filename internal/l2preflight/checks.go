@@ -78,6 +78,9 @@ func (r *Render) checkResourceURI(s side) Row {
 func (r *Render) checkAPIKey(d side) Row {
 	b := r.lookup(d, envAPIKey)
 	switch {
+	case b.source == SourceConfigMapKeyRef && b.presence != absent:
+		// A key from a ConfigMap is never acceptable, resolved or not.
+		return row(CheckAPIKey, envAPIKey, d, b, Fail, "not_literal_or_secret")
 	case b.presence == presenceUnknown:
 		return row(CheckAPIKey, envAPIKey, d, b, Unknown, "presence_unknown")
 	case b.presence == absent:

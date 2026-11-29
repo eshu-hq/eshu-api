@@ -51,8 +51,10 @@ The causes:
   the render in the workload's namespace. Any variable it could set is
   `UNKNOWN` too, unless an `env` entry sets the variable (env wins) or the
   source's prefix cannot match the name.
-- an optional `secretKeyRef`, or an optional `configMapKeyRef` whose
-  ConfigMap is not in the render. When the ConfigMap is in the render and
+- an optional `secretKeyRef`, or a `configMapKeyRef` (required or
+  optional) whose ConfigMap is not in the render, or is in it twice in the
+  namespace. A DSN set that way is `UNKNOWN`, never `PASS`: the tool has
+  not seen the value. When the ConfigMap is in the render and
   lacks the key, the kubelet skips the entry. An earlier `env` entry or an
   `envFrom` source then sets the variable, as it would in the pod.
 - a literal holding a `$(NAME)` reference. The kubelet expands it at start

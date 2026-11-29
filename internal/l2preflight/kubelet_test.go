@@ -125,3 +125,54 @@ func TestPreflightLiteralReferencesAreUnknown(t *testing.T) {
 		}
 	})
 }
+
+// A required configMapKeyRef whose ConfigMap is not in the render is a
+// value the render never shows: the DSN row must be UNKNOWN, never PASS
+// (the tool exists to stop the flag-without-DSNs upgrade trap).
+func TestPreflightDSNFromAbsentConfigMapIsUnknown(t *testing.T) {
+	for _, dsn := range []string{"ESHU_API_AUTH_READ_DSN", "ESHU_API_AUTH_SESSION_DSN", "ESHU_API_AUTH_AUDIT_DSN"} {
+		for _, optional := range []bool{false, true} {
+			name := dsn + " required"
+			if optional {
+				name = dsn + " optional"
+			}
+			t.Run(name, func(t *testing.T) {
+				dest := g2Dest()
+				for i, e := range dest.env {
+					if e.(map[string]any)["name"] == dsn {
+						dest.env[i] = configMapKey(dsn, "absent", "dsn", optional)
+					}
+				}
+				report := checkKinds(t, g2Core(), dest)
+				row := resultOf(t, report, lp.CheckFlagDSNs, dsn, lp.SideDest)
+				if row.Result != lp.Unknown {
+					t.Errorf("row = %+v, want UNKNOWN", row)
+				}
+				if report.Verdict() == lp.Pass {
+					t.Errorf("verdict = PASS, want non-pass\n%s", text(t, report))
+				}
+			})
+		}
+	}
+}
+
+// A later envFrom source beats an earlier one, so an unresolvable later
+// source can override a value an earlier ConfigMap shows: the flag is
+// undecided. Reversing the loop would read the earlier value as final.
+func TestPreflightLaterEnvFromShadowsEarlierValue(t *testing.T) {
+	dest := g2Dest()
+	dest.env = dest.env[1:] // the flag comes only from envFrom below
+	dest.envFrom = []any{envFromConfigMap("plain", ""), envFromSecret("bulk", "")}
+	report := checkKinds(t, g2Core(), dest, configMap("plain", "ns-a", map[string]string{"ESHU_API_AUTH_COMPUTE": "1"}))
+	row := resultOf(t, report, lp.CheckFlagDSNs, "ESHU_API_AUTH_COMPUTE", lp.SideDest)
+	if row.Result != lp.Unknown {
+		t.Errorf("flag row = %+v, want UNKNOWN", row)
+	}
+	// Swapped order: the resolved ConfigMap is the later source and wins.
+	dest.envFrom = []any{envFromSecret("bulk", ""), envFromConfigMap("plain", "")}
+	report = checkKinds(t, g2Core(), dest, configMap("plain", "ns-a", map[string]string{"ESHU_API_AUTH_COMPUTE": "1"}))
+	row = resultOf(t, report, lp.CheckFlagDSNs, "ESHU_API_AUTH_COMPUTE", lp.SideDest)
+	if row.Result != lp.Pass || row.Reason != "on" {
+		t.Errorf("flag row = %+v, want PASS on (the later resolved source wins)", row)
+	}
+}

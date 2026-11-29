@@ -147,11 +147,12 @@ func (r *Render) fromEnvVar(s side, e envVar) (b binding, ok bool) {
 
 func (r *Render) fromConfigMapKey(s side, ref *keyRef) (binding, bool) {
 	data, ok := r.configMap(s.namespace, ref.Name)
-	switch {
-	case !ok && optional(ref.Optional):
+	if !ok {
+		// A ConfigMap the render does not show, or shows twice in the
+		// namespace, leaves the value unseen whether or not the ref is
+		// optional: the variable is undecided, never set. This mirrors
+		// the envFrom posture for a ConfigMap outside the render.
 		return binding{presence: presenceUnknown, source: SourceConfigMapKeyRef}, true
-	case !ok:
-		return binding{presence: present, source: SourceConfigMapKeyRef}, true
 	}
 	if value, found := data[ref.Key]; found {
 		return binding{presence: present, source: SourceConfigMapKeyRef, value: value, valueKnown: true}, true
