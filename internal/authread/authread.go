@@ -86,7 +86,7 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/internal/sessionstore"
+	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -159,10 +159,10 @@ func LoadConfigFromEnv(getenv func(string) string) (Config, error) {
 }
 
 // ReaderBudget builds the census-recorded replica-line budget for a
-// per-replica ceiling: the same global arithmetic sessionstore
-// PoolBudget enforces, with the census-pinned inputs above.
-func ReaderBudget(maxConns int) sessionstore.PoolBudget {
-	return sessionstore.PoolBudget{
+// per-replica ceiling: the same global arithmetic poolbudget
+// Budget enforces, with the census-pinned inputs above.
+func ReaderBudget(maxConns int) poolbudget.Budget {
+	return poolbudget.Budget{
 		ServerMaxConnections: budgetServerMaxConns,
 		CoreAPIBudget:        budgetCoreAPIBudget,
 		Headroom:             budgetHeadroom,

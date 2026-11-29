@@ -35,10 +35,13 @@ var bannedCalls = map[string]bool{
 
 // allowedImports is the closed non-standard-library import set.
 var allowedImports = map[string]bool{
-	"github.com/jackc/pgx/v5":                           true,
-	"github.com/jackc/pgx/v5/pgconn":                    true,
-	"github.com/jackc/pgx/v5/stdlib":                    true,
-	"github.com/eshu-hq/eshu-api/internal/sessionstore": true,
+	"github.com/jackc/pgx/v5":                         true,
+	"github.com/jackc/pgx/v5/pgconn":                  true,
+	"github.com/jackc/pgx/v5/stdlib":                  true,
+	"github.com/eshu-hq/eshu-api/internal/poolbudget": true,
+	// authwrite (scanned by the same guard) imports this package for
+	// the shared primary pin.
+	"github.com/eshu-hq/eshu-api/internal/adminwrite": true,
 }
 
 // sqlTokens splits a literal into letter-and-underscore tokens.

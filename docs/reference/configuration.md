@@ -218,6 +218,45 @@ boot whenever core-api would:
 On success the boot logs one info line, `library auth wiring built; no
 library route is mounted`.
 
+## Auth compute flag: library session and audit pools
+
+With `ESHU_API_AUTH_COMPUTE` on, the boot also loads two Postgres pools
+for the auth library (`eshu-hq/eshu-api#512`). Nothing uses them yet: no
+route moves. Both pools connect lazily, so the boot never dials, and both
+pin the primary. A connection to a standby, a read-only primary, or a
+superuser login is refused. The superuser check needs the server to
+report `is_superuser`, so it can miss behind a connection pooler.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `ESHU_API_AUTH_SESSION_DSN` (env) | empty | Session pool DSN, role `eshu_api_authlib_session`. Unset leaves the pool absent |
+| `ESHU_API_AUTH_SESSION_MAX_CONNS` (env) | `4` | Per-replica session pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_AUDIT_DSN` (env) | empty | Governance-audit pool DSN, role `eshu_api_authlib_audit`. Unset leaves the pool absent |
+| `ESHU_API_AUTH_AUDIT_MAX_CONNS` (env) | `2` | Per-replica audit pool ceiling. Minimum `2` |
+
+- **Flag off (the default):** none of these variables is read, and
+  `ESHU_LOCAL_AUTH` combines with anything as before.
+- **Flag on, a DSN unset:** that pool is absent. The boot does not refuse.
+- **Refuses the boot:** a `_MAX_CONNS` without its DSN; a `_MAX_CONNS`
+  that is not a whole number from `2` to `1000`; a DSN that does not
+  parse; both DSNs on the same login (user plus `role`); a budget
+  overflow; `ESHU_LOCAL_AUTH` on together with either DSN. Errors name
+  the variable, never its value.
+- **Credentials:** use a dedicated role for each pool. Never use
+  `eshu_api_session_rw`, the G1 reader role, or the owner login.
+- **Budget:** the two pools are sized on the primary line together with
+  the admin writer pools: `(4 + 2) x (1 replica + 1 surge) = 12` at the
+  defaults. The line is `max_connections 1000`, minus a worst case of
+  873 for the rest of the fleet, minus 10 reserved and a 50-connection
+  floor. That leaves 67 connections, so the combined per-replica ceiling
+  can be at most 33. No admin writer pool opens on this build. These
+  inputs are QA census numbers. Run a fresh census before you set
+  either DSN on a live primary.
+
+The boot logs one info line, `auth library pools configured; no route
+is mounted`, with the configured and absent pools, the per-replica
+demand, and the primary-line total. It never logs a DSN.
+
 ## Delta-union completeness lane (R2b)
 
 `ESHU_API_DELTA_UNION_COMPUTE` is the only consent: a mounted graph

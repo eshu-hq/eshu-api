@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-package sessionstore
+package poolbudget
 
 import (
 	"strings"
 	"testing"
 )
 
-func TestPoolBudget_AcceptsFittingBudget(t *testing.T) {
+func TestBudget_AcceptsFittingBudget(t *testing.T) {
 	t.Parallel()
-	b := PoolBudget{
+	b := Budget{
 		ServerMaxConnections: 100,
 		CoreAPIBudget:        20,
 		Headroom:             10,
@@ -27,9 +27,9 @@ func TestPoolBudget_AcceptsFittingBudget(t *testing.T) {
 	}
 }
 
-func TestPoolBudget_RejectsPerPodGuess(t *testing.T) {
+func TestBudget_RejectsPerPodGuess(t *testing.T) {
 	t.Parallel()
-	b := PoolBudget{
+	b := Budget{
 		ServerMaxConnections: 100,
 		CoreAPIBudget:        20,
 		Headroom:             10,
@@ -44,12 +44,12 @@ func TestPoolBudget_RejectsPerPodGuess(t *testing.T) {
 	}
 }
 
-func TestPoolBudget_WorkedExampleAtOpsQAScale(t *testing.T) {
+func TestBudget_WorkedExampleAtOpsQAScale(t *testing.T) {
 	t.Parallel()
 	// Mirrors the worked arithmetic the PR body carries: ops-qa runs
 	// eshu-api at replicas=1 with a 25% surge and no HPA, so the
 	// steady-state multiplier is 1 and the surge adds one pod.
-	b := PoolBudget{
+	b := Budget{
 		ServerMaxConnections: 100,
 		CoreAPIBudget:        40,
 		Headroom:             10,
@@ -65,29 +65,29 @@ func TestPoolBudget_WorkedExampleAtOpsQAScale(t *testing.T) {
 	}
 }
 
-func TestPoolBudget_ZeroServerFailsClosed(t *testing.T) {
+func TestBudget_ZeroServerFailsClosed(t *testing.T) {
 	t.Parallel()
-	b := PoolBudget{PerReplicaMaxConns: 5, MaxReplicas: 1}
+	b := Budget{PerReplicaMaxConns: 5, MaxReplicas: 1}
 	if err := b.Validate(); err == nil {
 		t.Fatal("unknown server max_connections must fail closed")
 	}
 }
 
-func TestPoolBudget_NegativeReplicaCountRejected(t *testing.T) {
+func TestBudget_NegativeReplicaCountRejected(t *testing.T) {
 	t.Parallel()
-	b := PoolBudget{ServerMaxConnections: 100, MaxReplicas: -1, PerReplicaMaxConns: 5}
+	b := Budget{ServerMaxConnections: 100, MaxReplicas: -1, PerReplicaMaxConns: 5}
 	if err := b.Validate(); err == nil {
 		t.Fatal("negative replica counts must fail validation")
 	}
 }
 
-func TestPoolBudget_NegativeSharedBudgetRejected(t *testing.T) {
+func TestBudget_NegativeSharedBudgetRejected(t *testing.T) {
 	t.Parallel()
 	// Refs eshu-hq/eshu-api#447 review: a negative shared-budget
 	// entry (typo or misconfig) shrinks Total and could let an
 	// overflowing fleet pass validation, voiding the Formula
 	// guarantee.
-	for _, b := range []PoolBudget{
+	for _, b := range []Budget{
 		{ServerMaxConnections: 100, CoreAPIBudget: -5, Headroom: 10, MaxReplicas: 1, PerReplicaMaxConns: 5},
 		{ServerMaxConnections: 100, CoreAPIBudget: 40, Headroom: -10, MaxReplicas: 1, PerReplicaMaxConns: 5},
 	} {
@@ -97,9 +97,9 @@ func TestPoolBudget_NegativeSharedBudgetRejected(t *testing.T) {
 	}
 }
 
-func TestPoolBudget_NonPositivePerReplicaRejected(t *testing.T) {
+func TestBudget_NonPositivePerReplicaRejected(t *testing.T) {
 	t.Parallel()
-	b := PoolBudget{ServerMaxConnections: 100, MaxReplicas: 1, PerReplicaMaxConns: 0}
+	b := Budget{ServerMaxConnections: 100, MaxReplicas: 1, PerReplicaMaxConns: 0}
 	if err := b.Validate(); err == nil {
 		t.Fatal("non-positive per-replica ceiling must fail validation")
 	}
@@ -109,7 +109,7 @@ func TestReplicaBudget_ValidatedIndependently(t *testing.T) {
 	t.Parallel()
 	// The replica gets its own budget line: read-list traffic plus
 	// headroom must fit the replica max_connections on its own.
-	b := PoolBudget{
+	b := Budget{
 		ServerMaxConnections: 100,
 		MaxReplicas:          3,
 		SurgeReplicas:        1,
@@ -123,10 +123,10 @@ func TestReplicaBudget_ValidatedIndependently(t *testing.T) {
 	}
 }
 
-func TestPoolBudget_ReplicaAndPrimaryUseSameFormula(t *testing.T) {
+func TestBudget_ReplicaAndPrimaryUseSameFormula(t *testing.T) {
 	t.Parallel()
 	formula := "PerReplicaMaxConns x (MaxReplicas + SurgeReplicas) + CoreAPIBudget + Headroom <= ServerMaxConnections"
-	b := PoolBudget{
+	b := Budget{
 		ServerMaxConnections: 200,
 		CoreAPIBudget:        60,
 		Headroom:             20,
@@ -140,5 +140,57 @@ func TestPoolBudget_ReplicaAndPrimaryUseSameFormula(t *testing.T) {
 	}
 	if !strings.Contains(b.Formula(), "MaxReplicas") {
 		t.Fatalf("budget must publish its formula, got %q", b.Formula())
+	}
+}
+
+// TestPrimaryLineInputs pins the live primary line: server 1000, the
+// standing fleet 873, headroom 60 (10 reserved plus a 50 floor), and
+// one replica plus one surge pod.
+func TestPrimaryLineInputs(t *testing.T) {
+	t.Parallel()
+	b := PrimaryLine(7)
+	if b.ServerMaxConnections != 1000 || b.CoreAPIBudget != 873 || b.Headroom != 60 ||
+		b.MaxReplicas != 1 || b.SurgeReplicas != 1 || b.PerReplicaMaxConns != 7 {
+		t.Fatalf("PrimaryLine(7) = %+v", b)
+	}
+	if PrimaryReservedConnections+PrimaryFloorConnections != PrimaryHeadroom {
+		t.Fatalf("headroom %d != reserved %d + floor %d", PrimaryHeadroom, PrimaryReservedConnections, PrimaryFloorConnections)
+	}
+}
+
+// TestPrimaryLineEdges pins the arithmetic: 33 per replica passes at
+// 999, 34 refuses at 1001.
+func TestPrimaryLineEdges(t *testing.T) {
+	t.Parallel()
+	pass := PrimaryLine(33)
+	if err := pass.Validate(); err != nil {
+		t.Fatalf("33 must pass: %v", err)
+	}
+	if got := pass.Total(); got != 999 {
+		t.Fatalf("PrimaryLine(33).Total() = %d, want 999", got)
+	}
+	refuse := PrimaryLine(34)
+	if got := refuse.Total(); got != 1001 {
+		t.Fatalf("PrimaryLine(34).Total() = %d, want 1001", got)
+	}
+	err := refuse.Validate()
+	if err == nil {
+		t.Fatal("34 must refuse")
+	}
+	if !strings.HasPrefix(err.Error(), "poolbudget: ") {
+		t.Fatalf("error prefix = %q, want poolbudget:", err)
+	}
+}
+
+// TestPrimaryLineWorkedExamples pins the joint numbers the boot quotes:
+// the adminwrite default-all demand (11 operations at 2) is 977, and
+// adding the auth library pools (4 + 2) is 989.
+func TestPrimaryLineWorkedExamples(t *testing.T) {
+	t.Parallel()
+	if got := PrimaryLine(22).Total(); got != 977 {
+		t.Fatalf("adminwrite default-all total = %d, want 977", got)
+	}
+	if got := PrimaryLine(22 + 6).Total(); got != 989 {
+		t.Fatalf("adminwrite plus auth total = %d, want 989", got)
 	}
 }

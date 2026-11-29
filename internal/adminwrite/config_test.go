@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
 
 const dsnTmpl = "postgres://user_%s:pw_%s@127.0.0.1:5432/db_%s?sslmode=disable"
@@ -139,8 +141,8 @@ func TestLoginIdentityIncludesRole(t *testing.T) {
 	}
 }
 
-// TestLoadConfigBudgetEdges drives the budget through the loader: a
-// per-replica sum of 25 passes, 26 refuses.
+// TestLoadConfigBudgetEdges drives the live primary line through the
+// loader: a per-replica sum of 33 passes, 34 refuses.
 func TestLoadConfigBudgetEdges(t *testing.T) {
 	build := func(total int) (map[string]string, []Operation) {
 		env := map[string]string{}
@@ -161,13 +163,13 @@ func TestLoadConfigBudgetEdges(t *testing.T) {
 		}
 		return env, enabled
 	}
-	env, enabled := build(25)
+	env, enabled := build(33)
 	if _, err := LoadConfig(envMap(env), enabled); err != nil {
-		t.Fatalf("25 must pass: %v", err)
+		t.Fatalf("33 must pass: %v", err)
 	}
-	env, enabled = build(26)
+	env, enabled = build(34)
 	if _, err := LoadConfig(envMap(env), enabled); err == nil {
-		t.Fatal("26 must refuse")
+		t.Fatal("34 must refuse")
 	}
 }
 
@@ -180,7 +182,7 @@ func TestLoadConfigAllOperationsAtDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("all at default must fit: %v", err)
 	}
-	if got := PrimaryBudget(cfg.PerReplicaConns()).Total(); got != 94 {
-		t.Fatalf("total = %d, want 94", got)
+	if got := poolbudget.PrimaryLine(cfg.PerReplicaConns()).Total(); got != 977 {
+		t.Fatalf("total = %d, want 977", got)
 	}
 }

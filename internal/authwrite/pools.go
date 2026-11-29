@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package authwrite
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"github.com/eshu-hq/eshu-api/internal/adminwrite"
+)
+
+// Pools holds one lazily connecting, primary-pinned *sql.DB per
+// configured pool. A nil *Pools is valid and holds nothing, so the
+// telemetry leaf can read Configured, MaxConns, and Stats with the flag
+// off.
+type Pools struct {
+	dbs   map[Pool]*sql.DB
+	maxes map[Pool]int
+}
+
+// Open builds one pool per configured entry through adminwrite.OpenPinned,
+// the shared primary pin. It never dials and never pings: sql.OpenDB
+// connects on first use, so a primary outage cannot block API boot. An
+// empty Config opens nothing.
+func Open(cfg Config) (*Pools, error) {
+	p := &Pools{
+		dbs:   make(map[Pool]*sql.DB, len(cfg.entries)),
+		maxes: make(map[Pool]int, len(cfg.entries)),
+	}
+	for _, e := range cfg.entries {
+		if e.conn == nil {
+			_ = p.Close()
+			return nil, fmt.Errorf("authwrite: %s has no connection configuration", e.pool)
+		}
+		pool := e.pool
+		p.dbs[pool] = adminwrite.OpenPinned(e.conn, pool.AppName(), e.maxConns, func(err error) error {
+			return newConnectError(pool, err)
+		})
+		p.maxes[pool] = e.maxConns
+	}
+	return p, nil
+}
+
+// DB returns the pool for pool. It reports false when the pool is
+// absent or p is nil.
+func (p *Pools) DB(pool Pool) (*sql.DB, bool) {
+	if p == nil {
+		return nil, false
+	}
+	db, ok := p.dbs[pool]
+	return db, ok
+}
+
+// Configured lists the open pools in stable order, or nil when p is nil.
+func (p *Pools) Configured() []Pool {
+	if p == nil {
+		return nil
+	}
+	out := make([]Pool, 0, len(p.dbs))
+	for _, pool := range order {
+		if _, ok := p.dbs[pool]; ok {
+			out = append(out, pool)
+		}
+	}
+	return out
+}
+
+// MaxConns is the ceiling for pool, or zero when it is absent or p is
+// nil.
+func (p *Pools) MaxConns(pool Pool) int {
+	if p == nil {
+		return 0
+	}
+	return p.maxes[pool]
+}
+
+// Stats returns the database/sql statistics for pool, or the zero value
+// when it is absent or p is nil. The telemetry leaf emits these as
+// gauges labeled with the closed pool set.
+func (p *Pools) Stats(pool Pool) sql.DBStats {
+	if db, ok := p.DB(pool); ok {
+		return db.Stats()
+	}
+	return sql.DBStats{}
+}
+
+// Close closes every pool. It is safe to call more than once and on a
+// nil p: closing a closed *sql.DB returns nil.
+func (p *Pools) Close() error {
+	if p == nil {
+		return nil
+	}
+	var errs []error
+	for _, pool := range order {
+		if db, ok := p.dbs[pool]; ok {
+			if err := db.Close(); err != nil {
+				errs = append(errs, fmt.Errorf("authwrite: close %s pool: %w", pool, err))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
