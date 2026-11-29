@@ -9,8 +9,12 @@
 | Core pin | eshu-hq/eshu `6a415f553821` |
 
 Status: source-read design record; authorizes no enablement and no writer
-credential; grant manifests are source-derived and are superseded by core's
-exported manifest and live least-privilege test (eshu-hq/eshu#11666).
+credential; grant manifests are source-derived and not measured. Core's
+registry lists only #336
+(`go/internal/core/admin/mutation/operation.go:26-37` at `5170221d7359`);
+core's exported manifest and live least-privilege test replace this
+record's manifest when this operation's core PR of eshu-hq/eshu#11666
+merges (planned for coreserve v0.4.0; README, Library vehicle).
 Common rules, the common harness and the common lane proof are in
 [README.md](README.md).
 
@@ -33,7 +37,11 @@ Common rules, the common harness and the common lane proof are in
 - The handler's Mount registers the acknowledge route and the two read
   routes of rows #321 and #322 together
   (`go/internal/query/admin/acknowledgement/handler.go:113-117`). A
-  per-operation mount for this lane must mount acknowledge only.
+  per-operation mount for this lane must mount acknowledge only. Core added
+  `MountAcknowledge`, which registers only the acknowledge route, behind
+  `admin.RequireSharedPrincipal`
+  (`go/internal/query/admin/acknowledgement/handler.go:119-128` at
+  `5170221d7359`).
 - Store: `go/internal/storage/postgres/collector_terminal_failure_ack.go:189-242`.
 - Ledger: `go/internal/query/admin/store/idempotency.go:25-51` and
   `go/internal/query/admin/store/idempotency.go:106-114`.
@@ -43,7 +51,8 @@ Common rules, the common harness and the common lane proof are in
 
 ## Tables and verbs
 
-Source-derived, superseded by core's exported manifest.
+Source-derived and not measured; core's exported manifest replaces it
+when merged.
 
 | Table | Verbs | Reason | Citation |
 | --- | --- | --- | --- |
@@ -112,14 +121,14 @@ audit role (README, Role and grant discipline).
 
 - One short transaction plus two autocommit statements; well inside the
   relay bound of 30 s (`api/dispatch.go:46`) and the 45 s write timeout
-  (`cmd/eshu-api/main.go:224`).
+  (`cmd/eshu-api/main.go:156`).
 - Finalize and accepted audit run on a detached 2 s context, so a client
   cancel after the commit cannot strand the key
   (`go/internal/query/admin/finalize.go:36-42`).
-- The remaining strand is a pod kill between claim and finalize. eshu-api
-  has no graceful shutdown (`cmd/eshu-api/main.go:211`) and ledger rows
-  never expire. This is an enablement blocker for this record (README,
-  Cross-cutting risks); it does not block merging a dark lane.
+- SIGTERM no longer strands a key: eshu-api drains first (README,
+  Cross-cutting risks). A SIGKILL, OOM kill or node loss between claim and
+  finalize still does, a forced close at the end of the drain budget
+  cancels a mutation that has not committed, and ledger rows never expire.
 
 ## Contention proof
 
@@ -133,7 +142,7 @@ Added to the common harness:
   transaction gives the post-claim 404 or 422 with the key consumed.
 - Acknowledge against a live failure writer on `workflow_work_items`: no
   shared lock, zero 40P01.
-- A replica kill between claim and finalize leaves the key `in_progress`
+- A replica SIGKILL between claim and finalize leaves the key `in_progress`
   and answers 409 on retry.
 
 ## Lane proof
@@ -147,17 +156,21 @@ The common lane proof applies. Operation-specific additions:
 
 ## Blocked on
 
-- The common blockers (README, Operations): scaffolding and coreserve
-  v0.3.0 with a per-operation mount (eshu-hq/eshu#11666; its title still
-  says apilib).
+- The common blockers (README, Operations): scaffolding and the coreserve
+  release that exports this operation's mount and manifest (planned v0.4.0,
+  not merged; eshu-hq/eshu#11666). Core already has the guarded mount
+  `MountAcknowledge`
+  (`go/internal/query/admin/acknowledgement/handler.go:119-128` at
+  `5170221d7359`), in an internal package.
 - An owner-approved writer role for this operation.
-- Graceful shutdown and drain before enablement (tracked as eshu-hq/eshu-api#499).
 
 ## Owner decisions
 
 - Writer credential in the internet-facing pod, and enabling before P5 is
   green (README, Owner decisions 1 and 2).
-- Whether the lane must refuse to enable without graceful shutdown.
+- Closed: whether the lane must refuse to enable before eshu-api drains
+  on shutdown. Drain is unconditional in the binary since PR
+  eshu-hq/eshu-api#507.
 
 ## Unverified
 

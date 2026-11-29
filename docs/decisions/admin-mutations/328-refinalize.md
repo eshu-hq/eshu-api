@@ -9,8 +9,12 @@
 | Core pin | eshu-hq/eshu `6a415f553821` |
 
 Status: source-read design record; authorizes no enablement and no writer
-credential; grant manifests are source-derived and are superseded by core's
-exported manifest and live least-privilege test (eshu-hq/eshu#11666).
+credential; grant manifests are source-derived and not measured. Core's
+registry lists only #336
+(`go/internal/core/admin/mutation/operation.go:26-37` at `5170221d7359`);
+core's exported manifest and live least-privilege test replace this
+record's manifest when this operation's core PR of eshu-hq/eshu#11666
+merges (planned for coreserve v0.5.0; README, Library vehicle).
 Common rules, the common harness and the common lane proof are in
 [README.md](README.md). This record shares its store and transaction with
 [327-recover-generations.md](327-recover-generations.md).
@@ -121,13 +125,18 @@ Three numbers apply, and the OFF lane already cuts at the second:
    exceeds 5 minutes.
 2. Today's relay bound is 30 s (`api/dispatch.go:46`, used through
    `forwardToCore` at `api/recovery.go:104`). The OFF lane cuts at 30 s.
-3. The server write timeout is 45 s (`cmd/eshu-api/main.go:224`).
+3. The server write timeout is 45 s (`cmd/eshu-api/main.go:156`).
 
 The route-level deadline for the ON lane is an open design item of this
 leaf: what bound the local handler applies, and what status it answers when
-the bound or the drain ends first. A drain abort has no mapping under
-`go/internal/query/admin` and falls to the generic failure
-(`go/internal/query/admin/handler.go:364-370`).
+the bound or the reducer drain ends first. A reducer-drain abort has no
+mapping under `go/internal/query/admin` and falls to the generic failure
+(`go/internal/query/admin/handler.go:364-370`). A handler budget above the
+45 s write timeout must raise the 57 s eshu-api drain floor in the same
+change (`cmd/eshu-api/drain_config.go:30-38`,
+`cmd/eshu-api/drain_config.go:50-54`); a request still running at the end
+of the 60 s shutdown drain budget is force-closed (README, Cross-cutting
+risks).
 
 ## Contention proof
 
@@ -147,14 +156,16 @@ The common lane proof applies. Operation-specific additions:
 
 - No audit event appears in ON or OFF.
 - The 409 body, the reset counts and the `skipped_scopes` shape match core.
-- The ON lane's behavior at the 30 s, 45 s and drain bounds is proven, not
+- The ON lane's behavior at the 30 s, 45 s and reducer-drain bounds is proven, not
   assumed.
 
 ## Blocked on
 
-- The common blockers (README, Operations): scaffolding and coreserve
-  v0.3.0 with a per-operation mount (eshu-hq/eshu#11666; its title still
-  says apilib).
+- The common blockers (README, Operations): scaffolding and the coreserve
+  release that exports this operation's mount and manifest (planned v0.5.0,
+  not merged; eshu-hq/eshu#11666). Core already has the guarded mount
+  `MountRefinalize` (`go/internal/query/admin/mutation_mounts.go:53-57` at
+  `5170221d7359`), in an internal package.
 - The route-level deadline design (above).
 - An owner-approved writer role, including `LOCK TABLE` and DELETE authority.
 

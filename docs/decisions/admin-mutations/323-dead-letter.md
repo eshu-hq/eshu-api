@@ -5,12 +5,16 @@
 | Route | `POST /api/v0/admin/dead-letter` |
 | Census row | #323 (`census:277`) |
 | Leaf issue | eshu-hq/eshu-api#323 |
-| Wave | 5, the D7 four, after eshu-hq/eshu#11759 |
+| Wave | 5, the D7 four (eshu-hq/eshu#11759 closed by PR eshu-hq/eshu#11783) |
 | Core pin | eshu-hq/eshu `6a415f553821` |
 
 Status: source-read design record; authorizes no enablement and no writer
-credential; grant manifests are source-derived and are superseded by core's
-exported manifest and live least-privilege test (eshu-hq/eshu#11666).
+credential; grant manifests are source-derived and not measured. Core's
+registry lists only #336
+(`go/internal/core/admin/mutation/operation.go:26-37` at `5170221d7359`);
+core's exported manifest and live least-privilege test replace this
+record's manifest when this operation's core PR of eshu-hq/eshu#11666
+merges (planned for coreserve v0.5.0; README, Library vehicle).
 Common rules, the common harness and the common lane proof are in
 [README.md](README.md).
 
@@ -24,7 +28,15 @@ Common rules, the common harness and the common lane proof are in
   durable `dead_letter` state. At least one of `work_item_ids`, `scope_id`
   or `stage` is required; `failure_class` alone is not a selector. The
   default limit is 100 (`go/internal/query/admin/facts.go:109-162`).
-- There is no in-handler admin gate, no key, no ledger and no audit.
+- At the core pin there is no in-handler admin gate, no key, no ledger and
+  no audit. Since PR eshu-hq/eshu#11783, core takes the optional
+  `Idempotency-Key` header, claims it on the shared ledger and writes allow
+  and deny audit events
+  (`go/internal/query/admin/dead_letter_admission.go:58-75` at
+  `5170221d7359`). The satellite's pinned core `78c0eae629d2` (`go.mod:35`)
+  predates it. There is still no in-handler gate; the guarded mount
+  `MountDeadLetter` sits on the route
+  (`go/internal/query/admin/mutation_mounts.go:83-87` at `5170221d7359`).
 
 ## Core handler and store
 
@@ -33,11 +45,15 @@ Common rules, the common harness and the common lane proof are in
   builder shared with replay
   (`go/internal/query/admin/store/queries.go:21-33`,
   `go/internal/query/admin/store/queries.go:61-138`).
-- Admission pin: `go/internal/query/admin/dead_letter_admission.go:58-71`.
+- Admission pin: `go/internal/query/admin/dead_letter_admission.go:58-71`
+  at the core pin; amended by PR eshu-hq/eshu#11783 to
+  `go/internal/query/admin/dead_letter_admission.go:58-75` at
+  `5170221d7359`.
 
 ## Tables and verbs
 
-Source-derived, superseded by core's exported manifest.
+Source-derived and not measured; core's exported manifest replaces it
+when merged.
 
 | Table | Verbs | Reason | Citation |
 | --- | --- | --- | --- |
@@ -45,9 +61,10 @@ Source-derived, superseded by core's exported manifest.
 
 The superseded-generation fence is off for dead-letter
 (`go/internal/query/admin/store/postgres.go:102`), so `scope_generations` is
-not read. Audit events, once core adds them, need INSERT on
-`governance_audit_events` through the separate audit role; a ledger needs
-the `admin_replay_requests` verbs once the optional key lands.
+not read. Core writes audit events since PR eshu-hq/eshu#11783; they need
+INSERT on `governance_audit_events` through the separate audit role. A
+keyed request needs the `admin_replay_requests` verbs. Neither is
+measured.
 
 ## Transaction and locks
 
@@ -64,34 +81,45 @@ the `admin_replay_requests` verbs once the optional key lands.
 
 ## Idempotency and ledger
 
-- Today: claims no key, holds no ledger row, and is state-convergent: a
-  re-run sets the same `dead_letter` state again
+- At the core pin: claims no key, holds no ledger row, and is
+  state-convergent: a re-run sets the same `dead_letter` state again
   (`go/internal/query/admin/facts.go:150-153`). Concurrent duplicates both
-  execute, and a repeat with an operator note nests the prior note one
-  level deeper under `prior_failure` each time; nothing is lost
+  execute, and a repeat with an operator note nests the prior note one level
+  deeper under `prior_failure` each time; nothing is lost
   (`go/internal/query/admin/store/postgres.go:76-82`).
 - Owner decision of 2026-11-29 on eshu-hq/eshu#11759: the idempotency key
   is optional. When an `Idempotency-Key` is sent the request dedupes on the
   shared `admin_replay_requests` ledger; when absent it behaves as today
   (server-side convergence).
-- The core pin still says termination MUST mint a per-request key claimed
-  before the update commits so a retried POST replays the recorded outcome,
-  append the allow and deny audit event, bound the finalize at 2 s, and
-  that until the arbiter reviews it the route stays relay-only
-  (`go/internal/query/admin/dead_letter_admission.go:58-71`). The
-  satellite contract repeats it (`contracts/d7-admin-four.md:129-136`).
-  This record states the decision and the unresolved pin wording and does
-  not resolve it.
+- Carrier, at `5170221d7359`: the `Idempotency-Key` header, one value of 1
+  to 255 visible ASCII bytes after trimming. An invalid header answers 400
+  with a deny event and never falls back to keyless
+  (`go/internal/query/admin/idempotency_key.go:21-29`,
+  `go/internal/query/admin/idempotency_key.go:72-97`).
+- The amended pin (PR eshu-hq/eshu#11783): a keyed request claims the key
+  on the shared ledger in one autocommit statement before the update. A
+  same-key retry answers the recorded count and work item ids, a
+  concurrent same-key request answers 409 in progress, and a key reused
+  for a different request answers 409. A failed mutation or finalize
+  leaves the key `in_progress` with no expiry
+  (`go/internal/query/admin/dead_letter_admission.go:58-75` at
+  `5170221d7359`).
+- The satellite contract still carries the pre-#11783 wording
+  (`contracts/d7-admin-four.md:129-149`); its refresh is outside this
+  folder.
 - A satellite-side key table, dedup cache or single-flight is forbidden
   (`contracts/d7-admin-four.md:98-101`).
 
 ## Audit ordering
 
-- Today: no audit event, allow or deny
+- At the core pin: no audit event, allow or deny
   (`go/internal/query/admin/dead_letter_admission.go:58-62`).
-- Per eshu-hq/eshu#11759, core writes allow and deny audit events after
-  the mutation, ordered and detached as replay does, with a bounded
-  finalize.
+- Since PR eshu-hq/eshu#11783, deny events (an invalid or reused key)
+  append before any mutation. After the mutation commits, the ledger
+  finalize (keyed only) and the accepted event `dead_letter_accepted` run
+  on the detached finalize context bounded at 2 s
+  (`go/internal/query/admin/dead_letter_admission.go:69-75` at
+  `5170221d7359`). The ON lane must preserve them.
 - Audit stays non-transactional and a nil appender drops events (README,
   Audit).
 
@@ -99,10 +127,12 @@ the `admin_replay_requests` verbs once the optional key lands.
 
 - One autocommit UPDATE over at most the request limit. Inside the relay
   bound of 30 s (`api/dispatch.go:46`) and the write timeout of 45 s
-  (`cmd/eshu-api/main.go:224`) at the default limit of 100.
-- A keyed request gains the ledger strand risk: a pod kill between claim
-  and finalize, with no graceful shutdown (`cmd/eshu-api/main.go:211`) and
-  no ledger expiry (`go/internal/query/admin/finalize.go:27-35`).
+  (`cmd/eshu-api/main.go:156`) at the default limit of 100.
+- For keyed requests only, the ledger strand risk applies. SIGTERM no longer
+  strands a key: eshu-api drains first (README, Cross-cutting risks). A
+  SIGKILL, OOM kill or node loss between claim and finalize still does, a
+  forced close cancels a mutation that has not committed, and ledger rows
+  never expire (`go/internal/query/admin/finalize.go:27-35`).
 
 ## Contention proof
 
@@ -118,7 +148,7 @@ Added to the common harness:
 - Concurrent duplicate requests both execute and the note nesting is
   preserved, not corrupted
   (`go/internal/query/admin/store/postgres.go:76-82`).
-- After eshu-hq/eshu#11759: the same key across replicas gives one
+- Keyed (PR eshu-hq/eshu#11783): the same key across replicas gives one
   execution plus replays.
 - Zero 40P01 against a live claim loop.
 
@@ -127,15 +157,16 @@ Added to the common harness:
 The common lane proof applies. Operation-specific additions:
 
 - OFF and ON parity for the keyless request: same rows, same nested note.
-- The optional-key behavior and the audit events match core once
-  eshu-hq/eshu#11759 lands.
+- The optional-key behavior and the audit events match core at the
+  consumed pin.
 
 ## Blocked on
 
-- Pins amended by eshu-hq/eshu#11759 plus arbiter review.
-- The common blockers (README, Operations): scaffolding and coreserve
-  v0.3.0 with a per-operation mount (eshu-hq/eshu#11666; its title still
-  says apilib).
+- The common blockers (README, Operations): scaffolding and the coreserve
+  release that exports this operation's mount and manifest (planned v0.5.0,
+  not merged; eshu-hq/eshu#11666). Core already has the guarded mount
+  `MountDeadLetter` (`go/internal/query/admin/mutation_mounts.go:83-87` at
+  `5170221d7359`), in an internal package.
 - An owner-approved writer role for this operation.
 
 ## Owner decisions
@@ -143,13 +174,17 @@ The common lane proof applies. Operation-specific additions:
 - Writer credential in the internet-facing pod, and enabling before P5 is
   green (README, Owner decisions 1 and 2).
 - Decided, not open: the optional key (README, Owner decisions 5).
-- Whether the lane is enabled before the keyed behavior exists.
+- Moot: whether the lane is enabled before the keyed behavior exists.
+  The guarded mount commit `ed721d444f2b` already contains PR
+  eshu-hq/eshu#11783, so no coreserve release can carry this mount
+  without it.
 
 ## Unverified
 
 - No test, build or live database run backs this record.
-- The carrier and wire shape of the optional key is core's to define on
-  eshu-hq/eshu#11759.
+- The keyed handler body at `5170221d7359` was not re-read line by line;
+  only the amended pin and `go/internal/query/admin/idempotency_key.go`
+  were.
 - The note-nesting SQL helper (`PriorFailureWorkSQL`) was not read; the
   nesting claim rests on the comment at
   `go/internal/query/admin/store/postgres.go:76-82`.

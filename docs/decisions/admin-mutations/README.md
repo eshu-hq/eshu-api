@@ -2,9 +2,10 @@
 
 Status: source-read design record; authorizes no enablement and no writer
 credential; grant manifests are source-derived and are superseded by core's
-exported manifest and live least-privilege test (eshu-hq/eshu#11666). The
-exception is #336: its manifest is core's measured one at eshu-hq/eshu
-`5170221d7359` (see [336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md)).
+exported manifest and live least-privilege test operation by operation, as
+each core PR of eshu-hq/eshu#11666 merges. Only #336 has: its manifest is
+core's measured one at eshu-hq/eshu `5170221d7359` (see
+[336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md)).
 
 This folder holds one design record per admin mutation that the P6 phase
 of ADR-0002 moves from a core relay to a local lane (`0002:131-132`). It
@@ -29,15 +30,25 @@ lives once in this README and the records link to it.
   `docs/decisions/admin-p0-census.md`. Census line numbers are the ones
   after the four-line pointer edit that adds this folder (lines after 604
   shifted by four).
-- Pin skew: this repository still pins core `b49a63fd4569`
-  (`go.mod:26`). That predates the `last_requeue_reason` write
-  (`go/internal/query/admin/store/replay.go:46-47`, migration 364,
-  `go/internal/storage/postgres/migrations/364_fact_work_items_last_requeue_reason.sql`).
+- Pin skew: this repository pins core `78c0eae629d2` (`go.mod:35`,
+  indirect, set by coreserve v0.2.0 at `go.mod:7`). That commit is 40
+  commits behind the core pin and already contains the
+  `last_requeue_reason` write
+  (`go/internal/query/admin/store/replay.go:46-47`) and migration 364
+  (`go/internal/storage/postgres/migrations/364_fact_work_items_last_requeue_reason.sql`).
+  It predates PR eshu-hq/eshu#11783 (merge `1b0fb89a5627`), PR
+  eshu-hq/eshu#11799 (merge `ed721d444f2b`) and PR eshu-hq/eshu#11803
+  (merge `5170221d7359`); the core pin `6a415f553821` predates them too.
   The records read the newer pin. Each leaf re-verifies its file at the
   pin it consumes.
 - Manifest pin: eshu-hq/eshu `5170221d7359` (merge of PR #11803). Citations
   under `go/internal/core/admin/mutation/` are at this commit; the path does
-  not exist at `6a415f553821`.
+  not exist at `6a415f553821`. Citations marked "at `5170221d7359`" are at
+  that commit too: `go/internal/query/admin/mutation_mounts.go`,
+  `go/internal/query/admin/idempotency_key.go` and the amended D7 admission
+  pins do not exist in that form at `6a415f553821`.
+- Repository-relative citations were re-read at eshu-api `76b3076` for
+  eshu-hq/eshu-api#530.
 - No test, build or live database run backs any claim, except the #336
   grant manifest, which core's committed live least-privilege test
   measures. Every other grant, lock and ordering statement is a source
@@ -49,34 +60,38 @@ lives once in this README and the records link to it.
 | Census | Route | Record | Order | Blocked on |
 | --- | --- | --- | --- | --- |
 | #336 | `POST /api/v0/admin/workflow-retire-unclaimed` | [336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md) | 1 | common blockers, scanner attempts grant decision |
-| #320 | `POST /api/v0/admin/collector-failures/acknowledge` | [320-collector-failures-acknowledge.md](320-collector-failures-acknowledge.md) | 2 | common blockers, graceful shutdown |
-| #331 | `POST /api/v0/admin/replay` | [331-replay.md](331-replay.md) | 3 | common blockers, graceful shutdown |
-| #330 | `POST /api/v0/admin/reopen` | [330-reopen.md](330-reopen.md) | 3 | common blockers, graceful shutdown |
+| #320 | `POST /api/v0/admin/collector-failures/acknowledge` | [320-collector-failures-acknowledge.md](320-collector-failures-acknowledge.md) | 2 | common blockers |
+| #331 | `POST /api/v0/admin/replay` | [331-replay.md](331-replay.md) | 3 | common blockers |
+| #330 | `POST /api/v0/admin/reopen` | [330-reopen.md](330-reopen.md) | 3 | common blockers |
 | #328 | `POST /api/v0/admin/refinalize` | [328-refinalize.md](328-refinalize.md) | 4 | common blockers, route-level deadline design |
-| #327 | `POST /api/v0/admin/recover-generations` | [327-recover-generations.md](327-recover-generations.md) | 4 | common blockers, route-level deadline design, graceful shutdown |
-| #318 | `POST /api/v0/admin/backfill` | [318-backfill.md](318-backfill.md) | 5 | pins amended by eshu-hq/eshu#11759 plus arbiter review |
-| #323 | `POST /api/v0/admin/dead-letter` | [323-dead-letter.md](323-dead-letter.md) | 5 | pins amended by eshu-hq/eshu#11759 plus arbiter review |
-| #329 | `POST /api/v0/admin/reindex` | [329-reindex.md](329-reindex.md) | 5 | pins amended by eshu-hq/eshu#11759 plus arbiter review |
-| #334 | `POST /api/v0/admin/skip` | [334-skip.md](334-skip.md) | 5 | pins amended by eshu-hq/eshu#11759 plus arbiter review |
-| #333 | `POST /api/v0/admin/repository-retirements` | [333-repository-retirements.md](333-repository-retirements.md) | 6 | owner purge-authority decision, deadline design, graceful shutdown |
+| #327 | `POST /api/v0/admin/recover-generations` | [327-recover-generations.md](327-recover-generations.md) | 4 | common blockers, route-level deadline design |
+| #318 | `POST /api/v0/admin/backfill` | [318-backfill.md](318-backfill.md) | 5 | common blockers |
+| #323 | `POST /api/v0/admin/dead-letter` | [323-dead-letter.md](323-dead-letter.md) | 5 | common blockers |
+| #329 | `POST /api/v0/admin/reindex` | [329-reindex.md](329-reindex.md) | 5 | common blockers |
+| #334 | `POST /api/v0/admin/skip` | [334-skip.md](334-skip.md) | 5 | common blockers |
+| #333 | `POST /api/v0/admin/repository-retirements` | [333-repository-retirements.md](333-repository-retirements.md) | 6 | owner purge-authority decision, deadline design |
 
 Route rows are `census:275-285`. Common blockers are the scaffolding below,
-core's coreserve v0.3.0 vehicle, and an owner-approved per-operation
-writer role.
+core's coreserve vehicle (v0.3.0 for #336, later tags for the others; see
+Library vehicle), and an owner-approved per-operation writer role.
 
 ## Wave order
 
 Wave order: scaffolding first (writer pool, lane host and flag switch,
-audit appender and instruments wiring, the coreserve v0.3.0 consume, the
+audit appender and instruments wiring, the coreserve consume, the
 contention harness, the schema and pin-skew gate), then #336, then #320,
 then #331 and #330, then #328 and #327, then the D7 four (#318, #323, #329,
-#334) after eshu-hq/eshu#11759, and #333 last.
+#334; eshu-hq/eshu#11759 is closed by PR eshu-hq/eshu#11783), and #333
+last.
 
-Scaffolding already has issues for the writer pool (eshu-hq/eshu-api#496)
-and the lane host (eshu-hq/eshu-api#497). Library work waits on
-eshu-hq/eshu#11709 (closed; coreserve v0.2.0 is tagged and pinned at
-`go.mod:7`) and then on eshu-hq/eshu#11666 (coreserve v0.3.0). A re-scope comment of 2026-11-29
-changed the vehicle from apilib ports to coreserve v0.3.0.
+Merged scaffolding: the writer pool (eshu-hq/eshu-api#496, PR #503), the
+lane host and flag switch (PR #506; eshu-hq/eshu-api#497 stays open until
+the shared auth-context injector is wired) and the graceful drain
+(eshu-hq/eshu-api#499, PR #507). Library work waited on eshu-hq/eshu#11709
+(closed; coreserve v0.2.0 is tagged and pinned at `go.mod:7`) and now waits
+on eshu-hq/eshu#11666, whose title now names coreserve per-operation admin
+mutation mounts. A re-scope comment of 2026-11-29 changed the vehicle from
+apilib ports to coreserve.
 
 ## Library vehicle
 
@@ -84,7 +99,7 @@ changed the vehicle from apilib ports to coreserve v0.3.0.
   routes, or store methods beyond the proof reads"
   (`go/apilib/AGENTS.md:17`). The satellite pins apilib v0.5.0
   (`go.mod:6`) and coreserve v0.2.0 (`go.mod:7`).
-- Core registers every admin route at once
+- At the core pin, core registers every admin route at once
   (`go/internal/query/admin/handler.go:291-317`) and coreserve exports the
   auth family only (`go/coreserve/handlers.go:15-46`). The mutation wiring
   is private today (`go/internal/query/serve_adapters_data.go:270-326`,
@@ -94,18 +109,34 @@ changed the vehicle from apilib ports to coreserve v0.3.0.
   exported surface is missing.
 - ADR-0002 forbids a second hand-maintained copy (`0002:65-72`). The
   satellite therefore does not author mutation SQL or stores.
-- coreserve v0.3.0 must deliver: per-operation mounts, delegating
-  constructors taking `*sql.DB`, a grant manifest exported as data with a
+- The coreserve releases of eshu-hq/eshu#11666 must deliver: per-operation
+  mounts, delegating constructors taking `*sql.DB`, a grant manifest
+  exported as data with a
   live least-privilege test, a schema compatibility probe, injection of the
   shared auth context, and core's bounded connector for 5xx bodies.
-- Delivered at eshu-hq/eshu `5170221d7359` (PR #11803): the #336 mount
+- State at eshu-hq/eshu `5170221d7359`. PR eshu-hq/eshu#11796 (merge
+  `47fa86ce9d95`) exports core's bounded connector as
+  `NewBoundedConnector` (`go/coreserve/postgres.go:13-30` at
+  `5170221d7359`). PR eshu-hq/eshu#11799 (merge `ed721d444f2b`) adds the
+  eleven guarded per-route mounts (see Auth) and the shared-context
+  constructor `ContextWithSharedAuthContext`
+  (`go/internal/query/auth.go:127-134` at `5170221d7359`). PR
+  eshu-hq/eshu#11803 (merge `5170221d7359`) adds the #336 mount
   `MountWorkflowRetireUnclaimed`, the grant manifests as data
   (`Operations`, `AuditAppendGrants`) and their live least-privilege test,
-  in the internal package `go/internal/core/admin/mutation`. Not delivered:
-  a `go/coreserve` re-export, a tag, the schema compatibility probe, and the
-  other ten operations (the registry lists one,
-  `go/internal/core/admin/mutation/operation.go:29-37`). The satellite cannot
-  import an internal package, so nothing of it is consumable yet.
+  in the internal package `go/internal/core/admin/mutation`. Not merged,
+  and no open PR on 2026-11-29: the schema compatibility probe (PR 4 of the
+  plan) and the `go/coreserve` re-export (PR 5), then a v0.3.0 tag. The
+  registry lists one operation
+  (`go/internal/core/admin/mutation/operation.go:26-37`). The newest
+  coreserve tag is v0.2.0, which has no `postgres.go`, and the satellite
+  cannot import an internal package, so none of it is consumable yet.
+- Planned tags, from the sequence ruling on eshu-hq/eshu#11666 (comment
+  7250419265 of 2026-11-29). This is a plan in an issue comment, not merged
+  code: v0.3.0 carries the foundation and #336; v0.4.0 #320, #331 and #330 and the
+  instance reader #320 needs;
+  v0.5.0 #328, #327 and the D7 four; v0.6.0 #333. Each tag waits for the
+  owner's go-ahead.
 
 ## Common rules
 
@@ -122,7 +153,11 @@ changed the vehicle from apilib ports to coreserve v0.3.0.
   setter `go/internal/query/auth/context.go:63`). The audit actor is then
   `shared_token` plus the fixed hash (`go/internal/query/admin/audit/actor.go:33-36`,
   `go/internal/query/admin/audit/actor.go:61-69`), identical to today's
-  forwarded calls.
+  forwarded calls. Core exports that value as `ContextWithSharedAuthContext`
+  (`go/internal/query/auth.go:127-134` at `5170221d7359`). The lane host
+  takes it as the `AuthContext` boot dependency and leaves every ON lane
+  unconfigured while it is nil (`cmd/eshu-api/admin_mutation_boot.go:16-25`,
+  `cmd/eshu-api/admin_mutation_boot.go:94-96`).
 - Never replace `RequireAuth` with the credential resolver on these routes
   before the library auth middleware is mounted. Six handlers have no
   in-handler admin gate: refinalize
@@ -133,6 +168,20 @@ changed the vehicle from apilib ports to coreserve v0.3.0.
   non-shared class is the middleware route policy
   (`go/internal/query/auth/browser_session_route_policy.go:104-130`,
   `go/internal/query/auth/browser_session_route_policy.go:197-223`).
+  Core adds a per-route guard, `RequireSharedPrincipal`
+  (`go/internal/query/admin/mutation_mounts.go:19-45` at `5170221d7359`):
+  no auth context or an empty Mode answers 503, and anything but Mode
+  shared with AllScopes answers 403, before the body is read and before any
+  store call or audit append. It wraps all eleven per-route mounts: nine
+  (`go/internal/query/admin/mutation_mounts.go:53-105` at `5170221d7359`),
+  `MountAcknowledge`
+  (`go/internal/query/admin/acknowledgement/handler.go:119-128` at
+  `5170221d7359`) and `MountRetireRepository`
+  (`go/internal/query/admin/retirement/handler.go:88-95` at
+  `5170221d7359`). Core's full
+  `Mount` stays unguarded. The six handlers still have no in-handler gate;
+  the guard sits on the route. The rule above stands: the guard refuses a
+  P5 class, it does not admit one.
 - Admitting P5 credential classes to these routes is a follow-up blocked
   on the P5 track, not part of any lane here.
 
@@ -186,7 +235,7 @@ changed the vehicle from apilib ports to coreserve v0.3.0.
 - ON and unconfigured (missing DSN, missing audit appender for an
   auditing operation, failed schema probe): a local 503, never a forward.
   Precedent: `api/delta_union_compute.go:109-115`,
-  `cmd/eshu-api/delta_union_boot.go:43-68`,
+  `cmd/eshu-api/delta_union_boot.go:47-72`,
   `docs/decisions/auth-g1-census.md:41-43`.
 - Requiring a non-nil audit appender when ON is a named divergence from
   core, which disables audit on a nil appender
@@ -258,12 +307,13 @@ are open.
    tier, including `all_scopes`.
 5. Decided: the idempotency key on the D7 four (#318, #323, #329, #334) is
    optional. Owner decision of 2026-11-29, recorded on eshu-hq/eshu#11759.
-   The core pins still say a per-request key MUST be claimed before the
-   route stops relaying and that the arbiter reviews it
-   (`go/internal/query/admin/backfill_admission.go:56-67`, and the matching
-   lines in the other three pins). The records state the decision and the
-   unresolved pin wording and do not resolve it; the change is "pins
-   amended by eshu-hq/eshu#11759 plus arbiter review".
+   Implemented by PR eshu-hq/eshu#11783 (merge `1b0fb89a5627`), which
+   amended the four pins
+   (`go/internal/query/admin/backfill_admission.go:56-74` at
+   `5170221d7359`, and the matching blocks in the other three). A keyless
+   backfill retry still records a second request row, by decision
+   (`go/internal/query/admin/backfill_admission.go:57-60` at
+   `5170221d7359`).
 6. Open: primary `max_connections`, core-api's writer budget and replica
    counts.
 7. Open residuals: UPDATE on an `ingestion_scopes` column for the reopen
@@ -271,23 +321,39 @@ are open.
 
 ## Cross-cutting risks
 
-- Library and schema skew. Migration 364 is the live example; the schema and
-  pin-skew gate is scaffolding.
-- Refinalize against the write timeout. Three numbers apply: core's drain
-  of up to 5 minutes (`go/internal/storage/postgres/rebuild/reset/refinalize.go:32`),
-  today's relay bound of 30 s (`api/dispatch.go:46`) and the 45 s server
-  write timeout (`cmd/eshu-api/main.go:224`). The route-level deadline is an
-  open design item of the #328 and #327 leaves, and #333 has the same shape.
-- Stranded ledger keys with no drain. eshu-api has no graceful shutdown:
-  `cmd/eshu-api/main.go:211` returns `ListenAndServe` directly, and no
-  `signal`, `Shutdown` or `NotifyContext` exists in `cmd`, `api` or
-  `internal` outside tests. ADR-0002 requires draining
-  (`0002:94-97`) and ledger rows never expire
-  (`go/internal/query/admin/finalize.go:27-35`). A pod kill in the window
-  between a ledger claim and its finalize strands the key (tracked as
-  eshu-hq/eshu-api#499). This is an
-  enablement blocker for the five ledger-backed records (#320, #331, #330,
-  #327, #333). It does not block merging dark lanes.
+- Library and schema skew. Migration 364 was the example, and the current
+  pin `78c0eae629d2` contains it (see Citation roots). That pin predates
+  PRs eshu-hq/eshu#11783, #11799 and #11803. The schema and pin-skew gate is
+  scaffolding.
+- Refinalize against the write timeout. Three numbers apply: core's
+  reducer drain of up to 5 minutes
+  (`go/internal/storage/postgres/rebuild/reset/refinalize.go:32`), today's
+  relay bound of 30 s (`api/dispatch.go:46`) and the 45 s server write
+  timeout (`cmd/eshu-api/main.go:156`, applied at
+  `cmd/eshu-api/main.go:169`). The route-level deadline is an open design
+  item of the #328 and #327 leaves, and #333 has the same shape. A lane
+  whose handler budget exceeds the write timeout must raise the 57 s drain
+  floor in the same change (`cmd/eshu-api/drain_config.go:30-38`).
+- Stranded ledger keys. eshu-api drains on SIGTERM or SIGINT since PR
+  eshu-hq/eshu-api#507 (merge `2016bd8ed77b`, eshu-hq/eshu-api#499 closed).
+  `/readyz` flips to not ready at once (`cmd/eshu-api/drain.go:199-201`,
+  `api/drain.go:20-21`); serving continues through a default 5 s readiness delay,
+  and in-flight requests get a default 60 s budget
+  (`cmd/eshu-api/drain_config.go:51-52`; `ESHU_API_DRAIN_READINESS_DELAY` and
+  `ESHU_API_DRAIN_BUDGET` override the defaults, `cmd/eshu-api/drain_config.go:16-19`). The budget floor is 57 s: the
+  10 s read timeout, the 45 s write timeout and the 2 s ledger finalize
+  (`cmd/eshu-api/drain_config.go:54`). A request still running when the
+  budget ends is force-closed: its context is canceled, connections close,
+  and handlers get a settle bound to run a committed finalize
+  (`cmd/eshu-api/drain.go:287-307`). The chart side is eshu-hq/eshu-deploy
+  PR #60 (merge `c73f667233b8`: drain environment, derived grace period,
+  PodDisruptionBudget). Residuals: drain does not cover SIGKILL, an OOM kill
+  or node loss (`docs/guides/operate.md:96-97`); a forced close cancels a
+  mutation that has not committed; and ledger rows never expire
+  (`go/internal/query/admin/finalize.go:27-35`; eshu-hq/eshu#11765, open).
+  ADR-0002 requires draining (`0002:94-97`). Graceful shutdown is no longer
+  an enablement blocker for #320, #331, #330, #327 or #333. It never
+  blocked merging dark lanes.
 - Fleet-wide claim stalls from the `fact_work_items` table lock held by
   #328, #327 and #333.
 

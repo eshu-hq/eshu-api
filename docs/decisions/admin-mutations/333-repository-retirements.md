@@ -9,8 +9,12 @@
 | Core pin | eshu-hq/eshu `6a415f553821` |
 
 Status: source-read design record; authorizes no enablement and no writer
-credential; grant manifests are source-derived and are superseded by core's
-exported manifest and live least-privilege test (eshu-hq/eshu#11666).
+credential; grant manifests are source-derived and not measured. Core's
+registry lists only #336
+(`go/internal/core/admin/mutation/operation.go:26-37` at `5170221d7359`);
+core's exported manifest and live least-privilege test replace this
+record's manifest when this operation's core PR of eshu-hq/eshu#11666
+merges (planned for coreserve v0.6.0; README, Library vehicle).
 Common rules, the common harness and the common lane proof are in
 [README.md](README.md). This is the least verified record: read the
 Unverified section before relying on the table manifest.
@@ -54,7 +58,8 @@ Unverified section before relying on the table manifest.
 
 ## Tables and verbs
 
-Source-derived and incomplete, superseded by core's exported manifest. The
+Source-derived, incomplete and not measured; core's exported manifest
+replaces it when merged. The
 purge deletes exactly 33 distinct tables, one `DELETE FROM` each, in
 `go/internal/storage/postgres/repository_retirements_purge_sql.go`: 29
 leftover deletes before the scope delete, `ingestion_scopes` itself, then
@@ -207,7 +212,7 @@ writer grant.
 Four numbers apply, and the fence deadline alone exceeds what eshu-api allows today:
 
 1. The fence deadline is 5 minutes 30 seconds from request start, with a
-   5 minute drain bound, a 30 second fenced-section budget and a 1 s table
+   5 minute reducer-drain bound, a 30 second fenced-section budget and a 1 s table
    lock attempt
    (`go/internal/storage/postgres/repository_retirements_fence.go:36-50`).
 2. The purge waits up to 10 s per derive lock and 30 s per request, then
@@ -217,17 +222,22 @@ Four numbers apply, and the fence deadline alone exceeds what eshu-api allows to
    Its comment sizes that margin inside core's 6 minute API write deadline
    (`go/internal/storage/postgres/repository_retirements_purge_sweep.go:114-120`).
 3. eshu-api bounds the relay at 30 s (`api/dispatch.go:46`) and the server
-   write timeout at 45 s (`cmd/eshu-api/main.go:224`). The OFF lane already
+   write timeout at 45 s (`cmd/eshu-api/main.go:156`). The OFF lane already
    cuts at 30 s.
 4. A request is capped at 25 repositories, 5000 generations and 20000
    reducer rows
    (`go/internal/storage/postgres/repository_retirements_fence.go:25-34`).
 
-The route-level deadline is an open design item of this leaf. An open
-tombstone left by a pod kill is resumed only by the same key. eshu-api has
-no graceful shutdown (`cmd/eshu-api/main.go:211`); that is an enablement
-blocker for this record (README, Cross-cutting risks) and does not block a
-dark lane.
+The route-level deadline is an open design item of this leaf. A handler
+budget above the 45 s write timeout must raise the 57 s eshu-api drain
+floor in the same change (`cmd/eshu-api/drain_config.go:30-38`,
+`cmd/eshu-api/drain_config.go:50-54`). An open tombstone left by a pod kill
+is resumed only by the same key. SIGTERM no longer strands a key: eshu-api
+drains first (README, Cross-cutting risks). A SIGKILL, OOM kill or node
+loss still does, and ledger rows never expire. A request still running when
+the default 60 s drain budget ends is force-closed; its fence deadline is 5
+minutes 30 seconds, far above that budget. A forced close cancels a step
+that has not committed.
 
 ## Contention proof
 
@@ -243,7 +253,7 @@ Added to the common harness; build on core's proof matrix
   `derive_lock_busy` with nothing written, and against retention reports
   `scope_lock_busy`.
 - Two requests with overlapping repository sets, locked in sorted order.
-- A replica kill between mark, fence and purge: the same key resumes.
+- A replica SIGKILL between mark, fence and purge: the same key resumes.
 
 ## Lane proof
 
@@ -258,13 +268,15 @@ The common lane proof applies. Operation-specific additions:
 
 ## Blocked on
 
-- The common blockers (README, Operations): scaffolding and coreserve
-  v0.3.0 with a per-operation mount, a constructor for the repository
-  catalog matcher and the fencer and purger wiring (eshu-hq/eshu#11666; its
-  title still says apilib).
+- The common blockers (README, Operations): scaffolding and the coreserve
+  release that exports this operation's mount and manifest, plus a
+  constructor for the repository catalog matcher and the fencer and purger
+  wiring (planned v0.6.0, not merged; eshu-hq/eshu#11666). Core already has
+  the guarded mount `MountRetireRepository`
+  (`go/internal/query/admin/retirement/handler.go:88-95` at `5170221d7359`),
+  in an internal package.
 - The owner's purge-authority decision (README, Owner decisions 3).
 - The route-level deadline design (above).
-- Graceful shutdown and drain before enablement (tracked as eshu-hq/eshu-api#499).
 
 ## Owner decisions
 
@@ -288,7 +300,7 @@ The common lane proof applies. Operation-specific additions:
   the table owner's.
 - Which database handle the repository catalog matcher reads in the
   satellite. Core derives it from the same writer database
-  (`go/internal/query/serve_router.go:96-106`); the coreserve v0.3.0
+  (`go/internal/query/serve_router.go:96-106`); the coreserve
   constructor is not decided, and this belongs in the eshu-hq/eshu#11666
   needs. The matcher's SQL was not read.
 - How an operator abandons an open tombstone whose key is lost.
