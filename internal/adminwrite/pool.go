@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package adminwrite
+
+import (
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+)
+
+// Design defaults, not measured values.
+const (
+	connectTimeout  = 5 * time.Second
+	connMaxIdleTime = 5 * time.Minute
+	connMaxLifetime = 30 * time.Minute
+	appNamePrefix   = "eshu-api-adminwrite-"
+)
+
+// Pools holds one lazily connecting *sql.DB per configured operation.
+type Pools struct {
+	dbs   map[Operation]*sql.DB
+	maxes map[Operation]int
+}
+
+// Open builds one pool per configured operation. It never dials and never
+// pings: sql.OpenDB connects on first use, so a primary outage cannot block
+// API boot. An empty Config opens nothing.
+func Open(cfg Config) (*Pools, error) {
+	p := &Pools{
+		dbs:   make(map[Operation]*sql.DB, len(cfg.ops)),
+		maxes: make(map[Operation]int, len(cfg.ops)),
+	}
+	for _, oc := range cfg.ops {
+		if oc.conn == nil {
+			return nil, fmt.Errorf("adminwrite: %s has no connection configuration", oc.op)
+		}
+		db := sql.OpenDB(buildConnector(oc.op, oc.conn))
+		db.SetMaxOpenConns(oc.maxConns)
+		db.SetMaxIdleConns(oc.maxConns)
+		db.SetConnMaxIdleTime(connMaxIdleTime)
+		db.SetConnMaxLifetime(connMaxLifetime)
+		p.dbs[oc.op] = db
+		p.maxes[oc.op] = oc.maxConns
+	}
+	return p, nil
+}
+
+// buildConnector is the single place a connector is built, so a later
+// scaffold PR can swap in core's exported bounded connector without
+// changing callers.
+func buildConnector(op Operation, parsed *pgx.ConnConfig) driver.Connector {
+	return redactingConnector{op: op, inner: stdlib.GetConnector(*connConfigFor(op, parsed))}
+}
+
+// connConfigFor copies the parsed configuration, fills the defaults the DSN
+// left out, and installs the primary pin.
+func connConfigFor(op Operation, parsed *pgx.ConnConfig) *pgx.ConnConfig {
+	cc := parsed.Copy()
+	if _, ok := cc.RuntimeParams["application_name"]; !ok {
+		cc.RuntimeParams["application_name"] = appNamePrefix + string(op)
+	}
+	if cc.ConnectTimeout == 0 {
+		cc.ConnectTimeout = connectTimeout
+	}
+	cc.ValidateConnect = pinValidator(parsed.ValidateConnect)
+	return cc
+}
+
+// DB returns the pool for op. It reports false when op is not configured.
+func (p *Pools) DB(op Operation) (*sql.DB, bool) {
+	db, ok := p.dbs[op]
+	return db, ok
+}
+
+// MaxConns is the pool ceiling for op, or zero when op is not configured.
+func (p *Pools) MaxConns(op Operation) int { return p.maxes[op] }
+
+// Stats returns the database/sql statistics for op, or the zero value when
+// op is not configured. The wiring emits these as gauges.
+func (p *Pools) Stats(op Operation) sql.DBStats {
+	if db, ok := p.dbs[op]; ok {
+		return db.Stats()
+	}
+	return sql.DBStats{}
+}
+
+// Close closes every pool. It is safe to call more than once: closing a
+// closed *sql.DB returns nil.
+func (p *Pools) Close() error {
+	var errs []error
+	for _, op := range operations {
+		if db, ok := p.dbs[op]; ok {
+			if err := db.Close(); err != nil {
+				errs = append(errs, fmt.Errorf("adminwrite: close %s pool: %w", op, err))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}

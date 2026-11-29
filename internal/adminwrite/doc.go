@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package adminwrite is the satellite's writer-pool scaffold for the admin
+// mutation routes (scaffold S2, eshu-hq/eshu-api#496, epic
+// eshu-hq/eshu-api#69). It holds configuration and lazily opened
+// connection pools, one per mutation operation, and nothing else. It does
+// not execute statements: no query text, no DDL, no mutation, no schema
+// probe lives here. The stores that run mutations come from the pinned
+// coreserve vehicle (ADR-0002) and take the *sql.DB this package hands
+// out. Merging this package enables nothing; no package under cmd/ or api/
+// imports it until the flag-gated wiring (scaffold S3) lands.
+//
+// # Per-operation login
+//
+// Each of the eleven operations (operation.go) has its own DSN and pool
+// ceiling, read from ESHU_API_ADMIN_WRITE_<NAME>_DSN and
+// ESHU_API_ADMIN_WRITE_<NAME>_MAX_CONNS. Two operations that resolve to the
+// same login identity (parsed user plus the role runtime parameter) are
+// refused at load, so a credential grants one operation.
+//
+// LoadConfig reads the environment only for the operations the caller
+// passes as enabled. An empty list reads nothing and yields an empty
+// Config, which is how flag-OFF opens nothing. An enabled operation with no
+// DSN is not an error: Config.Missing lists it so the route can answer a
+// local 503.
+//
+// # Primary pin
+//
+// Every physical connection runs a pgx ValidateConnect chain before it is
+// handed to database/sql (pin.go): refuse a server that reports
+// is_superuser on, refuse a standby, refuse a read-only primary, then run
+// the validator the DSN itself produced. The pin is forced in code, so a
+// DSN cannot omit it. The two probe statements live inside pgx; this
+// package holds no statement text. The cost is two round trips per new
+// connection, none per request. The superuser check is best-effort (it is
+// skipped when the server does not report the parameter, for example behind
+// a pooler) and the pin runs at connect time only, so a primary demoted
+// after a failover is caught when its connections recycle (30 minutes at
+// most); the real controls are the per-operation least-privilege role
+// grants and the primary-line budget the wiring re-validates with
+// PrimaryBudget over every primary-line pool.
+//
+// # Lazy pools
+//
+// Open builds one *sql.DB per configured operation through a single
+// connector-building function (pool.go). sql.OpenDB does not dial, so a
+// primary outage cannot block API boot. Pool settings are fixed design
+// defaults, not measured values.
+//
+// # Budget
+//
+// Each pool ceiling is at least MinMaxConns. LoadConfig validates the sum
+// of the configured ceilings against the primary-line arithmetic
+// (budget.go). The inputs are census constants, not environment knobs.
+// PrimaryBudget and Config.PerReplicaConns are exported so the wiring can
+// add the other primary-line pools to the same formula.
+//
+// # Redaction
+//
+// Config and its per-operation entries keep the DSN and the parsed connection
+// configuration unexported and render without them under every verb, JSON,
+// and slog. Loader errors name the operation and the environment variable
+// and never echo a value or wrap pgx parse text. Every connect error
+// becomes a ConnectError with a fixed text and a closed reason label; the
+// cause stays behind Unwrap so errors.Is and errors.As still classify.
+//
+// # Pending work
+//
+// The ConnectError wrapper only bounds config, parse, and connect errors.
+// Core wraps its writer connector with an internal bounded-error package
+// for statement-phase errors; the satellite needs core to export that
+// connector (eshu-hq/eshu#11666) before any flag-ON lane ships. A later
+// scaffold PR can swap it in by changing only the connector-building
+// function. The schema probe (scaffold S7) needs a reviewed extension of
+// the no-statement guard in guard_test.go.
+package adminwrite
