@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -41,6 +42,11 @@ type libraryAuth struct {
 	// enforcement source is absent: the nine G3 reads then answer the G1
 	// local 503.
 	g3 http.Handler
+	// g4 is the NewCoreServeMux over the session_write pool behind the G4
+	// seam (issue #569), or nil when its pool, a G2 pool, or an
+	// enforcement source is absent: the seven G4 session and token
+	// lifecycle routes then answer the G1 local 503.
+	g4 http.Handler
 	// chain is the auth chain every wave's mux shares (auth_mux_build.go),
 	// or nil when G2 left it unbuilt.
 	chain *authLibraryChain
@@ -77,6 +83,9 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 	if lib.g3 != nil {
 		srv.WithAuthG3Library(lib.g3)
 	}
+	if lib.g4 != nil {
+		srv.WithAuthG4Library(lib.g4)
+	}
 	return lib, nil
 }
 
@@ -98,8 +107,10 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 // over the session pool, the governance audit store over the audit
 // pool, and the G2 NewCoreServeMux. With the admin_read pool configured
 // too it builds the G3 library mux (buildAuthG3): a third wiring over the
-// admin_read pool on the same auth chain. Every error names the compute
-// flag and never a DSN.
+// admin_read pool on the same auth chain. With the session_write pool
+// configured it builds the G4 library mux (buildAuthG4): a wiring over the
+// session_write pool, again on the same chain. Every error names the
+// compute flag and never a DSN.
 func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey string, pools *authwrite.Pools, log *slog.Logger) (*libraryAuth, error) {
 	cookieSecure, err := coreserve.ValidateCookieSecureMode(getenv(coreserve.CookieSecureModeEnv))
 	if err != nil {
@@ -137,8 +148,8 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 		pools:         pools,
 		log:           log,
 	}
-	// G2 first: it builds the shared auth chain the G3 mux reuses.
-	for _, build := range []func(*libraryAuth, authLibraryInputs) error{buildAuthG2, buildAuthG3} {
+	// G2 first: it builds the shared auth chain the later muxes reuse.
+	for _, build := range []func(*libraryAuth, authLibraryInputs) error{buildAuthG2, buildAuthG3, buildAuthG4} {
 		if err := build(lib, in); err != nil {
 			tel.shutdown(context.Background())
 			return nil, err
@@ -146,11 +157,8 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 	}
 	tel.installGlobals()
 	message := "library auth wiring built; no library route is mounted"
-	switch {
-	case lib.g2 != nil && lib.g3 != nil:
-		message = "library auth wiring built; auth-G2 and auth-G3 routes are mounted"
-	case lib.g2 != nil:
-		message = "library auth wiring built; auth-G2 routes are mounted"
+	if mounted := lib.mountedWaves(); len(mounted) > 0 {
+		message = "library auth wiring built; " + strings.Join(mounted, ", ") + " routes are mounted"
 	}
 	log.Info(message,
 		"flag", api.AuthComputeEnvVar,
@@ -159,6 +167,22 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 		"trace_export", tel.traceExport(),
 		"auth_g2_mounted", lib.g2 != nil,
 		"auth_g3_mounted", lib.g3 != nil,
+		"auth_g4_mounted", lib.g4 != nil,
 	)
 	return lib, nil
+}
+
+// mountedWaves names the waves whose library mux the boot built, in wave
+// order, for the library wiring info line.
+func (lib *libraryAuth) mountedWaves() []string {
+	var out []string
+	for _, w := range []struct {
+		name string
+		mux  http.Handler
+	}{{"auth-G2", lib.g2}, {"auth-G3", lib.g3}, {"auth-G4", lib.g4}} {
+		if w.mux != nil {
+			out = append(out, w.name)
+		}
+	}
+	return out
 }

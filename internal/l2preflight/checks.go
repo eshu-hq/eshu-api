@@ -6,8 +6,9 @@ package l2preflight
 import "errors"
 
 // The variables the matrix reads. They mirror the eshu-api boot constants
-// (api.AuthComputeEnvVar, authread.AuthReadDSNEnv, authwrite.SessionDSNEnv
-// and AuditDSNEnv, and the cmd/eshu-api names); the package keeps its own
+// (api.AuthComputeEnvVar, authread.AuthReadDSNEnv, authwrite.SessionDSNEnv,
+// AuditDSNEnv, AdminReadDSNEnv and SessionWriteDSNEnv, and the cmd/eshu-api
+// names); the package keeps its own
 // copies so the preflight binary links only the standard library, and
 // TestPreflightNamesMatchTheBoot pins them to the boot.
 const (
@@ -18,6 +19,8 @@ const (
 	envReadDSN      = "ESHU_API_AUTH_READ_DSN"
 	envSessionDSN   = "ESHU_API_AUTH_SESSION_DSN"
 	envAuditDSN     = "ESHU_API_AUTH_AUDIT_DSN"
+	envAdminReadDSN = "ESHU_API_AUTH_ADMIN_READ_DSN"
+	envSessionWrite = "ESHU_API_AUTH_SESSION_WRITE_DSN"
 	envLocalAuth    = "ESHU_LOCAL_AUTH"
 )
 
@@ -26,8 +29,14 @@ const (
 var g2DSNs = []string{envSessionDSN, envAuditDSN}
 
 // flagDSNs are the DSNs a truthy flag needs in the same change: the G1
-// reader and both G2 pools.
-var flagDSNs = []string{envReadDSN, envSessionDSN, envAuditDSN}
+// reader, both G2 pools, the G3 admin_read pool, and the G4 session_write
+// pool (eshu-hq/eshu-api#569). With the flag on, each wave whose DSN is
+// unset answers its routes with the local 503, never the relay, so an
+// absent DSN is a FAIL. The admin_read and session_write DSNs must also be
+// primary-pinned (target_session_attrs=read-write); the boot's pool pin
+// refuses a standby on connect, and the preflight never reads a DSN's
+// value, so it checks presence only.
+var flagDSNs = []string{envReadDSN, envSessionDSN, envAuditDSN, envAdminReadDSN, envSessionWrite}
 
 // Check runs the #525 preflight matrix over render for the core-api
 // workload core and the eshu-api workload dest. It returns an error only
