@@ -14,9 +14,9 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
-// pinnedWithFailure is the redacted error the OpenPinnedWith tests wrap
+// errPinnedWith is the redacted error the OpenPinnedWith tests wrap
 // connect failures in.
-var pinnedWithFailure = errors.New("pinned-with: connect failed")
+var errPinnedWith = errors.New("pinned-with: connect failed")
 
 // TestOpenPinnedWithAppliesHookInsideRedaction proves the hook receives the
 // raw pgx stdlib connector and that a failure from the wrapped connector
@@ -24,7 +24,7 @@ var pinnedWithFailure = errors.New("pinned-with: connect failed")
 func TestOpenPinnedWithAppliesHookInsideRedaction(t *testing.T) {
 	var seen driver.Connector
 	db, err := OpenPinnedWith(parsedFor(t, "/nonexistent-socket-dir"), "eshu-api-test", 3,
-		func(error) error { return pinnedWithFailure },
+		func(error) error { return errPinnedWith },
 		func(inner driver.Connector) driver.Connector {
 			seen = inner
 			return failingConnector{inner: inner}
@@ -42,7 +42,7 @@ func TestOpenPinnedWithAppliesHookInsideRedaction(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	_, err = db.Conn(ctx)
-	if !errors.Is(err, pinnedWithFailure) || strings.Contains(err.Error(), sentHost) {
+	if !errors.Is(err, errPinnedWith) || strings.Contains(err.Error(), sentHost) {
 		t.Fatalf("connect err = %v, want the wrapped redacted error", err)
 	}
 }
