@@ -193,7 +193,9 @@ jobs:
               - 'go.sum'
             parity:
               # Byte-exact upstream copies plus the script and pin record
-              # that prove them; never build inputs (see docs/provenance.md).
+              # that prove them; the pinned copies are never build inputs (see
+              # docs/provenance.md). The class also carries the local files the
+              # gate reads (eshu-hq/eshu-api#540, below).
               # The gate self-test (eshu-hq/eshu-api#465) rides this class
               # so a change to it runs the parity job that executes it.
               - 'contracts/upstream/**'
@@ -208,6 +210,11 @@ jobs:
               # the verbatim openapi/ copies (.go), the library pins and
               # closure (go.mod, go.sum), the component schemas, and the two
               # verbatim contract docs kept outside upstream/.
+              # '**/*.go' is deliberately conservative: it also selects parity
+              # for the coreserve consumer module and the root ci_*_test.go
+              # files, which the gate does not read. Parity is the longest lane
+              # (about 8 minutes on main), so narrow it only with matching
+              # classifier cases.
               - '**/*.go'
               - 'go.mod'
               - 'go.sum'
