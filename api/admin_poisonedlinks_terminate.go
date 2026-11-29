@@ -55,14 +55,14 @@ import (
 // apilib 503 locally and never forwards.
 //
 // Required fields (core parity, limit/timeout_ms enforced dest-side
-// because the pinned apilib v0.4.0 defaults instead of requiring):
+// because the pinned apilib v0.5.0 defaults instead of requiring):
 // limit (1-500) and timeout_ms (1-30000) are required with the
 // core-identical bounds. The timeout also bounds the store call
 // through the request context. The optional status validates inside
 // the pinned apilib with the core-identical 400.
 //
 // Admission pin: the apilib poisoned-links contract v0 (the pinned
-// external apilib v0.4.0, no replace). The served bytes are the
+// external apilib v0.5.0, no replace). The served bytes are the
 // apilib ServePoisonedLinksQuery rendering of the reader rows:
 // {count, items} with core field/RFC3339/pointer-omission parity —
 // the apilib handler owns that shape, this lane owns only the gate,

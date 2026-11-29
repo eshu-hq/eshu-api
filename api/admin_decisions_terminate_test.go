@@ -45,7 +45,7 @@ import (
 // a forward); a failed store answers the fixed 500 (never the
 // backend text).
 //
-// Required fields (core parity, served by the pinned apilib v0.4.0):
+// Required fields (core parity, served by the pinned apilib v0.5.0):
 // repository_id and source_run_id are required with the
 // core-identical detail; an absent limit defaults to 100, like core.
 //

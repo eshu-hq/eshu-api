@@ -352,8 +352,8 @@ github.com/eshu-hq/eshu-workflow v0.2.0 h1:ZBzeMONwvGc5gns2sa13J9Z0I7GuH1BDsMSGj
 github.com/eshu-hq/eshu-workflow v0.2.0/go.mod h1:75giclkExwlfslZf9p1nLK/5TnC+WHkN5jMoxJBohg0=
 github.com/eshu-hq/eshu/go v0.0.0-20261128062449-b49a63fd4569 h1:0+MK3lNPPokySCDMzdbx8b0mwhChV7McsnBEeHCSNds=
 github.com/eshu-hq/eshu/go v0.0.0-20261128062449-b49a63fd4569/go.mod h1:wvyKa5YDGsgzaKL+mmxq5PkpVTYtyzIUlCrT7Hx8+5w=
-github.com/eshu-hq/eshu/go/apilib v0.4.0 h1:Igj40lDKRykigqEYbojRNkRdaiGGQ8zNcVCZ4mQZrdc=
-github.com/eshu-hq/eshu/go/apilib v0.4.0/go.mod h1:4Jf1OXsevL4cybLhejTkcCARDtDfSO1oitbvYCdR/ro=
+github.com/eshu-hq/eshu/go/apilib v0.5.0 h1:TMeMczLZ5tBvUaEKiB5eQP7urtPCa9EViGd9KbNk5OQ=
+github.com/eshu-hq/eshu/go/apilib v0.5.0/go.mod h1:4Jf1OXsevL4cybLhejTkcCARDtDfSO1oitbvYCdR/ro=
 github.com/eshu-hq/eshu/go/coreserve v0.1.0 h1:nni92i8NsXMzUUk5pMPMIoZC+rYeK8gS3kRJc1PIopQ=
 github.com/eshu-hq/eshu/go/coreserve v0.1.0/go.mod h1:+6t2TT7bEDBbeTHH5blRDud6vvaTX4Kg1JnSGkQteYo=
 github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1 h1:zAupu1Xw37qOoIGN42D9kPT7bwJkZKzS3j4vwWYD+Ew=
