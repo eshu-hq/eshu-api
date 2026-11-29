@@ -209,9 +209,11 @@ func stallDest(t *testing.T, pg *stallPG, sessionConns int) (http.Handler, *auth
 
 // TestAuthG2StalledStoreReturnsWithinBudget drives every G2 route with a
 // session cookie, the shared key, and a scoped token against a store that
-// stalls in the handshake and mid-query. Each request answers the lane
-// 503 with Retry-After inside the budget plus slack, never the library's
-// 401, and both pools drain to no connection in use. The session pool runs
+// stalls in the handshake and mid-query. Each request answers a retryable
+// 503 with Retry-After inside the budget plus slack (the lane's
+// backend_unavailable, or the library's own identity store unavailable
+// text when a sibling's expiry closed its connection first), never a 401,
+// and both pools drain to no connection in use. The session pool runs
 // once sized to the burst, where it must drain at once, and once at the
 // production default, where queued dials may hold it up to drainBound.
 func TestAuthG2StalledStoreReturnsWithinBudget(t *testing.T) {
@@ -258,8 +260,9 @@ func TestAuthG2StalledStoreReturnsWithinBudget(t *testing.T) {
 }
 
 // stallRequest runs one request against the stalled dest and checks the
-// lane 503 arrives inside the budget plus slack. It reports with Errorf
-// only, so goroutines may call it.
+// retryable 503 arrives inside the budget plus slack (stallAnswerProblems
+// says which bodies count). It reports with Errorf only, so goroutines may
+// call it.
 func stallRequest(t *testing.T, dest http.Handler, path string, c g2Case) {
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	c.apply(req)
@@ -267,18 +270,8 @@ func stallRequest(t *testing.T, dest http.Handler, path string, c g2Case) {
 	start := time.Now()
 	dest.ServeHTTP(rec, req)
 	elapsed := time.Since(start)
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Errorf("GET %s [%s] = %d %q after %s, want the lane 503", path, c.name, rec.Code, rec.Body.String(), elapsed)
-		return
-	}
-	if rec.Header().Get("Retry-After") == "" {
-		t.Errorf("GET %s [%s] 503 has no Retry-After", path, c.name)
-	}
-	if !strings.Contains(rec.Body.String(), `"backend_unavailable"`) {
-		t.Errorf("GET %s [%s] body %q, want backend_unavailable", path, c.name, rec.Body.String())
-	}
-	if limit := api.AuthG2RequestBudget + stallSlack; elapsed > limit {
-		t.Errorf("GET %s [%s] took %s, want under %s", path, c.name, elapsed, limit)
+	for _, problem := range stallAnswerProblems(rec.Code, rec.Header(), rec.Body.String(), elapsed) {
+		t.Errorf("GET %s [%s] = %d %q after %s: %s", path, c.name, rec.Code, rec.Body.String(), elapsed, problem)
 	}
 }
 
