@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net"
 	"strings"
@@ -14,24 +15,25 @@ import (
 
 // TestRunListenFailureReturnsError pins the serve path end to end: with a
 // valid core origin, run logs the startup line with the contract versions
-// and the listen address, then returns the listener error when the address
-// is already taken. The log must never carry the API key.
+// and the listen address, then returns the listener error from the real
+// http.Server listen. The log must never carry the API key.
+//
+// The listen fails on an unbindable port number rather than on a held
+// port: holding a port means binding 127.0.0.1:0 first, and that autobind
+// returns EADDRINUSE whenever TIME_WAIT sockets from concurrent test runs
+// occupy the whole ephemeral range (eshu-hq/eshu-api#498). An invalid port
+// fails inside the same net.Listen call without claiming any host port.
 func TestRunListenFailureReturnsError(t *testing.T) {
 	// Not parallel: t.Setenv pins the credential environment.
 	t.Setenv(apiKeyEnvVar, "test-shared-key")
 
-	taken, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("reserve port: %v", err)
-	}
-	defer taken.Close()
-	addr := taken.Addr().String()
-
+	const addr = "127.0.0.1:99999"
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	runErr := run([]string{"--addr", addr, "--core-base-url", "https://core:8443"}, logger)
-	if runErr == nil {
-		t.Fatalf("run() error = nil, want a listen error for the taken address %s", addr)
+	var opErr *net.OpError
+	if !errors.As(runErr, &opErr) || opErr.Op != "listen" {
+		t.Fatalf("run() error = %v, want the listener's *net.OpError (Op listen) for %s", runErr, addr)
 	}
 
 	var record map[string]any
