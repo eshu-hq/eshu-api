@@ -53,8 +53,8 @@ Anything unclassified runs the full Go lanes. `contracts/upstream/**` holds
 byte-exact source copies (parity evidence, not build inputs), but the
 derivation tests in `api/` and `internal/` open them and the 500-line cap
 counts the `.go` ones, so a pin-only PR runs every lane that reads the
-pinned copies: `test`, `coreserve-consumer`, `quarantine-fixtures` and
-`live-postgres`, plus `lint`, `race` and `gosec` for the `.go` copies
+pinned copies: `test`, `coreserve-consumer`, `quarantine-fixtures`,
+`live-postgres` and `auth-g2-fixtures`, plus `lint`, `race` and `gosec` for the `.go` copies
 (`eshu-hq/eshu-api#537`). `scripts/check-parity.sh` runs `go list` over
 `api/`, `internal/` and `cmd/`, reads `go.mod` and the closure golden, and
 byte-compares the `openapi/` copies, `openapi/components.json` and two

@@ -19,8 +19,9 @@ make ci
 `make ci` runs the same checks as CI: `parity`, `lint`, `test`, and
 `race` (with the coverage floor). Run it before every push. CI adds
 `shell`, `image`, `govulncheck`, `gosec`, `actionlint`,
-`coreserve-consumer`, `quarantine-fixtures`, and `live-postgres` (the
-`ESHU_TEST_PG_DSN` proofs against a throwaway PostgreSQL) by changed
+`coreserve-consumer`, `quarantine-fixtures`, `live-postgres` (the
+`ESHU_TEST_PG_DSN` proofs against a throwaway PostgreSQL), and
+`auth-g2-fixtures` (the auth-G2 differential fixtures) by changed
 path — the root
 [CONTRIBUTING.md](../../CONTRIBUTING.md) maps which paths run which
 lanes, and `bash scripts/api-seed-matrix.sh` proves each lane can go
