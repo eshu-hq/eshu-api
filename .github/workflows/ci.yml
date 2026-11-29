@@ -256,8 +256,9 @@ jobs:
 
   coreserve-consumer:
     # N1 (eshu-hq/eshu-api#446) external-consumer proof: the versioned
-    # shared library (coreserve v0.1.0) serving /readyz plus one auth read
-    # from fixture stores with zero core-origin HTTP calls. Separate Go
+    # shared library (coreserve v0.2.0) serving /readyz, one auth read, and
+    # the authed mux built from the exported auth builders, from fixture
+    # stores with zero core-origin HTTP calls. Separate Go
     # module, so the reusable root-module lanes cannot cover it.
     needs: [changes]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))

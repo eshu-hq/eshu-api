@@ -69,19 +69,23 @@ func newServer(coreBaseURL, apiKey string, log *slog.Logger) *server {
 // instead of the core fetch (see api/setupstate_compute.go), so the
 // mode loads here, and only here: an invalid value refuses the boot
 // while the lane is live and changes nothing while it stays dark.
-// It is the same variable the core seeding reads.
-func applyAuthCompute(srv *api.Server, getenv func(string) string) error {
+// It is the same variable the core seeding reads. Flag ON also builds
+// the coreserve v0.2.0 library auth wiring (issue #508, see
+// buildLibraryAuth) and returns it for the boot to hold; no route
+// mounts it yet. Flag OFF returns before reading any library input
+// and holds nothing.
+func applyAuthCompute(srv *api.Server, getenv func(string) string, apiKey string, log *slog.Logger) (*libraryAuth, error) {
 	authCompute := api.AuthComputeEnabled(getenv)
 	srv.WithAuthCompute(authCompute)
 	if !authCompute {
-		return nil
+		return nil, nil
 	}
 	mode, err := api.BootstrapModeFromEnv(getenv)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	srv.WithBootstrapMode(mode)
-	return nil
+	return buildLibraryAuth(getenv, mode, apiKey, log)
 }
 
 // adminReadOpenTimeout bounds reader-pool establishment at boot: a

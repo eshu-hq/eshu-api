@@ -151,7 +151,7 @@ type adminMutationHost struct {
 	// authContext injects core's shared auth context ({Mode: shared,
 	// SubjectClass: shared_token, AllScopes: true}) into the request
 	// context before the operation handler runs. Nil is unconfigured:
-	// coreserve v0.1.0 exports no constructor for it.
+	// coreserve v0.2.0 exports no constructor for it.
 	authContext func(context.Context) context.Context
 }
 

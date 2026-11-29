@@ -27,6 +27,10 @@ type boot struct {
 	handler http.Handler
 	api     *api.Server
 	pools   []poolCloser
+	// libraryAuth is the coreserve v0.2.0 auth wiring the flag-ON boot
+	// built (issue #508); nil with the flag off. Nothing mounts it on
+	// this build: G2 does.
+	libraryAuth *libraryAuth
 }
 
 // opened records one pool the boot opened. Prepending keeps pools in
@@ -120,9 +124,11 @@ func (s *server) build() (*boot, error) {
 		b.opened("auth_read", func(context.Context) { authStore.Close() })
 		srv.WithAuthProviderStore(authStore)
 	}
-	if err := applyAuthCompute(srv, os.Getenv); err != nil {
+	lib, err := applyAuthCompute(srv, os.Getenv, s.apiKey, s.log)
+	if err != nil {
 		return fail(err)
 	}
+	b.libraryAuth = lib
 	// The delta-union lane (#169 R2b) rides dark behind its own flag
 	// and composes the admin reader above with the graph runner.
 	runner, err := applyDeltaUnionCompute(srv, os.Getenv, deltaActive, adminMaxConns, s.log)
@@ -136,9 +142,9 @@ func (s *server) build() (*boot, error) {
 	// on the same admin reader pool.
 	applyCollectorFailuresCompute(srv, os.Getenv, failuresStore, s.log)
 	// The admin mutation lanes (#497 S3) ride dark behind one flag per
-	// operation. coreserve v0.1.0 exports no constructor for core's
-	// shared auth context, so AuthContext stays nil until the library
-	// consume lands: a flag set on this build answers the local 503.
+	// operation. coreserve v0.2.0 exports no constructor for core's
+	// shared auth context, so AuthContext stays nil until a library
+	// version exports one: a flag set on this build answers the local 503.
 	if err := applyAdminMutationLanes(srv, os.Getenv, adminMutationWirers, adminMutationBootDeps{}, s.log); err != nil {
 		return fail(err)
 	}

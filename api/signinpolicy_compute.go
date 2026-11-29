@@ -34,10 +34,12 @@ import (
 // otherwise forbid is inherited, and the header here plus the G1
 // census carry the record so the deviation stays visible.
 //
-// Library rule (N1 #446 no-fork): coreserve v0.1.0 does not export
-// the policy value type, so no external module can implement
-// SignInPolicyReadStore (coreserve SignInPolicyReadStore is
-// UNIMPLEMENTABLE at v0.1.0) — see the census. The leaf mounts no
+// Library rule (N1 #446 no-fork): coreserve v0.1.0 did not export
+// the policy value type, so the G1 leaf could not implement
+// SignInPolicyReadStore and took a consumer-owned port instead — see
+// the census. coreserve v0.2.0 now exports both SignInPolicy and
+// SignInPolicyReadStore (types.go:29, :67); the port stays
+// consumer-owned until a G-wave revisits it. The leaf mounts no
 // library handler and hand-copies no core derivation logic: it
 // answers the dest-owned signInPolicy bit (the only shape the
 // public surface exposes) from the consumer port, which the

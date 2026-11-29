@@ -77,14 +77,14 @@ vehicle to coreserve v0.3.0 and the title was not updated.
 - apilib exports reads only and forbids widening: "Do not add handlers,
   routes, or store methods beyond the proof reads"
   (`go/apilib/AGENTS.md:17`). The satellite pins apilib v0.5.0
-  (`go.mod:6`) and coreserve v0.1.0 (`go.mod:7`).
+  (`go.mod:6`) and coreserve v0.2.0 (`go.mod:7`).
 - Core registers every admin route at once
   (`go/internal/query/admin/handler.go:291-317`) and coreserve exports the
   auth family only (`go/coreserve/handlers.go:15-46`). The mutation wiring
   is private today (`go/internal/query/serve_adapters_data.go:270-326`,
   `go/internal/query/serve_router.go:450-460`).
 - The needed packages are already in the pinned closure
-  (`scripts/coreserve-v0.1.0-closure.txt:173-179`, `:285`, `:433`). Only the
+  (`scripts/coreserve-v0.2.0-closure.txt:177-183`, `:289`, `:438`). Only the
   exported surface is missing.
 - ADR-0002 forbids a second hand-maintained copy (`0002:65-72`). The
   satellite therefore does not author mutation SQL or stores.

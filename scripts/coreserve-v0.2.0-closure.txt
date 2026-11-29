@@ -4,13 +4,13 @@
 # shrinkage).
 #
 # The pinned runtime closure reaches eshu-hq/eshu ONLY through the
-# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.1.0); every
+# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.2.0); every
 # line below must live under github.com/eshu-hq/eshu/go. Own-module
 # lines (github.com/eshu-hq/eshu-api/...) are filtered out: they are
 # the runtime itself, not upstream closure.
 #
 # Regenerate from the repo root on a clean tree (then commit the result):
-#   { grep '^#' scripts/coreserve-v0.1.0-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\.com/eshu-hq/eshu/' | grep -v '^github\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.1.0-closure.txt
+#   { grep '^#' scripts/coreserve-v0.2.0-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\.com/eshu-hq/eshu/' | grep -v '^github\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.2.0-closure.txt
 #
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin
@@ -35,6 +35,7 @@ github.com/eshu-hq/eshu/go/internal/content/artifacts/prefilter
 github.com/eshu-hq/eshu/go/internal/contentrefs
 github.com/eshu-hq/eshu/go/internal/coordinator/component/activation
 github.com/eshu-hq/eshu/go/internal/coordinator/schedule
+github.com/eshu-hq/eshu/go/internal/core/auth
 github.com/eshu-hq/eshu/go/internal/correlation
 github.com/eshu-hq/eshu/go/internal/correlation/admission
 github.com/eshu-hq/eshu/go/internal/correlation/cloudinventory
@@ -62,12 +63,15 @@ github.com/eshu-hq/eshu/go/internal/facts/incident
 github.com/eshu-hq/eshu/go/internal/facts/semantic
 github.com/eshu-hq/eshu/go/internal/facts/supply/chain
 github.com/eshu-hq/eshu/go/internal/ghactionsref
+github.com/eshu-hq/eshu/go/internal/githublogin
 github.com/eshu-hq/eshu/go/internal/goldengate
 github.com/eshu-hq/eshu/go/internal/governanceaudit
 github.com/eshu-hq/eshu/go/internal/graph
 github.com/eshu-hq/eshu/go/internal/graph/edgetype
 github.com/eshu-hq/eshu/go/internal/graph/legacy/workload
 github.com/eshu-hq/eshu/go/internal/iacreachability
+github.com/eshu-hq/eshu/go/internal/oidcbearer
+github.com/eshu-hq/eshu/go/internal/oidclogin
 github.com/eshu-hq/eshu/go/internal/packageidentity
 github.com/eshu-hq/eshu/go/internal/parser
 github.com/eshu-hq/eshu/go/internal/parser/c
@@ -394,6 +398,7 @@ github.com/eshu-hq/eshu/go/internal/samlauth
 github.com/eshu-hq/eshu/go/internal/scope
 github.com/eshu-hq/eshu/go/internal/scope/org/shard
 github.com/eshu-hq/eshu/go/internal/scope/selection
+github.com/eshu-hq/eshu/go/internal/scopedtoken
 github.com/eshu-hq/eshu/go/internal/searchbench
 github.com/eshu-hq/eshu/go/internal/searchdecay
 github.com/eshu-hq/eshu/go/internal/searchdocs

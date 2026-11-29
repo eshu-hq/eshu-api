@@ -182,11 +182,40 @@ only the shared key passes, and every other caller gets the same local
   sees.
 
 On this build every flag lands in the unconfigured case. No operation
-handler exists yet. The pinned core library (coreserve v0.1.0) also
+handler exists yet. The pinned core library (coreserve v0.2.0) also
 exports no way to build core's shared auth context. Setting a flag
 therefore turns that mutation into a permanent local `503` on every
 replica that carries it. Merging this host enables nothing; each
 operation gets its own enablement change.
+
+## Auth compute flag: library auth wiring
+
+`ESHU_API_AUTH_COMPUTE` (`1` or `true`, any case) also makes the boot
+build core's auth wiring from the pinned library (coreserve v0.2.0,
+`eshu-hq/eshu-api#508`). Nothing serves it yet: no route moves, and the
+auth lanes answer exactly as before. The build is a startup check only.
+It reads the same variables core-api reads, unfiltered, and refuses the
+boot whenever core-api would:
+
+- **Flag off (the default):** none of the variables below is read.
+- **`ESHU_AUTH_SECRET_ENC_KEY` or `ESHU_AUTH_SECRET_ENC_KEY_FILE`:**
+  required with the flag on. The provider-config key must be standard
+  base64 of exactly 32 bytes. Unset or malformed refuses the boot with
+  `configure provider secret keyring`, naming the flag. Use the same
+  key core-api uses.
+- **`ESHU_AUTH_COOKIE_SECURE`:** empty means `auto`. A value the library
+  does not recognize refuses the boot.
+- **Provider login (`ESHU_AUTH_OIDC_*`, `ESHU_AUTH_GITHUB_*`,
+  `ESHU_SAML_PROVIDERS_JSON`):** these need Postgres, and this build
+  gives the wiring no database. Turning any of them on (an
+  `_ENABLED=true`, a `_CONFIG_FILE`, or a non-empty providers JSON)
+  with the flag on refuses the boot. Do not copy core-api's
+  provider-login settings onto eshu-api yet.
+- **`ESHU_GOVERNANCE_*`:** loaded for the hosted-governance posture, the
+  way core-api loads it.
+
+On success the boot logs one info line, `library auth wiring built; no
+library route is mounted`.
 
 ## Delta-union completeness lane (R2b)
 
