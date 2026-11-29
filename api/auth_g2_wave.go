@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"time"
 )
@@ -23,6 +24,9 @@ import (
 //     boot (cmd/eshu-api/auth_g2_boot.go) judges every credential class
 //     and answers. Nothing relays to core. The library writes straight
 //     to the client: no capture, no re-encoding, no header rewrite (N1).
+//     The one exception is a first write after the lane request budget
+//     expired, which answers the lane's retryable 503 instead
+//     (api/auth_g2_budget.go, eshu-hq/eshu-api#524).
 //   - Flag ON without a library mux (a G2 DSN unset): the G1 local 503,
 //     the same bytes the providers lane answers with no store. A
 //     nil-database library is never served: it would 401 valid cookies.
@@ -104,7 +108,9 @@ func (s *Server) serveAuthG2Routed(w http.ResponseWriter, r *http.Request, legac
 // library writes directly to the client; the lane only observes the
 // status to file the dispatch outcome the way the core lane does: a
 // library 503 files local_503 (local_retryable_503 when it carries
-// Retry-After), every other answer files local_ok.
+// Retry-After), every other answer files local_ok. The library call runs
+// under the lane request budget; a first commit after it expired answers
+// the lane's retryable 503 instead (api/auth_g2_budget.go).
 func (s *Server) serveAuthG2Local(w http.ResponseWriter, r *http.Request) {
 	entryStart := time.Now()
 	if s.core == nil {
@@ -120,16 +126,26 @@ func (s *Server) serveAuthG2Local(w http.ResponseWriter, r *http.Request) {
 			"eshu-api: auth compute store is not configured")
 		return
 	}
-	observed := &authG2StatusWriter{ResponseWriter: w}
-	library.ServeHTTP(observed, r)
+	// One deadline per request, applied once here and never per store
+	// (api/auth_g2_budget.go). The legacy branch never reaches this line.
+	ctx, cancel := context.WithTimeoutCause(r.Context(), s.authG2RequestBudget(), errAuthG2Budget)
+	defer cancel()
+	observed := newAuthG2StatusWriter(w, r, ctx)
+	library.ServeHTTP(observed, r.WithContext(ctx))
+	if observed.status == 0 {
+		// The library returned without writing: an expired budget still
+		// answers the lane 503 rather than an implicit empty 200.
+		observed.answerIfExpired()
+	}
 	s.fileAuthG2Outcome(r, observed, time.Since(entryStart))
 }
 
 // fileAuthG2Outcome files the library answer the way the delta-union
 // lane does (fileDeltaUnionOutcome): a 503 that carried Retry-After is
 // local_retryable_503 with retry_after=true on the request log line, any
-// other 503 local_503, every other answer local_ok. No core answered, so
-// the core latency stays zero.
+// other 503 local_503, every other answer local_ok. A budget expiry is
+// local_retryable_503 with failure=timeout on the log line. No core
+// answered, so the core latency stays zero.
 func (s *Server) fileAuthG2Outcome(r *http.Request, sw *authG2StatusWriter, elapsed time.Duration) {
 	outcome, retryAfter := outcomeLocalOK, false
 	if sw.status == http.StatusServiceUnavailable {
@@ -142,37 +158,12 @@ func (s *Server) fileAuthG2Outcome(r *http.Request, sw *authG2StatusWriter, elap
 		rec.outcome = outcome
 		rec.localLatency = elapsed
 		rec.retryAfter = retryAfter
+		if sw.expired {
+			rec.failure = reasonTimeout
+		}
 		return
 	}
 	if s.telemetry != nil {
 		s.telemetry.observeDispatch(classifyFamily(r.URL.Path), viaNative, outcome, 0)
 	}
 }
-
-// authG2StatusWriter passes every call straight through to the client
-// writer and remembers the first status and whether Retry-After was set
-// when it was written. It buffers nothing and changes nothing: the
-// library's headers and bytes reach the client as written.
-type authG2StatusWriter struct {
-	http.ResponseWriter
-	status     int
-	retryAfter bool
-}
-
-func (w *authG2StatusWriter) WriteHeader(status int) {
-	if w.status == 0 {
-		w.status = status
-		w.retryAfter = w.Header().Get("Retry-After") != ""
-	}
-	w.ResponseWriter.WriteHeader(status)
-}
-
-func (w *authG2StatusWriter) Write(b []byte) (int, error) {
-	if w.status == 0 {
-		w.status = http.StatusOK
-	}
-	return w.ResponseWriter.Write(b)
-}
-
-// Unwrap exposes the client writer to http.ResponseController.
-func (w *authG2StatusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }

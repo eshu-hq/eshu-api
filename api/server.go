@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"sync/atomic"
+	"time"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -44,6 +45,10 @@ type Server struct {
 	// unconfigured lane: flag-ON calls answer the G1 local 503 and
 	// never forward.
 	authG2Library http.Handler
+	// authG2Budget bounds one flag-ON G2 library call (see
+	// api/auth_g2_budget.go). Zero is the AuthG2RequestBudget default;
+	// tests shorten it.
+	authG2Budget time.Duration
 	// bootstrapMode is the deployment-config bootstrap_mode echo
 	// the flag-ON setup-state lane answers on its 200 (see
 	// api/setupstate_compute.go). Default (zero value) is empty:

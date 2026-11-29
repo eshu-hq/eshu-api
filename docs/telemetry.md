@@ -93,6 +93,26 @@ unset, or no auth enforcement source), the boot logs one WARN,
 missing variable names, never a value); the three routes then answer the
 local `503` and log no WARN per request.
 
+Each flag-on auth-G2 library call runs under one request deadline,
+`api.AuthG2RequestBudget` (4s, a design default below the 5s pool
+connect timeout; `eshu-hq/eshu-api#524`). When the library first writes
+after the deadline passed, the lane drops the library's headers and
+answers `503` `backend_unavailable` with `Retry-After: 1`, a fixed
+message, and `details.reason` `timeout`. It files `local_retryable_503`,
+and the request log line says `failure=timeout` with `retry_after=true`.
+No metric family is added. An answer the library wrote before the
+deadline passes through unchanged, and a canceled caller is not an
+expiry. Flag off, the d8 lane gets no deadline. After a stalled
+handshake, `eshu_api_db_pool_open_connections` and
+`eshu_api_db_pool_in_use_connections` can stay up after the `503`s went
+out. database/sql counts a dial in progress as open and in use, and a
+request that queued for a connection hands its dial to the pool's single
+background opener. That opener dials outside any request deadline, one
+dial at a time, each bounded only by the 5s connect timeout, so a pool can
+read in use for up to its ceiling times 5s after the last `503` (20s at the
+default session ceiling of 4). A pool with a connection for every
+concurrent request drains at once.
+
 Traces: the library's store spans (`postgres.exec`, `postgres.query`,
 with `db.system`, `db.operation`, and `eshu.store`) use the otel global
 tracer. The boot installs its tracer provider as the global only when
