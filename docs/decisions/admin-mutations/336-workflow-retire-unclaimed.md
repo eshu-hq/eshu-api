@@ -27,7 +27,11 @@ harness and the common lane proof are in [README.md](README.md).
   (`go/internal/query/admin/retire_unclaimed.go:46-102`).
 - There is no in-handler admin gate; the only guard besides input checks
   is the nil-store 503 (`go/internal/query/admin/retire_unclaimed.go:47-50`).
-  For a non-shared class the route policy is the gate (README, Auth).
+  For a non-shared class the route policy is the gate (README, Auth). Core's
+  per-route mount for this operation adds the `RequireSharedPrincipal`
+  guard (`go/internal/core/admin/mutation/retire_unclaimed.go:17-35`,
+  `go/internal/query/admin/mutation_mounts.go:77-81`, both at the manifest
+  pin).
 
 ## Core handler and store
 
@@ -173,10 +177,10 @@ INSERT there and an audit-role read of `workflow_work_items` are denied
 
 - One short autocommit statement over at most 100 rows; no drain and no
   long wait. The relay bound of 30 s (`api/dispatch.go:46`) and the 45 s
-  write timeout (`cmd/eshu-api/main.go:224`) both exceed it.
-- No ledger row exists, so a pod kill leaves nothing stranded. The lack of
-  graceful shutdown (`cmd/eshu-api/main.go:211`) is not a blocker for this
-  record.
+  write timeout (`cmd/eshu-api/main.go:156`) both exceed it.
+- No ledger row exists, so a process death leaves nothing stranded.
+  eshu-api drains on SIGTERM since PR eshu-hq/eshu-api#507 (README,
+  Cross-cutting risks); this record never depended on it.
 
 ## Contention proof
 
@@ -228,9 +232,11 @@ The common lane proof applies (README). Operation-specific additions:
   cannot import. Missing: the `go/coreserve` re-export and a tag
   (eshu-hq/eshu#11666, OPEN); the newest tag is v0.2.0, pinned at
   `go.mod:7` (read).
-- Scaffolding: lane host and flag switch (eshu-hq/eshu-api#497, OPEN),
-  audit appender and instruments wiring, coreserve consume, harness, schema
-  compatibility probe. Writer pool eshu-hq/eshu-api#496 is CLOSED.
+- Scaffolding: audit appender and instruments wiring, coreserve consume,
+  harness, schema compatibility probe (core PR 4 of eshu-hq/eshu#11666, not
+  merged). The lane host and flag switch merged in PR eshu-hq/eshu-api#506;
+  eshu-hq/eshu-api#497 stays OPEN until the shared auth-context injector is
+  wired. Writer pool eshu-hq/eshu-api#496 is CLOSED.
 - An owner-approved writer role (with the attempts decision) and the lane's
   pinned-plan live grant proof. The registrations row is a retention rule.
 
