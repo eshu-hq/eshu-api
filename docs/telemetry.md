@@ -108,7 +108,10 @@ handshake, `eshu_api_db_pool_open_connections` and
 out. database/sql counts a dial in progress as open and in use, and a
 request that queued for a connection hands its dial to the pool's single
 background opener. That opener dials outside any request deadline, one
-dial at a time, each bounded only by the 5s connect timeout.
+dial at a time, each bounded only by the 5s connect timeout, so a pool can
+read in use for up to its ceiling times 5s after the last `503` (20s at the
+default session ceiling of 4). A pool with a connection for every
+concurrent request drains at once.
 
 Traces: the library's store spans (`postgres.exec`, `postgres.query`,
 with `db.system`, `db.operation`, and `eshu.store`) use the otel global
