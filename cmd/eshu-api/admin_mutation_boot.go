@@ -24,16 +24,18 @@ import (
 // once (cmd/eshu-api/admin_mutation_pools.go). Prepare runs once, before
 // any wirer, with the ops the boot will wire; it opens their writer pools
 // and the audit pool, so a pool never opens for a lane that cannot
-// serve. After it returns, Writer hands a wirer its op's pool, Audit the
-// probed governance audit appender (or the missing pieces), Probe runs
-// the schema probe policy on a pool, and Instruments returns core's
-// instruments (nil turns emission off). A nil field reads as absent.
+// serve. After it returns, Writer hands a wirer its op's pool (or the
+// missing pieces), Audit the probed governance audit appender (or the
+// missing pieces), Probe runs the schema probe policy on a pool and
+// returns the missing pieces (none on a pass), and Instruments returns
+// core's instruments (nil turns emission off). A nil field reads as
+// absent.
 type adminMutationBootDeps struct {
 	Getenv      func(string) string
 	Log         *slog.Logger
 	AuthContext func(context.Context) context.Context
 	Prepare     func([]api.AdminMutationOp) error
-	Writer      func(api.AdminMutationOp) (*sql.DB, bool)
+	Writer      func(api.AdminMutationOp) (*sql.DB, []string)
 	Audit       func() (coreserve.GovernanceAuditAppender, []string)
 	Probe       func(ctx context.Context, role string, db *sql.DB, grants []coreserve.AdminMutationGrant) []string
 	Instruments func() *coreserve.Instruments

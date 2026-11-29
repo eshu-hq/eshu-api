@@ -36,7 +36,9 @@ type readinessFlipper interface{ BeginDrain() }
 // poolCloser is one backing pool the drain closes last. name is the
 // closed pool vocabulary of the timeout log line: otel_providers (the
 // flag-ON OTEL providers, closed first; see (*boot).closers),
-// auth_library_pools, admin_read, auth_read, graph_read.
+// auth_library_pools, admin_read, auth_read, graph_read,
+// admin_mutation_pools (the admin mutation writer and audit pools, opened
+// only for an ON lane with a wirer, eshu-hq/eshu-api#336).
 // auth_library_pools (the auth library session and audit pools, opened
 // only with ESHU_API_AUTH_COMPUTE on and a G2 DSN set) closes last:
 // pools close in reverse open order and it opens first.

@@ -8,8 +8,11 @@
 // not execute statements: no query text, no DDL, no mutation, no schema
 // probe lives here. The stores that run mutations come from the pinned
 // coreserve vehicle (ADR-0002) and take the *sql.DB this package hands
-// out. Merging this package enables nothing; no package under cmd/ or api/
-// imports it until the flag-gated wiring (scaffold S3) lands.
+// out. Merging this package enables nothing. Outside internal/authwrite, the
+// only importer is the flag-gated admin mutation boot,
+// cmd/eshu-api/admin_mutation_pools.go (eshu-hq/eshu-api#336), which calls
+// LoadConfig and Open only for the lanes whose flag is on; guard_test.go
+// pins that allowlist file by file.
 //
 // # Per-operation login
 //

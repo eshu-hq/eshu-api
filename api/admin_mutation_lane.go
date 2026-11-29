@@ -150,9 +150,9 @@ type adminMutationHost struct {
 	lanes [len(adminMutationTable)]adminMutationLane
 	// authContext injects core's shared auth context ({Mode: shared,
 	// SubjectClass: shared_token, AllScopes: true}) into the request
-	// context before the operation handler runs. Nil is unconfigured:
-	// coreserve v0.3.0 exports ContextWithSharedAuthContext, but this
-	// build does not wire it yet.
+	// context before the operation handler runs. Nil is unconfigured.
+	// The binary wires coreserve.ContextWithSharedAuthContext
+	// (cmd/eshu-api/admin_mutation_pools.go, eshu-hq/eshu-api#336).
 	authContext func(context.Context) context.Context
 }
 

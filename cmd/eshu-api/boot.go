@@ -36,6 +36,9 @@ type boot struct {
 	// built (issue #508); nil with the flag off. Its g2 mux, when built,
 	// serves the auth-G2 routes (#514).
 	libraryAuth *libraryAuth
+	// adminMutation is the admin mutation lane runtime (eshu-hq/eshu-api#336)
+	// when an ON lane opened its writer or audit pool; nil otherwise.
+	adminMutation *adminMutationRuntime
 }
 
 // opened records one pool the boot opened. Prepending keeps pools in
@@ -165,10 +168,10 @@ func (s *server) build() (*boot, error) {
 	// the same pool.
 	applyCollectorAcksCompute(srv, os.Getenv, acksStore, s.log)
 	// The admin mutation lanes (#497 S3) ride dark behind one flag per
-	// operation. coreserve v0.3.0 exports ContextWithSharedAuthContext,
-	// but this build does not wire it yet, so AuthContext stays nil: a
-	// flag set on this build answers the local 503.
-	if err := applyAdminMutationLanes(srv, os.Getenv, adminMutationWirers, adminMutationBootDeps{}, s.log); err != nil {
+	// operation. ON lanes run core's own handler locally over their
+	// writer and audit pools with core's shared auth context injected
+	// (#336, cmd/eshu-api/admin_mutation_pools.go).
+	if err := applyAdminMutationLanes(srv, os.Getenv, adminMutationWirers, b.adminMutationDeps(srv, os.Getenv, s.log), s.log); err != nil {
 		return fail(err)
 	}
 	if localAuthEnabled(os.Getenv) {

@@ -9,6 +9,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -117,16 +118,77 @@ func TestScanSourceParseError(t *testing.T) {
 }
 
 // adminwriteImportPath is the import path no code outside this package may
-// use until a scaffold-wiring leaf adds its importer to
-// allowedOutsideImporters.
+// use unless its directory is in allowedOutsideImporters or its file is in
+// allowedOutsideImporterFiles.
 const adminwriteImportPath = "github.com/eshu-hq/eshu-api/internal/adminwrite"
 
 // allowedOutsideImporters lists repo-relative directories (slash-separated)
 // that may import the package. internal/authwrite reuses the primary pin
 // through OpenPinned and ConnectReason (eshu-hq/eshu-api#512) and opens
-// no adminwrite pool. The S3 wiring leaf adds its importer here
-// deliberately, under review.
+// no adminwrite pool.
 var allowedOutsideImporters = map[string]bool{"internal/authwrite": true}
+
+// allowedOutsideImporterFiles lists repo-relative files (slash-separated)
+// that may import the package. The admin mutation lane boot
+// (eshu-hq/eshu-api#336) opens the writer and audit pools from one file,
+// cmd/eshu-api/admin_mutation_pools.go, only for lanes whose flag is on;
+// its test is the only other file in cmd/eshu-api that may name the
+// package. Every other file in cmd/eshu-api (main.go, boot.go, the leaf
+// wirers) stays refused, so pool opening has one reviewed home.
+var allowedOutsideImporterFiles = map[string]bool{
+	"cmd/eshu-api/admin_mutation_pools.go":      true,
+	"cmd/eshu-api/admin_mutation_pools_test.go": true,
+}
+
+// outsideImporterAllowed reports whether the repo-relative file rel may
+// import the package.
+func outsideImporterAllowed(rel string) bool {
+	rel = filepath.ToSlash(rel)
+	return allowedOutsideImporters[path.Dir(rel)] || allowedOutsideImporterFiles[rel]
+}
+
+// TestOutsideImporterAllowlistIsNarrow pins that the file allowlist admits
+// exactly its own files: the rest of cmd/eshu-api and every other
+// directory stay refused.
+func TestOutsideImporterAllowlistIsNarrow(t *testing.T) {
+	for rel, want := range map[string]bool{
+		"cmd/eshu-api/admin_mutation_pools.go":                     true,
+		"cmd/eshu-api/admin_mutation_pools_test.go":                true,
+		"internal/authwrite/pools.go":                              true,
+		"cmd/eshu-api/main.go":                                     false,
+		"cmd/eshu-api/boot.go":                                     false,
+		"cmd/eshu-api/admin_mut_workflow_retire_unclaimed_boot.go": false,
+		"cmd/eshu-api/admin_mutation_pools_extra.go":               false,
+		"cmd/eshu-api/sub/admin_mutation_pools.go":                 false,
+		"api/x.go":                    false,
+		"internal/authwrite/sub/x.go": false,
+	} {
+		if got := outsideImporterAllowed(rel); got != want {
+			t.Errorf("outsideImporterAllowed(%q) = %v, want %v", rel, got, want)
+		}
+	}
+}
+
+// TestOutsideImporterFilesStillImport fails on a stale allowlist entry: every
+// listed file must exist and import the package, so an entry cannot
+// outlive its importer and silently admit a future file at that path.
+func TestOutsideImporterFilesStillImport(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rel := range allowedOutsideImporterFiles {
+		src, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Errorf("allowlisted importer %s: %v", rel, err)
+			continue
+		}
+		hit, err := importsPackage(rel, string(src), adminwriteImportPath)
+		if err != nil || !hit {
+			t.Errorf("allowlisted importer %s imports the package = (%v, %v), want (true, nil): drop the stale entry", rel, hit, err)
+		}
+	}
+}
 
 // importsPackage reports whether the Go source in src imports path. It
 // parses the import block only.
@@ -144,8 +206,8 @@ func importsPackage(name, src, path string) (bool, error) {
 }
 
 // TestGuardNoOutsideImporters fails when any Go file outside this directory
-// imports the package: nothing wires the writer pools until a later leaf
-// does so on purpose.
+// and outside the allowlists imports the package: the writer pools open
+// from one reviewed boot file only.
 func TestGuardNoOutsideImporters(t *testing.T) {
 	pkgDir, err := filepath.Abs(".")
 	if err != nil {
@@ -170,7 +232,7 @@ func TestGuardNoOutsideImporters(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if allowedOutsideImporters[filepath.ToSlash(filepath.Dir(rel))] {
+		if outsideImporterAllowed(rel) {
 			return nil
 		}
 		src, err := os.ReadFile(path)
@@ -183,7 +245,7 @@ func TestGuardNoOutsideImporters(t *testing.T) {
 			return fmt.Errorf("parse %s: %w", rel, err)
 		}
 		if hit {
-			t.Errorf("%s imports %s; the writer pools are not wired yet, add the importer to allowedOutsideImporters deliberately", rel, adminwriteImportPath)
+			t.Errorf("%s imports %s; open writer pools only from the allowlisted boot file, or add the importer to an allowlist deliberately", rel, adminwriteImportPath)
 		}
 		return nil
 	})
