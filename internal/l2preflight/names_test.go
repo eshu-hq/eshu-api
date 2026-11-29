@@ -44,6 +44,8 @@ func TestPreflightNamesMatchTheBoot(t *testing.T) {
 		"authread.AuthReadDSNEnv":          authread.AuthReadDSNEnv,
 		"authwrite.SessionDSNEnv":          authwrite.SessionDSNEnv,
 		"authwrite.AuditDSNEnv":            authwrite.AuditDSNEnv,
+		"authwrite.AdminReadDSNEnv":        authwrite.AdminReadDSNEnv,
+		"authwrite.SessionWriteDSNEnv":     authwrite.SessionWriteDSNEnv,
 		"cmd/eshu-api apiKeyEnvVar":        bootConst(t, "apiKeyEnvVar"),
 		"cmd/eshu-api localAuthEnvVar":     bootConst(t, "localAuthEnvVar"),
 		"cmd/eshu-api oidcBearerAudience":  bootConst(t, "oidcBearerAudienceEnv"),
@@ -61,12 +63,20 @@ func TestPreflightNamesMatchTheBoot(t *testing.T) {
 			t.Errorf("%s = %q: no preflight row checks it", where, name)
 		}
 	}
-	// The preflight checks the two G2 DSNs. The G3 admin_read pool
-	// (eshu-hq/eshu-api#556) has no preflight row until the G3 wave
-	// extends the preflight, and the G4 session_write pool
-	// (eshu-hq/eshu-api#568) none until the G4 wave does; a fifth pool
-	// must trip this too.
+	// The preflight checks every auth library pool DSN: the two G2 pools,
+	// the G3 admin_read pool (eshu-hq/eshu-api#556) and the G4
+	// session_write pool (eshu-hq/eshu-api#568, rows since #569). A fifth
+	// pool must trip this until its wave adds its row.
 	if got := authwrite.All(); len(got) != 4 || got[2] != authwrite.AdminRead || got[3] != authwrite.SessionWrite {
-		t.Errorf("authwrite pools = %v; the preflight checks the two G2 DSNs, and admin_read and session_write are pending their G3 and G4 rows", got)
+		t.Errorf("authwrite pools = %v; the preflight checks the four pools above, and a new pool needs its own flag_dsns row", got)
+	}
+	for _, pool := range authwrite.All() {
+		found := false
+		for _, row := range report.Rows {
+			found = found || (row.Check == "flag_dsns" && row.Variable == pool.DSNEnv())
+		}
+		if !found {
+			t.Errorf("pool %s: no flag_dsns row checks %s", pool, pool.DSNEnv())
+		}
 	}
 }

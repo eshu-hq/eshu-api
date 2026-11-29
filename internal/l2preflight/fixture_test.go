@@ -114,8 +114,9 @@ func secretVolume(volume, secret string) any {
 }
 
 // g2Dest is a dest workload that passes every dest check: the flag on, all
-// three DSNs and the shared key from secrets, no local auth, no resource URI,
-// no scoped-token file.
+// five auth DSNs (the G1 reader, the two G2 pools, the G3 admin_read and the
+// G4 session_write pools) and the shared key from secrets, no local auth, no
+// resource URI, no scoped-token file.
 func g2Dest() workload {
 	return workload{
 		kind: "Deployment", name: "api-dest", namespace: "ns-a", container: "api", image: "registry.example/api:1",
@@ -124,6 +125,8 @@ func g2Dest() workload {
 			secretKey("ESHU_API_AUTH_READ_DSN", "dsn-secret", "read"),
 			secretKey("ESHU_API_AUTH_SESSION_DSN", "dsn-secret", "session"),
 			secretKey("ESHU_API_AUTH_AUDIT_DSN", "dsn-secret", "audit"),
+			secretKey("ESHU_API_AUTH_ADMIN_READ_DSN", "dsn-secret", "admin-read"),
+			secretKey("ESHU_API_AUTH_SESSION_WRITE_DSN", "dsn-secret", "session-write"),
 			secretKey("ESHU_API_KEY", "key-secret", "key"),
 		},
 	}
