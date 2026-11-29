@@ -174,6 +174,18 @@ func failingCore(t *testing.T) (*httptest.Server, *atomic.Int64) {
 	return srv, &calls
 }
 
+// countTwinRows counts the audit rows (auditSince's pipe-joined fields)
+// whose reason code is scoped_route_not_enabled.
+func countTwinRows(rows []string) int {
+	n := 0
+	for _, row := range rows {
+		if strings.Contains(row, "|scoped_route_not_enabled|") {
+			n++
+		}
+	}
+	return n
+}
+
 func diffG2(got, want g2Answer) string {
 	if got.status != want.status {
 		return fmt.Sprintf("status %d, reference %d (body %q vs %q)", got.status, want.status, got.body, want.body)
@@ -205,6 +217,10 @@ func TestFixture_AuthG2Differential(t *testing.T) {
 	ref := g2Reference(t, f.owner, env)
 	successes := map[string]bool{}
 	destAppends := 0
+	// The trailing-slash twins deny a narrow grant with the route-policy
+	// 403 and append one scoped_route_not_enabled row each; counted per
+	// side so a seed the resolvers reject cannot drop them silently.
+	var destTwinRows, refTwinRows int
 	for _, path := range g2Paths {
 		for _, c := range g2Cases() {
 			want := g2Do(t, ref, f.owner, path, c)
@@ -216,7 +232,13 @@ func TestFixture_AuthG2Differential(t *testing.T) {
 				successes[strings.TrimSuffix(path, "/")+" "+c.name] = true
 			}
 			destAppends += len(got.audit)
+			destTwinRows += countTwinRows(got.audit)
+			refTwinRows += countTwinRows(want.audit)
 		}
+	}
+	if destTwinRows == 0 || refTwinRows == 0 {
+		t.Fatalf("scoped_route_not_enabled audit rows: dest %d, reference %d, want at least one on both; the twin-path denials are not exercised",
+			destTwinRows, refTwinRows)
 	}
 	// The real 401s appended rows through the counted appender, so the
 	// counter must file them ok, and none as errors.

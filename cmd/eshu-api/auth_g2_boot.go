@@ -40,7 +40,8 @@ import (
 //   - No enforcement source (an empty ESHU_API_KEY and no scoped-token
 //     file) also leaves the mux unbuilt, with one WARN naming
 //     ESHU_API_KEY: the library would open dev-mode reads where the
-//     flag-off D8 gate fails closed.
+//     flag-off D8 gate fails closed. When a DSN is also absent, that
+//     same single WARN names ESHU_API_KEY next to the DSN variables.
 //   - OIDC bearer resolution stays dark after G2: ESHU_AUTH_RESOURCE_URI
 //     set together with both pools refuses the boot instead of letting
 //     the library start judging OIDC bearers.
@@ -52,6 +53,11 @@ import (
 // oidcBearerAudienceEnv is the core variable that switches the OIDC
 // bearer resolver on inside BuildScopedTokenAuth.
 const oidcBearerAudienceEnv = "ESHU_AUTH_RESOURCE_URI"
+
+// scopedTokensFileEnv is the core variable that points BuildScopedTokenAuth
+// at a scoped-token registry file, the second enforcement source besides
+// the shared key (core: internal/scopedtoken/env.go FileEnvVar).
+const scopedTokensFileEnv = "ESHU_SCOPED_TOKENS_FILE"
 
 // Pool labels on the eshu_api_db_pool_* gauges (closed set, code
 // constants).
@@ -117,7 +123,15 @@ func buildAuthG2(lib *libraryAuth, in authG2Inputs) error {
 		if !haveAudit {
 			absent = append(absent, authwrite.AuditDSNEnv)
 		}
-		warnAuthG2Unmounted(in.log, "both auth library DSNs are required", absent)
+		reason := "both auth library DSNs are required"
+		// Name the second cause in the same single WARN: the chain below
+		// never runs without pools, so an operator who only fixed the DSNs
+		// would meet a second unmounted boot for the empty key.
+		if noEnforcementSource(in) {
+			absent = append(absent, apiKeyEnvVar)
+			reason += " and " + noEnforcementReason
+		}
+		warnAuthG2Unmounted(in.log, reason, absent)
 		return nil
 	}
 	if strings.TrimSpace(in.getenv(oidcBearerAudienceEnv)) != "" {
@@ -167,8 +181,7 @@ func buildAuthG2(lib *libraryAuth, in authG2Inputs) error {
 	// while the flag-off D8 gate fails closed on the empty key. Never
 	// widen access on the flip: leave G2 unmounted.
 	if !scoped.EnforcementConfigured {
-		warnAuthG2Unmounted(in.log, "the library has no auth enforcement source (an empty shared key and no scoped-token file)",
-			[]string{apiKeyEnvVar})
+		warnAuthG2Unmounted(in.log, noEnforcementReason, []string{apiKeyEnvVar})
 		return nil
 	}
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
@@ -202,6 +215,19 @@ func buildAuthG2(lib *libraryAuth, in authG2Inputs) error {
 	lib.wiring = wiring
 	lib.g2 = mux
 	return nil
+}
+
+// noEnforcementReason is the WARN wording for a boot with no auth
+// enforcement source.
+const noEnforcementReason = "the library has no auth enforcement source (an empty shared key and no scoped-token file)"
+
+// noEnforcementSource reports, from the environment alone, that neither
+// the shared key nor a scoped-token registry file is set. It stands in
+// for the chain's EnforcementConfigured on the path that has no pools to
+// build the chain over; the OIDC bearer source cannot count, because the
+// boot refuses ESHU_AUTH_RESOURCE_URI whenever both pools are set.
+func noEnforcementSource(in authG2Inputs) bool {
+	return in.apiKey == "" && strings.TrimSpace(in.getenv(scopedTokensFileEnv)) == ""
 }
 
 // warnAuthG2Unmounted logs the one boot-time WARN for a flag-ON boot that

@@ -5,10 +5,15 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -95,6 +100,20 @@ func warnLines(logs string) []string {
 		}
 	}
 	return out
+}
+
+// g2TokenFile writes a minimal valid scoped-token registry (one hashed
+// token, never the token itself) and returns its path.
+func g2TokenFile(t *testing.T) string {
+	t.Helper()
+	sum := sha256.Sum256([]byte("g2-boot-registry-token"))
+	doc := fmt.Sprintf(`{"version":1,"tokens":[{"token_sha256":%q,"tenant_id":"t-boot","workspace_id":"w-boot","all_scopes":true}]}`,
+		hex.EncodeToString(sum[:]))
+	path := filepath.Join(t.TempDir(), "scoped-tokens.json")
+	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+		t.Fatalf("write scoped-token registry: %v", err)
+	}
+	return path
 }
 
 // g2RoutePaths are the three G2 reads.
@@ -207,12 +226,21 @@ func TestAuthG2BootBothPoolsMountsTheLibrary(t *testing.T) {
 func TestAuthG2BootWithoutBothPoolsMountsNothing(t *testing.T) {
 	cases := []struct {
 		name            string
+		key             string
+		tokenFile       bool
 		session, audit  bool
 		absent, present []string
 	}{
-		{name: "none", absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}},
-		{name: "session only", session: true, absent: []string{authwrite.AuditDSNEnv}, present: []string{authwrite.SessionDSNEnv}},
-		{name: "audit only", audit: true, absent: []string{authwrite.SessionDSNEnv}, present: []string{authwrite.AuditDSNEnv}},
+		{name: "none", key: "key", absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{apiKeyEnvVar}},
+		{name: "session only", key: "key", session: true, absent: []string{authwrite.AuditDSNEnv}, present: []string{authwrite.SessionDSNEnv, apiKeyEnvVar}},
+		{name: "audit only", key: "key", audit: true, absent: []string{authwrite.SessionDSNEnv}, present: []string{authwrite.AuditDSNEnv, apiKeyEnvVar}},
+		// Two causes at once: the one WARN names both, so an operator who
+		// fixes the DSNs is not met by a second unmounted boot.
+		{name: "no DSNs and empty key", absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv, apiKeyEnvVar}},
+		{name: "one DSN and empty key", audit: true, absent: []string{authwrite.SessionDSNEnv, apiKeyEnvVar}, present: []string{authwrite.AuditDSNEnv}},
+		// A scoped-token file is an enforcement source: the key is not
+		// the missing piece, so the WARN must not name it.
+		{name: "no DSNs, empty key, token file", tokenFile: true, absent: []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv}, present: []string{apiKeyEnvVar}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -222,7 +250,11 @@ func TestAuthG2BootWithoutBothPoolsMountsNothing(t *testing.T) {
 			if tc.session || tc.audit {
 				pools = g2TestPools(t, tc.session, tc.audit)
 			}
-			srv, lib, logs, err := g2ApplyKey(t, core.URL, "key", g2BootEnv(t, nil), pools)
+			var extra map[string]string
+			if tc.tokenFile {
+				extra = map[string]string{scopedTokensFileEnv: g2TokenFile(t)}
+			}
+			srv, lib, logs, err := g2ApplyKey(t, core.URL, tc.key, g2BootEnv(t, extra), pools)
 			if err != nil {
 				t.Fatalf("applyAuthComputeWith() = %v, want a boot", err)
 			}
@@ -232,8 +264,12 @@ func TestAuthG2BootWithoutBothPoolsMountsNothing(t *testing.T) {
 			if !strings.Contains(logs.String(), `"auth_g2_mounted":false`) {
 				t.Errorf("boot log %q lacks auth_g2_mounted=false", logs.String())
 			}
-			assertLocal503(t, srv, bearer("key"), func(*http.Request) {})
-			if rec := g2Get(srv, "/api/v0/auth/sessions/", "key"); rec.Code != http.StatusServiceUnavailable {
+			cred := bearer("key")
+			if tc.key == "" {
+				cred = func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "g2-boot-cookie"}) }
+			}
+			assertLocal503(t, srv, cred, func(*http.Request) {})
+			if rec := g2Get(srv, "/api/v0/auth/sessions/", tc.key); rec.Code != http.StatusServiceUnavailable {
 				t.Errorf("GET sessions/ = %d, want the G1 local 503", rec.Code)
 			}
 			assertOneUnmountedWarn(t, logs.String(), tc.absent, tc.present)
@@ -248,7 +284,8 @@ func TestAuthG2BootWithoutBothPoolsMountsNothing(t *testing.T) {
 // (a valid cookie gets 200 where the flag-off D8 gate, failing closed on
 // the empty key, answers 401). The boot leaves G2 unmounted, the routes
 // answer the local 503, and one WARN names ESHU_API_KEY (never a value).
-// The positive leg proves a key-set boot on the same pools still mounts.
+// The positive legs prove a key-set boot, and an empty-key boot with a
+// scoped-token file, on the same pools still mount.
 func TestAuthG2BootRequiresAnEnforcingKey(t *testing.T) {
 	cookieCred := func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "g2-boot-cookie"}) }
 	t.Run("empty key", func(t *testing.T) {
@@ -285,6 +322,27 @@ func TestAuthG2BootRequiresAnEnforcingKey(t *testing.T) {
 		}
 		if rec := g2Get(srv, "/api/v0/auth/browser-session", ""); !libraryAnswered(rec) {
 			t.Fatalf("key-set GET browser-session = %d %q, want the library 401", rec.Code, rec.Body.String())
+		}
+	})
+	// The other enforcement source: with the shared key empty, a valid
+	// scoped-token registry file alone turns EnforcementConfigured on,
+	// so G2 mounts and the library 401s a headerless read.
+	t.Run("empty key, token file", func(t *testing.T) {
+		core := screamingCore(t)
+		defer core.Close()
+		env := g2BootEnv(t, map[string]string{scopedTokensFileEnv: g2TokenFile(t)})
+		srv, lib, logs, err := g2ApplyKey(t, core.URL, "", env, g2TestPools(t, true, true))
+		if err != nil {
+			t.Fatalf("applyAuthComputeWith() = %v", err)
+		}
+		if lib.g2 == nil {
+			t.Fatal("empty key with a scoped-token file did not mount the G2 library")
+		}
+		if warns := warnLines(logs.String()); len(warns) != 0 {
+			t.Fatalf("file-only boot warned: %v", warns)
+		}
+		if rec := g2Get(srv, "/api/v0/auth/browser-session", ""); !libraryAnswered(rec) {
+			t.Fatalf("file-only GET browser-session = %d %q, want the library 401", rec.Code, rec.Body.String())
 		}
 	})
 }

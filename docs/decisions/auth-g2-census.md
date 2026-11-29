@@ -311,9 +311,14 @@ lost or refused connection". Two upstream facts produce it:
   503 (`ErrIdentityStoreUnavailable`, `core: internal/query/auth.go:211-236`).
 - The shared chain builder builds the identity resolver without
   `WithTelemetry` (`core: internal/core/auth/scoped_token.go:74-81`), so
-  even a classified outage files no `auth.identity_store.unavailable`
-  log event and no `eshu_dp_auth_identity_store_unavailable_total`
-  count on either binary.
+  a classified outage files no
+  `eshu_dp_auth_identity_store_unavailable_total` count on either
+  binary. The `auth.identity_store.unavailable` log event is still
+  emitted: with no logger attached `classifyStoreError` falls back to
+  `slog.Default()` (`core: internal/scopedtoken/identity.go:148-174`), so
+  the line goes to the process default logger, not the logger the boot
+  injected, and an operator reading only the injected logger's output
+  does not see it.
 
 eshu-api's pools are unbounded too (`internal/adminwrite/errors.go`
 `ConnectError`, the `internal/adminwrite/pool.go` connector seam).
