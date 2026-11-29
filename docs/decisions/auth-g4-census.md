@@ -7,8 +7,9 @@ leaf. Any lane move after this census must diff against this table and
 update it in the same change.
 
 **Baseline identity** — branch `drive/569-g4-l1-session-token-mux`, base
-`origin/main bc7a425` ("Merge pull request #571", the `session_write`
-pool of `eshu-hq/eshu-api#568`). Pinned library `go/coreserve v0.3.0`,
+`origin/main 0bdfa32` ("Merge pull request #566", on top of `bc7a425`,
+"Merge pull request #571", the `session_write` pool of
+`eshu-hq/eshu-api#568`). Pinned library `go/coreserve v0.3.0`,
 whose `go.mod` pins the core module
 `github.com/eshu-hq/eshu/go v0.0.0-20261129140621-f0b5ae9a3661`. Every
 `core:` reference below is a path inside that pinned module.
