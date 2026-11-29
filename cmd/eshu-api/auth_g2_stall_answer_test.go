@@ -22,16 +22,49 @@ import (
 // against the pinned source instead of trusting this copy.
 const stallLibraryUnavailable = "identity store temporarily unavailable; retry shortly"
 
-// stallAnswerProblems judges one answer to a stalled-store request: a
-// retryable 503 with Retry-After inside the budget plus slack, whose body
-// is the lane's backend_unavailable or the library's own identity store
-// unavailable text. A request whose store connection a sibling's expiry
-// closed microseconds earlier gets the library's 503 instead of the lane's
-// (scopedtoken classifies a closed connection as
+// stallEdge is the window just before the request budget in which a
+// library-native answer to a cookie request is accepted (see
+// stallAnswerProblems).
+const stallEdge = 250 * time.Millisecond
+
+// stallLibraryUnauthenticated is the body marker of the library's bare 401
+// for a credential it could not resolve.
+const stallLibraryUnauthenticated = `"unauthenticated"`
+
+// stallAnswerProblems judges one answer to a stalled-store request. cred is
+// the credential class ("cookie", "shared_key", "scoped_token"); answered is
+// how long after the request started the answer was first written (the
+// first WriteHeader or Write), not when ServeHTTP returned: on a loaded
+// runner the return can trail the write by many milliseconds. The contract
+// is a retryable 503 with Retry-After, committed inside the budget plus
+// slack, whose body is the lane's backend_unavailable or the library's own
+// identity store unavailable text. A request whose store connection a
+// sibling's expiry closed microseconds earlier gets the library's 503
+// instead of the lane's (scopedtoken classifies a closed connection as
 // ErrIdentityStoreUnavailable): the credential was never judged, so it is
-// the same contract. Under -race on a loaded runner about 3 of 10 runs saw
-// it on the scoped-token class. It returns one line per violation.
-func stallAnswerProblems(code int, h http.Header, body string, elapsed time.Duration) []string {
+// the same contract.
+//
+// One more library-native answer exists, for the cookie class only: the
+// session resolver answers a bare 401 for any store error, including that
+// same closed connection, so a cookie request can get the library's 401 in
+// the few milliseconds before its own deadline (core answers it too, with
+// no budget at all). It is accepted only when it is committed inside
+// stallEdge of the budget, where the sibling expiries cluster; a 401
+// anywhere earlier is a false denial the budget must not allow, and a
+// shared-key or scoped-token 401 is never accepted. It returns one line per
+// violation.
+func stallAnswerProblems(cred string, code int, h http.Header, body string, answered time.Duration) []string {
+	limit := api.AuthG2RequestBudget + stallSlack
+	if cred == "cookie" && code == http.StatusUnauthorized && strings.Contains(body, stallLibraryUnauthenticated) {
+		var out []string
+		if answered < api.AuthG2RequestBudget-stallEdge {
+			out = append(out, "cookie 401 at "+answered.String()+", earlier than the "+stallEdge.String()+" edge before the budget: a false denial")
+		}
+		if answered > limit {
+			out = append(out, "took "+answered.String()+", want under "+limit.String())
+		}
+		return out
+	}
 	if code != http.StatusServiceUnavailable {
 		return []string{"status " + http.StatusText(code) + ", want a retryable 503"}
 	}
@@ -42,8 +75,8 @@ func stallAnswerProblems(code int, h http.Header, body string, elapsed time.Dura
 	if !strings.Contains(body, `"backend_unavailable"`) && !strings.Contains(body, stallLibraryUnavailable) {
 		out = append(out, "body is neither backend_unavailable nor the library's identity store unavailable text")
 	}
-	if limit := api.AuthG2RequestBudget + stallSlack; elapsed > limit {
-		out = append(out, "took "+elapsed.String()+", want under "+limit.String())
+	if answered > limit {
+		out = append(out, "took "+answered.String()+", want under "+limit.String())
 	}
 	return out
 }
@@ -55,26 +88,38 @@ func TestStallAnswerContract(t *testing.T) {
 	retry := http.Header{"Retry-After": {"1"}}
 	lane := `{"error":{"code":"backend_unavailable"}}`
 	lib := `{"detail":"` + stallLibraryUnavailable + `","error":"Service Unavailable"}`
+	unauth := `{"correlation_id":"c","error_code":"unauthenticated","message":"authentication is required"}`
+	budget := api.AuthG2RequestBudget
 	cases := []struct {
-		name    string
-		code    int
-		h       http.Header
-		body    string
-		elapsed time.Duration
-		bad     bool
+		name     string
+		cred     string
+		code     int
+		h        http.Header
+		body     string
+		answered time.Duration
+		bad      bool
 	}{
-		{"lane 503", 503, retry, lane, 4 * time.Second, false},
-		{"library 503", 503, retry, lib, 4 * time.Second, false},
-		{"library 503 without Retry-After", 503, http.Header{}, lib, 4 * time.Second, true},
-		{"lane 503 without Retry-After", 503, http.Header{}, lane, 4 * time.Second, true},
-		{"other 503 body", 503, retry, `{"error":"x"}`, 4 * time.Second, true},
-		{"false 401", 401, retry, `{"error":"Unauthorized"}`, 4 * time.Second, true},
-		{"200", 200, retry, lane, 4 * time.Second, true},
-		{"too slow", 503, retry, lane, api.AuthG2RequestBudget + stallSlack + time.Second, true},
+		{"lane 503", "scoped_token", 503, retry, lane, budget, false},
+		{"library 503", "scoped_token", 503, retry, lib, budget, false},
+		{"library 503 without Retry-After", "scoped_token", 503, http.Header{}, lib, budget, true},
+		{"lane 503 without Retry-After", "cookie", 503, http.Header{}, lane, budget, true},
+		{"other 503 body", "shared_key", 503, retry, `{"error":"x"}`, budget, true},
+		{"false 401", "scoped_token", 401, retry, `{"error":"Unauthorized"}`, budget, true},
+		{"200", "cookie", 200, retry, lane, budget, true},
+		{"too slow", "cookie", 503, retry, lane, budget + stallSlack + time.Second, true},
+		// The cookie-class library 401 at the budget edge (issue #561).
+		{"cookie library 401 just after the budget", "cookie", 401, http.Header{}, unauth, budget + 20*time.Millisecond, false},
+		{"cookie library 401 just before the budget", "cookie", 401, http.Header{}, unauth, budget - 10*time.Millisecond, false},
+		{"cookie library 401 at the edge limit", "cookie", 401, http.Header{}, unauth, budget - stallEdge, false},
+		{"cookie library 401 well before the budget", "cookie", 401, http.Header{}, unauth, budget - stallEdge - time.Millisecond, true},
+		{"cookie library 401 after the slack", "cookie", 401, http.Header{}, unauth, budget + stallSlack + time.Millisecond, true},
+		{"shared key library 401 at the budget", "shared_key", 401, http.Header{}, unauth, budget, true},
+		{"scoped token library 401 at the budget", "scoped_token", 401, http.Header{}, unauth, budget, true},
+		{"cookie 401 with another body", "cookie", 401, http.Header{}, `{"error":"x"}`, budget, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := stallAnswerProblems(tc.code, tc.h, tc.body, tc.elapsed)
+			got := stallAnswerProblems(tc.cred, tc.code, tc.h, tc.body, tc.answered)
 			if (len(got) > 0) != tc.bad {
 				t.Errorf("problems = %v, want bad=%v", got, tc.bad)
 			}

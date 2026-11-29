@@ -259,19 +259,41 @@ func TestAuthG2StalledStoreReturnsWithinBudget(t *testing.T) {
 	}
 }
 
+// stampedRecorder records when the first byte of the answer was written, so
+// the judge measures the answer, not the return of ServeHTTP (which can
+// trail the write on a loaded runner).
+type stampedRecorder struct {
+	*httptest.ResponseRecorder
+	first time.Time
+}
+
+func (r *stampedRecorder) stamp() {
+	if r.first.IsZero() {
+		r.first = time.Now()
+	}
+}
+
+func (r *stampedRecorder) WriteHeader(code int) { r.stamp(); r.ResponseRecorder.WriteHeader(code) }
+
+func (r *stampedRecorder) Write(b []byte) (int, error) { r.stamp(); return r.ResponseRecorder.Write(b) }
+
 // stallRequest runs one request against the stalled dest and checks the
-// retryable 503 arrives inside the budget plus slack (stallAnswerProblems
-// says which bodies count). It reports with Errorf only, so goroutines may
-// call it.
+// answer inside the budget plus slack (stallAnswerProblems says which
+// answers count for the credential class). It reports with Errorf only, so
+// goroutines may call it.
 func stallRequest(t *testing.T, dest http.Handler, path string, c g2Case) {
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	c.apply(req)
-	rec := httptest.NewRecorder()
+	rec := &stampedRecorder{ResponseRecorder: httptest.NewRecorder()}
 	start := time.Now()
 	dest.ServeHTTP(rec, req)
-	elapsed := time.Since(start)
-	for _, problem := range stallAnswerProblems(rec.Code, rec.Header(), rec.Body.String(), elapsed) {
-		t.Errorf("GET %s [%s] = %d %q after %s: %s", path, c.name, rec.Code, rec.Body.String(), elapsed, problem)
+	returned := time.Since(start)
+	answered := returned
+	if !rec.first.IsZero() {
+		answered = rec.first.Sub(start)
+	}
+	for _, problem := range stallAnswerProblems(c.name, rec.Code, rec.Header(), rec.Body.String(), answered) {
+		t.Errorf("GET %s [%s] = %d %q answered after %s (returned after %s): %s", path, c.name, rec.Code, rec.Body.String(), answered, returned, problem)
 	}
 }
 

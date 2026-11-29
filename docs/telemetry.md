@@ -114,7 +114,12 @@ expiry. When one request's expiry closes a pooled connection, a sibling
 a few microseconds from its own deadline can reach the closed connection
 and get the library's own retryable `503` (`identity store temporarily
 unavailable; retry shortly`) first; it is still a `503` with
-`Retry-After` and never a `401`. Flag off, the d8 lane gets no deadline. After a stalled
+`Retry-After`. The cookie class has one more native answer: the session
+resolver answers a bare `401` for any store error, so a cookie request in
+that same few-millisecond window before its own deadline can get the
+library's `401` (core does too, with no budget at all). Anywhere earlier
+than that window the budget never lets a stalled store turn into a `401`;
+after the deadline the lane answers its `503`. Flag off, the d8 lane gets no deadline. After a stalled
 handshake, `eshu_api_db_pool_open_connections` and
 `eshu_api_db_pool_in_use_connections` can stay up after the `503`s went
 out. database/sql counts a dial in progress as open and in use, and a
