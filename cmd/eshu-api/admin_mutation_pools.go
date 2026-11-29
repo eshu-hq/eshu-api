@@ -47,8 +47,12 @@ type adminMutationRuntime struct {
 	newAuditAppender func(coreserve.GovernanceAuditSummaryReader) coreserve.GovernanceAuditAppender
 
 	pools *adminwrite.Pools
-	tel   *telemetry
-	audit *adminMutationAudit
+	// perReplicaConns is the configured writer and audit pool demand on the
+	// primary line, set when the pools open; the collector-failure reader
+	// boot sums it with its own pool.
+	perReplicaConns int
+	tel             *telemetry
+	audit           *adminMutationAudit
 }
 
 // adminMutationAudit is the memoized outcome of building the audit
@@ -139,7 +143,7 @@ func (rt *adminMutationRuntime) prepare(ops []api.AdminMutationOp) error {
 	if err != nil {
 		return err
 	}
-	rt.pools = pools
+	rt.pools, rt.perReplicaConns = pools, cfg.PerReplicaConns()
 	rt.b.adminMutation = rt
 	rt.b.opened(adminMutationPoolsCloser, func(context.Context) { _ = pools.Close() })
 	tel, owned, err := rt.laneTelemetry()
