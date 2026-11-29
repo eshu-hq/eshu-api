@@ -14,7 +14,8 @@ material cost.
   the native lane).
 - Connection counting: `ConnState`/`StateNew` on the stub core server.
 - Legs: default client (`dispatchClient()`, nil Transport → Go default,
-  `MaxIdleConnsPerHost = 2`) vs tuned client (same timeout + redirect
+  `MaxIdleConnsPerHost = 2`; since #490 a private clone of the Go default
+  with the same settings) vs tuned client (same timeout + redirect
   rule, `MaxIdleConnsPerHost = 64`).
 - Host: linux/arm64, loopback, `go1.26.11`. Rerun with:
   `go test ./api/ -run=NONE -bench=RelayTransportPool -benchtime=8x -count=3`
@@ -41,10 +42,15 @@ Benchmark, steady state (1 warmup burst excluded), 3 × 8 bursts per leg:
   from refused/dial-timeout paths, not from 1ms of setup. This gives no
   measured basis to implicate the pool in #94 (closed via hygiene fix);
   per the issue, #94 stays closed.
+- Later finding (#490): pool *sharing*, not pool size, did cause relay
+  503 flakes. While the relay used `http.DefaultTransport`, every
+  `httptest.Server.Close` in a parallel test closed the relay's idle
+  connections. That broke calls whose core answer had no body (307,
+  204). The relay now owns a private clone with the same settings.
 
 ## Recommendation
 
-Close #131 with these numbers; land no transport change. If an arbiter
+Close #131 with these numbers; land no pool-size change. If an arbiter
 judges 62 fresh handshakes per burst worth fixing for core-side accept
 load (not client latency), the fix is `tunedDispatchClient`-shaped: an
 explicit cloned Transport with a documented pool size — plus the

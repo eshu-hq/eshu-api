@@ -56,11 +56,13 @@ func (c *CoreCallCounter) AssertZero(t *testing.T, context string) {
 }
 
 // InstallCoreCallCounter wraps the EXISTING Server.httpClient transport
-// in place with a CoreCallCounter and returns it. A nil transport wraps
-// http.DefaultTransport. Timeout and CheckRedirect (see dispatchClient)
-// are preserved because the *http.Client itself is never replaced:
-// replacing the whole client, as ad-hoc tests do, would silently drop
-// the no-redirect rule the relay lane depends on.
+// in place with a CoreCallCounter and returns it. It wraps the relay's
+// private pool (dispatchTransport); a nil transport, as an ad-hoc test
+// client may set, wraps http.DefaultTransport. Timeout and
+// CheckRedirect (see dispatchClient) are preserved because the
+// *http.Client itself is never replaced: replacing the whole client,
+// as ad-hoc tests do, would silently drop the no-redirect rule the
+// relay lane depends on.
 func InstallCoreCallCounter(s *Server) *CoreCallCounter {
 	base := s.httpClient.Transport
 	if base == nil {

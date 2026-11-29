@@ -343,13 +343,44 @@ func parseCoreOrigin(coreBaseURL string) *url.URL {
 	return parsed
 }
 
-// dispatchClient builds the outbound client: bounded by dispatchTimeout
-// and never following the core's redirects, so a 3xx relays as a 3xx.
+// dispatchClient builds the outbound client: bounded by dispatchTimeout,
+// never following the core's redirects (so a 3xx relays as a 3xx), and
+// owning its connection pool through dispatchTransport.
 func dispatchClient() *http.Client {
 	return &http.Client{
-		Timeout: dispatchTimeout,
+		Timeout:   dispatchTimeout,
+		Transport: dispatchTransport(),
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
+}
+
+// dispatchTransport gives the relay a private connection pool: a clone
+// of http.DefaultTransport, so dial, TLS, proxy, HTTP/2 and idle-pool
+// settings (MaxIdleConnsPerHost 2, see docs/transport-131-benchmark.md)
+// stay exactly the Go defaults. Only the pool's owner changes.
+//
+// A shared pool is unsafe for a relay. Any
+// http.DefaultTransport.CloseIdleConnections call elsewhere in the
+// process (httptest.Server.Close makes one on every close) closes the
+// relay's idle connections. For a bodyless core answer (a 307, 204 or
+// 304), net/http returns the connection to the idle pool before it
+// hands the response to the waiting call. A close in that window fails
+// the call ("connection broken: http: CloseIdleConnections called"),
+// and the core's answer turns into the local 503 backend_unavailable
+// with reason other (eshu-hq/eshu-api#490).
+//
+// If http.DefaultTransport was replaced by something other than an
+// *http.Transport (a test guard, say), the replacement is used as-is,
+// so a deliberate process-wide guard still sees relay traffic. The choice
+// is made when the Server is built, not per request: a guard has to be
+// installed before NewServer, and one restored later stays pinned on
+// Servers built while it was active.
+func dispatchTransport() http.RoundTripper {
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return http.DefaultTransport
+	}
+	return base.Clone()
 }
