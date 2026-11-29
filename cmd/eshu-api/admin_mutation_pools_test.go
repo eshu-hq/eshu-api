@@ -221,6 +221,47 @@ func TestAdminMutationPrepareNoDSNOpensNothing(t *testing.T) {
 	}
 }
 
+// TestAdminMutationPrepareWriterMissingOpensNothing pins that an ON lane
+// with the audit DSN set but no writer DSN opens no pool and builds no
+// telemetry: a pool never opens for a lane that cannot serve. The wirer
+// still names the missing writer piece, and the configured-pools log line
+// still tells the operator why, without a DSN.
+func TestAdminMutationPrepareWriterMissingOpensNothing(t *testing.T) {
+	t.Parallel()
+
+	rt, b, logs := newTestRuntime(t, laneEnv(map[string]string{adminwrite.WorkflowRetireUnclaimed.DSNEnv(): ""}))
+	opened, built := 0, 0
+	rt.openPools = func(adminwrite.Config, ...adminwrite.OpenOption) (*adminwrite.Pools, error) {
+		opened++
+		return nil, errors.New("must not open")
+	}
+	rt.buildTelemetry = func(func(string) string, *slog.Logger) (*telemetry, error) {
+		built++
+		return nil, errors.New("must not build")
+	}
+	if err := rt.prepare([]api.AdminMutationOp{retireOp}); err != nil {
+		t.Fatalf("prepare: %v", err)
+	}
+	if opened != 0 || built != 0 {
+		t.Fatalf("opened %d pools, built %d telemetry, want none of either", opened, built)
+	}
+	if b.adminMutation != nil || rt.pools != nil || rt.tel != nil || len(b.closers()) != 0 || rt.instruments() != nil {
+		t.Fatalf("nothing should open: boot=%v closers=%v", b.adminMutation, closerNames(b))
+	}
+	if _, missing := rt.writer(retireOp); len(missing) != 1 || !strings.Contains(missing[0], adminwrite.WorkflowRetireUnclaimed.DSNEnv()) {
+		t.Fatalf("writer missing = %v, want the DSN variable named", missing)
+	}
+	out := logs.String()
+	for _, want := range []string{"admin mutation pools configured", `"missing":["workflow_retire_unclaimed"]`, `"audit":true`, `"opens_pools":false`} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("log should report the unconfigured lane, missing %q in %q", want, out)
+		}
+	}
+	if strings.Contains(out, "pw@") {
+		t.Fatalf("log leaks a DSN: %q", out)
+	}
+}
+
 // TestAdminMutationAuditAppender pins the audit piece: probed once and
 // memoized, a failed probe or a store without an append surface is a
 // missing piece, and a pass yields a working appender.

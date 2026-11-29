@@ -215,6 +215,10 @@ guard) in this process. It needs all of these, or it answers the local
 - a working governance audit appender. The lane never runs with audit
   off, which is stricter than core.
 
+With no writer DSN set, nothing opens: the audit pool and the lane's OTEL
+providers stay closed even when the audit DSN is present, and the lane
+answers the local `503`.
+
 Invalid pool configuration refuses the boot: a ceiling without its DSN,
 an unparseable DSN, the two pools on one login, or a primary-line budget
 that the writer and audit pools overrun together with the auth library

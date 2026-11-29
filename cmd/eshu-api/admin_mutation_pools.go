@@ -121,10 +121,15 @@ func (rt *adminMutationRuntime) prepare(ops []api.AdminMutationOp) error {
 		"configured", adminwriteNames(cfg.Configured()),
 		"missing", adminwriteNames(cfg.Missing()),
 		"audit", cfg.AuditConfigured(),
+		"opens_pools", len(cfg.Configured()) > 0,
 		"per_replica_conns", cfg.PerReplicaConns(),
 		"primary_line_total", poolbudget.PrimaryLine(poolbudget.SaturatingAdd(authDemand, cfg.PerReplicaConns())).Total(),
 	)
-	if len(cfg.Configured()) == 0 && !cfg.AuditConfigured() {
+	// No writer, no lane: the wirer answers the local 503 whatever the audit
+	// DSN says, so opening the audit pool or its telemetry here would hold
+	// resources for a lane that cannot serve. The log line above already
+	// names the missing writers and whether the audit DSN is set.
+	if len(cfg.Configured()) == 0 {
 		return nil
 	}
 	log := rt.log

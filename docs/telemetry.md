@@ -103,7 +103,8 @@ events, both from closed vocabularies and integers (no DSN, role login,
 or error text). `admin mutation pools configured` (info) carries
 `configured` and `missing` (the operation names with and without a
 writer DSN), `audit` (whether the audit DSN is present),
-`per_replica_conns`, and `primary_line_total` (the joint primary-line
+`opens_pools` (false when no writer DSN is set, so no pool opens even if
+the audit DSN is present), `per_replica_conns`, and `primary_line_total` (the joint primary-line
 demand with the auth library pools). `admin mutation schema probe
 passed` (info), `admin mutation schema probe unknown: the database is
 ahead of the pinned core; lane left unconfigured` (warn), `admin mutation schema probe
