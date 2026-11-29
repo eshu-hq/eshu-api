@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/adminread"
 )
 
 // apiKeyEnvVar is the only credential input: the shared-key bearer value
@@ -49,10 +51,14 @@ type server struct {
 	coreBaseURL string
 	apiKey      string
 	log         *slog.Logger
+	// openAdminRead opens the admin reader pool (adminread.NewStore).
+	// It is a field so the boot-unwind test can register a fake pool
+	// without a live database.
+	openAdminRead func(context.Context, adminread.Config) (*adminread.Store, error)
 }
 
 func newServer(coreBaseURL, apiKey string, log *slog.Logger) *server {
-	return &server{coreBaseURL: coreBaseURL, apiKey: apiKey, log: log}
+	return &server{coreBaseURL: coreBaseURL, apiKey: apiKey, log: log, openAdminRead: adminread.NewStore}
 }
 
 // applyAuthCompute reads the SINGLE G1-G7 compute flag once at boot

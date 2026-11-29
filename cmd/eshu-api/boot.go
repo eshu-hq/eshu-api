@@ -98,7 +98,7 @@ func (s *server) build() (*boot, error) {
 	if adminCfg != nil {
 		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
 		defer cancel()
-		store, err := adminread.NewStore(openCtx, *adminCfg)
+		store, err := s.openAdminRead(openCtx, *adminCfg)
 		if err != nil {
 			return fail(err)
 		}
