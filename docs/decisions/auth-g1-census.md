@@ -41,8 +41,8 @@ compute flag and the auth reader pool:
   503 before the handler mounts); ON with the store absent or
   unreachable fails closed with the permanent
   local 503 and never falls back to the core fetch. Library rule
-  (N1 #446 no-fork): pinned `go/coreserve v0.2.0` (bumped from
-  v0.1.0 by #508), no replace,
+  (N1 #446 no-fork): pinned `go/coreserve v0.3.0` (bumped from
+  v0.2.0 by #562, from v0.1.0 by #508), no replace,
   enforced by `scripts/check-parity.sh:104-112`.
 
 ## P0 row: #191 `GET /api/v0/auth/providers`
@@ -72,10 +72,11 @@ compute flag and the auth reader pool:
   a shape: the 503 body never carries `local_login_offered`.
 - **Closure golden** — the runtime transitive closure over
   `github.com/eshu-hq/eshu/...` is frozen in
-  `scripts/coreserve-v0.2.0-closure.txt` (495 lines: 481 packages
+  `scripts/coreserve-v0.3.0-closure.txt` (496 lines: 482 packages
   plus header, regen command in the header; #508 renamed it from
   the v0.1.0 golden and added the five auth packages behind the
-  v0.2.0 builders) and gated by
+  v0.2.0 builders; #562 renamed it for v0.3.0 and added
+  `internal/core/admin/mutation`) and gated by
   `scripts/check-parity.sh`: ANY diff (growth or shrinkage)
   fails parity, so the two pinned libraries pull no wider eshu
   tree than recorded.
@@ -186,7 +187,7 @@ compute flag and the auth reader pool:
 - **Closure golden** — unchanged: the runtime transitive closure
   over `github.com/eshu-hq/eshu/...` stayed frozen at 490 lines
   (476 packages plus header) in the v0.1.0 golden (now
-  `scripts/coreserve-v0.2.0-closure.txt`, see #508); the leaf adds no
+  `scripts/coreserve-v0.3.0-closure.txt`, see #508 and #562); the leaf adds no
   import outside the pinned set (`go.mod`/`go.sum` untouched).
 - **Rollback** — exact routing/config inverse: unset the flag
   and the route core-fetches exactly 1 call on a tenant leg
@@ -289,7 +290,7 @@ compute flag and the auth reader pool:
 - **Closure golden** — unchanged: the runtime transitive closure
   over `github.com/eshu-hq/eshu/...` stayed frozen at 490 lines
   (476 packages plus header) in the v0.1.0 golden (now
-  `scripts/coreserve-v0.2.0-closure.txt`, see #508); the leaf adds no
+  `scripts/coreserve-v0.3.0-closure.txt`, see #508 and #562); the leaf adds no
   import outside the pinned set (`go.mod`/`go.sum` untouched).
 - **Rollback** — exact routing/config inverse: unset the flag
   and the route core-fetches exactly 1 call per spelling (exact,

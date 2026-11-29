@@ -8,9 +8,12 @@ update it in the same change.
 
 **Baseline identity** — branch `drive/514-g2-l1-mount`, base
 `origin/main 04fbf0d` ("Merge pull request #520"). Pinned library
-`go/coreserve v0.2.0`, whose `go.mod` pins the core module
-`github.com/eshu-hq/eshu/go v0.0.0-20261128230627-78c0eae629d2`. Every
-`core:` reference below is a path inside that pinned module.
+`go/coreserve v0.2.0` (bumped to v0.3.0 by `eshu-hq/eshu-api#562`, core
+`f0b5ae9a3661`; the SQL behind these reads is byte-identical across the
+bump, see the G3 census), whose `go.mod` pinned the core module
+`github.com/eshu-hq/eshu/go v0.0.0-20261128230627-78c0eae629d2` when this
+leaf merged. Every `core:` reference below is a path inside that module
+at that pin.
 
 **Ruling** — the auth-G2 arbiter ruling on epic #69 (one
 `NewCoreServeMux` at flag-ON boot with DB, Graph, and Getenv nil, serving
@@ -291,7 +294,8 @@ these grants to iac; diff it against this list.
 
 ## Closure golden
 
-Unchanged: `scripts/coreserve-v0.2.0-closure.txt` (495 lines) and
+Unchanged at this leaf: `scripts/coreserve-v0.2.0-closure.txt` (495 lines; now
+`scripts/coreserve-v0.3.0-closure.txt`, 496 lines, after #562) and
 `scripts/check-parity.sh` pass. The leaf adds no import outside the
 pinned set (`go.mod`/`go.sum` untouched; the fixture's
 `github.com/jackc/pgx/v5/stdlib` is part of the direct pgx requirement).

@@ -15,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
-// libraryAuth is the coreserve v0.2.0 auth wiring the flag-ON boot
+// libraryAuth is the pinned coreserve auth wiring the flag-ON boot
 // builds (issue #508). With both auth library pools configured (issue
 // #514, auth-G2 L1) it also carries the one library mux the G2 seam
 // serves; otherwise no route mounts it and the wiring only proves at

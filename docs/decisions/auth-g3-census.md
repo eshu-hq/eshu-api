@@ -8,10 +8,17 @@ update it in the same change.
 
 **Baseline identity** — branch `drive/557-g3-l1-admin-read-mux`, base
 `origin/main 8cf1b81` ("Merge pull request #559", the `admin_read` pool
-of `eshu-hq/eshu-api#556`). Pinned library `go/coreserve v0.2.0`, whose
-`go.mod` pins the core module
-`github.com/eshu-hq/eshu/go v0.0.0-20261128230627-78c0eae629d2`. Every
-`core:` reference below is a path inside that pinned module.
+of `eshu-hq/eshu-api#556`). Pinned library `go/coreserve v0.3.0` (bumped from v0.2.0 by
+`eshu-hq/eshu-api#562` while this leaf was in review), whose `go.mod` pins
+the core module `github.com/eshu-hq/eshu/go v0.0.0-20261129140621-f0b5ae9a3661`.
+Every `core:` reference below is a path inside that pinned module. The
+reads' SQL was re-diffed across the bump (core `78c0eae629d2` to
+`f0b5ae9a3661`): `identity_admin_reads.go`, `identity_admin_reads_providers.go`,
+`identity_sign_in_policy.go`, `governance/audit/{store,helpers,reader}.go`,
+`identity_provider_config_reads.go` and `internal/query/admin/identity/reads.go`
+are byte-identical, and `internal/core/auth/wiring.go` changed only in a
+comment about the DEK keyring fallback, so the iac census
+(`scripts/auth_g3_admin_read_census.py`) is unchanged.
 
 **Ruling** — the auth-waves arbiter ruling (G3..G7) and its sealed-column
 addendum: one mux per privilege class with no fork (the chain on the
@@ -221,7 +228,7 @@ and it is a member of no role. The audit role stays `INSERT` plus
 
 ## Closure golden
 
-Unchanged: `scripts/coreserve-v0.2.0-closure.txt` (495 lines) and
+Unchanged by this leaf: `scripts/coreserve-v0.3.0-closure.txt` (496 lines) and
 `scripts/check-parity.sh` pass. No new import; `go.mod` and `go.sum` are
 untouched.
 

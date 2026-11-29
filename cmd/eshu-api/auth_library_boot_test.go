@@ -19,7 +19,7 @@ import (
 )
 
 // Issue #508 boot wiring: with ESHU_API_AUTH_COMPUTE on, the boot
-// builds the coreserve v0.2.0 library auth wiring over the real
+// builds the pinned coreserve library auth wiring over the real
 // environment (nil DB, nil instruments) and holds it without mounting
 // a route. Flag off, none of its inputs is read.
 
