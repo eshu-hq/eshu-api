@@ -89,8 +89,14 @@ Shutdown drain (`eshu-hq/eshu-api#499`) logs at most four kinds of
 line, all closed vocabularies or integers (no DSN, key, or error
 text). `eshu-api drain started` (info) carries `signal` (`SIGTERM`,
 `SIGINT`), `inflight`, `readiness_delay_ms`, and `drain_budget_ms`.
-`eshu-api drain complete` (info) carries `outcome` (`clean`),
-`inflight_at_shutdown`, `drain_ms` (Shutdown only), and `total_ms`.
+`eshu-api drain complete` carries `outcome`, `abandoned_requests`
+(tracked handlers still running after the 5 s settle, so the pools
+closed under them), `shutdown_error` (`none`, `listener_close`),
+`inflight_at_shutdown`, `drain_ms` (Shutdown only), and `total_ms`. It
+logs at info with outcome `clean`, and at warn with outcome
+`abandoned` (any abandoned request, which wins) or `shutdown_error`
+(Shutdown failed to close the listener); the process exits `0` in all
+three, since no request was forced.
 `eshu-api drain forced` (error) carries `reason` (`budget_exceeded`,
 `second_signal`), `forced_requests` (in flight when the forced close
 began), `abandoned_requests` (still running after the 5 s settle), and

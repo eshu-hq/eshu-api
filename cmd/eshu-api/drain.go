@@ -217,9 +217,10 @@ func (d *drainer) drain(sig os.Signal, signals <-chan os.Signal) error {
 	defer cancel()
 	shutdown := make(chan error, 1)
 	go func() { shutdown <- d.srv.Shutdown(ctx) }()
+	var shutdownErr error
 	select {
-	case err := <-shutdown:
-		if errors.Is(err, context.DeadlineExceeded) {
+	case shutdownErr = <-shutdown:
+		if errors.Is(shutdownErr, context.DeadlineExceeded) {
 			return d.force(forcedReasonBudget)
 		}
 	case <-signals:
@@ -228,16 +229,55 @@ func (d *drainer) drain(sig os.Signal, signals <-chan os.Signal) error {
 		return d.force(forcedReasonSecondSignal)
 	}
 	// Shutdown waited for idle connections; hijacked ones it does not
-	// track, so the tracker gets the settle bound as well.
-	d.tracker.waitIdle(d.cfg.settle)
+	// track, so the tracker gets the settle bound as well. A handler
+	// still running at the bound is abandoned: the pools close under it.
+	abandoned := 0
+	if !d.tracker.waitIdle(d.cfg.settle) {
+		abandoned = d.tracker.count()
+	}
 	d.cancelBase(context.Canceled)
 	closePools(d.pools, d.cfg.poolClose, d.log)
-	d.log.Info("eshu-api drain complete",
-		"outcome", "clean",
+	outcome, level := drainOutcome(abandoned, shutdownErr)
+	d.log.Log(context.Background(), level, "eshu-api drain complete",
+		"outcome", outcome,
+		"abandoned_requests", abandoned,
+		"shutdown_error", shutdownErrorLabel(shutdownErr),
 		"inflight_at_shutdown", inflightAtShutdown,
 		"drain_ms", time.Since(shutdownStart).Milliseconds(),
 		"total_ms", time.Since(start).Milliseconds())
 	return nil
+}
+
+// Drain-complete outcomes: the closed vocabulary of the "eshu-api drain
+// complete" line. Abandoned wins over a shutdown error because a
+// handler still running when the pools close is the larger hazard.
+const (
+	drainOutcomeClean         = "clean"
+	drainOutcomeAbandoned     = "abandoned"
+	drainOutcomeShutdownError = "shutdown_error"
+)
+
+// drainOutcome classifies an unforced drain and picks its log level.
+func drainOutcome(abandoned int, shutdownErr error) (string, slog.Level) {
+	switch {
+	case abandoned > 0:
+		return drainOutcomeAbandoned, slog.LevelWarn
+	case shutdownErr != nil:
+		return drainOutcomeShutdownError, slog.LevelWarn
+	default:
+		return drainOutcomeClean, slog.LevelInfo
+	}
+}
+
+// shutdownErrorLabel maps an unforced Shutdown error to a fixed label.
+// Outside the deadline and cancel cases (handled before this point),
+// http.Server.Shutdown returns only the error from closing its
+// listeners; the net-layer text is never logged.
+func shutdownErrorLabel(err error) string {
+	if err == nil {
+		return "none"
+	}
+	return "listener_close"
 }
 
 // force cuts what is still running: it cancels every request context

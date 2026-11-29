@@ -245,8 +245,9 @@ func TestDrainInFlightRequestCompletes(t *testing.T) {
 		t.Errorf("drain started log = %v, want signal SIGTERM, inflight 1, drain_budget_ms 10000", started)
 	}
 	complete := hn.logs.one(t, "eshu-api drain complete")
-	if complete["outcome"] != "clean" || logInt(complete, "inflight_at_shutdown") != 1 || complete["level"] != "INFO" {
-		t.Errorf("drain complete log = %v, want INFO outcome clean with inflight_at_shutdown 1", complete)
+	if complete["outcome"] != "clean" || logInt(complete, "inflight_at_shutdown") != 1 || complete["level"] != "INFO" ||
+		logInt(complete, "abandoned_requests") != 0 || complete["shutdown_error"] != "none" {
+		t.Errorf("drain complete log = %v, want INFO outcome clean, inflight_at_shutdown 1, abandoned 0, shutdown_error none", complete)
 	}
 	if forced := hn.logs.find(t, "eshu-api drain forced"); len(forced) != 0 {
 		t.Errorf("clean drain logged a forced line: %v", forced)
