@@ -33,7 +33,7 @@ type Result interface {
 // DB is the minimal query surface Store needs. It is satisfied by
 // *SQLDB (database/sql, any registered postgres driver) and by test
 // fakes, so unit tests prove shapes and routing while the
-// ESHU_TEST_PG_DSN fixture test proves lock and upsert semantics
+// quarantine fixture test (migrations/README.md) proves lock and upsert semantics
 // against real PostgreSQL.
 type DB interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) Row

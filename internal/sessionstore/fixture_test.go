@@ -15,7 +15,9 @@ import (
 // applyMigrations runs the shipped 001 tables + 002 roles + 003
 // login-state tables + 004 login-state grants + 005 retention purge migrations against the
 // fixture database, twice: the second pass proves the idempotency
-// the migration headers promise.
+// the migration headers promise. The database must be a fresh
+// quarantine-named scratch database (quarantineDB); the in-SQL guard
+// refuses any other (eshu-hq/eshu-api#482).
 func applyMigrations(t *testing.T, db *sql.DB) {
 	t.Helper()
 	ctx := context.Background()
@@ -35,35 +37,15 @@ func applyMigrations(t *testing.T, db *sql.DB) {
 // TestFixture_Postgres runs the load-bearing SQL against a real
 // PostgreSQL fixture: resolve-refresh UPDATE, CSRF branch, revoke
 // idempotence, and workspace-switch scoping. It runs only when the
-// fixture environment sets ESHU_TEST_PG_DSN to a DSN the registered
-// driver understands (for example a testcontainers fixture wiring the
-// pgx stdlib driver); otherwise it skips. The fake-DB unit tests pin
+// fixture environment sets ESHU_API_N2_QUARANTINE_PG_DSN to a URL
+// DSN for a throwaway cluster; the test runs in its own quarantine
+// scratch database. Otherwise it skips. The fake-DB unit tests pin
 // shapes and routing; this test pins lock and upsert semantics that
 // fakes cannot prove, per the arbiter test strategy.
 func TestFixture_Postgres(t *testing.T) {
-	dsn := os.Getenv("ESHU_TEST_PG_DSN")
-	if dsn == "" {
-		t.Skip("ESHU_TEST_PG_DSN unset: fixture-PostgreSQL scenarios need a live database")
-	}
-	var driver string
-	for _, name := range sql.Drivers() {
-		driver = name
-		break
-	}
-	if driver == "" {
-		t.Skip("no database/sql driver registered: fixture needs a postgres driver (e.g. pgx stdlib)")
-	}
-	db, err := sql.Open(driver, dsn)
-	if err != nil {
-		t.Fatalf("open fixture db: %v", err)
-	}
-	defer db.Close()
+	db := quarantineDB(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := db.PingContext(ctx); err != nil {
-		t.Fatalf("ping fixture db: %v", err)
-	}
-	applyMigrations(t, db)
 	s := NewStore(&SQLDB{DB: db})
 	now := time.Now().UTC()
 	create := BrowserSessionCreate{

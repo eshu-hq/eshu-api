@@ -11,7 +11,10 @@ run for real; no workflow change was needed to activate them.
 every event), `parity` (this repo's own `scripts/check-parity.sh` lane),
 `lanes` (the shared lane bodies, run from the pinned
 `eshu-hq/.github` `go-collector-ci.yml` reusable at an exact commit SHA),
-and `ci-complete`. The lanes inside `lanes` are `lint`, `test`, `race`,
+`coreserve-consumer` (the external-consumer proof module),
+`quarantine-fixtures` (the sessionstore `TestFixture_*` suites against a
+throwaway PostgreSQL service container; it fails if any of them skips,
+see `internal/sessionstore/migrations/README.md`), and `ci-complete`. The lanes inside `lanes` are `lint`, `test`, `race`,
 `shell`, `image`, `govulncheck`, `gosec`, and `actionlint`; they show up as
 `lanes / <lane>` in the checks list. `ci-complete` is the only context a
 `main` ruleset requires. It passes when needed lanes passed and fails when
@@ -25,11 +28,11 @@ reusable pin, those gates, the tool pins, and the coverage floor.
 | PR changes | Lanes that run |
 | --- | --- |
 | Docs only | no lane, `ci-complete` succeeds |
-| Go sources (`**/*.go` outside `contracts/upstream/**`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact) |
-| Fixtures/config tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`) | `test` only |
+| Go sources (`**/*.go` outside `contracts/upstream/**`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `coreserve-consumer`, `quarantine-fixtures` |
+| Fixtures/config tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`) | `test`, `coreserve-consumer`, `quarantine-fixtures` |
 | Shell scripts (`**/*.sh`) | `shell` only |
 | `contracts/upstream/**`, `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `docs/provenance.md` | `parity` |
-| `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec` to prove the lanes still work |
+| `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`quarantine-fixtures` to prove the lanes still work |
 | `Dockerfile`, `.dockerignore` | `image` (build only, no push) |
 | Push to `main`, tag `v*` | `release`: multi-arch push to `ghcr.io/eshu-hq/eshu-api` with provenance, SBOM, Trivy gate; GitHub Release on tags only (see `docs/release.md`) |
 
