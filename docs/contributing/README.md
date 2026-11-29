@@ -18,8 +18,10 @@ make ci
 
 `make ci` runs the same checks as CI: `parity`, `lint`, `test`, and
 `race` (with the coverage floor). Run it before every push. CI adds
-`shell`, `image`, `govulncheck`, `gosec`, and `actionlint` lanes by
-changed path — the root
+`shell`, `image`, `govulncheck`, `gosec`, `actionlint`,
+`coreserve-consumer`, `quarantine-fixtures`, and `live-postgres` (the
+`ESHU_TEST_PG_DSN` proofs against a throwaway PostgreSQL) by changed
+path — the root
 [CONTRIBUTING.md](../../CONTRIBUTING.md) maps which paths run which
 lanes, and `bash scripts/api-seed-matrix.sh` proves each lane can go
 red and green locally.
@@ -35,8 +37,9 @@ red and green locally.
 - The coverage floor (`COVERAGE_FLOOR` in the `Makefile`, mirrored in
   `ci.yml`) may only rise.
 - Docs-only PRs run no lane and merge through `ci-complete` — except
-  `docs/provenance.md`, which is a parity input, not prose. Treat it
-  accordingly.
+  `contracts/*.md` and `docs/provenance.md`, which tests read (and
+  `docs/provenance.md` is a parity input), so they are not prose. Treat
+  them accordingly.
 
 ## Security and license
 
