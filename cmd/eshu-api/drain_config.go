@@ -36,6 +36,12 @@ const (
 // bound. A lane that adds a handler budget above serverWriteTimeout
 // must raise this floor in the same change.
 //
+// maxDrainBudget and maxReadinessDelay are sanity ceilings, not tuning
+// points: a value above them is almost always a unit slip (60m for
+// 60s) that would keep a terminating pod serving, or holding its
+// grace period, far past any orchestrator's patience, so the boot
+// refuses it instead.
+//
 // forcedSettleTimeout is how long handlers get to return after the
 // forced close cancels their contexts, so a committed mutation can run
 // its finalize. poolCloseTimeout bounds closing every backing pool:
@@ -45,6 +51,8 @@ const (
 	defaultReadinessDelay = 5 * time.Second
 	ledgerFinalizeBudget  = 2 * time.Second
 	minDrainBudget        = serverReadHeaderTimeout + serverWriteTimeout + ledgerFinalizeBudget
+	maxDrainBudget        = 10 * time.Minute
+	maxReadinessDelay     = 60 * time.Second
 	forcedSettleTimeout   = 5 * time.Second
 	poolCloseTimeout      = 5 * time.Second
 )
@@ -60,10 +68,11 @@ type drainConfig struct {
 }
 
 // loadDrainConfig reads the drain environment once at boot. Unset
-// variables take the defaults. An unparsable or negative value, or a
-// budget below minDrainBudget, refuses the boot and names the variable.
-// A 0s readiness delay is accepted (for a chart that sleeps in a
-// native preStop instead).
+// variables take the defaults. An unparsable or negative value, a
+// budget below minDrainBudget or above maxDrainBudget, or a readiness
+// delay above maxReadinessDelay refuses the boot and names the
+// variable. A 0s readiness delay is accepted (for a chart that sleeps
+// in a native preStop instead).
 func loadDrainConfig(getenv func(string) string) (drainConfig, error) {
 	cfg := drainConfig{
 		budget:         defaultDrainBudget,
@@ -79,9 +88,15 @@ func loadDrainConfig(getenv func(string) string) (drainConfig, error) {
 		return drainConfig{}, fmt.Errorf("eshu-api: %s=%s is below the %s floor (read-header %s + write %s + finalize %s)",
 			drainBudgetEnvVar, budget, minDrainBudget, serverReadHeaderTimeout, serverWriteTimeout, ledgerFinalizeBudget)
 	}
+	if budget > maxDrainBudget {
+		return drainConfig{}, fmt.Errorf("eshu-api: %s=%s is above the %s ceiling", drainBudgetEnvVar, budget, maxDrainBudget)
+	}
 	delay, err := durationFromEnv(getenv, drainReadinessDelayEnvVar, defaultReadinessDelay)
 	if err != nil {
 		return drainConfig{}, err
+	}
+	if delay > maxReadinessDelay {
+		return drainConfig{}, fmt.Errorf("eshu-api: %s=%s is above the %s ceiling", drainReadinessDelayEnvVar, delay, maxReadinessDelay)
 	}
 	cfg.budget, cfg.readinessDelay = budget, delay
 	return cfg, nil

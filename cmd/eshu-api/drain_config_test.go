@@ -54,6 +54,11 @@ func TestLoadDrainConfigAcceptsValid(t *testing.T) {
 	if err != nil || cfg.budget != 2*time.Minute || cfg.readinessDelay != 10*time.Second {
 		t.Errorf("loadDrainConfig(2m, 10s) = %+v, %v, want budget 2m and delay 10s", cfg, err)
 	}
+	// Both ceilings are inclusive.
+	cfg, err = loadDrainConfig(drainEnv(map[string]string{drainBudgetEnvVar: "10m", drainReadinessDelayEnvVar: "60s"}))
+	if err != nil || cfg.budget != 10*time.Minute || cfg.readinessDelay != time.Minute {
+		t.Errorf("loadDrainConfig(10m, 60s) = %+v, %v, want budget 10m and delay 60s (at the ceilings)", cfg, err)
+	}
 }
 
 // TestLoadDrainConfigRefusesBoot pins every refusal: each names the
@@ -72,6 +77,10 @@ func TestLoadDrainConfigRefusesBoot(t *testing.T) {
 		{"just below floor", map[string]string{drainBudgetEnvVar: "51.999s"}, []string{drainBudgetEnvVar, "52s floor"}},
 		{"unparsable delay", map[string]string{drainReadinessDelayEnvVar: "five"}, []string{drainReadinessDelayEnvVar, "not a Go duration"}},
 		{"negative delay", map[string]string{drainReadinessDelayEnvVar: "-1s"}, []string{drainReadinessDelayEnvVar, "negative"}},
+		{"budget above ceiling", map[string]string{drainBudgetEnvVar: "10m1s"}, []string{drainBudgetEnvVar, "10m0s ceiling"}},
+		{"budget far above ceiling", map[string]string{drainBudgetEnvVar: "24h"}, []string{drainBudgetEnvVar, "10m0s ceiling"}},
+		{"delay above ceiling", map[string]string{drainReadinessDelayEnvVar: "60.001s"}, []string{drainReadinessDelayEnvVar, "1m0s ceiling"}},
+		{"delay far above ceiling", map[string]string{drainReadinessDelayEnvVar: "1h"}, []string{drainReadinessDelayEnvVar, "1m0s ceiling"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

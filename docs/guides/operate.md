@@ -77,6 +77,17 @@ the chart adds a native `preStop` sleep, set the readiness delay to
 `0s` and add the sleep to the grace period instead. The image is
 distroless, so an exec `preStop` that runs `sleep` is not available.
 
+Every SIGTERM or SIGINT now waits at least the readiness delay before
+the process exits, even when no request is in flight: an idle pod
+takes 5 s to stop with the defaults, where it used to exit at once. A
+second Ctrl-C during a local run skips the rest of the drain and exits
+`1`; `ESHU_API_DRAIN_READINESS_DELAY=0s` removes the wait.
+
+The boot refuses a readiness delay above `60s` or a budget above `10m`,
+and names the variable. Both ceilings catch unit slips (`60m` for
+`60s`), not tuning: a value above them holds a terminating pod well
+past any sensible grace period.
+
 Drain does not cover an OOM kill, node loss, or SIGKILL: those still
 end the process without it.
 
