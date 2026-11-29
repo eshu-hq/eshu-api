@@ -111,6 +111,16 @@ type Server struct {
 	// flag-ON lane. Nil is the unconfigured lane: flag-ON calls answer
 	// the apilib not-configured 503 and never forward.
 	collectorFailures apilibadmin.CollectorFailureStore
+	// collectorAcksCompute is the acknowledgements-query compute flag
+	// (see api/collector_acks_compute.go). Default off: the route keeps
+	// its core forward. The binary wires it from
+	// ESHU_API_COLLECTOR_ACKS_QUERY_COMPUTE at boot.
+	collectorAcksCompute bool
+	// collectorAcks is the observed reader-role PG store behind the
+	// flag-ON acknowledgements lane. Nil is the unconfigured lane:
+	// flag-ON calls answer the apilib not-configured 503 and never
+	// forward.
+	collectorAcks apilibadmin.TerminalFailureAckReader
 }
 
 // NewServer builds a Server that dispatches to coreBaseURL and gates

@@ -29,11 +29,14 @@ import (
 // a closed reason and the SQLSTATE, never err.Error().
 
 // Closed operation labels of eshu_api_terminal_failure_reads_total.
-const terminalFailureOpCollectorFailuresQuery = "collector_failures_query"
+const (
+	terminalFailureOpCollectorFailuresQuery = "collector_failures_query"
+	terminalFailureOpAcknowledgementsQuery  = "acknowledgements_query"
+)
 
 // terminalFailureReadOperations lists the closed operation set in
 // exposition order.
-var terminalFailureReadOperations = []string{terminalFailureOpCollectorFailuresQuery}
+var terminalFailureReadOperations = []string{terminalFailureOpCollectorFailuresQuery, terminalFailureOpAcknowledgementsQuery}
 
 // Closed result vocabulary of eshu_api_terminal_failure_reads_total,
 // plus the closed stage and reason labels of the per-read line.
@@ -61,10 +64,10 @@ var terminalFailureReadResults = []string{
 	terminalFailureResultClientCancel, terminalFailureResultFailed,
 }
 
-// terminalFailureStoreSteps are the store step labels the reader emits
+// terminalFailureStoreSteps are the store step labels the readers emit
 // (internal/adminread TerminalFailureStep*); anything else files as
 // "store".
-var terminalFailureStoreSteps = []string{"primary_check", "instance_read", "list_read"}
+var terminalFailureStoreSteps = []string{"primary_check", "instance_read", "list_read", "acks_read", "ack_instances_read"}
 
 // Structural views of the store-side typed errors. The api package reads
 // them by method so it imports neither internal/adminread nor pgx.
