@@ -86,6 +86,8 @@ func (r *Render) checkAPIKey(d side) Row {
 		return row(CheckAPIKey, envAPIKey, d, b, Pass, "secret")
 	case b.source == SourceLiteral && b.set() == yes:
 		return row(CheckAPIKey, envAPIKey, d, b, Pass, "non_empty_literal")
+	case b.source == SourceLiteral && b.set() == maybe:
+		return row(CheckAPIKey, envAPIKey, d, b, Unknown, "value_unknown")
 	case b.source == SourceLiteral:
 		return row(CheckAPIKey, envAPIKey, d, b, Fail, "empty_literal")
 	default:

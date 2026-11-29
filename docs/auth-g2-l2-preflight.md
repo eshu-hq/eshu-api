@@ -51,7 +51,15 @@ The causes:
   the render in the workload's namespace. Any variable it could set is
   `UNKNOWN` too, unless an `env` entry sets the variable (env wins) or the
   source's prefix cannot match the name.
-- an optional `secretKeyRef` or `configMapKeyRef`.
+- an optional `secretKeyRef`, or an optional `configMapKeyRef` whose
+  ConfigMap is not in the render. When the ConfigMap is in the render and
+  lacks the key, the kubelet skips the entry. An earlier `env` entry or an
+  `envFrom` source then sets the variable, as it would in the pod.
+- a literal holding a `$(NAME)` reference. The kubelet expands it at start
+  and the preflight does not. A flag, `ESHU_LOCAL_AUTH`, or a scoped-token
+  path written that way is `UNKNOWN`. A DSN or key is set only when the
+  text outside its references is not blank. `$$(NAME)` is an escape, not a
+  reference.
 - a flag value that comes from a secret.
 - a scoped-token path behind a secret, a relative path, a path on the
   image filesystem or on an `emptyDir`, hostPath, claim or CSI volume, a

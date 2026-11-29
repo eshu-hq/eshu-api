@@ -27,16 +27,21 @@ const (
 
 // binding is where one variable of one container comes from. value is
 // read only for decisions inside the preflight (a flag's truthiness, a
-// path, emptiness) and never reaches a Row.
+// path, emptiness) and never reaches a Row. expands marks a literal holding
+// a $(NAME) reference: value is then only its fixed text and valueKnown is
+// false.
 type binding struct {
 	presence   presence
 	source     string
 	value      string
 	valueKnown bool
+	expands    bool
 }
 
 // set answers whether the variable is defined with a non-empty value. A
-// secret-backed value counts as set: the render cannot see secret bytes.
+// secret-backed value counts as set: the render cannot see secret bytes. A
+// literal with a reference is set only when its fixed text is not blank,
+// since a reference may expand to nothing.
 func (b binding) set() tri {
 	switch {
 	case b.presence == presenceUnknown:
@@ -45,6 +50,8 @@ func (b binding) set() tri {
 		return no
 	case b.valueKnown && strings.TrimSpace(b.value) == "":
 		return no
+	case b.expands && strings.TrimSpace(b.value) == "":
+		return maybe
 	default:
 		return yes
 	}
@@ -72,12 +79,16 @@ func optional(flag *bool) bool { return flag != nil && *flag }
 
 // lookup resolves name in s's container with the kubelet's precedence: env
 // entries beat envFrom, a later env entry beats an earlier one, and a later
-// envFrom source beats an earlier one.
+// envFrom source beats an earlier one. An env entry the kubelet skips does
+// not count, so an earlier entry or envFrom keeps the variable.
 func (r *Render) lookup(s side, name string) binding {
 	env := s.container.Env
 	for i := len(env) - 1; i >= 0; i-- {
-		if env[i].Name == name {
-			return r.fromEnvVar(s, env[i])
+		if env[i].Name != name {
+			continue
+		}
+		if b, ok := r.fromEnvVar(s, env[i]); ok {
+			return b
 		}
 	}
 	shadowed := false
@@ -109,44 +120,49 @@ func (r *Render) lookup(s side, name string) binding {
 	return binding{presence: absent, source: SourceAbsent}
 }
 
-func (r *Render) fromEnvVar(s side, e envVar) binding {
+// fromEnvVar binds one env entry. ok is false when the kubelet skips the
+// entry without writing the variable.
+func (r *Render) fromEnvVar(s side, e envVar) (b binding, ok bool) {
 	vf := e.ValueFrom
 	switch {
 	case vf == nil:
-		return binding{presence: present, source: SourceLiteral, value: e.Value, valueKnown: true}
+		return literalBinding(e.Value), true
 	case vf.SecretKeyRef != nil:
 		if optional(vf.SecretKeyRef.Optional) {
-			return binding{presence: presenceUnknown, source: SourceSecretKeyRef}
+			// The render cannot see whether the key exists, so it cannot
+			// say whether the kubelet skips the entry.
+			return binding{presence: presenceUnknown, source: SourceSecretKeyRef}, true
 		}
-		return binding{presence: present, source: SourceSecretKeyRef}
+		return binding{presence: present, source: SourceSecretKeyRef}, true
 	case vf.ConfigMapKeyRef != nil:
 		return r.fromConfigMapKey(s, vf.ConfigMapKeyRef)
 	case len(vf.FieldRef) > 0:
-		return binding{presence: present, source: SourceFieldRef}
+		return binding{presence: present, source: SourceFieldRef}, true
 	case len(vf.ResourceFieldRef) > 0:
-		return binding{presence: present, source: SourceResourceFieldRef}
+		return binding{presence: present, source: SourceResourceFieldRef}, true
 	default:
-		return binding{presence: presenceUnknown, source: SourceValueFrom}
+		return binding{presence: presenceUnknown, source: SourceValueFrom}, true
 	}
 }
 
-func (r *Render) fromConfigMapKey(s side, ref *keyRef) binding {
+func (r *Render) fromConfigMapKey(s side, ref *keyRef) (binding, bool) {
 	data, ok := r.configMap(s.namespace, ref.Name)
 	switch {
 	case !ok && optional(ref.Optional):
-		return binding{presence: presenceUnknown, source: SourceConfigMapKeyRef}
+		return binding{presence: presenceUnknown, source: SourceConfigMapKeyRef}, true
 	case !ok:
-		return binding{presence: present, source: SourceConfigMapKeyRef}
+		return binding{presence: present, source: SourceConfigMapKeyRef}, true
 	}
 	if value, found := data[ref.Key]; found {
-		return binding{presence: present, source: SourceConfigMapKeyRef, value: value, valueKnown: true}
+		return binding{presence: present, source: SourceConfigMapKeyRef, value: value, valueKnown: true}, true
 	}
 	if optional(ref.Optional) {
-		return binding{presence: absent, source: SourceConfigMapKeyRef}
+		// The kubelet skips an optional key the ConfigMap lacks.
+		return binding{}, false
 	}
 	// A required key the ConfigMap lacks stops the container from
 	// starting; the render cannot say what the pod would see.
-	return binding{presence: presenceUnknown, source: SourceConfigMapKeyRef}
+	return binding{presence: presenceUnknown, source: SourceConfigMapKeyRef}, true
 }
 
 // envFromData returns the variables an envFrom source contributes, before
