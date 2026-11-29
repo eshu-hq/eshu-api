@@ -41,6 +41,10 @@ type boot struct {
 	// adminMutation is the admin mutation lane runtime (eshu-hq/eshu-api#336)
 	// when an ON lane opened its writer or audit pool; nil otherwise.
 	adminMutation *adminMutationRuntime
+	// collectorFailureReader is the collector-failure reader runtime
+	// (eshu-hq/eshu-api#322); its pool is nil unless an ON read lane
+	// opened it.
+	collectorFailureReader *collectorFailureReaderRuntime
 }
 
 // opened records one pool the boot opened. Prepending keeps pools in
@@ -171,6 +175,7 @@ func (s *server) build() (*boot, error) {
 	// mutation lanes, whose pools it budgets with and whose telemetry it
 	// reuses.
 	readers := newCollectorFailureReaderRuntime(b, srv, os.Getenv, s.log)
+	b.collectorFailureReader = readers
 	if err := applyCollectorFailuresCompute(srv, os.Getenv, readers.source, s.log); err != nil {
 		return fail(err)
 	}

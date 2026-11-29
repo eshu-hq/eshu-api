@@ -47,6 +47,7 @@ type collectorFailureReaderRuntime struct {
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 
 	built   bool
+	db      *sql.DB // the reader pool, once opened
 	store   *failureread.Store
 	missing []string
 	err     error
@@ -128,6 +129,7 @@ func (rt *collectorFailureReaderRuntime) build() (*failureread.Store, []string, 
 	if err != nil {
 		return nil, nil, err
 	}
+	rt.db = db
 	rt.b.opened(collectorFailureReadPoolCloser, func(context.Context) { _ = db.Close() })
 	if err := tel.providers.RegisterDBStats(failureread.PoolName, db); err != nil {
 		return nil, nil, err
