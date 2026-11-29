@@ -79,10 +79,12 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 	// contracts/d8-session-resolver.md: tier-C dispatch only, not
 	// termination. The auth-G2 seam (api/auth_g2_wave.go) returns the
 	// d8 chain unchanged for every route but the three G2 reads, which
-	// switch on the compute flag per request; the registered patterns
-	// are identical either way.
+	// switch on the compute flag per request; the auth-G4 seam
+	// (api/auth_g4_wave.go) wraps it the same way for the seven session
+	// and token lifecycle routes. The registered patterns are identical
+	// either way.
 	for _, route := range d8GatedRoutes {
-		gated := s.instrumented(viaNative, s.authG2Seam(route, s.d8Gate(http.HandlerFunc(s.d8WriteThrough))))
+		gated := s.instrumented(viaNative, s.authG4Seam(route, s.authG2Seam(route, s.d8Gate(http.HandlerFunc(s.d8WriteThrough)))))
 		mux.Handle(route, gated)
 		// The two d8SlashSkip entries skip the slash double: their
 		// slash subtree would panic against the
