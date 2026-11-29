@@ -55,8 +55,8 @@ is discharged or recorded below:
 1. **Client-stable idempotency keys with request fingerprints.**
    Tier-C clones neither mint nor validate keys. Core's key is the
    `Idempotency-Key` header, which crosses with every other non-hop
-   header (`forwardToCore`); `TestD7Native_IdempotencyKeyForwardsUntouched`
-   pins only a body key: intact when sent, never invented. The ledger
+   header (`forwardToCore`); `TestD7Native_IdempotencyKeyHeaderReachesCore`
+   pins it (once, omitted, blank, repeated). The ledger
    that makes a retried key safe is core's `admin_replay_requests`,
    not dest behavior. Dest invents, strips, or synthesizes no key.
 2. **Finalize/audit bound stack.** The real model is `WithoutCancel` +
