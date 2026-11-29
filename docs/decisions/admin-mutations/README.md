@@ -2,7 +2,9 @@
 
 Status: source-read design record; authorizes no enablement and no writer
 credential; grant manifests are source-derived and are superseded by core's
-exported manifest and live least-privilege test (eshu-hq/eshu#11666).
+exported manifest and live least-privilege test (eshu-hq/eshu#11666). The
+exception is #336: its manifest is core's measured one at eshu-hq/eshu
+`5170221d7359` (see [336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md)).
 
 This folder holds one design record per admin mutation that the P6 phase
 of ADR-0002 moves from a core relay to a local lane (`0002:131-132`). It
@@ -33,15 +35,20 @@ lives once in this README and the records link to it.
   `go/internal/storage/postgres/migrations/364_fact_work_items_last_requeue_reason.sql`).
   The records read the newer pin. Each leaf re-verifies its file at the
   pin it consumes.
-- No test, build or live database run backs any claim. Every grant, lock
-  and ordering statement is a source read. Unknown cells say UNKNOWN,
-  following the census rule (`census:556-557`).
+- Manifest pin: eshu-hq/eshu `5170221d7359` (merge of PR #11803). Citations
+  under `go/internal/core/admin/mutation/` are at this commit; the path does
+  not exist at `6a415f553821`.
+- No test, build or live database run backs any claim, except the #336
+  grant manifest, which core's committed live least-privilege test
+  measures. Every other grant, lock and ordering statement is a source
+  read. Unknown cells say UNKNOWN, following the census rule
+  (`census:556-557`).
 
 ## Operations
 
 | Census | Route | Record | Order | Blocked on |
 | --- | --- | --- | --- | --- |
-| #336 | `POST /api/v0/admin/workflow-retire-unclaimed` | [336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md) | 1 | common blockers |
+| #336 | `POST /api/v0/admin/workflow-retire-unclaimed` | [336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md) | 1 | common blockers, scanner attempts grant decision |
 | #320 | `POST /api/v0/admin/collector-failures/acknowledge` | [320-collector-failures-acknowledge.md](320-collector-failures-acknowledge.md) | 2 | common blockers, graceful shutdown |
 | #331 | `POST /api/v0/admin/replay` | [331-replay.md](331-replay.md) | 3 | common blockers, graceful shutdown |
 | #330 | `POST /api/v0/admin/reopen` | [330-reopen.md](330-reopen.md) | 3 | common blockers, graceful shutdown |
@@ -67,10 +74,9 @@ then #331 and #330, then #328 and #327, then the D7 four (#318, #323, #329,
 
 Scaffolding already has issues for the writer pool (eshu-hq/eshu-api#496)
 and the lane host (eshu-hq/eshu-api#497). Library work waits on
-eshu-hq/eshu#11709 (coreserve v0.2.0, open; no tag read) and then on
-eshu-hq/eshu#11666 (coreserve v0.3.0). The title of eshu-hq/eshu#11666
-still says "apilib" ports; a re-scope comment of 2026-11-29 changed the
-vehicle to coreserve v0.3.0 and the title was not updated.
+eshu-hq/eshu#11709 (closed; coreserve v0.2.0 is tagged and pinned at
+`go.mod:7`) and then on eshu-hq/eshu#11666 (coreserve v0.3.0). A re-scope comment of 2026-11-29
+changed the vehicle from apilib ports to coreserve v0.3.0.
 
 ## Library vehicle
 
@@ -92,6 +98,14 @@ vehicle to coreserve v0.3.0 and the title was not updated.
   constructors taking `*sql.DB`, a grant manifest exported as data with a
   live least-privilege test, a schema compatibility probe, injection of the
   shared auth context, and core's bounded connector for 5xx bodies.
+- Delivered at eshu-hq/eshu `5170221d7359` (PR #11803): the #336 mount
+  `MountWorkflowRetireUnclaimed`, the grant manifests as data
+  (`Operations`, `AuditAppendGrants`) and their live least-privilege test,
+  in the internal package `go/internal/core/admin/mutation`. Not delivered:
+  a `go/coreserve` re-export, a tag, the schema compatibility probe, and the
+  other ten operations (the registry lists one,
+  `go/internal/core/admin/mutation/operation.go:29-37`). The satellite cannot
+  import an internal package, so nothing of it is consumable yet.
 
 ## Common rules
 
@@ -126,11 +140,24 @@ vehicle to coreserve v0.3.0 and the title was not updated.
 
 - One PostgreSQL role per operation, holding only that operation's
   manifest. No pool may be able to write a table its operation does not
-  use. Manifests in the records are source-derived; core's exported
-  manifest and live least-privilege test replace them.
-- A separate audit role: INSERT on `governance_audit_events` plus SELECT on
-  `event_id`, because the append is `ON CONFLICT (event_id) DO NOTHING`
-  (`go/internal/storage/postgres/governance/audit/store.go:73-94`).
+  use. Manifests in the records are source-derived, except #336; core's
+  exported manifest and live least-privilege test replace them.
+- A separate audit role: schema `public` USAGE, INSERT on the 15 columns
+  the governance audit store inserts into `governance_audit_events`, and
+  SELECT on `event_id`, because the append is
+  `ON CONFLICT (event_id) DO NOTHING`
+  (`go/internal/core/admin/mutation/audit_append.go:9-23`,
+  `go/internal/storage/postgres/governance/audit/store.go:73-94`).
+- Trigger accounting: a manifest also covers what every SECURITY INVOKER
+  trigger on an updated table reads and writes, because the trigger runs as
+  the operation's role. A new UPDATE trigger on such a table means the
+  manifest is reassessed under live proof
+  (`go/internal/core/admin/mutation/AGENTS.md:42-44`).
+- `plan_cache_mode`: a live grant proof pins it per pool. Sufficiency runs
+  under `force_generic_plan`, `force_custom_plan` and `auto`; necessity
+  runs under `force_generic_plan` only, because a fresh database under
+  `auto` can hide a privilege need that a generic plan shows
+  (`go/internal/core/admin/mutation/AGENTS.md:27-32`).
 - No role gets CREATE. The satellite must never call `EnsureSchema`
   (`go/internal/storage/postgres/governance/audit/store.go:175-181`).
 - DSNs arrive by secretKeyRef only and must pin the primary:
@@ -267,8 +294,11 @@ are open.
 ## Unverified
 
 - No test, build or live database run backs these records; every claim rests
-  on a source read at the pinned core commit.
-- The coreserve v0.2.0 surface (eshu-hq/eshu#11709 is open; no tag read).
+  on a source read at the pinned core commit. The exception is the #336
+  grant manifest, measured by core's live least-privilege test at
+  `5170221d7359` on PostgreSQL 18.7.
+- The coreserve v0.2.0 surface (tagged and pinned at `go.mod:7`; its
+  exported names were not re-read for this record).
 - Which database handle core's repository catalog matcher reads in the
   satellite (see #329 and #333).
 - How a reopen `lock_timeout` maps to an HTTP status.
