@@ -50,9 +50,11 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 	// exactly these four.
 	mux.Handle(setupStateRoute, s.instrumented(viaNative, http.HandlerFunc(s.serveSetupStateRouted)))
 	mux.Handle(setupStateRoute+"/", s.instrumented(viaNative, http.HandlerFunc(s.serveSetupStateRouted)))
+	// The auth-G5 seam (api/auth_g5_seam.go) returns the setup handler
+	// unchanged for every route outside the G5 sets.
 	for _, route := range setupMutationRoutes {
-		mux.Handle(route, s.instrumented(viaNative, http.HandlerFunc(s.setupWriteThrough)))
-		mux.Handle(route+"/", s.instrumented(viaNative, http.HandlerFunc(s.setupWriteThrough)))
+		mux.Handle(route, s.instrumented(viaNative, s.authG5Seam(route, http.HandlerFunc(s.setupWriteThrough))))
+		mux.Handle(route+"/", s.instrumented(viaNative, s.authG5Seam(route, http.HandlerFunc(s.setupWriteThrough))))
 	}
 	// Native dispatch, AdminProviderConfigMutations (tier C-b): the six
 	// admin provider-config mutation routes have their explicit
@@ -81,10 +83,11 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 	// d8 chain unchanged for every route but the three G2 reads, which
 	// switch on the compute flag per request; the auth-G4 seam
 	// (api/auth_g4_wave.go) wraps it the same way for the seven session
-	// and token lifecycle routes. The registered patterns are identical
-	// either way.
+	// and token lifecycle routes, and the auth-G5 seam
+	// (api/auth_g5_seam.go) wraps both for the G5 credential routes. The
+	// registered patterns are identical either way.
 	for _, route := range d8GatedRoutes {
-		gated := s.instrumented(viaNative, s.authG4Seam(route, s.authG2Seam(route, s.d8Gate(http.HandlerFunc(s.d8WriteThrough)))))
+		gated := s.instrumented(viaNative, s.authG5Seam(route, s.authG4Seam(route, s.authG2Seam(route, s.d8Gate(http.HandlerFunc(s.d8WriteThrough))))))
 		mux.Handle(route, gated)
 		// The two d8SlashSkip entries skip the slash double: their
 		// slash subtree would panic against the
@@ -100,9 +103,11 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 	// public write-through handler. No other D8 route leaves the gate
 	// in this lane: the carve-out is exactly these four exact paths.
 	// Credential bodies cross as opaque bytes; the dest shared key is
-	// never injected here.
+	// never injected here. The auth-G5 seam (api/auth_g5_seam.go)
+	// returns the public handler unchanged for every route outside the
+	// G5 sets.
 	for _, route := range d8PublicRoutes {
-		public := s.instrumented(viaNative, http.HandlerFunc(s.d8PublicWriteThrough))
+		public := s.instrumented(viaNative, s.authG5Seam(route, http.HandlerFunc(s.d8PublicWriteThrough)))
 		// Exact paths only: a trailing-slash twin would be a
 		// subtree pattern swallowing /login/* past the auth
 		// bypass, and the carve-out is exactly these four paths.

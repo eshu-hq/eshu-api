@@ -55,6 +55,13 @@ type Server struct {
 	// (see api/auth_g4_wave.go). Nil is the unconfigured lane: flag-ON
 	// calls answer the G1 local 503 and never forward.
 	authG4Library http.Handler
+	// authG5aLibrary and authG5bLibrary are the coreserve library muxes
+	// over the identity_login and identity_write pools behind the
+	// flag-gated G5 credential and first-run routes (see
+	// api/auth_g5_seam.go). Nil is the unconfigured lane: flag-ON calls
+	// answer the G1 local 503 and never forward.
+	authG5aLibrary http.Handler
+	authG5bLibrary http.Handler
 	// authG2Budget bounds one flag-ON G2 library call (see
 	// api/auth_g2_budget.go). Zero is the AuthG2RequestBudget default;
 	// tests shorten it.
