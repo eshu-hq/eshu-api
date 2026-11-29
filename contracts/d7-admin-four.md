@@ -242,16 +242,21 @@ assertions go red (the routes relay again) while every other suite
 stays green. No Plan A rehearsal is consumed by this rollback — it
 restores a proxy path, not durable state.
 
-## Core state after the pin (as of `eshu-hq/eshu` `1b0fb89a5627`)
+## Core state at the pin (`eshu-hq/eshu` `1b0fb89a5627`)
 
-The pin records and parity gate above stay at the D7 pin (`19de7346d11a`). Core has moved
-since, in `eshu-hq/eshu#11783`:
+The pin records, the parity gate, and the served OpenAPI fragment all
+sit at `1b0fb89a56` (`SRC_SHA_D7`). Relative to the original D7 pins at
+`19de7346d11a` (`eshu-hq/eshu#10312`), `eshu-hq/eshu#11783` changed
+core as follows, and this lane records it:
 
-- `skip_admission_contract_test.go` now pins `SkipAdmission v1`, which
-  adds `ResolveReopenTarget`. The other three pin tests are unchanged.
-- Core's OpenAPI under `go/internal/query/openapi/paths/status/` now
-  documents the header, the 409s, and the keyed response fields. The
-  served dest fragment (`openapi/paths/status/admin_d7.go`) is the
-  subset of `admin.go` at the pin and does not carry the header.
+- `skip_admission_contract_test.go` pins `SkipAdmission v1`, which adds
+  `ResolveReopenTarget`. The backfill, dead-letter, and reindex pin
+  tests are byte-identical to the `19de7346d11a` copies and stay v0.
+- Core's OpenAPI under `go/internal/query/openapi/paths/status/`
+  documents the optional `Idempotency-Key` header, the 409s, and the
+  keyed response fields. The served dest fragment
+  (`openapi/paths/status/admin_d7.go`) carries all of it, byte-equal to
+  the four entries of the pinned core files
+  (`TestSpec_D7FragmentMatchesPinnedCore`).
 - The full keyed contract is core's
   `docs/public/reference/http-api/admin-idempotency-key.md`.

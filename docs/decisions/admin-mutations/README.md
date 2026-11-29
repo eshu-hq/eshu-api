@@ -222,7 +222,7 @@ apilib ports to coreserve.
   or MAINTAIN (MAINTAIN exists from PostgreSQL 17; server version is
   unverified).
 - A satellite-side idempotency table, dedup cache, queue or single-flight
-  is forbidden (`contracts/d7-admin-four.md:98-101`). The ledger is core's
+  is forbidden (`contracts/d7-admin-four.md:111-114`). The ledger is core's
   `admin_replay_requests` (`go/internal/query/admin/store/idempotency.go:25-51`,
   `go/internal/query/admin/store/idempotency.go:106-114`).
 

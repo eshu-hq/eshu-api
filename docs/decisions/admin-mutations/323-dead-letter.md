@@ -23,7 +23,7 @@ Common rules, the common harness and the common lane proof are in
 - The route is one of four in `d7Routes` (`api/d7.go:37-49`), registered
   inside `RequireAuth` with its slash twin (`api/router.go:85-88`), and
   forwards to core after the all-scopes authorizer (`api/d7.go:126-149`).
-  The contract is `contracts/d7-admin-four.md:129-142`.
+  The contract is `contracts/d7-admin-four.md:142-155`.
 - Core moves selected `failed` and `dead_letter` `fact_work_items` rows into
   durable `dead_letter` state. At least one of `work_item_ids`, `scope_id`
   or `stage` is required; `failure_class` alone is not a selector. The
@@ -105,10 +105,10 @@ measured.
   (`go/internal/query/admin/dead_letter_admission.go:58-75` at
   `5170221d7359`).
 - The satellite contract still carries the pre-#11783 wording
-  (`contracts/d7-admin-four.md:129-149`); its refresh is outside this
+  (`contracts/d7-admin-four.md:142-162`); its refresh is outside this
   folder.
 - A satellite-side key table, dedup cache or single-flight is forbidden
-  (`contracts/d7-admin-four.md:98-101`).
+  (`contracts/d7-admin-four.md:111-114`).
 
 ## Audit ordering
 
