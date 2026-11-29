@@ -602,6 +602,10 @@ proceeds) — never claim audit is transactional with the mutation.
   stays until R3.
 - 11 P6-candidates: 4 D7 + 4 recovery + acknowledge +
   retirement + retire-unclaimed.
+  Per-operation design records for these 11 live in
+  [`admin-mutations/README.md`](admin-mutations/README.md).
+  They are source-read design records and authorize no
+  enablement.
 - The eshu-api gate split and the core read/mutation split agree
   numerically, but agreement is not proof. Before any phase
   assignment (P2-P4 reads / P6 mutations, `0002:121-132`) each op
