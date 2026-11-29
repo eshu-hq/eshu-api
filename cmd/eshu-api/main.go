@@ -140,6 +140,13 @@ func (s *server) handler() (http.Handler, error) {
 	if err := applyDeltaUnionCompute(srv, os.Getenv, deltaActive, adminMaxConns, s.log); err != nil {
 		return nil, err
 	}
+	// The admin mutation lanes (#497 S3) ride dark behind one flag per
+	// operation. coreserve v0.1.0 exports no constructor for core's
+	// shared auth context, so AuthContext stays nil until the library
+	// consume lands: a flag set on this build answers the local 503.
+	if err := applyAdminMutationLanes(srv, os.Getenv, adminMutationWirers, adminMutationBootDeps{}, s.log); err != nil {
+		return nil, err
+	}
 	if localAuthEnabled(os.Getenv) {
 		// The session store is genuinely absent in this lane: no
 		// session-pool construction has landed yet, so no

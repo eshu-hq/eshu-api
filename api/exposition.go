@@ -179,6 +179,9 @@ func (t *Telemetry) render() string {
 	writeCounter("eshu_api_delta_union_checks_total",
 		"Delta-union completeness checks served locally, by closed result.", deltaUnionRows)
 
+	writeCounter("eshu_api_admin_mutation_lane_total",
+		"Admin mutation requests answered by a flag-on local lane, by operation and closed result.", snap.adminMutationRows())
+
 	writeCounter("eshu_api_audit_drops_total",
 		"Swallowed audit-append failures observed through the Leaf A drop-observer hook.",
 		[]string{"eshu_api_audit_drops_total " + strconv.FormatUint(snap.auditDrops, 10)})
