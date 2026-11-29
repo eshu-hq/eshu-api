@@ -34,7 +34,7 @@ so the lane set a PR gets (this table) cannot drift unnoticed.
 | Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `gosec`, `coreserve-consumer`, `quarantine-fixtures` |
 | Fixtures/config tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`) | `test`, `coreserve-consumer`, `quarantine-fixtures` |
 | Shell scripts (`**/*.sh`) | `shell` only |
-| `contracts/upstream/**`, `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `scripts/parity.d/**`, `docs/provenance.md` | `parity` (pinned copies also run the Go sources and fixtures rows above) |
+| `contracts/upstream/**`, `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `scripts/parity.d/**`, `docs/provenance.md` | `parity` (pinned `.go` copies also run the Go sources row, and every pinned copy runs the fixtures row) |
 | `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`quarantine-fixtures` to prove the lanes still work |
 | `Dockerfile`, `.dockerignore` | `image` (build only, no push) |
 | Push to `main`, tag `v*` | `release`: multi-arch push to `ghcr.io/eshu-hq/eshu-api` with provenance, SBOM, Trivy gate; GitHub Release on tags only (see `docs/release.md`) |
@@ -42,8 +42,9 @@ so the lane set a PR gets (this table) cannot drift unnoticed.
 Anything unclassified runs the full Go lanes. `contracts/upstream/**` holds
 byte-exact source copies (parity evidence, not build inputs), but the
 derivation tests in `api/` and `internal/` open them and the 500-line cap
-counts the `.go` ones, so a pin-only PR runs the same Go lanes a push to
-`main` would (`eshu-hq/eshu-api#537`). The parity scripts run `parity` and
+counts the `.go` ones, so a pin-only PR runs every lane that reads the
+pinned copies: `test`, `coreserve-consumer` and `quarantine-fixtures`, plus
+`lint`, `race` and `gosec` for the `.go` copies (`eshu-hq/eshu-api#537`). The parity scripts run `parity` and
 `shell` only: no Go test reads them.
 
 ## Local proof

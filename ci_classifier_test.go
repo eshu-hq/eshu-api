@@ -233,7 +233,7 @@ var (
 // TestClassifierPinOnlyRunsDerivationLanes pins eshu-hq/eshu-api#537: the
 // Go derivation tests in api/ and internal/ open the contracts/upstream/**
 // copies, and the lint lane's 500-line cap counts the .go ones, so a
-// pin-only PR must run what a push to main runs. Parity scripts stay on
+// pin-only PR must run every lane that reads the copies. Parity scripts stay on
 // parity and shell (no Go test reads them); docs-only PRs stay laneless.
 func TestClassifierPinOnlyRunsDerivationLanes(t *testing.T) {
 	t.Parallel()

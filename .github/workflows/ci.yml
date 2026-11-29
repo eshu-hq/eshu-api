@@ -72,7 +72,10 @@
 # (eshu-hq/eshu-api#537): the derivation tests in api/ and internal/ open
 # them, and the lint lane's 500-line cap counts the .go ones. So a pinned
 # .go copy rides the `go` class, every pinned copy rides `fixtures`, and a
-# pin-only PR runs what a push to main would. ci_classifier_test.go replays
+# pin-only PR runs every lane that reads the copies (test, coreserve-consumer,
+# quarantine-fixtures, plus lint, race and gosec for .go copies). The parity
+# scripts stay on parity and shell on purpose: no Go test reads scripts/.
+# ci_classifier_test.go replays
 # the filter against fixed path lists to keep that true.
 #
 # The coverage ratchet is live: coverage-floor sits at the measured total
