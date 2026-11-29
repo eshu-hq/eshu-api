@@ -32,8 +32,8 @@ func TestHandlerSetupStateBootstrapModeBogusFailsBootWhenOn(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 
 	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if _, err := srv.handler(); err == nil {
-		t.Fatal("handler() with ON flag and bogus bootstrap mode = nil, want a boot refusal")
+	if _, err := testHandler(t, srv); err == nil {
+		t.Fatal("build() with ON flag and bogus bootstrap mode = nil, want a boot refusal")
 	}
 }
 
@@ -54,9 +54,9 @@ func TestHandlerSetupStateBootstrapModeIgnoredWhenOff(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 
 	srv := newServer(core.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	handler, err := srv.handler()
+	handler, err := testHandler(t, srv)
 	if err != nil {
-		t.Fatalf("handler() with OFF flag and bogus bootstrap mode = %v, want no error (env unread while dark)", err)
+		t.Fatalf("build() with OFF flag and bogus bootstrap mode = %v, want no error (env unread while dark)", err)
 	}
 
 	rec := httptest.NewRecorder()
@@ -84,9 +84,9 @@ func TestHandlerSetupStateBootstrapModeValidFlowsWhenOn(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 
 	srv := newServer(core.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	handler, err := srv.handler()
+	handler, err := testHandler(t, srv)
 	if err != nil {
-		t.Fatalf("handler() with ON flag and valid bootstrap mode = %v, want no error", err)
+		t.Fatalf("build() with ON flag and valid bootstrap mode = %v, want no error", err)
 	}
 
 	rec := httptest.NewRecorder()

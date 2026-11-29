@@ -24,12 +24,12 @@ func TestHandlerCombinedReaderBudgetRefusesBoot(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_MAX_CONNS", "45")
 
 	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	_, err := srv.handler()
+	_, err := testHandler(t, srv)
 	if err == nil {
-		t.Fatal("handler() error = nil, want a combined-budget boot refusal for 45+45")
+		t.Fatal("build() error = nil, want a combined-budget boot refusal for 45+45")
 	}
 	if !strings.Contains(err.Error(), "combined") {
-		t.Fatalf("handler() error = %v, want the combined-budget refusal (before any dial)", err)
+		t.Fatalf("build() error = %v, want the combined-budget refusal (before any dial)", err)
 	}
 }
 
@@ -45,12 +45,12 @@ func TestHandlerCombinedReaderBudgetLetsSmallPoolsThrough(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_MAX_CONNS", "5")
 
 	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	_, err := srv.handler()
+	_, err := testHandler(t, srv)
 	if err == nil {
-		t.Fatal("handler() error = nil, want a dial failure on the unreachable DSN (the ceiling must let 5+5 through)")
+		t.Fatal("build() error = nil, want a dial failure on the unreachable DSN (the ceiling must let 5+5 through)")
 	}
 	if strings.Contains(err.Error(), "combined") {
-		t.Fatalf("handler() error = %v, want a downstream dial failure for 5+5, not a budget refusal", err)
+		t.Fatalf("build() error = %v, want a downstream dial failure for 5+5, not a budget refusal", err)
 	}
 }
 
@@ -65,11 +65,11 @@ func TestHandlerSinglePoolSkipsCombinedCeiling(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_MAX_CONNS", "45")
 
 	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	_, err := srv.handler()
+	_, err := testHandler(t, srv)
 	if err == nil {
-		t.Fatal("handler() error = nil, want a dial failure on the unreachable DSN (single pool passes its own value)")
+		t.Fatal("build() error = nil, want a dial failure on the unreachable DSN (single pool passes its own value)")
 	}
 	if strings.Contains(err.Error(), "combined") {
-		t.Fatalf("handler() error = %v, want a downstream dial failure for the single pool, not a budget refusal", err)
+		t.Fatalf("build() error = %v, want a downstream dial failure for the single pool, not a budget refusal", err)
 	}
 }

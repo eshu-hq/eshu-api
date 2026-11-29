@@ -20,7 +20,7 @@ cardinality is bounded by (families x classes x lanes x outcomes).
 | `eshu_api_dispatch_total` | `family`, `via` (`native`, `relay`), `outcome` | Which lane served it, and what happened: `core_ok`, `core_503`, `core_retryable_503`, `local_ok`, `local_503`, `local_retryable_503`, `denied`. |
 | `eshu_api_core_latency_seconds` | `family`, `via` | Core-side latency. Compare with the request duration to split core-slow from dest-slow. |
 | `eshu_api_authorizer_total` | `family`, `decision` (`allow`, `deny`) | Family authorizer judgments. The deny branch is unreachable in production today (shared key maps to AllScopes), so a `deny` here is the canary for the scoped-resolver day. |
-| `eshu_api_readiness_total` | `result` (`ready`, `not_ready`), `reason` (`none`, `unconfigured`, `connection_refused`, `timeout`, `other`) | Readiness probe verdicts. Probes never pass through the instrumented chain, so this is the only series that observes them. A `not_ready` here explains the matching `local_503` spell on `/api/*`. |
+| `eshu_api_readiness_total` | `result` (`ready`, `not_ready`), `reason` (`none`, `unconfigured`, `connection_refused`, `timeout`, `other`, `draining`) | Readiness probe verdicts. `draining` is filed once the process has begun its graceful drain: the probe answers `503` without dialing the core. Probes never pass through the instrumented chain, so this is the only series that observes them. A `not_ready` here explains the matching `local_503` spell on `/api/*`. |
 | `eshu_api_delta_union_checks_total` | `result` (`ok`, `bad_request`, `unconfigured`, `admission_rejected`, `graph_unavailable`, `graph_deadline`, `cap`, `client_canceled`, `failed`) | Delta-union completeness checks answered by the flag-on local lane (`eshu-hq/eshu-api#169`). `admission_rejected` and `graph_unavailable` both answer 503 with `Retry-After: 2`; only this counter and the log line tell them apart. Silent while the flag is off. |
 | `eshu_api_admin_mutation_lane_total` | `operation` (the eleven ops in `api/admin_mutation_lane.go`), `result` (`ok` 2xx, `rejected` 4xx, `failed` any other status or a panicking handler, `unconfigured`) | Admin mutation requests answered by a flag-on local lane (`eshu-hq/eshu-api#497`). `eshu_api_dispatch_total` is keyed by family, and `admin` and `recovery` each hold four mutations, so only this counter names the operation. `unconfigured` means the lane answered the local 503 without running a handler. While every flag is off, `/metrics` shows only its HELP and TYPE lines. |
 | `eshu_api_audit_drops_total`, `eshu_api_audit_dropped_events_total` | none | Swallowed audit-append failures observed through the Leaf A drop-observer hook. Dest emits no audits today, so these rest at zero until the audit-append port lands. |
@@ -85,6 +85,20 @@ idempotency key, or the reason text. The same request also files its
 dispatch outcome on the native lane (`local_ok`, `local_503`, or
 `local_retryable_503` when the handler's 503 carries `Retry-After`)
 with `core_latency_ms` 0.
+Shutdown drain (`eshu-hq/eshu-api#499`) logs at most four kinds of
+line, all closed vocabularies or integers (no DSN, key, or error
+text). `eshu-api drain started` (info) carries `signal` (`SIGTERM`,
+`SIGINT`), `inflight`, `readiness_delay_ms`, and `drain_budget_ms`.
+`eshu-api drain complete` (info) carries `outcome` (`clean`),
+`inflight_at_shutdown`, `drain_ms` (Shutdown only), and `total_ms`.
+`eshu-api drain forced` (error) carries `reason` (`budget_exceeded`,
+`second_signal`), `forced_requests` (in flight when the forced close
+began), `abandoned_requests` (still running after the 5 s settle), and
+`drain_budget_ms`; the process then exits `1`. `eshu-api pool close
+timed out` (error) carries `pool` (`admin_read`, `auth_read`,
+`graph_read`) for each pool not closed within the 5 s bound. The drain
+adds no metric: the listener is closed by then and nothing would scrape
+it, so the scrapeable drain signal is the readiness `draining` reason.
 The credential never appears. The correlation ID is the caller's
 `X-Correlation-ID` (or `X-Request-ID`) when supplied, minted otherwise,
 and the dispatch response echoes it back on the `X-Correlation-ID`

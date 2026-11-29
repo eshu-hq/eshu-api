@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/readclient"
+)
+
+func drainEnv(vars map[string]string) func(string) string {
+	return func(k string) string { return vars[k] }
+}
+
+// TestLoadDrainConfigDefaults pins the unset environment: a 60 s
+// Shutdown budget, a 5 s readiness delay, and the 5 s settle and pool
+// close bounds.
+func TestLoadDrainConfigDefaults(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := loadDrainConfig(drainEnv(nil))
+	if err != nil {
+		t.Fatalf("loadDrainConfig(unset) = %v, want defaults", err)
+	}
+	want := drainConfig{budget: 60 * time.Second, readinessDelay: 5 * time.Second, settle: 5 * time.Second, poolClose: 5 * time.Second}
+	if cfg != want {
+		t.Errorf("loadDrainConfig(unset) = %+v, want %+v", cfg, want)
+	}
+}
+
+// TestLoadDrainConfigAcceptsValid pins the accepted shapes: a budget at
+// the floor or above, and a 0s readiness delay.
+func TestLoadDrainConfigAcceptsValid(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := loadDrainConfig(drainEnv(map[string]string{
+		drainBudgetEnvVar:         " 52s ",
+		drainReadinessDelayEnvVar: "0s",
+	}))
+	if err != nil {
+		t.Fatalf("loadDrainConfig(52s, 0s) = %v, want accepted", err)
+	}
+	if cfg.budget != 52*time.Second || cfg.readinessDelay != 0 {
+		t.Errorf("loadDrainConfig(52s, 0s) = %+v, want budget 52s and delay 0s", cfg)
+	}
+	cfg, err = loadDrainConfig(drainEnv(map[string]string{drainBudgetEnvVar: "2m", drainReadinessDelayEnvVar: "10s"}))
+	if err != nil || cfg.budget != 2*time.Minute || cfg.readinessDelay != 10*time.Second {
+		t.Errorf("loadDrainConfig(2m, 10s) = %+v, %v, want budget 2m and delay 10s", cfg, err)
+	}
+}
+
+// TestLoadDrainConfigRefusesBoot pins every refusal: each names the
+// variable, and the below-floor refusal names the 52s floor.
+func TestLoadDrainConfigRefusesBoot(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		vars map[string]string
+		want []string
+	}{
+		{"unparsable budget", map[string]string{drainBudgetEnvVar: "soon"}, []string{drainBudgetEnvVar, "not a Go duration"}},
+		{"negative budget", map[string]string{drainBudgetEnvVar: "-60s"}, []string{drainBudgetEnvVar, "negative"}},
+		{"below-floor budget", map[string]string{drainBudgetEnvVar: "10s"}, []string{drainBudgetEnvVar, "52s floor"}},
+		{"just below floor", map[string]string{drainBudgetEnvVar: "51.999s"}, []string{drainBudgetEnvVar, "52s floor"}},
+		{"unparsable delay", map[string]string{drainReadinessDelayEnvVar: "five"}, []string{drainReadinessDelayEnvVar, "not a Go duration"}},
+		{"negative delay", map[string]string{drainReadinessDelayEnvVar: "-1s"}, []string{drainReadinessDelayEnvVar, "negative"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := loadDrainConfig(drainEnv(tc.vars))
+			if err == nil {
+				t.Fatalf("loadDrainConfig(%v) = nil, want a boot refusal", tc.vars)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("loadDrainConfig(%v) error %q, want it to name %q", tc.vars, err, w)
+				}
+			}
+		})
+	}
+}
+
+// TestLoadDrainConfigFloorPinnedToTimeouts ties the floor and the
+// default budget to the server and handler bounds, so raising a
+// timeout without raising the drain budget fails here.
+func TestLoadDrainConfigFloorPinnedToTimeouts(t *testing.T) {
+	t.Parallel()
+
+	if minDrainBudget != serverReadHeaderTimeout+serverWriteTimeout+2*time.Second {
+		t.Errorf("minDrainBudget = %s, want read-header + write + 2s finalize", minDrainBudget)
+	}
+	if minDrainBudget != 52*time.Second {
+		t.Errorf("minDrainBudget = %s, want the documented 52s", minDrainBudget)
+	}
+	if defaultDrainBudget < minDrainBudget {
+		t.Errorf("defaultDrainBudget %s is below the floor %s", defaultDrainBudget, minDrainBudget)
+	}
+	if minDrainBudget <= readclient.DefaultTimeout {
+		t.Errorf("minDrainBudget %s must exceed the relay bound %s", minDrainBudget, readclient.DefaultTimeout)
+	}
+	if minDrainBudget <= api.DeltaUnionRequestBudget {
+		t.Errorf("minDrainBudget %s must exceed the delta-union budget %s", minDrainBudget, api.DeltaUnionRequestBudget)
+	}
+}
+
+// TestRunRefusesBadDrainBudgetBeforeServing pins the boot refusal end
+// to end: a below-floor budget fails run before any pool opens or the
+// serving line is logged, and the error names the variable and floor.
+func TestRunRefusesBadDrainBudgetBeforeServing(t *testing.T) {
+	// Not parallel: t.Setenv pins the drain environment.
+	t.Setenv(drainBudgetEnvVar, "10s")
+	t.Setenv(drainReadinessDelayEnvVar, "")
+	logs := &syncBuffer{}
+	err := run([]string{"--addr", "127.0.0.1:0", "--core-base-url", "https://core:8443"}, slog.New(slog.NewJSONHandler(logs, nil)))
+	if err == nil || !strings.Contains(err.Error(), drainBudgetEnvVar) || !strings.Contains(err.Error(), "52s") {
+		t.Fatalf("run() with a 10s budget = %v, want a refusal naming %s and the 52s floor", err, drainBudgetEnvVar)
+	}
+	if recs := logs.records(t); len(recs) != 0 {
+		t.Errorf("refused boot logged %v, want nothing (no serving line)", recs)
+	}
+}
+
+// TestDrainNilLoggerIsSafe keeps a nil logger safe on both the drainer
+// and the pool-close path, including the timeout line.
+func TestDrainNilLoggerIsSafe(t *testing.T) {
+	t.Parallel()
+
+	if d := newDrainer(":0", http.NotFoundHandler(), nil, nil, drainConfig{}, nil); d.log == nil {
+		t.Fatal("newDrainer(nil logger) left log nil")
+	}
+	block := make(chan struct{})
+	defer close(block)
+	closePools([]poolCloser{{name: "admin_read", close: func(context.Context) { <-block }}}, time.Millisecond, nil)
+}

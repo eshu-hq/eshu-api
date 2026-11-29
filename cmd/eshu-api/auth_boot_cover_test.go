@@ -20,12 +20,12 @@ func TestHandlerAuthStoreDSNRefusalsFailBoot(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
 	t.Setenv("ESHU_API_AUTH_READ_MAX_CONNS", "many")
 	srv := newServer(core.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if _, err := srv.handler(); err == nil {
-		t.Fatal("handler() with bad store ceiling = nil, want a boot refusal")
+	if _, err := testHandler(t, srv); err == nil {
+		t.Fatal("build() with bad store ceiling = nil, want a boot refusal")
 	}
 
 	t.Setenv("ESHU_API_AUTH_READ_MAX_CONNS", "")
-	if _, err := srv.handler(); err == nil {
-		t.Fatal("handler() with unroutable store DSN = nil, want a boot refusal")
+	if _, err := testHandler(t, srv); err == nil {
+		t.Fatal("build() with unroutable store DSN = nil, want a boot refusal")
 	}
 }

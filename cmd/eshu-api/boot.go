@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+
+	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+
+	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/adminread"
+	"github.com/eshu-hq/eshu-api/internal/authread"
+	"github.com/eshu-hq/eshu-api/internal/credresolver"
+	"github.com/eshu-hq/eshu-api/internal/sessionstore"
+)
+
+// boot is what one process boot hands the serve owner: the handler
+// chain, the api server whose readiness the drain flips, and every
+// backing pool the boot opened, in the order the drain closes them
+// (reverse open order).
+type boot struct {
+	handler http.Handler
+	api     *api.Server
+	pools   []poolCloser
+}
+
+// opened records one pool the boot opened. Prepending keeps pools in
+// reverse open order: the last pool opened closes first.
+func (b *boot) opened(name string, closeFn func(context.Context)) {
+	b.pools = append([]poolCloser{{name: name, close: closeFn}}, b.pools...)
+}
+
+// build returns the production middleware chain over the dispatch
+// routes, with the sunset date read from the environment, plus the
+// pool handles it opened so the drain can close them after the last
+// handler returns. A failure after a pool opened closes what was
+// already opened. The request log flows through s.log, so binary
+// output carries the per-request structured lines. The N3 credential
+// front rides dark unless ESHU_LOCAL_AUTH switches it on. The
+// work-items, dead-letters, decisions, input-invalid-facts,
+// poisoned-links, and replay-events query lanes read through the
+// reader-role PG store when ESHU_API_ADMIN_READ_DSN mounts it; unset
+// keeps the unconfigured lane (shared-key calls answer the local 503,
+// never a forward).
+func (s *server) build() (*boot, error) {
+	srv := api.NewServer(s.coreBaseURL, s.apiKey).WithTelemetry(api.NewTelemetry(s.log))
+	b := &boot{api: srv}
+	fail := func(err error) (*boot, error) {
+		closePools(b.pools, poolCloseTimeout, s.log)
+		return nil, err
+	}
+	// The mounted reader configs load first and the combined pool
+	// ceiling validates before any NewStore dial: with both reader
+	// pools mounted, admin + auth per-replica ceilings sum through
+	// the single census source (adminread.ReaderBudget), so the two
+	// separately pooled lanes stay jointly budgeted under the
+	// server ceiling. A single mounted pool passes its own value
+	// through its own LoadConfigFromEnv check, unchanged.
+	var adminCfg *adminread.Config
+	if strings.TrimSpace(os.Getenv(adminread.AdminReadDSNEnv)) != "" {
+		cfg, err := adminread.LoadConfigFromEnv(os.Getenv)
+		if err != nil {
+			return nil, err
+		}
+		adminCfg = &cfg
+	}
+	// The G1 providers compute lane (satellite eshu-hq/eshu-api#191)
+	// reads through its own reader-role PG store when
+	// ESHU_API_AUTH_READ_DSN mounts it; unset keeps the unconfigured
+	// lane (flag-ON calls answer the local 503, never a forward).
+	// The pool is separate from the admin reader pool so anonymous
+	// pre-auth traffic can never borrow admin lane connections, and
+	// the two stay jointly budgeted under the ceiling below.
+	var authCfg *authread.Config
+	if strings.TrimSpace(os.Getenv(authread.AuthReadDSNEnv)) != "" {
+		cfg, err := authread.LoadConfigFromEnv(os.Getenv)
+		if err != nil {
+			return nil, err
+		}
+		authCfg = &cfg
+	}
+	if adminCfg != nil && authCfg != nil {
+		combined := int(adminCfg.MaxConns + authCfg.MaxConns)
+		if err := adminread.ReaderBudget(combined).Validate(); err != nil {
+			return nil, fmt.Errorf("eshu-api: combined reader budget (admin %d + auth %d per replica): %w",
+				adminCfg.MaxConns, authCfg.MaxConns, err)
+		}
+	}
+	// deltaActive stays a nil interface (never a typed-nil store) when
+	// no admin reader is mounted, so the delta-union lane sees the gap.
+	var deltaActive apilibadmin.DeltaUnionActiveSource
+	adminMaxConns := 0
+	if adminCfg != nil {
+		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
+		defer cancel()
+		store, err := adminread.NewStore(openCtx, *adminCfg)
+		if err != nil {
+			return fail(err)
+		}
+		b.opened("admin_read", func(context.Context) { store.Close() })
+		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithPoisonedLinksStore(store).WithReplayEventStore(store).WithReindexProgress(store)
+		deltaActive, adminMaxConns = store, int(adminCfg.MaxConns)
+	}
+	if authCfg != nil {
+		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
+		defer cancel()
+		authStore, err := authread.NewStore(openCtx, *authCfg)
+		if err != nil {
+			return fail(err)
+		}
+		b.opened("auth_read", func(context.Context) { authStore.Close() })
+		srv.WithAuthProviderStore(authStore)
+	}
+	if err := applyAuthCompute(srv, os.Getenv); err != nil {
+		return fail(err)
+	}
+	// The delta-union lane (#169 R2b) rides dark behind its own flag
+	// and composes the admin reader above with the graph runner.
+	runner, err := applyDeltaUnionCompute(srv, os.Getenv, deltaActive, adminMaxConns, s.log)
+	if err != nil {
+		return fail(err)
+	}
+	if runner != nil {
+		b.opened("graph_read", func(ctx context.Context) { _ = runner.Close(ctx) })
+	}
+	// The admin mutation lanes (#497 S3) ride dark behind one flag per
+	// operation. coreserve v0.1.0 exports no constructor for core's
+	// shared auth context, so AuthContext stays nil until the library
+	// consume lands: a flag set on this build answers the local 503.
+	if err := applyAdminMutationLanes(srv, os.Getenv, adminMutationWirers, adminMutationBootDeps{}, s.log); err != nil {
+		return fail(err)
+	}
+	if localAuthEnabled(os.Getenv) {
+		// The session store is genuinely absent in this lane: no
+		// session-pool construction has landed yet, so no
+		// *sessionstore.Store can be constructed. Pass a nil
+		// interface, never a typed-nil store, so cookie traffic
+		// takes the nil-store relay split. The later store wiring
+		// loads the secret-mapped ESHU_SESSION_DSN via
+		// sessionstore.LoadCredentialFromEnv (RoleSessionRW) and
+		// passes the live store here. (Unrelated: the work-items
+		// reader pool above is a different store on its own DSN.)
+		var sessions sessionstore.Resolver
+		res := credresolver.New(s.apiKey, sessions)
+		res.Enabled = true
+		srv.WithCredentialResolver(res)
+	}
+	b.handler = srv.Handler(api.V0SunsetFromEnv(os.Getenv))
+	return b, nil
+}
