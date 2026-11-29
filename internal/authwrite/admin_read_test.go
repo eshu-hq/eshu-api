@@ -37,8 +37,8 @@ func TestAdminReadPoolConfigured(t *testing.T) {
 	if got := cfg.Configured(); !slices.Equal(got, []Pool{Session, Audit, AdminRead}) {
 		t.Fatalf("Configured = %v, want [session audit admin_read]", got)
 	}
-	if len(cfg.Absent()) != 0 {
-		t.Fatalf("Absent = %v, want none", cfg.Absent())
+	if got := cfg.Absent(); !slices.Equal(got, []Pool{SessionWrite}) {
+		t.Fatalf("Absent = %v, want [session_write]", got)
 	}
 	if cfg.MaxConns(AdminRead) != DefaultAdminReadMaxConns || DefaultAdminReadMaxConns != 2 {
 		t.Fatalf("admin_read max = %d (default %d), want 2", cfg.MaxConns(AdminRead), DefaultAdminReadMaxConns)
@@ -60,8 +60,8 @@ func TestAdminReadPoolAbsent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
-	if got := cfg.Absent(); !slices.Equal(got, []Pool{AdminRead}) {
-		t.Fatalf("Absent = %v, want [admin_read]", got)
+	if got := cfg.Absent(); !slices.Equal(got, []Pool{AdminRead, SessionWrite}) {
+		t.Fatalf("Absent = %v, want [admin_read session_write]", got)
 	}
 	if cfg.MaxConns(AdminRead) != 0 || cfg.PerReplicaConns() != 6 {
 		t.Fatalf("admin_read max = %d, per replica = %d, want 0 and 6", cfg.MaxConns(AdminRead), cfg.PerReplicaConns())
@@ -71,8 +71,8 @@ func TestAdminReadPoolAbsent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig(admin_read only): %v", err)
 	}
-	if got := only.Absent(); !slices.Equal(got, []Pool{Session, Audit}) || only.MaxConns(AdminRead) != 3 {
-		t.Fatalf("Absent = %v, admin_read max = %d, want [session audit] and 3", got, only.MaxConns(AdminRead))
+	if got := only.Absent(); !slices.Equal(got, []Pool{Session, Audit, SessionWrite}) || only.MaxConns(AdminRead) != 3 {
+		t.Fatalf("Absent = %v, admin_read max = %d, want [session audit session_write] and 3", got, only.MaxConns(AdminRead))
 	}
 }
 

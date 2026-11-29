@@ -199,6 +199,15 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if got := PrimaryLine(22 + 8).Total(); got != 993 {
 		t.Fatalf("adminwrite plus auth with admin_read total = %d, want 993", got)
 	}
+	// G4 L0b (eshu-hq/eshu-api#568): the auth session_write pool (2)
+	// takes the auth library demand from 8 to 10. With a 22-connection
+	// adminwrite reservation that is 32 of the 33-per-replica share.
+	if got := PrimaryLine(22 + 10).Total(); got != 997 {
+		t.Fatalf("adminwrite plus auth with session_write total = %d, want 997", got)
+	}
+	if spare := PrimaryPerReplicaShare() - (22 + 10); spare != 1 {
+		t.Fatalf("share left after adminwrite 22 + auth 10 = %d, want 1", spare)
+	}
 }
 
 // TestPrimaryPerReplicaShare pins the share every primary-line pool
