@@ -10,8 +10,10 @@
 | Manifest pin | eshu-hq/eshu `5170221d7359` (merge of PR #11803) |
 
 Status: design record; authorizes no enablement and no writer credential.
-"Tables and verbs" holds core's measured manifest at the manifest pin; every
-other section is a source read at the core pin. Common rules, the common
+"Tables and verbs" holds core's measured manifest at the manifest pin, and
+any `go/internal/core/admin/mutation/` citation or `(measured)` label in
+the record is at that pin; every other section is a source read at the core
+pin. Common rules, the common
 harness and the common lane proof are in [README.md](README.md).
 
 ## Today
@@ -65,7 +67,7 @@ modes `:40-50`): 4 relations plus schema USAGE, 29 units (28 columns).
 
 - `last_failure_message` is write-only: its UPDATE unit is necessary and
   SELECT on it is denied (`:59`). `configuration`, `last_failure_status_code`,
-  SELECT `*`, other UPDATE, DELETE, INSERT, `fact_work_items` and
+  SELECT `*`, UPDATE of `attempt_count`, DELETE, INSERT, `fact_work_items` and
   `governance_audit_events` are denied (`:58-76`).
 - Without that UPDATE unit the route answers 500, no row changes, no audit
   row (`:79-92`). The non-internal UPDATE triggers on updated tables are
@@ -98,7 +100,7 @@ They stay necessary in all three plan-mode runs below (measured ad hoc).
   changing only `minimalityMode` and the seed's ANALYZE (`:72`, `:310` of
   `go/internal/core/admin/mutation/harness_test.go`): `force_custom_plan`,
   and `auto` without the ANALYZE (a fresh database), report the 3
-  registrations units "not needed"; `auto` with it passes all 36.
+  registrations units "not needed"; `auto` with it passes all 35 subtests (29 necessity units).
 - Consequence: a role without the registrations row passes on a fresh
   database and fails later with 42501 (core's 500) once the plan goes
   generic; hence necessity under `force_generic_plan` only
@@ -243,7 +245,7 @@ The common lane proof applies (README). Operation-specific additions:
   #336 role, or refuse `scanner_worker` instances in the lane. Grant: column
   grants are table-wide, so the role can set `status` and `finished_at` on
   any attempt row (read). Refuse: without the rows every `scanner_worker`
-  retire fails with 42501 and core's 500 (measured), and refusing needs a
+  retire fails with 42501 (measured) and core's 500 (read), and refusing needs a
   satellite check ahead of core's handler, unlike the OFF path, README
   "Lane gate" and "Common lane proof" (read).
 

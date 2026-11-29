@@ -74,8 +74,8 @@ then #331 and #330, then #328 and #327, then the D7 four (#318, #323, #329,
 
 Scaffolding already has issues for the writer pool (eshu-hq/eshu-api#496)
 and the lane host (eshu-hq/eshu-api#497). Library work waits on
-eshu-hq/eshu#11709 (coreserve v0.2.0, open; no tag read) and then on
-eshu-hq/eshu#11666 (coreserve v0.3.0). A re-scope comment of 2026-11-29
+eshu-hq/eshu#11709 (closed; coreserve v0.2.0 is tagged and pinned at
+`go.mod:7`) and then on eshu-hq/eshu#11666 (coreserve v0.3.0). A re-scope comment of 2026-11-29
 changed the vehicle from apilib ports to coreserve v0.3.0.
 
 ## Library vehicle
@@ -297,7 +297,8 @@ are open.
   on a source read at the pinned core commit. The exception is the #336
   grant manifest, measured by core's live least-privilege test at
   `5170221d7359` on PostgreSQL 18.7.
-- The coreserve v0.2.0 surface (eshu-hq/eshu#11709 is open; no tag read).
+- The coreserve v0.2.0 surface (tagged and pinned at `go.mod:7`; its
+  exported names were not re-read for this record).
 - Which database handle core's repository catalog matcher reads in the
   satellite (see #329 and #333).
 - How a reopen `lock_timeout` maps to an HTTP status.
