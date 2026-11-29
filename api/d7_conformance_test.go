@@ -23,9 +23,11 @@ import (
 // Scope honesty: these are tier-C dispatch clones — HTTP write-through
 // to the current core handlers — not termination and not removal
 // readiness. The D7 pins (Backfill, DeadLetter, Reindex, Skip v0,
-// eshu-hq/eshu#10312) are the recorded preconditions; the ledger,
-// client-stable keys, and finalize/audit stack stay termination
-// obligations for the later lane.
+// eshu-hq/eshu#10312) are the recorded preconditions. Since
+// eshu-hq/eshu#11783 core claims an optional Idempotency-Key header on
+// the shared admin_replay_requests ledger and appends accepted and deny
+// audit events; all of it stays core-side, and the pins are not yet
+// re-pinned to that core (SkipAdmission is v1 there).
 
 // TestD7RoutesFrozen pins the exact admin-four surface the satellite
 // must clone. A route added, removed, or renamed fails here until the
@@ -98,9 +100,12 @@ func TestD7Native_RegisteredAheadOfRelay(t *testing.T) {
 }
 
 // d7ParityOutcomes is the shared outcome matrix the native-vs-relay
-// parity proof drives: the stub answers the pinned wire strings where
-// core owns the text, and opaque bytes where the relay (not the text)
-// is what the test pins. The 500/503 rows prove the dest never
+// parity proof drives: the stub answers representative, not
+// byte-exact, strings where core owns the text (the key rows follow
+// core's Idempotency-Key messages), and opaque bytes where the relay
+// (not the text) is what the test pins. The payload idempotency_key
+// field is opaque caller bytes, not core's key carrier (the header).
+// The 500/503 rows prove the dest never
 // retries an unstable core: every row below must show exactly one
 // upstream hit on the native lane.
 var d7ParityOutcomes = []struct {
@@ -112,9 +117,9 @@ var d7ParityOutcomes = []struct {
 	{"accepted 200", http.StatusOK, nil, `{"status":"accepted","detail":"recorded"}`},
 	{"duplicate 200", http.StatusOK, nil, `{"status":"accepted","detail":"recorded","duplicate":true}`},
 	{"validation 400", http.StatusBadRequest, nil, `{"error":"Bad Request","detail":"reason is required"}`},
-	{"missing key 400", http.StatusBadRequest, nil, `{"error":"Bad Request","detail":"idempotency_key is required"}`},
-	{"key reuse 409", http.StatusConflict, nil, `{"error":"Conflict","detail":"idempotency_key was already used with different parameters"}`},
-	{"in progress 409", http.StatusConflict, nil, `{"error":"Conflict","detail":"a request with this idempotency_key is already in progress"}`},
+	{"invalid key 400", http.StatusBadRequest, nil, `{"error":"Bad Request","detail":"Idempotency-Key must be a single value of 1 to 255 visible ASCII characters"}`},
+	{"key reuse 409", http.StatusConflict, nil, `{"error":"Conflict","detail":"Idempotency-Key was already used with a different request"}`},
+	{"in progress 409", http.StatusConflict, nil, `{"error":"Conflict","detail":"a request for this Idempotency-Key is already in progress"}`},
 	{"core 403", http.StatusForbidden, nil, `{"error":"Forbidden","detail":"admin authentication is required"}`},
 	{"core 500", http.StatusInternalServerError, nil, `{"error":"Internal Server Error","detail":"store is unavailable"}`},
 	{"core 503 retryable", http.StatusServiceUnavailable, http.Header{"Retry-After": []string{"5"}}, `{"error":"Service Unavailable","detail":"request checkpoint failed"}`},

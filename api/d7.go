@@ -24,14 +24,14 @@ import (
 // Scope honesty (binding): this lane is tier-C dispatch only — HTTP
 // write-through to the current core handlers — not termination, not
 // removal readiness. Dest holds no ledger, mints no idempotency key,
-// appends no audit event, and runs no finalize: the per-request key
-// claim, the request fingerprint, the allow/deny audit append, and the
-// WithoutCancel + 2s finalize stack (with the nested 500ms audit
-// append) all run inside the core handlers that still serve every
-// forwarded request. The ledger deficit stays open in the contract;
-// serialization dest-side (queues, dedup caches) is not a substitute
-// for it. Termination stays last among mutations on D0-proven
-// transport only.
+// appends no audit event, and runs no finalize. The optional
+// Idempotency-Key header claim on the shared admin_replay_requests
+// ledger, the request fingerprint, the accepted and deny audit appends,
+// and the WithoutCancel + 2s finalize (with the nested 500ms audit
+// append) all run inside the core handlers that serve every forwarded
+// request (eshu-hq/eshu#11783). Serialization dest-side (queues, dedup
+// caches) is no substitute for that ledger. Termination stays last
+// among mutations on D0-proven transport only.
 const (
 	d7BackfillRoute   = "POST /api/v0/admin/backfill"
 	d7DeadLetterRoute = "POST /api/v0/admin/dead-letter"
@@ -52,46 +52,46 @@ var d7Routes = []string{
 // each request crosses an explicit per-family route with the AllScopes
 // family authorizer instead of the generic byte-relay. The shape is
 // HTTP write-through — method, path, query, headers (including the
-// original Authorization header), and body forward to the same core
-// route, and core bytes relay back unmodified. Dest holds no backfill,
-// dead-letter, reindex, or skip state and performs no mutation of its
-// own: the idempotency-key claim (where the core handler has one),
-// the request fingerprint, the audit append, and the bounded finalize
-// all run core-side on every forwarded request.
+// original Authorization header and any Idempotency-Key header), and
+// body forward to the same core route, and core bytes relay back
+// unmodified. Dest holds no backfill, dead-letter, reindex, or skip
+// state and performs no mutation of its own: the key claim, the request
+// fingerprint, the audit append, and the bounded finalize all run
+// core-side on every forwarded request.
 //
-// Per-operation obligations (from the pin contracts, still core-side):
+// Per-operation obligations (core-side since eshu-hq/eshu#11783, merge
+// 1b0fb89a56; the satellite pin records still hold the v0 text at
+// 19de7346d1, and core's SkipAdmission is now v1, not re-pinned here):
 //
-//   - Backfill (BackfillAdmission v0): the endpoint claims no
-//     idempotency key and holds no ledger row, appends no audit event,
-//     and runs no bounded finalize — a re-run records a second
-//     backfill request row. The mutation is not even state-idempotent;
-//     a retried clone inserts again until the termination lane lands
-//     the client-stable key claimed core-side.
-//   - Dead-letter (DeadLetterAdmission v0): the endpoint claims no key
-//     and holds no ledger row, and appends no audit event. A re-run
-//     sets the same dead_letter state again (state-convergent), but
-//     concurrent duplicates both execute with no ledger serializing
-//     them.
-//   - Reindex (ReindexAdmission v0): the endpoint claims no key, holds
-//     no ledger row, appends no audit event, and runs no bounded
-//     finalize. A re-run is watermark-safe (the fleet upsert never
-//     lowers the watermark; the repository-scoped branch records
-//     nothing unless every selector resolves), but concurrent
-//     duplicates both execute with no ledger serializing them. No
-//     single core object satisfies ReindexAdmission — the D0/transport
-//     lane owns composing the three branch ports (fleet requester,
-//     repository catalog matcher, repository requester); this clone
-//     forwards to the already-composed core route and composes nothing.
-//     The fleet branch and the repository-scoped branch both arrive on
-//     this one route; the per-backend fan-out (which scopes the core
-//     handler fans out to) is named in contracts/d7-admin-four.md.
-//   - Skip (SkipAdmission v0): the endpoint claims no key and holds no
-//     ledger row, and runs no bounded finalize. A re-run touches only
-//     rows still pending, retrying, or failed (state-convergent), but
-//     concurrent duplicates both execute with no ledger serializing
-//     them. The only audit today is the deny path
-//     (skip_refused_ambiguous_scope); there is no allow-path event
-//     naming what was skipped.
+//   - All four: the key is an optional Idempotency-Key HEADER. A keyless
+//     request claims nothing and runs as before. A keyed request claims
+//     the key on the shared admin_replay_requests ledger; a same-key
+//     retry answers the recorded outcome with duplicate true, and an
+//     in-progress or reused key answers 409. A blank, repeated, or
+//     over-long header is core's 400. Every request that runs appends
+//     its accepted event after the mutation; an invalid or reused key
+//     appends a deny event.
+//   - Backfill (BackfillAdmission): a keyless re-run records a second
+//     backfill request row (not state-idempotent); only a keyed retry
+//     replays the first outcome instead of inserting again.
+//   - Dead-letter (DeadLetterAdmission): a re-run sets the same
+//     dead_letter state again (state-convergent); keyless concurrent
+//     duplicates both execute.
+//   - Reindex (ReindexAdmission): a re-run is watermark-safe (the fleet
+//     upsert never lowers the watermark; the repository-scoped branch
+//     records nothing unless every selector resolves, and it resolves
+//     them before the claim, so that refusal leaves the key unused).
+//     No single core object satisfies ReindexAdmission — the
+//     D0/transport lane owns composing the three branch ports (fleet
+//     requester, repository catalog matcher, repository requester);
+//     this clone forwards to the already-composed core route and
+//     composes nothing. Both branches arrive on this one route; the
+//     per-backend fan-out is named in contracts/d7-admin-four.md.
+//   - Skip (SkipAdmission v1): a re-run touches only rows still
+//     pending, retrying, or failed (state-convergent). The selector
+//     resolves (ResolveReopenTarget) before the claim, so the
+//     ambiguous-scope refusal (skip_refused_ambiguous_scope) leaves the
+//     key unused.
 //
 // Trust model, binding: dest's only credential is the shared key, which
 // core maps to AllScopes (so the dest allow branch is the live one and
@@ -107,11 +107,11 @@ var d7Routes = []string{
 // Cancel and timeout parity: dest never retries a forwarded mutation,
 // so a caller cancel or dispatch-timeout answer is the permanent local
 // 503 backend_unavailable with exactly one upstream attempt — and core
-// still records the committed outcome on its cancel-proof finalize
-// context where the core handler has one, so the idempotency-key retry
-// replays the stored outcome (or answers the in-progress 409) instead
-// of losing it. Transport 500s/503s are retryable only end-to-end by
-// the client, never by dest: a retried clone is a new single forward.
+// still finishes a committed mutation on its cancel-proof finalize
+// context, so a same-key retry replays the stored outcome (or answers
+// the in-progress 409) instead of losing it; a keyless retry is a new
+// execution core-side. Transport 500s/503s are retryable only by the
+// client end to end, never by dest: a retried clone is a new forward.
 func (s *Server) d7WriteThrough(w http.ResponseWriter, r *http.Request) {
 	s.d7WriteThroughAs(w, r, true)
 }
