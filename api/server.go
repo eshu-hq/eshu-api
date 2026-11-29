@@ -102,6 +102,15 @@ type Server struct {
 	// draining is set once by BeginDrain (see api/drain.go) and turns
 	// every later /readyz into the not-ready draining verdict.
 	draining atomic.Bool
+	// collectorFailuresCompute is the collector-failures compute flag
+	// (see api/collector_failures_compute.go). Default off: the route
+	// keeps its core forward. The binary wires it from
+	// ESHU_API_COLLECTOR_FAILURES_QUERY_COMPUTE at boot.
+	collectorFailuresCompute bool
+	// collectorFailures is the observed reader-role PG store behind the
+	// flag-ON lane. Nil is the unconfigured lane: flag-ON calls answer
+	// the apilib not-configured 503 and never forward.
+	collectorFailures apilibadmin.CollectorFailureStore
 }
 
 // NewServer builds a Server that dispatches to coreBaseURL and gates
