@@ -311,12 +311,17 @@ is an unknown setting to the server, so the connect fails.
   The line is `max_connections 1000`, minus a worst case of 873 for the
   rest of the fleet, minus 10 reserved and a 50-connection floor. That
   leaves 67 connections, so the combined per-replica ceiling can be at
-  most `67 / 2 = 33`. No admin writer pool opens on this build. These
-  inputs are QA census numbers. Run a fresh census before you set
+  most `67 / 2 = 33`. The admin mutation lanes open their own pools and
+  check them jointly with these (see below). These inputs are QA census
+  numbers. Run a fresh census before you set
   any of these DSNs on a live primary.
-- **Room left:** the admin mutation writer pools may reserve up to 22
-  per replica. With them, the demand is `10 + 22 = 32` of the 33 (997 of
-  1000 on the primary line), which leaves 1. Auth-G5 and every later
+- **Room left:** the admin mutation lanes open their pools in
+  `cmd/eshu-api/admin_mutation_pools.go` and are checked jointly with
+  these. One enabled lane reserves 4 per replica at the defaults (a writer
+  pool of 2 plus the shared audit pool of 2), so `10 + 4 = 14` of the 33;
+  each further enabled lane adds its own `MAX_CONNS` (default 2), the audit
+  pool counts once, and 22 is the most the joint check admits next to
+  these pools (`10 + 22 = 32` of 33, leaving 1). Auth-G5 and every later
   pool need a fresh primary connection census before they are added.
 
 The boot logs one info line, `auth library pools configured`, with the
