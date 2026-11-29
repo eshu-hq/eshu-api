@@ -14,6 +14,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
+	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
 // Auth-G2 L1 boot (eshu-hq/eshu-api#514, arbiter ruling on epic #69):
@@ -212,8 +213,38 @@ func buildAuthG2(lib *libraryAuth, in authG2Inputs) error {
 	if err := tel.providers.RegisterDBStats(authG2AuditPoolLabel, audit); err != nil {
 		return fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
 	}
+	if err := observeAuthG2ConnectFailures(tel.providers, in.pools); err != nil {
+		return fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
+	}
 	lib.wiring = wiring
 	lib.g2 = mux
+	return nil
+}
+
+// observeAuthG2ConnectFailures registers the connect-failure counter
+// (eshu-hq/eshu-api#523) for both auth library pools, under the same pool
+// labels as the gauges and with a zero row for every connect reason,
+// then points the pools' observer at it. It binds late: the pools opened
+// before the providers existed, and they never dial before first use, so
+// no failure precedes it. 2 pools x 9 reasons = 18 fixed series.
+func observeAuthG2ConnectFailures(providers *otelsdk.Providers, pools *authwrite.Pools) error {
+	reasons := authwrite.ConnectReasons()
+	count := make(map[authwrite.Pool]func(string), 2)
+	for pool, label := range map[authwrite.Pool]string{
+		authwrite.Session: authG2SessionPoolLabel,
+		authwrite.Audit:   authG2AuditPoolLabel,
+	} {
+		fn, err := providers.RegisterConnectFailures(label, reasons)
+		if err != nil {
+			return err
+		}
+		count[pool] = fn
+	}
+	pools.SetConnectObserver(func(pool authwrite.Pool, reason string) {
+		if fn, ok := count[pool]; ok {
+			fn(reason)
+		}
+	})
 	return nil
 }
 

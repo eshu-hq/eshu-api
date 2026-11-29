@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync/atomic"
 
 	"github.com/eshu-hq/eshu-api/internal/adminwrite"
 )
@@ -18,6 +19,10 @@ import (
 type Pools struct {
 	dbs   map[Pool]*sql.DB
 	maxes map[Pool]int
+	// observer is the late-bound connect-failure observer
+	// (SetConnectObserver), loaded only when a connect fails. It sits
+	// behind a pointer because the renderers take Pools by value.
+	observer *atomic.Pointer[ConnectObserver]
 }
 
 // Open builds one pool per configured entry through adminwrite.OpenPinned,
@@ -26,8 +31,9 @@ type Pools struct {
 // empty Config opens nothing.
 func Open(cfg Config) (*Pools, error) {
 	p := &Pools{
-		dbs:   make(map[Pool]*sql.DB, len(cfg.entries)),
-		maxes: make(map[Pool]int, len(cfg.entries)),
+		dbs:      make(map[Pool]*sql.DB, len(cfg.entries)),
+		maxes:    make(map[Pool]int, len(cfg.entries)),
+		observer: new(atomic.Pointer[ConnectObserver]),
 	}
 	for _, e := range cfg.entries {
 		if e.conn == nil {
@@ -35,8 +41,14 @@ func Open(cfg Config) (*Pools, error) {
 			return nil, fmt.Errorf("authwrite: %s has no connection configuration", e.pool)
 		}
 		pool := e.pool
+		// The redacting connector calls this wrap exactly once per failed
+		// connect, the background opener's included, so it is the one
+		// place a failure count can sit: dial, TLS, and login failures
+		// never reach a pgx connect hook.
 		p.dbs[pool] = adminwrite.OpenPinned(e.conn, pool.AppName(), e.maxConns, func(err error) error {
-			return newConnectError(pool, err)
+			ce := newConnectError(pool, err)
+			p.connectFailed(pool, ce.reason)
+			return ce
 		})
 		p.maxes[pool] = e.maxConns
 	}

@@ -56,4 +56,10 @@
 // pool label set is closed (All), so the telemetry leaf
 // (eshu-hq/eshu-api#513) can emit sql.DBStats gauges without this
 // package importing OTEL.
+//
+// Pools.SetConnectObserver late-binds one callback per failed connect,
+// with the pool and the closed adminwrite reason
+// (eshu-hq/eshu-api#523). It runs from the connector wrap, the one seam
+// every failed dial crosses, so the boot counts connect failures without
+// this package importing OTEL either.
 package authwrite

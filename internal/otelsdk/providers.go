@@ -32,7 +32,8 @@ const (
 	ServiceName      = "eshu-api"
 	ServiceNamespace = "eshu"
 	// MeterScope is the instrumentation scope of this package's own
-	// series (the gather-error counter and the pool gauges).
+	// series (the gather-error counter, the pool gauges, and the
+	// connect-failure counter).
 	MeterScope = "eshu-api/otelsdk"
 	// GatherErrorsMetric counts families a /metrics scrape could not
 	// gather; the failing family is named in the ERROR log line.
@@ -78,6 +79,7 @@ type Providers struct {
 	registry     *prometheus.Registry
 	gatherErrors metric.Int64Counter
 	pools        *dbStats
+	connects     *connectFailures
 	log          *slog.Logger
 
 	shutdownOnce sync.Once
@@ -152,7 +154,7 @@ func checkProtocol(getenv func(string) string) error {
 
 // registerOwnInstruments registers the gather-error counter, with its
 // zero baseline exported now so the first failure is an increase(),
-// and the pool instruments.
+// the pool instruments, and the connect-failure counter.
 func (p *Providers) registerOwnInstruments() error {
 	meter := p.meter.Meter(MeterScope)
 	counter, err := meter.Int64Counter(GatherErrorsMetric,
@@ -167,6 +169,11 @@ func (p *Providers) registerOwnInstruments() error {
 		return err
 	}
 	p.pools = pools
+	connects, err := newConnectFailures(meter)
+	if err != nil {
+		return err
+	}
+	p.connects = connects
 	return nil
 }
 

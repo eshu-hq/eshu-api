@@ -41,6 +41,12 @@ func (e *ConnectError) Reason() string { return e.reason }
 // SQLState is the server SQLSTATE when the cause carries one, else empty.
 func (e *ConnectError) SQLState() string { return e.sqlState }
 
+// ConnectReasons returns every label a ConnectError can carry, in
+// classify order: the adminwrite closed set, which this package labels
+// with. The boot pre-registers one connect-failure series per label from
+// it, so cmd/eshu-api never imports the writer package.
+func ConnectReasons() []string { return adminwrite.ConnectReasons() }
+
 func newConnectError(pool Pool, cause error) *ConnectError {
 	e := &ConnectError{pool: pool, cause: cause}
 	e.reason, e.sqlState = adminwrite.ConnectReason(cause)
