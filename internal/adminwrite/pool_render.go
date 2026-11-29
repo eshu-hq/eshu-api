@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Pools retains each operation's connector, and the connector retains the
+// Pools retains each operation's connector (and the audit pool's), and the connector retains the
 // parsed pgx configuration, which carries the DSN password. The renderings
 // below name only operations and connection ceilings, so no fmt verb, JSON
 // encoder, or slog handler can print a credential, user, host, or database.
@@ -31,6 +31,12 @@ func (p Pools) String() string {
 		first = false
 		fmt.Fprintf(&b, "%s:max_conns=%d", op, p.maxes[op])
 	}
+	if p.audit != nil {
+		if !first {
+			b.WriteByte(' ')
+		}
+		fmt.Fprintf(&b, "%s:max_conns=%d", auditPool, p.auditMax)
+	}
 	b.WriteByte('}')
 	return b.String()
 }
@@ -46,6 +52,9 @@ func (p Pools) LogValue() slog.Value {
 			attrs = append(attrs, slog.Group(string(op), slog.Int("max_conns", p.maxes[op])))
 		}
 	}
+	if p.audit != nil {
+		attrs = append(attrs, slog.Group(string(auditPool), slog.Int("max_conns", p.auditMax)))
+	}
 	return slog.GroupValue(attrs...)
 }
 
@@ -60,6 +69,9 @@ func (p Pools) MarshalJSON() ([]byte, error) {
 		if _, ok := p.dbs[op]; ok {
 			out[string(op)] = ceiling{MaxConns: p.maxes[op]}
 		}
+	}
+	if p.audit != nil {
+		out[string(auditPool)] = ceiling{MaxConns: p.auditMax}
 	}
 	return json.Marshal(out)
 }
