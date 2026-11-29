@@ -8,6 +8,8 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"maps"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -20,6 +22,14 @@ const (
 	connMaxIdleTime = 5 * time.Minute
 	connMaxLifetime = 30 * time.Minute
 	appNamePrefix   = "eshu-api-adminwrite-"
+)
+
+// The search path every primary-line session starts with. Core's trigger
+// functions resolve unqualified names and core's least-privilege proof
+// runs under this value, so it is forced, not defaulted.
+const (
+	searchPathParam = "search_path"
+	searchPathValue = "public"
 )
 
 // Pools holds one lazily connecting *sql.DB per configured operation.
@@ -53,7 +63,10 @@ func Open(cfg Config) (*Pools, error) {
 // parsed connection configuration. It is the shared seam for every
 // primary-line pool family (this package and internal/authwrite), so
 // the pin has one implementation. It never dials. appName fills
-// application_name when the DSN leaves it out. maxConns sets both the
+// application_name when the DSN leaves it out. Every connection starts
+// with search_path=public; a search_path in the DSN under any key case,
+// in its options, on the role, or on the database does not change it, and
+// a differently cased options key fails the connect. maxConns sets both the
 // open and idle ceilings. wrap turns each connect error into the
 // caller's redacted error; a nil wrap, or a wrap that returns nil,
 // passes the driver error through. parsed must not be nil and is never
@@ -75,12 +88,27 @@ func buildConnector(appName string, parsed *pgx.ConnConfig, wrap func(error) err
 }
 
 // connConfigFor copies the parsed configuration, fills the defaults the DSN
-// left out, and installs the primary pin.
+// left out, forces the search_path startup parameter to public over any
+// DSN value, and installs the primary pin.
+//
+// pgx keeps DSN keys as written, so SEARCH_PATH or Search_Path in a DSN
+// is its own runtime parameter. pgx sends every parameter in map order
+// and the server folds parameter names, so the last one it reads wins.
+// Every key that folds to search_path is dropped before the forced one
+// is set, so the startup message carries exactly one. The server gives a
+// startup parameter precedence over the options parameter and over role
+// and database settings, so the forced value is the session's search
+// path. The server matches options by exact name: a differently cased
+// options key is an unknown setting and fails the startup.
 func connConfigFor(appName string, parsed *pgx.ConnConfig) *pgx.ConnConfig {
 	cc := parsed.Copy()
 	if _, ok := cc.RuntimeParams["application_name"]; !ok {
 		cc.RuntimeParams["application_name"] = appName
 	}
+	maps.DeleteFunc(cc.RuntimeParams, func(k, _ string) bool {
+		return strings.EqualFold(k, searchPathParam)
+	})
+	cc.RuntimeParams[searchPathParam] = searchPathValue
 	if cc.ConnectTimeout == 0 {
 		cc.ConnectTimeout = connectTimeout
 	}

@@ -225,7 +225,12 @@ for the auth library (`eshu-hq/eshu-api#512`). Nothing uses them yet: no
 route moves. Both pools connect lazily, so the boot never dials, and both
 pin the primary. A connection to a standby, a read-only primary, or a
 superuser login is refused. The superuser check needs the server to
-report `is_superuser`, so it can miss behind a connection pooler.
+report `is_superuser`, so it can miss behind a connection pooler. Both
+pools start every session with `search_path=public`; a `search_path` in
+the DSN, in its `options`, or on the role does not change it. The
+override ignores key case, so `SEARCH_PATH` or `Search_Path` in the DSN
+is dropped too. A differently cased `options` key (`Options`, `OPTIONS`)
+is an unknown setting to the server, so the connect fails.
 
 | Setting | Default | What it does |
 | --- | --- | --- |

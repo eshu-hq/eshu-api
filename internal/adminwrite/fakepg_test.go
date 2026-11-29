@@ -5,10 +5,12 @@ package adminwrite
 
 import (
 	"io"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -30,6 +32,26 @@ type fakePG struct {
 	super    string // is_superuser parameter value; "" omits the parameter
 	authCode string // when set, refuse the startup with this SQLSTATE
 	silent   bool   // accept and never answer
+
+	mu       sync.Mutex
+	startups map[string]map[string]string // startup parameters by startup user
+}
+
+// startupFor returns a copy of the last startup parameters the server
+// received from user, or nil when user never connected.
+func (f *fakePG) startupFor(user string) map[string]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return maps.Clone(f.startups[user])
+}
+
+func (f *fakePG) recordStartup(params map[string]string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.startups == nil {
+		f.startups = map[string]map[string]string{}
+	}
+	f.startups[params["user"]] = maps.Clone(params)
 }
 
 // newFakePG starts the server. opts run before the first accept, so tests
@@ -78,12 +100,14 @@ func (f *fakePG) serve(c net.Conn) {
 		if err != nil {
 			return
 		}
-		switch m.(type) {
+		switch sm := m.(type) {
 		case *pgproto3.SSLRequest, *pgproto3.GSSEncRequest:
 			if _, err := c.Write([]byte("N")); err != nil {
 				return
 			}
 			continue
+		case *pgproto3.StartupMessage:
+			f.recordStartup(sm.Parameters)
 		}
 		break
 	}
