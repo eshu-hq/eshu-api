@@ -53,6 +53,7 @@ type telemetrySnapshot struct {
 	authorizer         map[string]map[string]uint64
 	readiness          map[string]map[string]uint64
 	resolver           map[string]uint64
+	deltaUnionChecks   map[string]uint64
 	auditDrops         uint64
 	auditDroppedEvents uint64
 }
@@ -93,7 +94,11 @@ type Telemetry struct {
 	// closed allow/relay/deny vocabulary. Deny carries no
 	// credential-class label by construction, so the counter cannot
 	// reintroduce disclosure through metric cardinality.
-	resolver           map[string]uint64
+	resolver map[string]uint64
+	// deltaUnionChecks files one count per delta-union completeness
+	// check in the closed result vocabulary (see
+	// api/delta_union_verdict.go).
+	deltaUnionChecks   map[string]uint64
 	auditDrops         uint64
 	auditDroppedEvents uint64
 }
@@ -280,6 +285,12 @@ func (t *Telemetry) snapshot() telemetrySnapshot {
 			snap.resolver = make(map[string]uint64, len(t.resolver))
 		}
 		snap.resolver[outcome] = count
+	}
+	for result, count := range t.deltaUnionChecks {
+		if snap.deltaUnionChecks == nil {
+			snap.deltaUnionChecks = make(map[string]uint64, len(t.deltaUnionChecks))
+		}
+		snap.deltaUnionChecks[result] = count
 	}
 	snap.auditDrops = t.auditDrops
 	snap.auditDroppedEvents = t.auditDroppedEvents

@@ -31,6 +31,7 @@ const (
 	reasonDriver       = "driver"
 	reasonUnclassified = "unclassified"
 	reasonNoSession    = "no_session"
+	reasonOverflow     = "overflow"
 )
 
 // ReadError is a classified graph-read failure. Classification consults the
@@ -62,6 +63,13 @@ func (e *ReadError) Error() string {
 // Unwrap returns the sentinel.
 func (e *ReadError) Unwrap() error { return e.Sentinel }
 
+// GraphReason returns the closed reason label. The route reads it by
+// method for its log line, so it never imports this package.
+func (e *ReadError) GraphReason() string { return e.Reason }
+
+// GraphStatusCode returns the Neo.* status code, empty when none.
+func (e *ReadError) GraphStatusCode() string { return e.Code }
+
 // OverflowError reports that the in-flight statement cap is full. It
 // unwraps to apilib's retryable ErrGraphUnavailable, so the pinned
 // DeltaUnionGraphErrorHandler answers the retryable 503 with Retry-After.
@@ -79,3 +87,9 @@ func (e *OverflowError) Error() string {
 
 // Unwrap returns the apilib retryable sentinel.
 func (e *OverflowError) Unwrap() error { return apilibadmin.ErrGraphUnavailable }
+
+// GraphReason returns the closed reason label for a full cap.
+func (e *OverflowError) GraphReason() string { return reasonOverflow }
+
+// GraphStatusCode returns empty: an overflow never reached the server.
+func (e *OverflowError) GraphStatusCode() string { return "" }

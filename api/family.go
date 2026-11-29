@@ -28,14 +28,18 @@ const (
 // Retry-After; core_503 and core_retryable_503 are relayed core
 // answers, the latter keeping the Retry-After the core sent; a
 // local_ok is a dest-side termination with no core contact (static or
-// store-backed native leaf), filed with zero core latency.
+// store-backed native leaf), filed with zero core latency. A
+// local_retryable_503 is a dest-side retryable verdict that carries
+// Retry-After (the flag-ON delta-union lane's graph-unavailable and
+// admission answers), so local_503 keeps meaning "never Retry-After".
 const (
-	outcomeCoreOK        = "core_ok"
-	outcomeCore503       = "core_503"
-	outcomeCoreRetryable = "core_retryable_503"
-	outcomeLocal503      = "local_503"
-	outcomeLocalOK       = "local_ok"
-	outcomeDenied        = "denied"
+	outcomeCoreOK         = "core_ok"
+	outcomeCore503        = "core_503"
+	outcomeCoreRetryable  = "core_retryable_503"
+	outcomeLocal503       = "local_503"
+	outcomeLocalOK        = "local_ok"
+	outcomeLocalRetryable = "local_retryable_503"
+	outcomeDenied         = "denied"
 )
 
 // Family authorizer decisions and the fallback family label.

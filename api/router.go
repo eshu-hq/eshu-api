@@ -136,10 +136,11 @@ func (s *Server) routes() *http.ServeMux {
 	// D3 Gap 02 solo (Refs eshu-hq/eshu#9669, satellite
 	// eshu-hq/eshu-api#70): the one remaining Gap 02 Admin GET rides
 	// the same D3 wave gate (tuning-report promoted out in #171,
-	// reindex progress in #170).
+	// reindex progress in #170). Its terminal is the flag switch in
+	// api/delta_union_compute.go (#169 R2b): OFF keeps the core forward.
 	for _, entry := range d3TrioWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.d3ReadGate(http.HandlerFunc(s.serveD3Terminated)))
+		gated := s.instrumented(viaNative, s.d3ReadGate(s.d3TrioTerminal(entry)))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}

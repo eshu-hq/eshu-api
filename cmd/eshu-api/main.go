@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"github.com/eshu-hq/eshu-api/internal/authread"
@@ -107,6 +109,10 @@ func (s *server) handler() (http.Handler, error) {
 				adminCfg.MaxConns, authCfg.MaxConns, err)
 		}
 	}
+	// deltaActive stays a nil interface (never a typed-nil store) when
+	// no admin reader is mounted, so the delta-union lane sees the gap.
+	var deltaActive apilibadmin.DeltaUnionActiveSource
+	adminMaxConns := 0
 	if adminCfg != nil {
 		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
 		defer cancel()
@@ -115,6 +121,7 @@ func (s *server) handler() (http.Handler, error) {
 			return nil, err
 		}
 		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithPoisonedLinksStore(store).WithReplayEventStore(store).WithReindexProgress(store)
+		deltaActive, adminMaxConns = store, int(adminCfg.MaxConns)
 	}
 	if authCfg != nil {
 		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
@@ -126,6 +133,11 @@ func (s *server) handler() (http.Handler, error) {
 		srv.WithAuthProviderStore(authStore)
 	}
 	if err := applyAuthCompute(srv, os.Getenv); err != nil {
+		return nil, err
+	}
+	// The delta-union lane (#169 R2b) rides dark behind its own flag
+	// and composes the admin reader above with the graph runner.
+	if err := applyDeltaUnionCompute(srv, os.Getenv, deltaActive, adminMaxConns, s.log); err != nil {
 		return nil, err
 	}
 	if localAuthEnabled(os.Getenv) {

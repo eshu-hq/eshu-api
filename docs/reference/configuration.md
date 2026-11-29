@@ -11,13 +11,15 @@ walkthrough, see [Auth setup](../guides/auth-setup.md) and
 | `--addr` | No | `:8080` | Address and port to listen on |
 | `--core-base-url` | Yes | none | Core read-API origin, for example `https://core:8443` |
 | `ESHU_API_KEY` (env) | Yes, in practice | empty | Shared Bearer token checked on gated `/api/*` routes |
-| `ESHU_API_ADMIN_READ_DSN` (env) | No | empty | Reader-role PG DSN for the work-items, dead-letters, decisions, input-invalid-facts, poisoned-links, and replay-events query lanes (one pool serves all seven); unset keeps the unconfigured lane (local 503, never a forward), set-but-bad refuses the boot |
+| `ESHU_API_ADMIN_READ_DSN` (env) | No | empty | Reader-role PG DSN for the work-items, dead-letters, decisions, input-invalid-facts, poisoned-links, and replay-events query lanes (one pool serves all seven), and the ACTIVE side of the flag-gated delta-union lane (primary only); unset keeps the unconfigured lane (local 503, never a forward), set-but-bad refuses the boot |
 | `ESHU_API_ADMIN_READ_MAX_CONNS` (env) | No | `5` | Per-replica reader-pool ceiling; must stay inside the census reader budget |
-| `ESHU_API_GRAPH_READ_URI` (env) | No | empty | Reserved, not yet wired (R2a, `eshu-hq/eshu-api#169`): Bolt URI for the read-only graph adapter in `internal/graphread`. No route reads it yet; setting it changes nothing at runtime. Credentials must not be embedded in the URI |
-| `ESHU_API_GRAPH_READ_USERNAME` (env) | No | empty | Reserved, not yet wired (R2a): graph user for the adapter above. On Neo4j Enterprise or Aura, provision it with a read-only role: that role is the security boundary. Community Edition has no roles, so any user can write |
-| `ESHU_API_GRAPH_READ_PASSWORD` (env) | No | empty | Reserved, not yet wired (R2a): password for that user; env only, never printed in an error, span, or `fmt` rendering |
-| `ESHU_API_GRAPH_READ_DATABASE` (env) | No | empty | Reserved, not yet wired (R2a): the database every session is pinned to. Required once the URI is set; `system` is refused |
-| `ESHU_API_GRAPH_READ_MAX_CONNS` (env) | No | `4` | Reserved, not yet wired (R2a): pool size and the in-flight statement cap together; may only lower the default (budget `4 x (1 replica + 1 surge) = 8`) |
+| `ESHU_API_DELTA_UNION_COMPUTE` (env) | No | off | Delta-union completeness local compute (`eshu-hq/eshu-api#169`, dark by default). `1` or `true` (any case, trimmed) serves `GET /api/v0/admin/delta-union/completeness` for shared-key callers locally; anything else keeps the core forward byte for byte. Read once at boot. While off, none of the variables below is read |
+| `ESHU_GRAPH_BACKEND` (env) | Only with the flag on | empty | The deployment graph backend, passed to the graph-read loader; the graph opt-in is honored only when it is `neo4j`, otherwise the boot refuses. Never counts as consent on its own |
+| `ESHU_API_GRAPH_READ_URI` (env) | Only with the flag on | empty | Bolt URI for the read-only graph adapter in `internal/graphread`. With the flag on, unset leaves the lane unconfigured (core-shaped 503, never a forward). Credentials must not be embedded in the URI |
+| `ESHU_API_GRAPH_READ_USERNAME` (env) | Only with the flag on | empty | Graph user for the adapter. On Neo4j Enterprise or Aura, provision it with a read-only role: that role is the security boundary. Community Edition has no roles, so any user can write |
+| `ESHU_API_GRAPH_READ_PASSWORD` (env) | Only with the flag on | empty | Password for that user; env only, never printed in an error, span, or `fmt` rendering |
+| `ESHU_API_GRAPH_READ_DATABASE` (env) | Only with the flag on | empty | The database every session is pinned to. Required once the URI is set; `system` is refused |
+| `ESHU_API_GRAPH_READ_MAX_CONNS` (env) | No | `4` | Pool size and the in-flight statement cap together; may only lower the default (budget `4 x (1 replica + 1 surge) = 8`). Below `2` the flag-on boot refuses: the lane admits `min(2, cap)` checks per replica |
 | `ESHU_API_V0_SUNSET_DATE` (env) | No | `Thu, 01 Jul 2027 00:00:00 GMT` | Date sent in the `Sunset` header on `/api/v0/*` replies |
 
 A quick example:
@@ -128,18 +130,39 @@ being judged here, they're relayed so the core can judge them, while
 credential-less callers still get the standing `401`. You don't need to
 configure any of that. It follows from the credential you present.
 
-## Reserved: graph-read adapter (R2a)
+## Delta-union completeness lane (R2b)
 
-The `ESHU_API_GRAPH_READ_*` variables above belong to the read-only Neo4j
-adapter in `internal/graphread`, landed for `eshu-hq/eshu-api#169` ahead
-of any route that uses it. Nothing in `cmd/eshu-api` constructs it, so no
-route changed and the variables have no effect yet. The rules the
-adapter's loader already enforces, so the later wiring cannot loosen them:
+`ESHU_API_DELTA_UNION_COMPUTE` is the only consent: a mounted graph
+credential never moves the route, and rollback is unsetting that one
+flag. Flag off (the default), `cmd/eshu-api` reads no other variable for
+this lane, never loads or opens `internal/graphread`, and the route
+forwards to core exactly as before. Flag on:
 
-- The lane reads only these five names. The legacy `NEO4J_*` variables and
-  `ESHU_GRAPH_BACKEND` never count as consent to enable it.
-- When the URI is set, the graph backend (passed to the loader, not read
-  from the environment inside it) must be `neo4j`, or the loader refuses.
+- A graph config error (backend not `neo4j`, a partial credential set,
+  the `system` database, an oversized pool) refuses the boot.
+- The graph opt-in unset, or `ESHU_API_ADMIN_READ_DSN` unset, leaves the
+  lane unconfigured: the route answers the core-shaped
+  `{"status":"unavailable"}` 503, never a forward, and the boot logs one
+  error line naming the missing half.
+- With both present, the boot opens the graph driver lazily (no dial: a
+  graph outage never blocks the API) and refuses when
+  `ESHU_API_ADMIN_READ_MAX_CONNS` is not larger than the admission (2).
+- The lane reads Postgres on the primary only. The admin reader DSN is
+  documented as replica-assumed for the sibling lanes; on a hot standby
+  this lane answers the unconfigured 503. Enabling it needs a DSN on the
+  primary, the primary-line budget re-size, and the column-level
+  `fact_records` grant (see `docs/decisions/admin-p0-census.md`, #169).
+  The DSN must pin the primary with `target_session_attrs=read-write` or
+  be a single-host primary DSN: the primary probe and the four reads are
+  separate pool queries, so a multi-host DSN without it could land a
+  later read on a standby.
+
+The graph adapter's loader rules still hold:
+
+- The lane reads only the five `ESHU_API_GRAPH_READ_*` names plus the
+  backend input. The legacy `NEO4J_*` variables never count as consent.
+- When the URI is set, the graph backend (passed to the loader from
+  `ESHU_GRAPH_BACKEND`) must be `neo4j`, or the loader refuses.
 - Setting any of the five without the URI is refused, not ignored.
 - On Neo4j Enterprise or Aura, a read-only role provisioned for the
   username is the security boundary. Neo4j Community Edition has no roles
@@ -148,5 +171,6 @@ adapter's loader already enforces, so the later wiring cannot loosen them:
   allowlisted delta-union statement, and confines the driver import to one
   file by CI guard, but read mode alone is not a guarantee that a write is
   rejected, and these in-process controls do not contain a compromised
-  pod. No route may use the adapter until the owner sign-off on
-  `eshu-hq/eshu-api#169` is recorded.
+  pod. The owner sign-off on `eshu-hq/eshu-api#169` allows the shared
+  credential for this one route on ops-qa only; ops-prod needs a separate
+  Community user first.
