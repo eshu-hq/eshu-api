@@ -5,8 +5,9 @@
 // the lane bodies live in the pinned eshu-hq/.github reusable, and this
 // caller keeps its classifier, the api-specific parity lane, the lanes call,
 // the #446 external-consumer proof lane, the #482 quarantine-fixture lane,
-// the #540 live-PostgreSQL proof lane, and the required aggregator. The
-// checks are plain string reads so the module stays dependency-free.
+// the #540 live-PostgreSQL proof lane, the #543 live-Neo4j proof lane, and
+// the required aggregator. The checks are plain string reads so the module
+// stays dependency-free.
 package ciworkflow
 
 import (
@@ -202,13 +203,13 @@ func TestCallerCallsPinnedReusable(t *testing.T) {
 // TestCallerKeepsFrozenJobNames keeps the org contract: the classifier, the
 // api-specific parity lane, the reusable call, the #446 external-consumer
 // proof lane, the #482 quarantine-fixture lane, the #540 live-PostgreSQL
-// proof lane, the #514 auth-G2 fixture lane, and the only ruleset-required
-// context.
+// proof lane, the #514 auth-G2 fixture lane, the #543 live-Neo4j proof lane,
+// and the only ruleset-required context.
 func TestCallerKeepsFrozenJobNames(t *testing.T) {
 	t.Parallel()
 
 	got, _ := jobBlocks(t)
-	want := []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "auth-g2-fixtures", "ci-complete"}
+	want := []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "auth-g2-fixtures", "live-neo4j", "ci-complete"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("ci.yml jobs = %v, want exactly %v", got, want)
 	}
@@ -326,7 +327,7 @@ func TestCICompleteAggregatesEveryLane(t *testing.T) {
 	for _, name := range strings.Split(m[1], ",") {
 		needed[strings.TrimSpace(name)] = true
 	}
-	for _, name := range []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "auth-g2-fixtures"} {
+	for _, name := range []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "auth-g2-fixtures", "live-neo4j"} {
 		if !needed[name] {
 			t.Errorf("ci-complete needs %q missing: its failure would not fail the required context", name)
 		}

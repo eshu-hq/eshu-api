@@ -20,9 +20,10 @@ make ci
 `race` (with the coverage floor). Run it before every push. CI adds
 `shell`, `image`, `govulncheck`, `gosec`, `actionlint`,
 `coreserve-consumer`, `quarantine-fixtures`, `live-postgres` (the
-`ESHU_TEST_PG_DSN` proofs against a throwaway PostgreSQL), and
-`auth-g2-fixtures` (the auth-G2 differential fixtures) by changed
-path — the root
+`ESHU_TEST_PG_DSN` proofs against a throwaway PostgreSQL),
+`auth-g2-fixtures` (the auth-G2 differential fixtures), and
+`live-neo4j` (the `ESHU_TEST_NEO4J_URI` graph-read proof against a
+throwaway Community Neo4j) by changed path — the root
 [CONTRIBUTING.md](../../CONTRIBUTING.md) maps which paths run which
 lanes, and `bash scripts/api-seed-matrix.sh` proves each lane can go
 red and green locally.

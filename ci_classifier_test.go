@@ -230,7 +230,7 @@ func selectedLanes(t *testing.T, paths []string) []string {
 }
 
 var (
-	goDerivationLanes  = []string{"auth-g2-fixtures", "coreserve-consumer", "gosec", "lint", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}
+	goDerivationLanes  = []string{"auth-g2-fixtures", "coreserve-consumer", "gosec", "lint", "live-neo4j", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}
 	pinDerivationLanes = []string{"auth-g2-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "test"}
 	parityScriptLanes  = []string{"auth-g2-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "shell", "test"}
 )

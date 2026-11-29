@@ -20,7 +20,11 @@ PostgreSQL service image; it fails if any of them skips,
 `eshu-hq/eshu-api#540`), `auth-g2-fixtures` (the `cmd/eshu-api`
 `TestFixture_AuthG2*` differential suites against their own throwaway
 PostgreSQL, under `-race`; it fails if any of them skips, see
-`docs/decisions/auth-g2-census.md`), and `ci-complete`. The lanes inside `lanes` are `lint`, `test`, `race`,
+`docs/decisions/auth-g2-census.md`), `live-neo4j` (the
+`ESHU_TEST_NEO4J_URI` live graph-read proof in `internal/graphread` under
+`-race` against a throwaway Community Neo4j service container, the
+digest-pinned GHCR copy of the index `eshu-deploy` pins; it fails if the
+proof skips, `eshu-hq/eshu-api#543`), and `ci-complete`. The lanes inside `lanes` are `lint`, `test`, `race`,
 `shell`, `image`, `govulncheck`, `gosec`, and `actionlint`; they show up as
 `lanes / <lane>` in the checks list. `ci-complete` is the only context a
 `main` ruleset requires. It passes when needed lanes passed and fails when
@@ -41,11 +45,11 @@ drift unnoticed.
 | PR changes | Lanes that run |
 | --- | --- |
 | Docs only | no lane, `ci-complete` succeeds |
-| Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `gosec`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `auth-g2-fixtures`, plus `parity` for everything but `.golangci.yml` (the parity row) |
+| Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `gosec`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `auth-g2-fixtures`, `live-neo4j`, plus `parity` for everything but `.golangci.yml` (the parity row) |
 | Fixtures and docs tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`, `contracts/*.md`, `docs/provenance.md`, the parity scripts) | `test`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `auth-g2-fixtures` |
 | Shell scripts (`**/*.sh`) | `shell` (the parity scripts also run the fixtures and parity rows) |
 | Parity inputs: `contracts/upstream/**`, `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `scripts/parity.d/**`, `docs/provenance.md`, `**/*.go`, `go.mod`, `go.sum`, `openapi/components.json`, `contracts/content-search-read-admission.md`, `contracts/code-search-read-admission.md` | `parity` (each file also runs the other rows it matches) |
-| `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`quarantine-fixtures`/`live-postgres`/`auth-g2-fixtures` to prove the lanes still work |
+| `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`quarantine-fixtures`/`live-postgres`/`auth-g2-fixtures`/`live-neo4j` to prove the lanes still work |
 | `Dockerfile`, `.dockerignore` | `image` (build only, no push) |
 | Push to `main`, tag `v*` | `release`: multi-arch push to `ghcr.io/eshu-hq/eshu-api` with provenance, SBOM, Trivy gate; GitHub Release on tags only (see `docs/release.md`) |
 
@@ -54,8 +58,12 @@ byte-exact source copies (parity evidence, not build inputs), but the
 derivation tests in `api/` and `internal/` open them and the 500-line cap
 counts the `.go` ones, so a pin-only PR runs every lane that reads the
 pinned copies: `test`, `coreserve-consumer`, `quarantine-fixtures`,
-`live-postgres` and `auth-g2-fixtures`, plus `lint`, `race` and `gosec` for the `.go` copies
-(`eshu-hq/eshu-api#537`). `scripts/check-parity.sh` runs `go list` over
+`live-postgres` and `auth-g2-fixtures`, plus `lint`, `race`, `gosec` and
+`live-neo4j` for the `.go` copies (`eshu-hq/eshu-api#537`). `live-neo4j`
+carries the `race` gate, not the `test` gate: the graph proof opens no
+fixture file, so a fixtures-only PR does not pull the Neo4j image or start
+a JVM. A graph proof that reads a fixture must move the job to the `test`
+gate in the same PR. `scripts/check-parity.sh` runs `go list` over
 `api/`, `internal/` and `cmd/`, reads `go.mod` and the closure golden, and
 byte-compares the `openapi/` copies, `openapi/components.json` and two
 contract docs, so a Go-only PR runs `parity` too (`eshu-hq/eshu-api#540`).
@@ -93,6 +101,21 @@ CGO_CFLAGS=-std=gnu17 go test -race -count=1 -run Live -v \
 docker rm -f eshu-api-pg
 ```
 
+The `ESHU_TEST_NEO4J_URI` graph-read proof also skips without a server;
+CI runs it in `live-neo4j`. To run it locally against a disposable
+Community Neo4j (the image CI uses; the proof writes its own fixture and
+deletes it, and needs no plugin):
+
+```bash
+docker run -d --rm --name eshu-api-neo4j -e NEO4J_AUTH=neo4j/liveproof \
+  -p 127.0.0.1:7687:7687 \
+  ghcr.io/eshu-hq/ci-neo4j-community@sha256:eabfbb042bdaca2fd5e1950db1329b22c794eee80f0eacc4e7a729d44b2e863f
+until docker exec eshu-api-neo4j cypher-shell -u neo4j -p liveproof 'RETURN 1' >/dev/null 2>&1; do sleep 2; done
+ESHU_TEST_NEO4J_URI=bolt://localhost:7687 ESHU_TEST_NEO4J_USERNAME=neo4j \
+ESHU_TEST_NEO4J_PASSWORD=liveproof go test -race -count=1 -run Live -v ./internal/graphread/
+docker rm -f eshu-api-neo4j
+```
+
 `bash scripts/api-seed-matrix.sh` is the local seeded RED/GREEN matrix (not a CI
 gate): it plants a defect per lane (vet, lint, format, race, tidy, the 500-line
 cap, the coverage floor), asserts the lane command goes red, then green, and
@@ -126,6 +149,11 @@ runs standalone and leaves the tree as it found it.
   `TestLivePostgresRegistersEveryProof` walks the test sources and fails
   otherwise, so a new proof cannot skip in every lane unseen. A proof in a
   new package means adding that package to the job's `pkgs=(...)` line.
+- The same rule holds for `ESHU_TEST_NEO4J_URI` and the `live-neo4j` job:
+  `TestLiveNeo4jRegistersEveryProof` fails when a line that names it sits
+  outside a top-level `Test` function whose name contains `Live`, or in a
+  package the job does not list. Read the URI in the `Test` function
+  itself, not in a helper.
 
 Dependabot (gomod and github-actions) is configured. The coverage ratchet
 is live at the measured total and may only rise. Moving to the reusable
