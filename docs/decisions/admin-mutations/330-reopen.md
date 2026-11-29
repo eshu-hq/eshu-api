@@ -294,7 +294,11 @@ writer and audit role; three probe passes). In `force_generic_plan`,
   `SELECT *`, `failure_message`, UPDATE of `domain` and DELETE on
   `fact_work_items`; `payload`, UPDATE of `payload` and DELETE on
   `shared_projection_intents`; UPDATE on `shared_projection_acceptance` and
-  `scope_generations`; INSERT on `fact_replay_events`; DELETE on
+  `scope_generations`; SELECT of `status` and `payload` on
+  `scope_generations`, of `generation_id` and `accepted_at` on
+  `shared_projection_acceptance`, of `created_at` and `completed_at` on
+  `admin_replay_requests` (real columns the manifest does not grant,
+  confirmed in `information_schema` first); INSERT on `fact_replay_events`; DELETE on
   `admin_replay_requests`; SELECT on `workflow_work_items`; any
   `governance_audit_events` access. The audit role on `ingestion_scopes`,
   `fact_work_items`, `shared_projection_intents` and
@@ -331,7 +335,7 @@ writer and audit role; three probe passes). In `force_generic_plan`,
   change.
 - Two replicas, writer and audit pools of 4, four clients each with
   distinct keys, `limit` 10, 251 succeeded rows on one scope: counts sum to
-  251 over 34 requests (75 to 82 ms wall over three local warm runs),
+  251 over 34 requests (under 100 ms wall over local warm runs),
   0 failures, 0 deadlocks, every row
   `pending` with `admin_reopen`, one accepted audit row per 200. One key
   posted 8 times across both replicas: one fresh 200 and seven in-progress

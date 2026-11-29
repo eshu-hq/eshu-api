@@ -116,7 +116,28 @@ func requireReopenLaneDenials(t *testing.T, db *retireLiveDB, writer, audit live
 	if got := db.sqlStateAs(t, writer, `UPDATE ingestion_scopes SET ingested_at = '2000-01-01' WHERE scope_id = 'x'`); got != "" {
 		t.Fatalf("residual: writer UPDATE(ingested_at) = SQLSTATE %q, want allowed (the fence's one UPDATE column)", got)
 	}
+	// Each SELECT below names a real column the manifest does not grant on a
+	// granted table, so a 42501 is the column grant and not a missing column
+	// (a missing column would answer 42703).
+	for _, c := range [][2]string{
+		{"scope_generations", "status"},
+		{"scope_generations", "payload"},
+		{"shared_projection_acceptance", "generation_id"},
+		{"shared_projection_acceptance", "accepted_at"},
+		{"admin_replay_requests", "created_at"},
+		{"admin_replay_requests", "completed_at"},
+	} {
+		if n := db.count(t, `SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`, c[0], c[1]); n != 1 {
+			t.Fatalf("%s.%s is not a column in core's schema (count %d): the denial below would not prove the grant", c[0], c[1], n)
+		}
+	}
 	for _, stmt := range []string{
+		`SELECT status FROM scope_generations`,
+		`SELECT payload FROM scope_generations`,
+		`SELECT generation_id FROM shared_projection_acceptance`,
+		`SELECT accepted_at FROM shared_projection_acceptance`,
+		`SELECT created_at FROM admin_replay_requests`,
+		`SELECT completed_at FROM admin_replay_requests`,
 		`UPDATE ingestion_scopes SET active_generation_id = NULL`,
 		`UPDATE ingestion_scopes SET ingested_at = ingested_at`,
 		`SELECT payload FROM ingestion_scopes`,
