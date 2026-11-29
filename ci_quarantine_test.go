@@ -18,7 +18,14 @@ import (
 // service container (eshu-hq/eshu-api#482 Q1).
 const quarantineDSNLine = "          ESHU_API_N2_QUARANTINE_PG_DSN: postgres://postgres:quarantine@localhost:5432/postgres?sslmode=disable\n"
 
-var postgresServiceImage = regexp.MustCompile(`(?m)^        image: postgres:18-alpine@sha256:[0-9a-f]{64}$`)
+// postgresMirrorRef is the org's GHCR mirror of the PostgreSQL 18.7 index
+// the three Postgres lanes pin (eshu-hq/eshu-api#545). The digest is the
+// same one the lanes used on Docker Hub: this swap changes the registry,
+// not the server version. TestPostgresLanesShareOnePinnedImage compares the
+// lanes to this literal so a silent move back to an older index fails.
+const postgresMirrorRef = "ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71"
+
+var postgresServiceImage = regexp.MustCompile(`(?m)^        image: ghcr\.io/eshu-hq/ci-postgres-alpine@sha256:[0-9a-f]{64}$`)
 
 // quarantineRunScript returns the body of the quarantine-fixtures step
 // that runs the fixtures, dedented to column zero.
@@ -183,6 +190,9 @@ func TestPostgresLanesShareOnePinnedImage(t *testing.T) {
 		}
 	}
 	ref := strings.TrimPrefix(want, "image: ")
+	if ref != postgresMirrorRef {
+		t.Errorf("postgres lane image = %q, want the PostgreSQL 18.7 mirror %q", ref, postgresMirrorRef)
+	}
 	header, _, ok := strings.Cut(readFile(t, ".github/workflows/ci.yml"), "\nname: ci\n")
 	if !ok || !strings.Contains(header, "\n#     "+ref+"\n") {
 		t.Errorf("ci.yml header does not record the pinned service image %s", ref)

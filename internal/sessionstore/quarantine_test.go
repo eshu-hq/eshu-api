@@ -121,7 +121,7 @@ func withoutFixtureJob(t *testing.T, ci string) string {
 		end = start + 1 + next[0]
 	}
 	job := ci[start:end]
-	if strings.Count(job, fixtureJobDSN) != 1 || !strings.Contains(job, "\n        image: postgres:18-alpine@sha256:") {
+	if strings.Count(job, fixtureJobDSN) != 1 || !strings.Contains(job, "\n        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:") {
 		t.Errorf("ci.yml quarantine-fixtures must set the DSN once, to its own postgres service:\n%s", fixtureJobDSN)
 		return ci
 	}

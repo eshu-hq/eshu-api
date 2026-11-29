@@ -120,19 +120,15 @@
 #   eshu-hq/.github go-collector-ci v2   f52630d858905cb54afa00125fb87b6bb5555cd1
 # Every other action runs inside the reusable at that same pin.
 # Pinned service images:
-#   quarantine-fixtures, live-postgres, auth-g2-fixtures (Docker Hub by
-#   digest: PostgreSQL 18.7, the index the 18-alpine tag served on
-#   2026-11-29):
-#     postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
-#   Not the org's GHCR copy yet (eshu-hq/eshu-api#545, blocked on the
-#   mirror refresh eshu-hq/eshu#11819). That copy,
-#   ghcr.io/eshu-hq/ci-postgres-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873,
-#   is an older 18-alpine index: PostgreSQL 18.6. All three lanes pass on
-#   it, but 18.7 changed privilege checks the least-privilege proofs here
-#   exist to observe, and 18.7 is what the floating tag in eshu-deploy
-#   runs. Switch the three image lines to the GHCR copy once it carries
-#   the digest above; until then these lanes share Docker Hub's anonymous
-#   pull limit.
+#   quarantine-fixtures, live-postgres, auth-g2-fixtures (the org's GHCR copy
+#   of the PostgreSQL 18.7 index, the one the 18-alpine tag served on
+#   2026-11-29; Docker Hub's anonymous pull limit stops hosted jobs at
+#   service-container init, and the mirror holds this exact Hub index):
+#     ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+#   The mirror carried the older 18.6 index until eshu-hq/eshu#11819
+#   refreshed it; these lanes stay on 18.7 because 18.7 changed privilege
+#   checks the least-privilege proofs here exist to observe. Move the pin
+#   only with the digest, never to an older index (eshu-hq/eshu-api#545).
 #   live-neo4j (the org's GHCR copy of the Community index eshu-deploy pins,
 #   neo4j-community-2026.08.1; Docker Hub tags move and its anonymous rate
 #   limit stops hosted jobs at service-container init):
@@ -383,7 +379,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
         env:
           POSTGRES_PASSWORD: quarantine
         ports:
@@ -436,7 +432,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
         env:
           POSTGRES_PASSWORD: liveproof
         ports:
@@ -499,7 +495,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
         env:
           POSTGRES_PASSWORD: authg2
         ports:
