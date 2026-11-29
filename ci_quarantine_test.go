@@ -25,15 +25,23 @@ var postgresServiceImage = regexp.MustCompile(`(?m)^        image: postgres:18-a
 func quarantineRunScript(t *testing.T) string {
 	t.Helper()
 
+	return stepRunScript(t, "quarantine-fixtures")
+}
+
+// stepRunScript returns the body of the single `run: |` step of job,
+// dedented to column zero.
+func stepRunScript(t *testing.T, job string) string {
+	t.Helper()
+
 	var (
 		b    strings.Builder
 		in   bool
 		seen bool
 	)
-	for _, line := range strings.Split(block(t, "quarantine-fixtures"), "\n") {
+	for _, line := range strings.Split(block(t, job), "\n") {
 		if line == "        run: |" {
 			if seen {
-				t.Fatal("quarantine-fixtures has more than one run block")
+				t.Fatalf("%s has more than one run block", job)
 			}
 			in, seen = true, true
 			continue
@@ -49,7 +57,7 @@ func quarantineRunScript(t *testing.T) string {
 		b.WriteByte('\n')
 	}
 	if !seen {
-		t.Fatal("quarantine-fixtures has no run: | block")
+		t.Fatalf("%s has no run: | block", job)
 	}
 	return b.String()
 }
