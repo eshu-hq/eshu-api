@@ -22,14 +22,16 @@ cardinality is bounded by (families x classes x lanes x outcomes).
 | `eshu_api_authorizer_total` | `family`, `decision` (`allow`, `deny`) | Family authorizer judgments. The deny branch is unreachable in production today (shared key maps to AllScopes), so a `deny` here is the canary for the scoped-resolver day. |
 | `eshu_api_readiness_total` | `result` (`ready`, `not_ready`), `reason` (`none`, `unconfigured`, `connection_refused`, `timeout`, `other`) | Readiness probe verdicts. Probes never pass through the instrumented chain, so this is the only series that observes them. A `not_ready` here explains the matching `local_503` spell on `/api/*`. |
 | `eshu_api_delta_union_checks_total` | `result` (`ok`, `bad_request`, `unconfigured`, `admission_rejected`, `graph_unavailable`, `graph_deadline`, `cap`, `client_canceled`, `failed`) | Delta-union completeness checks answered by the flag-on local lane (`eshu-hq/eshu-api#169`). `admission_rejected` and `graph_unavailable` both answer 503 with `Retry-After: 2`; only this counter and the log line tell them apart. Silent while the flag is off. |
+| `eshu_api_admin_mutation_lane_total` | `operation` (the eleven ops in `api/admin_mutation_lane.go`), `result` (`ok` 2xx, `rejected` 4xx, `failed` any other status or a panicking handler, `unconfigured`) | Admin mutation requests answered by a flag-on local lane (`eshu-hq/eshu-api#497`). `eshu_api_dispatch_total` is keyed by family, and `admin` and `recovery` each hold four mutations, so only this counter names the operation. `unconfigured` means the lane answered the local 503 without running a handler. While every flag is off, `/metrics` shows only its HELP and TYPE lines. |
 | `eshu_api_audit_drops_total`, `eshu_api_audit_dropped_events_total` | none | Swallowed audit-append failures observed through the Leaf A drop-observer hook. Dest emits no audits today, so these rest at zero until the audit-append port lands. |
 
 Outcome semantics follow the read-transport error rules: a `local_503`
 is synthesized by dest (unconfigured origin, unreachable core,
 unbuildable request) and never carries `Retry-After`; a
 `local_retryable_503` is a dest-side retryable verdict that does carry
-it (today only the flag-on delta-union lane: graph unavailable or its
-admission cap full); a relayed core
+it (the flag-on delta-union lane: graph unavailable or its admission
+cap full; and the flag-on admin mutation lane, when a handler's 503
+carries `Retry-After`); a relayed core
 503 keeps the `Retry-After` the core sent only when the verdict was
 marked retryable (`core_retryable_503` vs `core_503`). A truncated
 mid-body relay keeps the already-sent core status and outcome: the
@@ -73,6 +75,16 @@ and `duration_ms`. Its store spans are one `postgresql/read` per
 statement (`admin delta-union primary-check`, `active-generations`,
 `base-generations`, `facts`, `delta-paths`) plus
 `graphread.delta_union_graph_files` per repository read.
+A flag-on admin mutation lane adds one `admin mutation lane request`
+line per request, keyed on the same correlation ID. It carries
+`operation`, `result` (the counter label), `status`, `duration_ms`, and
+`correlation_id`, and nothing else. It logs at info for `ok`, warn for
+`rejected`, and error for `failed` and `unconfigured`. It never logs
+the request or response body, the Authorization header, the
+idempotency key, or the reason text. The same request also files its
+dispatch outcome on the native lane (`local_ok`, `local_503`, or
+`local_retryable_503` when the handler's 503 carries `Retry-After`)
+with `core_latency_ms` 0.
 The credential never appears. The correlation ID is the caller's
 `X-Correlation-ID` (or `X-Request-ID`) when supplied, minted otherwise,
 and the dispatch response echoes it back on the `X-Correlation-ID`

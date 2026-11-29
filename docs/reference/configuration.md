@@ -20,6 +20,7 @@ walkthrough, see [Auth setup](../guides/auth-setup.md) and
 | `ESHU_API_GRAPH_READ_PASSWORD` (env) | Only with the flag on | empty | Password for that user; env only, never printed in an error, span, or `fmt` rendering |
 | `ESHU_API_GRAPH_READ_DATABASE` (env) | Only with the flag on | empty | The database every session is pinned to. Required once the URI is set; `system` is refused |
 | `ESHU_API_GRAPH_READ_MAX_CONNS` (env) | No | `4` | Pool size and the in-flight statement cap together; may only lower the default (budget `4 x (1 replica + 1 surge) = 8`). Below `2` the flag-on boot refuses: the lane admits `min(2, cap)` checks per replica |
+| `ESHU_API_ADMIN_MUTATION_<OP>_COMPUTE` (env, 11 flags) | No | off | Per-operation admin mutation local compute (`eshu-hq/eshu-api#497`, dark by default). One flag per mutation route, no master flag; see [Admin mutation lanes](#admin-mutation-lanes-s3-host). **Do not set one on this build:** no operation can serve locally yet, so a set flag turns that route into a permanent local 503 |
 | `ESHU_API_V0_SUNSET_DATE` (env) | No | `Thu, 01 Jul 2027 00:00:00 GMT` | Date sent in the `Sunset` header on `/api/v0/*` replies |
 
 A quick example:
@@ -129,6 +130,55 @@ cookie) get a middle path on several native read lanes: instead of
 being judged here, they're relayed so the core can judge them, while
 credential-less callers still get the standing `401`. You don't need to
 configure any of that. It follows from the credential you present.
+
+## Admin mutation lanes (S3 host)
+
+Each of the eleven admin mutation routes has its own flag. Each flag
+is read once at boot. `1` or `true` (any case, trimmed) switches that
+operation on. Anything else, including unset, leaves it off. There is
+no master flag, and one operation's flag never moves another route.
+
+| Operation | Route | Flag |
+| --- | --- | --- |
+| `workflow_retire_unclaimed` | `POST /api/v0/admin/workflow-retire-unclaimed` | `ESHU_API_ADMIN_MUTATION_WORKFLOW_RETIRE_UNCLAIMED_COMPUTE` |
+| `collector_failures_acknowledge` | `POST /api/v0/admin/collector-failures/acknowledge` | `ESHU_API_ADMIN_MUTATION_COLLECTOR_FAILURES_ACKNOWLEDGE_COMPUTE` |
+| `replay` | `POST /api/v0/admin/replay` | `ESHU_API_ADMIN_MUTATION_REPLAY_COMPUTE` |
+| `reopen` | `POST /api/v0/admin/reopen` | `ESHU_API_ADMIN_MUTATION_REOPEN_COMPUTE` |
+| `refinalize` | `POST /api/v0/admin/refinalize` | `ESHU_API_ADMIN_MUTATION_REFINALIZE_COMPUTE` |
+| `recover_generations` | `POST /api/v0/admin/recover-generations` | `ESHU_API_ADMIN_MUTATION_RECOVER_GENERATIONS_COMPUTE` |
+| `backfill` | `POST /api/v0/admin/backfill` | `ESHU_API_ADMIN_MUTATION_BACKFILL_COMPUTE` |
+| `dead_letter` | `POST /api/v0/admin/dead-letter` | `ESHU_API_ADMIN_MUTATION_DEAD_LETTER_COMPUTE` |
+| `skip` | `POST /api/v0/admin/skip` | `ESHU_API_ADMIN_MUTATION_SKIP_COMPUTE` |
+| `reindex` | `POST /api/v0/admin/reindex` | `ESHU_API_ADMIN_MUTATION_REINDEX_COMPUTE` |
+| `repository_retirements` | `POST /api/v0/admin/repository-retirements` | `ESHU_API_ADMIN_MUTATION_REPOSITORY_RETIREMENTS_COMPUTE` |
+
+The slash twin and the `/api/v1` alias of each route follow the same
+flag. The shared-key gate does not change: with the flag on or off,
+only the shared key passes, and every other caller gets the same local
+`401` as today.
+
+- **Off (the default):** the boot reads only these eleven variables. The
+  route forwards to core byte for byte, as before.
+- **On and configured:** the operation handler runs in this process with
+  core's shared auth context and makes no core call. Each operation
+  needs its own handler, added by its own change.
+- **On and unconfigured:** the route answers a local `503
+  backend_unavailable` with `details.reason` `unconfigured`, no
+  `Retry-After`, and never forwards. The boot logs one error line,
+  `admin mutation lane is on but unconfigured`, naming the operation,
+  the flag, and what is missing. A missing piece never refuses the boot.
+  Only a handler's own invalid configuration refuses it.
+- **On with no core origin configured:** the lane answers the same local
+  `503` bytes as the off lane and never runs a handler, so flipping a
+  flag on an instance without a core origin changes nothing a client
+  sees.
+
+On this build every flag lands in the unconfigured case. No operation
+handler exists yet. The pinned core library (coreserve v0.1.0) also
+exports no way to build core's shared auth context. Setting a flag
+therefore turns that mutation into a permanent local `503` on every
+replica that carries it. Merging this host enables nothing; each
+operation gets its own enablement change.
 
 ## Delta-union completeness lane (R2b)
 

@@ -54,6 +54,7 @@ type telemetrySnapshot struct {
 	readiness          map[string]map[string]uint64
 	resolver           map[string]uint64
 	deltaUnionChecks   map[string]uint64
+	adminMutations     map[string]map[string]uint64
 	auditDrops         uint64
 	auditDroppedEvents uint64
 }
@@ -98,7 +99,11 @@ type Telemetry struct {
 	// deltaUnionChecks files one count per delta-union completeness
 	// check in the closed result vocabulary (see
 	// api/delta_union_verdict.go).
-	deltaUnionChecks   map[string]uint64
+	deltaUnionChecks map[string]uint64
+	// adminMutations files one count per flag-on admin mutation request
+	// by operation and closed result (see api/admin_mutation_telemetry.go).
+	// Allocated on first use.
+	adminMutations     map[string]map[string]uint64
 	auditDrops         uint64
 	auditDroppedEvents uint64
 }
@@ -291,6 +296,16 @@ func (t *Telemetry) snapshot() telemetrySnapshot {
 			snap.deltaUnionChecks = make(map[string]uint64, len(t.deltaUnionChecks))
 		}
 		snap.deltaUnionChecks[result] = count
+	}
+	for op, results := range t.adminMutations {
+		if snap.adminMutations == nil {
+			snap.adminMutations = make(map[string]map[string]uint64, len(t.adminMutations))
+		}
+		copied := make(map[string]uint64, len(results))
+		for result, count := range results {
+			copied[result] = count
+		}
+		snap.adminMutations[op] = copied
 	}
 	snap.auditDrops = t.auditDrops
 	snap.auditDroppedEvents = t.auditDroppedEvents

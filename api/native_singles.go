@@ -40,14 +40,14 @@ func (s *Server) registerNativeSingles(mux *http.ServeMux) {
 	// AllScopes authorizer, ahead of the generic proxy. The trailing
 	// slash stays on the native route for the same never-split reason;
 	// every other family still crosses the byte-relay below.
-	mux.Handle(retirementRoute, s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.retirementWriteThrough))))
-	mux.Handle(retirementRoute+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.retirementWriteThrough))))
+	mux.Handle(retirementRoute, s.instrumented(viaNative, RequireAuth(s.apiKey, s.adminMutationTerminal(retirementRoute, s.retirementWriteThrough))))
+	mux.Handle(retirementRoute+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, s.adminMutationTerminal(retirementRoute, s.retirementWriteThrough))))
 	// Native dispatch, AdminTerminalFailure (tier C-a): the operator
 	// collector-failure acknowledgement POST has its explicit per-family
 	// route with the AllScopes authorizer, ahead of the generic proxy.
 	// The trailing slash stays on the native route for the same
 	// never-split reason; the family's query reads and every other
 	// family still cross the byte-relay below.
-	mux.Handle(terminalFailureRoute, s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.terminalFailureWriteThrough))))
-	mux.Handle(terminalFailureRoute+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.terminalFailureWriteThrough))))
+	mux.Handle(terminalFailureRoute, s.instrumented(viaNative, RequireAuth(s.apiKey, s.adminMutationTerminal(terminalFailureRoute, s.terminalFailureWriteThrough))))
+	mux.Handle(terminalFailureRoute+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, s.adminMutationTerminal(terminalFailureRoute, s.terminalFailureWriteThrough))))
 }

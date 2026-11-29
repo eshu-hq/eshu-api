@@ -92,6 +92,12 @@ type Server struct {
 	// checker). Nil is the unconfigured lane: flag-ON calls answer the
 	// core-shaped 503 and never forward.
 	deltaUnion apilibadmin.DeltaUnionStore
+	// adminMutation is the per-operation admin mutation lane state (see
+	// api/admin_mutation_lane.go): one flag and one handler per op plus
+	// the shared auth-context injector. Zero value is every lane OFF:
+	// the eleven mutation routes keep their write-through. The binary
+	// wires it at boot; it is read-only while serving.
+	adminMutation adminMutationHost
 }
 
 // NewServer builds a Server that dispatches to coreBaseURL and gates
