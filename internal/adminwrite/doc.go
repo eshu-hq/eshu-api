@@ -33,7 +33,13 @@
 // the validator the DSN itself produced. The pin is forced in code, so a
 // DSN cannot omit it. The two probe statements live inside pgx; this
 // package holds no statement text. The cost is two round trips per new
-// connection, none per request.
+// connection, none per request. The superuser check is best-effort (it is
+// skipped when the server does not report the parameter, for example behind
+// a pooler) and the pin runs at connect time only, so a primary demoted
+// after a failover is caught when its connections recycle (30 minutes at
+// most); the real controls are the per-operation least-privilege role
+// grants and the primary-line budget the wiring re-validates with
+// PrimaryBudget over every primary-line pool.
 //
 // # Lazy pools
 //
@@ -52,7 +58,7 @@
 //
 // # Redaction
 //
-// Config and OperationConfig keep the DSN and the parsed connection
+// Config and its per-operation entries keep the DSN and the parsed connection
 // configuration unexported and render without them under every verb, JSON,
 // and slog. Loader errors name the operation and the environment variable
 // and never echo a value or wrap pgx parse text. Every connect error
