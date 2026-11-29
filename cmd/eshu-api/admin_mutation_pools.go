@@ -78,9 +78,13 @@ func newAdminMutationRuntime(b *boot, srv *api.Server, getenv func(string) strin
 // RequireAuth accepted the shared key, so the audit actor matches today's
 // forwarded calls (Mode shared, SubjectClass shared_token, AllScopes).
 func (b *boot) adminMutationDeps(srv *api.Server, getenv func(string) string, log *slog.Logger) adminMutationBootDeps {
-	rt := newAdminMutationRuntime(b, srv, getenv, log)
+	return newAdminMutationRuntime(b, srv, getenv, log).deps()
+}
+
+// deps exposes the runtime as lane boot deps.
+func (rt *adminMutationRuntime) deps() adminMutationBootDeps {
 	return adminMutationBootDeps{
-		Getenv:      getenv,
+		Getenv:      rt.getenv,
 		Log:         rt.log,
 		AuthContext: coreserve.ContextWithSharedAuthContext,
 		Prepare:     rt.prepare,
