@@ -85,7 +85,7 @@ func TestQuarantineFixturesJobShape(t *testing.T) {
 		t.Errorf("quarantine-fixtures gate drifted from the run-test gate %q", gate)
 	}
 	if !postgresServiceImage.MatchString(body) {
-		t.Error("quarantine-fixtures needs a postgres:18-alpine service pinned by sha256 digest")
+		t.Error("quarantine-fixtures needs the ghcr.io/eshu-hq/ci-postgres-alpine service pinned by sha256 digest")
 	}
 	if strings.Count(body, quarantineDSNLine) != 1 {
 		t.Errorf("quarantine-fixtures must set the fixture DSN exactly once, to the service container:\n%s", quarantineDSNLine)
@@ -181,7 +181,7 @@ func TestPostgresLanesShareOnePinnedImage(t *testing.T) {
 
 	want := strings.TrimSpace(postgresServiceImage.FindString(block(t, postgresLanes[0])))
 	if want == "" {
-		t.Fatalf("%s has no digest-pinned postgres:18-alpine service image", postgresLanes[0])
+		t.Fatalf("%s has no digest-pinned ghcr.io/eshu-hq/ci-postgres-alpine service image", postgresLanes[0])
 	}
 	for _, job := range postgresLanes {
 		body := block(t, job)

@@ -64,7 +64,7 @@ func TestAuthG2FixturesJobShape(t *testing.T) {
 		t.Errorf("auth-g2-fixtures gate drifted from the run-test gate %q", gate)
 	}
 	if !postgresServiceImage.MatchString(body) {
-		t.Error("auth-g2-fixtures needs a postgres:18-alpine service pinned by sha256 digest")
+		t.Error("auth-g2-fixtures needs the ghcr.io/eshu-hq/ci-postgres-alpine service pinned by sha256 digest")
 	}
 	if strings.Count(body, authG2DSNLine) != 1 {
 		t.Errorf("auth-g2-fixtures must set the fixture DSN exactly once, to the service container:\n%s", authG2DSNLine)
