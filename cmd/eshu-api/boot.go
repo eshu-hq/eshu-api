@@ -60,7 +60,7 @@ func (s *server) build() (*boot, error) {
 	srv := api.NewServer(s.coreBaseURL, s.apiKey).WithTelemetry(api.NewTelemetry(s.log))
 	b := &boot{api: srv}
 	fail := func(err error) (*boot, error) {
-		closePools(b.pools, poolCloseTimeout, s.log)
+		closePools(b.closers(), poolCloseTimeout, s.log)
 		return nil, err
 	}
 	// The mounted reader configs load first and the combined pool

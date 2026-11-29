@@ -205,7 +205,9 @@ func (t *Telemetry) render() string {
 
 // metrics answers GET /metrics with the registry in Prometheus text
 // exposition format. It is public like the probes: it carries only
-// closed-vocabulary counters, never credentials, paths, or bodies.
+// closed-vocabulary counters, never credentials, paths, or bodies. A
+// configured appender (WithMetricsAppender) writes its families after
+// the hand-rolled ones, in the same text format.
 func (s *Server) metrics(w http.ResponseWriter, _ *http.Request) {
 	body := ""
 	if s.telemetry != nil {
@@ -214,4 +216,7 @@ func (s *Server) metrics(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(body))
+	if s.metricsAppender != nil {
+		s.metricsAppender(w)
+	}
 }

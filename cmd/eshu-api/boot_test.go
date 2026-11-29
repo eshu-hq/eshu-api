@@ -27,7 +27,7 @@ func testHandler(t *testing.T, srv *server) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	t.Cleanup(func() { closePools(b.pools, poolCloseTimeout, srv.log) })
+	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, srv.log) })
 	return b.handler, nil
 }
 

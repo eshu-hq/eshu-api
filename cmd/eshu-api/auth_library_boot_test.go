@@ -107,6 +107,7 @@ func TestApplyAuthComputeOnBuildsLibraryWiring(t *testing.T) {
 	if err != nil {
 		t.Fatalf("applyAuthCompute() flag on with DEK = %v, want no error", err)
 	}
+	shutdownLibraryAuth(t, lib)
 	if lib == nil || lib.wiring == nil || lib.wiring.BrowserSessions == nil || lib.wiring.AuthProviders == nil {
 		t.Fatalf("applyAuthCompute() flag on holder = %+v, want the library wiring built", lib)
 	}
@@ -175,7 +176,7 @@ func TestBootHoldsLibraryAuthWhenOn(t *testing.T) {
 		if err != nil {
 			t.Fatalf("build() flag %q = %v, want no error", flag, err)
 		}
-		closePools(b.pools, poolCloseTimeout, srv.log)
+		closePools(b.closers(), poolCloseTimeout, srv.log)
 		if got := b.libraryAuth != nil; got != on {
 			t.Fatalf("build() flag %q holds library auth = %v, want %v", flag, got, on)
 		}
@@ -208,7 +209,7 @@ func TestBootGovernanceTracksAPIKey(t *testing.T) {
 			if err != nil {
 				t.Fatalf("build() api key %q = %v, want no error", tc.apiKey, err)
 			}
-			closePools(b.pools, poolCloseTimeout, srv.log)
+			closePools(b.closers(), poolCloseTimeout, srv.log)
 			if b.libraryAuth == nil {
 				t.Fatalf("build() api key %q holds no library auth, want it built", tc.apiKey)
 			}

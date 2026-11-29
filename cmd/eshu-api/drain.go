@@ -34,8 +34,9 @@ const (
 type readinessFlipper interface{ BeginDrain() }
 
 // poolCloser is one backing pool the drain closes last. name is the
-// closed pool vocabulary of the timeout log line: admin_read,
-// auth_read, graph_read.
+// closed pool vocabulary of the timeout log line: otel_providers (the
+// flag-ON OTEL providers, closed first; see (*boot).closers),
+// admin_read, auth_read, graph_read.
 type poolCloser struct {
 	name  string
 	close func(context.Context)

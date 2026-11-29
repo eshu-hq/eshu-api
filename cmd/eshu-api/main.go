@@ -72,8 +72,9 @@ func newServer(coreBaseURL, apiKey string, log *slog.Logger) *server {
 // It is the same variable the core seeding reads. Flag ON also builds
 // the coreserve v0.2.0 library auth wiring (issue #508, see
 // buildLibraryAuth) and returns it for the boot to hold; no route
-// mounts it yet. Flag OFF returns before reading any library input
-// and holds nothing.
+// mounts it yet. Flag ON also appends the library's OTEL registry to
+// GET /metrics. Flag OFF returns before reading any library or OTEL
+// input and holds nothing.
 func applyAuthCompute(srv *api.Server, getenv func(string) string, apiKey string, log *slog.Logger) (*libraryAuth, error) {
 	authCompute := api.AuthComputeEnabled(getenv)
 	srv.WithAuthCompute(authCompute)
@@ -85,7 +86,15 @@ func applyAuthCompute(srv *api.Server, getenv func(string) string, apiKey string
 		return nil, err
 	}
 	srv.WithBootstrapMode(mode)
-	return buildLibraryAuth(getenv, mode, apiKey, log)
+	lib, err := buildLibraryAuth(getenv, mode, apiKey, log)
+	if err != nil {
+		return nil, err
+	}
+	// The flag-ON OTEL registry (issue #513) follows the hand-rolled
+	// series on GET /metrics; flag off sets no appender, so the bytes
+	// stay the base golden.
+	srv.WithMetricsAppender(lib.telemetry.writeMetrics)
+	return lib, nil
 }
 
 // adminReadOpenTimeout bounds reader-pool establishment at boot: a
@@ -128,10 +137,10 @@ func runWith(args []string, logOut *slog.Logger, listen func(network, address st
 	)
 	ln, err := listen("tcp", *addr)
 	if err != nil {
-		closePools(b.pools, drainCfg.poolClose, logOut)
+		closePools(b.closers(), drainCfg.poolClose, logOut)
 		return err
 	}
-	return newDrainer(*addr, b.handler, b.api, b.pools, drainCfg, logOut).serveSignals(ln)
+	return newDrainer(*addr, b.handler, b.api, b.closers(), drainCfg, logOut).serveSignals(ln)
 }
 
 // Server timeouts. ReadHeaderTimeout stays the first bound a slow

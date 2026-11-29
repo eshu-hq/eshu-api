@@ -4,6 +4,7 @@
 package api
 
 import (
+	"io"
 	"net/http"
 	"net/url"
 	"sync/atomic"
@@ -121,6 +122,10 @@ type Server struct {
 	// flag-ON calls answer the apilib not-configured 503 and never
 	// forward.
 	collectorAcks apilibadmin.TerminalFailureAckReader
+	// metricsAppender writes the flag-ON OTEL exposition after the
+	// hand-rolled series on GET /metrics (issue #513). Nil, the default
+	// and the flag-OFF boot, keeps today's bytes.
+	metricsAppender func(io.Writer)
 }
 
 // NewServer builds a Server that dispatches to coreBaseURL and gates
@@ -144,5 +149,15 @@ func NewServer(coreBaseURL, apiKey string) *Server {
 // logger here; tests attach capturing or discard registries.
 func (s *Server) WithTelemetry(tel *Telemetry) *Server {
 	s.telemetry = tel
+	return s
+}
+
+// WithMetricsAppender attaches fn as the GET /metrics tail: each scrape
+// writes the hand-rolled series, then calls fn once with the response
+// writer. Nil keeps the hand-rolled bytes only. The binary passes the
+// OTEL Prometheus registry here (cmd/eshu-api/otel_boot.go), so this
+// package imports no OTEL code.
+func (s *Server) WithMetricsAppender(fn func(io.Writer)) *Server {
+	s.metricsAppender = fn
 	return s
 }
