@@ -16,8 +16,11 @@
 // resolver, scoped-token chain, and auth handlers on Session and its
 // governance audit appends on Audit. AdminRead (issue
 // eshu-hq/eshu-api#556, the auth-G3 L0b leaf) opens the same way; no
-// route uses it yet, and the auth-G3 mux (issue eshu-hq/eshu-api#557)
-// will run the twelve admin reads on it.
+// the auth-G3 mux (issue eshu-hq/eshu-api#557) runs the twelve admin
+// reads on it. SessionWrite (issue eshu-hq/eshu-api#568, the auth-G4
+// L0b leaf) opens the same way; no route uses it yet, and the auth-G4
+// mux (issue eshu-hq/eshu-api#569) will run the seven session and token
+// lifecycle routes on it.
 //
 // # Pools and roles
 //
@@ -30,6 +33,9 @@
 //   - AdminRead: ESHU_API_AUTH_ADMIN_READ_DSN, ceiling
 //     ESHU_API_AUTH_ADMIN_READ_MAX_CONNS (default 2), role
 //     eshu_api_authlib_admin_read (SELECT-only).
+//   - SessionWrite: ESHU_API_AUTH_SESSION_WRITE_DSN, ceiling
+//     ESHU_API_AUTH_SESSION_WRITE_MAX_CONNS (default 2), role
+//     eshu_api_authlib_session_write (column-level grants, no DELETE).
 //
 // No DSN may reuse eshu_api_session_rw (its migration grants it
 // table-wide), the G1 reader, or the owner login. The loader refuses
@@ -53,8 +59,8 @@
 // # Budget
 //
 // LoadConfig validates this package's demand on the live primary line
-// (poolbudget.PrimaryLine): 4 + 2 + 2 = 8 per replica, (4 + 2 + 2) x
-// (1 + 1) = 16 at the defaults, against the 33-per-replica share
+// (poolbudget.PrimaryLine): 4 + 2 + 2 + 2 = 10 per replica, (4 + 2 + 2
+// + 2) x (1 + 1) = 20 at the defaults, against the 33-per-replica share
 // (poolbudget.PrimaryPerReplicaShare). The boot re-validates it summed
 // with the adminwrite demand.
 //

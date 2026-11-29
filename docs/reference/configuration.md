@@ -224,14 +224,17 @@ library route is mounted` (or `library auth wiring built; auth-G2 routes
 are mounted`, or `library auth wiring built; auth-G2 and auth-G3 routes
 are mounted`), with `auth_g2_mounted` and `auth_g3_mounted`.
 
-## Auth compute flag: library session, audit, and admin read pools
+## Auth compute flag: library session, audit, admin read, and session write pools
 
-With `ESHU_API_AUTH_COMPUTE` on, the boot also loads up to three Postgres
-pools for the auth library: session and audit (`eshu-hq/eshu-api#512`)
-and admin read (`eshu-hq/eshu-api#556`). With session and audit both
+With `ESHU_API_AUTH_COMPUTE` on, the boot also loads up to four Postgres
+pools for the auth library: session and audit (`eshu-hq/eshu-api#512`),
+admin read (`eshu-hq/eshu-api#556`), and session write
+(`eshu-hq/eshu-api#568`). With session and audit both
 set, the auth-G2 reads run on them (next section); with one or none,
 nothing uses them. With all three set, the auth-G3 admin reads run on the
-admin read pool (`eshu-hq/eshu-api#557`, the G3 section below). Every pool
+admin read pool (`eshu-hq/eshu-api#557`, the G3 section below). No route
+uses the session write pool on this build; the auth-G4 session and token
+lifecycle routes will run on it (`eshu-hq/eshu-api#569`). Every pool
 connects lazily, so the boot never dials, and every pool
 pins the primary. A connection to a standby, a read-only primary, or a
 superuser login is refused. The superuser check needs the server to
@@ -250,6 +253,8 @@ is an unknown setting to the server, so the connect fails.
 | `ESHU_API_AUTH_AUDIT_MAX_CONNS` (env) | `2` | Per-replica audit pool ceiling. Minimum `2` |
 | `ESHU_API_AUTH_ADMIN_READ_DSN` (env) | empty | Admin read pool DSN, role `eshu_api_authlib_admin_read` (SELECT-only). Unset leaves the pool absent |
 | `ESHU_API_AUTH_ADMIN_READ_MAX_CONNS` (env) | `2` | Per-replica admin read pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_SESSION_WRITE_DSN` (env) | empty | Session write pool DSN, role `eshu_api_authlib_session_write` (column-level grants, no `DELETE`). Unset leaves the pool absent |
+| `ESHU_API_AUTH_SESSION_WRITE_MAX_CONNS` (env) | `2` | Per-replica session write pool ceiling. Minimum `2` |
 
 - **Flag off (the default):** none of these variables is read, and
   `ESHU_LOCAL_AUTH` combines with anything as before.
@@ -262,14 +267,19 @@ is an unknown setting to the server, so the connect fails.
 - **Credentials:** use a dedicated role for each pool. Never use
   `eshu_api_session_rw`, the G1 reader role, or the owner login.
 - **Budget:** the pools are sized on the primary line together with
-  the admin writer pools. At the defaults they take `4 + 2 + 2 = 8`
-  connections per replica (6 before the admin read pool):
-  `(4 + 2 + 2) x (1 replica + 1 surge) = 16`. The line is
-  `max_connections 1000`, minus a worst case of 873 for the rest of the
-  fleet, minus 10 reserved and a 50-connection floor. That leaves 67 connections, so the combined per-replica ceiling
-  can be at most 33. No admin writer pool opens on this build. These
+  the admin writer pools. At the defaults they take `4 + 2 + 2 + 2 = 10`
+  connections per replica (8 before the session write pool, 6 before
+  the admin read pool): `(4 + 2 + 2 + 2) x (1 replica + 1 surge) = 20`.
+  The line is `max_connections 1000`, minus a worst case of 873 for the
+  rest of the fleet, minus 10 reserved and a 50-connection floor. That
+  leaves 67 connections, so the combined per-replica ceiling can be at
+  most `67 / 2 = 33`. No admin writer pool opens on this build. These
   inputs are QA census numbers. Run a fresh census before you set
   any of these DSNs on a live primary.
+- **Room left:** the admin mutation writer pools may reserve up to 22
+  per replica. With them, the demand is `10 + 22 = 32` of the 33 (997 of
+  1000 on the primary line), which leaves 1. Auth-G5 and every later
+  pool need a fresh primary connection census before they are added.
 
 The boot logs one info line, `auth library pools configured`, with the
 configured and absent pools, the per-replica demand, and the

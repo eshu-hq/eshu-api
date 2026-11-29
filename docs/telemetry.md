@@ -80,10 +80,16 @@ per pool. With the auth-G2 reads mounted (`eshu-hq/eshu-api#514`) the
 session and audit pools register as `auth_library_session` and
 `auth_library_audit`; otherwise no pool registers. With the auth-G3 admin
 reads mounted too (`eshu-hq/eshu-api#557`) the admin read pool registers
-as `auth_library_admin_read`. Connection budget: the auth library pools' `max_open` ceilings sum
-to the per-replica primary-line demand, 8 at the defaults (session 4,
-audit 2, admin read 2; 6 before the admin read pool), out of the
-33-per-replica share they split with the admin writer pools
+as `auth_library_admin_read`. The auth session write pool
+(`eshu-hq/eshu-api#568`) is reserved the label
+`auth_library_session_write`; no series carries it until the auth-G4
+routes mount on it (`eshu-hq/eshu-api#569`), so this build emits nothing
+new. Connection budget: the auth library pools' `max_open` ceilings sum
+to the per-replica primary-line demand, 10 at the defaults (session 4,
+audit 2, admin read 2, session write 2; 8 before the session write
+pool), out of the 33-per-replica share they split with the admin writer
+pools. A 22-connection admin writer reservation would leave 1, so any
+later pool needs a fresh primary connection census first
 ([configuration](reference/configuration.md)). A pool closed during
 the drain keeps reporting its final counts.
 
@@ -237,7 +243,7 @@ began), `abandoned_requests` (still running after the 5 s settle), and
 timed out` (error) carries `pool` (`otel_providers`, `auth_library_pools`,
 `admin_read`, `auth_read`, `graph_read`) for each closer not finished
 within the 5 s bound. `auth_library_pools` is the auth library session,
-audit, and admin read pools, opened only with `ESHU_API_AUTH_COMPUTE` on
+audit, admin read, and session write pools, opened only with `ESHU_API_AUTH_COMPUTE` on
 and one of their DSNs set; it closes last, because pools close in reverse open order and
 it opens first. With the compute flag on, `otel_providers` closes first: it
 flushes queued spans and stops the OTEL providers within its own 2 s

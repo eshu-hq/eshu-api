@@ -25,12 +25,14 @@ var openAuthWritePools = authwrite.Open
 // Config.PerReplicaConns.
 const adminWritePerReplica = 0
 
-// openAuthPools loads and opens the auth library session, audit, and
-// admin_read pools (issue #512, auth-G2 L0b; issue #556, auth-G3 L0b).
-// The library auth step mounts the auth-G2 reads on session and audit
-// when both are configured (issue #514, cmd/eshu-api/auth_g2_boot.go).
-// No route uses admin_read on this build; the auth-G3 mux mounts the
-// admin reads on it (issue #557).
+// openAuthPools loads and opens the auth library session, audit,
+// admin_read, and session_write pools (issue #512, auth-G2 L0b; issue
+// #556, auth-G3 L0b; issue #568, auth-G4 L0b). The library auth step
+// mounts the auth-G2 reads on session and audit when both are configured
+// (issue #514, cmd/eshu-api/auth_g2_boot.go) and the auth-G3 admin reads
+// on admin_read (issue #557). No route uses session_write on this build;
+// the auth-G4 mux mounts the session and token lifecycle routes on it
+// (issue #569).
 //
 //   - Flag off (the default): reads only the compute flag and returns
 //     nil.
@@ -91,10 +93,12 @@ func openAuthPools(getenv func(string) string, log *slog.Logger) (*authwrite.Poo
 }
 
 // validatePrimaryLine checks the summed per-replica demand of every
-// primary-line pool family (the auth library pools, admin_read included,
-// and the adminwrite writer pools) against the live primary line, whose
-// per-replica share is poolbudget.PrimaryPerReplicaShare. Zero demand
-// opens nothing and passes.
+// primary-line pool family (the auth library pools, admin_read and
+// session_write included, and the adminwrite writer pools) against the
+// live primary line, whose per-replica share is
+// poolbudget.PrimaryPerReplicaShare (33). At the defaults the auth pools
+// take 10 of it; a 22-connection adminwrite reservation would leave 1.
+// Zero demand opens nothing and passes.
 func validatePrimaryLine(authPerReplica, adminWritePerReplica int) error {
 	total := poolbudget.SaturatingAdd(authPerReplica, adminWritePerReplica)
 	if total == 0 {
