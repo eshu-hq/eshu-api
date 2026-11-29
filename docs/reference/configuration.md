@@ -195,7 +195,8 @@ operation gets its own enablement change.
 `ESHU_API_AUTH_COMPUTE` (`1` or `true`, any case) also makes the boot
 build core's auth wiring from the pinned library (coreserve v0.3.0;
 wired by `eshu-hq/eshu-api#508` at v0.2.0). With both library pools set it also serves the
-three auth-G2 reads (see the G2 section below); otherwise no route moves
+three auth-G2 reads, and with the admin read pool set too the nine auth-G3
+admin reads (see the G2 and G3 sections below); otherwise no route moves
 and the build is a startup check only.
 It reads the same variables core-api reads, unfiltered, and refuses the
 boot whenever core-api would:
@@ -220,7 +221,8 @@ boot whenever core-api would:
 
 On success the boot logs one info line, `library auth wiring built; no
 library route is mounted` (or `library auth wiring built; auth-G2 routes
-are mounted`), with `auth_g2_mounted`.
+are mounted`, or `library auth wiring built; auth-G2 and auth-G3 routes
+are mounted`), with `auth_g2_mounted` and `auth_g3_mounted`.
 
 ## Auth compute flag: library session, audit, and admin read pools
 
@@ -228,8 +230,8 @@ With `ESHU_API_AUTH_COMPUTE` on, the boot also loads up to three Postgres
 pools for the auth library: session and audit (`eshu-hq/eshu-api#512`)
 and admin read (`eshu-hq/eshu-api#556`). With session and audit both
 set, the auth-G2 reads run on them (next section); with one or none,
-nothing uses them. No route uses the admin read pool on this build; the
-auth-G3 admin reads will run on it (`eshu-hq/eshu-api#557`). Every pool
+nothing uses them. With all three set, the auth-G3 admin reads run on the
+admin read pool (`eshu-hq/eshu-api#557`, the G3 section below). Every pool
 connects lazily, so the boot never dials, and every pool
 pins the primary. A connection to a standby, a read-only primary, or a
 superuser login is refused. The superuser check needs the server to
@@ -271,8 +273,9 @@ is an unknown setting to the server, so the connect fails.
 
 The boot logs one info line, `auth library pools configured`, with the
 configured and absent pools, the per-replica demand, and the
-primary-line total. It never logs a DSN. Whether the G2 reads mount is
-reported by the library wiring line (`auth_g2_mounted`).
+primary-line total. It never logs a DSN. Whether the G2 and G3 reads
+mount is reported by the library wiring line (`auth_g2_mounted`,
+`auth_g3_mounted`).
 
 ## Auth compute flag: G2 session and self reads
 
@@ -323,6 +326,52 @@ DSNs set in the same change.
 on the routes answer the local `503`. The only rollback to a working
 lane is unsetting `ESHU_API_AUTH_COMPUTE`, which also reverts the G1
 reads.
+
+## Auth compute flag: G3 admin reads
+
+The nine admin reads `GET /api/v0/auth/admin/api-tokens`,
+`/auth/admin/audit/events`, `/auth/admin/audit/summary`,
+`/auth/admin/idp-group-mappings`, `/auth/admin/idp-providers`,
+`/auth/admin/role-assignments`, `/auth/admin/roles`,
+`/auth/admin/sign-in-policy`, and `/auth/local/invitations` (all under
+`/api/v0`), plus their trailing-slash spellings, switch on
+`ESHU_API_AUTH_COMPUTE` (`eshu-hq/eshu-api#557`). Merging this change
+enables nothing; the live flip is its own change.
+
+- **Flag off (the default):** the routes answer exactly as before (the
+  D3 wave gate or the admin sign-in-policy gate, then the core forward).
+- **Flag on with `ESHU_API_AUTH_ADMIN_READ_DSN`, both G2 DSNs, and an
+  enforcement source:** the pinned core library answers these routes
+  itself. Its handlers read the admin read pool; it judges every
+  credential (the shared key, scoped tokens, session cookies) on the
+  same chain as the G2 reads (session pool) and appends its denial audit
+  rows through the audit pool. Nothing reaches core. The answers are the
+  library's bytes, unchanged.
+- **Flag on with any of those unset (or no enforcement source):** these
+  routes answer the permanent local `503` (`backend_unavailable`,
+  `auth compute store is not configured`), never the relay. The boot logs
+  one WARN, `auth-G3 routes are not mounted`, naming every missing
+  variable, never a value.
+- **The three provider-config reads**
+  (`GET /api/v0/auth/admin/provider-configs`, `.../{provider_config_id}`,
+  `.../{provider_config_id}/revisions`) read sealed secrets. They stay on
+  the core relay in every state and move with the provider-config wave.
+- **Grants:** the census (`docs/decisions/auth-g3-census.md`) lists the
+  SELECT-only column grants the admin read role needs: no sealed-secret,
+  credential-hash, or key column, and no write. The shared-operator audit
+  summary reads `governance_audit_events` through the admin read pool, so
+  the audit role's grants stay `INSERT` plus `SELECT (event_id)`.
+
+**Upgrade trap:** with the flag on and no admin read DSN, an image at or
+past this change turns these nine routes, which relay to core today, into
+permanent `503`s. The admin read role, its secret, and its DSN must be
+live before such an image rolls to a flag-on deployment, and the image
+bump sets the DSN in the same change.
+
+**Rollback:** unsetting the admin read DSN does not restore service: with
+the flag on the routes answer the local `503`. The only rollback to a
+working lane is unsetting `ESHU_API_AUTH_COMPUTE`, which also reverts the
+G1 and G2 reads.
 
 ## OpenTelemetry providers (compute flag on)
 

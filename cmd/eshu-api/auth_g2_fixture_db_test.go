@@ -124,15 +124,27 @@ type g2Fixture struct {
 	auditDSN   string
 	sessRole   string
 	auditRole  string
+	// base is the cluster DSN and scratch the database name, for a later
+	// wave's roles.
+	base    string
+	scratch string
 }
 
 // newG2Fixture builds the scratch database, applies the core DDL,
 // creates the roles and grants, and seeds the rows. Cleanup drops it all.
 func newG2Fixture(t *testing.T) *g2Fixture {
 	t.Helper()
-	base := strings.TrimSpace(os.Getenv(authG2FixtureDSNEnv))
+	return newG2FixtureOn(t, authG2FixtureDSNEnv)
+}
+
+// newG2FixtureOn is newG2Fixture on the cluster dsnEnv names, so a later
+// wave's suite (auth-G3, eshu-hq/eshu-api#557) builds on the same G2
+// schema, roles, and seed under its own fixture variable.
+func newG2FixtureOn(t *testing.T, dsnEnv string) *g2Fixture {
+	t.Helper()
+	base := strings.TrimSpace(os.Getenv(dsnEnv))
 	if base == "" {
-		t.Skip(authG2FixtureDSNEnv + " unset: the auth-G2 differential needs a throwaway PostgreSQL")
+		t.Skip(dsnEnv + " unset: the auth library differential needs a throwaway PostgreSQL")
 	}
 	ctx := context.Background()
 	admin, err := sql.Open("pgx", base)
@@ -152,6 +164,7 @@ func newG2Fixture(t *testing.T) *g2Fixture {
 		_, _ = admin.ExecContext(ctx, "DROP ROLE IF EXISTS "+f.sessRole)
 		_, _ = admin.ExecContext(ctx, "DROP ROLE IF EXISTS "+f.auditRole)
 	})
+	f.base, f.scratch = base, scratch
 	f.ownerDSN = dsnWith(t, base, scratch, "", "")
 	f.sessionDSN = dsnWith(t, base, scratch, f.sessRole, g2FixturePassword)
 	f.auditDSN = dsnWith(t, base, scratch, f.auditRole, g2FixturePassword)

@@ -21,7 +21,8 @@ make ci
 `shell`, `image`, `govulncheck`, `gosec`, `actionlint`,
 `coreserve-consumer`, `quarantine-fixtures`, `live-postgres` (the
 `ESHU_TEST_PG_DSN` proofs against a throwaway PostgreSQL),
-`auth-g2-fixtures` (the auth-G2 differential fixtures), and
+`auth-g2-fixtures` (the auth-G2 differential fixtures),
+`auth-g3-fixtures` (the auth-G3 admin-read differential fixtures), and
 `live-neo4j` (the `ESHU_TEST_NEO4J_URI` graph-read proof against a
 throwaway Community Neo4j) by changed path — the root
 [CONTRIBUTING.md](../../CONTRIBUTING.md) maps which paths run which

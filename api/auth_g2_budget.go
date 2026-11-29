@@ -13,10 +13,11 @@ import (
 
 // Auth-G2 request budget (eshu-hq/eshu-api#524). The coreserve library
 // bounds none of the G2 store calls: its only timeout is the 500ms audit
-// append. serveAuthG2Local therefore wraps each flag-ON library call in
-// one deadline, AuthG2RequestBudget, applied once at the lane and never
-// per store. The flag-OFF d8 lane gets the original request with no
-// deadline.
+// append. serveAuthLibraryLocal (api/auth_library_lane.go) therefore wraps
+// each flag-ON library call in one deadline, AuthG2RequestBudget, applied
+// once at the lane and never per store. Every wave that serves a library
+// mux (G2, and G3 since eshu-hq/eshu-api#557) runs under it. The flag-OFF
+// legacy lanes get the original request with no deadline.
 //
 // On a context error the library's cookie path answers a bare 401, a false
 // denial of a valid cookie. Core has no budget, so there is no core answer

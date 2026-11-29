@@ -49,11 +49,13 @@ var adminSignInPolicyReadWave = []leafbRoute{
 
 // registerAdminSignInPolicyRead registers the family wave explicitly
 // inside the family gate, ahead of the generic proxy. Lives here (not
-// in routes()) so the shared router stays under the file-size cap.
+// in routes()) so the shared router stays under the file-size cap. The
+// auth-G3 seam (api/auth_g3_wave.go) switches the GET and its twin on the
+// compute flag per request; flag off it hands back this gated chain.
 func (s *Server) registerAdminSignInPolicyRead(mux *http.ServeMux) {
 	for _, entry := range adminSignInPolicyReadWave {
 		route := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.adminSignInPolicyReadGate(http.HandlerFunc(s.adminSignInPolicyTerminatedHandler(route))))
+		gated := s.instrumented(viaNative, s.authG3Seam(route, s.adminSignInPolicyReadGate(http.HandlerFunc(s.adminSignInPolicyTerminatedHandler(route)))))
 		mux.Handle(route, gated)
 		mux.Handle(route+"/", gated)
 	}

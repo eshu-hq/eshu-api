@@ -15,7 +15,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
-// libraryAuth is the coreserve v0.2.0 auth wiring the flag-ON boot
+// libraryAuth is the pinned coreserve auth wiring the flag-ON boot
 // builds (issue #508). With both auth library pools configured (issue
 // #514, auth-G2 L1) it also carries the one library mux the G2 seam
 // serves; otherwise no route mounts it and the wiring only proves at
@@ -36,6 +36,48 @@ type libraryAuth struct {
 	// g2 is the NewCoreServeMux behind the G2 seam (issue #514), or nil
 	// when a pool is absent: the G2 routes then answer the G1 local 503.
 	g2 http.Handler
+	// g3 is the NewCoreServeMux over the admin_read pool behind the G3
+	// seam (issue #557), or nil when its pool, a G2 pool, or an
+	// enforcement source is absent: the nine G3 reads then answer the G1
+	// local 503.
+	g3 http.Handler
+	// chain is the auth chain every wave's mux shares (auth_mux_build.go),
+	// or nil when G2 left it unbuilt.
+	chain *authLibraryChain
+	// connectCounters are the per-pool connect-failure counters the waves
+	// registered so far (registerAuthPoolTelemetry).
+	connectCounters map[authwrite.Pool]func(string)
+}
+
+// applyAuthComputeWith is applyAuthCompute with the auth library pools
+// the boot opened (nil when none). With the flag on it attaches every
+// wave library mux the boot built to srv.
+func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey string, pools *authwrite.Pools, log *slog.Logger) (*libraryAuth, error) {
+	authCompute := api.AuthComputeEnabled(getenv)
+	srv.WithAuthCompute(authCompute)
+	if !authCompute {
+		return nil, nil
+	}
+	mode, err := api.BootstrapModeFromEnv(getenv)
+	if err != nil {
+		return nil, err
+	}
+	srv.WithBootstrapMode(mode)
+	lib, err := buildLibraryAuthWith(getenv, mode, apiKey, pools, log)
+	if err != nil {
+		return nil, err
+	}
+	// The flag-ON OTEL registry (issue #513) follows the hand-rolled
+	// series on GET /metrics; flag off sets no appender, so the bytes
+	// stay the base golden.
+	srv.WithMetricsAppender(lib.telemetry.writeMetrics)
+	if lib.g2 != nil {
+		srv.WithAuthG2Library(lib.g2)
+	}
+	if lib.g3 != nil {
+		srv.WithAuthG3Library(lib.g3)
+	}
+	return lib, nil
 }
 
 // buildLibraryAuthWith builds the library auth wiring for the flag-ON
@@ -54,8 +96,10 @@ type libraryAuth struct {
 // before: G2 keeps the login flows dark. With both pools configured the
 // boot then builds the G2 library mux (buildAuthG2): a second wiring
 // over the session pool, the governance audit store over the audit
-// pool, and the one NewCoreServeMux. Every error names the compute flag
-// and never a DSN.
+// pool, and the G2 NewCoreServeMux. With the admin_read pool configured
+// too it builds the G3 library mux (buildAuthG3): a third wiring over the
+// admin_read pool on the same auth chain. Every error names the compute
+// flag and never a DSN.
 func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey string, pools *authwrite.Pools, log *slog.Logger) (*libraryAuth, error) {
 	cookieSecure, err := coreserve.ValidateCookieSecureMode(getenv(coreserve.CookieSecureModeEnv))
 	if err != nil {
@@ -85,20 +129,27 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 		governance: coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		telemetry:  tel,
 	}
-	if err := buildAuthG2(lib, authG2Inputs{
+	in := authLibraryInputs{
 		getenv:        getenv,
 		apiKey:        apiKey,
 		cookieSecure:  cookieSecure,
 		bootstrapMode: bootstrapMode,
 		pools:         pools,
 		log:           log,
-	}); err != nil {
-		tel.shutdown(context.Background())
-		return nil, err
+	}
+	// G2 first: it builds the shared auth chain the G3 mux reuses.
+	for _, build := range []func(*libraryAuth, authLibraryInputs) error{buildAuthG2, buildAuthG3} {
+		if err := build(lib, in); err != nil {
+			tel.shutdown(context.Background())
+			return nil, err
+		}
 	}
 	tel.installGlobals()
 	message := "library auth wiring built; no library route is mounted"
-	if lib.g2 != nil {
+	switch {
+	case lib.g2 != nil && lib.g3 != nil:
+		message = "library auth wiring built; auth-G2 and auth-G3 routes are mounted"
+	case lib.g2 != nil:
 		message = "library auth wiring built; auth-G2 routes are mounted"
 	}
 	log.Info(message,
@@ -107,6 +158,7 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 		"bootstrap_mode", bootstrapMode,
 		"trace_export", tel.traceExport(),
 		"auth_g2_mounted", lib.g2 != nil,
+		"auth_g3_mounted", lib.g3 != nil,
 	)
 	return lib, nil
 }
