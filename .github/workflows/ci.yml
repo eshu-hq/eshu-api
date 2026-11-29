@@ -25,9 +25,18 @@
 #   the run-test gate, and is a ci-complete need.
 # - `quarantine-fixtures` (eshu-hq/eshu-api#482 Q1) runs the sessionstore
 #   TestFixture_* suites against a throwaway postgres:18-alpine service
-#   container and fails if any of them skips. The reusable test lane has
-#   no database, so those suites skip there. It carries the run-test gate,
-#   and is a ci-complete need.
+#   container and fails if any of them skips. The reusable test lane sets
+#   no fixture DSN, so those suites skip there. It carries the run-test
+#   gate, and is a ci-complete need.
+# - `live-postgres` (eshu-hq/eshu-api#540) runs the ESHU_TEST_PG_DSN live
+#   proofs (internal/adminread, internal/adminwrite, internal/authread,
+#   cmd/eshu-api) under -race against the same pinned postgres:18-alpine
+#   service image and fails if any of them skips. The reusable's opt-in
+#   postgres-* inputs do not serve it: at this pin its test and race steps
+#   pass only TEST_TIMEOUT and CGO_CFLAGS, so no DSN reaches the tests and
+#   nothing fails on a skip. ci_live_postgres_test.go requires every test
+#   that reads the DSN to sit in a package and under a name this job runs.
+#   It carries the run-test gate, and is a ci-complete need.
 # - The `image` lane maps onto the reusable image inputs: a plain
 #   `docker build` of ./Dockerfile on the amd64 runner (no push), which
 #   keeps the build-only, linux/amd64 semantics. Tag pushes and main still
@@ -73,10 +82,14 @@
 # them, and the lint lane's 500-line cap counts the .go ones. So a pinned
 # .go copy rides the `go` class, every pinned copy rides `fixtures`, and a
 # pin-only PR runs every lane that reads the copies (test, coreserve-consumer,
-# quarantine-fixtures, plus lint, race and gosec for .go copies). The parity
-# scripts stay on parity and shell on purpose: no Go test reads scripts/.
-# ci_classifier_test.go replays
-# the filter against fixed path lists to keep that true.
+# quarantine-fixtures, live-postgres, plus lint, race and gosec for .go
+# copies). Since eshu-hq/eshu-api#540 the contract docs (contracts/*.md) and
+# docs/provenance.md ride `fixtures` too (api tests read them), every local
+# file scripts/check-parity.sh reads (Go sources, go.mod, go.sum,
+# openapi/components.json, two verbatim contract docs) rides `parity`, and
+# the parity scripts ride `fixtures` because ci_classifier_inputs_test.go
+# reads them. Prose stays laneless. ci_classifier_test.go and
+# ci_classifier_inputs_test.go replay the filter to keep that true.
 #
 # The coverage ratchet is live: coverage-floor sits at the measured total
 # (past the 90% finish line), is pinned equal to the Makefile by
@@ -91,7 +104,7 @@
 #   dorny/paths-filter v4                ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
 #   eshu-hq/.github go-collector-ci v2   f52630d858905cb54afa00125fb87b6bb5555cd1
 # Every other action runs inside the reusable at that same pin.
-# Pinned service image (quarantine-fixtures):
+# Pinned service image (quarantine-fixtures, live-postgres):
 #   postgres:18-alpine  sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
 
 name: ci
@@ -161,6 +174,16 @@ jobs:
               # Every pinned copy (#537): api/ and internal/ tests open the
               # .go and .md copies (the .sql one in DSN-gated live tests).
               - 'contracts/upstream/**'
+              # Contract docs and the pin record (#540): api/version_test.go
+              # and the D7 pin tests read them, so they are test inputs,
+              # not prose.
+              - 'contracts/*.md'
+              - 'docs/provenance.md'
+              # The parity scripts (#540): ci_classifier_inputs_test.go reads
+              # them to prove every local file they name selects parity.
+              - 'scripts/check-parity.sh'
+              - 'scripts/check-parity-selftest.sh'
+              - 'scripts/parity.d/**'
               - '!.github/**'
               - '!.golangci.yml'
             shell:
@@ -170,7 +193,9 @@ jobs:
               - 'go.sum'
             parity:
               # Byte-exact upstream copies plus the script and pin record
-              # that prove them; never build inputs (see docs/provenance.md).
+              # that prove them; the pinned copies are never build inputs (see
+              # docs/provenance.md). The class also carries the local files the
+              # gate reads (eshu-hq/eshu-api#540, below).
               # The gate self-test (eshu-hq/eshu-api#465) rides this class
               # so a change to it runs the parity job that executes it.
               - 'contracts/upstream/**'
@@ -180,6 +205,22 @@ jobs:
               # wave PR touching only .go plus a fragment still runs parity.
               - 'scripts/parity.d/**'
               - 'docs/provenance.md'
+              # Local inputs the gate reads besides the pinned copies (#540):
+              # go list over api/, internal/ and cmd/, the lane-file greps and
+              # the verbatim openapi/ copies (.go), the library pins and
+              # closure (go.mod, go.sum), the component schemas, and the two
+              # verbatim contract docs kept outside upstream/.
+              # '**/*.go' is deliberately conservative: it also selects parity
+              # for the coreserve consumer module and the root ci_*_test.go
+              # files, which the gate does not read. Parity is the longest lane
+              # (about 8 minutes on main), so narrow it only with matching
+              # classifier cases.
+              - '**/*.go'
+              - 'go.mod'
+              - 'go.sum'
+              - 'openapi/components.json'
+              - 'contracts/content-search-read-admission.md'
+              - 'contracts/code-search-read-admission.md'
             workflows:
               - '.github/workflows/**'
             image:
@@ -349,8 +390,70 @@ jobs:
             fi
           done
 
+  live-postgres:
+    # eshu-hq/eshu-api#540: the ESHU_TEST_PG_DSN live proofs (the
+    # internal/adminread reader lanes, the internal/adminwrite writer pool,
+    # the internal/authread store and the cmd/eshu-api boot) create scratch
+    # databases and roles on a throwaway PostgreSQL. `lanes / test` and
+    # `lanes / race` set no DSN, so there they skip; this job gives them a
+    # service-container cluster (the DSN user is its superuser, which the
+    # proofs need to create databases and roles), runs them under -race,
+    # and fails on any SKIP. Same gate as run-test.
+    needs: [changes]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_PASSWORD: liveproof
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Live proofs against throwaway PostgreSQL (fail on any skip)
+        # cmd/eshu-api and internal/authread link the shared library's
+        # tree-sitter graph, whose vendored BSD bsearch.h collides with
+        # glibc's _Generic bsearch in C23 mode: pin the pre-C23 standard,
+        # as the coreserve-consumer job does.
+        env:
+          CGO_CFLAGS: -std=gnu17
+          ESHU_TEST_PG_DSN: postgres://postgres:liveproof@localhost:5432/postgres?sslmode=disable
+        run: |
+          set -euo pipefail
+          pkgs=(./cmd/eshu-api/ ./internal/adminread/ ./internal/adminwrite/ ./internal/authread/)
+          # Capture the listing first so a compile failure fails the step
+          # with its own error; list under -race so the run reuses the build.
+          listing="$(go test -race "${pkgs[@]}" -list 'Live')"
+          mapfile -t proofs < <(grep '^Test' <<<"$listing")
+          if [ "${#proofs[@]}" -lt 1 ]; then
+            echo "::error::no live proof listed"
+            exit 1
+          fi
+          go test -race "${pkgs[@]}" -run 'Live' -count=1 -timeout 5m -v 2>&1 | tee live-postgres.log
+          if grep -E -- '--- SKIP' live-postgres.log; then
+            echo "::error::a live proof skipped: the PostgreSQL proof did not run"
+            exit 1
+          fi
+          for name in "${proofs[@]}"; do
+            if ! grep -q -- "--- PASS: ${name} " live-postgres.log; then
+              echo "::error::${name} did not PASS"
+              exit 1
+            fi
+          done
+
   ci-complete:
-    needs: [changes, parity, lanes, coreserve-consumer, quarantine-fixtures]
+    needs: [changes, parity, lanes, coreserve-consumer, quarantine-fixtures, live-postgres]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

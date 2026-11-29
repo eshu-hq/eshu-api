@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package ciworkflow
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+var (
+	docPinLanes   = []string{"coreserve-consumer", "live-postgres", "quarantine-fixtures", "test"}
+	goSourceLanes = []string{"coreserve-consumer", "gosec", "lint", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}
+
+	// parityScriptPath finds repo-relative path literals in the parity
+	// scripts. Upstream source paths match too; only the ones that exist
+	// in this tree are local inputs.
+	parityScriptPath = regexp.MustCompile(`(?:api|cmd|contracts|docs|internal|openapi|scripts)/[A-Za-z0-9_./-]*[A-Za-z0-9_]`)
+)
+
+// TestClassifierContractDocsSelectTest pins eshu-hq/eshu-api#540 A: the
+// api tests read the contract docs and the pin record, so a change to one
+// runs the lanes that read test inputs. Prose stays laneless.
+func TestClassifierContractDocsSelectTest(t *testing.T) {
+	t.Parallel()
+
+	withParity := append(slices.Clone(docPinLanes), "parity")
+	slices.Sort(withParity)
+	for name, tc := range map[string]struct {
+		paths []string
+		want  []string
+	}{
+		"contract doc":           {[]string{"contracts/d7-admin-four.md"}, docPinLanes},
+		"pin record":             {[]string{"docs/provenance.md"}, withParity},
+		"verbatim contract copy": {[]string{"contracts/content-search-read-admission.md"}, withParity},
+		"prose with a contract":  {[]string{"README.md", "contracts/setup-admission.md"}, docPinLanes},
+		"prose only": {[]string{
+			"README.md", "CONTRIBUTING.md", "LICENSE", "docs/parity.md", "docs/contributing/README.md",
+			"docs/decisions/admin-p0-census.md", "internal/sessionstore/migrations/README.md",
+		}, []string{}},
+	} {
+		if got := selectedLanes(t, tc.paths); !slices.Equal(got, tc.want) {
+			t.Errorf("%s %v: lanes = %v, want %v", name, tc.paths, got, tc.want)
+		}
+	}
+}
+
+// TestClassifierEveryContractDocSelectsTest walks contracts/ so a new
+// contract doc is a test input the day it lands, without widening misc.
+func TestClassifierEveryContractDocSelectsTest(t *testing.T) {
+	t.Parallel()
+
+	docs, err := filepath.Glob("contracts/*.md")
+	if err != nil || len(docs) == 0 {
+		t.Fatalf("contracts/*.md matched %d files (%v), want the contract docs", len(docs), err)
+	}
+	var untested, wide []string
+	for _, doc := range docs {
+		doc = filepath.ToSlash(doc)
+		if !slices.Contains(selectedLanes(t, []string{doc}), "test") {
+			untested = append(untested, doc)
+		}
+		if classify(t, []string{doc})["misc"] {
+			wide = append(wide, doc)
+		}
+	}
+	if len(untested) > 0 {
+		t.Errorf("%d contract docs select no test lane, first %s", len(untested), untested[0])
+	}
+	if len(wide) > 0 {
+		t.Errorf("%d contract docs set misc and run the full Go lanes, first %s", len(wide), wide[0])
+	}
+}
+
+// TestClassifierParityInputsSelectParity pins eshu-hq/eshu-api#540 B: the
+// parity gate runs go list over api/, internal/ and cmd/, reads go.mod for
+// the library pins, and compares openapi/ and contract files, so each of
+// them selects parity.
+func TestClassifierParityInputsSelectParity(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		paths []string
+		want  []string
+	}{
+		"api source":        {[]string{"api/family.go"}, goSourceLanes},
+		"internal source":   {[]string{"internal/adminread/adminread.go"}, goSourceLanes},
+		"cmd source":        {[]string{"cmd/eshu-api/main.go"}, goSourceLanes},
+		"openapi copy":      {[]string{"openapi/paths/status/compare.go"}, goSourceLanes},
+		"go.mod":            {[]string{"go.mod"}, append([]string{"coreserve-consumer", "gosec", "govulncheck"}, goSourceLanes[2:]...)},
+		"component schemas": {[]string{"openapi/components.json"}, []string{"coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "test"}},
+		"closure golden":    {[]string{"scripts/coreserve-v0.2.0-closure.txt"}, []string{"coreserve-consumer", "image", "lint", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}},
+		"lint config":       {[]string{".golangci.yml"}, []string{"coreserve-consumer", "gosec", "lint", "live-postgres", "quarantine-fixtures", "race", "test"}},
+	} {
+		if got := selectedLanes(t, tc.paths); !slices.Equal(got, tc.want) {
+			t.Errorf("%s %v: lanes = %v, want %v", name, tc.paths, got, tc.want)
+		}
+	}
+}
+
+// TestClassifierParityScriptFilesSelectParity reads the parity scripts and
+// requires every file of this tree they name to select parity, so a new
+// local input cannot land outside the class.
+func TestClassifierParityScriptFilesSelectParity(t *testing.T) {
+	t.Parallel()
+
+	scripts, err := filepath.Glob("scripts/parity.d/*.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scripts = append(scripts, "scripts/check-parity.sh", "scripts/check-parity-selftest.sh")
+	seen := map[string]bool{}
+	var (
+		sawGo, sawDoc, sawJSON bool
+		missing                []string
+	)
+	for _, script := range scripts {
+		for _, path := range parityScriptPath.FindAllString(stripComments(readFile(t, script)), -1) {
+			if seen[path] {
+				continue
+			}
+			seen[path] = true
+			if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+				continue
+			}
+			sawGo = sawGo || strings.HasSuffix(path, ".go")
+			sawDoc = sawDoc || strings.HasSuffix(path, ".md")
+			sawJSON = sawJSON || strings.HasSuffix(path, ".json")
+			if !slices.Contains(selectedLanes(t, []string{path}), "parity") {
+				missing = append(missing, path)
+			}
+		}
+	}
+	if len(missing) > 0 {
+		t.Errorf("%d files the parity scripts name select no parity lane, first %s", len(missing), missing[0])
+	}
+	if !sawGo || !sawDoc || !sawJSON {
+		t.Fatalf("parity scripts name local .go=%v .md=%v .json=%v files, want all three", sawGo, sawDoc, sawJSON)
+	}
+}
