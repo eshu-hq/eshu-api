@@ -71,30 +71,14 @@ func newServer(coreBaseURL, apiKey string, log *slog.Logger) *server {
 // while the lane is live and changes nothing while it stays dark.
 // It is the same variable the core seeding reads. Flag ON also builds
 // the coreserve v0.2.0 library auth wiring (issue #508, see
-// buildLibraryAuth) and returns it for the boot to hold; no route
-// mounts it yet. Flag ON also appends the library's OTEL registry to
-// GET /metrics. Flag OFF returns before reading any library or OTEL
-// input and holds nothing.
+// buildLibraryAuthWith) and returns it for the boot to hold. Flag ON also
+// appends the library's OTEL registry to GET /metrics. Flag OFF returns
+// before reading any library or OTEL input and holds nothing. This form
+// has no auth library pools, so no G2 route mounts; the boot calls
+// applyAuthComputeWith (cmd/eshu-api/auth_g2_boot.go) with the pools it
+// opened.
 func applyAuthCompute(srv *api.Server, getenv func(string) string, apiKey string, log *slog.Logger) (*libraryAuth, error) {
-	authCompute := api.AuthComputeEnabled(getenv)
-	srv.WithAuthCompute(authCompute)
-	if !authCompute {
-		return nil, nil
-	}
-	mode, err := api.BootstrapModeFromEnv(getenv)
-	if err != nil {
-		return nil, err
-	}
-	srv.WithBootstrapMode(mode)
-	lib, err := buildLibraryAuth(getenv, mode, apiKey, log)
-	if err != nil {
-		return nil, err
-	}
-	// The flag-ON OTEL registry (issue #513) follows the hand-rolled
-	// series on GET /metrics; flag off sets no appender, so the bytes
-	// stay the base golden.
-	srv.WithMetricsAppender(lib.telemetry.writeMetrics)
-	return lib, nil
+	return applyAuthComputeWith(srv, getenv, apiKey, nil, log)
 }
 
 // adminReadOpenTimeout bounds reader-pool establishment at boot: a

@@ -1,0 +1,9 @@
+GET /api/v0/auth/browser-session => GET /api/v0/auth/browser-session
+GET /api/v0/auth/browser-session/ => GET /api/v0/auth/browser-session/
+GET /api/v0/auth/browser-session/probe => GET /api/v0/auth/browser-session/
+GET /api/v0/auth/profile => GET /api/v0/auth/profile
+GET /api/v0/auth/profile/ => GET /api/v0/auth/profile/
+GET /api/v0/auth/profile/probe => GET /api/v0/auth/profile/
+GET /api/v0/auth/sessions => GET /api/v0/auth/sessions
+GET /api/v0/auth/sessions/ => GET /api/v0/auth/sessions/
+GET /api/v0/auth/sessions/probe => GET /api/v0/auth/sessions/
