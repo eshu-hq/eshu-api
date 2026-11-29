@@ -22,12 +22,15 @@ const (
 	sentPort = "54329"
 	sentDB   = "sentineldb9f3"
 	sentMax  = "sentinelmax9f3"
+	sentPath = "sentinelpath9f3"
 )
 
-var sentinels = []string{sentUser, sentPass, sentHost, sentPort, sentDB, sentMax}
+var sentinels = []string{sentUser, sentPass, sentHost, sentPort, sentDB, sentMax, sentPath}
 
+// sentinelDSN carries a search_path the pool overrides, so the redaction
+// tests also prove the overridden value never leaks.
 func sentinelDSN() string {
-	return fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable", sentUser, sentPass, sentHost, sentPort, sentDB)
+	return fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable&search_path=%s", sentUser, sentPass, sentHost, sentPort, sentDB, sentPath)
 }
 
 func assertClean(t *testing.T, what, text string) {

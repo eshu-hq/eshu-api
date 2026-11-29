@@ -18,8 +18,9 @@ import (
 )
 
 // TestAdminWriteLiveProof runs the pool against a real PostgreSQL. It
-// proves a non-superuser login role connects through Open and a superuser
-// DSN is refused with ErrSuperuser. It runs only when ESHU_TEST_PG_DSN
+// proves a non-superuser login role connects through Open, every session
+// runs with search_path=public over a role default and a DSN value, and a
+// superuser DSN is refused with ErrSuperuser. It runs only when ESHU_TEST_PG_DSN
 // names a superuser DSN; otherwise it skips, per the repo fixture
 // convention.
 func TestAdminWriteLiveProof(t *testing.T) {
@@ -41,9 +42,10 @@ func TestAdminWriteLiveProof(t *testing.T) {
 		t.Fatalf("create role: %v", err)
 	}
 	defer func() { _, _ = admin.Exec(ctx, "DROP ROLE IF EXISTS "+role) }()
+	login := withUser(t, base, role, "livepw")
 
 	t.Run("non-superuser login connects", func(t *testing.T) {
-		db := liveDB(t, withUser(t, base, role, "livepw"))
+		db := liveDB(t, login)
 		var user string
 		var recovering bool
 		if err := db.QueryRowContext(ctx, "SELECT current_user, pg_is_in_recovery()").Scan(&user, &recovering); err != nil {
@@ -51,6 +53,55 @@ func TestAdminWriteLiveProof(t *testing.T) {
 		}
 		if user != role || recovering {
 			t.Fatalf("user=%q recovering=%v", user, recovering)
+		}
+	})
+
+	t.Run("search_path is public through the pool", func(t *testing.T) {
+		if got := showSearchPath(ctx, t, liveDB(t, login)); got != "public" {
+			t.Fatalf("search_path = %q, want public", got)
+		}
+	})
+
+	t.Run("role default search_path is overridden", func(t *testing.T) {
+		if _, err := admin.Exec(ctx, "ALTER ROLE "+role+" SET search_path = adminwrite_live_other"); err != nil {
+			t.Fatalf("alter role: %v", err)
+		}
+		raw, err := pgx.Connect(ctx, login)
+		if err != nil {
+			t.Fatalf("raw connect: %v", err)
+		}
+		defer func() { _ = raw.Close(ctx) }()
+		var rawPath string
+		if err := raw.QueryRow(ctx, "SHOW search_path").Scan(&rawPath); err != nil {
+			t.Fatalf("raw show: %v", err)
+		}
+		if rawPath != "adminwrite_live_other" {
+			t.Fatalf("positive control: raw search_path = %q, want the role default", rawPath)
+		}
+		if got := showSearchPath(ctx, t, liveDB(t, login)); got != "public" {
+			t.Fatalf("pool search_path = %q, want public over the role default", got)
+		}
+	})
+
+	t.Run("DSN search_path is overridden", func(t *testing.T) {
+		for pair, want := range map[string]string{
+			"search_path=adminwrite_live_dsn":                "adminwrite_live_dsn",
+			"options=-c%20search_path%3Dadminwrite_live_opt": "adminwrite_live_opt",
+		} {
+			dsn := withQuery(login, pair)
+			raw, err := pgx.Connect(ctx, dsn)
+			if err != nil {
+				t.Fatalf("%s: raw connect: %v", pair, err)
+			}
+			var rawPath string
+			err = raw.QueryRow(ctx, "SHOW search_path").Scan(&rawPath)
+			_ = raw.Close(ctx)
+			if err != nil || rawPath != want {
+				t.Errorf("%s: positive control: raw search_path = %q (%v), want %q", pair, rawPath, err, want)
+			}
+			if got := showSearchPath(ctx, t, liveDB(t, dsn)); got != "public" {
+				t.Errorf("%s: search_path = %q, want public", pair, got)
+			}
 		}
 	})
 
@@ -91,4 +142,25 @@ func withUser(t *testing.T, base, user, pass string) string {
 	}
 	u.User = url.UserPassword(user, pass)
 	return u.String()
+}
+
+// withQuery appends one pre-encoded query pair to dsn. It does not use
+// url.Values.Encode: that writes a space as "+", which the server then
+// reads as part of the options parameter name.
+func withQuery(dsn, pair string) string {
+	if strings.Contains(dsn, "?") {
+		return dsn + "&" + pair
+	}
+	return dsn + "?" + pair
+}
+
+// showSearchPath reports the session search_path of a fresh pooled
+// connection.
+func showSearchPath(ctx context.Context, t *testing.T, db *sql.DB) string {
+	t.Helper()
+	var path string
+	if err := db.QueryRowContext(ctx, "SHOW search_path").Scan(&path); err != nil {
+		t.Fatalf("show search_path through pool: %v", err)
+	}
+	return path
 }
