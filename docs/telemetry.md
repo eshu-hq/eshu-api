@@ -102,7 +102,11 @@ message, and `details.reason` `timeout`. It files `local_retryable_503`,
 and the request log line says `failure=timeout` with `retry_after=true`.
 No metric family is added. An answer the library wrote before the
 deadline passes through unchanged, and a canceled caller is not an
-expiry. Flag off, the d8 lane gets no deadline. After a stalled
+expiry. When one request's expiry closes a pooled connection, a sibling
+a few microseconds from its own deadline can reach the closed connection
+and get the library's own retryable `503` (`identity store temporarily
+unavailable; retry shortly`) first; it is still a `503` with
+`Retry-After` and never a `401`. Flag off, the d8 lane gets no deadline. After a stalled
 handshake, `eshu_api_db_pool_open_connections` and
 `eshu_api_db_pool_in_use_connections` can stay up after the `503`s went
 out. database/sql counts a dial in progress as open and in use, and a

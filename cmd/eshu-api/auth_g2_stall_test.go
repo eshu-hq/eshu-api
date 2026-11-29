@@ -257,6 +257,11 @@ func TestAuthG2StalledStoreReturnsWithinBudget(t *testing.T) {
 	}
 }
 
+// stallLibraryUnavailable is the library's own retryable 503 text for a
+// credential its identity store could not evaluate
+// (querycontract.ErrIdentityStoreUnavailable).
+const stallLibraryUnavailable = "identity store temporarily unavailable; retry shortly"
+
 // stallRequest runs one request against the stalled dest and checks the
 // lane 503 arrives inside the budget plus slack. It reports with Errorf
 // only, so goroutines may call it.
@@ -274,8 +279,15 @@ func stallRequest(t *testing.T, dest http.Handler, path string, c g2Case) {
 	if rec.Header().Get("Retry-After") == "" {
 		t.Errorf("GET %s [%s] 503 has no Retry-After", path, c.name)
 	}
-	if !strings.Contains(rec.Body.String(), `"backend_unavailable"`) {
-		t.Errorf("GET %s [%s] body %q, want backend_unavailable", path, c.name, rec.Body.String())
+	// The lane's expiry answer carries backend_unavailable. A request whose
+	// store connection a sibling's expiry closed microseconds earlier gets
+	// the library's own retryable 503 instead (scopedtoken classifies a
+	// closed connection as ErrIdentityStoreUnavailable): the credential was
+	// never judged, it carries Retry-After, and it is not a 401, so it meets
+	// the same contract. Under -race on a loaded runner about 3 of 10 runs
+	// saw it on the scoped-token class.
+	if body := rec.Body.String(); !strings.Contains(body, `"backend_unavailable"`) && !strings.Contains(body, stallLibraryUnavailable) {
+		t.Errorf("GET %s [%s] body %q, want backend_unavailable or the library's identity store unavailable 503", path, c.name, body)
 	}
 	if limit := api.AuthG2RequestBudget + stallSlack; elapsed > limit {
 		t.Errorf("GET %s [%s] took %s, want under %s", path, c.name, elapsed, limit)
