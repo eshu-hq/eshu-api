@@ -194,6 +194,28 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if got := PrimaryLine(22 + 6).Total(); got != 989 {
 		t.Fatalf("adminwrite plus auth total = %d, want 989", got)
 	}
+	// G3 L0b (eshu-hq/eshu-api#556): the auth admin_read pool (2) takes
+	// the auth library demand from 6 to 8.
+	if got := PrimaryLine(22 + 8).Total(); got != 993 {
+		t.Fatalf("adminwrite plus auth with admin_read total = %d, want 993", got)
+	}
+}
+
+// TestPrimaryPerReplicaShare pins the share every primary-line pool
+// family splits: (1000 - 873 - 60) / (1 + 1) = 33 per replica. The
+// share passes and one more connection refuses.
+func TestPrimaryPerReplicaShare(t *testing.T) {
+	t.Parallel()
+	share := PrimaryPerReplicaShare()
+	if share != 33 {
+		t.Fatalf("PrimaryPerReplicaShare() = %d, want 33", share)
+	}
+	if err := PrimaryLine(share).Validate(); err != nil {
+		t.Fatalf("the share must pass: %v", err)
+	}
+	if err := PrimaryLine(share + 1).Validate(); err == nil {
+		t.Fatal("one connection over the share must refuse")
+	}
 }
 
 // TestSaturatingArithmeticNeverWraps pins the overflow guard behind

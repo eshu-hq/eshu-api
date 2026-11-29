@@ -82,7 +82,9 @@ var g2PoolLabel = map[authwrite.Pool]string{
 // 2 x 9 series before any failure.
 func TestAuthG2ConnectFailuresOnMetrics(t *testing.T) {
 	reasons := authwrite.ConnectReasons()
-	for _, target := range authwrite.All() {
+	// The G2 pools only: the boot counts connect failures for the pools the
+	// G2 mux registers (the admin_read pool is the G3 mux's, #557).
+	for _, target := range []authwrite.Pool{authwrite.Session, authwrite.Audit} {
 		for scenario, want := range map[string]string{"refused": "refused", "auth": "auth"} {
 			t.Run(string(target)+"/"+scenario, func(t *testing.T) {
 				dsn := map[authwrite.Pool]string{authwrite.Session: g2SessionTestDSN, authwrite.Audit: g2AuditTestDSN}

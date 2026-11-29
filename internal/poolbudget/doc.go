@@ -8,7 +8,8 @@
 // max_connections, and Validate rejects a bare per-pod number.
 //
 // PrimaryLine is the single source of the live primary-line inputs
-// (primary.go). The reader lanes (internal/adminread, internal/authread)
+// (primary.go), and PrimaryPerReplicaShare is the per-replica demand
+// they admit, which the authwrite and adminwrite pool families split. The reader lanes (internal/adminread, internal/authread)
 // size their replica line with the same Budget and their own inputs.
 //
 // The type moved here (issue eshu-hq/eshu-api#512) out of the D8

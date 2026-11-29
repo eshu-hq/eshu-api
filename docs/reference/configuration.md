@@ -221,16 +221,19 @@ On success the boot logs one info line, `library auth wiring built; no
 library route is mounted` (or `library auth wiring built; auth-G2 routes
 are mounted`), with `auth_g2_mounted`.
 
-## Auth compute flag: library session and audit pools
+## Auth compute flag: library session, audit, and admin read pools
 
-With `ESHU_API_AUTH_COMPUTE` on, the boot also loads two Postgres pools
-for the auth library (`eshu-hq/eshu-api#512`). With both set, the auth-G2
-reads run on them (next section); with one or none, nothing uses them.
-Both pools connect lazily, so the boot never dials, and both
-pin the primary. A connection to a standby, a read-only primary, or a
+With `ESHU_API_AUTH_COMPUTE` on, the boot also loads up to three Postgres
+pools for the auth library: session and audit (`eshu-hq/eshu-api#512`)
+and admin read (`eshu-hq/eshu-api#556`). With session and audit both
+set, the auth-G2 reads run on them (next section); with one or none,
+nothing uses them. No route uses the admin read pool on this build; the
+auth-G3 admin reads will run on it (`eshu-hq/eshu-api#557`). Every pool
+connects lazily, so the boot never dials, and every pool
+pins the primary. A connection to a standby, a read-only primary, or a
 superuser login is refused. The superuser check needs the server to
-report `is_superuser`, so it can miss behind a connection pooler. Both
-pools start every session with `search_path=public`; a `search_path` in
+report `is_superuser`, so it can miss behind a connection pooler. Every
+pool starts every session with `search_path=public`; a `search_path` in
 the DSN, in its `options`, or on the role does not change it. The
 override ignores key case, so `SEARCH_PATH` or `Search_Path` in the DSN
 is dropped too. A differently cased `options` key (`Options`, `OPTIONS`)
@@ -242,25 +245,28 @@ is an unknown setting to the server, so the connect fails.
 | `ESHU_API_AUTH_SESSION_MAX_CONNS` (env) | `4` | Per-replica session pool ceiling. Minimum `2` |
 | `ESHU_API_AUTH_AUDIT_DSN` (env) | empty | Governance-audit pool DSN, role `eshu_api_authlib_audit`. Unset leaves the pool absent |
 | `ESHU_API_AUTH_AUDIT_MAX_CONNS` (env) | `2` | Per-replica audit pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_ADMIN_READ_DSN` (env) | empty | Admin read pool DSN, role `eshu_api_authlib_admin_read` (SELECT-only). Unset leaves the pool absent |
+| `ESHU_API_AUTH_ADMIN_READ_MAX_CONNS` (env) | `2` | Per-replica admin read pool ceiling. Minimum `2` |
 
 - **Flag off (the default):** none of these variables is read, and
   `ESHU_LOCAL_AUTH` combines with anything as before.
 - **Flag on, a DSN unset:** that pool is absent. The boot does not refuse.
 - **Refuses the boot:** a `_MAX_CONNS` without its DSN; a `_MAX_CONNS`
   that is not a whole number from `2` to `1000`; a DSN that does not
-  parse; both DSNs on the same login (user plus `role`); a budget
-  overflow; `ESHU_LOCAL_AUTH` on together with either DSN. Errors name
-  the variable, never its value.
+  parse; any two DSNs on the same login (user plus `role`); a budget
+  overflow; `ESHU_LOCAL_AUTH` on together with any of these DSNs. Errors
+  name the variable, never its value.
 - **Credentials:** use a dedicated role for each pool. Never use
   `eshu_api_session_rw`, the G1 reader role, or the owner login.
-- **Budget:** the two pools are sized on the primary line together with
-  the admin writer pools: `(4 + 2) x (1 replica + 1 surge) = 12` at the
-  defaults. The line is `max_connections 1000`, minus a worst case of
-  873 for the rest of the fleet, minus 10 reserved and a 50-connection
-  floor. That leaves 67 connections, so the combined per-replica ceiling
+- **Budget:** the pools are sized on the primary line together with
+  the admin writer pools. At the defaults they take `4 + 2 + 2 = 8`
+  connections per replica (6 before the admin read pool):
+  `(4 + 2 + 2) x (1 replica + 1 surge) = 16`. The line is
+  `max_connections 1000`, minus a worst case of 873 for the rest of the
+  fleet, minus 10 reserved and a 50-connection floor. That leaves 67 connections, so the combined per-replica ceiling
   can be at most 33. No admin writer pool opens on this build. These
   inputs are QA census numbers. Run a fresh census before you set
-  either DSN on a live primary.
+  any of these DSNs on a live primary.
 
 The boot logs one info line, `auth library pools configured`, with the
 configured and absent pools, the per-replica demand, and the

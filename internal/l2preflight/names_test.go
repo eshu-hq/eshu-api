@@ -61,7 +61,10 @@ func TestPreflightNamesMatchTheBoot(t *testing.T) {
 			t.Errorf("%s = %q: no preflight row checks it", where, name)
 		}
 	}
-	if len(authwrite.All()) != 2 {
-		t.Errorf("authwrite has %d pools; the preflight checks two G2 DSNs", len(authwrite.All()))
+	// The preflight checks the two G2 DSNs. The G3 admin_read pool
+	// (eshu-hq/eshu-api#556) has no preflight row until the G3 wave
+	// extends the preflight; a fourth pool must trip this too.
+	if got := authwrite.All(); len(got) != 3 || got[2] != authwrite.AdminRead {
+		t.Errorf("authwrite pools = %v; the preflight checks the two G2 DSNs and admin_read is pending its G3 row", got)
 	}
 }
