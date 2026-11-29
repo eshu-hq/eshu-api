@@ -17,8 +17,11 @@ import (
 // Authorization header), and body forward to the same core route, and
 // core bytes relay back unmodified. Dest mints no idempotency key,
 // keeps no ledger row, appends no audit event, and runs no finalize —
-// the claim/complete pair (where the core handler has one) runs inside
-// the core handler on every forwarded request.
+// since eshu-hq/eshu#11783 the optional Idempotency-Key header claim
+// and complete on the shared admin_replay_requests ledger, and the
+// accepted and deny audit events, run inside the core handler on every
+// forwarded request. The header itself is pinned in
+// d7_idempotency_header_test.go.
 
 // d7NativeCases covers the four tier-C clone routes with concrete
 // request paths: backfill, dead-letter, reindex, and skip.
@@ -111,7 +114,7 @@ func TestD7Native_DenyBranchShapePinned(t *testing.T) {
 // Authorization header), and body forward to the same core route, and
 // the core's status, headers, and body come back untouched across the
 // pinned outcomes — 200/202 results and recorded outcomes, duplicate
-// deliveries, the 400 validation refusals, the missing-key 400 (dest
+// deliveries, the 400 validation refusals, the invalid-key 400 (dest
 // invents no key validation: it forwards and relays core's refusal),
 // the 409s (key-reuse and in-progress, whose single upstream hit proves
 // dest never retries a conflict), the core 403s, the core 500, and the
@@ -119,10 +122,11 @@ func TestD7Native_DenyBranchShapePinned(t *testing.T) {
 // proving dest never invents or strips the core's retry signal). Every
 // case runs in both negotiated shapes.
 //
-// Core bodies below are representative wire strings where core owns
-// the text (fixed WriteError refusals and conflict answers from the
-// in-tree handlers at the provenance pin); the relay — not the
-// text — is what this test pins.
+// Core bodies below are representative, not byte-exact: the detail
+// text follows core's fixed refusal and Idempotency-Key conflict
+// messages, but core's field order differs; the relay — not the text —
+// is what this test pins. An idempotency_key field in a payload is
+// opaque caller bytes, not core's key carrier (that is the header).
 func TestD7Native_WriteThroughRelaysCoreBytes(t *testing.T) {
 	t.Parallel()
 
@@ -150,15 +154,15 @@ func TestD7Native_WriteThroughRelaysCoreBytes(t *testing.T) {
 		{"backfill duplicate 200", 0, http.StatusOK, nil, backfilled + `,"duplicate":true`, backfillPayload, ""},
 		{"dead-letter", 1, http.StatusOK, nil, deadLettered, deadLetterPayload, ""},
 		{"dead-letter refused 400", 1, http.StatusBadRequest, nil, `{"error":"Bad Request","detail":"work_item_ids is required"}`, `{"reason":"x","idempotency_key":"k-d1"}`, ""},
-		{"dead-letter key reuse 409", 1, http.StatusConflict, nil, `{"error":"Conflict","detail":"idempotency_key was already used with different parameters"}`, deadLetterPayload, ""},
-		{"dead-letter in progress 409", 1, http.StatusConflict, nil, `{"error":"Conflict","detail":"a request with this idempotency_key is already in progress"}`, deadLetterPayload, ""},
+		{"dead-letter key reuse 409", 1, http.StatusConflict, nil, `{"error":"Conflict","detail":"Idempotency-Key was already used with a different request"}`, deadLetterPayload, ""},
+		{"dead-letter in progress 409", 1, http.StatusConflict, nil, `{"error":"Conflict","detail":"a request for this Idempotency-Key is already in progress"}`, deadLetterPayload, ""},
 		{"reindex fleet 202", 2, http.StatusAccepted, nil, reindexedFleet, reindexFleetPayload, ""},
 		{"reindex fleet force query 202", 2, http.StatusAccepted, nil, reindexedFleet, reindexFleetPayload, "force=true"},
 		{"reindex repository 202", 2, http.StatusAccepted, nil, reindexedRepo, reindexRepoPayload, ""},
 		{"reindex refused 400", 2, http.StatusBadRequest, nil, `{"error":"Bad Request","detail":"unknown repository selector: nope"}`, `{"scope":"repository","repositories":["nope"]}`, ""},
 		{"skip", 3, http.StatusOK, nil, skipped, skipPayload, ""},
 		{"skip ambiguous 409", 3, http.StatusConflict, nil, `{"error":"Conflict","detail":"repository_id matches several scopes"}`, `{"repository_id":"amb","note":"x"}`, ""},
-		{"skip missing key 400", 0, http.StatusBadRequest, nil, `{"error":"Bad Request","detail":"idempotency_key is required"}`, `{"reason":"no key"}`, ""},
+		{"backfill invalid key 400", 0, http.StatusBadRequest, nil, `{"error":"Bad Request","detail":"Idempotency-Key must be a single value of 1 to 255 visible ASCII characters"}`, `{"reason":"no key"}`, ""},
 		{"core all-scope 403", 1, http.StatusForbidden, nil, `{"error":"Forbidden","detail":"admin authentication is required"}`, deadLetterPayload, ""},
 		{"core 500", 2, http.StatusInternalServerError, nil, `{"error":"Internal Server Error","detail":"store is unavailable"}`, reindexFleetPayload, ""},
 		{"core 503 retryable", 3, http.StatusServiceUnavailable, http.Header{"Retry-After": []string{"5"}}, `{"error":"Service Unavailable","detail":"request checkpoint failed"}`, skipPayload, ""},
@@ -226,13 +230,14 @@ func TestD7Native_WriteThroughRelaysCoreBytes(t *testing.T) {
 	}
 }
 
-// TestD7Native_IdempotencyKeyForwardsUntouched pins the binding key
-// rule for the clone lane: dest never mints, strips, validates, or
-// synthesizes an idempotency key. A payload carrying one arrives
-// core-side byte-identical; a payload missing one still forwards
-// exactly once and relays core's refusal. Key validity stays core's
-// judgment — the ledger that makes a retried key safe is the open
-// termination obligation, not dest behavior.
+// TestD7Native_IdempotencyKeyForwardsUntouched pins the body half of
+// the binding key rule for the clone lane: dest never mints, strips,
+// validates, or synthesizes an idempotency key. A payload carrying an
+// idempotency_key field (opaque caller bytes to dest) arrives core-side
+// byte-identical; a payload without one forwards exactly once with no
+// field added. Core's key carrier is the optional Idempotency-Key
+// header, pinned by TestD7Native_IdempotencyKeyHeaderReachesCore. Key
+// validity and the admin_replay_requests ledger stay core's.
 func TestD7Native_IdempotencyKeyForwardsUntouched(t *testing.T) {
 	t.Parallel()
 
@@ -273,13 +278,13 @@ func TestD7Native_IdempotencyKeyForwardsUntouched(t *testing.T) {
 	}
 }
 
-// d7DuplicateStub mimics the pin contracts' current-state mutation
-// semantics core-side: backfill records every POST (not even
-// state-idempotent — a retried clone inserts again, disclosed in
-// contracts/d7-admin-four.md); dead-letter, reindex, and skip converge
-// (the second identical POST records no new effect and replays the
-// stored outcome). Dest behavior under test: forward both deliveries,
-// exactly one upstream hit each, no dest dedup, no dest retry.
+// d7DuplicateStub mimics core's keyless mutation semantics (the
+// deliveries send no Idempotency-Key header): backfill records every
+// POST (not state-idempotent — a keyless retry inserts again);
+// dead-letter, reindex, and skip converge (the second identical POST
+// records no new effect and answers the same outcome). Dest behavior
+// under test: forward both deliveries, exactly one upstream hit each,
+// no dest dedup, no dest retry.
 type d7DuplicateStub struct {
 	t       *testing.T
 	hits    int
@@ -302,11 +307,11 @@ func (s *d7DuplicateStub) handler(route string) http.Handler {
 		// The whole body is the seen-key: identical deliveries are
 		// duplicates, and the per-route branch below decides whether
 		// the core converges them (dead-letter, reindex, skip) or
-		// records each one (backfill, which has no ledger).
+		// records each one (backfill, keyless: no ledger claim).
 		key := string(raw)
 		outcome := `{"status":"accepted","route":"` + route + `"}`
 		if route == "/api/v0/admin/backfill" {
-			// No ledger: every delivery is a new effect.
+			// Keyless: no ledger claim, every delivery is a new effect.
 			s.effects++
 		} else if prev, ok := s.seen[key]; ok {
 			outcome = prev
@@ -322,11 +327,12 @@ func (s *d7DuplicateStub) handler(route string) http.Handler {
 // duplicate rule: a retried clone lands exactly as it would against
 // the core directly, because dest adds nothing — no dedup cache, no
 // retry, no coalescing. Two identical deliveries forward twice (2
-// upstream hits); the second body equals the first (core's recorded
-// outcome, or core's second row for backfill, which has no ledger).
-// The ledger deficit stays open in the contract: this test proves
-// dest is no worse than direct core, not that a retried backfill is
-// safe.
+// upstream hits); the second body equals the first (core's converged
+// outcome, or core's second row for a keyless backfill). The
+// deliveries are keyless: this test proves dest is no worse than
+// direct core, not that a retried backfill is safe. A retry is safe
+// only with the Idempotency-Key header, which core claims on its
+// admin_replay_requests ledger and dest forwards untouched.
 func TestD7Native_DuplicateIsNoWorseThanCore(t *testing.T) {
 	t.Parallel()
 
