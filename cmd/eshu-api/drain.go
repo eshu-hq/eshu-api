@@ -104,11 +104,23 @@ func (t *inflightTracker) waitIdle(timeout time.Duration) bool {
 }
 
 // wrap counts every request through next, panics included.
+//
+// A request the forced close cut (context cause errDrainForced) is
+// aborted when its handler returns: the forced close cancels request
+// contexts before srv.Close reaches the connections, so a handler that
+// returns on the cancellation without writing would otherwise get
+// net/http's implicit 200 with an empty body on a connection that is
+// still open. Panicking with http.ErrAbortHandler makes net/http drop
+// the unflushed response and close the connection without logging a
+// stack; the deferred end still runs, so the count stays exact.
 func (t *inflightTracker) wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.begin()
 		defer t.end()
 		next.ServeHTTP(w, r)
+		if errors.Is(context.Cause(r.Context()), errDrainForced) {
+			panic(http.ErrAbortHandler)
+		}
 	})
 }
 
