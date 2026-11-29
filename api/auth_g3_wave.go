@@ -49,6 +49,12 @@ var authG3Routes = []string{
 	"GET /api/v0/auth/admin/sign-in-policy",
 }
 
+// AuthG3Routes returns the nine G3 route patterns ("GET <path>"), the single
+// source of truth for which requests the G3 seam sends to the library. The
+// boot WARN for an unmounted G3 names them from here, so the operator-facing
+// list cannot drift from the seam. It returns a copy.
+func AuthG3Routes() []string { return append([]string(nil), authG3Routes...) }
+
 // authG3RouteSet is authG3Routes as a lookup set for the seam.
 var authG3RouteSet = func() map[string]bool {
 	set := make(map[string]bool, len(authG3Routes))

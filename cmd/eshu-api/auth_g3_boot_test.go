@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"net/http"
@@ -315,5 +316,30 @@ func TestBootWiresAuthG3ThroughBuild(t *testing.T) {
 	b.handler.ServeHTTP(rec, req)
 	if !libraryAnswered(rec) {
 		t.Fatalf("GET admin/roles through build() = %d %q, want the library 401", rec.Code, rec.Body.String())
+	}
+}
+
+// TestAuthG3UnmountedWarnNamesExactlyTheSeamRoutes pins the boot WARN to the
+// seam's own route list (api.AuthG3Routes), the single source of truth for
+// the nine G3 reads: every seam route appears in the WARN text, once, and the
+// WARN names no other route.
+func TestAuthG3UnmountedWarnNamesExactlyTheSeamRoutes(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&buf, nil))
+	warnAuthG3Unmounted(log, []string{"ESHU_API_AUTH_ADMIN_READ_DSN"})
+	text := buf.String()
+	routes := api.AuthG3Routes()
+	if len(routes) != 9 {
+		t.Fatalf("seam routes = %d, want the nine G3 reads", len(routes))
+	}
+	for _, route := range routes {
+		if got := strings.Count(text, route); got != 1 {
+			t.Errorf("WARN names %q %d times, want once", route, got)
+		}
+	}
+	// The WARN lists "GET <path>" entries; no entry may be outside the seam set.
+	listed := strings.Count(text, "GET /api/")
+	if listed != len(routes) {
+		t.Errorf("WARN lists %d GET entries, want %d", listed, len(routes))
 	}
 }

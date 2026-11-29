@@ -96,18 +96,9 @@ func authG3Absent(in authLibraryInputs, haveAdminRead bool) []string {
 // request: the serving lane answers the local 503 silently.
 func warnAuthG3Unmounted(log *slog.Logger, absent []string) {
 	log.Warn(authG3UnmountedPrefix+": the admin_read, session, and audit auth library DSNs and an auth enforcement source are required"+
-		"; GET "+strings.Join(authG3RoutePaths, ", GET ")+" answer the local 503",
+		"; "+strings.Join(api.AuthG3Routes(), ", ")+" answer the local 503",
 		"flag", api.AuthComputeEnvVar, "absent", strings.Join(absent, ","))
 }
 
 // authG3UnmountedPrefix opens the G3 unmounted WARN message.
 const authG3UnmountedPrefix = "auth-G3 routes are not mounted"
-
-// authG3RoutePaths are the nine G3 reads the unmounted WARN names.
-var authG3RoutePaths = []string{
-	"/api/v0/auth/admin/api-tokens", "/api/v0/auth/admin/idp-group-mappings",
-	"/api/v0/auth/admin/idp-providers", "/api/v0/auth/admin/role-assignments",
-	"/api/v0/auth/admin/roles", "/api/v0/auth/local/invitations",
-	"/api/v0/auth/admin/audit/events", "/api/v0/auth/admin/audit/summary",
-	"/api/v0/auth/admin/sign-in-policy",
-}
