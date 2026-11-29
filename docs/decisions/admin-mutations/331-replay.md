@@ -316,8 +316,8 @@ Merging the lane enables nothing. Enablement waits on:
 - A replica SIGKILL between claim and finalize; whether any operator
   procedure clears a stranded `in_progress` key (ledger rows never expire,
   eshu-hq/eshu#11765).
-- The cross-operation 409 on the shared ledger is core's fact
-  (`go/coreserve/replay_postgres_test.go:71` at coreserve v0.3.0); the reopen
-  lane is not built, so no satellite test drives it.
+- The cross-operation 409 on the shared ledger is now measured by the
+  reopen lane's live proof, in both directions through both lanes
+  ([330-reopen.md](330-reopen.md), Lane, Proof).
 - PostgreSQL versions other than 18.7; the cold corebootstrap cost on the
   CI runner for a second scratch database (local warm run 1.3 s).
