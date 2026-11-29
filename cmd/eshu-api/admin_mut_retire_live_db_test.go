@@ -53,8 +53,8 @@ func liveHex(t *testing.T, n int) string {
 }
 
 // newRetireLiveDB creates a scratch database, applies core's bootstrap at
-// the pinned parent through corebootstrap (the only exported route to
-// core's schema), checks the parent it reports equals this module's pin,
+// the pinned parent through corebootstrap (an internal command of the nested
+// coreserve module, reached by go run; not an export), checks the parent it reports equals this module's pin,
 // and revokes the default schema privileges from PUBLIC so every grant a
 // role holds comes from its manifest.
 func newRetireLiveDB(t *testing.T, baseDSN string) *retireLiveDB {
@@ -98,7 +98,10 @@ func newRetireLiveDB(t *testing.T, baseDSN string) *retireLiveDB {
 }
 
 // bootstrap runs corebootstrap from this module, so the schema is the one
-// the pinned parent ships. The first run compiles the bootstrap closure
+// the pinned parent ships. corebootstrap is an internal command of the
+// coreserve module, not an export: its README names
+// scripts/run-coreserve-live-consumer.sh as its intended caller, so a later
+// coreserve tag could move it, and this go run would then fail loudly. The first run compiles the bootstrap closure
 // without -race; its wall time is logged for the cold-CI cost.
 func (db *retireLiveDB) bootstrap(t *testing.T) {
 	t.Helper()

@@ -249,8 +249,9 @@ apilib ports to coreserve.
 - ON and unconfigured (missing DSN, missing audit appender for an
   auditing operation, failed schema probe): a local 503, never a forward.
 - Schema probe policy, at boot only, per role: `compatible` serves;
-  `unknown` (the database is ahead of the pinned core) serves with one
-  WARN, as core's own readiness does; `incompatible` or a failed probe is
+  `unknown` (ledger rows the pinned core does not embed, or changed
+  checksums) serves with one WARN, a host policy; `incompatible` or a
+  failed probe is
   a missing piece. A lane left unconfigured by a probe stays so until the
   next restart (`cmd/eshu-api/admin_mutation_probe.go`).
   Precedent: `api/delta_union_compute.go:109-115`,
@@ -337,6 +338,17 @@ are open.
    counts.
 7. Open residuals: UPDATE on an `ingestion_scopes` column for the reopen
    row lock; an append-only audit role can still forge events.
+8. Open: the schema probe `unknown` policy. This repo's lane gate serves
+   with one WARN on `unknown` (ledger rows the pinned core does not embed,
+   or changed checksums) and fails closed on `incompatible` or a failed
+   probe. Earlier text said this mirrors core's own readiness. It does not:
+   core defines no policy and has no caller of the verdict outside tests.
+   Core states "The host chooses its policy; it is not fatal here"
+   (`go/internal/core/admin/mutation/probe.go:24`, repeated at
+   `go/internal/core/admin/mutation/doc.go:84`, checked at core worktree
+   `396421ac4d`; `ProbeSchema` is only re-exported at
+   `go/coreserve/probe.go:102`). The serve-on-unknown choice is therefore
+   this repo's own, pending owner confirmation.
 
 ## Cross-cutting risks
 

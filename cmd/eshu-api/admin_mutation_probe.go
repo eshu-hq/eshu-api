@@ -29,8 +29,10 @@ type adminMutationProbeFunc func(context.Context, *sql.DB, []coreserve.AdminMuta
 // with grants, and applies the lane gate policy (README "Lane gate"):
 //
 //   - compatible passes;
-//   - unknown passes with one WARN carrying the migration counts: the
-//     database is ahead of the pin, as core's own readiness treats it;
+//   - unknown passes with one WARN carrying the migration counts (ledger
+//     rows the pinned core does not embed, or changed checksums). This is
+//     this host's own policy: core leaves it to the host and consumes the
+//     verdict nowhere;
 //   - incompatible, refused input, or any probe failure returns one
 //     missing piece, so the lane answers the local 503 and never runs
 //     with an unprobed role.

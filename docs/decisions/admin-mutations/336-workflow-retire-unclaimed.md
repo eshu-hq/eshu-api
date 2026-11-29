@@ -254,12 +254,19 @@ two-pass boot in `cmd/eshu-api/admin_mutation_boot.go`.
   `AdminMutationOperations` row (7 rows, 29 units), the audit role against
   `GovernanceAuditAppendGrants` (3 rows, 17 units); both also hold
   `AdminMutationSchemaProbeGrants`. Compatible serves. Unknown serves with
-  one WARN. Incompatible or a failed probe is a missing piece (local 503).
+  one WARN, a host policy that core does not set (README, Owner decision 8). Incompatible or a failed probe is a missing piece (local 503).
 - The handler is `coreserve.MountAdminWorkflowRetireUnclaimed` on its own
   mux, behind `RequireSharedPrincipal`. The host injects
   `coreserve.ContextWithSharedAuthContext` after `RequireAuth` accepts the
   shared key, which closes the #497 injector item. Non-shared callers get
   the host 401 before the guard, so the guard's 403 is unreachable here.
+  No test drives that 403. The replacement proof is the host 401 test plus
+  `TestRetireUnclaimedLaneMountKeepsCoreGuard`
+  (`cmd/eshu-api/admin_mut_workflow_retire_unclaimed_guard_test.go`): with no
+  shared context injected, core's own guard answers its 503, which differs
+  from the lane's `"reason":"unconfigured"` 503, and a counting store is
+  never reached. A paired run with the shared context does reach it. The test
+  fails if the mount skipped the guard.
 - ON requires the audit appender (README, Lane gate), stricter than
   core's nil-disable. That owner decision is taken here: a nil appender is a
   missing piece.
@@ -333,5 +340,10 @@ Merging the lane enables nothing. Enablement waits on:
   pooler.
 - Sufficiency under `auto` is a positive check only.
 - The cold corebootstrap build on a 4-vCPU CI runner.
+- The live proof runs `go run .../coreserve/internal/corebootstrap`, an
+  internal command of the nested coreserve module, not an export. Its README
+  names `scripts/run-coreserve-live-consumer.sh` as the intended caller, and a
+  later coreserve tag could move it (the proof would then fail loudly). Ask
+  core (eshu-hq/eshu#11666) to bless this caller or export a bootstrap entry.
 - Core's retire log line goes to `slog.Default`, outside the boot's JSON
   logger unless the process default is set; not checked in `main.go`.
