@@ -1111,7 +1111,8 @@ the owner accepts the vocabulary skew in writing.
   There is one postgresql/read span per successful statement:
   `admin collector-acks primary-check`, `acks`, `instances`.
 - **Closure golden** — unchanged (481 packages, equal to
-  `scripts/coreserve-v0.2.0-closure.txt`, measured with
+  `scripts/coreserve-v0.2.0-closure.txt` at the v0.2.0 pin, renamed
+  `scripts/coreserve-v0.3.0-closure.txt` with 482 at v0.3.0, measured with
   `go list -deps ./api/... ./internal/... ./cmd/...`). The lane adds no
   import beyond apilib v0.5.0 `apilib/admin` and the own-module
   `internal/terminalfailure`.

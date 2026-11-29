@@ -183,8 +183,9 @@ only the shared key passes, and every other caller gets the same local
   sees.
 
 On this build every flag lands in the unconfigured case. No operation
-handler exists yet. The pinned core library (coreserve v0.2.0) also
-exports no way to build core's shared auth context. Setting a flag
+handler exists yet. The pinned core library (coreserve v0.3.0) exports
+`ContextWithSharedAuthContext`, but this build does not wire it, so
+core's shared auth context is never set. Setting a flag
 therefore turns that mutation into a permanent local `503` on every
 replica that carries it. Merging this host enables nothing; each
 operation gets its own enablement change.
@@ -192,8 +193,8 @@ operation gets its own enablement change.
 ## Auth compute flag: library auth wiring
 
 `ESHU_API_AUTH_COMPUTE` (`1` or `true`, any case) also makes the boot
-build core's auth wiring from the pinned library (coreserve v0.2.0,
-`eshu-hq/eshu-api#508`). With both library pools set it also serves the
+build core's auth wiring from the pinned library (coreserve v0.3.0;
+wired by `eshu-hq/eshu-api#508` at v0.2.0). With both library pools set it also serves the
 three auth-G2 reads (see the G2 section below); otherwise no route moves
 and the build is a startup check only.
 It reads the same variables core-api reads, unfiltered, and refuses the
