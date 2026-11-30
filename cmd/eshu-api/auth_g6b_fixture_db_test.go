@@ -132,8 +132,8 @@ func newG6bFixture(t *testing.T, dek string) *g6bFixture {
 
 // seedG6b adds the two library-shaped provider configs (g6bSeed, g6bRace)
 // in t-active, each active on its second revision with the first
-// superseded. The seeded sealed_secret is an opaque placeholder: no G6b
-// route opens it.
+// superseded. The seeded sealed_secret is an opaque fixed string, not a
+// real envelope: no G6b route opens it.
 func seedG6b(t *testing.T, db *sql.DB) {
 	t.Helper()
 	past := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
