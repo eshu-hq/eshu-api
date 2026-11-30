@@ -91,7 +91,7 @@ func TestClassifierParityInputsSelectParity(t *testing.T) {
 		"internal source":   {[]string{"internal/adminread/adminread.go"}, goSourceLanes},
 		"cmd source":        {[]string{"cmd/eshu-api/main.go"}, goSourceLanes},
 		"openapi copy":      {[]string{"openapi/paths/status/compare.go"}, goSourceLanes},
-		"go.mod":            {[]string{"go.mod"}, append([]string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "coreserve-consumer", "gosec", "govulncheck"}, goSourceLanes[6:]...)},
+		"go.mod":            {[]string{"go.mod"}, append([]string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "coreserve-consumer", "gosec", "govulncheck"}, goSourceLanes[7:]...)},
 		"component schemas": {[]string{"openapi/components.json"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "test"}},
 		"closure golden":    {[]string{"scripts/coreserve-v0.3.0-closure.txt"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "coreserve-consumer", "image", "lint", "live-neo4j", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}},
 		"lint config":       {[]string{".golangci.yml"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "coreserve-consumer", "gosec", "lint", "live-neo4j", "live-postgres", "quarantine-fixtures", "race", "test"}},
