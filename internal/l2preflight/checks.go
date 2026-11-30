@@ -7,21 +7,23 @@ import "errors"
 
 // The variables the matrix reads. They mirror the eshu-api boot constants
 // (api.AuthComputeEnvVar, authread.AuthReadDSNEnv, authwrite.SessionDSNEnv,
-// AuditDSNEnv, AdminReadDSNEnv and SessionWriteDSNEnv, and the cmd/eshu-api
+// AuditDSNEnv, AdminReadDSNEnv, SessionWriteDSNEnv and IdentityLoginDSNEnv,
+// and the cmd/eshu-api
 // names); the package keeps its own
 // copies so the preflight binary links only the standard library, and
 // TestPreflightNamesMatchTheBoot pins them to the boot.
 const (
-	envResourceURI  = "ESHU_AUTH_RESOURCE_URI"
-	envScopedTokens = "ESHU_SCOPED_TOKENS_FILE"
-	envAPIKey       = "ESHU_API_KEY"
-	envAuthCompute  = "ESHU_API_AUTH_COMPUTE"
-	envReadDSN      = "ESHU_API_AUTH_READ_DSN"
-	envSessionDSN   = "ESHU_API_AUTH_SESSION_DSN"
-	envAuditDSN     = "ESHU_API_AUTH_AUDIT_DSN"
-	envAdminReadDSN = "ESHU_API_AUTH_ADMIN_READ_DSN"
-	envSessionWrite = "ESHU_API_AUTH_SESSION_WRITE_DSN"
-	envLocalAuth    = "ESHU_LOCAL_AUTH"
+	envResourceURI   = "ESHU_AUTH_RESOURCE_URI"
+	envScopedTokens  = "ESHU_SCOPED_TOKENS_FILE"
+	envAPIKey        = "ESHU_API_KEY"
+	envAuthCompute   = "ESHU_API_AUTH_COMPUTE"
+	envReadDSN       = "ESHU_API_AUTH_READ_DSN"
+	envSessionDSN    = "ESHU_API_AUTH_SESSION_DSN"
+	envAuditDSN      = "ESHU_API_AUTH_AUDIT_DSN"
+	envAdminReadDSN  = "ESHU_API_AUTH_ADMIN_READ_DSN"
+	envSessionWrite  = "ESHU_API_AUTH_SESSION_WRITE_DSN"
+	envIdentityLogin = "ESHU_API_AUTH_IDENTITY_LOGIN_DSN"
+	envLocalAuth     = "ESHU_LOCAL_AUTH"
 )
 
 // envIdentityWrite is the G5b identity_write pool DSN
@@ -33,17 +35,18 @@ const envIdentityWrite = "ESHU_API_AUTH_IDENTITY_WRITE_DSN"
 var g2DSNs = []string{envSessionDSN, envAuditDSN}
 
 // flagDSNs are the DSNs a truthy flag needs in the same change: the G1
-// reader, both G2 pools, the G3 admin_read pool, and the G4 session_write
-// pool (eshu-hq/eshu-api#569). With the flag on, each wave whose DSN is
-// unset answers its routes with the local 503, never the relay, so an
-// absent DSN is a FAIL. The admin_read and session_write DSNs must also be
-// primary-pinned (target_session_attrs=read-write); the boot's pool pin
-// refuses a standby on connect, and the preflight never reads a DSN's
-// value, so it checks presence only. The G5b identity_write DSN
-// (eshu-hq/eshu-api#582) is pinned the same way.
+// reader, both G2 pools, the G3 admin_read pool, the G4 session_write pool
+// (eshu-hq/eshu-api#569), the G5a identity_login pool (eshu-hq/eshu-api#581)
+// and the G5b identity_write pool (eshu-hq/eshu-api#582). With the flag on,
+// each wave whose DSN is unset answers its routes with the local 503, never
+// the relay, so an absent DSN is a FAIL. The admin_read, session_write,
+// identity_login and identity_write DSNs must also be primary-pinned
+// (target_session_attrs=read-write); the boot's pool pin refuses a standby on
+// connect (authwrite.Open), and the preflight never reads a DSN's value, so it
+// checks presence only.
 var flagDSNs = []string{
 	envReadDSN, envSessionDSN, envAuditDSN, envAdminReadDSN, envSessionWrite,
-	envIdentityWrite,
+	envIdentityLogin, envIdentityWrite,
 }
 
 // Check runs the #525 preflight matrix over render for the core-api

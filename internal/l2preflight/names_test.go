@@ -46,6 +46,7 @@ func TestPreflightNamesMatchTheBoot(t *testing.T) {
 		"authwrite.AuditDSNEnv":            authwrite.AuditDSNEnv,
 		"authwrite.AdminReadDSNEnv":        authwrite.AdminReadDSNEnv,
 		"authwrite.SessionWriteDSNEnv":     authwrite.SessionWriteDSNEnv,
+		"authwrite.IdentityLoginDSNEnv":    authwrite.IdentityLoginDSNEnv,
 		"authwrite.IdentityWriteDSNEnv":    authwrite.IdentityWriteDSNEnv,
 		"cmd/eshu-api apiKeyEnvVar":        bootConst(t, "apiKeyEnvVar"),
 		"cmd/eshu-api localAuthEnvVar":     bootConst(t, "localAuthEnvVar"),
@@ -66,15 +67,14 @@ func TestPreflightNamesMatchTheBoot(t *testing.T) {
 	}
 	// The preflight checks every auth library pool DSN: the two G2 pools,
 	// the G3 admin_read pool (eshu-hq/eshu-api#556) and the G4
-	// session_write pool (eshu-hq/eshu-api#568, rows since #569) and the
-	// G5b identity_write pool (row since eshu-hq/eshu-api#582). The G5a
-	// identity_login pool (eshu-hq/eshu-api#579) is pending its row until
-	// the auth-G5a L1 leaf extends the preflight; it must then leave the
-	// pending set. A seventh pool must trip this until its wave adds its row.
-	pending := map[authwrite.Pool]bool{authwrite.IdentityLogin: true}
+	// session_write pool (eshu-hq/eshu-api#568, rows since #569), the G5a
+	// identity_login pool (eshu-hq/eshu-api#579, row since #581) and the G5b
+	// identity_write pool (row since eshu-hq/eshu-api#582). No pool is pending a
+	// row any more: a seventh pool must trip this until its wave adds its row.
+	pending := map[authwrite.Pool]bool{}
 	if got := authwrite.All(); len(got) != 6 || got[2] != authwrite.AdminRead || got[3] != authwrite.SessionWrite ||
 		got[4] != authwrite.IdentityLogin || got[5] != authwrite.IdentityWrite {
-		t.Errorf("authwrite pools = %v; the preflight checks the five pools above, identity_login is pending its G5a row, and a new pool needs its own flag_dsns row", got)
+		t.Errorf("authwrite pools = %v; the preflight checks the six pools above, and a new pool needs its own flag_dsns row", got)
 	}
 	for _, pool := range authwrite.All() {
 		found := false
