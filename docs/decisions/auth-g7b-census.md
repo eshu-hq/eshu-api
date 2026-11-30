@@ -251,9 +251,9 @@ alone is insufficient (testers only).
 A coreserve pin bump that adds the login-path injectable client does not
 by itself mount G7b: `buildAuthG7b` still returns nil until the guard
 precondition is wired in the same PR series (a fetch-capable mount fails
-the `lib.g7b != nil` boot assertions and the no-egress tripwire). Pin
-bump and guard wiring land together and revert together, never the pin
-alone.
+the `lib.g7b != nil` boot assertions; the no-egress tripwire guards only
+the api seam layer). Pin bump and guard wiring land together and revert
+together, never the pin alone.
 
 ## L2-gated (not PR-blocking, named verbatim)
 

@@ -43,10 +43,10 @@ import (
 //     NewGovernanceAuditStore over the AUDIT pool. Chain: the G2 step's
 //     chain, shared and unchanged. Read-your-writes holds because every
 //     auth library pool is primary-pinned.
-//   - Fail-fast: flag on with the oauth_login pool, a G2 chain, and either
-//     IdP family configured as live refuses the boot, naming the flag and
-//     the guard requirement (never a DSN or secret value). WARN+nil is
-//     forbidden here: an operator who configured login as live must learn
+//   - Fail-fast: flag on with either IdP family configured as live refuses
+//     the boot, with or without the oauth_login pool and chain, naming the
+//     flag and the guard requirement (never a DSN or secret value). WARN+nil
+//     is forbidden here: an operator who configured login as live must learn
 //     at boot that no login mux is serving.
 //   - Anything else leaves the mux unbuilt: the four routes answer the G1
 //     local 503, never the relay, and the boot logs one WARN naming every
