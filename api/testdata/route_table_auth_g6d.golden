@@ -1,0 +1,6 @@
+POST /api/v0/auth/admin/provider-configs/p/enable => POST /api/v0/auth/admin/provider-configs/{provider_config_id}/enable
+POST /api/v0/auth/admin/provider-configs/p/enable/ => POST /api/v0/auth/admin/provider-configs/{provider_config_id}/enable/
+POST /api/v0/auth/admin/provider-configs/p/enable/probe => POST /api/v0/auth/admin/provider-configs/{provider_config_id}/enable/
+POST /api/v0/auth/admin/provider-configs/p/test-connection => POST /api/v0/auth/admin/provider-configs/{provider_config_id}/test-connection
+POST /api/v0/auth/admin/provider-configs/p/test-connection/ => POST /api/v0/auth/admin/provider-configs/{provider_config_id}/test-connection/
+POST /api/v0/auth/admin/provider-configs/p/test-connection/probe => POST /api/v0/auth/admin/provider-configs/{provider_config_id}/test-connection/
