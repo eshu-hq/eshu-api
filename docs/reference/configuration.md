@@ -322,8 +322,9 @@ On success the boot logs one info line, `library auth wiring built; no
 library route is mounted` (or `library auth wiring built; <waves> routes
 are mounted`, naming the mounted waves in order, such as `auth-G2,
 auth-G3, auth-G4`), with `auth_g2_mounted`, `auth_g3_mounted`, and
-`auth_g4_mounted`. The auth-G5b leaf adds `auth_g5b_mounted` and names
-`auth-G5b` among the mounted waves (`eshu-hq/eshu-api#582`).
+`auth_g4_mounted`. The auth-G5a and auth-G5b leaves add `auth_g5a_mounted` and
+`auth_g5b_mounted` and name `auth-G5a` and `auth-G5b` among the mounted waves
+(`eshu-hq/eshu-api#581` and `#582`).
 
 ## Auth compute flag: library session, audit, admin read, session write, and identity pools
 
@@ -337,11 +338,12 @@ nothing uses them. With all three set, the auth-G3 admin reads run on the
 admin read pool (`eshu-hq/eshu-api#557`, the G3 section below). With
 session, audit and session write set, the auth-G4 session and token
 lifecycle routes run on the session write pool (`eshu-hq/eshu-api#569`,
-the G4 section below). With session, audit and identity write set, the
-ten auth-G5b operator and first-run routes run on the identity write pool
-(`eshu-hq/eshu-api#582`, the G5b section below). No route uses the
-identity login pool on this build; the auth-G5a local credential routes
-will run on it. Every pool
+the G4 section below). With session, audit and identity login set, the
+auth-G5a self-service credential routes run on the identity login pool
+(`eshu-hq/eshu-api#581`, the G5a section below). With session, audit and
+identity write set, the ten auth-G5b operator and first-run routes run on
+the identity write pool (`eshu-hq/eshu-api#582`, the G5b section below).
+Every pool
 connects lazily, so the boot never dials, and every pool
 pins the primary. A connection to a standby, a read-only primary, or a
 superuser login is refused. The superuser check needs the server to
@@ -409,7 +411,7 @@ The boot logs one info line, `auth library pools configured`, with the
 configured and absent pools, the per-replica demand, and the
 primary-line total. It never logs a DSN. Whether the G2, G3 and G4
 routes mount is reported by the library wiring line (`auth_g2_mounted`,
-`auth_g3_mounted`, `auth_g4_mounted`, and, with the auth-G5b leaf,
+`auth_g3_mounted`, `auth_g4_mounted`, `auth_g5a_mounted`, and
 `auth_g5b_mounted`).
 
 ## Auth compute flag: G2 session and self reads
@@ -553,6 +555,63 @@ flag-on render without it.
 the flag on the routes answer the local `503`. The only rollback to a
 working lane is unsetting `ESHU_API_AUTH_COMPUTE`, which also reverts the
 G1 and G2 reads.
+
+## Auth compute flag: G5a self-service credentials
+
+`POST /api/v0/auth/local/login`, `POST /api/v0/auth/local/password/rotate`,
+`POST /api/v0/auth/local/break-glass/session`, and `POST
+/api/v0/auth/local/mfa/totp/begin` and `.../confirm` switch on
+`ESHU_API_AUTH_COMPUTE` (`eshu-hq/eshu-api#581`). The three public routes
+switch on their exact paths only (their slash spellings stay on the
+generic relay); the two TOTP routes switch their trailing-slash spellings
+too. Merging this change enables nothing; the live flip is its own
+change.
+
+- **Flag off (the default):** the routes answer exactly as before (the
+  D8 public write-through and the D8 gate to core).
+- **Flag on with `ESHU_API_AUTH_IDENTITY_LOGIN_DSN`, both G2 DSNs, and an
+  enforcement source:** the pinned core library answers these routes
+  itself. Its handlers read and write the identity login pool (password
+  hashes, the lockout counter, recovery codes, TOTP factors, break-glass
+  windows, the bootstrap envelope destroy, and the new session row); the
+  TOTP pair judges the session cookie and its CSRF header on the same
+  chain as the G2 reads (session pool); every route appends its audit row
+  through the audit pool. Nothing reaches core. The answers are the
+  library's bytes, unchanged, except after the request budget: a `2xx`
+  (a login's `Set-Cookie`, a TOTP begin's one-time secret) passes through
+  unchanged, and any other late answer becomes the `503` with no
+  `Retry-After` whose message says the outcome is unknown (see
+  [telemetry](../telemetry.md)). The TOTP secrets are sealed with
+  `ESHU_AUTH_SECRET_ENC_KEY`, so it must be the key core-api uses.
+- **No eshu-api throttle:** the only limit on password guesses is the
+  library's per-user lockout (5 failures, then 15 minutes, held in
+  Postgres across replicas). eshu-api adds no rate limiter, and
+  bcrypt (cost 10) runs on the eshu-api pod's CPU. The lockout is not
+  atomic in the library: a concurrent burst of wrong passwords gets more
+  than five guesses, and a stale failure in the burst can clear a lock
+  another one set (the census records it; the fix is upstream).
+- **Flag on with any of those unset (or no enforcement source):** these
+  routes answer the permanent local `503` (`backend_unavailable`,
+  `auth compute store is not configured`), never the relay. The boot logs
+  one WARN, `auth-G5a routes are not mounted`, naming every missing
+  variable, never a value, and the five routes.
+- **Grants:** the census (`docs/decisions/auth-g5a-census.md`) lists the
+  205 column-level grants the identity login role needs and its one
+  table-level grant, `DELETE` on `identity_local_auth_attempts`: no read
+  of the bootstrap envelope or its key id, no write on users, roles,
+  memberships or invitations, nothing on tokens, provider config, or the
+  audit table.
+- **Primary pin:** set the identity login DSN on the primary
+  (`target_session_attrs=read-write`), like the session DSN, so a cookie
+  minted on one pool resolves on the other at once.
+
+**Upgrade trap:** with the flag on and no identity login DSN, an image at
+or past this change turns these five routes, which relay to core today,
+into permanent `503`s: local login stops working for everyone. The
+identity login role, its secret, and its DSN must be live before such an
+image rolls to a flag-on deployment, and the image bump sets the DSN in
+the same change. `cmd/eshu-api-l2-preflight` fails a flag-on render
+without it.
 
 ## Auth compute flag: G5b operator and first-run routes
 
