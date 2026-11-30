@@ -114,8 +114,11 @@ func secretVolume(volume, secret string) any {
 }
 
 // g2Dest is a dest workload that passes every dest check: the flag on, all
-// three DSNs and the shared key from secrets, no local auth, no resource URI,
-// no scoped-token file.
+// ten auth DSNs (the G1 reader, the two G2 pools, the G3 admin_read, the G4
+// session_write, the G5a identity_login, the G5b identity_write, the G6a
+// admin_write, the G6b provider_write and the G6c provider_read pools) and
+// the shared key from secrets, no local auth, no resource URI, no
+// scoped-token file.
 func g2Dest() workload {
 	return workload{
 		kind: "Deployment", name: "api-dest", namespace: "ns-a", container: "api", image: "registry.example/api:1",
@@ -124,6 +127,13 @@ func g2Dest() workload {
 			secretKey("ESHU_API_AUTH_READ_DSN", "dsn-secret", "read"),
 			secretKey("ESHU_API_AUTH_SESSION_DSN", "dsn-secret", "session"),
 			secretKey("ESHU_API_AUTH_AUDIT_DSN", "dsn-secret", "audit"),
+			secretKey("ESHU_API_AUTH_ADMIN_READ_DSN", "dsn-secret", "admin-read"),
+			secretKey("ESHU_API_AUTH_SESSION_WRITE_DSN", "dsn-secret", "session-write"),
+			secretKey("ESHU_API_AUTH_IDENTITY_LOGIN_DSN", "dsn-secret", "identity-login"),
+			secretKey("ESHU_API_AUTH_IDENTITY_WRITE_DSN", "dsn-secret", "identity-write"),
+			secretKey("ESHU_API_AUTH_ADMIN_WRITE_DSN", "dsn-secret", "admin-write"),
+			secretKey("ESHU_API_AUTH_PROVIDER_WRITE_DSN", "dsn-secret", "provider-write"),
+			secretKey("ESHU_API_AUTH_PROVIDER_READ_DSN", "dsn-secret", "provider-read"),
 			secretKey("ESHU_API_KEY", "key-secret", "key"),
 		},
 	}

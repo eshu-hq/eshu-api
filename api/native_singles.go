@@ -31,8 +31,10 @@ func (s *Server) registerNativeSingles(mux *http.ServeMux) {
 	// lane, and credential-less callers keep the standing 401. The
 	// trailing slash stays on the native route for the same
 	// never-split reason; the family's GETs and every other family
-	// still cross the byte-relay below.
-	gated := s.instrumented(viaNative, s.signInPolicyWriterGate(http.HandlerFunc(s.signInPolicyWriteThrough)))
+	// still cross the byte-relay below. The auth-G6 seam
+	// (api/auth_g6_seam.go) returns the gated chain unchanged while the
+	// PATCH is outside the G6 sets.
+	gated := s.instrumented(viaNative, s.authG6Seam(signInPolicyRoute, s.signInPolicyWriterGate(http.HandlerFunc(s.signInPolicyWriteThrough))))
 	mux.Handle(signInPolicyRoute, gated)
 	mux.Handle(signInPolicyRoute+"/", gated)
 	// Native dispatch, AdminRetirement (tier C-a): the operator

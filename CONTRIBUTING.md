@@ -23,7 +23,32 @@ PostgreSQL, under `-race`; it fails if any of them skips, see
 `docs/decisions/auth-g2-census.md`), `auth-g3-fixtures` (the
 `cmd/eshu-api` `TestFixture_AuthG3*` admin-read differential suites
 against their own throwaway PostgreSQL, under `-race`; it fails if any of
-them skips, see `docs/decisions/auth-g3-census.md`), `live-neo4j` (the
+them skips, see `docs/decisions/auth-g3-census.md`), `auth-g4-fixtures`
+(the `cmd/eshu-api` `TestFixture_AuthG4*` session and token lifecycle
+differential, contention, and grant suites against their own throwaway
+PostgreSQL, under `-race`; it fails if any of them skips, see
+`docs/decisions/auth-g4-census.md`), `auth-g5a-fixtures` (the
+`cmd/eshu-api` `TestFixture_AuthG5a*` self-service credential
+differential, contention, and grant suites against their own throwaway
+PostgreSQL, under `-race` except the bcrypt-bound contention burst; it
+fails if any of them skips, see `docs/decisions/auth-g5a-census.md`),
+`auth-g5b-fixtures` (the
+`cmd/eshu-api` `TestFixture_AuthG5b*` operator and first-run
+differential, contention, setup-wizard, and grant suites against their own
+throwaway PostgreSQL, under `-race`; it fails if any of them skips, see
+`docs/decisions/auth-g5b-census.md`), `auth-g6a-fixtures` (the
+`cmd/eshu-api` `TestFixture_AuthG6a*` admin identity and sign-in-policy
+write differential, contention, grant, and telemetry canary suites against
+their own throwaway PostgreSQL, under `-race`; it fails if any of them
+skips, see `docs/decisions/auth-g6a-census.md`), `auth-g6b-fixtures` (the
+`cmd/eshu-api` `TestFixture_AuthG6b*` provider-config write differential,
+contention, sealed-secret, and grant suites against their own throwaway
+PostgreSQL, under `-race`; it fails if any of them skips, see
+`docs/decisions/auth-g6b-census.md`), `auth-g6c-fixtures` (the
+`cmd/eshu-api` `TestFixture_AuthG6c*` provider-config read differential,
+grant, no-write, no-audit, sealed-secret, and log canary suites against
+their own throwaway PostgreSQL, under `-race`; it fails if any of them
+skips, see `docs/decisions/auth-g6c-census.md`), `live-neo4j` (the
 `ESHU_TEST_NEO4J_URI` live graph-read proof in `internal/graphread` under
 `-race` against a throwaway Community Neo4j service container, the
 digest-pinned GHCR copy of the index `eshu-deploy` pins; it fails if the
@@ -48,11 +73,11 @@ drift unnoticed.
 | PR changes | Lanes that run |
 | --- | --- |
 | Docs only | no lane, `ci-complete` succeeds |
-| Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `gosec`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `auth-g2-fixtures`, `auth-g3-fixtures`, `live-neo4j`, plus `parity` for everything but `.golangci.yml` (the parity row) |
-| Fixtures and docs tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`, `contracts/*.md`, `docs/provenance.md`, the parity scripts) | `test`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `auth-g2-fixtures`, `auth-g3-fixtures` |
+| Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `gosec`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`, `live-neo4j`, plus `parity` for everything but `.golangci.yml` (the parity row) |
+| Fixtures and docs tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`, `contracts/*.md`, `docs/provenance.md`, the parity scripts) | `test`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures` |
 | Shell scripts (`**/*.sh`) | `shell` (the parity scripts also run the fixtures and parity rows) |
 | Parity inputs: `contracts/upstream/**`, `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `scripts/parity.d/**`, `docs/provenance.md`, `**/*.go`, `go.mod`, `go.sum`, `openapi/components.json`, `contracts/content-search-read-admission.md`, `contracts/code-search-read-admission.md` | `parity` (each file also runs the other rows it matches) |
-| `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`quarantine-fixtures`/`live-postgres`/`auth-g2-fixtures`/`auth-g3-fixtures`/`live-neo4j` to prove the lanes still work |
+| `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`quarantine-fixtures`/`live-postgres`/`auth-g2-fixtures`/`auth-g3-fixtures`/`auth-g4-fixtures`/`auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`live-neo4j` to prove the lanes still work |
 | `Dockerfile`, `.dockerignore` | `image` (build only, no push) |
 | Push to `main`, tag `v*` | `release`: multi-arch push to `ghcr.io/eshu-hq/eshu-api` with provenance, SBOM, Trivy gate; GitHub Release on tags only (see `docs/release.md`) |
 
@@ -61,7 +86,10 @@ byte-exact source copies (parity evidence, not build inputs), but the
 derivation tests in `api/` and `internal/` open them and the 500-line cap
 counts the `.go` ones, so a pin-only PR runs every lane that reads the
 pinned copies: `test`, `coreserve-consumer`, `quarantine-fixtures`,
-`live-postgres`, `auth-g2-fixtures` and `auth-g3-fixtures`, plus `lint`,
+`live-postgres`, `auth-g2-fixtures`, `auth-g3-fixtures`,
+`auth-g4-fixtures` `auth-g5a-fixtures`, `auth-g5b-fixtures`,
+`auth-g6a-fixtures`, `auth-g6b-fixtures` and `auth-g6c-fixtures`, plus
+`lint`,
 `race`, `gosec` and
 `live-neo4j` for the `.go` copies (`eshu-hq/eshu-api#537`). `live-neo4j`
 carries the `race` gate, not the `test` gate: the graph proof opens no
@@ -105,8 +133,10 @@ CGO_CFLAGS=-std=gnu17 go test -race -count=1 -run Live -v \
 docker rm -f eshu-api-pg
 ```
 
-CI pins the four PostgreSQL lanes (`quarantine-fixtures`, `live-postgres`,
-`auth-g2-fixtures`, `auth-g3-fixtures`) to the org's GHCR copy,
+CI pins the ten PostgreSQL lanes (`quarantine-fixtures`, `live-postgres`,
+`auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`,
+`auth-g5a-fixtures`, `auth-g5b-fixtures`, `auth-g6a-fixtures`,
+`auth-g6b-fixtures`, `auth-g6c-fixtures`) to the org's GHCR copy,
 `ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71`,
 which is PostgreSQL 18.7. The lanes stay on 18.7 because 18.7 changed
 privilege checks that these least-privilege proofs exist to see, and

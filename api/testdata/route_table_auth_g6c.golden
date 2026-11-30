@@ -1,0 +1,9 @@
+GET /api/v0/auth/admin/provider-configs => GET /api/v0/auth/admin/provider-configs
+GET /api/v0/auth/admin/provider-configs/ => GET /api/v0/auth/admin/provider-configs/
+GET /api/v0/auth/admin/provider-configs/p => GET /api/v0/auth/admin/provider-configs/{provider_config_id}
+GET /api/v0/auth/admin/provider-configs/p/ => GET /api/v0/auth/admin/provider-configs/{provider_config_id}/
+GET /api/v0/auth/admin/provider-configs/p/probe => GET /api/v0/auth/admin/provider-configs/{provider_config_id}/
+GET /api/v0/auth/admin/provider-configs/p/revisions => GET /api/v0/auth/admin/provider-configs/{provider_config_id}/revisions
+GET /api/v0/auth/admin/provider-configs/p/revisions/ => GET /api/v0/auth/admin/provider-configs/{provider_config_id}/revisions/
+GET /api/v0/auth/admin/provider-configs/p/revisions/probe => GET /api/v0/auth/admin/provider-configs/{provider_config_id}/revisions/
+GET /api/v0/auth/admin/provider-configs/probe => GET /api/v0/auth/admin/provider-configs/{provider_config_id}

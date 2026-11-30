@@ -40,7 +40,7 @@ Exit status: `0` when every row passes, `1` on any `FAIL` or `UNKNOWN`,
 | `resource_uri` | `ESHU_AUTH_RESOURCE_URI` absent on both sides | either container defines it, even empty. The eshu-api boot refusal sees only its own environment, so a value on the core side alone means silent 401s on OIDC bearers. |
 | `scoped_tokens_file` | `ESHU_SCOPED_TOKENS_FILE` parity | one side sets it and the other does not, the paths differ, or the secret, configMap or projected volume source behind the path differs (mount `subPath` and the path inside the mount included) |
 | `api_key` | `ESHU_API_KEY` on dest | it is absent, an empty literal, or comes from anything other than a literal or a `secretKeyRef` |
-| `flag_dsns` | a truthy flag (`1` or `true`, trimmed, any case) needs `ESHU_API_AUTH_READ_DSN`, `ESHU_API_AUTH_SESSION_DSN` and `ESHU_API_AUTH_AUDIT_DSN` | the flag is on and a DSN is absent or an empty literal (the upgrade trap in [the census](decisions/auth-g2-census.md#upgrade-trap)) |
+| `flag_dsns` | a truthy flag (`1` or `true`, trimmed, any case) needs `ESHU_API_AUTH_READ_DSN`, `ESHU_API_AUTH_SESSION_DSN`, `ESHU_API_AUTH_AUDIT_DSN`, `ESHU_API_AUTH_ADMIN_READ_DSN` (auth-G3), `ESHU_API_AUTH_SESSION_WRITE_DSN` (auth-G4), `ESHU_API_AUTH_IDENTITY_LOGIN_DSN` (auth-G5a), `ESHU_API_AUTH_IDENTITY_WRITE_DSN` (auth-G5b), `ESHU_API_AUTH_ADMIN_WRITE_DSN` (auth-G6a), `ESHU_API_AUTH_PROVIDER_WRITE_DSN` (auth-G6b) and `ESHU_API_AUTH_PROVIDER_READ_DSN` (auth-G6c) | the flag is on and a DSN is absent or an empty literal (the upgrade trap in [the G2 census](decisions/auth-g2-census.md#upgrade-trap), and the same trap for each later wave: [G3](decisions/auth-g3-census.md#upgrade-trap), [G4](decisions/auth-g4-census.md#upgrade-trap), [G5a](decisions/auth-g5a-census.md#upgrade-trap), [G5b](decisions/auth-g5b-census.md#upgrade-trap), [G6a](decisions/auth-g6a-census.md#upgrade-trap), [G6b](decisions/auth-g6b-census.md#upgrade-trap), [G6c](decisions/auth-g6c-census.md#upgrade-trap)). The tool checks presence only; it never reads a DSN, so the primary pin (`target_session_attrs=read-write`) the admin_read, session_write, identity_login, identity_write, admin_write, provider_write and provider_read DSNs need is enforced by the boot's pool pin on connect, not here. |
 | `local_auth` | `ESHU_LOCAL_AUTH` not on beside a G2 DSN | local auth is on and a session or audit DSN is set. The boot refuses this pair only with the flag on; the preflight refuses it either way. |
 | `env_from` | every `envFrom` source resolves from the render | never fails: an unresolved source is always `UNKNOWN` |
 
@@ -85,18 +85,25 @@ You can paste the output into the L2 issue as it is.
 ## Sample run (synthetic fixture)
 
 ```text
-CHECK               VARIABLE                   SIDE  SOURCE        RESULT   REASON
-resource_uri        ESHU_AUTH_RESOURCE_URI     core  absent        PASS     absent
-resource_uri        ESHU_AUTH_RESOURCE_URI     dest  envFrom       UNKNOWN  presence_unknown
-scoped_tokens_file  ESHU_SCOPED_TOKENS_FILE    core  literal       PASS     same_path_same_source
-scoped_tokens_file  ESHU_SCOPED_TOKENS_FILE    dest  literal       PASS     same_path_same_source
-api_key             ESHU_API_KEY               dest  secretKeyRef  PASS     secret
-flag_dsns           ESHU_API_AUTH_COMPUTE      dest  literal       PASS     on
-flag_dsns           ESHU_API_AUTH_READ_DSN     dest  secretKeyRef  PASS     set
-flag_dsns           ESHU_API_AUTH_SESSION_DSN  dest  secretKeyRef  PASS     set
-flag_dsns           ESHU_API_AUTH_AUDIT_DSN    dest  secretKeyRef  PASS     set
-local_auth          ESHU_LOCAL_AUTH            dest  envFrom       UNKNOWN  undecided
-env_from            -                          dest  envFrom       UNKNOWN  secret_ref
+CHECK               VARIABLE                          SIDE  SOURCE        RESULT   REASON
+resource_uri        ESHU_AUTH_RESOURCE_URI            core  absent        PASS     absent
+resource_uri        ESHU_AUTH_RESOURCE_URI            dest  envFrom       UNKNOWN  presence_unknown
+scoped_tokens_file  ESHU_SCOPED_TOKENS_FILE           core  literal       PASS     same_path_same_source
+scoped_tokens_file  ESHU_SCOPED_TOKENS_FILE           dest  literal       PASS     same_path_same_source
+api_key             ESHU_API_KEY                      dest  secretKeyRef  PASS     secret
+flag_dsns           ESHU_API_AUTH_COMPUTE             dest  literal       PASS     on
+flag_dsns           ESHU_API_AUTH_READ_DSN            dest  secretKeyRef  PASS     set
+flag_dsns           ESHU_API_AUTH_SESSION_DSN         dest  secretKeyRef  PASS     set
+flag_dsns           ESHU_API_AUTH_AUDIT_DSN           dest  secretKeyRef  PASS     set
+flag_dsns           ESHU_API_AUTH_ADMIN_READ_DSN      dest  secretKeyRef  PASS     set
+flag_dsns           ESHU_API_AUTH_SESSION_WRITE_DSN   dest  secretKeyRef  PASS     set
+flag_dsns           ESHU_API_AUTH_IDENTITY_LOGIN_DSN  dest  secretKeyRef  PASS     set
+flag_dsns           ESHU_API_AUTH_IDENTITY_WRITE_DSN  dest  secretKeyRef  PASS     set
+flag_dsns           ESHU_API_AUTH_ADMIN_WRITE_DSN     dest  secretKeyRef  PASS     set
+flag_dsns           ESHU_API_AUTH_PROVIDER_WRITE_DSN  dest  secretKeyRef  PASS     set
+flag_dsns           ESHU_API_AUTH_PROVIDER_READ_DSN   dest  secretKeyRef  PASS     set
+local_auth          ESHU_LOCAL_AUTH                   dest  envFrom       UNKNOWN  undecided
+env_from            -                                 dest  envFrom       UNKNOWN  secret_ref
 verdict: UNKNOWN
 ```
 

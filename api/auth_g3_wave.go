@@ -31,9 +31,10 @@ import "net/http"
 //     enforcement source absent): the G1 local 503, never the relay.
 //
 // The three provider-config reads (#177 #178 #179) select sealed_secret:
-// by the sealed-column ruling they moved to G6 and stay on the core relay
-// (the LeafB gated loop, untouched). Only these nine patterns reach the G3
-// library (TestAuthG3FlagOnMountsNoOtherRoute).
+// by the sealed-column ruling they moved to G6c and never reach G3 (flag off
+// they relay; flag on they take the G6c lane or the G1 local 503). Only
+// these nine patterns reach the G3 library
+// (TestAuthG3FlagOnMountsNoOtherRoute).
 
 // authG3Routes are the wave's patterns: the eight d3Wave rows in d3Wave
 // order, then the admin sign-in-policy family row.

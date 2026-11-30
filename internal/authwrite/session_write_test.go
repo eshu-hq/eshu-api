@@ -16,7 +16,8 @@ import (
 // G4 L0b (eshu-hq/eshu-api#568): the session_write pool is the fourth
 // closed pool, defined exactly as Session, Audit, and AdminRead are.
 
-// fourPoolEnv sets all four DSNs on distinct logins.
+// fourPoolEnv sets the first four DSNs (session through session_write) on
+// distinct logins.
 func fourPoolEnv() map[string]string {
 	env := threePoolEnv()
 	env[SessionWriteDSNEnv] = dsnFor("w")
@@ -38,7 +39,7 @@ func TestSessionWritePoolContract(t *testing.T) {
 	}
 }
 
-// TestSessionWritePoolConfigured pins the defaults with every pool set:
+// TestSessionWritePoolConfigured pins the defaults with the first four set:
 // the session_write pool opens at 2, and the per-replica demand on the
 // primary line rises from 8 to 10, (4 + 2 + 2 + 2) x (1 + 1) = 20 on
 // top of the 933 worst case.
@@ -50,8 +51,8 @@ func TestSessionWritePoolConfigured(t *testing.T) {
 	if got := cfg.Configured(); !slices.Equal(got, []Pool{Session, Audit, AdminRead, SessionWrite}) {
 		t.Fatalf("Configured = %v, want [session audit admin_read session_write]", got)
 	}
-	if len(cfg.Absent()) != 0 {
-		t.Fatalf("Absent = %v, want none", cfg.Absent())
+	if got := cfg.Absent(); !slices.Equal(got, withG6G7(IdentityLogin, IdentityWrite)) {
+		t.Fatalf("Absent = %v, want [identity_login identity_write admin_write provider_write provider_read provider_probe saml_login oauth_login]", got)
 	}
 	if cfg.MaxConns(SessionWrite) != 2 {
 		t.Fatalf("session_write max = %d, want 2", cfg.MaxConns(SessionWrite))
@@ -71,8 +72,8 @@ func TestSessionWritePoolAbsent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
-	if got := cfg.Absent(); !slices.Equal(got, []Pool{SessionWrite}) {
-		t.Fatalf("Absent = %v, want [session_write]", got)
+	if got := cfg.Absent(); !slices.Equal(got, withG6G7(SessionWrite, IdentityLogin, IdentityWrite)) {
+		t.Fatalf("Absent = %v, want [session_write identity_login identity_write admin_write provider_write provider_read provider_probe saml_login oauth_login]", got)
 	}
 	if cfg.MaxConns(SessionWrite) != 0 || cfg.PerReplicaConns() != 8 {
 		t.Fatalf("session_write max = %d, per replica = %d, want 0 and 8", cfg.MaxConns(SessionWrite), cfg.PerReplicaConns())
@@ -82,8 +83,8 @@ func TestSessionWritePoolAbsent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig(session_write only): %v", err)
 	}
-	if got := only.Absent(); !slices.Equal(got, []Pool{Session, Audit, AdminRead}) || only.MaxConns(SessionWrite) != 3 {
-		t.Fatalf("Absent = %v, session_write max = %d, want [session audit admin_read] and 3", got, only.MaxConns(SessionWrite))
+	if got := only.Absent(); !slices.Equal(got, withG6G7(Session, Audit, AdminRead, IdentityLogin, IdentityWrite)) || only.MaxConns(SessionWrite) != 3 {
+		t.Fatalf("Absent = %v, session_write max = %d, want [session audit admin_read identity_login identity_write admin_write provider_write provider_read provider_probe saml_login oauth_login] and 3", got, only.MaxConns(SessionWrite))
 	}
 }
 

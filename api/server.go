@@ -50,6 +50,32 @@ type Server struct {
 	// api/auth_g3_wave.go). Nil is the unconfigured lane: flag-ON calls
 	// answer the G1 local 503 and never forward.
 	authG3Library http.Handler
+	// authG4Library is the coreserve library mux over the session_write
+	// pool behind the flag-gated G4 session and token lifecycle routes
+	// (see api/auth_g4_wave.go). Nil is the unconfigured lane: flag-ON
+	// calls answer the G1 local 503 and never forward.
+	authG4Library http.Handler
+	// authG5aLibrary and authG5bLibrary are the coreserve library muxes
+	// over the identity_login and identity_write pools behind the
+	// flag-gated G5 credential and first-run routes (see
+	// api/auth_g5_seam.go). Nil is the unconfigured lane: flag-ON calls
+	// answer the G1 local 503 and never forward.
+	authG5aLibrary http.Handler
+	authG5bLibrary http.Handler
+	// authG6aLibrary..authG6dLibrary are the coreserve library muxes over
+	// the admin_write, provider_write, provider_read, and provider_probe
+	// pools behind the flag-gated G6 admin identity and provider-config
+	// routes (see api/auth_g6_seam.go). authG7aLibrary and authG7bLibrary
+	// are the muxes over the saml_login and oauth_login pools behind the
+	// flag-gated G7 login routes (see api/auth_g7_seam.go). Nil is the
+	// unconfigured lane: flag-ON calls answer the G1 local 503 and never
+	// forward.
+	authG6aLibrary http.Handler
+	authG6bLibrary http.Handler
+	authG6cLibrary http.Handler
+	authG6dLibrary http.Handler
+	authG7aLibrary http.Handler
+	authG7bLibrary http.Handler
 	// authG2Budget bounds one flag-ON G2 library call (see
 	// api/auth_g2_budget.go). Zero is the AuthG2RequestBudget default;
 	// tests shorten it.

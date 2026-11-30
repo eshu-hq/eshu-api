@@ -230,9 +230,9 @@ func selectedLanes(t *testing.T, paths []string) []string {
 }
 
 var (
-	goDerivationLanes  = []string{"auth-g2-fixtures", "auth-g3-fixtures", "coreserve-consumer", "gosec", "lint", "live-neo4j", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}
-	pinDerivationLanes = []string{"auth-g2-fixtures", "auth-g3-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "test"}
-	parityScriptLanes  = []string{"auth-g2-fixtures", "auth-g3-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "shell", "test"}
+	goDerivationLanes  = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "coreserve-consumer", "gosec", "lint", "live-neo4j", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}
+	pinDerivationLanes = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "test"}
+	parityScriptLanes  = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "shell", "test"}
 )
 
 // TestClassifierPinOnlyRunsDerivationLanes pins eshu-hq/eshu-api#537: the
@@ -248,18 +248,18 @@ func TestClassifierPinOnlyRunsDerivationLanes(t *testing.T) {
 		paths []string
 		want  []string
 	}{
-		"pinned .go copy":       {[]string{"contracts/upstream/collector_terminal_failure_ack.go"}, goDerivationLanes},
-		"pinned .sql copy":      {[]string{"contracts/upstream/367_collector_instances_projection.sql"}, pinDerivationLanes},
-		"pinned .md copy":       {[]string{"contracts/upstream/terminal-failure-acknowledgement.md"}, pinDerivationLanes},
+		"pinned .go copy":       {[]string{"contracts/upstream/api_boundary.go"}, goDerivationLanes},
+		"pinned .sql copy":      {[]string{"contracts/upstream/example_migration.sql"}, pinDerivationLanes},
+		"pinned .md copy":       {[]string{"contracts/upstream/example-design.md"}, pinDerivationLanes},
 		"pinned .txt copy":      {[]string{"contracts/upstream/admin-read-wire-shapes.txt"}, pinDerivationLanes},
 		"nested module marker":  {[]string{"contracts/upstream/go.mod"}, pinDerivationLanes},
-		"parity fragment":       {[]string{"scripts/parity.d/admin-322-collector-failures.sh"}, parityScriptLanes},
+		"parity fragment":       {[]string{"scripts/parity.d/example-lane.sh"}, parityScriptLanes},
 		"parity gate":           {[]string{"scripts/check-parity.sh"}, parityScriptLanes},
 		"parity gate self-test": {[]string{"scripts/check-parity-selftest.sh"}, parityScriptLanes},
 		"other shell script":    {[]string{"scripts/api-seed-matrix.sh"}, []string{"shell"}},
 		"docs only":             {[]string{"README.md", "CONTRIBUTING.md", "docs/parity.md", "LICENSE"}, []string{}},
 		"go source":             {[]string{"api/family.go"}, goDerivationLanes},
-		"docs plus a pin":       {[]string{"README.md", "contracts/upstream/collector_terminal_failure_ack.go"}, goDerivationLanes},
+		"docs plus a pin":       {[]string{"README.md", "contracts/upstream/api_boundary.go"}, goDerivationLanes},
 	} {
 		if got := selectedLanes(t, tc.paths); !slices.Equal(got, tc.want) {
 			t.Errorf("%s %v: lanes = %v, want %v", name, tc.paths, got, tc.want)

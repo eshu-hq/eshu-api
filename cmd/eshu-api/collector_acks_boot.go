@@ -4,45 +4,52 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
-
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+	"strings"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/adminread"
 )
 
 // applyCollectorAcksCompute reads the acknowledgements-query compute
 // flag once at boot (satellite eshu-hq/eshu-api#321) and wires the lane.
 //
 //   - OFF (default): only the flag is read and the route keeps its core
-//     forward; the store is never attached.
-//   - ON without the admin reader (store nil): one error-level line
-//     names the missing reader and the lane stays unconfigured, so calls
-//     answer the apilib not-configured 503 and never forward. The boot
-//     continues: a reader gap never blocks the API.
-//   - ON with the reader: the lane serves locally from it.
+//     forward; source is never called, so nothing else is read or opened.
+//   - ON with a missing piece (no reader DSN, a probe that did not pass,
+//     no reader): one error-level line names the missing pieces and the
+//     lane stays unconfigured, so calls answer the apilib not-configured
+//     503 and never forward. The boot continues.
+//   - ON with invalid reader configuration or a primary-line overflow:
+//     the boot refuses.
+//   - ON with the reader: the lane serves locally through core's reader
+//     on the dedicated collector-failure reader pool.
 //
-// store is the admin reader as a nil interface when
-// ESHU_API_ADMIN_READ_DSN is unset, never a typed-nil store. The lane
-// shares that reader's pool; it opens no pool of its own.
-func applyCollectorAcksCompute(srv *api.Server, getenv func(string) string, store apilibadmin.TerminalFailureAckReader, log *slog.Logger) {
+// source is the boot's memoized collector-failure reader
+// (collector_failure_reader_boot.go), shared with the collector-failures
+// lane.
+func applyCollectorAcksCompute(srv *api.Server, getenv func(string) string, source collectorFailureReadSource, log *slog.Logger) error {
 	on := api.CollectorAcksQueryComputeEnabled(getenv)
 	srv.WithCollectorAcksCompute(on)
 	if !on {
-		return
+		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if store == nil {
+	store, missing, err := collectorFailureLaneStore(source)
+	if err != nil {
+		return fmt.Errorf("eshu-api: collector-acks compute (%s): %w", api.CollectorAcksQueryComputeEnvVar, err)
+	}
+	if len(missing) > 0 {
 		log.Error("collector-acks compute is on but the lane is unconfigured",
 			"flag", api.CollectorAcksQueryComputeEnvVar,
-			"missing", "admin reader ("+adminread.AdminReadDSNEnv+")")
-		return
+			"missing", strings.Join(missing, ", "))
+		return nil
 	}
 	srv.WithCollectorAckStore(store)
 	log.Info("collector-acks compute lane wired",
 		"flag", api.CollectorAcksQueryComputeEnvVar,
 		"request_budget_ms", api.CollectorAcksRequestBudget.Milliseconds())
+	return nil
 }

@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/authwrite"
+)
+
+// Auth-G4 fixture harness (eshu-hq/eshu-api#569). The TestFixture_AuthG4*
+// suites run only when ESHU_API_AUTH_G4_PG_DSN names a throwaway
+// PostgreSQL whose user may create databases and roles; otherwise they
+// skip. CI gives them their own service container in the auth-g4-fixtures
+// job, which fails on any skip.
+//
+// Each fixture builds the G2 fixture (pinned core DDL, the session and
+// audit roles, the G2 seed) on that cluster, adds the G3 seed (a second
+// tenant t-xtn and a sign-in policy per tenant whose timeouts differ from
+// core's defaults), the G4 rows below, and the session_write login role
+// with the census grants. The G4 routes write, so a differential pairs two
+// such fixtures: the dest boot runs on one database over the real roles,
+// the owner-backed reference mux (g2Reference) on the other, and every
+// request runs once on each side in the same order, so both databases
+// evolve alike.
+
+// authG4FixtureDSNEnv names the fixture cluster DSN.
+const authG4FixtureDSNEnv = "ESHU_API_AUTH_G4_PG_DSN"
+
+// authG4SessionWriteRole is the census role name (iac
+// scripts/auth_g4_session_write_census.py ROLE). The fixture suffixes it
+// per run, as the G2 and G3 fixtures suffix theirs, so reruns on one
+// cluster and a crashed run's leftover never collide.
+const authG4SessionWriteRole = "eshu_api_authlib_session_write"
+
+// authG4SessionWriteGrants is the session_write role's grant set, ported
+// column for column, in census order, from the grants map of the iac
+// census scripts/auth_g4_session_write_census.py (eshu-hq/eshu-api#567,
+// boatsgroup/iac-eks-eshu#829: the single source for these grants;
+// docs/decisions/auth-g4-census.md). Column level only: no DELETE, no
+// table-level grant, no write on identity_sign_in_policies, never SELECT
+// on identity_token_metadata.token_hash, nothing on
+// governance_audit_events. %s is the role. Any change here must diff
+// against that census in the same change.
+const authG4SessionWriteGrants = `
+GRANT INSERT (session_hash, csrf_token_hash, tenant_id, workspace_id, subject_id_hash, subject_class,
+  policy_revision_hash, role_ids, all_scopes, permission_catalog_enforced, allowed_scope_ids,
+  allowed_repository_ids, allowed_permission_features, allowed_permission_data_classes,
+  external_provider_config_id, external_subject_id_hash, external_auth_validated_at,
+  external_auth_stale_after, external_group_hashes, issued_at, last_seen_at, idle_expires_at,
+  absolute_expires_at, revoked_at, created_at, updated_at) ON browser_sessions TO %[1]s;
+GRANT INSERT (token_id, token_hash, token_class, tenant_id, workspace_id, user_id, service_principal_id,
+  status, display_handle_hash, display_label, policy_revision_hash, issued_at, expires_at, revoked_at,
+  last_used_at, created_at, updated_at) ON identity_token_metadata TO %[1]s;
+GRANT UPDATE (csrf_token_hash, tenant_id, workspace_id, subject_id_hash, subject_class, policy_revision_hash,
+  role_ids, all_scopes, permission_catalog_enforced, allowed_scope_ids, allowed_repository_ids,
+  allowed_permission_features, allowed_permission_data_classes, external_provider_config_id,
+  external_subject_id_hash, external_auth_validated_at, external_auth_stale_after, external_group_hashes,
+  issued_at, last_seen_at, idle_expires_at, absolute_expires_at, revoked_at, updated_at) ON browser_sessions TO %[1]s;
+GRANT UPDATE (status, revoked_at, updated_at) ON identity_token_metadata TO %[1]s;
+GRANT SELECT (session_hash, csrf_token_hash, tenant_id, workspace_id, subject_id_hash, subject_class,
+  policy_revision_hash, role_ids, all_scopes, permission_catalog_enforced, allowed_scope_ids,
+  allowed_repository_ids, allowed_permission_features, allowed_permission_data_classes,
+  external_provider_config_id, external_subject_id_hash, external_auth_validated_at,
+  external_auth_stale_after, external_group_hashes, issued_at, last_seen_at, idle_expires_at,
+  absolute_expires_at, revoked_at, updated_at) ON browser_sessions TO %[1]s;
+GRANT SELECT (service_principal_id, tenant_id, workspace_id, owner_user_id, status, disabled_at, tombstoned_at) ON identity_service_principals TO %[1]s;
+GRANT SELECT (tenant_id, require_sso, allow_local_user_creation, require_mfa_for_all_users,
+  idle_timeout_seconds, absolute_timeout_seconds, sso_admin_verified_at,
+  sso_admin_verified_provider_config_id, policy_revision_hash, updated_at) ON identity_sign_in_policies TO %[1]s;
+GRANT SELECT (user_id, tenant_id, workspace_id, status, disabled_at, tombstoned_at, effective_at, expires_at) ON identity_tenant_memberships TO %[1]s;
+GRANT SELECT (token_id, token_class, tenant_id, workspace_id, user_id, service_principal_id, status,
+  display_handle_hash, display_label, policy_revision_hash, issued_at, expires_at, revoked_at) ON identity_token_metadata TO %[1]s;
+GRANT SELECT (user_id, subject_id_hash, status, disabled_at, tombstoned_at) ON identity_users TO %[1]s;
+GRANT SELECT (tenant_id, status, tombstoned_at) ON tenants TO %[1]s;
+GRANT SELECT (tenant_id, workspace_id, status, tombstoned_at, policy_revision_hash) ON workspaces TO %[1]s;
+`
+
+// authG4CensusColumns is the census grant count: 43 INSERT, 27 UPDATE and
+// 76 SELECT column privileges.
+const authG4CensusColumns = 146
+
+// G4 fixture credentials and rows (test-only). Every session below is an
+// all-scopes local_user session of u-1 in t-active/w-1 whose CSRF secret is
+// "csrf-" plus the cookie value, like the G2 seed.
+const (
+	g4CookieSwitchRace = "g4-cookie-switch-race"
+	g4CookieLogoutRace = "g4-cookie-logout-race"
+	g4TokenRevoke      = "tok-g4-revoke"
+	g4TokenRotate      = "tok-g4-rotate"
+	g4TokenRaceRotate  = "tok-g4-race-rotate"
+	g4TokenRaceRevoke  = "tok-g4-race-revoke"
+	g4TokenRaceBoth    = "tok-g4-race-both"
+	// g4PolicyW2 is the policy revision of t-active/w-2, distinct from
+	// w-1's, so a mixed switch shows.
+	g4PolicyW2 = "sha256:w2policy"
+)
+
+// g4Fixture is the G2 fixture plus the G3 seed, the G4 rows, and the
+// session_write role.
+type g4Fixture struct {
+	*g2Fixture
+	swRole string
+	swDSN  string
+}
+
+// newG4Fixture builds one G4 fixture database on ESHU_API_AUTH_G4_PG_DSN.
+func newG4Fixture(t *testing.T) *g4Fixture {
+	t.Helper()
+	g2 := newG2FixtureOn(t, authG4FixtureDSNEnv)
+	f := &g4Fixture{g2Fixture: g2, swRole: authG4SessionWriteRole + "_" + strings.TrimPrefix(g2.sessRole, "g2sess_")}
+	mustExec(t, f.owner, fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s' NOSUPERUSER NOINHERIT", f.swRole, g2FixturePassword))
+	// Registered after the G2 cleanups, so it runs first, while the
+	// scratch database and the owner handle still exist.
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = f.owner.ExecContext(ctx, "DROP OWNED BY "+f.swRole)
+		_, _ = f.owner.ExecContext(ctx, "DROP ROLE IF EXISTS "+f.swRole)
+	})
+	f.swDSN = dsnWith(t, f.base, f.scratch, f.swRole, g2FixturePassword)
+	mustExec(t, f.owner, fmt.Sprintf(authG4SessionWriteGrants, f.swRole))
+	seedG3(t, f.owner)
+	seedG4(t, f.owner)
+	return f
+}
+
+// seedG4 adds the G4 rows: a second active workspace in t-active, two
+// sessions for the contention fixture, and five personal tokens of u-1.
+func seedG4(t *testing.T, db *sql.DB) {
+	t.Helper()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	past, future := now.Add(-time.Hour), now.Add(time.Hour)
+	mustExec(t, db, `INSERT INTO workspaces (tenant_id, workspace_id, status, policy_revision_hash, created_at, updated_at)
+VALUES ('t-active', 'w-2', 'active', $1, $2, $2)`, g4PolicyW2, past)
+	subject := g2Hash("subject-u1")
+	for _, secret := range []string{g4CookieSwitchRace, g4CookieLogoutRace} {
+		mustExec(t, db, `INSERT INTO browser_sessions (session_hash, csrf_token_hash, tenant_id, workspace_id, subject_id_hash,
+subject_class, policy_revision_hash, role_ids, all_scopes, permission_catalog_enforced, allowed_permission_features, issued_at,
+last_seen_at, idle_expires_at, absolute_expires_at, created_at, updated_at)
+VALUES ($1, $2, 't-active', 'w-1', $3, 'local_user', 'sha256:5eed0e1a', '["r-reader"]', true, false, '[]', $4, $4, $5, $6, $4, $4)`,
+			g2Hash(secret), g2Hash("csrf-"+secret), subject, past, future, future.Add(24*time.Hour))
+	}
+	for _, id := range []string{g4TokenRevoke, g4TokenRotate, g4TokenRaceRotate, g4TokenRaceRevoke, g4TokenRaceBoth} {
+		mustExec(t, db, `INSERT INTO identity_token_metadata (token_id, token_hash, token_class, tenant_id, workspace_id, user_id,
+status, display_handle_hash, display_label, policy_revision_hash, issued_at, expires_at, created_at, updated_at)
+VALUES ($1, $2, 'personal', 't-active', 'w-1', 'u-1', 'active', $3, $1, 'sha256:5eed0e1a', $4, $5, $4, $4)`,
+			id, g2Hash("esk_"+id), g2Hash(id), past, future)
+	}
+}
+
+// g4FixtureEnv is the dest environment: the G2 environment plus the
+// session_write DSN.
+func g4FixtureEnv(t *testing.T, f *g4Fixture) map[string]string {
+	t.Helper()
+	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
+	env[authwrite.SessionWriteDSNEnv] = f.swDSN
+	return env
+}
+
+// g4Dest boots one dest replica the production way and returns its
+// handler, its library holder, and its pools.
+func g4Dest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
+	t.Helper()
+	restoreOtelGlobal(t)
+	cfg, err := authwrite.LoadConfig(bootEnv(env))
+	if err != nil {
+		t.Fatalf("authwrite.LoadConfig: %v", err)
+	}
+	pools, err := authwrite.Open(cfg)
+	if err != nil {
+		t.Fatalf("authwrite.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = pools.Close() })
+	srv := api.NewServer(core, g2FixtureKey)
+	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("applyAuthComputeWith: %v", err)
+	}
+	shutdownLibraryAuth(t, lib)
+	if lib == nil || lib.g4 == nil {
+		t.Fatal("dest boot did not mount the G4 library")
+	}
+	return srv.Handler(""), lib, pools
+}
+
+// g4Pair is one differential: the dest boot over fixture dest and the
+// owner-backed reference mux over fixture ref.
+type g4Pair struct {
+	dest, ref   *g4Fixture
+	destH, refH http.Handler
+	lib         *libraryAuth
+	pools       *authwrite.Pools
+}
+
+// newG4Pair builds two identical fixtures and both sides.
+func newG4Pair(t *testing.T, core string) *g4Pair {
+	t.Helper()
+	p := &g4Pair{dest: newG4Fixture(t), ref: newG4Fixture(t)}
+	p.destH, p.lib, p.pools = g4Dest(t, core, g4FixtureEnv(t, p.dest))
+	p.refH = g2Reference(t, p.ref.owner, g4FixtureEnv(t, p.ref))
+	return p
+}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -41,6 +42,31 @@ type libraryAuth struct {
 	// enforcement source is absent: the nine G3 reads then answer the G1
 	// local 503.
 	g3 http.Handler
+	// g4 is the NewCoreServeMux over the session_write pool behind the G4
+	// seam (issue #569), or nil when its pool, a G2 pool, or an
+	// enforcement source is absent: the seven G4 session and token
+	// lifecycle routes then answer the G1 local 503.
+	g4 http.Handler
+	// g5a and g5b are the NewCoreServeMux over the identity_login and
+	// identity_write pools behind the G5 seam (G5 ruling section 10), or
+	// nil when unbuilt: the G5 routes then answer the G1 local 503.
+	// buildAuthG5a and buildAuthG5b (auth_g5a_boot.go, auth_g5b_boot.go)
+	// build nothing until the G5 L1 leaves land.
+	g5a http.Handler
+	g5b http.Handler
+	// g6a..g6d are the NewCoreServeMux over the admin_write,
+	// provider_write, provider_read, and provider_probe pools behind the G6
+	// seam, and g7a and g7b the muxes over the saml_login and oauth_login
+	// pools behind the G7 seam (G6/G7 ruling section 9), or nil when
+	// unbuilt: those routes then answer the G1 local 503. Each class's
+	// build step (auth_g6a_boot.go .. auth_g7b_boot.go) builds nothing
+	// until its L1 leaf lands.
+	g6a http.Handler
+	g6b http.Handler
+	g6c http.Handler
+	g6d http.Handler
+	g7a http.Handler
+	g7b http.Handler
 	// chain is the auth chain every wave's mux shares (auth_mux_build.go),
 	// or nil when G2 left it unbuilt.
 	chain *authLibraryChain
@@ -77,6 +103,30 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 	if lib.g3 != nil {
 		srv.WithAuthG3Library(lib.g3)
 	}
+	if lib.g4 != nil {
+		srv.WithAuthG4Library(lib.g4)
+	}
+	if lib.g5a != nil {
+		srv.WithAuthG5aLibrary(lib.g5a)
+	}
+	if lib.g5b != nil {
+		srv.WithAuthG5bLibrary(lib.g5b)
+	}
+	for _, attach := range []struct {
+		mux  http.Handler
+		with func(http.Handler) *api.Server
+	}{
+		{lib.g6a, srv.WithAuthG6aLibrary},
+		{lib.g6b, srv.WithAuthG6bLibrary},
+		{lib.g6c, srv.WithAuthG6cLibrary},
+		{lib.g6d, srv.WithAuthG6dLibrary},
+		{lib.g7a, srv.WithAuthG7aLibrary},
+		{lib.g7b, srv.WithAuthG7bLibrary},
+	} {
+		if attach.mux != nil {
+			attach.with(attach.mux)
+		}
+	}
 	return lib, nil
 }
 
@@ -98,8 +148,13 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 // over the session pool, the governance audit store over the audit
 // pool, and the G2 NewCoreServeMux. With the admin_read pool configured
 // too it builds the G3 library mux (buildAuthG3): a third wiring over the
-// admin_read pool on the same auth chain. Every error names the compute
-// flag and never a DSN.
+// admin_read pool on the same auth chain. With the session_write pool
+// configured it builds the G4 library mux (buildAuthG4): a wiring over the
+// session_write pool, again on the same chain. The G5a and G5b steps
+// (buildAuthG5a, buildAuthG5b) follow on the same chain, then the six G6
+// and G7 class steps (buildAuthG6a .. buildAuthG7b), which build nothing
+// until their L1 leaves land. Every error names the compute flag and never
+// a DSN.
 func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey string, pools *authwrite.Pools, log *slog.Logger) (*libraryAuth, error) {
 	cookieSecure, err := coreserve.ValidateCookieSecureMode(getenv(coreserve.CookieSecureModeEnv))
 	if err != nil {
@@ -137,8 +192,11 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 		pools:         pools,
 		log:           log,
 	}
-	// G2 first: it builds the shared auth chain the G3 mux reuses.
-	for _, build := range []func(*libraryAuth, authLibraryInputs) error{buildAuthG2, buildAuthG3} {
+	// G2 first: it builds the shared auth chain the later muxes reuse.
+	for _, build := range []func(*libraryAuth, authLibraryInputs) error{
+		buildAuthG2, buildAuthG3, buildAuthG4, buildAuthG5a, buildAuthG5b,
+		buildAuthG6a, buildAuthG6b, buildAuthG6c, buildAuthG6d, buildAuthG7a, buildAuthG7b,
+	} {
 		if err := build(lib, in); err != nil {
 			tel.shutdown(context.Background())
 			return nil, err
@@ -146,19 +204,53 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 	}
 	tel.installGlobals()
 	message := "library auth wiring built; no library route is mounted"
-	switch {
-	case lib.g2 != nil && lib.g3 != nil:
-		message = "library auth wiring built; auth-G2 and auth-G3 routes are mounted"
-	case lib.g2 != nil:
-		message = "library auth wiring built; auth-G2 routes are mounted"
+	if mounted := lib.mountedWaves(); len(mounted) > 0 {
+		message = "library auth wiring built; " + strings.Join(mounted, ", ") + " routes are mounted"
 	}
-	log.Info(message,
+	attrs := []any{
 		"flag", api.AuthComputeEnvVar,
 		"cookie_secure_mode", string(cookieSecure),
 		"bootstrap_mode", bootstrapMode,
 		"trace_export", tel.traceExport(),
 		"auth_g2_mounted", lib.g2 != nil,
 		"auth_g3_mounted", lib.g3 != nil,
-	)
+		"auth_g4_mounted", lib.g4 != nil,
+	}
+	attrs = append(attrs, lib.authG5aLogAttrs()...)
+	attrs = append(attrs, lib.authG5bLogAttrs()...)
+	attrs = append(attrs, lib.authG6aLogAttrs()...)
+	attrs = append(attrs, lib.authG6bLogAttrs()...)
+	attrs = append(attrs, lib.authG6cLogAttrs()...)
+	attrs = append(attrs, lib.authG6dLogAttrs()...)
+	attrs = append(attrs, lib.authG7aLogAttrs()...)
+	attrs = append(attrs, lib.authG7bLogAttrs()...)
+	log.Info(message, attrs...)
 	return lib, nil
+}
+
+// mountedWaves names the waves whose library mux the boot built, in wave
+// order, for the library wiring info line.
+func (lib *libraryAuth) mountedWaves() []string {
+	var out []string
+	for _, w := range []struct {
+		name string
+		mux  http.Handler
+	}{
+		{"auth-G2", lib.g2},
+		{"auth-G3", lib.g3},
+		{"auth-G4", lib.g4},
+		{"auth-G5a", lib.g5a},
+		{"auth-G5b", lib.g5b},
+		{"auth-G6a", lib.g6a},
+		{"auth-G6b", lib.g6b},
+		{"auth-G6c", lib.g6c},
+		{"auth-G6d", lib.g6d},
+		{"auth-G7a", lib.g7a},
+		{"auth-G7b", lib.g7b},
+	} {
+		if w.mux != nil {
+			out = append(out, w.name)
+		}
+	}
+	return out
 }

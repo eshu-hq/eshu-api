@@ -3,10 +3,14 @@
 Status: source-read design record; authorizes no enablement and no writer
 credential; grant manifests are source-derived and are superseded by core's
 exported manifest and live least-privilege test operation by operation, as
-each core PR of eshu-hq/eshu#11666 merges. Only #336 has: its manifest is
-core's measured one at eshu-hq/eshu `5170221d7359`, and its lane is merged
-dark on coreserve v0.3.0 with its own live least-privilege proof (see
-[336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md)).
+each core PR of eshu-hq/eshu#11666 merges. Only #336, #331, #320 and #330 have: their
+manifests are core's measured ones (#336 at eshu-hq/eshu `5170221d7359`,
+#331, #320 and #330 at the consumed parent `f0b5ae9a3661`), and their lanes are merged
+dark on coreserve v0.3.0, each with its own live least-privilege proof (see
+[336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md),
+[331-replay.md](331-replay.md),
+[320-collector-failures-acknowledge.md](320-collector-failures-acknowledge.md) and
+[330-reopen.md](330-reopen.md)).
 
 This folder holds one design record per admin mutation that the P6 phase
 of ADR-0002 moves from a core relay to a local lane (`0002:131-132`). It
@@ -61,9 +65,9 @@ lives once in this README and the records link to it.
 | Census | Route | Record | Order | Blocked on |
 | --- | --- | --- | --- | --- |
 | #336 | `POST /api/v0/admin/workflow-retire-unclaimed` | [336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md) | 1 | lane merged dark; enablement blockers in the record |
-| #320 | `POST /api/v0/admin/collector-failures/acknowledge` | [320-collector-failures-acknowledge.md](320-collector-failures-acknowledge.md) | 2 | common blockers |
-| #331 | `POST /api/v0/admin/replay` | [331-replay.md](331-replay.md) | 3 | common blockers |
-| #330 | `POST /api/v0/admin/reopen` | [330-reopen.md](330-reopen.md) | 3 | common blockers |
+| #320 | `POST /api/v0/admin/collector-failures/acknowledge` | [320-collector-failures-acknowledge.md](320-collector-failures-acknowledge.md) | 2 | lane merged dark; enablement blockers in the record |
+| #331 | `POST /api/v0/admin/replay` | [331-replay.md](331-replay.md) | 3 | lane merged dark; enablement blockers in the record |
+| #330 | `POST /api/v0/admin/reopen` | [330-reopen.md](330-reopen.md) | 3 | lane merged dark; enablement blockers in the record |
 | #328 | `POST /api/v0/admin/refinalize` | [328-refinalize.md](328-refinalize.md) | 4 | common blockers, route-level deadline design |
 | #327 | `POST /api/v0/admin/recover-generations` | [327-recover-generations.md](327-recover-generations.md) | 4 | common blockers, route-level deadline design |
 | #318 | `POST /api/v0/admin/backfill` | [318-backfill.md](318-backfill.md) | 5 | common blockers |
@@ -73,8 +77,9 @@ lives once in this README and the records link to it.
 | #333 | `POST /api/v0/admin/repository-retirements` | [333-repository-retirements.md](333-repository-retirements.md) | 6 | owner purge-authority decision, deadline design |
 
 Route rows are `census:275-285`. Common blockers are the scaffolding below,
-core's coreserve vehicle (v0.3.0 for #336, later tags for the others; see
-Library vehicle), and an owner-approved per-operation writer role.
+core's coreserve vehicle (v0.3.0 for the rows marked "lane merged dark",
+later tags for the others; see Library vehicle), and an owner-approved
+per-operation writer role.
 
 ## Wave order
 
@@ -140,8 +145,10 @@ apilib ports to coreserve.
   `MountAdminReopen`; `go/coreserve/mutation.go:92-159`), and
   `ContextWithSharedAuthContext` (`go/coreserve/auth.go:120`). The
   satellite wires the bounded connector, the probe, the registry, the
-  audit append grants, `ContextWithSharedAuthContext` and the #336 mount;
-  the other three mounts are not wired.
+  audit append grants, `ContextWithSharedAuthContext`, the #336 mount,
+  the #331 mount (`MountAdminReplay`), the #320 mount
+  (`MountAdminCollectorFailuresAcknowledge`) and the #330 mount
+  (`MountAdminReopen`): all four operation mounts are wired on this build.
 - Planned tags, from the sequence ruling on eshu-hq/eshu#11666 (comment
   7250419265 of 2026-11-29). This is a plan in an issue comment, not merged
   code: v0.3.0 carries the foundation and #336; v0.4.0 #320, #331 and #330 and the
@@ -338,7 +345,10 @@ are open.
 6. Open: primary `max_connections`, core-api's writer budget and replica
    counts.
 7. Open residuals: UPDATE on an `ingestion_scopes` column for the reopen
-   row lock; an append-only audit role can still forge events.
+   row lock; an append-only audit role can still forge events. Measured by
+   the #330 lane: the reopen role can write `ingested_at` on any scope row
+   (which fires the SECURITY DEFINER `scanner_advisory_scope_authority_epoch`
+   trigger) but cannot move `active_generation_id`.
 8. DECIDED by the owner: the schema probe `unknown` policy fails closed.
    This repo's lane gate answers the local 503 `unconfigured` on `unknown`
    (ledger rows the pinned core does not embed, or changed checksums),
@@ -398,13 +408,18 @@ are open.
   grant manifest is measured by core's live least-privilege test at
   `5170221d7359`, and its lane by
   `TestAdminMutationWorkflowRetireUnclaimedLive` here, both on PostgreSQL
-  18.7.
+  18.7. #331 too: its lane by `TestAdminMutationReplayLive` here on
+  PostgreSQL 18.7, against core's replay manifest at `f0b5ae9a3661`.
+  #320 too: its lane by
+  `TestAdminMutationCollectorFailuresAcknowledgeLive` here, on PostgreSQL
+  18.7, over core's manifest at `f0b5ae9a3661`.
+  #330 too: its lane by `TestAdminMutationReopenLive` here on PostgreSQL
+  18.7, against core's reopen manifest at `f0b5ae9a3661`.
 - The coreserve v0.3.0 surface (tagged and pinned at `go.mod:7`): only the
   exported names cited under Library vehicle were read for this record,
   not their behavior.
 - Which database handle core's repository catalog matcher reads in the
   satellite (see #329 and #333).
-- How a reopen `lock_timeout` maps to an HTTP status.
 - The #333 purge manifest beyond the DELETE statements and the FK cascade.
 - PostgreSQL server version, pool numbers, replica counts, ingress POST
   retry behavior.

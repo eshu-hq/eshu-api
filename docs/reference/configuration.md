@@ -11,20 +11,28 @@ walkthrough, see [Auth setup](../guides/auth-setup.md) and
 | `--addr` | No | `:8080` | Address and port to listen on |
 | `--core-base-url` | Yes | none | Core read-API origin, for example `https://core:8443` |
 | `ESHU_API_KEY` (env) | Yes, in practice | empty | Shared Bearer token checked on gated `/api/*` routes |
-| `ESHU_API_ADMIN_READ_DSN` (env) | No | empty | Reader-role PG DSN for the work-items, dead-letters, decisions, input-invalid-facts, poisoned-links, and replay-events query lanes (one pool serves all seven), the ACTIVE side of the flag-gated delta-union lane (primary only), the flag-gated collector-failures query lane (primary only), and the flag-gated acknowledgements query lane (primary only); unset keeps the unconfigured lane (local 503, never a forward), set-but-bad refuses the boot |
+| `ESHU_API_ADMIN_READ_DSN` (env) | No | empty | Reader-role PG DSN for the work-items, dead-letters, decisions, input-invalid-facts, poisoned-links, and replay-events query lanes (one pool serves all seven), the ACTIVE side of the flag-gated delta-union lane (primary only); unset keeps the unconfigured lane (local 503, never a forward), set-but-bad refuses the boot |
 | `ESHU_API_ADMIN_READ_MAX_CONNS` (env) | No | `5` | Per-replica reader-pool ceiling; must stay inside the census reader budget |
 | `ESHU_API_DELTA_UNION_COMPUTE` (env) | No | off | Delta-union completeness local compute (`eshu-hq/eshu-api#169`, dark by default). `1` or `true` (any case, trimmed) serves `GET /api/v0/admin/delta-union/completeness` for shared-key callers locally; anything else keeps the core forward byte for byte. Read once at boot. While off, none of the variables below is read |
-| `ESHU_API_COLLECTOR_FAILURES_QUERY_COMPUTE` (env) | No | off | Collector-failures query local compute (`eshu-hq/eshu-api#322`, dark by default). `1` or `true` (any case, trimmed) serves `POST /api/v0/admin/collector-failures/query` for shared-key callers locally from the admin reader; anything else keeps the core forward byte for byte. Read once at boot; while off nothing else is read. On without `ESHU_API_ADMIN_READ_DSN` logs one error and answers the not-configured 503, never a forward. Enabling needs the reader DSN on the primary (`target_session_attrs=read-write` or a single-host primary DSN) and the three column grants in the census #322 block |
-| `ESHU_API_COLLECTOR_ACKS_QUERY_COMPUTE` (env) | No | off | Acknowledgements query local compute (`eshu-hq/eshu-api#321`, dark by default). `1` or `true` (any case, trimmed) serves `POST /api/v0/admin/collector-failures/acknowledgements/query` for shared-key callers locally from the admin reader; anything else keeps the core forward byte for byte. Read once at boot; while off nothing else is read. On without `ESHU_API_ADMIN_READ_DSN` logs one error and answers the not-configured 503, never a forward. Enabling needs the reader DSN on the primary, the two column grants in the census #321 block, and a zero-row enablement probe (same block) |
+| `ESHU_API_COLLECTOR_FAILURES_QUERY_COMPUTE` (env) | No | off | Collector-failures query local compute (`eshu-hq/eshu-api#322`, dark by default). `1` or `true` (any case, trimmed) serves `POST /api/v0/admin/collector-failures/query` for shared-key callers locally through core's collector-failure reader on the `ESHU_API_COLLECTOR_FAILURE_READ_DSN` pool; anything else keeps the core forward byte for byte. Read once at boot; while off nothing else is read. On without that DSN, or with a reader role whose boot schema probe is not `compatible`, logs one error and answers the not-configured 503, never a forward. Enabling needs the reader role provisioned with `coreserve.CollectorFailureReadGrants` plus the schema probe rows (census #322 block) |
+| `ESHU_API_COLLECTOR_ACKS_QUERY_COMPUTE` (env) | No | off | Acknowledgements query local compute (`eshu-hq/eshu-api#321`, dark by default). `1` or `true` (any case, trimmed) serves `POST /api/v0/admin/collector-failures/acknowledgements/query` for shared-key callers locally through core's collector-failure reader on the same `ESHU_API_COLLECTOR_FAILURE_READ_DSN` pool as #322; anything else keeps the core forward byte for byte. Read once at boot; while off nothing else is read. On without that DSN, or with a reader role whose boot schema probe is not `compatible`, logs one error and answers the not-configured 503, never a forward. Enabling needs the #322 reader role and a zero-row enablement probe (census #321 block) |
+| `ESHU_API_COLLECTOR_FAILURE_READ_DSN` (env, secret) | Only with a collector-failure read flag on | empty | Collector-failure reader DSN (`eshu-hq/eshu-api#322`, #321), read only when either flag above is on; one primary-pinned pool serves both lanes. Connect as a non-superuser primary role (suggested `eshu_api_collector_failure_read`) holding exactly `coreserve.CollectorFailureReadGrants` plus the schema probe rows; a superuser, a standby, or a read-only primary is refused at connect. Unset leaves both ON lanes on the local 503. An unparseable value refuses the boot without echoing it |
+| `ESHU_API_COLLECTOR_FAILURE_READ_MAX_CONNS` (env) | No | `2` | Per-replica reader pool ceiling, from `2` to the primary's `max_connections`; it joins the joint primary-line check with the auth and admin writer pools. Set without the DSN, or out of range, refuses the boot |
 | `ESHU_GRAPH_BACKEND` (env) | Only with the flag on | empty | The deployment graph backend, passed to the graph-read loader; the graph opt-in is honored only when it is `neo4j`, otherwise the boot refuses. Never counts as consent on its own |
 | `ESHU_API_GRAPH_READ_URI` (env) | Only with the flag on | empty | Bolt URI for the read-only graph adapter in `internal/graphread`. With the flag on, unset leaves the lane unconfigured (core-shaped 503, never a forward). Credentials must not be embedded in the URI |
 | `ESHU_API_GRAPH_READ_USERNAME` (env) | Only with the flag on | empty | Graph user for the adapter. On Neo4j Enterprise or Aura, provision it with a read-only role: that role is the security boundary. Community Edition has no roles, so any user can write |
 | `ESHU_API_GRAPH_READ_PASSWORD` (env) | Only with the flag on | empty | Password for that user; env only, never printed in an error, span, or `fmt` rendering |
 | `ESHU_API_GRAPH_READ_DATABASE` (env) | Only with the flag on | empty | The database every session is pinned to. Required once the URI is set; `system` is refused |
 | `ESHU_API_GRAPH_READ_MAX_CONNS` (env) | No | `4` | Pool size and the in-flight statement cap together; may only lower the default (budget `4 x (1 replica + 1 surge) = 8`). Below `2` the flag-on boot refuses: the lane admits `min(2, cap)` checks per replica |
-| `ESHU_API_ADMIN_MUTATION_<OP>_COMPUTE` (env, 11 flags) | No | off | Per-operation admin mutation local compute (`eshu-hq/eshu-api#497`, dark by default). One flag per mutation route, no master flag; see [Admin mutation lanes](#admin-mutation-lanes-s3-host). Only `workflow_retire_unclaimed` can serve locally on this build, and only with its writer and audit pools below; any other set flag turns its route into a permanent local 503 |
+| `ESHU_API_ADMIN_MUTATION_<OP>_COMPUTE` (env, 11 flags) | No | off | Per-operation admin mutation local compute (`eshu-hq/eshu-api#497`, dark by default). One flag per mutation route, no master flag; see [Admin mutation lanes](#admin-mutation-lanes-s3-host). Only `workflow_retire_unclaimed`, `replay`, `collector_failures_acknowledge` and `reopen` can serve locally on this build, and only with their writer and audit pools below; any other set flag turns its route into a permanent local 503 |
 | `ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `workflow_retire_unclaimed` lane (`eshu-hq/eshu-api#336`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's manifest for the operation plus the schema probe rows. Unset leaves the lane on the local 503 |
 | `ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
+| `ESHU_API_ADMIN_WRITE_REPLAY_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `replay` lane (`eshu-hq/eshu-api#331`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's manifest for the operation plus the schema probe rows. Unset leaves the lane on the local 503 |
+| `ESHU_API_ADMIN_WRITE_REPLAY_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
+| `ESHU_API_ADMIN_WRITE_COLLECTOR_FAILURES_ACKNOWLEDGE_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `collector_failures_acknowledge` lane (`eshu-hq/eshu-api#320`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's manifest for the operation plus the schema probe rows. Unset leaves the lane on the local 503 |
+| `ESHU_API_ADMIN_WRITE_COLLECTOR_FAILURES_ACKNOWLEDGE_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
+| `ESHU_API_ADMIN_WRITE_REOPEN_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `reopen` lane (`eshu-hq/eshu-api#330`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's manifest for the operation plus the schema probe rows. Unset leaves the lane on the local 503 |
+| `ESHU_API_ADMIN_WRITE_REOPEN_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
 | `ESHU_API_ADMIN_WRITE_AUDIT_DSN` (env, secret) | Only with a mutation lane on | empty | Governance audit role DSN for the admin mutation lanes. Read only when a lane with a handler is on. A separate login from every writer role, holding only core's audit append manifest plus the schema probe rows. Unset leaves the lane on the local 503 |
 | `ESHU_API_ADMIN_WRITE_AUDIT_MAX_CONNS` (env) | No | `2` | Per-replica audit pool ceiling, from `2` up; set without the DSN refuses the boot |
 | `ESHU_API_DRAIN_READINESS_DELAY` (env) | No | `5s` | Go duration. After the first SIGTERM or SIGINT, `/readyz` answers `503` with reason `draining` and the process keeps serving every request for this long before it closes the listener, while the endpoint removal propagates. `0s` is allowed (use it when the chart sleeps in a native `preStop`). Ceiling `60s`; above the ceiling, negative, or unparsable refuses the boot and names the variable. Every SIGTERM or SIGINT waits this long, even with no request in flight |
@@ -186,8 +194,9 @@ only the shared key passes, and every other caller gets the same local
   flag on an instance without a core origin changes nothing a client
   sees.
 
-On this build only `workflow_retire_unclaimed` has a handler (see the
-next section). The boot injects core's shared auth context
+On this build only `workflow_retire_unclaimed`, `replay`,
+`collector_failures_acknowledge` and `reopen` have a handler (see the next
+sections). The boot injects core's shared auth context
 (`ContextWithSharedAuthContext`, coreserve v0.3.0) after the shared key
 passes. Every other flag lands in the unconfigured case: setting one
 turns that mutation into a permanent local `503` on every replica that
@@ -228,13 +237,65 @@ pools. The pools publish `eshu_api_db_pool_*` gauges under
 `admin_mutation_pools`. With `ESHU_API_AUTH_COMPUTE` off the lane builds
 its own OTEL providers, so `GET /metrics` also carries the OTEL registry.
 
+### `replay` lane
+
+With `ESHU_API_ADMIN_MUTATION_REPLAY_COMPUTE` on, `POST /api/v0/admin/replay`
+runs core's own handler (`MountAdminReplay`, behind core's shared-principal
+guard) in this process, with the same requirements and failure behavior as
+the `workflow_retire_unclaimed` lane: the writer pool
+(`ESHU_API_ADMIN_WRITE_REPLAY_DSN`, pool label `admin_mutation_replay`) and
+the shared audit pool on two logins, a passing boot schema probe of each
+role, and a working audit appender; anything missing answers the local
+`503`. The body's `idempotency_key` is mandatory and is claimed on
+`admin_replay_requests`, the ledger core shares with reopen, so a key one
+of them used answers `409` on the other. Core caps nothing on the body's
+`limit` (default 100) and this lane adds no cap; see
+[331-replay.md](../decisions/admin-mutations/331-replay.md).
+
+### `collector_failures_acknowledge` lane
+
+With its flag on, the route runs core's own handler
+(`MountAdminCollectorFailuresAcknowledge`, behind core's shared-principal
+guard) in this process. The rules of the `workflow_retire_unclaimed` lane
+above apply unchanged, with its own writer pool
+(`ESHU_API_ADMIN_WRITE_COLLECTOR_FAILURES_ACKNOWLEDGE_DSN`, gauges under
+`pool="admin_mutation_collector_failures_acknowledge"`) beside the shared
+audit pool. With several lanes on, every writer login and the audit login must
+all differ, or the boot refuses.
+
+The handler reads the collector instance projection, not its
+configuration: an enabled instance whose projection is not current
+answers `500` "collector terminal failure acknowledgement failed" on this
+lane, where the forward to core acknowledges. Keep the flag off until no
+enabled instance reports a stale projection.
+
+### `reopen` lane
+
+With `ESHU_API_ADMIN_MUTATION_REOPEN_COMPUTE` on, `POST /api/v0/admin/reopen`
+runs core's own handler (`MountAdminReopen`, behind core's shared-principal
+guard) in this process, with the same requirements and failure behavior as
+the `workflow_retire_unclaimed` lane: the writer pool
+(`ESHU_API_ADMIN_WRITE_REOPEN_DSN`, pool label `admin_mutation_reopen`) and
+the shared audit pool on two logins, a passing boot schema probe of each
+role, and a working audit appender; anything missing answers the local
+`503`. The body's `idempotency_key` is mandatory and is claimed on
+`admin_replay_requests`, the ledger core shares with replay, so a key one
+of them used answers `409` on the other. Core clamps the body's `limit` to
+1000 (also the default). Core's reopen transaction sets a 5 s
+`lock_timeout`, which also bounds the wait on the scope row fence: a reopen
+that waits longer answers `500` and leaves its key in progress, so a retry
+needs a new key. This lane adds no cap, retry or timeout of its own; see
+[330-reopen.md](../decisions/admin-mutations/330-reopen.md).
+
 ## Auth compute flag: library auth wiring
 
 `ESHU_API_AUTH_COMPUTE` (`1` or `true`, any case) also makes the boot
 build core's auth wiring from the pinned library (coreserve v0.3.0;
 wired by `eshu-hq/eshu-api#508` at v0.2.0). With both library pools set it also serves the
-three auth-G2 reads, and with the admin read pool set too the nine auth-G3
-admin reads (see the G2 and G3 sections below); otherwise no route moves
+three auth-G2 reads, with the admin read pool set too the nine auth-G3
+admin reads, and with the session write pool set the seven auth-G4
+session and token lifecycle routes (see the G2, G3 and G4 sections
+below); otherwise no route moves
 and the build is a startup check only.
 It reads the same variables core-api reads, unfiltered, and refuses the
 boot whenever core-api would:
@@ -258,21 +319,50 @@ boot whenever core-api would:
   way core-api loads it.
 
 On success the boot logs one info line, `library auth wiring built; no
-library route is mounted` (or `library auth wiring built; auth-G2 routes
-are mounted`, or `library auth wiring built; auth-G2 and auth-G3 routes
-are mounted`), with `auth_g2_mounted` and `auth_g3_mounted`.
+library route is mounted` (or `library auth wiring built; <waves> routes
+are mounted`, naming the mounted waves in order, such as `auth-G2,
+auth-G3, auth-G4`), with `auth_g2_mounted`, `auth_g3_mounted`, and
+`auth_g4_mounted`. The auth-G5a and auth-G5b leaves add `auth_g5a_mounted` and
+`auth_g5b_mounted` and name `auth-G5a` and `auth-G5b` among the mounted waves
+(`eshu-hq/eshu-api#581` and `#582`). The auth-G6a leaf adds
+`auth_g6a_mounted` and names `auth-G6a` among the mounted waves
+(`eshu-hq/eshu-api#594`). The auth-G6b leaf adds
+`auth_g6b_mounted` and names `auth-G6b` (`eshu-hq/eshu-api#597`). The auth-G6c leaf adds
+`auth_g6c_mounted` and names `auth-G6c` (`eshu-hq/eshu-api#600`).
 
-## Auth compute flag: library session, audit, admin read, and session write pools
+## Auth compute flag: library session, audit, admin, identity, provider, and login pools
 
-With `ESHU_API_AUTH_COMPUTE` on, the boot also loads up to four Postgres
+With `ESHU_API_AUTH_COMPUTE` on, the boot also loads up to twelve Postgres
 pools for the auth library: session and audit (`eshu-hq/eshu-api#512`),
-admin read (`eshu-hq/eshu-api#556`), and session write
-(`eshu-hq/eshu-api#568`). With session and audit both
+admin read (`eshu-hq/eshu-api#556`), session write
+(`eshu-hq/eshu-api#568`), identity login and identity write
+(`eshu-hq/eshu-api#579`), and admin write, provider write, provider
+read, provider probe, SAML login, and OAuth login
+(`eshu-hq/eshu-api#592`). With session and audit both
 set, the auth-G2 reads run on them (next section); with one or none,
 nothing uses them. With all three set, the auth-G3 admin reads run on the
-admin read pool (`eshu-hq/eshu-api#557`, the G3 section below). No route
-uses the session write pool on this build; the auth-G4 session and token
-lifecycle routes will run on it (`eshu-hq/eshu-api#569`). Every pool
+admin read pool (`eshu-hq/eshu-api#557`, the G3 section below). With
+session, audit and session write set, the auth-G4 session and token
+lifecycle routes run on the session write pool (`eshu-hq/eshu-api#569`,
+the G4 section below). With session, audit and identity login set, the
+auth-G5a self-service credential routes run on the identity login pool
+(`eshu-hq/eshu-api#581`, the G5a section below). With session, audit and
+identity write set, the ten auth-G5b operator and first-run routes run on
+the identity write pool (`eshu-hq/eshu-api#582`, the G5b section below).
+With session, audit and admin write set, the six auth-G6a admin identity
+and sign-in-policy write routes run on the admin write pool
+(`eshu-hq/eshu-api#594`, the G6a section below).
+With session, audit and provider write set, the four auth-G6b
+provider-config writes run on the provider write pool
+(`eshu-hq/eshu-api#597`, the G6b section below).
+With session, audit and provider read set, the three auth-G6c
+provider-config reads run on the provider read pool
+(`eshu-hq/eshu-api#600`, the G6c section below).
+No route uses the provider
+probe, SAML login, or OAuth login pool on this build; the auth-G6d
+provider enable and test-connection, auth-G7a SAML
+routes, and auth-G7b OIDC and GitHub login routes will run on them.
+Every pool
 connects lazily, so the boot never dials, and every pool
 pins the primary. A connection to a standby, a read-only primary, or a
 superuser login is refused. The superuser check needs the server to
@@ -293,6 +383,22 @@ is an unknown setting to the server, so the connect fails.
 | `ESHU_API_AUTH_ADMIN_READ_MAX_CONNS` (env) | `2` | Per-replica admin read pool ceiling. Minimum `2` |
 | `ESHU_API_AUTH_SESSION_WRITE_DSN` (env) | empty | Session write pool DSN, role `eshu_api_authlib_session_write` (column-level grants, no `DELETE`). Unset leaves the pool absent |
 | `ESHU_API_AUTH_SESSION_WRITE_MAX_CONNS` (env) | `2` | Per-replica session write pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_IDENTITY_LOGIN_DSN` (env) | empty | Identity login pool DSN, role `eshu_api_authlib_identity_login` (column-level grants). Unset leaves the pool absent |
+| `ESHU_API_AUTH_IDENTITY_LOGIN_MAX_CONNS` (env) | `2` | Per-replica identity login pool ceiling. Minimum `2`. Login is bound by bcrypt CPU, not connections |
+| `ESHU_API_AUTH_IDENTITY_WRITE_DSN` (env) | empty | Identity write pool DSN, role `eshu_api_authlib_identity_write` (column-level grants). Unset leaves the pool absent |
+| `ESHU_API_AUTH_IDENTITY_WRITE_MAX_CONNS` (env) | `2` | Per-replica identity write pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_ADMIN_WRITE_DSN` (env) | empty | Admin write pool DSN, role `eshu_api_authlib_admin_write` (column-level grants). Unset leaves the pool absent |
+| `ESHU_API_AUTH_ADMIN_WRITE_MAX_CONNS` (env) | `2` | Per-replica admin write pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_PROVIDER_WRITE_DSN` (env) | empty | Provider write pool DSN, role `eshu_api_authlib_provider_write` (column-level grants, no `SELECT` on `sealed_secret`). Unset leaves the pool absent |
+| `ESHU_API_AUTH_PROVIDER_WRITE_MAX_CONNS` (env) | `2` | Per-replica provider write pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_PROVIDER_READ_DSN` (env) | empty | Provider read pool DSN, role `eshu_api_authlib_provider_read` (SELECT-only). Unset leaves the pool absent |
+| `ESHU_API_AUTH_PROVIDER_READ_MAX_CONNS` (env) | `2` | Per-replica provider read pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_PROVIDER_PROBE_DSN` (env) | empty | Provider probe pool DSN, role `eshu_api_authlib_provider_probe` (column-level grants). Unset leaves the pool absent |
+| `ESHU_API_AUTH_PROVIDER_PROBE_MAX_CONNS` (env) | `2` | Per-replica provider probe pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_SAML_LOGIN_DSN` (env) | empty | SAML login pool DSN, role `eshu_api_authlib_saml_login` (column-level grants). Unset leaves the pool absent |
+| `ESHU_API_AUTH_SAML_LOGIN_MAX_CONNS` (env) | `2` | Per-replica SAML login pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_OAUTH_LOGIN_DSN` (env) | empty | OAuth login pool DSN, role `eshu_api_authlib_oauth_login` (column-level grants). Unset leaves the pool absent |
+| `ESHU_API_AUTH_OAUTH_LOGIN_MAX_CONNS` (env) | `2` | Per-replica OAuth login pool ceiling. Minimum `2` |
 
 - **Flag off (the default):** none of these variables is read, and
   `ESHU_LOCAL_AUTH` combines with anything as before.
@@ -305,25 +411,44 @@ is an unknown setting to the server, so the connect fails.
 - **Credentials:** use a dedicated role for each pool. Never use
   `eshu_api_session_rw`, the G1 reader role, or the owner login.
 - **Budget:** the pools are sized on the primary line together with
-  the admin writer pools. At the defaults they take `4 + 2 + 2 + 2 = 10`
-  connections per replica (8 before the session write pool, 6 before
-  the admin read pool): `(4 + 2 + 2 + 2) x (1 replica + 1 surge) = 20`.
+  the admin writer pools. Only configured pools count. With all twelve
+  set at the defaults they take `4 + 11 x 2 = 26` connections per
+  replica (14 before the six G6/G7 pools, 10 before the identity pools,
+  8 before the session write pool, 6 before the admin read pool):
+  `26 x (1 replica + 1 surge) = 52`.
   The line is `max_connections 1000`, minus a worst case of 873 for the
   rest of the fleet, minus 10 reserved and a 50-connection floor. That
   leaves 67 connections, so the combined per-replica ceiling can be at
-  most `67 / 2 = 33`. No admin writer pool opens on this build. These
-  inputs are QA census numbers. Run a fresh census before you set
+  most `67 / 2 = 33`. The admin mutation lanes open their own pools and
+  check them jointly with these (see below). These inputs are QA census
+  numbers. Run a fresh census before you set
   any of these DSNs on a live primary.
-- **Room left:** the admin mutation writer pools may reserve up to 22
-  per replica. With them, the demand is `10 + 22 = 32` of the 33 (997 of
-  1000 on the primary line), which leaves 1. Auth-G5 and every later
-  pool need a fresh primary connection census before they are added.
+- **Room left:** the admin mutation lanes open their pools in
+  `cmd/eshu-api/admin_mutation_pools.go` and are checked jointly with
+  these. One enabled lane reserves 4 per replica at the defaults (a writer
+  pool of 2 plus the shared audit pool of 2), so `26 + 4 = 30` of the 33
+  with all twelve pools set; each further enabled lane adds its own
+  `MAX_CONNS` (default 2) and the audit pool counts once. Next to these
+  twelve pools at the defaults the joint check admits at most 7 admin
+  mutation connections per replica (`26 + 7 = 33`; `26 + 8` refuses);
+  the 19 it admitted next to the first six pools no longer fits. A second
+  steady replica (2 replicas + 1 surge) cuts the share to `67 / 3 = 22`,
+  which the twelve pools alone (26) no longer fit: at that replica count
+  the boot refuses all twelve DSNs set at the defaults.
+- **Next census:** a fresh primary connection census must precede every
+  L2 here; only configured pools count, so L0b merges dark. Before any of
+  these DSNs is set on a live primary, the census must capture the live
+  `max_connections` and the standing fleet (873 predates the knob
+  change), the backends per role, the auth audit pool wait, and login
+  p99 together with pod CPU throttling at 10 logins/s.
 
 The boot logs one info line, `auth library pools configured`, with the
 configured and absent pools, the per-replica demand, and the
-primary-line total. It never logs a DSN. Whether the G2 and G3 reads
-mount is reported by the library wiring line (`auth_g2_mounted`,
-`auth_g3_mounted`).
+primary-line total. It never logs a DSN. Whether the G2, G3, G4, G5a,
+G5b, G6a, G6b and G6c routes mount is reported by the library wiring line (`auth_g2_mounted`,
+`auth_g3_mounted`, `auth_g4_mounted`, `auth_g5a_mounted`,
+`auth_g5b_mounted`, `auth_g6a_mounted`, `auth_g6b_mounted`, and
+`auth_g6c_mounted`).
 
 ## Auth compute flag: G2 session and self reads
 
@@ -402,8 +527,9 @@ enables nothing; the live flip is its own change.
   variable, never a value.
 - **The three provider-config reads**
   (`GET /api/v0/auth/admin/provider-configs`, `.../{provider_config_id}`,
-  `.../{provider_config_id}/revisions`) read sealed secrets. They stay on
-  the core relay in every state and move with the provider-config wave.
+  `.../{provider_config_id}/revisions`) read sealed secrets. G3 never
+  serves them: with the flag on they take the G6c lane (the G6c section
+  below), and answer the local `503` while it is unmounted.
 - **Grants:** the census (`docs/decisions/auth-g3-census.md`) lists the
   SELECT-only column grants the admin read role needs: no sealed-secret,
   credential-hash, or key column, and no write. The shared-operator audit
@@ -416,10 +542,290 @@ permanent `503`s. The admin read role, its secret, and its DSN must be
 live before such an image rolls to a flag-on deployment, and the image
 bump sets the DSN in the same change.
 
+## Auth compute flag: G4 session and token lifecycle
+
+`POST` and `DELETE /api/v0/auth/browser-session`, `PATCH
+/api/v0/auth/browser-session/context`, `GET` and `POST
+/api/v0/auth/local/api-tokens`, and `POST
+/api/v0/auth/local/api-tokens/{token_id}/revoke` and `.../rotate`, plus
+their trailing-slash spellings, switch on `ESHU_API_AUTH_COMPUTE`
+(`eshu-hq/eshu-api#569`). Merging this change enables nothing; the live
+flip is its own change.
+
+- **Flag off (the default):** the routes answer exactly as before (the
+  D8 gate and the core write-through, or the `ESHU_LOCAL_AUTH` front).
+- **Flag on with `ESHU_API_AUTH_SESSION_WRITE_DSN`, both G2 DSNs, and an
+  enforcement source:** the pinned core library answers these routes
+  itself. Its handlers write the session write pool; it judges every
+  credential (the shared key, scoped tokens, session cookies and their
+  CSRF header) on the same chain as the G2 reads (session pool); the
+  token routes append their audit rows through the audit pool. Nothing
+  reaches core. The answers are the library's bytes, unchanged, except
+  after the request budget: a write the library answers with a `2xx`
+  after it passes through unchanged, and any other late answer becomes a
+  `503` with no `Retry-After` whose message says the outcome is unknown
+  (see [telemetry](../telemetry.md)). Check before retrying: the library
+  has no idempotency, so a retried create mints a second session or
+  token.
+- **Flag on with any of those unset (or no enforcement source):** these
+  routes answer the permanent local `503` (`backend_unavailable`,
+  `auth compute store is not configured`), never the relay. The boot logs
+  one WARN, `auth-G4 routes are not mounted`, naming every missing
+  variable, never a value, and the seven routes.
+- **Grants:** the census (`docs/decisions/auth-g4-census.md`) lists the
+  146 column-level grants the session write role needs: no `DELETE`, no
+  table-level grant, no read of `token_hash`, nothing on the audit
+  table. The session and audit roles keep their G2 grants.
+- **Primary pin:** set the session write DSN on the primary
+  (`target_session_attrs=read-write`), like the session DSN, so a cookie
+  or token minted on one pool resolves on the other at once.
+
+**Upgrade trap:** with the flag on and no session write DSN, an image at
+or past this change turns these seven routes, which relay to core today,
+into permanent `503`s: logout, workspace switch, and token management
+stop working. The session write role, its secret, and its DSN must be
+live before such an image rolls to a flag-on deployment, and the image
+bump sets the DSN in the same change. `cmd/eshu-api-l2-preflight` fails a
+flag-on render without it.
+
 **Rollback:** unsetting the admin read DSN does not restore service: with
 the flag on the routes answer the local `503`. The only rollback to a
 working lane is unsetting `ESHU_API_AUTH_COMPUTE`, which also reverts the
 G1 and G2 reads.
+
+## Auth compute flag: G5a self-service credentials
+
+`POST /api/v0/auth/local/login`, `POST /api/v0/auth/local/password/rotate`,
+`POST /api/v0/auth/local/break-glass/session`, and `POST
+/api/v0/auth/local/mfa/totp/begin` and `.../confirm` switch on
+`ESHU_API_AUTH_COMPUTE` (`eshu-hq/eshu-api#581`). The three public routes
+switch on their exact paths only (their slash spellings stay on the
+generic relay); the two TOTP routes switch their trailing-slash spellings
+too. Merging this change enables nothing; the live flip is its own
+change.
+
+- **Flag off (the default):** the routes answer exactly as before (the
+  D8 public write-through and the D8 gate to core).
+- **Flag on with `ESHU_API_AUTH_IDENTITY_LOGIN_DSN`, both G2 DSNs, and an
+  enforcement source:** the pinned core library answers these routes
+  itself. Its handlers read and write the identity login pool (password
+  hashes, the lockout counter, recovery codes, TOTP factors, break-glass
+  windows, the bootstrap envelope destroy, and the new session row); the
+  TOTP pair judges the session cookie and its CSRF header on the same
+  chain as the G2 reads (session pool); every route appends its audit row
+  through the audit pool. Nothing reaches core. The answers are the
+  library's bytes, unchanged, except after the request budget: a `2xx`
+  (a login's `Set-Cookie`, a TOTP begin's one-time secret) passes through
+  unchanged, and any other late answer becomes the `503` with no
+  `Retry-After` whose message says the outcome is unknown (see
+  [telemetry](../telemetry.md)). The TOTP secrets are sealed with
+  `ESHU_AUTH_SECRET_ENC_KEY`, so it must be the key core-api uses.
+- **No eshu-api throttle:** the only limit on password guesses is the
+  library's per-user lockout (5 failures, then 15 minutes, held in
+  Postgres across replicas). eshu-api adds no rate limiter, and
+  bcrypt (cost 10) runs on the eshu-api pod's CPU. The lockout is not
+  atomic in the library: a concurrent burst of wrong passwords gets more
+  than five guesses, and a stale failure in the burst can clear a lock
+  another one set (the census records it; the fix is upstream).
+- **Flag on with any of those unset (or no enforcement source):** these
+  routes answer the permanent local `503` (`backend_unavailable`,
+  `auth compute store is not configured`), never the relay. The boot logs
+  one WARN, `auth-G5a routes are not mounted`, naming every missing
+  variable, never a value, and the five routes.
+- **Grants:** the census (`docs/decisions/auth-g5a-census.md`) lists the
+  205 column-level grants the identity login role needs and its one
+  table-level grant, `DELETE` on `identity_local_auth_attempts`: no read
+  of the bootstrap envelope or its key id, no write on users, roles,
+  memberships or invitations, nothing on tokens, provider config, or the
+  audit table.
+- **Primary pin:** set the identity login DSN on the primary
+  (`target_session_attrs=read-write`), like the session DSN, so a cookie
+  minted on one pool resolves on the other at once.
+
+**Upgrade trap:** with the flag on and no identity login DSN, an image at
+or past this change turns these five routes, which relay to core today,
+into permanent `503`s: local login stops working for everyone. The
+identity login role, its secret, and its DSN must be live before such an
+image rolls to a flag-on deployment, and the image bump sets the DSN in
+the same change. `cmd/eshu-api-l2-preflight` fails a flag-on render
+without it.
+
+## Auth compute flag: G5b operator and first-run routes
+
+`POST /api/v0/auth/local/bootstrap`, `.../local/break-glass`,
+`.../local/invitations`, `.../local/invitations/accept`,
+`.../local/users/{user_id}/password`, `.../mfa-reset` and `.../disable`,
+and `POST /api/v0/auth/setup/claim`, `.../setup/admin` and
+`.../setup/mfa` switch on `ESHU_API_AUTH_COMPUTE`
+(`eshu-hq/eshu-api#582`). Every slash twin rides the same switch except
+the invitation pair (`.../invitations/` stays on the generic relay, and
+invitation accept is exact-path only). Merging this change enables
+nothing; the live flip is its own change.
+
+- **Flag off (the default):** the routes answer exactly as before (the
+  D8 gate, the public relay, the setup relay, or the `ESHU_LOCAL_AUTH`
+  front).
+- **Flag on with `ESHU_API_AUTH_IDENTITY_WRITE_DSN`, both G2 DSNs, and an
+  enforcement source:** the pinned core library answers these routes
+  itself. Its handlers write the identity write pool; it judges every
+  credential on the same chain as the G2 reads (session pool); the routes
+  that audit append through the audit pool. The setup steps open the
+  sealed bootstrap credential with `ESHU_AUTH_SECRET_ENC_KEY`, the key
+  the wiring already requires. Nothing reaches core. The answers are the
+  library's bytes, unchanged, under the same write budget as the G4
+  routes: a late `2xx` passes through unchanged (an invitation or
+  break-glass code, the setup recovery codes and session are shown only
+  once), and any other late answer is the outcome-unknown `503`.
+- **Flag on with any of those unset (or no enforcement source):** these
+  routes answer the permanent local `503` (`backend_unavailable`,
+  `auth compute store is not configured`), never the relay. The boot logs
+  one WARN, `auth-G5b routes are not mounted`, naming every missing
+  variable, never a value, and the ten routes.
+- **Grants:** the census (`docs/decisions/auth-g5b-census.md`) lists the
+  332 column-level grants and the one table-level `DELETE` (on
+  `identity_local_auth_attempts`) the identity write role needs. It
+  writes password hashes and MFA handles but can read none of them, and
+  holds nothing on the audit table or the token table.
+- **Primary pin:** set the identity write DSN on the primary
+  (`target_session_attrs=read-write`), like the session DSN, so a session
+  the setup wizard mints, or a user it disables, is seen by the chain at
+  once.
+
+**Upgrade trap:** with the flag on and no identity write DSN, an image at
+or past this change turns these ten routes, which relay to core today,
+into permanent `503`s: first-run setup, invitations, and the admin
+password reset, MFA reset and disable stop working. The identity write
+role, its secret, and its DSN must be live before such an image rolls to
+a flag-on deployment, and the image bump sets the DSN in the same change.
+`cmd/eshu-api-l2-preflight` fails a flag-on render without it.
+
+## Auth compute flag: G6a admin identity and sign-in-policy writes
+
+`POST /api/v0/auth/local/invitations/{invite_id}/revoke`,
+`POST /api/v0/auth/admin/role-assignments`, `.../role-assignments/revoke`,
+`POST /api/v0/auth/admin/idp-group-mappings`,
+`DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}`, and
+`PATCH /api/v0/auth/admin/sign-in-policy` switch on
+`ESHU_API_AUTH_COMPUTE` (`eshu-hq/eshu-api#594`), each with its slash
+twin. Merging this change enables nothing; the live flip is its own
+change.
+
+- **Flag off (the default):** the routes answer exactly as before.
+- **Flag on with `ESHU_API_AUTH_ADMIN_WRITE_DSN`, both G2 DSNs, and an
+  enforcement source:** the pinned core library answers these routes
+  itself. Its handlers write the admin write pool; it judges every
+  credential on the same chain as the G2 reads (session pool); the audit
+  rows append through the audit pool. Nothing reaches core. The answers
+  are the library's bytes, unchanged, under the same write budget as the
+  G4 routes: a late `2xx` passes through unchanged and any other late
+  answer is the outcome-unknown `503`. A `PATCH` that sets
+  `require_sso` revokes every local-user browser session of the tenant in
+  the same transaction, the caller's own included.
+- **Flag on with any of those unset (or no enforcement source):** these
+  routes answer the permanent local `503` (`backend_unavailable`,
+  `auth compute store is not configured`), never the relay. The boot logs
+  one WARN, `auth-G6a routes are not mounted`, naming every missing
+  variable, never a value, and the six routes.
+- **Grants:** the census (`docs/decisions/auth-g6a-census.md`) lists the
+  117 column-level grants the admin write role needs, `SELECT (xmax)` on
+  the two upsert tables included. No table-level grant, no `DELETE`, and
+  nothing on the audit, credential, MFA, token or provider secret
+  columns.
+- **Primary pin:** set the admin write DSN on the primary
+  (`target_session_attrs=read-write`), like the session DSN, so a grant,
+  a revoke, or a `require_sso` session revoke is seen by the chain at
+  once.
+
+**Upgrade trap:** with the flag on and no admin write DSN, an image at or
+past this change turns these six routes, which relay to core today, into
+permanent `503`s: invitation revoke, role grants and revokes, IdP group
+mappings and the sign-in policy stop working. The admin write role, its
+secret, and its DSN must be live before such an image rolls to a flag-on
+deployment, and the image bump sets the DSN in the same change.
+`cmd/eshu-api-l2-preflight` fails a flag-on render without it.
+
+## Auth compute flag: G6b provider-config writes
+
+`POST /api/v0/auth/admin/provider-configs` (create),
+`.../provider-configs/{provider_config_id}` (update), `.../revert` and
+`.../disable` switch on `ESHU_API_AUTH_COMPUTE` (`eshu-hq/eshu-api#597`).
+Every slash twin rides the same switch. Enable and test-connection on the
+same path keep their current lane until the auth-G6d leaf, and the three
+GET reads belong to auth-G6c. Merging this change enables nothing; the live flip is its
+own change.
+
+- **Flag off (the default):** the routes answer exactly as before.
+- **Flag on with `ESHU_API_AUTH_PROVIDER_WRITE_DSN`, both G2 DSNs, and an
+  enforcement source:** the pinned core library answers these routes
+  itself. Its handlers write the provider write pool; it judges every
+  credential on the same chain as the G2 reads (session pool); every
+  route appends its audit row through the audit pool. Create and update
+  seal the client secret or SP signing material with
+  `ESHU_AUTH_SECRET_ENC_KEY`, the key the wiring already requires, so a
+  secret sealed here opens on core with the same key. Nothing reaches
+  core. The answers are the library's bytes, unchanged, under the same
+  write budget as the G4 routes: a late `2xx` passes through unchanged,
+  and any other late answer is the outcome-unknown `503`.
+- **Flag on with any of those unset (or no enforcement source):** these
+  routes answer the permanent local `503` (`backend_unavailable`,
+  `auth compute store is not configured`), never the relay. The boot logs
+  one WARN, `auth-G6b routes are not mounted`, naming every missing
+  variable, never a value, and the four routes.
+- **Grants:** the census (`docs/decisions/auth-g6b-census.md`) lists the
+  43 column-level grants the provider write role needs. It writes a
+  revision's `sealed_secret` and `configuration` but can read neither,
+  and holds nothing on the audit table.
+- **Primary pin:** set the provider write DSN on the primary
+  (`target_session_attrs=read-write`), like the session DSN, so a config
+  created by one request is updated, reverted or disabled by the next.
+- **Known answer:** a create that names a `provider_config_id` that
+  already exists under another identity key answers `500`, as core does.
+
+**Upgrade trap:** with the flag on and no provider write DSN, an image at
+or past this change turns these four routes, which relay to core today,
+into permanent `503`s: an admin can no longer create, update, revert or
+disable an IdP configuration. The provider write role, its secret, and
+its DSN must be live before such an image rolls to a flag-on deployment,
+and the image bump sets the DSN in the same change.
+`cmd/eshu-api-l2-preflight` fails a flag-on render without it.
+
+## Auth compute flag: G6c provider-config reads
+
+`GET /api/v0/auth/admin/provider-configs`, `.../{provider_config_id}`,
+and `.../{provider_config_id}/revisions`, plus their trailing-slash
+spellings, switch on `ESHU_API_AUTH_COMPUTE` (`eshu-hq/eshu-api#600`).
+Merging this change enables nothing; the live flip is its own change.
+
+- **Flag off (the default):** the routes answer exactly as before (the
+  Leaf B wave gate, then the core forward).
+- **Flag on with `ESHU_API_AUTH_PROVIDER_READ_DSN`, both G2 DSNs, and an
+  enforcement source:** the pinned core library answers these reads
+  itself. Its handlers read the provider read pool; it judges every
+  credential on the same chain as the G2 reads (session pool) and appends
+  its denial audit rows through the audit pool. Nothing reaches core. The
+  answers are the library's bytes, unchanged, under the read budget of the
+  G3 reads.
+- **Flag on with any of those unset (or no enforcement source):** these
+  reads answer the permanent local `503` (`backend_unavailable`,
+  `auth compute store is not configured`), never the relay. The boot logs
+  one WARN, `auth-G6c routes are not mounted`, naming every missing
+  variable, never a value, and the three routes.
+- **Grants:** the census (`docs/decisions/auth-g6c-census.md`) lists the
+  SELECT-only column grants the provider read role needs, the
+  `sealed_secret` ciphertext column included (the library derives
+  `has_secret`, `secret_fingerprint`, and `key_id` from it and never
+  opens or returns it), and `tenants` for the env-only SAML entries. No
+  write anywhere, nothing on the audit table.
+- **Primary pin:** set the provider read DSN on the primary
+  (`target_session_attrs=read-write`), so a provider config core writes
+  is read back at once.
+
+**Upgrade trap:** with the flag on and no provider read DSN, an image at
+or past this change turns these three reads, which relay to core today,
+into permanent `503`s. The provider read role, its secret, and its DSN
+must be live before such an image rolls to a flag-on deployment, and the
+image bump sets the DSN in the same change. `cmd/eshu-api-l2-preflight`
+fails a flag-on render without it.
 
 ## OpenTelemetry providers (compute flag on)
 

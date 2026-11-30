@@ -13,12 +13,29 @@
 // The reader lanes (internal/adminread, internal/authread) size their
 // replica line with the same Budget and their own inputs.
 //
-// The share is 33 per replica. At the defaults the authwrite pools take
-// 10 of it (session 4, audit 2, admin_read 2, session_write 2;
-// eshu-hq/eshu-api#568). The admin-mutations writer pools (adminwrite)
-// may reserve up to 22, which leaves 1. Any pool after session_write
-// (auth-G5 and later) needs a fresh primary connection census before it
-// is added.
+// The share is 33 per replica. At the defaults the twelve authwrite
+// pools take 26 of it (session 4, audit 2, admin_read 2, session_write
+// 2, identity_login 2, identity_write 2, admin_write 2, provider_write 2,
+// provider_read 2, provider_probe 2, saml_login 2, oauth_login 2;
+// eshu-hq/eshu-api#592 added the last six, 14 before). Only configured
+// pools count, so the six G6/G7 pools add nothing until their DSNs are
+// set. The admin-mutations writer pools (adminwrite) split the same
+// share: one enabled lane reserves 4 at the defaults (a writer pool of 2
+// plus the shared audit pool of 2, 30 of 33 with the twelve auth pools),
+// and each further lane adds its own MAX_CONNS. Next to the twelve auth
+// pools at the defaults the joint check admits at most 7 adminwrite
+// connections per replica (26 + 7 = 33, 26 + 8 refuses); the 19 it
+// admitted next to the six pools before them no longer fits. A second
+// steady replica (2 + 1 surge) cuts the share to 22, which the twelve
+// auth pools alone (26) no longer fit: once PrimaryMaxReplicas is 2, the
+// boot refuses all twelve DSNs set at the defaults. A fresh primary
+// connection census must precede every L2 enablement of these pools.
+//
+// These inputs are stale QA census numbers. The next primary connection
+// census must capture the live max_connections and the standing fleet
+// (873 predates the knob change), backends per role, the auth audit pool
+// wait, and login p99 together with pod CPU throttling at 10 logins/s
+// (the identity login pool is bound by bcrypt CPU, not connections).
 //
 // The type moved here (issue eshu-hq/eshu-api#512) out of the D8
 // session-store package, which eshu-hq/eshu-api#482 retires. The

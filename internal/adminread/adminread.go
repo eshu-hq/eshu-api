@@ -11,16 +11,14 @@
 // lane (satellite eshu-hq/eshu-api#332), and the reindex-progress
 // read native lane (satellite eshu-hq/eshu-api#170), plus the
 // ACTIVE-side reader behind the flag-gated delta-union completeness
-// lane (satellite eshu-hq/eshu-api#169, deltaunion.go) and the
-// discovery reader behind the flag-gated collector-failures query lane
-// (satellite eshu-hq/eshu-api#322, collectorfailures.go), and the
-// acknowledgements reader behind the flag-gated acknowledgements query
-// lane (satellite eshu-hq/eshu-api#321, collectoracks.go). It implements
+// lane (satellite eshu-hq/eshu-api#169, deltaunion.go). The
+// collector-failures and acknowledgements reads (satellite
+// eshu-hq/eshu-api#322 and #321) are not here: they serve through core's
+// reader on their own pool and role (internal/failureread). It implements
 // the pinned apilib WorkItemStore, DeadLetterStore, DecisionStore,
 // InputInvalidStore, PoisonedLinkStore, ReplayEventStore, and
-// MaintenanceStore ports, the DeltaUnionActiveSource port, the
-// CollectorFailureStore port, and the TerminalFailureAckReader port
-// over bounded SELECTs, issuing no
+// MaintenanceStore ports and the DeltaUnionActiveSource port over
+// bounded SELECTs, issuing no
 // writes, no DDL, and no lock or advisory calls — every query is
 // grantable to a read-only role, which is the constraint this package
 // exists to hold (work-items lane, in workitems.go; the dead-letters lane documents
@@ -58,11 +56,6 @@
 //	GRANT SELECT ON repository_reindex_requests TO eshu_api_admin_read;
 //	GRANT SELECT ON scope_generations TO eshu_api_admin_read;
 //	GRANT SELECT (scope_id, generation_id, fact_kind, stable_fact_key, is_tombstone, payload) ON fact_records TO eshu_api_admin_read;
-//	GRANT SELECT (instance_id, collector_kind, enabled, deactivated_at, extension_hosted, scan_interval_ns, projection_current) ON collector_instances TO eshu_api_admin_read;
-//	GRANT SELECT (work_item_id, collector_kind, collector_instance_id, scope_id, status, updated_at, last_failure_class, last_failure_operation) ON workflow_work_items TO eshu_api_admin_read;
-//	GRANT SELECT (collector_kind, collector_instance_id, scope_id, failure_class, failure_at, acknowledged_at) ON collector_terminal_failure_acknowledgements TO eshu_api_admin_read;
-//	GRANT SELECT (collector_kind, collector_instance_id, scope_id, failure_class, failure_at, work_item_id, reason, actor_class, correlation_id, acknowledged_at) ON collector_terminal_failure_acknowledgements TO eshu_api_admin_read;
-//	GRANT SELECT (instance_id, collector_kind, extension_hosted, projection_current) ON collector_instances TO eshu_api_admin_read;
 //
 // The ingestion_scopes grant serves only the dead-letters lane
 // (satellite eshu-hq/eshu-api#324), which joins it for the collector
@@ -95,35 +88,6 @@
 // primary-only: it refuses a hot standby (pg_is_in_recovery), so its
 // enablement needs a DSN on the primary and the primary-line budget
 // re-size the census records.
-//
-// The three column-level grants on collector_instances,
-// workflow_work_items, and collector_terminal_failure_acknowledgements
-// serve only the flag-gated collector-failures query lane (satellite
-// eshu-hq/eshu-api#322, collectorfailures.go). They are exactly core's
-// manifest (CollectorFailuresGrants, derived from the pinned core doc):
-// the role is never granted collector_instances.configuration (free
-// JSONB that can hold secret material), the projection digest or
-// version, last_failure_message, or last_failure_status_code, and that
-// manifest alone grants no acknowledgement reason, actor_class,
-// actor_id_hash, correlation_id, or work_item_id column, so a SELECT of
-// any of them, a SELECT *, a whole-row reference, or row_to_json fails
-// with 42501. The lane reads the typed #11715 projection (core
-// migration 367) instead of configuration, and fails closed on a row
-// whose projection is not current. Like the delta-union lane it is
-// primary-only, with the same enablement precondition.
-//
-// The last two column-level grants serve only the flag-gated
-// acknowledgements query lane (satellite eshu-hq/eshu-api#321,
-// collectoracks.go; CollectorAcksGrants). The acknowledgement grant is
-// core's ten-column select list, because core's response carries
-// reason, actor_class, correlation_id, and work_item_id; the instance
-// grant is the four projection columns the lane's targeted instance
-// read selects. Once both manifests are applied, the shared role can
-// read those four acknowledgement columns, so the #322 42501 probes on
-// reason and work_item_id hold for the #322 manifest alone.
-// actor_id_hash, configuration, the projection digest and version, and
-// every workflow_work_items column outside the #322 grant stay
-// ungranted under the union. Primary-only, same precondition.
 //
 // The serving pods authenticate AS that role with a per-role
 // password granted via the secret store; the DSN travels by
@@ -259,11 +223,6 @@ type Store struct {
 	// the delta-union ACTIVE read (deltaunion.go); zero keeps the
 	// default. In-package tests lower it.
 	deltaUnionFactRowCap int
-	// now is the clock the collector-failures read sizes its window
-	// from (collectorfailures.go); nil keeps the UTC wall clock. Core
-	// sizes the same window from its process clock. In-package tests
-	// inject it.
-	now func() time.Time
 }
 
 // newStore binds an open pool. Production opens its pool through

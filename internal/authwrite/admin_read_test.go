@@ -16,7 +16,8 @@ import (
 // G3 L0b (eshu-hq/eshu-api#556): the admin_read pool is the third
 // closed pool, defined exactly as Session and Audit are.
 
-// threePoolEnv sets all three DSNs on distinct logins.
+// threePoolEnv sets the first three DSNs (session, audit, admin_read) on
+// distinct logins.
 func threePoolEnv() map[string]string {
 	return map[string]string{
 		SessionDSNEnv:   dsnFor("s"),
@@ -25,7 +26,7 @@ func threePoolEnv() map[string]string {
 	}
 }
 
-// TestAdminReadPoolConfigured pins the defaults with every pool set: the
+// TestAdminReadPoolConfigured pins the defaults with the first three set: the
 // admin_read pool opens at 2, and the per-replica demand on the primary
 // line rises from 6 to 8, (4 + 2 + 2) x (1 + 1) = 16 on top of the 933
 // worst case.
@@ -37,8 +38,8 @@ func TestAdminReadPoolConfigured(t *testing.T) {
 	if got := cfg.Configured(); !slices.Equal(got, []Pool{Session, Audit, AdminRead}) {
 		t.Fatalf("Configured = %v, want [session audit admin_read]", got)
 	}
-	if got := cfg.Absent(); !slices.Equal(got, []Pool{SessionWrite}) {
-		t.Fatalf("Absent = %v, want [session_write]", got)
+	if got := cfg.Absent(); !slices.Equal(got, withG6G7(SessionWrite, IdentityLogin, IdentityWrite)) {
+		t.Fatalf("Absent = %v, want [session_write identity_login identity_write admin_write provider_write provider_read provider_probe saml_login oauth_login]", got)
 	}
 	if cfg.MaxConns(AdminRead) != DefaultAdminReadMaxConns || DefaultAdminReadMaxConns != 2 {
 		t.Fatalf("admin_read max = %d (default %d), want 2", cfg.MaxConns(AdminRead), DefaultAdminReadMaxConns)
@@ -60,8 +61,8 @@ func TestAdminReadPoolAbsent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
-	if got := cfg.Absent(); !slices.Equal(got, []Pool{AdminRead, SessionWrite}) {
-		t.Fatalf("Absent = %v, want [admin_read session_write]", got)
+	if got := cfg.Absent(); !slices.Equal(got, withG6G7(AdminRead, SessionWrite, IdentityLogin, IdentityWrite)) {
+		t.Fatalf("Absent = %v, want [admin_read session_write identity_login identity_write admin_write provider_write provider_read provider_probe saml_login oauth_login]", got)
 	}
 	if cfg.MaxConns(AdminRead) != 0 || cfg.PerReplicaConns() != 6 {
 		t.Fatalf("admin_read max = %d, per replica = %d, want 0 and 6", cfg.MaxConns(AdminRead), cfg.PerReplicaConns())
@@ -71,8 +72,8 @@ func TestAdminReadPoolAbsent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig(admin_read only): %v", err)
 	}
-	if got := only.Absent(); !slices.Equal(got, []Pool{Session, Audit, SessionWrite}) || only.MaxConns(AdminRead) != 3 {
-		t.Fatalf("Absent = %v, admin_read max = %d, want [session audit session_write] and 3", got, only.MaxConns(AdminRead))
+	if got := only.Absent(); !slices.Equal(got, withG6G7(Session, Audit, SessionWrite, IdentityLogin, IdentityWrite)) || only.MaxConns(AdminRead) != 3 {
+		t.Fatalf("Absent = %v, admin_read max = %d, want [session audit session_write identity_login identity_write admin_write provider_write provider_read provider_probe saml_login oauth_login] and 3", got, only.MaxConns(AdminRead))
 	}
 }
 
