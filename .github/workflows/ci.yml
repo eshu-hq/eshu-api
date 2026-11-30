@@ -189,7 +189,7 @@
 # Pinned service images:
 #   quarantine-fixtures, live-postgres, auth-g2-fixtures, auth-g3-fixtures,
 #   auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures,
-#   auth-g6b-fixtures, auth-g6c-fixtures, auth-g7b-fixtures, auth-g7b-fixtures
+#   auth-g6b-fixtures, auth-g6c-fixtures, auth-g7b-fixtures
 #   (the org's GHCR copy
 #   of the PostgreSQL 18.7 index, the one the 18-alpine tag served on
 #   2026-11-29; Docker Hub's anonymous pull limit stops hosted jobs at
