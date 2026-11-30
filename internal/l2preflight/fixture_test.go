@@ -127,8 +127,8 @@ func g2Dest() workload {
 			secretKey("ESHU_API_AUTH_AUDIT_DSN", "dsn-secret", "audit"),
 			secretKey("ESHU_API_AUTH_ADMIN_READ_DSN", "dsn-secret", "admin-read"),
 			secretKey("ESHU_API_AUTH_SESSION_WRITE_DSN", "dsn-secret", "session-write"),
-			secretKey("ESHU_API_AUTH_IDENTITY_WRITE_DSN", "dsn-secret", "identity-write"),
 			secretKey("ESHU_API_AUTH_IDENTITY_LOGIN_DSN", "dsn-secret", "identity-login"),
+			secretKey("ESHU_API_AUTH_IDENTITY_WRITE_DSN", "dsn-secret", "identity-write"),
 			secretKey("ESHU_API_KEY", "key-secret", "key"),
 		},
 	}
