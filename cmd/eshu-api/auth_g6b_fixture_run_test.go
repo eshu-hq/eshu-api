@@ -63,7 +63,11 @@ type g6bEdgeCase struct {
 }
 
 // g6bEdgeCases are the library's own refusals and the recorded finding:
-// cross-tenant targets (404 both ways), a duplicate create (409), a kind
+// cross-tenant targets (404 both ways), a create and a duplicate create
+// in each tenant (the identity key is per tenant: 409 in the same tenant,
+// 200 in the other; the matrix's create of pc-g6b-new first succeeds for
+// the t-xtn admin, which runs before cookie_admin, so the t-active admin's
+// later create of that id is the primary-key 500 below), a kind
 // mismatch (400, G3's seeded pc-act is kind "oidc"), a revert to an
 // unknown revision (404), a revert to the active revision (200,
 // changed=false), and a client-supplied provider_config_id that already
@@ -81,7 +85,10 @@ func g6bEdgeCases() []g6bEdgeCase {
 		{"update_xtn_by_active", post("/pc-xtn", g6bOIDCBody("", "cid-x", "g6b-secret-x"), active), http.StatusNotFound},
 		{"disable_active_by_xtn", post("/"+g6bSeed+"/disable", `{}`, other), http.StatusNotFound},
 		{"revert_active_by_xtn", post("/"+g6bSeed+"/revert", g6bRevertBody(g6bSeedRev1), other), http.StatusNotFound},
-		{"duplicate_key_create", post("", g6bOIDCBody("pc-g6b-dup", "cid-g6b-new", "g6b-secret-dup"), active), http.StatusConflict},
+		{"create_in_active", post("", g6bOIDCBody("pc-g6b-act", "cid-g6b-act", "g6b-secret-act"), active), http.StatusOK},
+		{"duplicate_key_create", post("", g6bOIDCBody("pc-g6b-dup", "cid-g6b-act", "g6b-secret-dup"), active), http.StatusConflict},
+		{"duplicate_key_create_xtn", post("", g6bOIDCBody("pc-g6b-dup-x", "cid-g6b-new", "g6b-secret-dupx"), other), http.StatusConflict},
+		{"same_key_other_tenant", post("", g6bOIDCBody("pc-g6b-act-x", "cid-g6b-act", "g6b-secret-actx"), other), http.StatusOK},
 		{"kind_mismatch_update", post("/pc-act", g6bOIDCBody("", "cid-k", "g6b-secret-k"), active), http.StatusBadRequest},
 		{"revert_unknown_revision", post("/"+g6bSeed+"/revert", g6bRevertBody("rev-g6b-none"), active), http.StatusNotFound},
 		{"revert_to_active_noop", post("/"+g6bSeed+"/revert", g6bRevertBody(g6bSeedRev0), active), http.StatusOK},
