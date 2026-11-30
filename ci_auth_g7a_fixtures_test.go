@@ -72,14 +72,14 @@ func TestAuthG7aFixturesFailOnSkip(t *testing.T) {
 		t.Fatalf("bash is required to execute the workflow script: %v", err)
 	}
 	script := jobRunScript(t, "auth-g7a-fixtures")
-	nine := []string{
+	ten := []string{
 		"TestFixture_AuthG7aDifferential", "TestFixture_AuthG7aStoreDown", "TestFixture_AuthG7aNegativeGrants",
 		"TestFixture_AuthG7aReadYourWrites", "TestFixture_AuthG7aStartOnOneReplicaCallbackOnTheOther",
 		"TestFixture_AuthG7aReplayRejected", "TestFixture_AuthG7aContention", "TestFixture_AuthG7aReaderACSNeedsTwoConnections",
-		"TestFixture_AuthG7aRealLibraryLogsCarryNoSecrets",
+		"TestFixture_AuthG7aRealLibraryLogsCarryNoSecrets", "TestFixture_AuthG7aMetadataURLNoEgress",
 	}
 	var allPass strings.Builder
-	for _, name := range nine {
+	for _, name := range ten {
 		allPass.WriteString("=== RUN   " + name + "\n--- PASS: " + name + " (0.10s)\n")
 	}
 	allPass.WriteString("PASS\n")
@@ -91,12 +91,12 @@ func TestAuthG7aFixturesFailOnSkip(t *testing.T) {
 		code   int
 		wantOK bool
 	}{
-		{name: "every fixture passes", listed: nine, log: pass, wantOK: true},
-		{name: "fixture skips", listed: nine, log: strings.Replace(pass, "--- PASS: TestFixture_AuthG7aStoreDown", "--- SKIP: TestFixture_AuthG7aStoreDown", 1)},
-		{name: "subtest skips", listed: nine, log: pass + "    --- SKIP: TestFixture_AuthG7aDifferential/leg (0.00s)\n"},
-		{name: "fixture absent from log", listed: nine, log: strings.Replace(pass, "--- PASS: TestFixture_AuthG7aContention (0.10s)\n", "", 1)},
-		{name: "too few fixtures listed", listed: nine[:8], log: pass},
-		{name: "go test fails", listed: nine, log: pass, code: 1},
+		{name: "every fixture passes", listed: ten, log: pass, wantOK: true},
+		{name: "fixture skips", listed: ten, log: strings.Replace(pass, "--- PASS: TestFixture_AuthG7aStoreDown", "--- SKIP: TestFixture_AuthG7aStoreDown", 1)},
+		{name: "subtest skips", listed: ten, log: pass + "    --- SKIP: TestFixture_AuthG7aDifferential/leg (0.00s)\n"},
+		{name: "fixture absent from log", listed: ten, log: strings.Replace(pass, "--- PASS: TestFixture_AuthG7aContention (0.10s)\n", "", 1)},
+		{name: "too few fixtures listed", listed: ten[:9], log: pass},
+		{name: "go test fails", listed: ten, log: pass, code: 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

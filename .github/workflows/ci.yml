@@ -1092,8 +1092,9 @@ jobs:
     # class, the login redirect, every ACS success and denial shape signed
     # by a test IdP in the test process, store down, negative grants,
     # read-your-writes, start on one replica and finish on the other,
-    # replay, the 2 x 32 contention fixture, the two-connection finding, and
-    # the real-library log canary). No request leaves the runner. `lanes /
+    # replay, the 2 x 32 contention fixture, the two-connection finding,
+    # the metadata_url-only no-egress leg, and the real-library log
+    # canary). No request leaves the runner. `lanes /
     # test` has no database, so there they skip; this job gives them a
     # service-container cluster (the DSN user is its superuser, which the
     # fixtures need to create databases and roles) and fails on any SKIP.
@@ -1134,8 +1135,8 @@ jobs:
           # with its own error instead of a bare "listed 0".
           listing="$(go test ./cmd/eshu-api/ -list '^TestFixture_AuthG7a')"
           mapfile -t fixtures < <(grep '^TestFixture_AuthG7a' <<<"$listing")
-          if [ "${#fixtures[@]}" -lt 9 ]; then
-            echo "::error::expected at least 9 TestFixture_AuthG7a* tests, listed ${#fixtures[@]}"
+          if [ "${#fixtures[@]}" -lt 10 ]; then
+            echo "::error::expected at least 10 TestFixture_AuthG7a* tests, listed ${#fixtures[@]}"
             exit 1
           fi
           go test -race ./cmd/eshu-api/ -run '^TestFixture_AuthG7a' -count=1 -v 2>&1 | tee auth-g7a-fixtures.log
