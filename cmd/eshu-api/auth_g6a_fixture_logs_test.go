@@ -4,7 +4,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
-	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
 // g6aCanaryQuery is the query-string canary every G6a canary request
@@ -47,8 +45,8 @@ func g6aSpanText(spans tracetest.SpanStubs) string {
 // library variant of TestAuthG6aRequestLogNeverCarriesBodyQueryOrSecrets
 // (G6/G7 ruling section 7): the dest boots the production way, with the
 // request log, the boot log, and the library's own logs in one JSON sink
-// and the library's spans in an in-memory exporter on the boot's own
-// providers. Every G6a route runs against the real admin_write library
+// and the library's spans in the shared canary sink (recordCanarySpans:
+// the otel global and the boot's own providers). Every G6a route runs against the real admin_write library
 // with canaries in the body (the raw external group, which the library
 // only ever stores hashed, unknown user and role ids) and in the query,
 // success and failure legs both, under the shared key, the admin cookie,
@@ -60,17 +58,7 @@ func TestFixture_AuthG6aRealLibraryTelemetryCarriesNoSecrets(t *testing.T) {
 	core, _ := failingCore(t)
 	f := newG6aFixture(t)
 	env := g6aFixtureEnv(t, f)
-	restoreOtelGlobal(t)
-	spans := tracetest.NewInMemoryExporter()
-	orig := telemetryBuilder
-	telemetryBuilder = func(getenv func(string) string, log *slog.Logger) (*telemetry, error) {
-		p, err := otelsdk.New(context.Background(), otelsdk.Config{Getenv: getenv, Logger: log, SpanExporter: spans})
-		if err != nil {
-			return nil, err
-		}
-		return telemetryFrom(p, log)
-	}
-	t.Cleanup(func() { telemetryBuilder = orig })
+	canary := recordCanarySpans(t)
 	cfg, err := authwrite.LoadConfig(bootEnv(env))
 	if err != nil {
 		t.Fatalf("authwrite.LoadConfig: %v", err)
@@ -122,10 +110,7 @@ func TestFixture_AuthG6aRealLibraryTelemetryCarriesNoSecrets(t *testing.T) {
 	if successes == 0 {
 		t.Fatal("no G6a canary request succeeded; the fixture is not exercising the library")
 	}
-	if err := lib.telemetry.providers.TracerProvider().ForceFlush(context.Background()); err != nil {
-		t.Fatalf("flush spans: %v", err)
-	}
-	recorded := spans.GetSpans()
+	recorded := canary.ended(t, lib.telemetry)
 	if len(recorded) == 0 {
 		t.Fatal("the library recorded no span; the canary scan of spans would be vacuous")
 	}
