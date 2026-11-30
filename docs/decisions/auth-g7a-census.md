@@ -95,12 +95,37 @@ probe no longer sees `ESHU_SAML_PROVIDERS_JSON`
 (`authLibraryProbeGetenv`, `auth_g7a_boot.go`); the wave wirings, which
 all have a database, parse it, so a malformed value refuses the whole
 boot at the G2 wiring and takes down every wave's mux. Without the
-saml_login pool the probe still refuses a set value.
-`TestAuthG7aBootSAMLEnvGates` pins all three states. The satellite must
+saml_login pool the probe itself still refuses a set value (`postgres
+is required when SAML providers are configured`): that refusal happens
+before any wave builds. With the saml_login pool configured but G7a
+otherwise unmounted (a G2 DSN or the enforcement source absent, so the
+chain is nil), a set value fails the boot at `buildAuthG7a` instead of
+WARNing unmounted: the error names the flag, the SAML variable, and
+every absent variable (never a value), and no library holder comes
+back. `TestAuthG7aBootSAMLEnvGates` pins all six states — the probe
+refusal, the mount, the G2-wiring refusal on malformed input, and the
+three unmounted-with-env refusals. The satellite must
 carry the same SAML environment as core, or the providers and the
 "managed by environment" answers diverge; the preflight keeps
 presence-only for the DSN and documents the environment check
 (`docs/auth-g2-l2-preflight.md`).
+
+## SSRF
+
+The #603 SSRF blockers do not generalize to G7a. The only fetch of a
+`metadata_url` in the SAML surface is the G6d probe path (core
+`samlauth.TestConnection` → `httpFetchMetadata`), which this leaf never
+mounts. The login path resolves providers synchronously with no fetch
+step: env providers carry inline XML from the named variable, and DB
+providers must carry inline `metadata_xml` in the active revision — a
+`metadata_url`-only revision fails closed at
+`ResolveSealedProviderConfig` before the sealed secret opens (pinned by
+`TestFixture_AuthG7aMetadataURLNoEgress`, which points such a provider
+at a counting local HTTP server and requires zero hits). The login 302
+is a client redirect to the IdP, parity with core. By the same
+reasoning the #603 blockers do apply to G7b (OIDC discovery/JWKS and
+GitHub token calls fetch at login/callback) — flagged to the G7b
+owner.
 
 ## SQL (pinned core, verbatim in the fixture where a grant rule hangs on it)
 
@@ -202,11 +227,15 @@ referential check runs as the table owner).
 
 Fixture shape deviations (recorded, not grant changes):
 
-- The fixture runs an env provider (`ESHU_SAML_PROVIDERS_JSON` with the
-  test IdP's metadata in a variable), which is what core can serve with
-  inline metadata and no outbound call. The DB-provider resolution query
-  runs on the unknown-provider legs (the revision join, found=false), but
-  no DB-backed provider with a sealed SP key logs in end to end here.
+- The success legs run on an env provider (`ESHU_SAML_PROVIDERS_JSON`
+  with the test IdP's metadata in a variable), which is what core can
+  serve with inline metadata and no outbound call. The DB-provider login
+  path runs on the unknown-provider legs (the revision join,
+  found=false) and on the metadata_url-only no-egress leg
+  (`TestFixture_AuthG7aMetadataURLNoEgress`: rejection at
+  `ResolveSealedProviderConfig`, zero fetches). A DB-backed positive
+  login with real sealed SP material end to end is an L2 gate, not this
+  leaf.
 - The contention burst of distinct completed logins uses the admin
   subject; the non-admin burst is the finding below.
 
@@ -267,7 +296,8 @@ The replay-key branch is defence in depth: the fingerprint includes the
 request ID hash, and a request is consumed before the key is reserved, so
 no client can reach `replay_detected` while consumption is one-shot.
 
-**FINDING (library behaviour, not fixed; upstream ask).** A non-admin ACS
+**FINDING (library behaviour, not fixed; upstream ask
+eshu-hq/eshu#11863).** A non-admin ACS
 holds two saml_login connections at once: `resolveActiveSAMLExternalSubject`
 keeps its rows open while it runs the role and grant queries (core
 `storage/postgres/identity_saml.go:205-262`). So N concurrent non-admin
@@ -307,7 +337,7 @@ expected concurrent non-admin SAML logins, or wait for the library fix.
 ## Upstream asks (record only)
 
 Close the subject rows before the nested role and grant queries (the
-two-connection finding); a browser-bound state for the SAML flow (the
+two-connection finding, eshu-hq/eshu#11863); a browser-bound state for the SAML flow (the
 AuthnRequest is bound to the RelayState in the URL and the database row,
 not to the browser that started it: login CSRF); a limiter inside the
 mux and shared across replicas for the public ACS; DB-only SAML
@@ -320,7 +350,7 @@ in the library.
 | --- | --- |
 | `api/auth_g7a_wave_test.go`, `api/auth_g7_budget_test.go`, `api/auth_g7a_lane_test.go`, `TestAuthWaveRouteTableGoldens/g7a`, the G6/G7 prep tests | every `lanes / test` and `race` run |
 | `cmd/eshu-api/auth_g7a_boot_test.go` | every `lanes / test` and `race` run |
-| `TestFixture_AuthG7a{Differential,StoreDown,NegativeGrants,ReadYourWrites,StartOnOneReplicaCallbackOnTheOther,ReplayRejected,Contention,ReaderACSNeedsTwoConnections,RealLibraryLogsCarryNoSecrets}` | the `auth-g7a-fixtures` job, PostgreSQL 18.7 (pinned digest) under `-race`, fails on any skip |
+| `TestFixture_AuthG7a{Differential,StoreDown,NegativeGrants,ReadYourWrites,StartOnOneReplicaCallbackOnTheOther,ReplayRejected,Contention,ReaderACSNeedsTwoConnections,RealLibraryLogsCarryNoSecrets,MetadataURLNoEgress}` | the `auth-g7a-fixtures` job, PostgreSQL 18.7 (pinned digest) under `-race`, fails on any skip |
 
 The test IdP (`cmd/eshu-api/auth_g7a_idp_test.go`) signs assertions in
 the test process the way core's own verifier tests do (enveloped
