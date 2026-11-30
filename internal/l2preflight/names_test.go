@@ -49,6 +49,7 @@ func TestPreflightNamesMatchTheBoot(t *testing.T) {
 		"authwrite.SessionWriteDSNEnv":     authwrite.SessionWriteDSNEnv,
 		"authwrite.IdentityLoginDSNEnv":    authwrite.IdentityLoginDSNEnv,
 		"authwrite.IdentityWriteDSNEnv":    authwrite.IdentityWriteDSNEnv,
+		"authwrite.AdminWriteDSNEnv":       authwrite.AdminWriteDSNEnv,
 		"authwrite.ProviderWriteDSNEnv":    authwrite.ProviderWriteDSNEnv,
 		"cmd/eshu-api apiKeyEnvVar":        bootConst(t, "apiKeyEnvVar"),
 		"cmd/eshu-api localAuthEnvVar":     bootConst(t, "localAuthEnvVar"),
@@ -71,16 +72,16 @@ func TestPreflightNamesMatchTheBoot(t *testing.T) {
 	// the G3 admin_read pool (eshu-hq/eshu-api#556) and the G4
 	// session_write pool (eshu-hq/eshu-api#568, rows since #569), the G5a
 	// identity_login pool (eshu-hq/eshu-api#579, row since #581) and the G5b
-	// identity_write pool (row since eshu-hq/eshu-api#582) and the G6b
+	// identity_write pool (row since eshu-hq/eshu-api#582), the G6a
+	// admin_write pool (row since eshu-hq/eshu-api#594) and the G6b
 	// provider_write pool (row since eshu-hq/eshu-api#597). The G6/G7
-	// admin_write, provider_read, provider_probe, saml_login, and
-	// oauth_login pools (eshu-hq/eshu-api#592) are pending their rows until
-	// the auth-G6a, G6c, G6d, G7a, and G7b L1 leaves extend the preflight;
-	// each must then leave the pending set. A
-	// thirteenth pool must trip this until its wave adds its row.
+	// provider_read, provider_probe, saml_login, and oauth_login pools
+	// (eshu-hq/eshu-api#592) are pending their rows until the auth-G6c,
+	// G6d, G7a, and G7b L1 leaves extend the preflight; each must then
+	// leave the pending set. A thirteenth pool must trip this until its
+	// wave adds its row.
 	pending := map[authwrite.Pool]bool{
-		authwrite.AdminWrite: true, authwrite.ProviderRead: true,
-		authwrite.ProviderProbe: true, authwrite.SAMLLogin: true, authwrite.OAuthLogin: true,
+		authwrite.ProviderRead: true, authwrite.ProviderProbe: true, authwrite.SAMLLogin: true, authwrite.OAuthLogin: true,
 	}
 	want := []authwrite.Pool{
 		authwrite.Session, authwrite.Audit, authwrite.AdminRead, authwrite.SessionWrite,
@@ -89,7 +90,7 @@ func TestPreflightNamesMatchTheBoot(t *testing.T) {
 		authwrite.ProviderProbe, authwrite.SAMLLogin, authwrite.OAuthLogin,
 	}
 	if got := authwrite.All(); !slices.Equal(got, want) {
-		t.Errorf("authwrite pools = %v; the preflight checks the first six pools and provider_write, the other five G6/G7 pools are pending their rows, and a new pool needs its own flag_dsns row", got)
+		t.Errorf("authwrite pools = %v; the preflight checks the first eight pools, the four G6/G7 pools after provider_write are pending their rows, and a new pool needs its own flag_dsns row", got)
 	}
 	for _, pool := range authwrite.All() {
 		found := false

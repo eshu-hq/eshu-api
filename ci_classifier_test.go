@@ -230,9 +230,9 @@ func selectedLanes(t *testing.T, paths []string) []string {
 }
 
 var (
-	goDerivationLanes  = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6b-fixtures", "coreserve-consumer", "gosec", "lint", "live-neo4j", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}
-	pinDerivationLanes = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6b-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "test"}
-	parityScriptLanes  = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6b-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "shell", "test"}
+	goDerivationLanes  = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "coreserve-consumer", "gosec", "lint", "live-neo4j", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}
+	pinDerivationLanes = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "test"}
+	parityScriptLanes  = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "shell", "test"}
 )
 
 // TestClassifierPinOnlyRunsDerivationLanes pins eshu-hq/eshu-api#537: the

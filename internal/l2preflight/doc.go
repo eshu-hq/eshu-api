@@ -19,6 +19,7 @@
 //     ESHU_API_AUTH_AUDIT_DSN, ESHU_API_AUTH_ADMIN_READ_DSN (auth-G3),
 //     ESHU_API_AUTH_SESSION_WRITE_DSN (auth-G4), ESHU_API_AUTH_IDENTITY_LOGIN_DSN
 //     (auth-G5a), ESHU_API_AUTH_IDENTITY_WRITE_DSN (auth-G5b) and
+//     ESHU_API_AUTH_ADMIN_WRITE_DSN (auth-G6a) and
 //     ESHU_API_AUTH_PROVIDER_WRITE_DSN (auth-G6b) in the same change.
 //   - local_auth (e): ESHU_LOCAL_AUTH not on beside a G2 DSN.
 //   - env_from (f): an envFrom source that is not a ConfigMap in the
