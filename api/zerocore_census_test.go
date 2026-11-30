@@ -355,16 +355,28 @@ func findZeroCorePath(claim RouteClaim, includeTests bool) ([]string, error) {
 
 // walkZeroCoreIndex depth-first walks the indexed call graph from the
 // named roots and returns the first root-to-sink chain found, or nil
-// when the closure is core-free. visited is per-path (not global) so
-// diamond call shapes still report through every leg. Shared with the
-// spelling RED tests, which walk synthetic packages outside the api
-// tree that findZeroCorePath cannot root at.
+// when the closure is core-free. onPath is per-path (cycle cut) while
+// seen is per-root (each declaration's body is scanned once): shared
+// diamonds are reported through their first-visited leg instead of
+// every leg, so lanes that add same-named methods (every lane's
+// Write/WriteHeader/commit/Unwrap wrappers share bare callee names)
+// keep the walk linear instead of exponential. Verdicts and the first
+// reported chain are unchanged: first-visit order is plain DFS
+// pre-order, the hit check runs on every first visit, and cycle cuts
+// still prune only non-simple paths, so a sink is reported iff a
+// simple root-to-sink path exists. Shared with the spelling RED
+// tests, which walk synthetic packages outside the api tree that
+// findZeroCorePath cannot root at.
 func walkZeroCoreIndex(index map[string][]*ast.FuncDecl, rootName string, roots []*ast.FuncDecl) []string {
-	var visit func(fn *ast.FuncDecl, chain []string, onPath map[*ast.FuncDecl]bool) []string
-	visit = func(fn *ast.FuncDecl, chain []string, onPath map[*ast.FuncDecl]bool) []string {
+	var visit func(fn *ast.FuncDecl, chain []string, onPath map[*ast.FuncDecl]bool, seen map[*ast.FuncDecl]bool) []string
+	visit = func(fn *ast.FuncDecl, chain []string, onPath map[*ast.FuncDecl]bool, seen map[*ast.FuncDecl]bool) []string {
 		if onPath[fn] {
 			return nil
 		}
+		if seen[fn] {
+			return nil
+		}
+		seen[fn] = true
 		onPath[fn] = true
 		defer delete(onPath, fn)
 		callees, sinks := zeroCoreCalleeFacts(fn)
@@ -376,7 +388,7 @@ func walkZeroCoreIndex(index map[string][]*ast.FuncDecl, rootName string, roots 
 				if next.Body == nil {
 					continue
 				}
-				if hit := visit(next, append(chain, callee), onPath); hit != nil {
+				if hit := visit(next, append(chain, callee), onPath, seen); hit != nil {
 					return hit
 				}
 			}
@@ -384,7 +396,7 @@ func walkZeroCoreIndex(index map[string][]*ast.FuncDecl, rootName string, roots 
 		return nil
 	}
 	for _, root := range roots {
-		if hit := visit(root, []string{rootName}, map[*ast.FuncDecl]bool{}); hit != nil {
+		if hit := visit(root, []string{rootName}, map[*ast.FuncDecl]bool{}, map[*ast.FuncDecl]bool{}); hit != nil {
 			return hit
 		}
 	}
