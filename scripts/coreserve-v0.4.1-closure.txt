@@ -1,4 +1,4 @@
-# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned to go/coreserve v0.4.0 by eshu-hq/eshu-api#603).
+# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned to go/coreserve v0.4.1 by eshu-hq/eshu-api#603).
 # Checked by scripts/check-parity.sh: the gate fails on ANY diff
 # between the non-# lines below and the live closure (growth or
 # shrinkage).

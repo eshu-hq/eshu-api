@@ -37,7 +37,7 @@ import (
 //     limiter, cache, retry, and serialization stay out (ruling section
 //     4). URL and dial guarding is the decided G6d exception to ruling N1
 //     (census Egress and SSRF): the upstream injectable seam
-//     (eshu-hq/eshu#11862, pinned go/coreserve v0.4.0) is fed by the
+//     (eshu-hq/eshu#11862, pinned go/coreserve v0.4.1) is fed by the
 //     strict internal/idpegress guarded client this step builds, without
 //     which the mux stays unbuilt; enforced egress is provided by merged
 //     eshu-hq/eshu-api#619. The live roll waits on the egress policy of
