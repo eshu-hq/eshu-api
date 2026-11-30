@@ -147,8 +147,7 @@
 # pin-only PR runs every lane that reads the copies (test, coreserve-consumer,
 # quarantine-fixtures, live-postgres, auth-g2-fixtures, auth-g3-fixtures,
 # auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures,
-# auth-g6b-fixtures,
-# plus lint, race,
+# auth-g6b-fixtures, plus lint, race,
 # gosec and live-neo4j for .go copies). Since eshu-hq/eshu-api#540 the
 # contract docs (contracts/*.md) and
 # docs/provenance.md ride `fixtures` too (api tests read them), every local

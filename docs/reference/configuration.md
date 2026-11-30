@@ -324,7 +324,9 @@ are mounted`, naming the mounted waves in order, such as `auth-G2,
 auth-G3, auth-G4`), with `auth_g2_mounted`, `auth_g3_mounted`, and
 `auth_g4_mounted`. The auth-G5a and auth-G5b leaves add `auth_g5a_mounted` and
 `auth_g5b_mounted` and name `auth-G5a` and `auth-G5b` among the mounted waves
-(`eshu-hq/eshu-api#581` and `#582`). The auth-G6b leaf adds
+(`eshu-hq/eshu-api#581` and `#582`). The auth-G6a leaf adds
+`auth_g6a_mounted` and names `auth-G6a` among the mounted waves
+(`eshu-hq/eshu-api#594`). The auth-G6b leaf adds
 `auth_g6b_mounted` and names `auth-G6b` (`eshu-hq/eshu-api#597`).
 
 ## Auth compute flag: library session, audit, admin, identity, provider, and login pools
@@ -346,12 +348,14 @@ auth-G5a self-service credential routes run on the identity login pool
 (`eshu-hq/eshu-api#581`, the G5a section below). With session, audit and
 identity write set, the ten auth-G5b operator and first-run routes run on
 the identity write pool (`eshu-hq/eshu-api#582`, the G5b section below).
+With session, audit and admin write set, the six auth-G6a admin identity
+and sign-in-policy write routes run on the admin write pool
+(`eshu-hq/eshu-api#594`, the G6a section below).
 With session, audit and provider write set, the four auth-G6b
 provider-config writes run on the provider write pool
 (`eshu-hq/eshu-api#597`, the G6b section below).
-No route uses the admin write, provider read, provider
-probe, SAML login, or OAuth login pool on this build; the auth-G6a admin
-identity mutations, auth-G6c provider
+No route uses the provider read, provider
+probe, SAML login, or OAuth login pool on this build; the auth-G6c provider
 config reads, auth-G6d provider enable and test-connection, auth-G7a SAML
 routes, and auth-G7b OIDC and GitHub login routes will run on them.
 Every pool
@@ -437,9 +441,9 @@ is an unknown setting to the server, so the connect fails.
 The boot logs one info line, `auth library pools configured`, with the
 configured and absent pools, the per-replica demand, and the
 primary-line total. It never logs a DSN. Whether the G2, G3, G4, G5a,
-G5b and G6b routes mount is reported by the library wiring line (`auth_g2_mounted`,
+G5b, G6a and G6b routes mount is reported by the library wiring line (`auth_g2_mounted`,
 `auth_g3_mounted`, `auth_g4_mounted`, `auth_g5a_mounted`,
-`auth_g5b_mounted`, and `auth_g6b_mounted`).
+`auth_g5b_mounted`, `auth_g6a_mounted`, and `auth_g6b_mounted`).
 
 ## Auth compute flag: G2 session and self reads
 
@@ -687,6 +691,51 @@ into permanent `503`s: first-run setup, invitations, and the admin
 password reset, MFA reset and disable stop working. The identity write
 role, its secret, and its DSN must be live before such an image rolls to
 a flag-on deployment, and the image bump sets the DSN in the same change.
+`cmd/eshu-api-l2-preflight` fails a flag-on render without it.
+
+## Auth compute flag: G6a admin identity and sign-in-policy writes
+
+`POST /api/v0/auth/local/invitations/{invite_id}/revoke`,
+`POST /api/v0/auth/admin/role-assignments`, `.../role-assignments/revoke`,
+`POST /api/v0/auth/admin/idp-group-mappings`,
+`DELETE /api/v0/auth/admin/idp-group-mappings/{mapping_ref}`, and
+`PATCH /api/v0/auth/admin/sign-in-policy` switch on
+`ESHU_API_AUTH_COMPUTE` (`eshu-hq/eshu-api#594`), each with its slash
+twin. Merging this change enables nothing; the live flip is its own
+change.
+
+- **Flag off (the default):** the routes answer exactly as before.
+- **Flag on with `ESHU_API_AUTH_ADMIN_WRITE_DSN`, both G2 DSNs, and an
+  enforcement source:** the pinned core library answers these routes
+  itself. Its handlers write the admin write pool; it judges every
+  credential on the same chain as the G2 reads (session pool); the audit
+  rows append through the audit pool. Nothing reaches core. The answers
+  are the library's bytes, unchanged, under the same write budget as the
+  G4 routes: a late `2xx` passes through unchanged and any other late
+  answer is the outcome-unknown `503`. A `PATCH` that sets
+  `require_sso` revokes every local-user browser session of the tenant in
+  the same transaction, the caller's own included.
+- **Flag on with any of those unset (or no enforcement source):** these
+  routes answer the permanent local `503` (`backend_unavailable`,
+  `auth compute store is not configured`), never the relay. The boot logs
+  one WARN, `auth-G6a routes are not mounted`, naming every missing
+  variable, never a value, and the six routes.
+- **Grants:** the census (`docs/decisions/auth-g6a-census.md`) lists the
+  117 column-level grants the admin write role needs, `SELECT (xmax)` on
+  the two upsert tables included. No table-level grant, no `DELETE`, and
+  nothing on the audit, credential, MFA, token or provider secret
+  columns.
+- **Primary pin:** set the admin write DSN on the primary
+  (`target_session_attrs=read-write`), like the session DSN, so a grant,
+  a revoke, or a `require_sso` session revoke is seen by the chain at
+  once.
+
+**Upgrade trap:** with the flag on and no admin write DSN, an image at or
+past this change turns these six routes, which relay to core today, into
+permanent `503`s: invitation revoke, role grants and revokes, IdP group
+mappings and the sign-in policy stop working. The admin write role, its
+secret, and its DSN must be live before such an image rolls to a flag-on
+deployment, and the image bump sets the DSN in the same change.
 `cmd/eshu-api-l2-preflight` fails a flag-on render without it.
 
 ## Auth compute flag: G6b provider-config writes
