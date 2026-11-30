@@ -30,6 +30,10 @@ const (
 // (authwrite.IdentityWriteDSNEnv, eshu-hq/eshu-api#582).
 const envIdentityWrite = "ESHU_API_AUTH_IDENTITY_WRITE_DSN"
 
+// envAdminWrite is the G6a admin_write pool DSN
+// (authwrite.AdminWriteDSNEnv, eshu-hq/eshu-api#594).
+const envAdminWrite = "ESHU_API_AUTH_ADMIN_WRITE_DSN"
+
 // envProviderWrite is the G6b provider_write pool DSN
 // (authwrite.ProviderWriteDSNEnv, eshu-hq/eshu-api#597).
 const envProviderWrite = "ESHU_API_AUTH_PROVIDER_WRITE_DSN"
@@ -41,17 +45,18 @@ var g2DSNs = []string{envSessionDSN, envAuditDSN}
 // flagDSNs are the DSNs a truthy flag needs in the same change: the G1
 // reader, both G2 pools, the G3 admin_read pool, the G4 session_write pool
 // (eshu-hq/eshu-api#569), the G5a identity_login pool (eshu-hq/eshu-api#581),
-// the G5b identity_write pool (eshu-hq/eshu-api#582) and the G6b
-// provider_write pool (eshu-hq/eshu-api#597). With the flag on,
+// the G5b identity_write pool (eshu-hq/eshu-api#582), the G6a admin_write
+// pool (eshu-hq/eshu-api#594) and the G6b provider_write pool
+// (eshu-hq/eshu-api#597). With the flag on,
 // each wave whose DSN is unset answers its routes with the local 503, never
 // the relay, so an absent DSN is a FAIL. The admin_read, session_write,
-// identity_login, identity_write and provider_write DSNs must also be
-// primary-pinned (target_session_attrs=read-write); the boot's pool pin
-// refuses a standby on connect (authwrite.Open), and the preflight never
+// identity_login, identity_write, admin_write and provider_write DSNs must
+// also be primary-pinned (target_session_attrs=read-write); the boot's pool
+// pin refuses a standby on connect (authwrite.Open), and the preflight never
 // reads a DSN's value, so it checks presence only.
 var flagDSNs = []string{
 	envReadDSN, envSessionDSN, envAuditDSN, envAdminReadDSN, envSessionWrite,
-	envIdentityLogin, envIdentityWrite, envProviderWrite,
+	envIdentityLogin, envIdentityWrite, envAdminWrite, envProviderWrite,
 }
 
 // Check runs the #525 preflight matrix over render for the core-api

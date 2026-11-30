@@ -273,8 +273,9 @@ func TestPreflightEnvFromIsUnknownNotPass(t *testing.T) {
 // needs the G1 reader DSN, both G2 DSNs, the G3 admin_read DSN, the G4
 // session_write DSN (eshu-hq/eshu-api#569), the G5a identity_login DSN
 // (eshu-hq/eshu-api#581), the G5b identity_write DSN
-// (eshu-hq/eshu-api#582) and the G6b provider_write DSN
-// (eshu-hq/eshu-api#597). On an image at or past each
+// (eshu-hq/eshu-api#582), the G6a admin_write DSN (eshu-hq/eshu-api#594)
+// and the G6b provider_write DSN (eshu-hq/eshu-api#597). On an image at or
+// past each
 // wave's L1 the flag-on routes of a wave whose DSN is unset answer the
 // local 503, so each absence is a FAIL.
 func TestPreflightFlagOnRequiresEveryAuthDSN(t *testing.T) {
@@ -283,6 +284,7 @@ func TestPreflightFlagOnRequiresEveryAuthDSN(t *testing.T) {
 		"ESHU_API_AUTH_ADMIN_READ_DSN", "ESHU_API_AUTH_SESSION_WRITE_DSN",
 		"ESHU_API_AUTH_IDENTITY_LOGIN_DSN",
 		"ESHU_API_AUTH_IDENTITY_WRITE_DSN",
+		"ESHU_API_AUTH_ADMIN_WRITE_DSN",
 		"ESHU_API_AUTH_PROVIDER_WRITE_DSN",
 	}
 	for i, missing := range dsns {
