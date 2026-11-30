@@ -41,6 +41,10 @@ type boot struct {
 	// adminMutation is the admin mutation lane runtime (eshu-hq/eshu-api#336)
 	// when an ON lane opened its writer or audit pool; nil otherwise.
 	adminMutation *adminMutationRuntime
+	// collectorFailureReader is the collector-failure reader runtime
+	// (eshu-hq/eshu-api#322); its pool is nil unless an ON read lane
+	// opened it.
+	collectorFailureReader *collectorFailureReaderRuntime
 }
 
 // opened records one pool the boot opened. Prepending keeps pools in
@@ -118,11 +122,6 @@ func (s *server) build() (*boot, error) {
 	// deltaActive stays a nil interface (never a typed-nil store) when
 	// no admin reader is mounted, so the delta-union lane sees the gap.
 	var deltaActive apilibadmin.DeltaUnionActiveSource
-	// failuresStore follows the same nil-interface rule for the
-	// collector-failures lane (#322).
-	var failuresStore apilibadmin.CollectorFailureStore
-	// acksStore follows it for the acknowledgements lane (#321).
-	var acksStore apilibadmin.TerminalFailureAckReader
 	adminMaxConns := 0
 	if adminCfg != nil {
 		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
@@ -134,8 +133,6 @@ func (s *server) build() (*boot, error) {
 		b.opened("admin_read", func(context.Context) { store.Close() })
 		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithPoisonedLinksStore(store).WithReplayEventStore(store).WithReindexProgress(store)
 		deltaActive, adminMaxConns = store, int(adminCfg.MaxConns)
-		failuresStore = store
-		acksStore = store
 	}
 	if authCfg != nil {
 		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
@@ -163,17 +160,26 @@ func (s *server) build() (*boot, error) {
 	if runner != nil {
 		b.opened("graph_read", func(ctx context.Context) { _ = runner.Close(ctx) })
 	}
-	// The collector-failures lane (#322) rides dark behind its own flag
-	// on the same admin reader pool.
-	applyCollectorFailuresCompute(srv, os.Getenv, failuresStore, s.log)
-	// The acknowledgements lane (#321) rides dark behind its own flag on
-	// the same pool.
-	applyCollectorAcksCompute(srv, os.Getenv, acksStore, s.log)
 	// The admin mutation lanes (#497 S3) ride dark behind one flag per
 	// operation. ON lanes run core's own handler locally over their
 	// writer and audit pools with core's shared auth context injected
 	// (#336, cmd/eshu-api/admin_mutation_pools.go).
 	if err := applyAdminMutationLanes(srv, os.Getenv, adminMutationWirers, b.adminMutationDeps(srv, os.Getenv, s.log), s.log); err != nil {
+		return fail(err)
+	}
+	// The collector-failures (#322) and acknowledgements (#321) query lanes
+	// ride dark behind their own flags. ON lanes serve through core's
+	// collector-failure reader on its own primary-pinned reader pool,
+	// opened once for both and only when a flag is on
+	// (cmd/eshu-api/collector_failure_reader_boot.go). It runs after the
+	// mutation lanes, whose pools it budgets with and whose telemetry it
+	// reuses.
+	readers := newCollectorFailureReaderRuntime(b, srv, os.Getenv, s.log)
+	b.collectorFailureReader = readers
+	if err := applyCollectorFailuresCompute(srv, os.Getenv, readers.source, s.log); err != nil {
+		return fail(err)
+	}
+	if err := applyCollectorAcksCompute(srv, os.Getenv, readers.source, s.log); err != nil {
 		return fail(err)
 	}
 	if localAuthEnabled(os.Getenv) {

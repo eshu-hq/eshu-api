@@ -537,7 +537,9 @@ plus the reader-role `ESHU_API_ADMIN_READ_DSN` (and optional
 `ESHU_API_ADMIN_READ_MAX_CONNS`) that the #335, #324, #325, #326,
 #319, #332, and #170 lanes read (`internal/adminread`, wired once in
 `cmd/eshu-api/main.go` — one pool serves all seven lanes;
-`docs/reference/configuration.md`): no writer credential exists in
+`docs/reference/configuration.md`). The #322 and #321 lanes read their
+own `ESHU_API_COLLECTOR_FAILURE_READ_DSN` (#322 P0 block), not this
+pool. No writer credential exists in
 `eshu-api`, and none may be granted merely because the ADR exists
 (`0002:12-13`).
 
@@ -566,8 +568,8 @@ UNKNOWN, never inferred from the route name.
 | 170 | `GET /api/v0/admin/reindex/progress` | A trio | PG-only reads (via writer-handle maintenance stores) | UNKNOWN beyond shared key + core backstop | read; no write |
 | 171 | `GET /api/v0/admin/shared-projection/tuning-report` | A trio | none (static pinned constants) | UNKNOWN beyond shared key + core backstop | read; no store |
 | 319 | `POST /api/v0/admin/changed-since/poisoned-links/query` | B query | PG-only bounded read via `readStore` | UNKNOWN beyond shared key + core backstop | read-only candidate |
-| 321 | `POST /api/v0/admin/collector-failures/acknowledgements/query` | C terminal-failure | PG read via Acknowledger (writer store, not `ReadStore`, `collector_terminal_failure_ack.go` at `826eb8b9d2`); flag-gated dest lane: `internal/adminread` (primary only, column grants, typed #11715 projection read only for hosted-sensitive records) + the shared `internal/terminalfailure` mirror, not migrated until live proof | UNKNOWN beyond shared key + core backstop | read-only; no write, lock, or audit |
-| 322 | `POST /api/v0/admin/collector-failures/query` | C terminal-failure | PG read via Acknowledger (writer store, not `ReadStore`, `collector_terminal_failure_list.go` at `826eb8b9d2`); flag-gated dest lane: `internal/adminread` (primary only, column grants, typed #11715 projection) + `internal/terminalfailure` mirror, not migrated until live proof | UNKNOWN beyond shared key + core backstop | read-only; no write, lock, or audit |
+| 321 | `POST /api/v0/admin/collector-failures/acknowledgements/query` | C terminal-failure | PG read via Acknowledger (writer store, not `ReadStore`, `collector_terminal_failure_ack.go` at `826eb8b9d2`); flag-gated dest lane: `coreserve.NewCollectorFailureReader` behind `internal/failureread` on the dedicated primary-pinned reader pool (`CollectorFailureReadGrants`, probed at boot; typed #11715 projection read only for hosted-sensitive records); the `internal/adminread` + `internal/terminalfailure` mirror is retained unwired as the differential oracle; not migrated until live proof | UNKNOWN beyond shared key + core backstop | read-only; no write, lock, or audit |
+| 322 | `POST /api/v0/admin/collector-failures/query` | C terminal-failure | PG read via Acknowledger (writer store, not `ReadStore`, `collector_terminal_failure_list.go` at `826eb8b9d2`); flag-gated dest lane: `coreserve.NewCollectorFailureReader` behind `internal/failureread` on the dedicated primary-pinned reader pool (`CollectorFailureReadGrants`, probed at boot; typed #11715 projection); the `internal/adminread` + `internal/terminalfailure` mirror is retained unwired as the differential oracle; not migrated until live proof | UNKNOWN beyond shared key + core backstop | read-only; no write, lock, or audit |
 | 324 | `POST /api/v0/admin/dead-letters/query` | B query | PG-only bounded read via `readStore` | UNKNOWN beyond shared key + core backstop | read-only candidate |
 | 325 | `POST /api/v0/admin/decisions/query` | B query | PG-only bounded read via `readStore` | UNKNOWN beyond shared key + core backstop | read-only candidate |
 | 326 | `POST /api/v0/admin/input-invalid-facts/query` | B query | PG-only bounded read via `readStore` | UNKNOWN beyond shared key + core backstop | read-only candidate |
@@ -813,12 +815,18 @@ separate Community Neo4j user before ops-prod).
 
 ## P0 block: #322 flag-gated local compute
 
-**Status** — flag-gated, not migrated until live proof. Merge is not
-enablement. The lane mirrors core's SQL and bounding logic under
-derivation tests against byte-pinned core copies; the mirror is
-replaced by a core export of the terminal-failure reader before the
-route counts as migrated, or the owner accepts the vocabulary skew in
-writing.
+**Status** — flag-gated, wired to core's reader; the mirror is retained
+as the differential oracle. Merge is not enablement. Since
+eshu-hq/eshu-api#322 PR 1 the ON lane serves through
+`coreserve.NewCollectorFailureReader` (coreserve v0.3.0) on a dedicated
+primary-pinned reader pool, so core owns the list SQL, the window, the
+resolved and acknowledgement-cover predicates, and the bounded
+failure-class vocabulary on the served path. The mirror
+(`internal/terminalfailure`, the `internal/adminread` collector-failure
+store and its upstream-parity tests) stays compiled and unwired until
+the live differential below has run green in the blocking
+`live-postgres` job on a merged tree; the follow-up PR deletes it. The
+route counts as migrated only after the ops-qa live proof.
 
 - **Lane** — the d3Wave entry stays (`api/d3_wave.go:111`); only its
   terminal changes, through one expression at `api/router.go:132`
@@ -829,149 +837,195 @@ writing.
   reads `ESHU_API_COLLECTOR_FAILURES_QUERY_COMPUTE`
   (`api/collector_failures_compute.go:48`, `1`/`true`, default OFF,
   read once at boot by `applyCollectorFailuresCompute`,
-  `cmd/eshu-api/collector_failures_boot.go:29`, called at
-  `cmd/eshu-api/boot.go:146`). OFF calls `serveD3Terminated` unchanged
-  and never touches the store
-  (`TestCollectorFailuresOffRollbackRelaysByteForByte`); the D3 tests,
+  `cmd/eshu-api/collector_failures_boot.go:31`, called at
+  `cmd/eshu-api/boot.go:177`, after the admin mutation lanes). OFF reads
+  only the flag, never calls the reader source, opens no pool, and calls
+  `serveD3Terminated` unchanged
+  (`TestCollectorFailuresOffRollbackRelaysByteForByte`,
+  `TestApplyCollectorFailuresComputeOffReadsOnlyTheFlag`, and the live
+  `off rollback` leg); the D3 tests,
   `api/testdata/route_table.golden`, and `openapi/spec_snapshot.json`
-  pass with zero edits, and `api/d3_terminate.go`, `api/d3_wave.go`, and
-  `api/router_admin.go` are untouched.
-- **Store class** — PG reader role `eshu_api_admin_read` (same role,
-  DSN, and pool as the sibling lanes): `(*Store).ListTerminalFailures`
-  (`internal/adminread/collectorfailures.go`), asserting apilib
-  `CollectorFailureStore`. Three sequential statements, each closed
-  before the next, so one request holds at most one connection:
-  `SELECT pg_is_in_recovery()`, core's reference instance read over the
-  migration 367 projection, and core's `terminalFailureListQuery`.
-  Core reads `configuration` here; the satellite never does. SQL,
-  limits (default 100, cap 500), and the grant manifest are derived
-  from the copies pinned at `826eb8b9d2`
-  (`TestCollectorFailuresSQLMatchesUpstream`,
-  `TestCollectorFailuresInstanceReadAndGrantsMatchUpstream`); the class
-  tables, `BoundedFailureClassForInstance`, `BoundedFailureOperation`,
-  and the window cutoff come from `internal/terminalfailure`
-  (`upstream_parity_test.go`).
-- **Instance rules (core order)** — no row, `enabled = false`, or a
-  non-NULL `deactivated_at` returns the empty page; an enabled live row
-  whose `projection_current` is not TRUE, or whose `extension_hosted`
-  is NULL, fails closed with `ErrCollectorInstanceProjectionNotCurrent`.
-  Never a default interval, hosted flag, or empty page for it.
+  pass with zero edits, and no file under `api/` changed in PR 1.
+- **Store class** — `failureread.Store`
+  (`internal/failureread/store.go`), the host adapter around core's
+  reader, asserting apilib `TerminalFailureReadStore` (no acknowledge).
+  Role: a dedicated login (suggested name
+  `eshu_api_collector_failure_read`) holding exactly
+  `coreserve.CollectorFailureReadGrants()` plus
+  `coreserve.AdminMutationSchemaProbeGrants()`. Pool:
+  `ESHU_API_COLLECTOR_FAILURE_READ_DSN` (secret) and
+  `ESHU_API_COLLECTOR_FAILURE_READ_MAX_CONNS` (default 2, from 2 to the
+  primary's `max_connections`), opened lazily through
+  `adminwrite.OpenPinnedWith` with core's bounded connector, so the
+  superuser, standby, and read-only refusals and the forced
+  `search_path=public` are the writer lanes' own. One memoized source
+  (`cmd/eshu-api/collector_failure_reader_boot.go`) opens it once for
+  #322 and #321. It is not the admin read pool: that role holds the
+  table grants of seven other lanes, and the reader keeps to its own
+  manifest. Statements, each closed before the next, so one request
+  holds at most one connection: (S1, satellite) `SELECT
+  pg_is_in_recovery()` on the reader pool; (S2, core)
+  `projectedTerminalFailureInstanceQuery`, the five projection columns
+  by `instance_id` and `collector_kind`; (S3, core)
+  `terminalFailureListQuery` over `workflow_work_items` joined to the
+  acknowledgements. Limits (default 100, cap 500) are core's.
+- **Manifest** (`CollectorFailureReadGrants`, three column-SELECT rows
+  and one schema row): `USAGE` on schema `public`; `SELECT
+  (collector_kind, deactivated_at, enabled, extension_hosted,
+  instance_id, projection_current, scan_interval_ns)` on
+  `collector_instances`; `SELECT (collector_instance_id, collector_kind,
+  last_failure_class, last_failure_operation, scope_id, status,
+  updated_at, work_item_id)` on `workflow_work_items`; `SELECT
+  (acknowledged_at, actor_class, collector_instance_id, collector_kind,
+  correlation_id, failure_at, failure_class, reason, scope_id,
+  work_item_id)` on `collector_terminal_failure_acknowledgements`. It is
+  the union of the satellite's former `CollectorFailuresGrants` and
+  `CollectorAcksGrants`; `actor_id_hash` is never granted.
+- **Probe policy** — the boot probes the reader role with
+  `coreserve.ProbeAdminMutationSchema` against the manifest
+  (`probeAdminMutationRole`, `cmd/eshu-api/admin_mutation_probe.go:44`,
+  log role `collector_failure reader`). Only `compatible` serves. Owner
+  decision 8 applies unchanged (`docs/decisions/admin-mutations/README.md`,
+  decision 8): `unknown` fails closed, as do `incompatible`, refused
+  input, a failed or timed-out probe, a missing DSN, and a nil reader.
+  Each leaves both read lanes unconfigured (the apilib not-configured
+  503, never a forward, one error line per ON lane naming the missing
+  pieces) until the next restart; none refuses the boot. Invalid reader
+  configuration and a primary-line overflow refuse the boot.
+- **Instance rules (core's)** — no row, `enabled = false`, or a non-NULL
+  `deactivated_at` returns the empty page; an enabled live row whose
+  `projection_current` is not TRUE, or whose `extension_hosted` is NULL,
+  fails closed with core's `ErrCollectorInstanceProjectionNotCurrent`.
+  coreserve v0.3.0 exports neither that sentinel nor its type, so the
+  adapter recognizes core's fixed refusal text on the error chain and
+  returns `failureread.ProjectionNotCurrentError`
+  (`TestListTerminalFailuresNotCurrentFromCore` drives the real reader
+  and fails if core changes the text). A core export is the follow-up.
 - **Auth class** — shared-key only. Census claim
   `{POST /api/v0/admin/collector-failures/query,
   Server.serveAdminCollectorFailuresLocal, shared-key}`
-  (`TestCollectorFailuresCensus`), P-READ (3 postgresql/read spans,
-  `TestCollectorFailuresProofRead`) and P-FLOW
-  (`TestCollectorFailuresProofFlow`) zero-core proofs through the real
-  store over a fake pool. `d3ReadGate` is unchanged: foreign Bearer
-  and session cookies relay to core, no credential gets the dest 401,
-  and the dark N3 session-allow branch still forwards
-  (`api/d3_terminate.go:136`). ON order is core's: nil store 503, bad
-  JSON 400, 403 with core's text, field 400, then the store
-  (`TestCollectorFailuresOnCoreOrder`); the family authorizer judgment
-  is observed, then passed to apilib as the gate.
+  (`TestCollectorFailuresCensus`). Between PR 1 and the follow-up, the
+  P-READ and P-FLOW zero-core proofs (`TestCollectorFailuresProofRead`,
+  `TestCollectorFailuresProofFlow`) still drive the unwired mirror store
+  over a fake pool; the production store's read evidence is the
+  `internal/failureread` tests and the live differential. `d3ReadGate` is
+  unchanged: foreign Bearer and session cookies relay to core, no
+  credential gets the dest 401, and the dark N3 session-allow branch
+  still forwards (`api/d3_terminate.go:136`). ON order is core's: nil
+  store 503, bad JSON 400, 403 with core's text, field 400, then the
+  store (`TestCollectorFailuresOnCoreOrder`).
 - **Consistency** — primary only. Core reads this route through its
   writer store, and acknowledge-then-list is a read-your-writes flow
-  (ADR-0002:89-93). A standby answers the not-configured 503.
-  Enablement shares the #169 precondition: the admin reader DSN must
-  pin the primary (`target_session_attrs=read-write` or a single-host
-  primary DSN), which also moves the replica-safe sibling lanes to the
-  primary, plus a primary-line budget re-size.
+  (ADR-0002:89-93); core's README leaves the standby check to the host.
+  S1 runs on every request because the connect-time pin alone misses a
+  pooler that repoints an open connection. A standby, by S1 or by the
+  pin, answers the not-configured 503. Enablement no longer moves the
+  replica-safe sibling lanes to the primary: the dedicated reader pool
+  is the owner's named alternative (comment on #322), taken here for
+  #321 and #322 only; #169 keeps its own precondition.
 - **Read-only** — SELECT only; no writes, DDL, locks, or audit.
-- **Budgets** — 30 s request budget
-  (`CollectorFailuresRequestBudget`, equal to the relay dispatch
-  timeout, under the 45 s write timeout). The one adminread pool is
-  reused: `DefaultMaxConns` 5 and the replica-line arithmetic
-  `5 x (1 + 1) + 0 + 10 = 20 <= 100` are unchanged. No admission cap,
-  cache, or second pool: there is no contention evidence; the live
-  `EXPLAIN` and concurrency steps decide whether one is needed. No
-  request body limit, as in core and the sibling local lanes (bounded
-  by the 10 s read timeout).
+- **Budgets** — 30 s request budget (`CollectorFailuresRequestBudget`,
+  equal to the relay dispatch timeout, under the 45 s write timeout).
+  The reader pool joins the primary line: the boot validates auth +
+  adminwrite + reader demand jointly against the 33-connection
+  per-replica share. At defaults, with every merged mutation lane on:
+  auth 10 + the mutation pools 10 (retire, replay, acknowledge, and
+  reopen writers at 2 each plus the shared audit pool's 2) + reader 2 =
+  22 of 33; fleet `22 x 2 + 873 + 60 = 977 <= 1000`. The admin read pool's arithmetic
+  is unchanged. No admission cap or cache: the default ceiling of 2
+  queues requests under the census 20-concurrent-call step; watch
+  `eshu_api_db_pool_waits_total{pool="collector_failure_read"}` and
+  raise `ESHU_API_COLLECTOR_FAILURE_READ_MAX_CONNS` within the budget.
 - **Named divergences (each pinned by a test)** —
   (a) a standby answers the not-configured 503
-  (`TestCollectorFailuresOnStoreVerdicts`, standby leg; bytes equal to
-  the apilib nil-store answer).
+  (`TestReadsRefuseAStandby`, `TestReadsMapTheNotPrimaryPinToReplica`,
+  and the api standby legs).
   (b) an enabled instance whose projection is not current answers the
-  fixed 500 where core answers 200
-  (`TestListTerminalFailuresInstanceMatrix`,
-  `TestCollectorFailuresOnStoreVerdicts`).
-  (c) the 30 s budget, satellite-only; expiry answers the fixed 500
-  (budget-expiry leg).
-  (d) the satellite clock sizes the window (`Store.now`), so pod clock
-  skew moves the window edge by seconds.
+  fixed 500 where core's configuration-reading store answers 200
+  (`TestListTerminalFailuresNotCurrentFromCore`, the live `not current`
+  case).
+  (c) the 30 s budget, satellite-only; expiry answers the fixed 500.
+  (d) core's reader sizes the window from the pod clock, so pod clock
+  skew moves the window edge by seconds. Core's clock is not injectable
+  through coreserve; the window edge is proven live with margins of at
+  least 5 minutes.
   (e) headers core middleware adds on the relay path: unmeasured; the
-  live proof classifies each one.
-- **Security checklist** — shared API key (unchanged); reader DSN by
-  secretKeyRef (unchanged); three new column grants, exactly core's
-  manifest (`terminal-failure-acknowledgement.md:126-138` at
-  `826eb8b9d2`):
-  `GRANT SELECT (instance_id, collector_kind, enabled, deactivated_at,
-  extension_hosted, scan_interval_ns, projection_current) ON
-  collector_instances TO eshu_api_admin_read;`
-  `GRANT SELECT (work_item_id, collector_kind, collector_instance_id,
-  scope_id, status, updated_at, last_failure_class,
-  last_failure_operation) ON workflow_work_items TO
-  eshu_api_admin_read;`
-  `GRANT SELECT (collector_kind, collector_instance_id, scope_id,
-  failure_class, failure_at, acknowledged_at) ON
-  collector_terminal_failure_acknowledgements TO eshu_api_admin_read;`
-  No table-level grant on any of the three. Proven live
-  (`TestAdminReadCollectorFailuresLiveProof`, pinned 367 SQL, a role
-  holding exactly these grants): `configuration`, `SELECT *`, a
-  whole-row reference, `row_to_json`, `configuration` in a `WHERE`
-  clause, the projection digest and version, `last_failure_message`,
-  `last_failure_status_code`, the acknowledgement `reason` and
-  `work_item_id` all fail with 42501, and writes are refused. Those two
-  acknowledgement probes hold for this manifest alone: once the #321
-  manifest is also applied, the shared role reads the acknowledgement
-  `reason`, `actor_class`, `correlation_id`, and `work_item_id`
-  (`actor_id_hash` and `configuration` stay 42501; #321 block). Raw
-  `last_failure_class` / `last_failure_operation` leave the store only
-  through the bounding functions; scope ids, work item ids, and the
-  cursor reach the response body only.
+  ops-qa live proof classifies each one.
+- **Differential proof (PR 1)** — `TestCollectorFailureReaderLive`
+  (`cmd/eshu-api`, blocking `live-postgres` job, PostgreSQL 18.7): in
+  `force_generic_plan`, `force_custom_plan`, and `auto`, the new path
+  through the real `build()` and the mirror store over the same role
+  answer the 32-case matrix with equal status, body bytes, and
+  Content-Type; its 18 collector-failures cases cover
+  (unacknowledged and acknowledged scopes, limit 1 cursor walk, limit 0,
+  500, 501, unknown instance, kind mismatch, disabled, deactivated,
+  hosted, another kind's class, NULL class and operation, URL-like
+  operation, in- and out-of-window rows, a resolved scope, padded
+  selectors, bad JSON, a missing field, not current). The hermetic
+  `TestVocabularyMatchesCoreReader` compares the mirror's bounding
+  functions with the real reader for every kind, both hosted values, and
+  every class (5568 values).
+- **Security checklist** — shared API key (unchanged); the reader DSN is
+  a new secret (secretKeyRef). Proven live under a role holding only the
+  manifest plus the probe rows: `configuration`, the projection digest
+  and version, `configuration` in a `WHERE` clause,
+  `last_failure_message`, `last_failure_status_code`, `actor_id_hash`,
+  `SELECT *` on each table, and `INSERT`, `UPDATE`, and `DELETE` on the
+  three tables and on `admin_replay_requests` all fail with 42501; the
+  pool session runs as that role with `search_path=public` and
+  `is_superuser=off`. The reader login is not compared with the writer,
+  audit, or auth logins: an operator who points the reader DSN at a
+  writer role passes the presence-only probe, so least privilege rests
+  on provisioning. Raw `last_failure_class` and
+  `last_failure_operation` leave core's reader only bounded; scope ids,
+  work item ids, and the cursor reach the response body only.
 - **Telemetry** — dispatch outcomes `local_ok`, `local_503` (never
   `Retry-After`), `denied`;
   `eshu_api_terminal_failure_reads_total{operation="collector_failures_query", result}`
-  (`ok`, `bad_request`, `denied`, `unconfigured`,
-  `projection_not_current`, `client_canceled`, `failed`); one redacted
-  structured line per query (`docs/telemetry.md`); one postgresql/read
-  span per successful statement.
-- **Closure golden** — unchanged (476 packages; apilib v0.5.0 adds
-  only `terminalfailures.go` to `apilib/admin`, and
-  `internal/terminalfailure` is stdlib-only and own-module).
+  (closed result set unchanged); one redacted structured line per query
+  whose `stage` is now `validate`, `authorize`, `primary_check`, or
+  `store` (`instance_read` and `list_read` are no longer emitted, and a
+  generic store failure no longer logs `collector_kind` and
+  `instance_id`); spans `admin collector-failures primary-check` and
+  `admin collector-failures read`, one per successful step; pool gauges
+  and `eshu_api_db_pool_connect_failures_total` under
+  `pool="collector_failure_read"`; core's `postgres.store.error` record
+  from the bounded connector carries the statement head and SQLSTATE in
+  place of the lost step detail (`docs/telemetry.md`).
+- **Closure golden** — unchanged: `go list -deps ./api/... ./internal/...
+  ./cmd/...` equals `scripts/coreserve-v0.3.0-closure.txt` (482
+  packages); `core/admin/mutation`, `status/collector`, and
+  `storage/postgres` were already in it.
 - **Rollback** — unset the flag and redeploy: the route forwards to
-  core byte for byte. No data migration.
-- **Vocabulary skew (named risk)** — core's class and kind files
-  change often. After a core deploy that registers a new class, the ON
-  lane reports `unknown` or `extension_defined` where core reports the
-  class, until the pin and the mirror are refreshed. The derivation
-  tests catch drift only at a pin refresh.
+  core byte for byte and the reader pool never opens. No data migration.
+- **Vocabulary skew (named risk, narrowed)** — the served vocabulary is
+  the pinned core's, not a satellite copy. After a core deploy that
+  registers a new class, the ON lane reports `unknown` or
+  `extension_defined` until eshu-api bumps coreserve.
 - **Live proof (gates enablement and the epic tick; not run)** — on
-  ops-qa: preconditions (deployed core contains `826eb8b9d2` with 367
-  and 368 applied and zero enabled not-current rows; `git diff --stat
-  826eb8b9d2 <deployed core sha>` over the eight pinned core sources is
-  empty; grants applied and the negative probes return 42501;
-  `pg_is_in_recovery()` false through the reader DSN; primary-line
-  arithmetic recorded); OFF baseline for an instance with
+  ops-qa: preconditions (deployed core contains the pinned parent with
+  367 and 368 applied and zero enabled not-current rows; the reader role
+  provisioned with the manifest and probe rows, and the boot probe
+  `compatible`; `pg_is_in_recovery()` false through the reader DSN;
+  primary-line arithmetic recorded); OFF baseline for an instance with
   unacknowledged and acknowledged failures, one with none, an unknown
   instance, a kind mismatch, and a disabled instance, paged with
   limit 1; ON the same calls byte-equal with every header difference
   classified; the error matrix in both Accept shapes; the auth matrix;
   zero core-origin requests with the `local_ok` increment, the counter,
-  and three PG spans; acknowledge through core, then list ON shows
-  acknowledged on the first call; `EXPLAIN (ANALYZE, BUFFERS)` of the
-  instance read and the list under the reader role on the busiest
-  instance; p50/p95 ON versus OFF; connection count for the role under
-  20 concurrent calls; both pods during a surge return equal pages;
-  rollback byte-equal to the first baseline. A not-current drill only
-  in an owner-approved window.
+  and the two spans; acknowledge through core, then list ON shows
+  acknowledged on the first call; `EXPLAIN (ANALYZE, BUFFERS)` of S2 and
+  S3 under the reader role on the busiest instance; p50/p95 ON versus
+  OFF; connection waits under 20 concurrent calls; both pods during a
+  surge return equal pages; rollback byte-equal to the first baseline. A
+  not-current drill only in an owner-approved window.
 
 ## P0 block: #321 flag-gated local compute
 
-**Status** — flag-gated, not migrated until live proof. Merge is not
-enablement. The lane rides on the #322 store, pool, class mirror, and
-telemetry. Like #322, it counts as migrated only after the shared mirror
-is replaced by a core export of the terminal-failure reader, or after
-the owner accepts the vocabulary skew in writing.
+**Status** — flag-gated, wired to core's reader on the #322 pool; the
+mirror is retained as the differential oracle. Merge is not
+enablement. The lane shares the #322 source, pool, role, probe, and
+telemetry, and counts as migrated only after the ops-qa live proof.
 
 - **Lane** — the d3Wave entry stays (`api/d3_wave.go:110`). Only its
   terminal changes, through `s.d3WaveTerminal(entry)`
@@ -981,160 +1035,102 @@ the owner accepts the vocabulary skew in writing.
   `ESHU_API_COLLECTOR_ACKS_QUERY_COMPUTE`
   (`api/collector_acks_compute.go:50`, `1`/`true` trimmed in any case,
   default OFF). `applyCollectorAcksCompute` reads it once at boot
-  (`cmd/eshu-api/collector_acks_boot.go:29`, called at
-  `cmd/eshu-api/boot.go:149`). It does not collide with
+  (`cmd/eshu-api/collector_acks_boot.go:31`, called at
+  `cmd/eshu-api/boot.go:180`). It does not collide with
   `ESHU_API_COLLECTOR_FAILURES_QUERY_COMPUTE` or
   `ESHU_API_ADMIN_MUTATION_COLLECTOR_FAILURES_ACKNOWLEDGE_COMPUTE`
-  (`TestCollectorAcksComputeFlagParses`). OFF calls `serveD3Terminated`
-  unchanged and never touches the store
-  (`TestCollectorAcksOffRollbackRelaysByteForByte`). ON without the
-  reader logs one error and answers the apilib not-configured 503,
-  never a forward. `api/router.go`, `api/d3_wave.go`,
-  `api/d3_terminate.go`, `api/testdata/route_table.golden`, and
-  `openapi/spec_snapshot.json` are untouched, and
+  (`TestCollectorAcksComputeFlagParses`). OFF reads only the flag and
+  calls `serveD3Terminated` unchanged
+  (`TestCollectorAcksOffRollbackRelaysByteForByte`). ON with a missing
+  piece logs one error and answers the apilib not-configured 503, never
+  a forward. No file under `api/` changed in PR 1, and
   `TestD3WaveTerminalSelector` passes unedited.
-- **Store class** — PG reader role `eshu_api_admin_read`, with the same
-  role, DSN, and pool as #322: `(*Store).ListTerminalFailureAcks`
-  (`internal/adminread/collectoracks.go`), asserting apilib
-  `TerminalFailureAckReader`. At most three sequential statements, each
-  closed before the next, so one request holds at most one connection:
-  (S1) `SELECT pg_is_in_recovery()`; (S2) core's
-  `terminalFailureAckListQuery` byte for byte, with trimmed selectors,
-  default limit 100 and cap 500; (S3) only when a record needs its
-  instance, `SELECT instance_id, collector_kind, extension_hosted,
-  projection_current FROM collector_instances WHERE instance_id =
-  ANY($1::text[])` over the sorted distinct ids of those records
-  (primary-key lookups, at most 500). S2 and both limits are derived
-  from `collector_terminal_failure_ack.go` pinned at `826eb8b9d2`
-  (`TestCollectorAcksSQLMatchesUpstream`). S3 is satellite-authored and
-  its text is pinned (`TestCollectorAcksGrantsMatchUpstream`). Core has
-  no reference read for this route, and its own read selects
-  `configuration`.
-- **Instance rule** — core bounds each record's class with the hosted
-  flag of its `(collector_kind, instance_id)`. Core reads every
-  instance row, and a missing key reads false. The satellite applies
-  the rule per record, in record order:
-  (a) when the plain and hosted bounded classes are equal, the class
-  is emitted with no instance read. The answer equals core for any
-  flag value, whatever the instance state.
-  (b) when they differ (hosted-sensitive), the record needs its
-  instance, matched on the exact stored strings. No row, or a row of
-  another kind, emits plain (core's map miss). A row that is
-  `projection_current` with a non-NULL `extension_hosted` emits by that
-  flag; `enabled` and `deactivated_at` are never read, as in core. Any
-  other row fails the whole read with
-  `ErrAckInstanceProjectionNotCurrent`. The error carries the kind and
-  instance id through methods only, and apilib answers its fixed 500.
-  Never a default flag, a dropped record, or a partial page
-  (`TestListTerminalFailureAcksInstanceRule`,
-  `TestListTerminalFailureAcksInstanceStateIrrelevant`). The #322 rule
-  that a disabled instance gives the empty page does not apply here,
-  because core does not apply it on this route.
+- **Store class** — `failureread.Store.ListTerminalFailureAcks` over
+  core's reader, on the #322 pool and role (#322 block: store class,
+  manifest, probe policy). Statements, each closed before the next: (S1,
+  satellite) `SELECT pg_is_in_recovery()`; (S2, core)
+  `terminalFailureAckListQuery` over the ten acknowledgement columns,
+  trimmed selectors, default limit 100 and cap 500; (S3, core) only for
+  hosted-sensitive records, `projectedTerminalFailureAckInstancesQuery`
+  (`collector_instances` by `instance_id = ANY`). Core adopted the
+  satellite's former S3 and instance rule
+  (`collector_terminal_failure_projected.go` at the pinned parent).
+- **Instance rule (core's)** — when a record's plain and hosted bounded
+  classes are equal, it is emitted with no instance read. A
+  hosted-sensitive record whose instance row is missing or of another
+  kind emits plain; a `projection_current` row with a non-NULL
+  `extension_hosted` emits by that flag; any other row fails the whole
+  read with core's not-current refusal, which the adapter maps to
+  `failureread.ProjectionNotCurrentError`. Never a default flag, a
+  dropped record, or a partial page.
 - **Auth class** — shared-key only. Census claim
   `{POST /api/v0/admin/collector-failures/acknowledgements/query,
   Server.serveAdminCollectorAcksLocal, shared-key}`
-  (`TestCollectorAcksCensus`). P-READ (two postgresql/read spans for a
-  hosted-insensitive record, three for a sensitive one,
-  `TestCollectorAcksProofRead`) and P-FLOW
-  (`TestCollectorAcksProofFlow`) zero-core proofs run through the real
-  store over a fake pool. `d3ReadGate` is unchanged: a foreign Bearer
-  or session cookie relays to core, and no credential gets the dest 401
-  (`TestCollectorAcksOnGateMatrix`). The ON order is core's: nil store
-  503, bad JSON 400, 403 with core's text, then the store. There is no
-  required field (`TestCollectorAcksOnCoreOrder`).
-- **Consistency** — primary only. Core reads this route through its
-  writer store, and acknowledge-then-list is a read-your-writes flow.
-  A standby answers the not-configured 503. Enablement shares the #169
-  and #322 precondition: a primary-pinned reader DSN and the
-  primary-line budget re-size.
+  (`TestCollectorAcksCensus`). As for #322, the P-READ and P-FLOW proofs
+  (`TestCollectorAcksProofRead`, `TestCollectorAcksProofFlow`) drive the
+  unwired mirror until the follow-up re-bases them. `d3ReadGate` is
+  unchanged (`TestCollectorAcksOnGateMatrix`). The ON order is core's:
+  nil store 503, bad JSON 400, 403 with core's text, then the store.
+- **Consistency** — primary only, as #322: S1 per request and the pin
+  at connect; a standby answers the not-configured 503. Enablement needs
+  the #322 reader DSN and role, not a move of the shared admin DSN.
 - **Read-only** — SELECT only; no transaction, lock, write, DDL, or
   audit.
-- **Budgets** — the request budget is 30 s
-  (`CollectorAcksRequestBudget`, its own constant), under the 45 s
-  write timeout. The adminread pool is shared, and its arithmetic
-  `5 x (1 + 1) + 0 + 10 = 20 <= 100` is unchanged. There is no
-  admission cap, cache, second pool, or new index; the live `EXPLAIN`
-  decides whether one is needed. S2 without a selector is core's
-  sequential scan with a top-N sort (the table has only its primary
-  key).
+- **Budgets** — 30 s request budget (`CollectorAcksRequestBudget`),
+  under the 45 s write timeout. The #322 reader pool is shared; it adds
+  no demand of its own (#322 budgets).
 - **Named divergences (each pinned by a test)** —
-  (a) a standby answers the not-configured 503
-  (`TestCollectorAcksOnStoreVerdicts`, standby leg; bytes equal to the
-  apilib nil-store answer).
+  (a) a standby answers the not-configured 503.
   (b) a hosted-sensitive acknowledgement whose instance row exists but
-  is not `projection_current` answers the fixed 500 where core answers
-  200 (`TestListTerminalFailureAcksInstanceRule`, the live proof, and
-  the not-current leg). For a fence-suppressed disabled public-advisory
-  instance this is permanent until eshu-hq/eshu#11755 (the core issue below) lands. The
+  is not `projection_current` answers the fixed 500 where core's
+  configuration-reading store answers 200
+  (`TestListTerminalFailureAcksNotCurrentFromCore`, the live `acks not
+  current` case). For a fence-suppressed disabled public-advisory
+  instance this is permanent until eshu-hq/eshu#11755 lands. The
   instance, kind, or scope filter excludes the row and serves the rest.
   (c) the 30 s budget answers the fixed 500 on expiry.
   (d) headers that core middleware adds on the relay path are
-  unmeasured; the live proof classifies each one.
-  (e) the shared mirror's vocabulary can skew from core (see below).
+  unmeasured; the ops-qa live proof classifies each one.
+  (e) the not-current log line carries whichever trimmed selectors the
+  filter pinned (`collector_kind` alone, `instance_id` alone, or both) and
+  is empty for an unfiltered acknowledgement read (the collector-failures
+  query always sets both): the adapter cannot read core's error
+  fields until coreserve exports the type, so this is an observability
+  downgrade from the mirror.
   There is no clock divergence: this read has no window.
-- **Security checklist** — shared API key and reader DSN by
-  secretKeyRef are unchanged. Two new column grants
-  (`CollectorAcksGrants`): the acknowledgement grant is derived from
-  core's pinned ten-column select list, with `COALESCE` unwrapped:
-  `GRANT SELECT (collector_kind, collector_instance_id, scope_id,
-  failure_class, failure_at, work_item_id, reason, actor_class,
-  correlation_id, acknowledged_at) ON
-  collector_terminal_failure_acknowledgements TO eshu_api_admin_read;`
-  `GRANT SELECT (instance_id, collector_kind, extension_hosted,
-  projection_current) ON collector_instances TO eshu_api_admin_read;`
-  The six-column #322 grant cannot produce core's bytes, because
-  `reason`, `actor_class`, `correlation_id`, and `work_item_id` are in
-  the response. Grant union: once both manifests are applied, the
-  deployed role reads those four columns, so the #322 probes on
-  `reason` and `work_item_id` hold for the #322 manifest alone. Proven
-  live (`TestAdminReadCollectorAcksLiveProof`, pinned 367 SQL). Under
-  this manifest alone, `actor_id_hash`, `SELECT *`, a whole-row
-  reference, `row_to_json`, `configuration`, `enabled`,
-  `deactivated_at`, `scan_interval_ns`, the projection digest and
-  version, and any `workflow_work_items` column fail with 42501, and
-  writes are refused. Under the union, `actor_id_hash` and
-  `configuration` still fail, and both readers serve. The pod already
-  holds the shared key that reads these bytes through core, so no new
-  secret class enters the pod. `reason`, `actor_class`, the stored
-  `correlation_id`, `scope_id`, `work_item_id`, and the raw class reach
-  the response body only.
+- **Differential proof (PR 1)** — the #322 `TestCollectorFailureReaderLive`
+  also runs 14 acknowledgement cases in all three plan cache modes with
+  equal status, body bytes, and Content-Type against the mirror: the
+  unfiltered read reaching a not-current record, the same read limited
+  above it, limit 1 and 501, kind and instance, instance alone and
+  padded, hosted-sensitive and insensitive records, a scope, a
+  kind-mismatched row, a missing instance row, and bad JSON. An
+  acknowledgement written on the primary shows on the next read.
+- **Security checklist** — the #322 manifest covers this read:
+  `reason`, `actor_class`, `correlation_id`, `scope_id`, `work_item_id`,
+  and the raw class reach the response body only; `actor_id_hash` and
+  `configuration` fail with 42501 (live least-privilege leg). The pod
+  already holds the shared key that reads these bytes through core.
 - **Telemetry** — dispatch outcomes `local_ok`, `local_503` (never
-  `Retry-After`), and `denied`, filed by the shared
-  `fileTerminalFailureReadOutcome`.
+  `Retry-After`), and `denied`.
   `eshu_api_terminal_failure_reads_total{operation="acknowledgements_query", result}`
-  uses the existing closed result set. One redacted structured line per
-  query: `items` is the record count, `truncated` is always false, and
-  `stage` is `validate`, `authorize`, `primary_check`, `acks_read`,
-  `ack_instances_read`, or `store`. Caller selectors are never logged.
-  `collector_kind` and `instance_id` appear only for
-  `projection_not_current`, taken from the error (`TestCollectorAcksTelemetry`).
-  There is one postgresql/read span per successful statement:
-  `admin collector-acks primary-check`, `acks`, `instances`.
-- **Closure golden** — unchanged (481 packages, equal to
-  `scripts/coreserve-v0.2.0-closure.txt` at the v0.2.0 pin, renamed
-  `scripts/coreserve-v0.3.0-closure.txt` with 482 at v0.3.0, measured with
-  `go list -deps ./api/... ./internal/... ./cmd/...`). The lane adds no
-  import beyond apilib v0.5.0 `apilib/admin` and the own-module
-  `internal/terminalfailure`.
+  keeps the closed result set. One redacted structured line per query:
+  `stage` is `validate`, `authorize`, `primary_check`, or `store`
+  (`acks_read` and `ack_instances_read` are no longer emitted). Caller
+  selectors are never logged except as divergence (e). Spans `admin
+  collector-acks primary-check` and `admin collector-acks read`.
+- **Closure golden** — unchanged (#322 block).
 - **Rollback** — unset the flag and redeploy: the route forwards to
   core byte for byte. No data migration.
-- **Vocabulary skew (named risk)** — the lane shares the #322 mirror.
-  A core deploy that registers a new class changes both the bounded
-  class and which records are hosted-sensitive, until the pin and the
-  mirror are refreshed.
-- **Core issue (tracked on eshu-hq/eshu#11755, which carries the #321 addition comment)** —
-  "collector_instances projection: fence-suppressed disabled
-  public-advisory rows never become projection_current; the satellite
-  acknowledgements reader needs every acknowledged instance projected".
-  Asks: (i) a SECURITY DEFINER compare-and-set for a suppressed row, or
-  an extension of `reconcile_public_advisories_v1`, so the
-  removed-before-upgrade class reaches `projection_current`; (ii) the
-  acknowledgements-reader contract in
-  `terminal-failure-acknowledgement.md` (this instance read, the rule
-  above, the ten-column grant), a correction of its lines 112-113, and
-  a live test of the reference read under a column-granted role; (iii)
-  a backlog count of not-current disabled or deactivated rows that an
-  acknowledgement references.
+- **Vocabulary skew (named risk, narrowed)** — as #322: the pinned
+  core's vocabulary decides both the bounded class and which records
+  are hosted-sensitive, until the next coreserve bump.
+- **Core issues** — eshu-hq/eshu#11755 (fence-suppressed disabled
+  public-advisory rows never become `projection_current`) stands. A
+  follow-up on eshu-hq/eshu#11666 asks coreserve to export the
+  not-current sentinel and type, so the adapter can replace the
+  fixed-text match with `errors.Is` and `errors.As` and log the refused
+  instance from the error.
 - **Enablement probe** — runnable by the reader role:
   `SELECT i.collector_kind, i.instance_id, count(*) FROM
   collector_instances AS i JOIN
@@ -1143,16 +1139,13 @@ the owner accepts the vocabulary skew in writing.
   i.collector_kind WHERE i.projection_current IS NOT TRUE GROUP BY 1,
   2`. Enable only when it returns zero rows, or when every listed
   instance answers 200 under ON with its `instance_id` filter.
-  Otherwise enablement waits on core issue (i) (eshu-hq/eshu#11755).
+  Otherwise enablement waits on eshu-hq/eshu#11755.
 - **Live proof (gates enablement and the epic tick; not run)** — on
-  ops-qa. Preconditions: deployed core contains `826eb8b9d2` with 367
-  and 368 applied; `git diff --stat` between the pin and the deployed
-  core SHA, over the pinned sources plus
-  `collector_terminal_failure_ack.go` and `apilib/admin/terminalfailures.go`,
-  is empty; both grant manifests are applied; `actor_id_hash`,
-  `configuration`, and `SELECT *` return 42501; `pg_is_in_recovery()`
-  is false through the reader DSN; the probe result and the
-  primary-line arithmetic are recorded. OFF baseline: unfiltered
+  ops-qa. Preconditions: deployed core contains the pinned parent with
+  367 and 368 applied; the reader role is provisioned and the boot probe
+  is `compatible`; `actor_id_hash`, `configuration`, and `SELECT *`
+  return 42501; `pg_is_in_recovery()` is false through the reader DSN;
+  the primary-line arithmetic is recorded. OFF baseline: unfiltered
   default, limit 1, limit 500 and 501, each selector alone and
   combined, a selector that matches nothing, a whitespace-padded
   selector, the `{}` body, and acknowledgements on an enabled, a
@@ -1161,14 +1154,13 @@ the owner accepts the vocabulary skew in writing.
   bad JSON in both Accept shapes; the auth matrix (no credential 401,
   foreign Bearer and session cookie relay); zero core-origin requests
   with the `local_ok` increment, the `acknowledgements_query` counter,
-  and two or three PG spans; acknowledge through core, then the ON list
-  shows the new row first on the first call; `EXPLAIN (ANALYZE,
-  BUFFERS)` under the reader role for S2 unfiltered at limit 500, with
-  kind and instance, with scope only, and for S3; p50/p95 ON versus
-  OFF; the role's connection count under 20 concurrent calls; two pods
-  return equal answers during a surge; rollback is byte-equal to the
-  first baseline. A not-current drill runs only in an owner-approved
-  window.
+  and the two spans; acknowledge through core, then the ON list shows
+  the new row first on the first call; `EXPLAIN (ANALYZE, BUFFERS)`
+  under the reader role for S2 unfiltered at limit 500, with kind and
+  instance, with scope only, and for S3; p50/p95 ON versus OFF;
+  connection waits under 20 concurrent calls; two pods return equal
+  answers during a surge; rollback is byte-equal to the first baseline.
+  A not-current drill runs only in an owner-approved window.
 
 ## Unverified list (retained)
 

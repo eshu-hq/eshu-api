@@ -103,6 +103,16 @@ func OpenPinned(parsed *pgx.ConnConfig, appName string, maxConns int, wrap func(
 	return db
 }
 
+// OpenPinnedWith is OpenPinned with an optional connector hook, the seam a
+// pool family outside this package uses to install core's bounded
+// connector (internal/failureread, eshu-hq/eshu-api#322). hook, when not
+// nil, wraps the raw pgx stdlib connector; the redacting connector stays
+// outermost, so every connect error still leaves through wrap. It never
+// dials. It fails only when hook returns no connector.
+func OpenPinnedWith(parsed *pgx.ConnConfig, appName string, maxConns int, wrap func(error) error, hook func(driver.Connector) driver.Connector) (*sql.DB, error) {
+	return openPinned(parsed, appName, maxConns, wrap, hook)
+}
+
 // openPinned is OpenPinned with an optional connector hook (WithConnector).
 // It fails only when the hook returns no connector.
 func openPinned(parsed *pgx.ConnConfig, appName string, maxConns int, wrap func(error) error, hook func(driver.Connector) driver.Connector) (*sql.DB, error) {

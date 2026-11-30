@@ -19,7 +19,10 @@ import (
 )
 
 // Collector terminal-failure discovery reader (satellite
-// eshu-hq/eshu-api#322). ListTerminalFailures satisfies the pinned apilib
+// eshu-hq/eshu-api#322). Differential oracle, not wired, removed in the
+// follow-up: since #322 PR 1 the lane serves through core's reader
+// (internal/failureread, coreserve.NewCollectorFailureReader), and
+// TestCollectorFailureReaderLive compares the two byte for byte. ListTerminalFailures satisfies the pinned apilib
 // CollectorFailureStore port behind the flag-gated collector-failures
 // query lane. It follows core TerminalFailureAckStore.ListTerminalFailures
 // at eshu 826eb8b9d2

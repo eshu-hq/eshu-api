@@ -125,8 +125,10 @@ const adminwriteImportPath = "github.com/eshu-hq/eshu-api/internal/adminwrite"
 // allowedOutsideImporters lists repo-relative directories (slash-separated)
 // that may import the package. internal/authwrite reuses the primary pin
 // through OpenPinned and ConnectReason (eshu-hq/eshu-api#512) and opens
-// no adminwrite pool.
-var allowedOutsideImporters = map[string]bool{"internal/authwrite": true}
+// no adminwrite pool. internal/failureread opens the collector-failure
+// reader pool through OpenPinnedWith and reuses ConnectReason and
+// ErrNotPrimary (eshu-hq/eshu-api#322); it opens no writer pool.
+var allowedOutsideImporters = map[string]bool{"internal/authwrite": true, "internal/failureread": true}
 
 // allowedOutsideImporterFiles lists repo-relative files (slash-separated)
 // that may import the package. The admin mutation lane boot
@@ -155,6 +157,8 @@ func TestOutsideImporterAllowlistIsNarrow(t *testing.T) {
 		"cmd/eshu-api/admin_mutation_pools.go":                     true,
 		"cmd/eshu-api/admin_mutation_pools_test.go":                true,
 		"internal/authwrite/pools.go":                              true,
+		"internal/failureread/pool.go":                             true,
+		"internal/failureread/sub/x.go":                            false,
 		"cmd/eshu-api/main.go":                                     false,
 		"cmd/eshu-api/boot.go":                                     false,
 		"cmd/eshu-api/admin_mut_workflow_retire_unclaimed_boot.go": false,

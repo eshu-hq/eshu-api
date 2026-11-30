@@ -11,11 +11,13 @@
 // lane (satellite eshu-hq/eshu-api#332), and the reindex-progress
 // read native lane (satellite eshu-hq/eshu-api#170), plus the
 // ACTIVE-side reader behind the flag-gated delta-union completeness
-// lane (satellite eshu-hq/eshu-api#169, deltaunion.go) and the
-// discovery reader behind the flag-gated collector-failures query lane
-// (satellite eshu-hq/eshu-api#322, collectorfailures.go), and the
-// acknowledgements reader behind the flag-gated acknowledgements query
-// lane (satellite eshu-hq/eshu-api#321, collectoracks.go). It implements
+// lane (satellite eshu-hq/eshu-api#169, deltaunion.go), plus the
+// collector-failures discovery reader (satellite eshu-hq/eshu-api#322,
+// collectorfailures.go) and the acknowledgements reader (satellite
+// eshu-hq/eshu-api#321, collectoracks.go). Those two are the
+// differential oracle, not wired: since #322 PR 1 both lanes serve
+// through core's reader (internal/failureread) on their own pool, and
+// the follow-up removes these readers. It implements
 // the pinned apilib WorkItemStore, DeadLetterStore, DecisionStore,
 // InputInvalidStore, PoisonedLinkStore, ReplayEventStore, and
 // MaintenanceStore ports, the DeltaUnionActiveSource port, the
@@ -95,6 +97,11 @@
 // primary-only: it refuses a hot standby (pg_is_in_recovery), so its
 // enablement needs a DSN on the primary and the primary-line budget
 // re-size the census records.
+//
+// The five collector-failure grant lines below are the oracle readers'
+// manifests (differential oracle, not wired, removed in the follow-up):
+// the served lanes use the dedicated reader role holding
+// coreserve.CollectorFailureReadGrants instead (internal/failureread).
 //
 // The three column-level grants on collector_instances,
 // workflow_work_items, and collector_terminal_failure_acknowledgements

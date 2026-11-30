@@ -23,7 +23,7 @@ cardinality is bounded by (families x classes x lanes x outcomes).
 | `eshu_api_readiness_total` | `result` (`ready`, `not_ready`), `reason` (`none`, `unconfigured`, `connection_refused`, `timeout`, `other`, `draining`) | Readiness probe verdicts. `draining` is filed once the process has begun its graceful drain: the probe answers `503` without dialing the core. Probes never pass through the instrumented chain, so this is the only series that observes them. A `not_ready` here explains the matching `local_503` spell on `/api/*`. |
 | `eshu_api_delta_union_checks_total` | `result` (`ok`, `bad_request`, `unconfigured`, `admission_rejected`, `graph_unavailable`, `graph_deadline`, `cap`, `client_canceled`, `failed`) | Delta-union completeness checks answered by the flag-on local lane (`eshu-hq/eshu-api#169`). `admission_rejected` and `graph_unavailable` both answer 503 with `Retry-After: 2`; only this counter and the log line tell them apart. Silent while the flag is off. |
 | `eshu_api_admin_mutation_lane_total` | `operation` (the eleven ops in `api/admin_mutation_lane.go`), `result` (`ok` 2xx, `rejected` 4xx, `failed` any other status or a panicking handler, `unconfigured`) | Admin mutation requests answered by a flag-on local lane (`eshu-hq/eshu-api#497`). `eshu_api_dispatch_total` is keyed by family, and `admin` and `recovery` each hold four mutations, so only this counter names the operation. `unconfigured` means the lane answered the local 503 without running a handler. While every flag is off, `/metrics` shows only its HELP and TYPE lines. |
-| `eshu_api_terminal_failure_reads_total` | `operation` (`collector_failures_query`, `acknowledgements_query`), `result` (`ok`, `bad_request`, `denied`, `unconfigured`, `projection_not_current`, `client_canceled`, `failed`) | Terminal-failure reads answered by a flag-on local lane (`eshu-hq/eshu-api#322` collector failures, `eshu-hq/eshu-api#321` acknowledgements). `unconfigured` covers both the unset reader and a standby reader DSN (503); `projection_not_current` is an enabled instance (#322), or the instance of a hosted-sensitive acknowledgement (#321), whose #11715 projection is not current (fixed 500; compare core's `eshu_dp_collector_instance_projection_not_current_rows` gauge). Silent while the flag is off. |
+| `eshu_api_terminal_failure_reads_total` | `operation` (`collector_failures_query`, `acknowledgements_query`), `result` (`ok`, `bad_request`, `denied`, `unconfigured`, `projection_not_current`, `client_canceled`, `failed`) | Terminal-failure reads answered by a flag-on local lane (`eshu-hq/eshu-api#322` collector failures, `eshu-hq/eshu-api#321` acknowledgements). `unconfigured` covers the unset reader DSN, a reader role whose boot schema probe did not pass, and a standby (503); `projection_not_current` is an enabled instance (#322), or the instance of a hosted-sensitive acknowledgement (#321), whose #11715 projection is not current (fixed 500; compare core's `eshu_dp_collector_instance_projection_not_current_rows` gauge). Silent while the flag is off. |
 | `eshu_api_audit_drops_total`, `eshu_api_audit_dropped_events_total` | none | Swallowed audit-append failures observed through the Leaf A drop-observer hook. Dest emits no audits today, so these rest at zero until the audit-append port lands. |
 
 Outcome semantics follow the read-transport error rules: a `local_503`
@@ -104,6 +104,10 @@ registers as `admin_mutation_collector_failures_acknowledge`.
 The reopen lane (`eshu-hq/eshu-api#330`) registers `admin_mutation_reopen`,
 and core's store emits `eshu_dp_reducer_requeue_total{reason="admin_reopen"}`
 on the lane instruments.
+The collector-failure reader pool (`eshu-hq/eshu-api#322`, either read
+flag on) registers as `collector_failure_read`, adds 2 at the default
+ceiling to the same joint primary-line check, and reuses the auth
+library's or the mutation lanes' providers before building its own.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 14 at the defaults (session 4,
 audit 2, admin read 2, session write 2, identity login 2, identity
@@ -274,7 +278,10 @@ The flag-on collector-failures lane adds one line per query, keyed on
 the same correlation ID, with `operation`, `result` (the counter label),
 `items`, `truncated`, and `duration_ms`. A failure logs
 `terminal-failure read failed` with `stage` (`validate`, `authorize`,
-`primary_check`, `instance_read`, `list_read`, `store`), `reason` (a
+`primary_check`, `store`; since `eshu-hq/eshu-api#322` PR 1 the lane
+reads through core's collector-failure reader, so `store` covers every
+statement core runs and `instance_read` and `list_read` are no longer
+emitted), `reason` (a
 closed label: `invalid_request`, `not_all_scopes`, `store_unset`,
 `replica`, `projection_not_current`, `canceled`, `deadline`,
 `grant_missing` for SQLSTATE 42501, `schema_missing` for 42703 or 42P01,
@@ -282,22 +289,33 @@ closed label: `invalid_request`, `not_all_scopes`, `store_unset`,
 `unconfigured`, and `projection_not_current`, warn for `bad_request`,
 `denied`, and `client_canceled`. A success logs `terminal-failure read`
 at info level. `collector_kind` and `instance_id` appear only when the
-read proved the instance row matched; scope ids, work item ids, the
-cursor, raw failure classes and operations, and backend error text never
-do. Its store spans are one `postgresql/read` per successful statement
-(`admin collector-failures primary-check`, `instance`, `list`).
+read proved the instance row matched (items returned or a not-current
+refusal; a generic store failure no longer logs them); scope ids, work
+item ids, the cursor, raw failure classes and operations, and backend
+error text never do. Its store spans are one `postgresql/read` per
+successful step (`admin collector-failures primary-check`,
+`admin collector-failures read`). Core's bounded connector on the
+reader pool also writes its own `postgres.store.error` record for a
+failed statement (statement head, SQLSTATE, truncated driver text), as
+on the writer lanes.
 The flag-on acknowledgements lane (`eshu-hq/eshu-api#321`) writes the
 same line with `operation` `acknowledgements_query`: `items` is the
 record count and `truncated` is always false; its `stage` values are
-`validate`, `authorize`, `primary_check`, `acks_read`,
-`ack_instances_read`, and `store`. It never logs a caller selector;
-`collector_kind` and `instance_id` appear only for
-`projection_not_current`, taken from the refused instance row. The
-acknowledgement reason, actor class, stored correlation ID, scope ids,
-and work item ids never reach a log. Its store spans are one
-`postgresql/read` per successful statement
-(`admin collector-acks primary-check`, `acks`, `instances`): two per
-request, three when a record needs its instance.
+`validate`, `authorize`, `primary_check`, and `store`. It never logs an
+unmatched caller selector; for `projection_not_current`,
+`collector_kind` and `instance_id` carry the filter's trimmed selectors,
+so they are named only when the filter pinned them (core's error fields
+are not exported). The acknowledgement reason, actor class, stored
+correlation ID, scope ids, and work item ids never reach a log. Its
+store spans are `admin collector-acks primary-check` and
+`admin collector-acks read`.
+The shared collector-failure reader pool (both lanes, opened once when
+either flag is on) logs `collector-failure reader pool configured` with
+`per_replica_conns` and `primary_line_total` at boot, and its schema
+probe logs the admin mutation probe lines with `role`
+`collector_failure reader`. Its gauges and
+`eshu_api_db_pool_connect_failures_total` register under
+`pool="collector_failure_read"`.
 Shutdown drain (`eshu-hq/eshu-api#499`) logs at most four kinds of
 line, all closed vocabularies or integers (no DSN, key, or error
 text). `eshu-api drain started` (info) carries `signal` (`SIGTERM`,
@@ -315,12 +333,18 @@ three, since no request was forced.
 began), `abandoned_requests` (still running after the 5 s settle), and
 `drain_budget_ms`; the process then exits `1`. `eshu-api pool close
 timed out` (error) carries `pool` (`otel_providers`, `auth_library_pools`,
-`admin_mutation_pools`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
+`admin_mutation_pools`, `collector_failure_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
 within the 5 s bound. `auth_library_pools` is the auth library session,
 audit, admin read, session write, identity login, and identity write pools, opened only with `ESHU_API_AUTH_COMPUTE` on
 and one of their DSNs set; it closes last, because pools close in reverse open order and
 it opens first. `admin_mutation_pools` is the admin mutation writer and
-audit pools, opened only for an ON lane with a wirer. With the compute flag on, `otel_providers` closes first: it
+audit pools, opened only for an ON lane with a wirer.
+`collector_failure_read_pool` is the collector-failure reader pool, opened
+only when a collector-failure read flag is on and
+`ESHU_API_COLLECTOR_FAILURE_READ_DSN` is set. When the reader builds its own
+OTEL providers (no auth library and no mutation runtime), `otel_providers` is
+opened first and closes after this pool, which closes in reverse open order.
+With the compute flag on, `otel_providers` closes first: it
 flushes queued spans and stops the OTEL providers within its own 2 s
 sub-bound, so a stuck collector cannot starve the pools behind it. If
 that flush is cut short, it logs `eshu-api otel providers shutdown

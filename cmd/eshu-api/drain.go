@@ -43,6 +43,12 @@ type readinessFlipper interface{ BeginDrain() }
 // session_write, identity_login, and identity_write pools, opened only
 // with ESHU_API_AUTH_COMPUTE on and one of their DSNs set) closes last:
 // pools close in reverse open order and it opens first.
+// collector_failure_read_pool (the collector-failure reader pool) opens
+// only when a collector-failure read flag is on and
+// ESHU_API_COLLECTOR_FAILURE_READ_DSN is set. When the reader builds its
+// own OTEL providers (no auth library, no mutation runtime) it opens after
+// otel_providers, so it closes BEFORE otel_providers; with the auth
+// library on, otel_providers still closes first.
 type poolCloser struct {
 	name  string
 	close func(context.Context)
