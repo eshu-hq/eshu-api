@@ -95,13 +95,17 @@ func TestAuthG5aLate2xxPassesWithSecretsIntact(t *testing.T) {
 	}
 }
 
+// g5aBearerCanary is the bearer token the redaction test sends and then
+// scans the log line and /metrics for.
+const g5aBearerCanary = "g5aCanaryBearer"
+
 // g5aCanaries are the credential-bearing request fields and answer
 // secrets of the five routes. None may ever reach a log line or /metrics.
 var g5aCanaries = []string{
 	"g5aCanaryLogin", "g5aCanaryPassword", "g5aCanaryCurrent", "g5aCanaryNewPassword",
 	"g5aCanaryRecovery", "g5aCanaryTOTPCode", "g5aCanaryBreakGlass", "g5aCanaryFactor",
 	"g5aCanaryAccount", "g5aCanaryQuery", "g5aCanaryReqCookie", "g5aCanaryReqCSRF",
-	"g5aCanaryBearer", "g5aCanarySetCookie", "g5aCanaryCSRFCookie", "g5aCanaryRespCSRF",
+	g5aBearerCanary, "g5aCanarySetCookie", "g5aCanaryCSRFCookie", "g5aCanaryRespCSRF",
 	"g5aCanarySecret", "g5aCanaryOTPAuth", "g5aCanaryRespRecovery",
 }
 
@@ -160,8 +164,8 @@ func TestAuthG5aRequestLogNeverCarriesBodyOrSecrets(t *testing.T) {
 			req := httptest.NewRequest(p.method, p.path+"?password=g5aCanaryQuery", strings.NewReader(g5aCanaryBody))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("X-Eshu-CSRF", "g5aCanaryReqCSRF")
-			req.Header.Set("Authorization", "Bearer g5aCanaryBearer")
-			if got := req.Header.Get("Authorization"); !strings.Contains(got, "g5aCanaryBearer") {
+			req.Header.Set("Authorization", "Bearer "+g5aBearerCanary)
+			if got := req.Header.Get("Authorization"); !strings.Contains(got, g5aBearerCanary) {
 				t.Fatalf("the request carries Authorization %q, want the bearer canary: the no-leak check would be vacuous", got)
 			}
 			req.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "g5aCanaryReqCookie"})
