@@ -85,11 +85,13 @@ WHERE c.provider_config_id = $1 AND c.status = 'draft' AND r.revision_id = $2 AN
 
 // g6bDiscovery is a local OIDC issuer that serves only the discovery
 // document (oidc.NewProvider reads nothing else), and counts its hits.
+// It is TLS: the pinned coreserve writes refuse non-https issuers at
+// create time.
 func g6bDiscovery(t *testing.T) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
 	var hits atomic.Int64
 	var srv *httptest.Server
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/.well-known/openid-configuration" {
 			http.NotFound(w, r)
 			return

@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -114,6 +115,9 @@ func TestAuthG6dBootMountsTheLibrary(t *testing.T) {
 	}
 	if !strings.Contains(logs, `"auth_g6d_mounted":true`) || !strings.Contains(logs, "auth-G6d routes are mounted") {
 		t.Errorf("boot log %q lacks auth_g6d_mounted=true and the mounted wave", logs)
+	}
+	if !strings.Contains(logs, `"auth_g6d_egress_guard":"strict"`) {
+		t.Errorf("boot log %q lacks auth_g6d_egress_guard=strict", logs)
 	}
 	if warns := g6dWarnLines(logs); len(warns) != 0 {
 		t.Errorf("auth-G6d WARN lines with the provider_probe pool set: %v", warns)
@@ -299,6 +303,65 @@ func TestAuthG6dUnmountedWarnNamesExactlyTheSeamRoutes(t *testing.T) {
 		if strings.Contains(text, other) {
 			t.Errorf("WARN names %s, a G6b route", other)
 		}
+	}
+}
+
+// TestAuthG6dBootRefusesWithoutGuard pins the fail-closed guard mount:
+// when the probe client constructor returns nil or fails, the G6d mux is
+// not built, both routes answer the G1 local 503, and the boot logs
+// exactly one WARN naming the guard — with auth_g6d_mounted=false and the
+// egress guard unmounted for that reason.
+func TestAuthG6dBootRefusesWithoutGuard(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		client *http.Client
+		err    error
+	}{
+		{name: "nil", client: nil, err: nil},
+		{name: "failed", client: nil, err: errors.New("guard build refused")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prev := authG6dNewProbeClient
+			authG6dNewProbeClient = func() (*http.Client, error) { return tc.client, tc.err }
+			t.Cleanup(func() { authG6dNewProbeClient = prev })
+			core := screamingCore(t)
+			defer core.Close()
+			srv, lib, logs, err := g2Apply(t, core.URL, g2BootEnv(t, nil), g6dTestPools(t, true, true, true))
+			if err != nil {
+				t.Fatalf("applyAuthComputeWith() = %v, want a boot", err)
+			}
+			if lib.g6d != nil {
+				t.Fatal("G6d mux built without a probe client")
+			}
+			if lib.g2 == nil {
+				t.Fatal("the G2 lane did not mount beside the refused G6d")
+			}
+			if !strings.Contains(logs, `"auth_g6d_mounted":false`) {
+				t.Errorf("boot log %q lacks auth_g6d_mounted=false", logs)
+			}
+			if !strings.Contains(logs, `"auth_g6d_egress_guard":"unmounted:`+authG6dGuardAbsent+`"`) {
+				t.Errorf("boot log %q lacks the unmounted guard reason", logs)
+			}
+			cookie := func(r *http.Request) {
+				r.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "g6d-boot-cookie"})
+			}
+			for _, route := range api.AuthG6dRoutes() {
+				for i, cred := range []func(*http.Request){bearer("key"), cookie, func(*http.Request) {}} {
+					rec := g6dRequest(srv.Handler(""), route, cred)
+					if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "auth compute store is not configured") {
+						t.Errorf("%s [credential %d] = %d %q, want the G1 local 503", route, i, rec.Code, rec.Body.String())
+					}
+				}
+			}
+			warns := g6dWarnLines(logs)
+			if len(warns) != 1 {
+				t.Fatalf("auth-G6d WARN lines = %d, want exactly one at boot:\n%s", len(warns), logs)
+			}
+			if !strings.Contains(warns[0], authG6dGuardAbsent) {
+				t.Errorf("unmounted WARN %q does not name the guard", warns[0])
+			}
+			assertNoG6dSecrets(t, "log", logs)
+		})
 	}
 }
 

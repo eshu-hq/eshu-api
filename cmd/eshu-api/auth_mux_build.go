@@ -123,6 +123,12 @@ type authMuxClass struct {
 	// through this raw store, uncounted, and none of the mounted reads
 	// appends.
 	audit coreserve.GovernanceAuditSummaryReader
+	// probeClient is the guarded HTTP client the wiring hands to the
+	// provider-config connection tester (coreserve
+	// AuthWiringDeps.ProbeHTTPClient). Only auth-G6d sets it; a nil
+	// client disables test-connection/enable with the existing audited
+	// 503 and never falls back to http.DefaultClient.
+	probeClient *http.Client
 }
 
 // buildAuthLibraryMux builds one wave's NewCoreServeMux: the handlers from
@@ -139,6 +145,7 @@ func buildAuthLibraryMux(lib *libraryAuth, in authLibraryInputs, chain *authLibr
 		BootstrapMode:   in.bootstrapMode,
 		GovernanceAudit: class.audit,
 		Logger:          in.log,
+		ProbeHTTPClient: class.probeClient,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("eshu-api: %s on: %s library wiring: %w", api.AuthComputeEnvVar, class.wave, err)

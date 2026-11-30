@@ -6,12 +6,14 @@ package main
 import (
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
+	"github.com/eshu-hq/eshu-api/internal/idpegress"
 )
 
 // Auth-G6d L1 boot (eshu-hq/eshu-api#603, G6/G7 ruling sections 1, 2, 3,
@@ -30,12 +32,14 @@ import (
 //     wave does; the connection tester opens the sealed secret with it
 //     before it calls the IdP.
 //   - Egress: the tester makes the outbound calls (OIDC discovery, the SAML
-//     metadata_url, the GitHub API root) from inside the library. The
-//     lane's 4s deadline bounds each; limiter, cache, retry, and
-//     serialization stay out (ruling section 4). URL and dial guarding is
-//     the decided G6d exception to ruling N1 (census Egress and SSRF): the
-//     guarded probe client lands with the upstream release
-//     (eshu-hq/eshu#11862), and enforced egress is provided by merged
+//     metadata_url, the GitHub API root) from inside the library through
+//     the injected probe client. The lane's 4s deadline bounds each;
+//     limiter, cache, retry, and serialization stay out (ruling section
+//     4). URL and dial guarding is the decided G6d exception to ruling N1
+//     (census Egress and SSRF): the upstream injectable seam
+//     (eshu-hq/eshu#11862, pinned go/coreserve v0.4.0) is fed by the
+//     strict internal/idpegress guarded client this step builds, without
+//     which the mux stays unbuilt; enforced egress is provided by merged
 //     eshu-hq/eshu-api#619. The live roll waits on the egress policy of
 //     eshu-hq/eshu-api#484.
 //   - GovernanceAudit: the G4 decorator (authG4AuditStore,
@@ -50,10 +54,12 @@ import (
 //     tested and enabled by the next request on provider_probe) holds
 //     because every auth library pool is primary-pinned (authwrite.Open
 //     opens each through adminwrite.OpenPinned).
-//   - Any precondition absent (the provider_probe DSN, a G2 DSN, or an
-//     enforcement source) leaves the mux unbuilt: the two routes answer
-//     the G1 local 503, never the relay, and the boot logs one WARN naming
-//     every absent variable and the routes (from api.AuthG6dRoutes).
+//   - Any precondition absent (the provider_probe DSN, a G2 DSN, an
+//     enforcement source, or the probe client) leaves the mux unbuilt:
+//     the two routes answer the G1 local 503, never the relay, and the
+//     boot logs one WARN naming every absent variable (and the guard,
+//     when the client is what is missing) and the routes (from
+//     api.AuthG6dRoutes).
 //   - The pool registers its gauges and connect-failure rows under
 //     auth_library_provider_probe beside the other auth library pools.
 
@@ -61,20 +67,50 @@ import (
 // eshu_api_db_pool_* series (closed set, code constant).
 const authG6dProviderProbePoolLabel = "auth_library_provider_probe"
 
+// authG6dEgressGuardStrict is the boot-line guard state when the G6d
+// probe client is the strict idpegress client.
+const authG6dEgressGuardStrict = "strict"
+
+// authG6dGuardAbsent names the missing guard in the unmounted WARN and the
+// boot line when the probe client cannot be built. The guard is not an
+// environment variable, so it reads as a reason, not a variable.
+const authG6dGuardAbsent = "the G6d probe client (internal/idpegress)"
+
+// authG6dNewProbeClient builds the G6d probe client: the strict
+// idpegress guarded client, handed to the wiring's connection tester.
+// Tests override it to simulate a refused guard (nil or error) or to run
+// fixtures against the in-process mock IdP; the override lives in _test.go
+// only, never behind an environment variable, so the shipped binary
+// always builds the strict client.
+var authG6dNewProbeClient = func() (*http.Client, error) {
+	return idpegress.NewProbeClient(), nil
+}
+
 // buildAuthG6d builds the G6d library mux onto lib when its preconditions
 // hold, and leaves lib.g6d nil otherwise. It runs after buildAuthG2 (which
 // builds the chain). On error the caller shuts the telemetry down.
+//
+// The probe client is a precondition like the pools: when it cannot be
+// built the mux stays unbuilt and the two routes answer the G1 local 503,
+// never the relay.
 func buildAuthG6d(lib *libraryAuth, in authLibraryInputs) error {
 	providerProbe, haveProviderProbe := in.pools.DB(authwrite.ProviderProbe)
 	if !haveProviderProbe || lib.chain == nil {
+		lib.g6dGuard = "unmounted:" + strings.Join(authG6dAbsent(in, haveProviderProbe), ",")
 		warnAuthG6dUnmounted(in.log, authG6dAbsent(in, haveProviderProbe))
+		return nil
+	}
+	probe, err := authG6dNewProbeClient()
+	if err != nil || probe == nil {
+		lib.g6dGuard = "unmounted:" + authG6dGuardAbsent
+		warnAuthG6dUnmounted(in.log, append(authG6dAbsent(in, haveProviderProbe), authG6dGuardAbsent))
 		return nil
 	}
 	store, err := authG6dAuditStore(lib, in)
 	if err != nil {
 		return err
 	}
-	mux, _, err := buildAuthLibraryMux(lib, in, lib.chain, authMuxClass{wave: "auth-G6d", db: providerProbe, audit: store})
+	mux, _, err := buildAuthLibraryMux(lib, in, lib.chain, authMuxClass{wave: "auth-G6d", db: providerProbe, audit: store, probeClient: probe})
 	if err != nil {
 		return err
 	}
@@ -83,6 +119,7 @@ func buildAuthG6d(lib *libraryAuth, in authLibraryInputs) error {
 	}); err != nil {
 		return fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
 	}
+	lib.g6dGuard = authG6dEgressGuardStrict
 	lib.g6d = mux
 	return nil
 }
@@ -136,8 +173,13 @@ func warnAuthG6dUnmounted(log *slog.Logger, absent []string) {
 // authG6dUnmountedPrefix opens the G6d unmounted WARN message.
 const authG6dUnmountedPrefix = "auth-G6d routes are not mounted"
 
-// authG6dLogAttrs returns the G6d key-value pair for the library wiring
-// info line.
+// authG6dLogAttrs returns the G6d key-value pairs for the library wiring
+// info line: the mount flag and the egress-guard state (strict when the
+// mux mounts with the idpegress probe client, or the unmounted reason).
 func (lib *libraryAuth) authG6dLogAttrs() []any {
-	return []any{"auth_g6d_mounted", lib.g6d != nil}
+	guard := lib.g6dGuard
+	if guard == "" {
+		guard = "unmounted:the G6d library was never built"
+	}
+	return []any{"auth_g6d_mounted", lib.g6d != nil, "auth_g6d_egress_guard", guard}
 }

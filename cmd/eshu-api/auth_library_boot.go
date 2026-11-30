@@ -67,6 +67,10 @@ type libraryAuth struct {
 	g6d http.Handler
 	g7a http.Handler
 	g7b http.Handler
+	// g6dGuard is the egress-guard state the boot line reports
+	// (auth_g6d_egress_guard): "strict" when the G6d mux mounts with the
+	// idpegress probe client, or the unmounted reason otherwise.
+	g6dGuard string
 	// chain is the auth chain every wave's mux shares (auth_mux_build.go),
 	// or nil when G2 left it unbuilt.
 	chain *authLibraryChain

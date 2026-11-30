@@ -29,9 +29,11 @@ package api
 // bounds every outbound IdP call; limiter, cache, retry, and
 // serialization stay out (ruling section 4). URL and dial guarding is the
 // decided G6d exception to ruling N1 (census Egress and SSRF): the guarded
-// probe client lands with the upstream release (eshu-hq/eshu#11862), and
-// enforced egress is provided by merged eshu-hq/eshu-api#619. Flag ON
-// without the mux: the G1 local 503, never the relay.
+// probe client is the upstream injectable seam (eshu-hq/eshu#11862, pinned
+// go/coreserve v0.4.0) fed by the strict internal/idpegress client the
+// boot builds, without which the mux does not mount; enforced egress is
+// provided by merged eshu-hq/eshu-api#619. Flag ON without the mux: the G1
+// local 503, never the relay.
 //
 // Only these two patterns reach the G6d library
 // (TestAuthG6dFlagOnMountsNoOtherRoute), and no pattern is in two waves

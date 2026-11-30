@@ -12,10 +12,13 @@ of the behavior-neutral G6/G7 seams (`api/auth_g6_seam.go`,
 `api/auth_g7_seam.go`), the six G6/G7 pool kinds of `eshu-hq/eshu-api#592`,
 and the merged G6a (`#594`), G6b (`#597`) and G6c (`#600`) L1 leaves
 (rebased onto `origin/main` 4e3aea1). Pinned library
-`go/coreserve v0.3.0`, whose `go.mod` pins the core module
-`github.com/eshu-hq/eshu/go v0.0.0-20261129140621-f0b5ae9a3661`. Every
+`go/coreserve v0.4.0`, whose `go.mod` pins the core module
+`github.com/eshu-hq/eshu/go v0.0.0-20261130151331-ff8dd3c7b7a7`. Every
 `core:` reference below is a path under `internal/` inside that pinned
-module.
+module. v0.4.0 carries the #603 arbiter ruling's upstream prerequisite
+(1a): the injectable `Deps.ProbeHTTPClient` threaded through all three
+testers, with write-time URL validation in
+`query/admin/provider/config/build.go`.
 
 **Ruling** — the auth-G6/G7 arbiter ruling (on top of the G3, G4 and G5
 rulings): six privilege classes; G6d is enable (#343) and test-connection
@@ -46,14 +49,16 @@ configuration (`GetProviderConfigConnectionTestMaterial`), then hands it
 to the protocol tester, each of which calls the IdP first and opens the
 envelope second (AAD `eshu:provider-secret:v1|<provider_config_id>|<revision_id>`):
 
-- OIDC: `oidclogin/provider_connection_test_probe.go:76-106`, discovery
-  through `oidc.NewProvider(ctx, issuer)` `:91` on `http.DefaultClient`,
-  open `:99`.
-- SAML: `samlauth/provider_connection_test_probe.go:76-124`, a
-  `metadata_url` GET when no inline `metadata_xml` (`:141-161`: a 10s
-  client, a transport with no proxy, a 5 MiB body cap), open `:108`.
-- GitHub: `githublogin/provider_connection_test_probe.go:53-83`, a GET of
-  the API root `:85-102` (15s client, `connector.go:22`), open `:73`.
+- OIDC: `oidclogin/provider_connection_test_probe.go`, discovery through
+  `oidc.NewProvider(ctx, issuer)` on the wiring's injected probe client
+  via `oidc.ClientContext` (a nil probe fails the tester closed), open
+  after discovery.
+- SAML: `samlauth/provider_connection_test_probe.go`, a `metadata_url`
+  GET through the same injected probe client when no inline
+  `metadata_xml` (a 5 MiB body cap), open after the fetch. Inline
+  `metadata_xml` stays offline-capable with a nil probe.
+- GitHub: `githublogin/provider_connection_test_probe.go`, a GET of the
+  API root through the same injected probe client, open after the GET.
 
 Every outbound request carries the request context, so the lane's 4s
 deadline cancels it. IdP bytes cross exactly three surfaces, stated once
@@ -106,9 +111,12 @@ the shared chain unchanged; `NewGovernanceAuditStore` over the **audit**
 pool in the G4 decorator (`TestAuthG6dAuditAppendSurvivesExpiredRequest`);
 `BuildAuthWiring` over the provider_probe pool (`authMuxClass{wave:
 "auth-G6d"}`), reading `ESHU_AUTH_SECRET_ENC_KEY` through `in.getenv` like
-every wave (core `core/auth/wiring.go:243-246` builds the tester over the
-wiring DB and keyring); `RegisterDBStats` and the connect-failure rows for
-`auth_library_provider_probe` (`TestAuthG6dBootRegistersPoolStats`).
+every wave (core `core/auth/wiring.go` builds the tester over the wiring
+DB, keyring, and the injected `ProbeHTTPClient`); the G6d probe client is
+the strict `internal/idpegress` guarded client, and the mux does not mount
+without it (`TestAuthG6dBootRefusesWithoutGuard`); `RegisterDBStats` and
+the connect-failure rows for `auth_library_provider_probe`
+(`TestAuthG6dBootRegistersPoolStats`).
 
 ## SQL
 
@@ -180,8 +188,13 @@ Fixture shape deviations (recorded, not grant changes):
 
 ### Shared files outside the owned list
 
-None of the shared seam, server, router, boot, budget, or G2-G6c files is
-edited. The leaf does not add a `flagDSNs` presence row: the merged
+One shared file is edited, as the ruling authorizes: `auth_mux_build.go`
+gains the `authMuxClass.probeClient` field, which `buildAuthLibraryMux`
+hands to `coreserve.AuthWiringDeps.ProbeHTTPClient`. Every other wave
+leaves it nil, so no other wave's wiring changes behavior (a nil probe
+only disables the provider-config connection tester, which no other wave
+serves). None of the shared seam, server, router, boot, budget, or G2-G6c
+files is otherwise edited. The leaf does not add a `flagDSNs` presence row: the merged
 eshu-hq/eshu-api#619 egress gate already fails a flag-on render that
 sets `ESHU_API_AUTH_PROVIDER_PROBE_DSN` without a selecting egress
 `NetworkPolicy`, which is exactly this leaf's machine-checkable
@@ -202,25 +215,30 @@ reuse the G6b helpers (`g6bDo`, `g6bState`, `diffG6b`,
 ## Egress and SSRF
 
 **FINDING (decided end state: two layers, neither alone passes).** Both
-routes make outbound HTTP from inside the library to a URL an admin
+routes make outbound HTTPS from inside the library to a URL an admin
 stored: the OIDC `issuer`, the SAML `metadata_url`, the GitHub
-`base_url` or `api_base_url`. Against the pinned coreserve v0.3.0, no
-write-time URL validation exists (core
-`query/admin/provider/config/build.go:84-123`), there is no scheme or
-private-address guard anywhere in the probe path, and OIDC discovery uses
-`http.DefaultClient`. An all-scope tenant admin can therefore make the
-pod send a blind GET to any URL, link-local metadata and
-cluster-internal addresses included, with a pass/fail oracle in the
-answer's `ok`.
+`base_url` or `api_base_url`. Write-time validation (core
+`query/admin/provider/config/build.go`, pinned v0.4.0) refuses
+non-https URLs, URLs without a host, and URLs with userinfo or a
+fragment at create and update time, so only https URLs with hosts reach
+the probe.
 
-The #603 arbiter ruling answers this with a fail-closed two-layer SSRF
-guard, superseding ruling N1 for G6d only, and neither layer alone
-passes. Layer one is a guarded probe client: an injectable upstream HTTP
-client threaded through all three testers (plus write-time URL
-validation in core `query/admin/provider/config/build.go`), tracked as
-eshu-hq/eshu#11862 with PR eshu-hq/eshu#11866 open; until that upstream
-release lands, the guarded DialContext and the mount refusal that needs
-it (1a/1b) stay unbuilt and out of this leaf. Layer two is enforced
+The #603 arbiter ruling answers the remainder with a fail-closed
+two-layer SSRF guard, superseding ruling N1 for G6d only, and neither
+layer alone passes. Layer one is a guarded probe client, and it is
+BUILT: the upstream `Deps.ProbeHTTPClient` seam (eshu-hq/eshu#11862,
+pinned `go/coreserve v0.4.0`) threaded through all three testers, fed by
+the strict `internal/idpegress` guarded client this leaf builds at boot
+(https only; every A/AAAA record validated against the deny CIDRs
+`127.0.0.0/8`, `::1/128`, RFC 1918, `169.254.0.0/16`,
+`100.64.0.0/10`, `0.0.0.0/8`, multicast, unspecified, `fe80::/10`,
+`fc00::/7`, reserved `240.0.0.0/4`, with `!IsGlobalUnicast` as the
+backstop; the dial goes to the validated IP with TLS ServerName on the
+original hostname; no proxy; 5 redirects max with per-hop
+re-validation). The G6d mux does not mount without the client
+(`TestAuthG6dBootRefusesWithoutGuard`), and a guard denial surfaces as
+the testers' fixed probe-failure Detail, never IdP or target bytes
+(`TestFixture_AuthG6dSSRFGuardDeniesPrivateIdP`). Layer two is enforced
 egress, and it is PROVIDED: the merged eshu-hq/eshu-api#619 egress gate
 fails any flag-on render that sets `ESHU_API_AUTH_PROVIDER_PROBE_DSN`
 without a selecting egress `NetworkPolicy`, so this leaf reuses it
@@ -280,7 +298,10 @@ answers `409` on both sides; the next enable activates the new revision.
   `local_unknown_outcome_503`); never a core outcome.
 - New tail series: `eshu_api_db_pool_*{pool="auth_library_provider_probe"}`
   and its nine connect-failure rows.
-- Boot: `auth_g6d_mounted` on the library wiring line; the unmounted WARN.
+- Boot: `auth_g6d_mounted` and `auth_g6d_egress_guard` (`strict`, or the
+  unmounted reason) on the library wiring line; the unmounted WARN (which
+  names the guard when the client is what is missing). No new metric
+  series: guard denials are visible as the existing denied audit rows.
 - No body, query, decrypted provider secret, IdP response, bearer, cookie
   or CSRF value reaches the request log line, spans or metrics:
   `TestAuthG6dRequestLogNeverCarriesBodyQueryOrSecrets` (canary lane
@@ -295,14 +316,13 @@ answers `409` on both sides; the next enable activates the new revision.
 
 ## Upstream asks (record only)
 
-- eshu-hq/eshu#11862 (PR eshu-hq/eshu#11866 open): an injectable,
-  SSRF-safe probe HTTP client for the three testers (scheme and
-  private-range guards, no `http.DefaultClient`), threaded to OIDC
+- eshu-hq/eshu#11862: LANDED in pinned `go/coreserve v0.4.0` — the
+  injectable probe HTTP client (`Deps.ProbeHTTPClient`) threaded to OIDC
   discovery, the SAML metadata fetch, and the GitHub API-root probe with
   a nil client failing closed, plus write-time URL validation in
   `query/admin/provider/config/build.go` (https only, host required, no
-  userinfo, no fragment). Blocks the G6d mount guard (1a/1b); the
-  upstream release is not cut yet.
+  userinfo, no fragment). The eshu-api half (the strict `idpegress`
+  client and the mount refusal) lands in this leaf.
 - A bounded connector and JWKS cache (eshu#11802); a detached audit
   context in the library.
 
@@ -312,7 +332,8 @@ answers `409` on both sides; the next enable activates the new revision.
 | --- | --- |
 | `api/auth_g6d_wave_test.go`, `api/auth_g6d_lane_test.go`, `TestAuthWaveRouteTableGoldens/g6d` | every `lanes / test` and `race` run |
 | `cmd/eshu-api/auth_g6d_boot_test.go` | every `lanes / test` and `race` run |
-| `TestFixture_AuthG6d{Differential,StoreDown,NegativeGrants,EnableRejectsStaleRevision,Contention,ReadYourWrites,ProbeUsesTheSealedSecret,RealLibraryLogsCarryNoSecrets}` | the `auth-g6d-fixtures` job, PostgreSQL 18.7 (pinned digest) under `-race`, fails on any skip |
+| `internal/idpegress` (`TestProbeClient*`: scheme, every deny CIDR, mixed DNS, redirect cap and redirect-to-private, pinned-IP dial with SNI on the hostname, public-TLS pass) | every `lanes / test` and `race` run |
+| `TestFixture_AuthG6d{Differential,StoreDown,NegativeGrants,EnableRejectsStaleRevision,Contention,ReadYourWrites,ProbeUsesTheSealedSecret,RealLibraryLogsCarryNoSecrets,SSRFGuardDeniesPrivateIdP}` | the `auth-g6d-fixtures` job, PostgreSQL 18.7 (pinned digest) under `-race`, fails on any skip |
 
 Mutations (scratch copies, each run against the fixture, not committed):
 the wiring's audit store built over the provider_probe pool (audit rows
@@ -328,7 +349,9 @@ past this change turns the two routes that relay to core today into
 permanent local 503s: an admin can no longer test or enable an IdP
 configuration. The provider_probe role, secret, and DSN (L0a) and the
 `#484` egress policy must be live on ops-qa before such an image rolls
-there, and the image bump sets the DSN in the same change.
+there, and the image bump sets the DSN in the same change (the 1a+1b
+guard is in the image from this leaf, so no separate guard rollout is
+needed — only the `#484` policy stays outstanding).
 `cmd/eshu-api-l2-preflight` (via the merged eshu-hq/eshu-api#619 egress
 gate, pinned by this leaf's passing render) fails a flag-on render that
 sets `ESHU_API_AUTH_PROVIDER_PROBE_DSN` without a selecting egress
@@ -340,4 +363,11 @@ design and is allowed to roll.
 
 Unset `ESHU_API_AUTH_COMPUTE`, or roll back the image. Unsetting only the
 provider_probe DSN with the flag on does not roll back: the two routes
-then answer the local 503.
+then answer the local 503. The pin bump and the guard wiring revert
+together, never the pin alone: a v0.4.0 pin without the wiring would
+hand the testers an unguarded client, and the wiring without the pin
+does not compile (no `ProbeHTTPClient` seam). The grant trim reverses by
+re-GRANTing the 4 trimmed revision columns (safe: no G6d statement reads
+them); if the L0a role is not created anywhere yet, trim before creation.
+Removing the `NetworkPolicy` post-roll is caught by preflight on the next
+render, not at runtime.

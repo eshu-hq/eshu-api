@@ -7,6 +7,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
@@ -21,14 +22,41 @@ import (
 	"time"
 )
 
+// g6dPermissiveProbeClient is the fixture probe client: the upstream host
+// binary's explicit client (15s, no dial guard) plus trust of the
+// in-process httptest TLS servers. It exists in _test.go only; no
+// environment variable or flag can select it in the shipped binary, whose
+// boot always builds the strict idpegress client. The reference muxes use
+// it too, mirroring core-api's unguarded host client against the same
+// fixture CAs.
+func g6dPermissiveProbeClient() *http.Client {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // test-only trust of the fixture CAs.
+	return &http.Client{Timeout: 15 * time.Second, Transport: tr}
+}
+
+// g6dUsePermissiveProbe installs the permissive probe client as the G6d
+// boot's client for fixture legs that must reach the in-process mock IdP,
+// restoring the strict default when the test ends. Strict legs (the SSRF
+// denial fixture) run without it.
+func g6dUsePermissiveProbe(t *testing.T) {
+	t.Helper()
+	prev := authG6dNewProbeClient
+	authG6dNewProbeClient = func() (*http.Client, error) { return g6dPermissiveProbeClient(), nil }
+	t.Cleanup(func() { authG6dNewProbeClient = prev })
+}
+
 // Auth-G6d mock IdPs (G6/G7 ruling section 4). The two G6d routes make
-// outbound HTTP from inside the library: OIDC discovery
-// (coreos/go-oidc oidc.NewProvider, http.DefaultClient), the SAML
-// metadata_url GET (10s client, 5 MiB cap), and the GitHub API root GET
-// (15s client). The fixtures never let the probe reach an external host:
-// every seeded issuer, metadata_url, and api_base_url points at this
-// httptest server inside the test process, or at the closed port
-// 127.0.0.1:1 for the unreachable legs.
+// outbound HTTPS from inside the library through the wiring's injected
+// probe client: OIDC discovery via oidc.ClientContext, the SAML
+// metadata_url GET (5 MiB cap), and the GitHub API root GET. The shipped
+// boot hands the strict idpegress guarded client; the fixtures that must
+// reach this in-process mock IdP install the permissive test client
+// (g6dUsePermissiveProbe, _test.go only), and the strict legs run without
+// it. The fixtures never let the probe reach an external host: every
+// seeded issuer, metadata_url, and api_base_url points at this httptest
+// TLS server inside the test process, or at the closed port 127.0.0.1:1
+// for the unreachable legs.
 
 // g6dSAMLEntityID is the SAML IdP entity id the mock metadata_url
 // document carries; g6dSAMLInlineEntityID is the inline-metadata
@@ -58,12 +86,15 @@ type g6dIdP struct {
 }
 
 // newG6dIdP starts the mock IdP. extra, when non-empty, is planted in
-// every answer (the log canary checks the IdP's bytes never leak).
+// every answer (the log canary checks the IdP's bytes never leak). The
+// server is TLS: the pinned coreserve writes refuse non-https
+// server-fetched URLs at create time, so every seeded issuer,
+// metadata_url, and api_base_url is https.
 func newG6dIdP(t *testing.T, extra string) *g6dIdP {
 	t.Helper()
 	idp := &g6dIdP{extra: extra}
 	idp.keyPEM, idp.certPEM, idp.certDER = g6dSigningMaterial(t)
-	idp.srv = httptest.NewServer(http.HandlerFunc(idp.serve))
+	idp.srv = httptest.NewTLSServer(http.HandlerFunc(idp.serve))
 	t.Cleanup(idp.srv.Close)
 	return idp
 }
@@ -182,8 +213,11 @@ const (
 	g6dGitHub = "pc-g6d-github"
 	// g6dRace is the contention target, shaped like g6dOIDC.
 	g6dRace = "pc-g6d-race"
-	// g6dClosedIssuer is an issuer nothing listens on.
-	g6dClosedIssuer = "http://127.0.0.1:1"
+	// g6dClosedIssuer is an issuer nothing listens on. It is https so
+	// the seeded config passes write-time URL validation; the probe
+	// still fails, at the dial for the permissive client and at the
+	// guard for the strict one.
+	g6dClosedIssuer = "https://127.0.0.1:1"
 )
 
 // g6dOIDCBody is an OIDC create or update body on issuer.

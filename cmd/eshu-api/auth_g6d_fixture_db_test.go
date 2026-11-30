@@ -149,9 +149,12 @@ func g6dFixtureEnv(t *testing.T, f *g6dFixture) map[string]string {
 }
 
 // g6dDest boots one dest replica the production way and returns its
-// handler, its library holder, and its pools.
+// handler, its library holder, and its pools. It installs the permissive
+// fixture probe client, so the probes reach the in-process mock IdP;
+// strict legs boot through applyAuthComputeWith directly instead.
 func g6dDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
 	t.Helper()
+	g6dUsePermissiveProbe(t)
 	restoreOtelGlobal(t)
 	cfg, err := authwrite.LoadConfig(bootEnv(env))
 	if err != nil {

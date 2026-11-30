@@ -339,12 +339,17 @@ credential header
 The two auth-G6d routes (`eshu-hq/eshu-api#603`: provider-config enable
 and test-connection) file the same way as the auth-G4 writes, never a
 core outcome. With the compute flag on and the G6d routes unmounted (the
-provider probe DSN, a G2 DSN, or an enforcement source absent), the boot
-logs one WARN, `auth-G6d routes are not mounted: ...`, naming the two
-routes (from the seam's own list, `api.AuthG6dRoutes`), with `flag` and
-`absent` (variable names, never values); the two routes then answer the
-local `503` and log no WARN per request. The library wiring info line
-carries `auth_g6d_mounted` and names `auth-G6d` among the mounted waves.
+provider probe DSN, a G2 DSN, an enforcement source, or the probe client
+absent), the boot logs one WARN, `auth-G6d routes are not mounted:
+...`, naming the two routes (from the seam's own list,
+`api.AuthG6dRoutes`), with `flag` and `absent` (variable names, never
+values; the probe client reads as a reason, not a variable); the two
+routes then answer the local `503` and log no WARN per request. The
+library wiring info line carries `auth_g6d_mounted` and
+`auth_g6d_egress_guard` (`strict` when the mux mounts with the idpegress
+guarded client, or the unmounted reason) and names `auth-G6d` among the
+mounted waves. No new metric series is added; guard denials are visible
+as the existing denied audit rows.
 Every G6d route appends one governance audit row on every outcome
 through the same audit-pool decorator, so those rows count on
 `eshu_api_auth_audit_events_total`. Both routes open the stored provider

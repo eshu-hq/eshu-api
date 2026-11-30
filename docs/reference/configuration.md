@@ -197,7 +197,7 @@ only the shared key passes, and every other caller gets the same local
 On this build only `workflow_retire_unclaimed`, `replay`,
 `collector_failures_acknowledge` and `reopen` have a handler (see the next
 sections). The boot injects core's shared auth context
-(`ContextWithSharedAuthContext`, coreserve v0.3.0) after the shared key
+(`ContextWithSharedAuthContext`, coreserve v0.4.0) after the shared key
 passes. Every other flag lands in the unconfigured case: setting one
 turns that mutation into a permanent local `503` on every replica that
 carries it. Merging this host enables nothing; each operation gets its
@@ -290,7 +290,7 @@ needs a new key. This lane adds no cap, retry or timeout of its own; see
 ## Auth compute flag: library auth wiring
 
 `ESHU_API_AUTH_COMPUTE` (`1` or `true`, any case) also makes the boot
-build core's auth wiring from the pinned library (coreserve v0.3.0;
+build core's auth wiring from the pinned library (coreserve v0.4.0;
 wired by `eshu-hq/eshu-api#508` at v0.2.0). With both library pools set it also serves the
 three auth-G2 reads, with the admin read pool set too the nine auth-G3
 admin reads, and with the session write pool set the seven auth-G4
@@ -852,6 +852,7 @@ live flip is its own change, and it waits on the egress policy below.
 
 - **Flag off (the default):** the routes answer exactly as before.
 - **Flag on with `ESHU_API_AUTH_PROVIDER_PROBE_DSN`, both G2 DSNs, and an
+  enforcement source:**
   enforcement source:** the pinned core library answers these routes
   itself. Its handlers read the provider probe pool, open the active
   revision's sealed secret with `ESHU_AUTH_SECRET_ENC_KEY`, and call the
@@ -862,24 +863,27 @@ live flip is its own change, and it waits on the egress policy below.
   unchanged, under the same write budget as the G4 routes: the 4s
   deadline also bounds each IdP call, a late `2xx` passes through
   unchanged, and any other late answer is the outcome-unknown `503`.
-- **Flag on with any of those unset (or no enforcement source):** these
-  routes answer the permanent local `503` (`backend_unavailable`,
-  `auth compute store is not configured`), never the relay. The boot logs
-  one WARN, `auth-G6d routes are not mounted`, naming every missing
-  variable, never a value, and the two routes.
+- **Flag on with any of those unset (or no enforcement source, or the
+  probe client unbuildable):** these routes answer the permanent local
+  `503` (`backend_unavailable`, `auth compute store is not configured`),
+  never the relay. The boot logs one WARN, `auth-G6d routes are not
+  mounted`, naming every missing variable (and the probe client when the
+  guard is what is missing), never a value, and the two routes.
 - **Grants:** the census (`docs/decisions/auth-g6d-census.md`) lists the
   14 column-level grants the provider probe role needs. It reads a
   revision's `sealed_secret` and `configuration`, may update only a
   config's `status` and `updated_at`, and holds nothing on the audit
   table.
-- **Egress:** against the pinned core library there is no IdP URL
-  validation and no private-address guard; the decided G6d exception to
-  ruling N1 is a fail-closed two-layer SSRF guard (census Egress and
-  SSRF). The guarded probe client lands with the upstream release
-  (`eshu-hq/eshu#11862`), and enforced egress is provided by merged
-  `eshu-hq/eshu-api#619`. Do not set the DSN on a deployment until an
-  egress policy limits the pod to DNS, Postgres and the named IdP hosts
-  (`eshu-hq/eshu-api#484`).
+- **Egress:** the decided G6d exception to ruling N1 is a fail-closed
+  two-layer SSRF guard (census Egress and SSRF). Layer one is built: the
+  upstream injectable probe client (`eshu-hq/eshu#11862`, pinned
+  `go/coreserve v0.4.0`) fed by the strict `internal/idpegress` guarded
+  client (https only, every resolved address validated, pinned-IP dial,
+  no proxy, 5 redirects max); layer two is enforced egress from merged
+  `eshu-hq/eshu-api#619`. The pinned core library also refuses non-https
+  server-fetched URLs at create and update time. Do not set the DSN on a
+  deployment until an egress policy limits the pod to DNS, Postgres and
+  the named IdP hosts (`eshu-hq/eshu-api#484`).
 - **Primary pin:** set the provider probe DSN on the primary
   (`target_session_attrs=read-write`), like the session DSN, so a config
   created or updated by one request is tested and enabled by the next.

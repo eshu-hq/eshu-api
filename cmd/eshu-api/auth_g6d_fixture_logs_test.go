@@ -33,6 +33,7 @@ const g6dIdPCanary = "g6d-canary-idp-response"
 // request log, the boot log, and the library's logs into log.
 func g6dCanaryBoot(t *testing.T, core string, env map[string]string, log *slog.Logger) http.Handler {
 	t.Helper()
+	g6dUsePermissiveProbe(t)
 	cfg, err := authwrite.LoadConfig(bootEnv(env))
 	if err != nil {
 		t.Fatalf("authwrite.LoadConfig: %v", err)
