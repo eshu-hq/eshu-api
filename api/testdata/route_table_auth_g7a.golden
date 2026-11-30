@@ -1,0 +1,9 @@
+GET /api/v0/auth/saml/providers/p/login => GET /api/v0/auth/saml/providers/{provider_id}/login
+GET /api/v0/auth/saml/providers/p/login/ => /api/
+GET /api/v0/auth/saml/providers/p/login/probe => /api/
+GET /api/v0/auth/saml/providers/p/metadata => GET /api/v0/auth/saml/providers/{provider_id}/metadata
+GET /api/v0/auth/saml/providers/p/metadata/ => /api/
+GET /api/v0/auth/saml/providers/p/metadata/probe => /api/
+POST /api/v0/auth/saml/providers/p/acs => POST /api/v0/auth/saml/providers/{provider_id}/acs
+POST /api/v0/auth/saml/providers/p/acs/ => /api/
+POST /api/v0/auth/saml/providers/p/acs/probe => /api/
