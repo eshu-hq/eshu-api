@@ -6,10 +6,12 @@ it authorizes no enablement. Live enablement on ops-qa is the separate L2
 leaf. Any lane move after this census must diff against this table and
 update it in the same change.
 
-**Baseline identity** — branch `drive/600-g6c-l1-provider-read`, on the
-behavior-neutral G6/G7 seam leaf (`eshu-hq/eshu-api#593`, tip `5b91db1`),
-itself on `origin/main 51ed0bf` ("Merge pull request #612", the six G6/G7
-pool kinds of `eshu-hq/eshu-api#592`). Pinned library `go/coreserve
+**Baseline identity** — branch `drive/600-g6c-l1-provider-read`, rebased
+onto the auth-G6a leaf (`eshu-hq/eshu-api#594`, `d14cd6c`), which sits on
+the auth-G6b leaf (`eshu-hq/eshu-api#597`) and the behavior-neutral G6/G7
+seam leaf (`eshu-hq/eshu-api#593`, tip `5b91db1`), all on `origin/main
+51ed0bf` ("Merge pull request #612", the six G6/G7 pool kinds of
+`eshu-hq/eshu-api#592`). Pinned library `go/coreserve
 v0.3.0`, whose `go.mod` pins the core module
 `github.com/eshu-hq/eshu/go v0.0.0-20261129140621-f0b5ae9a3661`. Every
 `core:` reference below is a path inside that pinned module.
