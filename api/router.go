@@ -98,13 +98,15 @@ func (s *Server) routes() *http.ServeMux {
 	// core judges it; credential-less callers get the standing 401.
 	// Each trailing-slash spelling stays on the wave route for the same
 	// never-split reason. The family's mutations and every other family
-	// still cross their existing lanes.
+	// still cross their existing lanes. The auth-G6 seam
+	// (api/auth_g6_seam.go) returns the gated chain unchanged for every
+	// entry outside the G6 sets (the eight non-auth reads always).
 	for _, entry := range leafbWave {
 		if entry.Serve != leafbServeGated {
 			continue
 		}
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.leafbWaveGate(http.HandlerFunc(s.serveLeafBTerminated)))
+		gated := s.instrumented(viaNative, s.authG6Seam(pattern, s.leafbWaveGate(http.HandlerFunc(s.serveLeafBTerminated))))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
