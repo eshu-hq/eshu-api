@@ -1,0 +1,12 @@
+POST /api/v0/auth/admin/provider-configs => POST /api/v0/auth/admin/provider-configs
+POST /api/v0/auth/admin/provider-configs/ => POST /api/v0/auth/admin/provider-configs/
+POST /api/v0/auth/admin/provider-configs/p => POST /api/v0/auth/admin/provider-configs/{provider_config_id}
+POST /api/v0/auth/admin/provider-configs/p/ => POST /api/v0/auth/admin/provider-configs/{provider_config_id}/
+POST /api/v0/auth/admin/provider-configs/p/disable => POST /api/v0/auth/admin/provider-configs/{provider_config_id}/disable
+POST /api/v0/auth/admin/provider-configs/p/disable/ => POST /api/v0/auth/admin/provider-configs/{provider_config_id}/disable/
+POST /api/v0/auth/admin/provider-configs/p/disable/probe => POST /api/v0/auth/admin/provider-configs/{provider_config_id}/disable/
+POST /api/v0/auth/admin/provider-configs/p/probe => POST /api/v0/auth/admin/provider-configs/{provider_config_id}/
+POST /api/v0/auth/admin/provider-configs/p/revert => POST /api/v0/auth/admin/provider-configs/{provider_config_id}/revert
+POST /api/v0/auth/admin/provider-configs/p/revert/ => POST /api/v0/auth/admin/provider-configs/{provider_config_id}/revert/
+POST /api/v0/auth/admin/provider-configs/p/revert/probe => POST /api/v0/auth/admin/provider-configs/{provider_config_id}/revert/
+POST /api/v0/auth/admin/provider-configs/probe => POST /api/v0/auth/admin/provider-configs/{provider_config_id}

@@ -38,8 +38,9 @@ const (
 	// secretKeyRef.
 	CheckAPIKey = "api_key"
 	// CheckFlagDSNs (d): a truthy ESHU_API_AUTH_COMPUTE needs the G1 reader
-	// DSN, both G2 DSNs, the G3 admin_read DSN, the G4 session_write DSN and
-	// the G5a identity_login DSN and the G5b identity_write DSN.
+	// DSN, both G2 DSNs, the G3 admin_read DSN, the G4 session_write DSN,
+	// the G5a identity_login DSN, the G5b identity_write DSN and the G6b
+	// provider_write DSN.
 	CheckFlagDSNs = "flag_dsns"
 	// CheckLocalAuth (e): ESHU_LOCAL_AUTH not on beside a G2 DSN.
 	CheckLocalAuth = "local_auth"

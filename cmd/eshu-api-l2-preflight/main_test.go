@@ -45,6 +45,7 @@ func passingRender(t *testing.T) []byte {
 			envVar("ESHU_API_AUTH_SESSION_WRITE_DSN", "postgres://senthostz9/sw"),
 			envVar("ESHU_API_AUTH_IDENTITY_LOGIN_DSN", "postgres://senthostz9/il"),
 			envVar("ESHU_API_AUTH_IDENTITY_WRITE_DSN", "postgres://senthostz9/iw"),
+			envVar("ESHU_API_AUTH_PROVIDER_WRITE_DSN", "postgres://senthostz9/pw"),
 			envVar("ESHU_API_KEY", "sentkeyz9"),
 		))
 }
