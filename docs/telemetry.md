@@ -72,8 +72,8 @@ collectors.
 | `eshu_api_metrics_gather_errors_total` | none beyond the constant labels | Tail families a scrape could not gather. It starts at `0`. When it rises, the healthy families are still served and one ERROR line, `eshu-api metrics scrape dropped OTEL families that failed to gather`, names the failing family (`error_count`, `error`, capped at 2048 bytes). |
 | `eshu_api_db_pool_max_open_connections`, `eshu_api_db_pool_open_connections`, `eshu_api_db_pool_in_use_connections`, `eshu_api_db_pool_idle_connections` | `pool` | Gauges read from `sql.DBStats` at scrape time for each pool registered through `otelsdk.Providers.RegisterDBStats`. `in_use` at `max_open` means callers are queueing. |
 | `eshu_api_db_pool_waits_total`, `eshu_api_db_pool_wait_duration_seconds_total` | `pool` | Cumulative waits for a free connection and the seconds spent waiting. A rising `rate()` is pool starvation. |
-| `eshu_api_db_pool_connect_failures_total` | `pool`, `reason` (`canceled`, `timeout`, `superuser`, `not_primary`, `read_only`, `auth`, `refused`, `dns`, `unavailable`) | Failed pool connects, counted once per dial at the pool's connector, the background opener's dials included. Registered with a `0` row for every `pool` and `reason` (18 series for the two auth-G2 pools, 27 with the auth-G3 admin read pool, 27 with the auth-G4 session write pool instead, 36 with both), so the first failure is an `increase()`. `refused` is a typed `ECONNREFUSED` (nothing listens at the address), `dns` a typed lookup failure, `auth` SQLSTATE class 28, and `superuser`, `not_primary`, `read_only` the primary-pin refusals; `unavailable` is every other failure, a TLS refusal included. Query-time errors, such as a revoked grant (`42501`), are not connect failures and do not move it. Present only when the G2 reads are mounted; the admin read pool's rows only when the G3 reads are mounted too, and the session write pool's only when the G4 routes are mounted. The identity login pool adds nine more rows (`pool="auth_library_identity_login"`) only when the auth-G5a routes are mounted (`eshu-hq/eshu-api#581`), and the identity write pool nine more (`pool="auth_library_identity_write"`) only when the auth-G5b routes are mounted (`eshu-hq/eshu-api#582`). The admin write pool adds nine more (`pool="auth_library_admin_write"`) only when the auth-G6a routes are mounted (`eshu-hq/eshu-api#594`). The provider write pool adds nine more (`pool="auth_library_provider_write"`) only when the auth-G6b routes are mounted (`eshu-hq/eshu-api#597`). The provider read pool adds nine more rows (`pool="auth_library_provider_read"`) only when the auth-G6c provider-config reads are mounted (`eshu-hq/eshu-api#600`). |
-| `eshu_api_auth_audit_events_total` | `result` (`ok`, `error`) | Governance audit events the auth-G2, auth-G3, auth-G4, auth-G5a, auth-G5b, auth-G6a and auth-G6b libraries appended through the audit pool (one counter: every mux shares the counted appender, and the auth-G4 wiring's token lifecycle rows the auth-G5a wiring's credential rows, the auth-G5b wiring's identity rows, the auth-G6a wiring's admin identity and sign-in-policy rows and the auth-G6b wiring's provider-config rows count on it through the one audit decorator). Both results start at `0`. The library drops append errors, so a rising `error` rate is lost audit rows; each failed batch also logs `eshu-api auth audit append failed; the library dropped the events` at WARN with `events` and `reason` (`canceled`, `deadline`, `other`), never the driver text. Present only when the G2 reads are mounted. |
+| `eshu_api_db_pool_connect_failures_total` | `pool`, `reason` (`canceled`, `timeout`, `superuser`, `not_primary`, `read_only`, `auth`, `refused`, `dns`, `unavailable`) | Failed pool connects, counted once per dial at the pool's connector, the background opener's dials included. Registered with a `0` row for every `pool` and `reason` (18 series for the two auth-G2 pools, 27 with the auth-G3 admin read pool, 27 with the auth-G4 session write pool instead, 36 with both), so the first failure is an `increase()`. `refused` is a typed `ECONNREFUSED` (nothing listens at the address), `dns` a typed lookup failure, `auth` SQLSTATE class 28, and `superuser`, `not_primary`, `read_only` the primary-pin refusals; `unavailable` is every other failure, a TLS refusal included. Query-time errors, such as a revoked grant (`42501`), are not connect failures and do not move it. Present only when the G2 reads are mounted; the admin read pool's rows only when the G3 reads are mounted too, and the session write pool's only when the G4 routes are mounted. The identity login pool adds nine more rows (`pool="auth_library_identity_login"`) only when the auth-G5a routes are mounted (`eshu-hq/eshu-api#581`), and the identity write pool nine more (`pool="auth_library_identity_write"`) only when the auth-G5b routes are mounted (`eshu-hq/eshu-api#582`). The admin write pool adds nine more (`pool="auth_library_admin_write"`) only when the auth-G6a routes are mounted (`eshu-hq/eshu-api#594`). The provider write pool adds nine more (`pool="auth_library_provider_write"`) only when the auth-G6b routes are mounted (`eshu-hq/eshu-api#597`). The provider read pool adds nine more rows (`pool="auth_library_provider_read"`) only when the auth-G6c provider-config reads are mounted (`eshu-hq/eshu-api#600`). The SAML login pool adds nine more (`pool="auth_library_saml_login"`) only when the auth-G7a routes are mounted (`eshu-hq/eshu-api#606`). |
+| `eshu_api_auth_audit_events_total` | `result` (`ok`, `error`) | Governance audit events the auth-G2, auth-G3, auth-G4, auth-G5a, auth-G5b, auth-G6a, auth-G6b and auth-G7a libraries appended through the audit pool (one counter: every mux shares the counted appender, and the auth-G4 wiring's token lifecycle rows the auth-G5a wiring's credential rows, the auth-G5b wiring's identity rows, the auth-G6a wiring's admin identity and sign-in-policy rows and the auth-G6b wiring's provider-config rows count on it through the one audit decorator). Both results start at `0`. The library drops append errors, so a rising `error` rate is lost audit rows; each failed batch also logs `eshu-api auth audit append failed; the library dropped the events` at WARN with `events` and `reason` (`canceled`, `deadline`, `other`), never the driver text. Present only when the G2 reads are mounted. |
 
 `pool` is a code constant matching `^[a-z][a-z0-9_]*$`, registered once
 per pool. With the auth-G2 reads mounted (`eshu-hq/eshu-api#514`) the
@@ -93,13 +93,14 @@ pool registers as `auth_library_admin_write`, and with the auth-G6b
 provider-config writes mounted (`eshu-hq/eshu-api#597`) the provider
 write pool registers as `auth_library_provider_write`, and with the
 auth-G6c provider-config reads mounted (`eshu-hq/eshu-api#600`) the
-provider read pool registers as `auth_library_provider_read`; a pool
-whose routes are not mounted registers no series. The provider probe,
-SAML login, and OAuth login pools (`eshu-hq/eshu-api#592`) are reserved
-the labels `auth_library_provider_probe`, `auth_library_saml_login`, and
-`auth_library_oauth_login`; no series carries them until the auth-G6d
-and auth-G7 routes mount on them, so this build emits nothing
-new for them. An
+provider read pool registers as `auth_library_provider_read`, and with
+the auth-G7a SAML routes mounted (`eshu-hq/eshu-api#606`) the SAML login
+pool registers as `auth_library_saml_login`; a pool whose routes are not
+mounted registers no series. The provider probe and OAuth login pools
+(`eshu-hq/eshu-api#592`) are reserved the labels
+`auth_library_provider_probe` and `auth_library_oauth_login`; no series
+carries them until the auth-G6d and auth-G7b routes mount on them, so
+this build emits nothing new for them. An
 admin mutation lane turned ON with a
 wirer (`eshu-hq/eshu-api#336`, `workflow_retire_unclaimed` first) registers
 one writer pool per ON lane as `admin_mutation_<operation>` (for example
@@ -333,6 +334,39 @@ sealed secret, the provider configuration, the query, the body, or a
 credential header
 (`TestFixture_AuthG6cRequestLogNeverCarriesBodyQueryOrSecrets`).
 
+The three auth-G7a SAML routes (`eshu-hq/eshu-api#606`: metadata, login,
+and ACS) file the way the auth-G4 routes do, never a core outcome: login
+and ACS through the G7 lane's writer (below), metadata through the read
+lane. With the compute flag on and the G7a routes unmounted (the SAML
+login DSN, a G2 DSN, or an enforcement source absent), the boot logs one
+WARN, `auth-G7a routes are not mounted: ...`, naming the three routes
+(from the seam's own list, `api.AuthG7aRoutes`), with `flag` and `absent`
+(variable names, never values); the three routes then answer the local
+`503` and log no WARN per request. The library wiring info line carries
+`auth_g7a_mounted` and `auth_g7a_saml_env` (whether
+`ESHU_SAML_PROVIDERS_JSON` was set at boot; `false` means the mounted
+routes answer the library's own `503`) and names `auth-G7a` among the
+mounted waves. The ACS appends one governance audit row
+(`identity_authentication`, allowed or denied with the library's reason
+code) on every outcome past its form check through the same audit-pool
+decorator as the auth-G4 token routes, so those rows count on
+`eshu_api_auth_audit_events_total`; a form without `SAMLResponse` and
+`RelayState` (`400`) appends none, and metadata and login append none.
+The ACS form carries the attacker-controlled `SAMLResponse` and
+`RelayState`, the login query carries `return_to`, and the answers carry
+the session cookies and the IdP redirect: the lane never reads the
+request body, and the request log line (method and closed labels only),
+spans and metrics carry no body, query, `Referer`, `Location`,
+`Set-Cookie`, bearer, cookie or CSRF value
+(`TestAuthG7aRequestLogNeverCarriesBodyQueryOrSecrets`,
+`TestFixture_AuthG7aRealLibraryLogsCarryNoSecrets`). A library step
+failure (`failed to consume saml request` and its siblings) answers `500`
+with the cause on the request span, never in the body. The library's own
+non-admin role-resolution failure line, `saml session role resolution
+failed; login denied`, goes to the process default `slog` logger
+(stderr) with `subject_class`, `tenant_id` and the driver error text. No
+metric family is added.
+
 Each flag-on auth-G2, auth-G3 and auth-G4 library call runs under one request deadline,
 `api.AuthG2RequestBudget` (4s, a design default below the 5s pool
 connect timeout; `eshu-hq/eshu-api#524`). When the library first writes
@@ -371,7 +405,19 @@ retried create mints a second row. The G4 token list keeps the retryable
 or break-glass `201` keeps its one-time code. The six auth-G6a routes are
 writes and follow the same rule. All four auth-G6b routes
 are writes and follow the same rule: a late create or update `200` keeps
-its new revision id. Flag off, the d8 lane gets no deadline. After a stalled
+its new revision id. The auth-G7 login routes (`eshu-hq/eshu-api#606`)
+take their own lane (`api/auth_g7_budget.go`) with the rule widened: a
+login finishes with a redirect that carries the session cookies, so a
+library `2xx` OR `3xx` first written after the deadline (the SAML ACS
+`303`, the login `302`, the ACS `201` JSON session) passes through
+unchanged and files `local_ok` with `failure=late_commit`; any other
+first write after it, or none, answers the outcome-unknown `503` with no
+`Retry-After`, the message `eshu-api: the auth login did not finish within
+the request budget; outcome unknown, verify before retrying`, and
+`details.reason` `outcome_unknown`, filing `local_unknown_outcome_503`
+with `failure=outcome_unknown`. The AuthnRequest may already be consumed,
+so the user restarts the login. SAML metadata, a read, keeps the
+retryable `503`. Flag off, the d8 lane gets no deadline. After a stalled
 handshake, `eshu_api_db_pool_open_connections` and
 `eshu_api_db_pool_in_use_connections` can stay up after the `503`s went
 out. database/sql counts a dial in progress as open and in use, and a
