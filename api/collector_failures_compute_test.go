@@ -23,7 +23,7 @@ import (
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 
-	"github.com/eshu-hq/eshu-api/internal/adminread"
+	"github.com/eshu-hq/eshu-api/internal/failureread"
 )
 
 // TestCollectorFailuresComputeFlagParses pins the flag forms: "1" or
@@ -213,9 +213,9 @@ func TestCollectorFailuresOnStoreVerdicts(t *testing.T) {
 
 	unconfigured := apilibCollectorFailuresAnswer(nil, collectorFailuresBody).Body.String()
 	fixed500 := `"collector terminal failure query failed"`
-	replica := &adminread.TerminalFailureReadError{Step: adminread.TerminalFailureStepPrimary, Err: adminread.ErrTerminalFailureReplica}
-	notCurrent := &adminread.TerminalFailureReadError{Step: adminread.TerminalFailureStepInstance, Err: adminread.ErrCollectorInstanceProjectionNotCurrent}
-	grant := &adminread.TerminalFailureReadError{Step: adminread.TerminalFailureStepList, SQLStateCode: "42501", Err: &pgconn.PgError{Code: "42501", Message: "permission denied hunter2"}}
+	replica := &failureread.ReadError{Step: failureread.StepPrimary, Err: failureread.ErrReplica}
+	notCurrent := &failureread.ReadError{Step: failureread.StepStore, Err: &failureread.ProjectionNotCurrentError{Kind: "jira", InstanceID: "stale"}}
+	grant := &failureread.ReadError{Step: failureread.StepStore, SQLStateCode: "42501", Err: &pgconn.PgError{Code: "42501", Message: "permission denied hunter2"}}
 	for _, tc := range []struct {
 		name   string
 		store  *fakeCollectorFailureStore

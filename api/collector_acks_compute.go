@@ -23,10 +23,10 @@ import (
 // Flag OFF (default) is byte-for-byte today's behavior: the terminal is
 // serveD3Terminated, the core forward, and the store is never touched.
 // Flag ON serves the shared-key class locally: the pinned apilib
-// ServeAcknowledgementsQueryGated over the internal/adminread reader,
-// which gives core's answer order (nil store 503, bad JSON 400, 403 with
-// core's text, then the store). ON never falls back to core (ADR-0002
-// binary ownership). apilib's {error, detail} bodies are core's shape for
+// ServeAcknowledgementsQueryGated over internal/failureread, which wraps
+// coreserve's reader. apilib gives core's answer order (nil store 503,
+// bad JSON 400, 403 with core's text, then the store). ON never falls
+// back to core (ADR-0002 binary ownership). apilib's {error, detail} bodies are core's shape for
 // this route, so the lane writes no bytes of its own except the standing
 // unconfigured-origin 503.
 //
@@ -39,8 +39,8 @@ import (
 // not-configured 503; a hosted-sensitive acknowledgement on an instance
 // whose projection is not current answers the fixed 500 where core
 // answers 200; the 30 s budget answers the fixed 500 on expiry;
-// relay-path headers are classified in the live proof; the shared class
-// mirror can skew from core.
+// relay-path headers are classified in the live proof; the pinned core
+// vocabulary can lag a newer deployed core.
 
 // CollectorAcksQueryComputeEnvVar is the acknowledgements-query compute
 // flag. Read once at boot by cmd/eshu-api; unset or any other value
@@ -158,17 +158,19 @@ var collectorAcksStoreError = terminalFailureStoreErrorHook(func(w http.Response
 })
 
 // ackNotCurrentInstance is the structural view of the reader's
-// not-current refusal: the refused instance, read from the instance row
-// (internal/adminread AckInstanceProjectionNotCurrentError).
+// not-current refusal (internal/failureread ProjectionNotCurrentError). It
+// carries the request's trimmed selectors, not core's refused instance,
+// so each is empty when the filter did not pin it.
 type ackNotCurrentInstance interface {
 	ProjectionCollectorKind() string
 	ProjectionInstanceID() string
 }
 
 // observedCollectorAckStore records each read on the request note: the
-// record count on success, and the refused instance on a not-current
-// refusal. It never copies the caller's selectors, so an unmatched
-// selector never reaches a log.
+// record count on success, and the selectors carried by
+// failureread.ProjectionNotCurrentError on a not-current refusal. It
+// copies no selector from the filter itself, so a selector reaches a log
+// only when core refused a record that selector matched.
 type observedCollectorAckStore struct {
 	inner apilibadmin.TerminalFailureAckReader
 }

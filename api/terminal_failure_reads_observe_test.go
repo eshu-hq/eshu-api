@@ -17,7 +17,7 @@ import (
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 
-	"github.com/eshu-hq/eshu-api/internal/adminread"
+	"github.com/eshu-hq/eshu-api/internal/failureread"
 )
 
 // readLogLines returns the terminal-failure read lines of buf.
@@ -51,10 +51,10 @@ func TestTerminalFailureReadsTelemetry(t *testing.T) {
 		Items:     []apilibadmin.TerminalFailureListItem{{ScopeID: "scope-zzz", FailureClass: "deleted", FailureOperation: "fetch_page", FailedAt: at, WorkItemID: "wi-zzz"}},
 		Truncated: true, NextCursor: "scope-zzz",
 	}
-	grant := &adminread.TerminalFailureReadError{Step: adminread.TerminalFailureStepList, SQLStateCode: "42501", Err: &pgconn.PgError{Code: "42501", Message: "permission denied hunter2"}}
-	schema := &adminread.TerminalFailureReadError{Step: adminread.TerminalFailureStepInstance, SQLStateCode: "42703", Err: &pgconn.PgError{Code: "42703"}}
-	notCurrent := &adminread.TerminalFailureReadError{Step: adminread.TerminalFailureStepInstance, Err: adminread.ErrCollectorInstanceProjectionNotCurrent}
-	replica := &adminread.TerminalFailureReadError{Step: adminread.TerminalFailureStepPrimary, Err: adminread.ErrTerminalFailureReplica}
+	grant := &failureread.ReadError{Step: failureread.StepStore, SQLStateCode: "42501", Err: &pgconn.PgError{Code: "42501", Message: "permission denied hunter2"}}
+	schema := &failureread.ReadError{Step: failureread.StepStore, SQLStateCode: "42703", Err: &pgconn.PgError{Code: "42703"}}
+	notCurrent := &failureread.ReadError{Step: failureread.StepStore, Err: &failureread.ProjectionNotCurrentError{Kind: "jira", InstanceID: "inst-1"}}
+	replica := &failureread.ReadError{Step: failureread.StepPrimary, Err: failureread.ErrReplica}
 	family := classifyFamily(adminCollectorFailuresQueryPath)
 	if family != "terminal_failure" {
 		t.Fatalf("family = %q, want terminal_failure", family)
@@ -77,9 +77,9 @@ func TestTerminalFailureReadsTelemetry(t *testing.T) {
 		{"denied", &fakeCollectorFailureStore{}, matchedBody, false, "denied", "authorize", "not_all_scopes", "", "WARN", outcomeDenied, false, false},
 		{"unconfigured", nil, matchedBody, true, "unconfigured", "validate", "store_unset", "", "ERROR", outcomeLocal503, false, false},
 		{"standby", &fakeCollectorFailureStore{err: replica}, matchedBody, true, "unconfigured", "primary_check", "replica", "", "ERROR", outcomeLocal503, false, false},
-		{"not current", &fakeCollectorFailureStore{err: notCurrent}, matchedBody, true, "projection_not_current", "instance_read", "projection_not_current", "", "ERROR", outcomeLocalOK, true, false},
-		{"grant missing", &fakeCollectorFailureStore{err: grant}, matchedBody, true, "failed", "list_read", "grant_missing", "42501", "ERROR", outcomeLocalOK, true, false},
-		{"schema missing", &fakeCollectorFailureStore{err: schema}, unmatchedBody, true, "failed", "instance_read", "schema_missing", "42703", "ERROR", outcomeLocalOK, false, false},
+		{"not current", &fakeCollectorFailureStore{err: notCurrent}, matchedBody, true, "projection_not_current", "store", "projection_not_current", "", "ERROR", outcomeLocalOK, true, false},
+		{"grant missing", &fakeCollectorFailureStore{err: grant}, matchedBody, true, "failed", "store", "grant_missing", "42501", "ERROR", outcomeLocalOK, false, false},
+		{"schema missing", &fakeCollectorFailureStore{err: schema}, unmatchedBody, true, "failed", "store", "schema_missing", "42703", "ERROR", outcomeLocalOK, false, false},
 	} {
 		var buf bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&buf, nil)))
@@ -149,4 +149,15 @@ func TestTerminalFailureReadsExposition(t *testing.T) {
 	}
 	var nilTel *Telemetry
 	nilTel.observeTerminalFailureRead(nil, nil, nil, "", 0)
+}
+
+// TestTerminalFailureStoreStepsAreTheReaders pins the stage allowlist to
+// the step labels the served store emits (internal/failureread), so a
+// label no store sends cannot linger and a new one cannot slip in unlisted.
+func TestTerminalFailureStoreStepsAreTheReaders(t *testing.T) {
+	t.Parallel()
+
+	if got, want := strings.Join(terminalFailureStoreSteps, ","), failureread.StepPrimary+","+failureread.StepStore; got != want {
+		t.Fatalf("store steps = %s, want %s", got, want)
+	}
 }
