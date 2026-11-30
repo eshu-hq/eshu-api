@@ -25,12 +25,6 @@ func networkPolicy(name, namespace string, spec map[string]any) map[string]any {
 	return map[string]any{"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy", "metadata": meta, "spec": spec}
 }
 
-// withDSN returns w with one more literal env entry.
-func withDSN(w workload, name, value string) workload {
-	w.env = append(w.env, lit(name, value))
-	return w
-}
-
 // withSecretDSN returns w with one more required secretKeyRef env entry.
 func withSecretDSN(w workload, name string) workload {
 	w.env = append(w.env, secretKey(name, "dsn-secret", "k"))
