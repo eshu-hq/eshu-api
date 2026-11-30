@@ -253,6 +253,11 @@ func TestAuthG7aBootWithoutPoolMountsNothing(t *testing.T) {
 //     wiring parses it, so the G2 wiring refuses the boot first and no wave
 //     mounts: one bad SAML variable takes down every auth mux. The error
 //     names the flag and never a value.
+//   - with the saml_login pool, a set environment, and G7a otherwise
+//     unmounted (a G2 DSN or the enforcement source absent), the boot
+//     fails fast at buildAuthG7a instead of WARNing unmounted: the error
+//     names the flag, the SAML variable, and every absent variable (never
+//     a value), and no library holder comes back.
 func TestAuthG7aBootSAMLEnvGates(t *testing.T) {
 	core := screamingCore(t)
 	defer core.Close()
@@ -291,6 +296,57 @@ func TestAuthG7aBootSAMLEnvGates(t *testing.T) {
 		if err != nil {
 			assertNoG7aSecrets(t, "boot error", err.Error())
 		}
+	}
+
+	// A set SAML environment with G7a otherwise unmounted must fail the
+	// boot fast (eshu-hq/eshu-api#606 3b): a WARN+nil would leave the
+	// operator believing SAML simply stayed dark, while the environment
+	// promises it. The error names the flag and every absent variable
+	// (never a value), and no library holder comes back.
+	for _, tc := range []struct {
+		name                      string
+		session, audit, samlLogin bool
+		key                       string
+		absent, present           []string
+	}{
+		{
+			name: "saml_login only", session: false, audit: false, samlLogin: true, key: "key",
+			absent:  []string{authwrite.SessionDSNEnv, authwrite.AuditDSNEnv},
+			present: []string{authwrite.SAMLLoginDSNEnv, apiKeyEnvVar},
+		},
+		{
+			name: "saml_login and session", session: true, audit: false, samlLogin: true, key: "key",
+			absent:  []string{authwrite.AuditDSNEnv},
+			present: []string{authwrite.SAMLLoginDSNEnv, authwrite.SessionDSNEnv, apiKeyEnvVar},
+		},
+		{
+			name: "all pools, empty key", session: true, audit: true, samlLogin: true, key: "",
+			absent:  []string{apiKeyEnvVar},
+			present: []string{authwrite.SAMLLoginDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, lib, logs, err := g2ApplyKey(t, core.URL, tc.key, g2BootEnv(t, g7aBootSAMLEnv()),
+				g7aTestPools(t, tc.session, tc.audit, tc.samlLogin))
+			if err == nil {
+				t.Fatalf("SAML env with G7a unmounted (%s): boot err = nil, want the fail-fast refusal", tc.name)
+			}
+			if lib != nil {
+				t.Errorf("SAML env with G7a unmounted (%s): the boot returned a library holder, want none", tc.name)
+			}
+			for _, want := range append([]string{api.AuthComputeEnvVar, authSAMLProvidersEnv}, tc.absent...) {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("SAML env with G7a unmounted (%s): boot err %q lacks %q", tc.name, err.Error(), want)
+				}
+			}
+			for _, name := range tc.present {
+				if strings.Contains(err.Error(), name) {
+					t.Errorf("SAML env with G7a unmounted (%s): boot err %q names %s, which is set", tc.name, err.Error(), name)
+				}
+			}
+			assertNoG7aSecrets(t, "boot error", err.Error())
+			assertNoG7aSecrets(t, "log", logs.String())
+		})
 	}
 }
 

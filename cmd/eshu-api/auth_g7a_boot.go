@@ -52,6 +52,9 @@ import (
 //     enforcement source) leaves the mux unbuilt: the three routes answer
 //     the G1 local 503, never the relay, and the boot logs one WARN naming
 //     every absent variable and the routes (from api.AuthG7aRoutes).
+//     Except when ESHU_SAML_PROVIDERS_JSON is set: then the boot fails
+//     (buildAuthG7a) naming the flag and every absent variable, never a
+//     value, instead of WARNing unmounted.
 //   - The pool registers its gauges and connect-failure rows under
 //     auth_library_saml_login beside the other auth library pools.
 
@@ -88,9 +91,18 @@ func authLibraryProbeGetenv(getenv func(string) string, pools *authwrite.Pools) 
 // buildAuthG7a builds the G7a library mux onto lib when its preconditions
 // hold, and leaves lib.g7a nil otherwise. It runs after buildAuthG2 (which
 // builds the chain). On error the caller shuts the telemetry down.
+//
+// A set SAML environment with G7a otherwise unmounted fails the boot
+// (eshu-hq/eshu-api#606 3b): WARN+nil would report SAML as merely dark
+// while the environment promises it. The error names the flag and every
+// absent variable (never a value).
 func buildAuthG7a(lib *libraryAuth, in authLibraryInputs) error {
 	samlLogin, haveSAMLLogin := in.pools.DB(authwrite.SAMLLogin)
 	if !haveSAMLLogin || lib.chain == nil {
+		if strings.TrimSpace(in.getenv(authSAMLProvidersEnv)) != "" {
+			return fmt.Errorf("eshu-api: %s on: %s is set but auth-G7a is not mounted (%s); unset it or configure every absent variable",
+				api.AuthComputeEnvVar, authSAMLProvidersEnv, strings.Join(authG7aAbsent(in, haveSAMLLogin), ", "))
+		}
 		warnAuthG7aUnmounted(in.log, authG7aAbsent(in, haveSAMLLogin))
 		return nil
 	}
