@@ -86,7 +86,11 @@ func requireReaderDifferential(t *testing.T, db *retireLiveDB, r liveRole, s rea
 	if user != r.name || gotMode != mode || path != "public" || super != "off" {
 		t.Fatalf("reader pool session = %s %s %s superuser=%s, want %s %s public off", user, gotMode, path, super, r.name, mode)
 	}
-	for _, tc := range readerCases(s) {
+	cases := readerCases(s)
+	if len(cases) != len(readerGoldens) {
+		t.Fatalf("%d cases, %d pinned answers", len(cases), len(readerGoldens))
+	}
+	for _, tc := range cases {
 		got := readerPost(b.handler, tc.path, tc.key, tc.body)
 		want := readerPost(oracle, tc.path, tc.key, tc.body)
 		if got != want {
@@ -95,6 +99,12 @@ func requireReaderDifferential(t *testing.T, db *retireLiveDB, r liveRole, s rea
 		}
 		if got.code != tc.code || !strings.Contains(got.body, tc.want) {
 			t.Errorf("%s = %d %s, want %d containing %q", tc.name, got.code, got.body, tc.code, tc.want)
+		}
+		golden, ok := readerGoldens[tc.name]
+		if !ok {
+			t.Errorf("%s: no pinned answer", tc.name)
+		} else if body := normalizeReaderBody(t, tc.name, got.body); got.code != golden.code || got.contentType != golden.contentType || body != golden.body+"\n" {
+			t.Errorf("%s = %d %q %s\npinned %d %q %s", tc.name, got.code, got.contentType, body, golden.code, golden.contentType, golden.body)
 		}
 		for _, secret := range []string{readerLiveFailureMessage, "secret-value", "hash-never-read"} {
 			if strings.Contains(got.body, secret) {
