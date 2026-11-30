@@ -66,6 +66,31 @@ func fullV4CarveOut() []any {
 	}
 }
 
+// ipBlockSpec builds an egress spec with a single ipBlock peer.
+// (#622 P2a matrix.)
+func ipBlockSpec(cidr string, excepts ...string) map[string]any {
+	ipb := map[string]any{"cidr": cidr}
+	if excepts != nil {
+		ex := make([]any, 0, len(excepts))
+		for _, e := range excepts {
+			ex = append(ex, e)
+		}
+		ipb["except"] = ex
+	}
+	return map[string]any{
+		"podSelector": map[string]any{}, "policyTypes": []any{"Egress"},
+		"egress": []any{map[string]any{"to": []any{map[string]any{"ipBlock": ipb}}}},
+	}
+}
+
+// malformedSpec cannot decode into npSpec (policyTypes must be strings),
+// so any selecting candidate carrying it is undecided. (#622 P2b.)
+func malformedSpec() map[string]any {
+	return map[string]any{
+		"podSelector": map[string]any{}, "policyTypes": 42,
+	}
+}
+
 func TestPreflightEgress(t *testing.T) {
 	t.Run("neither DSN passes without any policy", func(t *testing.T) {
 		report := checkKinds(t, g2Core(), g2Dest())
@@ -159,6 +184,18 @@ func TestPreflightEgress(t *testing.T) {
 				"podSelector": map[string]any{}, "policyTypes": []any{"Egress"},
 				"egress": []any{map[string]any{"to": []any{map[string]any{"ipBlock": map[string]any{"cidr": "::/0"}}}}},
 			},
+			"bare v4 supernet lower half": ipBlockSpec("0.0.0.0/1"),
+			"bare v4 supernet upper half": ipBlockSpec("128.0.0.0/1"),
+			"bare v4 supernet quarter":    ipBlockSpec("0.0.0.0/2"),
+			"bare v6 supernet lower half": ipBlockSpec("::/1"),
+			"bare v6 supernet upper half": ipBlockSpec("8000::/1"),
+			"host-bits v4 allow-all":      ipBlockSpec("1.2.3.4/0"),
+			"private single-host pin":     ipBlockSpec("10.0.0.5/32"),
+			"metadata single-host pin":    ipBlockSpec("169.254.169.254/32"),
+			"bare private /16":            ipBlockSpec("10.1.0.0/16"),
+			"bare mapped v4-in-v6 /104":   ipBlockSpec("::ffff:10.0.0.0/104"),
+			"supernet missing loopback carve": ipBlockSpec("0.0.0.0/1",
+				"10.0.0.0/8", "100.64.0.0/10"),
 		}
 		for name, spec := range cases {
 			t.Run(name, func(t *testing.T) {
@@ -222,6 +259,20 @@ func TestPreflightEgress(t *testing.T) {
 					map[string]any{"podSelector": map[string]any{"matchLabels": map[string]any{"app": "db"}}},
 				}}},
 			},
+			"namespaceSelector peer only": {
+				"podSelector": map[string]any{}, "policyTypes": []any{"Egress"},
+				"egress": []any{map[string]any{"to": []any{
+					map[string]any{"namespaceSelector": map[string]any{"matchLabels": map[string]any{"name": "db"}}},
+				}}},
+			},
+			"public /24":        ipBlockSpec("203.0.113.0/24"),
+			"public breadth /8": ipBlockSpec("8.0.0.0/8"),
+			"carved lower supernet": ipBlockSpec("0.0.0.0/1",
+				"10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8"),
+			"carved upper supernet": ipBlockSpec("128.0.0.0/1",
+				"169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16"),
+			"partial-overlap carve": ipBlockSpec("10.0.0.0/7", "10.0.0.0/8"),
+			"except equals allow":   ipBlockSpec("10.1.0.0/16", "10.1.0.0/16"),
 		}
 		for name, spec := range cases {
 			t.Run(name, func(t *testing.T) {
@@ -300,6 +351,90 @@ func TestPreflightEgress(t *testing.T) {
 				t.Errorf("= (%s, %s), want (UNKNOWN, policy_undecided)\n%s", row.Result, row.Reason, text(t, report))
 			}
 		})
+		t.Run("malformed except on a disjoint allow", func(t *testing.T) {
+			report := checkKinds(t, g2Core(), labeledDest(),
+				networkPolicy("pol", "ns-a", ipBlockSpec("203.0.113.7/32", "not-a-cidr")))
+			row := resultOf(t, report, lp.CheckEgressPolicy, probeDSN, lp.SideDest)
+			if row.Result != lp.Unknown || row.Reason != "policy_undecided" {
+				t.Errorf("= (%s, %s), want (UNKNOWN, policy_undecided)\n%s", row.Result, row.Reason, text(t, report))
+			}
+		})
+	})
+
+	t.Run("permissive beats undecided in any order", func(t *testing.T) {
+		matchExpressions := func() map[string]any {
+			return map[string]any{
+				"podSelector": map[string]any{"matchExpressions": []any{
+					map[string]any{"key": "app", "operator": "In", "values": []any{"api"}},
+				}},
+				"policyTypes": []any{"Egress"},
+			}
+		}
+		cases := map[string][]any{
+			"malformed before allow-all": {
+				networkPolicy("bad", "ns-a", malformedSpec()),
+				networkPolicy("allow", "ns-a", allowAll()),
+			},
+			"allow-all before matchExpressions": {
+				networkPolicy("allow", "ns-a", allowAll()),
+				networkPolicy("expr", "ns-a", matchExpressions()),
+			},
+			"matchExpressions before allow-all": {
+				networkPolicy("expr", "ns-a", matchExpressions()),
+				networkPolicy("allow", "ns-a", allowAll()),
+			},
+		}
+		for name, policies := range cases {
+			t.Run(name, func(t *testing.T) {
+				report := checkKinds(t, g2Core(), labeledDest(), policies...)
+				row := resultOf(t, report, lp.CheckEgressPolicy, probeDSN, lp.SideDest)
+				if row.Result != lp.Fail || row.Reason != "policy_permissive" {
+					t.Errorf("%s = (%s, %s), want (FAIL, policy_permissive)\n%s", name, row.Result, row.Reason, text(t, report))
+				}
+			})
+		}
+	})
+
+	t.Run("undecided guards hold without a permissive policy", func(t *testing.T) {
+		matchExpressions := map[string]any{
+			"podSelector": map[string]any{"matchExpressions": []any{
+				map[string]any{"key": "app", "operator": "In", "values": []any{"api"}},
+			}},
+			"policyTypes": []any{"Egress"},
+		}
+		cases := map[string][]any{
+			"malformed plus deny-all": {
+				networkPolicy("bad", "ns-a", malformedSpec()),
+				networkPolicy("deny", "ns-a", denyAll()),
+			},
+			"matchExpressions plus deny-all": {
+				networkPolicy("expr", "ns-a", matchExpressions),
+				networkPolicy("deny", "ns-a", denyAll()),
+			},
+			"malformed alone": {
+				networkPolicy("bad", "ns-a", malformedSpec()),
+			},
+		}
+		for name, policies := range cases {
+			t.Run(name, func(t *testing.T) {
+				report := checkKinds(t, g2Core(), labeledDest(), policies...)
+				row := resultOf(t, report, lp.CheckEgressPolicy, probeDSN, lp.SideDest)
+				if row.Result != lp.Unknown || row.Reason != "policy_undecided" {
+					t.Errorf("%s = (%s, %s), want (UNKNOWN, policy_undecided)\n%s", name, row.Result, row.Reason, text(t, report))
+				}
+			})
+		}
+	})
+
+	t.Run("malformed policy in another namespace does not taint the row", func(t *testing.T) {
+		report := checkKinds(t, g2Core(), labeledDest(),
+			networkPolicy("bad", "ns-b", malformedSpec()),
+			networkPolicy("deny", "ns-a", denyAll()),
+		)
+		row := resultOf(t, report, lp.CheckEgressPolicy, probeDSN, lp.SideDest)
+		if row.Result != lp.Pass || row.Reason != "policy_restrictive" {
+			t.Errorf("= (%s, %s), want (PASS, policy_restrictive)\n%s", row.Result, row.Reason, text(t, report))
+		}
 	})
 }
 
