@@ -334,9 +334,13 @@ func g2ReferenceKey(t *testing.T, db *sql.DB, env map[string]string, key string)
 	getenv := bootEnv(env)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	store := coreserve.NewGovernanceAuditStore(db, nil, log)
+	// The reference mirrors core-api's explicit unguarded host probe
+	// client, plus trust of the in-process httptest TLS servers the
+	// G6b/G6d fixtures seed (g6dPermissiveProbeClient, _test.go only).
 	wiring, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{
 		Getenv: getenv, DB: db, CookieSecure: coreserve.CookieSecureAuto,
 		BootstrapMode: "generated", GovernanceAudit: store, Logger: log,
+		ProbeHTTPClient: g6dPermissiveProbeClient(),
 	})
 	if err != nil {
 		t.Fatalf("reference BuildAuthWiring: %v", err)

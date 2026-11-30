@@ -24,6 +24,17 @@ func deployment(name, container string, env ...any) map[string]any {
 	}
 }
 
+func egressDenyPolicy() map[string]any {
+	return map[string]any{
+		"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy",
+		"metadata": map[string]any{"name": "sentegressz9", "namespace": "sentnsz9"},
+		"spec": map[string]any{
+			"podSelector": map[string]any{},
+			"policyTypes": []any{"Egress"},
+		},
+	}
+}
+
 func render(t *testing.T, objs ...any) []byte {
 	t.Helper()
 	b, err := json.Marshal(map[string]any{"kind": "List", "items": objs})
@@ -48,9 +59,12 @@ func passingRender(t *testing.T) []byte {
 			envVar("ESHU_API_AUTH_ADMIN_WRITE_DSN", "postgres://senthostz9/aw"),
 			envVar("ESHU_API_AUTH_PROVIDER_WRITE_DSN", "postgres://senthostz9/pw"),
 			envVar("ESHU_API_AUTH_PROVIDER_READ_DSN", "postgres://senthostz9/pr"),
+			envVar("ESHU_API_AUTH_PROVIDER_PROBE_DSN", "postgres://senthostz9/pp"),
 			envVar("ESHU_API_AUTH_SAML_LOGIN_DSN", "postgres://senthostz9/sl"),
 			envVar("ESHU_API_KEY", "sentkeyz9"),
-		))
+		),
+		egressDenyPolicy(),
+	)
 }
 
 var baseArgs = []string{"-core", "Deployment/sentcorez9", "-core-container", "core", "-dest", "Deployment/sentdestz9", "-dest-container", "api"}

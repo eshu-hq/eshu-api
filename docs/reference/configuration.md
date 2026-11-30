@@ -197,7 +197,7 @@ only the shared key passes, and every other caller gets the same local
 On this build only `workflow_retire_unclaimed`, `replay`,
 `collector_failures_acknowledge` and `reopen` have a handler (see the next
 sections). The boot injects core's shared auth context
-(`ContextWithSharedAuthContext`, coreserve v0.3.0) after the shared key
+(`ContextWithSharedAuthContext`, coreserve v0.4.1) after the shared key
 passes. Every other flag lands in the unconfigured case: setting one
 turns that mutation into a permanent local `503` on every replica that
 carries it. Merging this host enables nothing; each operation gets its
@@ -290,7 +290,7 @@ needs a new key. This lane adds no cap, retry or timeout of its own; see
 ## Auth compute flag: library auth wiring
 
 `ESHU_API_AUTH_COMPUTE` (`1` or `true`, any case) also makes the boot
-build core's auth wiring from the pinned library (coreserve v0.3.0;
+build core's auth wiring from the pinned library (coreserve v0.4.1;
 wired by `eshu-hq/eshu-api#508` at v0.2.0). With both library pools set it also serves the
 three auth-G2 reads, with the admin read pool set too the nine auth-G3
 admin reads, and with the session write pool set the seven auth-G4
@@ -333,6 +333,8 @@ auth-G3, auth-G4`), with `auth_g2_mounted`, `auth_g3_mounted`, and
 (`eshu-hq/eshu-api#594`). The auth-G6b leaf adds
 `auth_g6b_mounted` and names `auth-G6b` (`eshu-hq/eshu-api#597`). The auth-G6c leaf adds
 `auth_g6c_mounted` and names `auth-G6c` (`eshu-hq/eshu-api#600`). The
+auth-G6d leaf adds `auth_g6d_mounted` and names `auth-G6d`
+(`eshu-hq/eshu-api#603`). The
 auth-G7a leaf adds `auth_g7a_mounted` and `auth_g7a_saml_env` and names
 `auth-G7a` (`eshu-hq/eshu-api#606`). The auth-G7b leaf adds
 `auth_g7b_mounted` (false until the mountable form lands) and never names
@@ -366,13 +368,14 @@ provider-config writes run on the provider write pool
 With session, audit and provider read set, the three auth-G6c
 provider-config reads run on the provider read pool
 (`eshu-hq/eshu-api#600`, the G6c section below).
+With session, audit and provider probe set, the two auth-G6d
+provider-config enable and test-connection routes run on the provider
+probe pool (`eshu-hq/eshu-api#603`, the G6d section below).
 With session, audit and SAML login set, the three auth-G7a SAML routes
 run on the SAML login pool (`eshu-hq/eshu-api#606`, the G7a section
 below).
-No route uses the provider
-probe or OAuth login pool on this build; the auth-G6d
-provider enable and test-connection and auth-G7b OIDC and GitHub login
-routes will run on them.
+No route uses the OAuth login pool on this build; the auth-G7b OIDC
+and GitHub login routes will run on it.
 Every pool
 connects lazily, so the boot never dials, and every pool
 pins the primary. A connection to a standby, a read-only primary, or a
@@ -456,10 +459,10 @@ is an unknown setting to the server, so the connect fails.
 The boot logs one info line, `auth library pools configured`, with the
 configured and absent pools, the per-replica demand, and the
 primary-line total. It never logs a DSN. Whether the G2, G3, G4, G5a,
-G5b, G6a, G6b, G6c and G7a routes mount is reported by the library wiring line (`auth_g2_mounted`,
+G5b, G6a, G6b, G6c, G6d and G7a routes mount is reported by the library wiring line (`auth_g2_mounted`,
 `auth_g3_mounted`, `auth_g4_mounted`, `auth_g5a_mounted`,
 `auth_g5b_mounted`, `auth_g6a_mounted`, `auth_g6b_mounted`,
-`auth_g6c_mounted`, and `auth_g7a_mounted`).
+`auth_g6c_mounted`, `auth_g6d_mounted`, and `auth_g7a_mounted`).
 
 ## Auth compute flag: G2 session and self reads
 
@@ -838,6 +841,62 @@ must be live before such an image rolls to a flag-on deployment, and the
 image bump sets the DSN in the same change. `cmd/eshu-api-l2-preflight`
 fails a flag-on render without it.
 
+## Auth compute flag: G6d provider-config enable and test-connection
+
+`POST /api/v0/auth/admin/provider-configs/{provider_config_id}/enable` and
+`.../test-connection` switch on `ESHU_API_AUTH_COMPUTE`
+(`eshu-hq/eshu-api#603`). Every slash twin rides the same switch. Create,
+update, revert and disable on the same path belong to auth-G6b, and the
+three GET reads to auth-G6c. Merging this change enables nothing; the
+live flip is its own change, and it waits on the egress policy below.
+
+- **Flag off (the default):** the routes answer exactly as before.
+- **Flag on with `ESHU_API_AUTH_PROVIDER_PROBE_DSN`, both G2 DSNs, and an
+  enforcement source:**
+  enforcement source:** the pinned core library answers these routes
+  itself. Its handlers read the provider probe pool, open the active
+  revision's sealed secret with `ESHU_AUTH_SECRET_ENC_KEY`, and call the
+  IdP: OIDC discovery at the configured issuer, a SAML `metadata_url`
+  GET, or the GitHub API root. Enable re-runs that test before it marks
+  the config active. Every route appends its audit row through the audit
+  pool. Nothing reaches core. The answers are the library's bytes,
+  unchanged, under the same write budget as the G4 routes: the 4s
+  deadline also bounds each IdP call, a late `2xx` passes through
+  unchanged, and any other late answer is the outcome-unknown `503`.
+- **Flag on with any of those unset (or no enforcement source, or the
+  probe client unbuildable):** these routes answer the permanent local
+  `503` (`backend_unavailable`, `auth compute store is not configured`),
+  never the relay. The boot logs one WARN, `auth-G6d routes are not
+  mounted`, naming every missing variable (and the probe client when the
+  guard is what is missing), never a value, and the two routes.
+- **Grants:** the census (`docs/decisions/auth-g6d-census.md`) lists the
+  14 column-level grants the provider probe role needs. It reads a
+  revision's `sealed_secret` and `configuration`, may update only a
+  config's `status` and `updated_at`, and holds nothing on the audit
+  table.
+- **Egress:** the decided G6d exception to ruling N1 is a fail-closed
+  two-layer SSRF guard (census Egress and SSRF). Layer one is built: the
+  upstream injectable probe client (`eshu-hq/eshu#11862`, pinned
+  `go/coreserve v0.4.1`) fed by the strict `internal/idpegress` guarded
+  client (https only, every resolved address validated, pinned-IP dial,
+  no proxy, 5 redirects max); layer two is enforced egress from merged
+  `eshu-hq/eshu-api#619`. The pinned core library also refuses non-https
+  server-fetched URLs at create and update time. Do not set the DSN on a
+  deployment until an egress policy limits the pod to DNS, Postgres and
+  the named IdP hosts (`eshu-hq/eshu-api#484`).
+- **Primary pin:** set the provider probe DSN on the primary
+  (`target_session_attrs=read-write`), like the session DSN, so a config
+  created or updated by one request is tested and enabled by the next.
+- **Known answer:** an enable whose tested revision was replaced by a
+  concurrent update answers `409`, as core does.
+
+**Upgrade trap:** with the flag on and no provider probe DSN, an image at
+or past this change turns these two routes, which relay to core today,
+into permanent `503`s: an admin can no longer test or enable an IdP
+configuration. The provider probe role, its secret, its DSN and the
+egress policy must be live before such an image rolls to a flag-on
+deployment, and the image bump sets the DSN in the same change.
+`cmd/eshu-api-l2-preflight` fails a flag-on render without it.
 ## Auth compute flag: G7a SAML login
 
 `GET /api/v0/auth/saml/providers/{provider_id}/metadata`, `GET
