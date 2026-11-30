@@ -3,6 +3,8 @@
 
 package authwrite
 
+import "slices"
+
 // Pool names one auth library pool. The set is closed: it is the label
 // set the telemetry leaf (eshu-hq/eshu-api#513) emits as pool, and it
 // never grows with input.
@@ -29,6 +31,34 @@ const (
 	// setup write pool (role eshu_api_authlib_identity_write,
 	// column-level grants; eshu-hq/eshu-api#579).
 	IdentityWrite Pool = "identity_write"
+	// AdminWrite is the auth-G6a admin identity mutation pool:
+	// invitation revoke, role assignment grant and revoke, IdP group
+	// mapping create and delete, and the sign-in policy PATCH (role
+	// eshu_api_authlib_admin_write, column-level grants;
+	// eshu-hq/eshu-api#592).
+	AdminWrite Pool = "admin_write"
+	// ProviderWrite is the auth-G6b provider config write pool: create,
+	// update, revert, and disable. It seals secrets and never selects
+	// sealed_secret (role eshu_api_authlib_provider_write, column-level
+	// grants; eshu-hq/eshu-api#592).
+	ProviderWrite Pool = "provider_write"
+	// ProviderRead is the auth-G6c provider config read pool, SELECT-only
+	// with sealed_secret ciphertext (role eshu_api_authlib_provider_read;
+	// eshu-hq/eshu-api#592).
+	ProviderRead Pool = "provider_read"
+	// ProviderProbe is the auth-G6d provider enable and test-connection
+	// pool: a sealed read plus a status write, and outbound egress (role
+	// eshu_api_authlib_provider_probe, column-level grants;
+	// eshu-hq/eshu-api#592).
+	ProviderProbe Pool = "provider_probe"
+	// SAMLLogin is the auth-G7a SAML metadata, login, and ACS pool (role
+	// eshu_api_authlib_saml_login, column-level grants;
+	// eshu-hq/eshu-api#592).
+	SAMLLogin Pool = "saml_login"
+	// OAuthLogin is the auth-G7b OIDC and GitHub login and callback pool
+	// (role eshu_api_authlib_oauth_login, column-level grants;
+	// eshu-hq/eshu-api#592).
+	OAuthLogin Pool = "oauth_login"
 )
 
 // Environment names. A DSN travels by environment only
@@ -62,6 +92,36 @@ const (
 	// IdentityWriteMaxConnsEnv optionally overrides the identity write
 	// pool ceiling.
 	IdentityWriteMaxConnsEnv = "ESHU_API_AUTH_IDENTITY_WRITE_MAX_CONNS"
+	// AdminWriteDSNEnv names the admin write pool DSN.
+	AdminWriteDSNEnv = "ESHU_API_AUTH_ADMIN_WRITE_DSN"
+	// AdminWriteMaxConnsEnv optionally overrides the admin write pool
+	// ceiling.
+	AdminWriteMaxConnsEnv = "ESHU_API_AUTH_ADMIN_WRITE_MAX_CONNS"
+	// ProviderWriteDSNEnv names the provider write pool DSN.
+	ProviderWriteDSNEnv = "ESHU_API_AUTH_PROVIDER_WRITE_DSN"
+	// ProviderWriteMaxConnsEnv optionally overrides the provider write
+	// pool ceiling.
+	ProviderWriteMaxConnsEnv = "ESHU_API_AUTH_PROVIDER_WRITE_MAX_CONNS"
+	// ProviderReadDSNEnv names the provider read pool DSN.
+	ProviderReadDSNEnv = "ESHU_API_AUTH_PROVIDER_READ_DSN"
+	// ProviderReadMaxConnsEnv optionally overrides the provider read pool
+	// ceiling.
+	ProviderReadMaxConnsEnv = "ESHU_API_AUTH_PROVIDER_READ_MAX_CONNS"
+	// ProviderProbeDSNEnv names the provider probe pool DSN.
+	ProviderProbeDSNEnv = "ESHU_API_AUTH_PROVIDER_PROBE_DSN"
+	// ProviderProbeMaxConnsEnv optionally overrides the provider probe
+	// pool ceiling.
+	ProviderProbeMaxConnsEnv = "ESHU_API_AUTH_PROVIDER_PROBE_MAX_CONNS"
+	// SAMLLoginDSNEnv names the SAML login pool DSN.
+	SAMLLoginDSNEnv = "ESHU_API_AUTH_SAML_LOGIN_DSN"
+	// SAMLLoginMaxConnsEnv optionally overrides the SAML login pool
+	// ceiling.
+	SAMLLoginMaxConnsEnv = "ESHU_API_AUTH_SAML_LOGIN_MAX_CONNS"
+	// OAuthLoginDSNEnv names the OAuth login pool DSN.
+	OAuthLoginDSNEnv = "ESHU_API_AUTH_OAUTH_LOGIN_DSN"
+	// OAuthLoginMaxConnsEnv optionally overrides the OAuth login pool
+	// ceiling.
+	OAuthLoginMaxConnsEnv = "ESHU_API_AUTH_OAUTH_LOGIN_MAX_CONNS"
 )
 
 // Pool ceilings. The floor is 2 for the reason the adminwrite floor is 2
@@ -88,6 +148,24 @@ const (
 	// DefaultIdentityWriteMaxConns is the identity write ceiling when
 	// MAX_CONNS is not given.
 	DefaultIdentityWriteMaxConns = 2
+	// DefaultAdminWriteMaxConns is the admin write ceiling when MAX_CONNS
+	// is not given.
+	DefaultAdminWriteMaxConns = 2
+	// DefaultProviderWriteMaxConns is the provider write ceiling when
+	// MAX_CONNS is not given.
+	DefaultProviderWriteMaxConns = 2
+	// DefaultProviderReadMaxConns is the provider read ceiling when
+	// MAX_CONNS is not given.
+	DefaultProviderReadMaxConns = 2
+	// DefaultProviderProbeMaxConns is the provider probe ceiling when
+	// MAX_CONNS is not given.
+	DefaultProviderProbeMaxConns = 2
+	// DefaultSAMLLoginMaxConns is the SAML login ceiling when MAX_CONNS is
+	// not given.
+	DefaultSAMLLoginMaxConns = 2
+	// DefaultOAuthLoginMaxConns is the OAuth login ceiling when MAX_CONNS
+	// is not given.
+	DefaultOAuthLoginMaxConns = 2
 	// MinMaxConns is the smallest ceiling LoadConfig accepts.
 	MinMaxConns = 2
 )
@@ -96,16 +174,16 @@ const (
 const appNamePrefix = "eshu-api-authlib-"
 
 // order is the stable order every listing and rendering uses.
-var order = []Pool{Session, Audit, AdminRead, SessionWrite, IdentityLogin, IdentityWrite}
+var order = []Pool{
+	Session, Audit, AdminRead, SessionWrite, IdentityLogin, IdentityWrite,
+	AdminWrite, ProviderWrite, ProviderRead, ProviderProbe, SAMLLogin, OAuthLogin,
+}
 
 // All returns the closed pool set in stable order. It returns a copy.
 func All() []Pool { return append([]Pool(nil), order...) }
 
 // Valid reports whether p is one of the closed pools.
-func (p Pool) Valid() bool {
-	return p == Session || p == Audit || p == AdminRead || p == SessionWrite ||
-		p == IdentityLogin || p == IdentityWrite
-}
+func (p Pool) Valid() bool { return slices.Contains(order, p) }
 
 // DSNEnv is the DSN variable for p, or empty for an unknown pool.
 func (p Pool) DSNEnv() string {
@@ -122,6 +200,18 @@ func (p Pool) DSNEnv() string {
 		return IdentityLoginDSNEnv
 	case IdentityWrite:
 		return IdentityWriteDSNEnv
+	case AdminWrite:
+		return AdminWriteDSNEnv
+	case ProviderWrite:
+		return ProviderWriteDSNEnv
+	case ProviderRead:
+		return ProviderReadDSNEnv
+	case ProviderProbe:
+		return ProviderProbeDSNEnv
+	case SAMLLogin:
+		return SAMLLoginDSNEnv
+	case OAuthLogin:
+		return OAuthLoginDSNEnv
 	}
 	return ""
 }
@@ -142,6 +232,18 @@ func (p Pool) MaxConnsEnv() string {
 		return IdentityLoginMaxConnsEnv
 	case IdentityWrite:
 		return IdentityWriteMaxConnsEnv
+	case AdminWrite:
+		return AdminWriteMaxConnsEnv
+	case ProviderWrite:
+		return ProviderWriteMaxConnsEnv
+	case ProviderRead:
+		return ProviderReadMaxConnsEnv
+	case ProviderProbe:
+		return ProviderProbeMaxConnsEnv
+	case SAMLLogin:
+		return SAMLLoginMaxConnsEnv
+	case OAuthLogin:
+		return OAuthLoginMaxConnsEnv
 	}
 	return ""
 }
@@ -162,6 +264,18 @@ func (p Pool) DefaultMaxConns() int {
 		return DefaultIdentityLoginMaxConns
 	case IdentityWrite:
 		return DefaultIdentityWriteMaxConns
+	case AdminWrite:
+		return DefaultAdminWriteMaxConns
+	case ProviderWrite:
+		return DefaultProviderWriteMaxConns
+	case ProviderRead:
+		return DefaultProviderReadMaxConns
+	case ProviderProbe:
+		return DefaultProviderProbeMaxConns
+	case SAMLLogin:
+		return DefaultSAMLLoginMaxConns
+	case OAuthLogin:
+		return DefaultOAuthLoginMaxConns
 	}
 	return 0
 }

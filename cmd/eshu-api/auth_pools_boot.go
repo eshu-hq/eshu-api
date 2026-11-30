@@ -25,19 +25,25 @@ var openAuthWritePools = authwrite.Open
 // validatePrimaryLine(authPerReplicaConns(...), cfg.PerReplicaConns()). At
 // the defaults one enabled lane reserves 4 per replica (a writer pool of 2
 // plus the shared audit pool of 2) and no enabled lane reserves 0, so the
-// joint line is 14 + 4 = 18 of the 33 share with one lane on.
+// joint line is 26 + 4 = 30 of the 33 share with one lane on and all
+// twelve auth pools configured.
 const adminWritePerReplica = 0
 
-// openAuthPools loads and opens the auth library session, audit,
-// admin_read, session_write, identity_login, and identity_write pools
-// (issue #512, auth-G2 L0b; issue #556, auth-G3 L0b; issue #568, auth-G4
-// L0b; issue #579, auth-G5 L0b). The library auth step mounts the
-// auth-G2 reads on session and audit when both are configured (issue
-// #514, cmd/eshu-api/auth_g2_boot.go), the auth-G3 admin reads on
-// admin_read (issue #557), and the auth-G4 session and token lifecycle
-// routes on session_write (issue #569). No route uses identity_login or
-// identity_write on this build; the auth-G5a and auth-G5b muxes mount
-// the local credential and identity lifecycle routes on them.
+// openAuthPools loads and opens the twelve auth library pools: session,
+// audit, admin_read, session_write, identity_login, identity_write,
+// admin_write, provider_write, provider_read, provider_probe, saml_login,
+// and oauth_login (issue #512, auth-G2 L0b; issue #556, auth-G3 L0b;
+// issue #568, auth-G4 L0b; issue #579, auth-G5 L0b; issue #592, auth-G6
+// and auth-G7 L0b). The library auth step mounts the auth-G2 reads on
+// session and audit when both are configured (issue #514,
+// cmd/eshu-api/auth_g2_boot.go), the auth-G3 admin reads on admin_read
+// (issue #557), the auth-G4 session and token lifecycle routes on
+// session_write (issue #569), the auth-G5a local credential routes on
+// identity_login (issue #581), and the auth-G5b identity lifecycle and
+// first-run routes on identity_write (issue #582). No route uses the six
+// G6/G7 pools on this build; the auth-G6a, G6b, G6c, G6d, G7a, and G7b L1
+// leaves mount the admin identity writes, provider config writes, reads,
+// and probes, and the SAML and OAuth logins on them.
 //
 //   - Flag off (the default): reads only the compute flag and returns
 //     nil.
@@ -98,14 +104,14 @@ func openAuthPools(getenv func(string) string, log *slog.Logger) (*authwrite.Poo
 }
 
 // validatePrimaryLine checks the summed per-replica demand of every
-// primary-line pool family (the auth library pools, admin_read,
-// session_write, identity_login, and identity_write included, and the
-// adminwrite writer pools) against the live primary line, whose
-// per-replica share is poolbudget.PrimaryPerReplicaShare (33). At the
-// defaults the auth pools take 14 of it; each enabled admin mutation lane
-// adds its own pools (4 at the defaults for the first lane, 18 of 33
-// jointly), checked where the lane opens them (admin_mutation_pools.go).
-// Zero demand opens nothing and passes.
+// primary-line pool family (the configured auth library pools, all twelve
+// counted when set, and the adminwrite writer pools) against the live
+// primary line, whose per-replica share is
+// poolbudget.PrimaryPerReplicaShare (33). At the defaults the twelve auth
+// pools take 26 of it; each enabled admin mutation lane adds its own
+// pools (4 at the defaults for the first lane, 30 of 33 jointly, and at
+// most 7 next to the twelve auth pools), checked where the lane opens
+// them (admin_mutation_pools.go). Zero demand opens nothing and passes.
 func validatePrimaryLine(authPerReplica, adminWritePerReplica int) error {
 	total := poolbudget.SaturatingAdd(authPerReplica, adminWritePerReplica)
 	if total == 0 {

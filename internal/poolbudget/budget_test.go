@@ -240,6 +240,41 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if err := second.Validate(); err == nil {
 		t.Fatal("23 per replica on 2 + 1 replicas = 1002 must refuse")
 	}
+	// G6/G7 L0b (eshu-hq/eshu-api#592): the auth admin_write,
+	// provider_write, provider_read, provider_probe, saml_login, and
+	// oauth_login pools (2 each) take the auth library demand from 14 to
+	// 26. One enabled admin mutation lane's 4 makes the joint line 30 of
+	// 33, and the admin mutation pools may now reserve at most 7 next to
+	// the twelve auth pools.
+	if got := PrimaryLine(26).Total(); got != 985 {
+		t.Fatalf("auth with all twelve pools total = %d, want 985", got)
+	}
+	if got := PrimaryLine(26 + 4).Total(); got != 993 {
+		t.Fatalf("auth 26 plus one admin mutation lane total = %d, want 993", got)
+	}
+	if spare := PrimaryPerReplicaShare() - (26 + 4); spare != 3 {
+		t.Fatalf("share left after auth 26 + one lane 4 = %d, want 3", spare)
+	}
+	if err := PrimaryLine(26 + 7).Validate(); err != nil {
+		t.Fatalf("auth 26 + adminwrite 7 = 999 must pass: %v", err)
+	}
+	if err := PrimaryLine(26 + 8).Validate(); err == nil {
+		t.Fatal("auth 26 + adminwrite 8 = 1001 must refuse")
+	}
+	// A second steady replica (2 + 1 surge) cuts the share to 22, which
+	// the twelve auth pools alone (26) no longer fit: once
+	// PrimaryMaxReplicas is 2, the boot refuses all twelve DSNs set at the
+	// defaults, before any admin mutation lane. 22 is the most they could
+	// take.
+	twelve := PrimaryLine(26)
+	twelve.MaxReplicas = 2
+	if err := twelve.Validate(); err == nil || twelve.Total() != 1011 {
+		t.Fatalf("26 per replica on 2 + 1 replicas = %d (%v), want 1011 refusing", twelve.Total(), err)
+	}
+	twelve.PerReplicaMaxConns = 22
+	if err := twelve.Validate(); err != nil || twelve.Total() != 999 {
+		t.Fatalf("22 per replica on 2 + 1 replicas = %d (%v), want 999 passing", twelve.Total(), err)
+	}
 }
 
 // TestPrimaryPerReplicaShare pins the share every primary-line pool

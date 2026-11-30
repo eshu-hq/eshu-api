@@ -30,7 +30,8 @@ var (
 	g5IdentityWriteDSN = strings.Replace(g2SentinelDSN, "g2user7d", "g5ident7d", 1)
 )
 
-// sixAuthPoolEnv sets the flag and all six auth library DSNs.
+// sixAuthPoolEnv sets the flag and the first six auth library DSNs
+// (session through identity_write).
 func sixAuthPoolEnv() map[string]string {
 	env := fourAuthPoolEnv()
 	env[authwrite.IdentityLoginDSNEnv] = g5IdentityLoginDSN
@@ -60,7 +61,8 @@ func TestOpenAuthPoolsOpensIdentityPools(t *testing.T) {
 	}
 	out := logs.String()
 	for _, want := range []string{
-		"configured=\"[session audit admin_read session_write identity_login identity_write]\"", "absent=[]",
+		"configured=\"[session audit admin_read session_write identity_login identity_write]\"",
+		"absent=\"[admin_write provider_write provider_read provider_probe saml_login oauth_login]\"",
 		"per_replica_conns=14", "primary_line_total=961",
 	} {
 		if !strings.Contains(out, want) {
@@ -89,19 +91,19 @@ func TestOpenAuthPoolsIdentityPoolsAbsentListed(t *testing.T) {
 			"both",
 			[]string{authwrite.IdentityLoginDSNEnv, authwrite.IdentityWriteDSNEnv},
 			[]authwrite.Pool{authwrite.IdentityLogin, authwrite.IdentityWrite},
-			"absent=\"[identity_login identity_write]\"", "per_replica_conns=10",
+			"absent=\"[identity_login identity_write admin_write provider_write provider_read provider_probe saml_login oauth_login]\"", "per_replica_conns=10",
 		},
 		{
 			"identity_login",
 			[]string{authwrite.IdentityLoginDSNEnv},
 			[]authwrite.Pool{authwrite.IdentityLogin},
-			"absent=[identity_login]", "per_replica_conns=12",
+			"absent=\"[identity_login admin_write provider_write provider_read provider_probe saml_login oauth_login]\"", "per_replica_conns=12",
 		},
 		{
 			"identity_write",
 			[]string{authwrite.IdentityWriteDSNEnv},
 			[]authwrite.Pool{authwrite.IdentityWrite},
-			"absent=[identity_write]", "per_replica_conns=12",
+			"absent=\"[identity_write admin_write provider_write provider_read provider_probe saml_login oauth_login]\"", "per_replica_conns=12",
 		},
 	}
 	for _, tc := range cases {
