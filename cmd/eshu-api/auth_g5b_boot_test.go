@@ -117,9 +117,14 @@ func TestAuthG5bBootMountsTheLibrary(t *testing.T) {
 	if warns := g5bWarnLines(logs); len(warns) != 0 {
 		t.Errorf("auth-G5b WARN lines with the identity_write pool set: %v", warns)
 	}
-	gated := map[string]bool{"POST /api/v0/auth/local/users/{user_id}/password": true,
-		"POST /api/v0/auth/local/users/{user_id}/mfa-reset": true, "POST /api/v0/auth/local/users/{user_id}/disable": true,
-		"POST /api/v0/auth/local/invitations": true, "POST /api/v0/auth/local/bootstrap": true, "POST /api/v0/auth/local/break-glass": true}
+	gated := map[string]bool{
+		"POST /api/v0/auth/local/users/{user_id}/password":  true,
+		"POST /api/v0/auth/local/users/{user_id}/mfa-reset": true,
+		"POST /api/v0/auth/local/users/{user_id}/disable":   true,
+		"POST /api/v0/auth/local/invitations":               true,
+		"POST /api/v0/auth/local/bootstrap":                 true,
+		"POST /api/v0/auth/local/break-glass":               true,
+	}
 	for _, route := range api.AuthG5bRoutes() {
 		rec := g5bRequest(srv.Handler(""), route, func(*http.Request) {})
 		if strings.Contains(rec.Body.String(), "auth compute store is not configured") {
@@ -186,7 +191,9 @@ func TestAuthG5bBootWithoutPoolMountsNothing(t *testing.T) {
 			if !strings.Contains(logs.String(), `"auth_g5b_mounted":false`) {
 				t.Errorf("boot log %q lacks auth_g5b_mounted=false", logs.String())
 			}
-			cookie := func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "g5b-boot-cookie"}) }
+			cookie := func(r *http.Request) {
+				r.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "g5b-boot-cookie"})
+			}
 			for _, route := range api.AuthG5bRoutes() {
 				for i, cred := range []func(*http.Request){bearer("key"), cookie, func(*http.Request) {}} {
 					rec := g5bRequest(srv.Handler(""), route, cred)
