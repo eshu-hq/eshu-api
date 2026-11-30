@@ -20,8 +20,9 @@
 //     ESHU_API_AUTH_SESSION_WRITE_DSN (auth-G4), ESHU_API_AUTH_IDENTITY_LOGIN_DSN
 //     (auth-G5a), ESHU_API_AUTH_IDENTITY_WRITE_DSN (auth-G5b) and
 //     ESHU_API_AUTH_ADMIN_WRITE_DSN (auth-G6a),
-//     ESHU_API_AUTH_PROVIDER_WRITE_DSN (auth-G6b) and
-//     ESHU_API_AUTH_PROVIDER_READ_DSN (auth-G6c) in the same change.
+//     ESHU_API_AUTH_PROVIDER_WRITE_DSN (auth-G6b),
+//     ESHU_API_AUTH_PROVIDER_READ_DSN (auth-G6c) and
+//     ESHU_API_AUTH_SAML_LOGIN_DSN (auth-G7a) in the same change.
 //   - local_auth (e): ESHU_LOCAL_AUTH not on beside a G2 DSN.
 //   - egress_policy (g): the G6d provider_probe and G7b oauth_login
 //     DSNs (eshu-hq/eshu-api#619) need a restrictive egress
