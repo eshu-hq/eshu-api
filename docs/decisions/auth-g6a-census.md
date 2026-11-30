@@ -7,9 +7,10 @@ leaf. Any lane move after this census must diff against this table and
 update it in the same change.
 
 **Baseline identity** — branch `drive/594-g6a-l1-admin-write`, on the
-G6/G7 L1-prep tip `5b91db1` (the behavior-neutral G6 and G7 seams of
-`eshu-hq/eshu-api#593`), itself on `origin/main 51ed0bf` ("Merge pull
-request #612", the six G6/G7 pool kinds of `eshu-hq/eshu-api#592`).
+auth-G6b L1 tip `4a33d3a` (`drive/597-g6b-l1-provider-write`, PR #614),
+itself on `origin/main 2566dff` ("Merge pull request #613", the
+behavior-neutral G6 and G7 seams of `eshu-hq/eshu-api#593`, over the six
+G6/G7 pool kinds of `eshu-hq/eshu-api#592`).
 Pinned library `go/coreserve v0.3.0`, whose `go.mod` pins the core module
 `github.com/eshu-hq/eshu/go v0.0.0-20261129140621-f0b5ae9a3661`. Every
 `core:` reference below is a path under `internal/` inside that pinned
