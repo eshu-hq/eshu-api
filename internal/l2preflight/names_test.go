@@ -52,6 +52,7 @@ func TestPreflightNamesMatchTheBoot(t *testing.T) {
 		"authwrite.AdminWriteDSNEnv":       authwrite.AdminWriteDSNEnv,
 		"authwrite.ProviderWriteDSNEnv":    authwrite.ProviderWriteDSNEnv,
 		"authwrite.ProviderReadDSNEnv":     authwrite.ProviderReadDSNEnv,
+		"authwrite.OAuthLoginDSNEnv":       authwrite.OAuthLoginDSNEnv,
 		"cmd/eshu-api apiKeyEnvVar":        bootConst(t, "apiKeyEnvVar"),
 		"cmd/eshu-api localAuthEnvVar":     bootConst(t, "localAuthEnvVar"),
 		"cmd/eshu-api oidcBearerAudience":  bootConst(t, "oidcBearerAudienceEnv"),
@@ -78,10 +79,12 @@ func TestPreflightNamesMatchTheBoot(t *testing.T) {
 	// provider_write pool (row since eshu-hq/eshu-api#597) and the G6c
 	// provider_read pool (row since eshu-hq/eshu-api#600). The G6/G7
 	// provider_probe, saml_login, and oauth_login pools
-	// (eshu-hq/eshu-api#592) are pending their rows until the auth-G6d,
-	// G7a, and G7b L1 leaves extend the preflight; each must then leave
-	// the pending set. A thirteenth pool must trip this until its wave
-	// adds its row.
+	// (eshu-hq/eshu-api#592) are pending their flag_dsns rows until the
+	// auth-G6d, G7a, and G7b L1 leaves extend the preflight; each must
+	// then leave the pending set. The oauth_login pool already carries
+	// the egress_policy row (eshu-hq/eshu-api#609), which is not a
+	// flag_dsns row, so it stays pending here. A thirteenth pool must
+	// trip this until its wave adds its row.
 	pending := map[authwrite.Pool]bool{
 		authwrite.ProviderProbe: true, authwrite.SAMLLogin: true, authwrite.OAuthLogin: true,
 	}

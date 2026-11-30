@@ -293,6 +293,25 @@ process default `slog` logger (stderr), not the eshu-api JSON logger,
 with the driver error text and no request value. No metric family is
 added.
 
+The four auth-G7b OIDC and GitHub login routes (`eshu-hq/eshu-api#609`:
+login start and callback for each family) file as G1-local outcomes while
+the lane stays unmounted, never a core outcome. With the compute flag on
+and the G7b routes unmounted (the oauth login DSN, a G2 DSN, an
+enforcement source, or the guarded login egress client absent), the boot
+logs one WARN, `auth-G7b routes are not mounted: ...`, naming the four
+routes (from the seam's own list, `api.AuthG7bRoutes`), with `flag` and
+`absent` (variable names, never values); the four routes then answer the
+local `503` and log no WARN per request. With either IdP family configured
+as live, the boot refuses instead, naming the flag and the guard
+requirement, never a value. The library wiring info line carries
+`auth_g7b_mounted` (false until the mountable form lands). The login start
+legs carry no body; the callback legs carry the OAuth `code` and `state`
+in the query, and the lane never logs the query: the request log line,
+spans and metrics carry no query, secret, bearer, cookie or CSRF value
+(`TestAuthG7bRequestLogNeverCarriesQueryOrSecrets`). No `eshu_api_*`
+family is added; the `auth_library_oauth_login` connect-failure rows
+appear only with the mountable form. No metric family is added.
+
 The three auth-G6c provider-config reads (`eshu-hq/eshu-api#600`:
 `GET /api/v0/auth/admin/provider-configs`, `.../{provider_config_id}`,
 and `.../{provider_config_id}/revisions`) file the same way as the
