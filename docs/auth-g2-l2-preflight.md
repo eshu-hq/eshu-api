@@ -43,6 +43,7 @@ Exit status: `0` when every row passes, `1` on any `FAIL` or `UNKNOWN`,
 | `flag_dsns` | a truthy flag (`1` or `true`, trimmed, any case) needs `ESHU_API_AUTH_READ_DSN`, `ESHU_API_AUTH_SESSION_DSN`, `ESHU_API_AUTH_AUDIT_DSN`, `ESHU_API_AUTH_ADMIN_READ_DSN` (auth-G3), `ESHU_API_AUTH_SESSION_WRITE_DSN` (auth-G4), `ESHU_API_AUTH_IDENTITY_LOGIN_DSN` (auth-G5a), `ESHU_API_AUTH_IDENTITY_WRITE_DSN` (auth-G5b), `ESHU_API_AUTH_ADMIN_WRITE_DSN` (auth-G6a), `ESHU_API_AUTH_PROVIDER_WRITE_DSN` (auth-G6b) and `ESHU_API_AUTH_PROVIDER_READ_DSN` (auth-G6c) | the flag is on and a DSN is absent or an empty literal (the upgrade trap in [the G2 census](decisions/auth-g2-census.md#upgrade-trap), and the same trap for each later wave: [G3](decisions/auth-g3-census.md#upgrade-trap), [G4](decisions/auth-g4-census.md#upgrade-trap), [G5a](decisions/auth-g5a-census.md#upgrade-trap), [G5b](decisions/auth-g5b-census.md#upgrade-trap), [G6a](decisions/auth-g6a-census.md#upgrade-trap), [G6b](decisions/auth-g6b-census.md#upgrade-trap), [G6c](decisions/auth-g6c-census.md#upgrade-trap)). The tool checks presence only; it never reads a DSN, so the primary pin (`target_session_attrs=read-write`) the admin_read, session_write, identity_login, identity_write, admin_write, provider_write and provider_read DSNs need is enforced by the boot's pool pin on connect, not here. |
 | `local_auth` | `ESHU_LOCAL_AUTH` not on beside a G2 DSN | local auth is on and a session or audit DSN is set. The boot refuses this pair only with the flag on; the preflight refuses it either way. |
 | `env_from` | every `envFrom` source resolves from the render | never fails: an unresolved source is always `UNKNOWN` |
+| `egress_policy` | a set `ESHU_API_AUTH_PROVIDER_PROBE_DSN` (auth-G6d) or `ESHU_API_AUTH_OAUTH_LOGIN_DSN` (auth-G7b) needs a restrictive egress `NetworkPolicy` selecting the dest workload in its own namespace | no egress-governing policy selects the dest workload, or a selecting policy allows all egress (an empty rule, an empty `to`, or a `0.0.0.0/0` / `::/0` `ipBlock` that leaves a protected range uncovered). Policies are additive-allow, so one permissive policy fails even beside restrictive ones |
 
 `UNKNOWN` means the render cannot decide, and it never counts as a pass.
 The causes:
@@ -66,9 +67,19 @@ The causes:
 - a scoped-token path behind a secret, a relative path, a path on the
   image filesystem or on an `emptyDir`, hostPath, claim or CSI volume, a
   `subPathExpr` mount, or two workloads in different namespaces.
+- an egress verdict the render cannot decide: a `podSelector` with
+  `matchExpressions`, pod labels the render does not carry, a malformed
+  CIDR, or an unrecognized peer shape. The row is `UNKNOWN`, never `PASS`.
 
 Resolve an `UNKNOWN` by changing the render so the preflight can see the
 answer, or record why it holds in the L2 issue. Do not treat it as a pass.
+
+A `0.0.0.0/0` allow-all reads restrictive only with every protected range
+carved out: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
+`127.0.0.0/8`, `100.64.0.0/10` and `169.254.0.0/16` (plus `fe80::/10`,
+`fc00::/7` and `::1/128` for `::/0`). A cluster running pod or service
+CIDRs outside this set must narrow the allow instead of relying on the
+carve-out: the gate cannot see the cluster's live ranges.
 
 ## What the output carries
 
@@ -103,13 +114,15 @@ flag_dsns           ESHU_API_AUTH_ADMIN_WRITE_DSN     dest  secretKeyRef  PASS  
 flag_dsns           ESHU_API_AUTH_PROVIDER_WRITE_DSN  dest  secretKeyRef  PASS     set
 flag_dsns           ESHU_API_AUTH_PROVIDER_READ_DSN   dest  secretKeyRef  PASS     set
 local_auth          ESHU_LOCAL_AUTH                   dest  envFrom       UNKNOWN  undecided
+egress_policy       ESHU_API_AUTH_PROVIDER_PROBE_DSN  dest  envFrom       UNKNOWN  presence_unknown
+egress_policy       ESHU_API_AUTH_OAUTH_LOGIN_DSN     dest  envFrom       UNKNOWN  presence_unknown
 env_from            -                                 dest  envFrom       UNKNOWN  secret_ref
 verdict: UNKNOWN
 ```
 
 This dest container also loads an `envFrom` `secretRef`. The preflight
-cannot rule out `ESHU_AUTH_RESOURCE_URI` or `ESHU_LOCAL_AUTH` coming from
-it, so the run exits `1`.
+cannot rule out `ESHU_AUTH_RESOURCE_URI`, `ESHU_LOCAL_AUTH`, or either
+outbound DSN coming from it, so the run exits `1`.
 
 ## What it does not cover
 

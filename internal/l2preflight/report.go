@@ -45,6 +45,10 @@ const (
 	CheckFlagDSNs = "flag_dsns"
 	// CheckLocalAuth (e): ESHU_LOCAL_AUTH not on beside a G2 DSN.
 	CheckLocalAuth = "local_auth"
+	// CheckEgressPolicy (g): the G6d provider_probe and G7b oauth_login
+	// DSNs (eshu-hq/eshu-api#619) need a restrictive egress NetworkPolicy
+	// selecting the dest workload.
+	CheckEgressPolicy = "egress_policy"
 	// CheckEnvFrom (f): an envFrom source the render cannot resolve.
 	CheckEnvFrom = "env_from"
 )
