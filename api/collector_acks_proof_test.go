@@ -5,63 +5,42 @@ package api
 
 import (
 	"bytes"
-	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 
-	"github.com/eshu-hq/eshu-api/internal/adminread"
+	"github.com/eshu-hq/eshu-api/internal/failureread"
 )
 
-// acksProofPool answers the acknowledgements statements by shape: a
-// primary, one acknowledgement of class, and one projected hosted
-// instance. A hosted-sensitive class makes the production reader issue
-// the instance read; any other class does not. It emits no spans by
-// design.
-type acksProofPool struct{ class string }
-
-func (p acksProofPool) Query(_ context.Context, sql string, _ ...any) (pgx.Rows, error) {
-	at := time.Date(2026, 11, 29, 11, 0, 0, 0, time.UTC)
-	switch {
-	case strings.Contains(sql, "pg_is_in_recovery"):
-		return &failuresProofRows{records: [][]any{{false}}}, nil
-	case strings.Contains(sql, "FROM collector_instances"):
-		return &failuresProofRows{records: [][]any{{"inst-1", "jira", true, true}}}, nil
-	default:
-		return &failuresProofRows{records: [][]any{{"jira", "inst-1", "s1", p.class, at, "w1", "r", "shared_token", "", at}}}, nil
-	}
-}
-
-func (acksProofPool) Close() {}
-
-// acksProofHandler wires the lane ON over the production reader on a
-// proof pool with class.
-func acksProofHandler(class string) (http.Handler, *CoreCallCounter, *RecordingStoreSpans) {
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithCollectorAcksCompute(true).
-		WithCollectorAckStore(adminread.NewStoreFromPool(acksProofPool{class: class}))
+// acksProofHandler wires the lane ON over the production adapter and
+// core's real reader on a scripted database with class.
+func acksProofHandler(t *testing.T, class string) (http.Handler, *CoreCallCounter, *RecordingStoreSpans, *readerProofDB) {
+	t.Helper()
+	store, db := readerProofStore(t, class)
+	srv := NewServer("http://core.invalid", skeletonTestKey).WithCollectorAcksCompute(true).WithCollectorAckStore(store)
 	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
-	return withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset)), counter, rec
+	return withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset)), counter, rec, db
 }
 
 // TestCollectorAcksProofRead is the P-READ proof: a shared-key ON
-// success emits the reader's postgresql/read spans from the production
-// store path (two for a hosted-insensitive record, three when the
-// record needs its instance), the credential-less denial stays
+// success emits internal/failureread's two postgresql/read spans (the
+// primary check and core's read) from the production store path, core's
+// reader runs one statement for a hosted-insensitive record and two when
+// the record needs its instance, the credential-less denial stays
 // span-silent, and every leg has zero core-origin calls.
 func TestCollectorAcksProofRead(t *testing.T) {
 	t.Parallel()
 
-	for class, spans := range map[string]int{"permission_hidden": 2, "vendor.custom-fault": 3} {
-		handler, counter, rec := acksProofHandler(class)
+	for class, statements := range map[string]int32{"permission_hidden": 2, "vendor.custom-fault": 3} {
+		const spans = 2
+		handler, counter, rec, db := acksProofHandler(t, class)
 		RunProof(t, handler, counter, rec, []ProofCase{
 			{
 				Name: "collector-acks local success " + class, Kind: ProofRead,
@@ -75,16 +54,19 @@ func TestCollectorAcksProofRead(t *testing.T) {
 				WantStatuses: []int{http.StatusUnauthorized},
 			},
 		})
+		if got := db.queries.Load(); got != statements {
+			t.Errorf("%s: %d statements, want %d", class, got, statements)
+		}
 	}
 }
 
 // TestCollectorAcksProofFlow is the P-FLOW proof: an ordered shared-key
 // flow (bad JSON 400, success, v1-alias success) with zero core calls
-// and the six store spans of the two sensitive reads, plus the denial.
+// and the four store spans of the two sensitive reads, plus the denial.
 func TestCollectorAcksProofFlow(t *testing.T) {
 	t.Parallel()
 
-	handler, counter, rec := acksProofHandler("vendor.custom-fault")
+	handler, counter, rec, _ := acksProofHandler(t, "vendor.custom-fault")
 	RunProof(t, handler, counter, rec, []ProofCase{
 		{
 			Name: "collector-acks ordered flow", Kind: ProofFlow,
@@ -94,7 +76,7 @@ func TestCollectorAcksProofFlow(t *testing.T) {
 				{Method: http.MethodPost, Path: "/api/v1/admin/collector-failures/acknowledgements/query", Credential: "valid", Body: `{}`},
 			},
 			WantStatuses: []int{http.StatusBadRequest, http.StatusOK, http.StatusOK},
-			WantSpans:    []StoreSpanExpectation{{System: StoreSystemPostgreSQL, Operation: StoreOpRead, Min: 6, Max: 6}},
+			WantSpans:    []StoreSpanExpectation{{System: StoreSystemPostgreSQL, Operation: StoreOpRead, Min: 4, Max: 4}},
 		},
 		{
 			Name: "collector-acks flow denial", Kind: ProofFlow,
@@ -107,16 +89,18 @@ func TestCollectorAcksProofFlow(t *testing.T) {
 // TestCollectorAcksTelemetry drives the ON lane through every closed
 // result and pins the counter, the dispatch outcome, the log level and
 // fields, that collector_kind and instance_id are logged only for a
-// not-current refusal (taken from the error), and that no reason, scope,
+// not-current refusal (taken from the error, so empty when the filter
+// pinned neither), and that no reason, scope,
 // work item, stored correlation id, caller selector, or backend text
 // reaches the log.
 func TestCollectorAcksTelemetry(t *testing.T) {
 	t.Parallel()
 
-	grant := &adminread.TerminalFailureReadError{Step: adminread.TerminalFailureStepAcks, SQLStateCode: "42501", Err: &pgconn.PgError{Code: "42501", Message: "permission denied hunter2"}}
-	schema := &adminread.TerminalFailureReadError{Step: adminread.TerminalFailureStepAckInstances, SQLStateCode: "42703", Err: &pgconn.PgError{Code: "42703"}}
-	notCurrent := &adminread.TerminalFailureReadError{Step: adminread.TerminalFailureStepAckInstances, Err: &adminread.AckInstanceProjectionNotCurrentError{Kind: "nc-kind", InstanceID: "nc-instance"}}
-	replica := &adminread.TerminalFailureReadError{Step: adminread.TerminalFailureStepPrimary, Err: adminread.ErrTerminalFailureReplica}
+	grant := &failureread.ReadError{Step: failureread.StepStore, SQLStateCode: "42501", Err: &pgconn.PgError{Code: "42501", Message: "permission denied hunter2"}}
+	schema := &failureread.ReadError{Step: failureread.StepStore, SQLStateCode: "42703", Err: &pgconn.PgError{Code: "42703"}}
+	notCurrent := &failureread.ReadError{Step: failureread.StepStore, Err: &failureread.ProjectionNotCurrentError{Kind: "nc-kind", InstanceID: "nc-instance"}}
+	notCurrentUnpinned := &failureread.ReadError{Step: failureread.StepStore, Err: &failureread.ProjectionNotCurrentError{}}
+	replica := &failureread.ReadError{Step: failureread.StepPrimary, Err: failureread.ErrReplica}
 	family := classifyFamily(adminCollectorAcksQueryPath)
 	if family != "terminal_failure" {
 		t.Fatalf("family = %q, want terminal_failure", family)
@@ -129,18 +113,19 @@ func TestCollectorAcksTelemetry(t *testing.T) {
 		allowed               bool
 		result, stage, reason string
 		sqlstate, level, via  string
-		logsInstance          bool
+		logged                []string // kind and instance, nil when not logged
 		items                 float64
 	}{
-		{"ok", &fakeCollectorAckStore{records: collectorAcksTestRecords()}, collectorAcksBody, true, "ok", "", "", "", "INFO", outcomeLocalOK, false, 2},
-		{"ok empty", &fakeCollectorAckStore{}, collectorAcksBody, true, "ok", "", "", "", "INFO", outcomeLocalOK, false, 0},
-		{"bad request", &fakeCollectorAckStore{}, `[`, true, "bad_request", "validate", "invalid_request", "", "WARN", outcomeLocalOK, false, 0},
-		{"denied", &fakeCollectorAckStore{}, collectorAcksBody, false, "denied", "authorize", "not_all_scopes", "", "WARN", outcomeDenied, false, 0},
-		{"unconfigured", nil, collectorAcksBody, true, "unconfigured", "validate", "store_unset", "", "ERROR", outcomeLocal503, false, 0},
-		{"standby", &fakeCollectorAckStore{err: replica}, collectorAcksBody, true, "unconfigured", "primary_check", "replica", "", "ERROR", outcomeLocal503, false, 0},
-		{"not current", &fakeCollectorAckStore{err: notCurrent}, collectorAcksBody, true, "projection_not_current", "ack_instances_read", "projection_not_current", "", "ERROR", outcomeLocalOK, true, 0},
-		{"grant missing", &fakeCollectorAckStore{err: grant}, collectorAcksBody, true, "failed", "acks_read", "grant_missing", "42501", "ERROR", outcomeLocalOK, false, 0},
-		{"schema missing", &fakeCollectorAckStore{err: schema}, collectorAcksBody, true, "failed", "ack_instances_read", "schema_missing", "42703", "ERROR", outcomeLocalOK, false, 0},
+		{"ok", &fakeCollectorAckStore{records: collectorAcksTestRecords()}, collectorAcksBody, true, "ok", "", "", "", "INFO", outcomeLocalOK, nil, 2},
+		{"ok empty", &fakeCollectorAckStore{}, collectorAcksBody, true, "ok", "", "", "", "INFO", outcomeLocalOK, nil, 0},
+		{"bad request", &fakeCollectorAckStore{}, `[`, true, "bad_request", "validate", "invalid_request", "", "WARN", outcomeLocalOK, nil, 0},
+		{"denied", &fakeCollectorAckStore{}, collectorAcksBody, false, "denied", "authorize", "not_all_scopes", "", "WARN", outcomeDenied, nil, 0},
+		{"unconfigured", nil, collectorAcksBody, true, "unconfigured", "validate", "store_unset", "", "ERROR", outcomeLocal503, nil, 0},
+		{"standby", &fakeCollectorAckStore{err: replica}, collectorAcksBody, true, "unconfigured", "primary_check", "replica", "", "ERROR", outcomeLocal503, nil, 0},
+		{"not current", &fakeCollectorAckStore{err: notCurrent}, collectorAcksBody, true, "projection_not_current", "store", "projection_not_current", "", "ERROR", outcomeLocalOK, []string{"nc-kind", "nc-instance"}, 0},
+		{"not current unpinned", &fakeCollectorAckStore{err: notCurrentUnpinned}, collectorAcksBody, true, "projection_not_current", "store", "projection_not_current", "", "ERROR", outcomeLocalOK, []string{"", ""}, 0},
+		{"grant missing", &fakeCollectorAckStore{err: grant}, collectorAcksBody, true, "failed", "store", "grant_missing", "42501", "ERROR", outcomeLocalOK, nil, 0},
+		{"schema missing", &fakeCollectorAckStore{err: schema}, collectorAcksBody, true, "failed", "store", "schema_missing", "42703", "ERROR", outcomeLocalOK, nil, 0},
 	} {
 		var buf bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&buf, nil)))
@@ -163,11 +148,11 @@ func TestCollectorAcksTelemetry(t *testing.T) {
 			t.Errorf("%s: stage %v reason %v sqlstate %v, want %s %s %q", tc.name, line["stage"], line["reason"], line["sqlstate"], tc.stage, tc.reason, tc.sqlstate)
 		}
 		_, hasKind := line["collector_kind"]
-		if hasKind != tc.logsInstance {
-			t.Errorf("%s: collector_kind logged %v, want %v", tc.name, hasKind, tc.logsInstance)
+		if hasKind != (tc.logged != nil) {
+			t.Errorf("%s: collector_kind logged %v, want %v", tc.name, hasKind, tc.logged != nil)
 		}
-		if tc.logsInstance && (line["collector_kind"] != "nc-kind" || line["instance_id"] != "nc-instance") {
-			t.Errorf("%s: kind %v instance %v, want the refused instance", tc.name, line["collector_kind"], line["instance_id"])
+		if tc.logged != nil && (line["collector_kind"] != tc.logged[0] || line["instance_id"] != tc.logged[1]) {
+			t.Errorf("%s: kind %v instance %v, want %q", tc.name, line["collector_kind"], line["instance_id"], tc.logged)
 		}
 		for _, leak := range []string{"scope-zzz", "wi-zzz", "reason-zzz", "stored-corr-zzz", "sel-inst-zzz", "sel-scope-zzz", "jira", "hunter2"} {
 			if strings.Contains(buf.String(), leak) {

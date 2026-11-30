@@ -23,9 +23,9 @@ import (
 // Redaction: raw failure classes and operations never reach this file
 // (the store bounds them). scope_id, work_item_id, and the cursor go to
 // the response body only. collector_kind and instance_id are logged
-// only when the read proved the instance row matched (items returned,
-// a not-current refusal, or a list-step failure), so a caller-supplied
-// selector that names nothing never reaches a log. Errors are logged as
+// only when the read proved the instance row matched (items returned or
+// a not-current refusal), so a caller-supplied selector that names
+// nothing never reaches a log. Errors are logged as
 // a closed reason and the SQLSTATE, never err.Error().
 
 // Closed operation labels of eshu_api_terminal_failure_reads_total.
@@ -64,13 +64,15 @@ var terminalFailureReadResults = []string{
 	terminalFailureResultClientCancel, terminalFailureResultFailed,
 }
 
-// terminalFailureStoreSteps are the store step labels the readers emit
-// (internal/adminread TerminalFailureStep*); anything else files as
-// "store".
-var terminalFailureStoreSteps = []string{"primary_check", "instance_read", "list_read", "acks_read", "ack_instances_read"}
+// terminalFailureStoreSteps are the store step labels the served store
+// emits (internal/failureread StepPrimary and StepStore); anything else
+// files as "store".
+var terminalFailureStoreSteps = []string{"primary_check", terminalFailureStageStore}
 
-// Structural views of the store-side typed errors. The api package reads
-// them by method so it imports neither internal/adminread nor pgx.
+// Structural views of the store-side typed errors (internal/failureread
+// ReadError, ErrReplica, and ProjectionNotCurrentError). The api package
+// reads them by method so it imports neither internal/failureread nor
+// pgx.
 type (
 	terminalFailureStepError interface {
 		TerminalFailureStep() string
@@ -177,8 +179,7 @@ func classifyTerminalFailureError(ctx context.Context, err error, note *terminal
 		replica    terminalFailureUnconfiguredError
 		notCurrent terminalFailureNotCurrentError
 	)
-	result, reason := terminalFailureResultFailed, terminalFailureReasonUnclassified
-	matched := stage == "list_read"
+	result, reason, matched := terminalFailureResultFailed, terminalFailureReasonUnclassified, false
 	switch {
 	case errors.As(err, &replica) && replica.TerminalFailureUnconfigured():
 		result, reason = terminalFailureResultUnconfigured, "replica"

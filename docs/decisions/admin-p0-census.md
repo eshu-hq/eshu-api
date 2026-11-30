@@ -568,8 +568,8 @@ UNKNOWN, never inferred from the route name.
 | 170 | `GET /api/v0/admin/reindex/progress` | A trio | PG-only reads (via writer-handle maintenance stores) | UNKNOWN beyond shared key + core backstop | read; no write |
 | 171 | `GET /api/v0/admin/shared-projection/tuning-report` | A trio | none (static pinned constants) | UNKNOWN beyond shared key + core backstop | read; no store |
 | 319 | `POST /api/v0/admin/changed-since/poisoned-links/query` | B query | PG-only bounded read via `readStore` | UNKNOWN beyond shared key + core backstop | read-only candidate |
-| 321 | `POST /api/v0/admin/collector-failures/acknowledgements/query` | C terminal-failure | PG read via Acknowledger (writer store, not `ReadStore`, `collector_terminal_failure_ack.go` at `826eb8b9d2`); flag-gated dest lane: `coreserve.NewCollectorFailureReader` behind `internal/failureread` on the dedicated primary-pinned reader pool (`CollectorFailureReadGrants`, probed at boot; typed #11715 projection read only for hosted-sensitive records); the `internal/adminread` + `internal/terminalfailure` mirror is retained unwired as the differential oracle; not migrated until live proof | UNKNOWN beyond shared key + core backstop | read-only; no write, lock, or audit |
-| 322 | `POST /api/v0/admin/collector-failures/query` | C terminal-failure | PG read via Acknowledger (writer store, not `ReadStore`, `collector_terminal_failure_list.go` at `826eb8b9d2`); flag-gated dest lane: `coreserve.NewCollectorFailureReader` behind `internal/failureread` on the dedicated primary-pinned reader pool (`CollectorFailureReadGrants`, probed at boot; typed #11715 projection); the `internal/adminread` + `internal/terminalfailure` mirror is retained unwired as the differential oracle; not migrated until live proof | UNKNOWN beyond shared key + core backstop | read-only; no write, lock, or audit |
+| 321 | `POST /api/v0/admin/collector-failures/acknowledgements/query` | C terminal-failure | PG read via Acknowledger (writer store, not `ReadStore`, `collector_terminal_failure_ack.go` at the pinned parent `f0b5ae9a3661`); flag-gated dest lane: `coreserve.NewCollectorFailureReader` behind `internal/failureread` on the dedicated primary-pinned reader pool (`CollectorFailureReadGrants`, probed at boot; typed #11715 projection read only for hosted-sensitive records); the satellite mirror is deleted and core's vocabulary is pinned by test; not migrated until live proof | UNKNOWN beyond shared key + core backstop | read-only; no write, lock, or audit |
+| 322 | `POST /api/v0/admin/collector-failures/query` | C terminal-failure | PG read via Acknowledger (writer store, not `ReadStore`, `collector_terminal_failure_list.go` at the pinned parent `f0b5ae9a3661`); flag-gated dest lane: `coreserve.NewCollectorFailureReader` behind `internal/failureread` on the dedicated primary-pinned reader pool (`CollectorFailureReadGrants`, probed at boot; typed #11715 projection); the satellite mirror is deleted and core's vocabulary and window are pinned by test; not migrated until live proof | UNKNOWN beyond shared key + core backstop | read-only; no write, lock, or audit |
 | 324 | `POST /api/v0/admin/dead-letters/query` | B query | PG-only bounded read via `readStore` | UNKNOWN beyond shared key + core backstop | read-only candidate |
 | 325 | `POST /api/v0/admin/decisions/query` | B query | PG-only bounded read via `readStore` | UNKNOWN beyond shared key + core backstop | read-only candidate |
 | 326 | `POST /api/v0/admin/input-invalid-facts/query` | B query | PG-only bounded read via `readStore` | UNKNOWN beyond shared key + core backstop | read-only candidate |
@@ -815,18 +815,19 @@ separate Community Neo4j user before ops-prod).
 
 ## P0 block: #322 flag-gated local compute
 
-**Status** — flag-gated, wired to core's reader; the mirror is retained
-as the differential oracle. Merge is not enablement. Since
-eshu-hq/eshu-api#322 PR 1 the ON lane serves through
-`coreserve.NewCollectorFailureReader` (coreserve v0.3.0) on a dedicated
-primary-pinned reader pool, so core owns the list SQL, the window, the
-resolved and acknowledgement-cover predicates, and the bounded
-failure-class vocabulary on the served path. The mirror
-(`internal/terminalfailure`, the `internal/adminread` collector-failure
-store and its upstream-parity tests) stays compiled and unwired until
-the live differential below has run green in the blocking
-`live-postgres` job on a merged tree; the follow-up PR deletes it. The
-route counts as migrated only after the ops-qa live proof.
+**Status** — flag-gated, wired to core's reader; the mirror is
+deleted. Merge is not enablement. Since eshu-hq/eshu-api#322 PR 1 the ON
+lane serves through `coreserve.NewCollectorFailureReader` (coreserve
+v0.3.0) on a dedicated primary-pinned reader pool, so core owns the list
+SQL, the window, the resolved and acknowledgement-cover predicates, and
+the bounded failure-class vocabulary on the served path. PR 2 deleted
+the mirror (`internal/terminalfailure`, the `internal/adminread`
+collector-failures and acknowledgements stores, their ten
+`contracts/upstream` pins, and the two `scripts/parity.d` fragments)
+after the live differential ran green in the blocking `live-postgres`
+job on the merged tree (job 141554087001, run 46328939961, push of
+`27044c7`); pinned tests replace it (proof below). The route counts as
+migrated only after the ops-qa live proof.
 
 - **Lane** — the d3Wave entry stays (`api/d3_wave.go:111`); only its
   terminal changes, through one expression at `api/router.go:132`
@@ -845,7 +846,11 @@ route counts as migrated only after the ops-qa live proof.
   `TestApplyCollectorFailuresComputeOffReadsOnlyTheFlag`, and the live
   `off rollback` leg); the D3 tests,
   `api/testdata/route_table.golden`, and `openapi/spec_snapshot.json`
-  pass with zero edits, and no file under `api/` changed in PR 1.
+  pass with zero edits, and no file under `api/` changed in PR 1. PR 2
+  changed `api/` comments and tests and shrank the stage allowlist
+  (`terminalFailureStoreSteps`) to `internal/failureread`'s two steps;
+  the labels it dropped were sent only by the mirror, so no emitted byte
+  changed.
 - **Store class** — `failureread.Store`
   (`internal/failureread/store.go`), the host adapter around core's
   reader, asserting apilib `TerminalFailureReadStore` (no acknowledge).
@@ -880,7 +885,12 @@ route counts as migrated only after the ops-qa live proof.
   correlation_id, failure_at, failure_class, reason, scope_id,
   work_item_id)` on `collector_terminal_failure_acknowledgements`. It is
   the union of the satellite's former `CollectorFailuresGrants` and
-  `CollectorAcksGrants`; `actor_id_hash` is never granted.
+  `CollectorAcksGrants` (deleted in PR 2); `actor_id_hash` is never
+  granted. The five column-SELECT grants those two manifests put on
+  `eshu_api_admin_read` (`collector_instances` twice,
+  `workflow_work_items`, and `collector_terminal_failure_acknowledgements`
+  twice) served only the deleted mirror and may be revoked wherever they
+  were applied; no served lane reads through them.
 - **Probe policy** — the boot probes the reader role with
   `coreserve.ProbeAdminMutationSchema` against the manifest
   (`probeAdminMutationRole`, `cmd/eshu-api/admin_mutation_probe.go:44`,
@@ -904,11 +914,12 @@ route counts as migrated only after the ops-qa live proof.
 - **Auth class** — shared-key only. Census claim
   `{POST /api/v0/admin/collector-failures/query,
   Server.serveAdminCollectorFailuresLocal, shared-key}`
-  (`TestCollectorFailuresCensus`). Between PR 1 and the follow-up, the
-  P-READ and P-FLOW zero-core proofs (`TestCollectorFailuresProofRead`,
-  `TestCollectorFailuresProofFlow`) still drive the unwired mirror store
-  over a fake pool; the production store's read evidence is the
-  `internal/failureread` tests and the live differential. `d3ReadGate` is
+  (`TestCollectorFailuresCensus`). The P-READ and P-FLOW zero-core
+  proofs (`TestCollectorFailuresProofRead`,
+  `TestCollectorFailuresProofFlow`) drive the served pair,
+  `failureread.NewStore` over `coreserve.NewCollectorFailureReader`, on
+  a scripted `database/sql` connector: two store spans per read, four
+  per flow. `d3ReadGate` is
   unchanged: foreign Bearer and session cookies relay to core, no
   credential gets the dest 401, and the dark N3 session-allow branch
   still forwards (`api/d3_terminate.go:136`). ON order is core's: nil
@@ -947,24 +958,44 @@ route counts as migrated only after the ops-qa live proof.
   (c) the 30 s budget, satellite-only; expiry answers the fixed 500.
   (d) core's reader sizes the window from the pod clock, so pod clock
   skew moves the window edge by seconds. Core's clock is not injectable
-  through coreserve; the window edge is proven live with margins of at
-  least 5 minutes.
+  through coreserve, but the cutoff is bound as `$3` of core's list
+  statement: `TestPinnedCoreWindow` reads it on the scripted driver and
+  pins the window for seven scan intervals, overflow included. The edge
+  is also proven live with margins of at least 5 minutes.
   (e) headers core middleware adds on the relay path: unmeasured; the
   ops-qa live proof classifies each one.
-- **Differential proof (PR 1)** — `TestCollectorFailureReaderLive`
-  (`cmd/eshu-api`, blocking `live-postgres` job, PostgreSQL 18.7): in
-  `force_generic_plan`, `force_custom_plan`, and `auto`, the new path
-  through the real `build()` and the mirror store over the same role
-  answer the 32-case matrix with equal status, body bytes, and
-  Content-Type; its 18 collector-failures cases cover
+- **Proof** — PR 1, history: `TestCollectorFailureReaderLive`
+  (`cmd/eshu-api`, blocking `live-postgres` job, PostgreSQL 18.7) ran the
+  new path through the real `build()` and the mirror store over the same
+  role in `force_generic_plan`, `force_custom_plan`, and `auto`, and both
+  answered the 32-case matrix with equal status, body bytes, and
+  Content-Type; the hermetic `TestVocabularyMatchesCoreReader` compared
+  the mirror's bounding functions with the real reader for every kind,
+  both hosted values, and every class (5568 values). PR 2 retired that
+  oracle for pins. The same live matrix now compares each answer's
+  status, Content-Type, and full body (each timestamp required RFC 3339
+  UTC, then normalized) to literals in
+  `cmd/eshu-api/collector_failure_reader_live_golden_test.go`; before
+  the oracle was deleted, golden, oracle, and new path agreed in all
+  three modes. `internal/failureread/vocabulary_pin_test.go` drives
+  `failureread.Store` over core's real reader on a scripted driver and
+  compares every answer to literals pinned at coreserve v0.3.0 (parent
+  `f0b5ae9a3661`): 59 probe classes for the 23 first-party kinds and one
+  extension kind, hosted and not, on both reads (5664 values); nine
+  operation inputs either side of the 48-byte bound; the window above;
+  and the sha256 of core's `internal/status/collector/terminal_failure_classes.go`
+  and `internal/scope/collector_kind.go`, because a class core adds is
+  invisible to a behavioral probe. A coreserve bump that changes any of
+  it turns a satellite test red and needs a reviewed re-pin; so does a
+  comment-only edit to either digested file. There is no second
+  implementation now: a bug in core's reader SQL shows only in the
+  pinned live bodies and core's own tests. The matrix's 18
+  collector-failures cases cover
   (unacknowledged and acknowledged scopes, limit 1 cursor walk, limit 0,
   500, 501, unknown instance, kind mismatch, disabled, deactivated,
   hosted, another kind's class, NULL class and operation, URL-like
   operation, in- and out-of-window rows, a resolved scope, padded
-  selectors, bad JSON, a missing field, not current). The hermetic
-  `TestVocabularyMatchesCoreReader` compares the mirror's bounding
-  functions with the real reader for every kind, both hosted values, and
-  every class (5568 values).
+  selectors, bad JSON, a missing field, not current).
 - **Security checklist** — shared API key (unchanged); the reader DSN is
   a new secret (secretKeyRef). Proven live under a role holding only the
   manifest plus the probe rows: `configuration`, the projection digest
@@ -1001,7 +1032,9 @@ route counts as migrated only after the ops-qa live proof.
 - **Vocabulary skew (named risk, narrowed)** — the served vocabulary is
   the pinned core's, not a satellite copy. After a core deploy that
   registers a new class, the ON lane reports `unknown` or
-  `extension_defined` until eshu-api bumps coreserve.
+  `extension_defined` until eshu-api bumps coreserve, and the bump that
+  changes the vocabulary fails `TestPinnedCoreVocabulary` or
+  `TestPinnedCoreVocabularySource` until the pins are reviewed.
 - **Live proof (gates enablement and the epic tick; not run)** — on
   ops-qa: preconditions (deployed core contains the pinned parent with
   367 and 368 applied and zero enabled not-current rows; the reader role
@@ -1023,8 +1056,7 @@ route counts as migrated only after the ops-qa live proof.
 ## P0 block: #321 flag-gated local compute
 
 **Status** — flag-gated, wired to core's reader on the #322 pool; the
-mirror is retained as the differential oracle. Merge is not
-enablement. The lane shares the #322 source, pool, role, probe, and
+mirror is deleted (#322 block: status). Merge is not enablement. The lane shares the #322 source, pool, role, probe, and
 telemetry, and counts as migrated only after the ops-qa live proof.
 
 - **Lane** — the d3Wave entry stays (`api/d3_wave.go:110`). Only its
@@ -1068,7 +1100,9 @@ telemetry, and counts as migrated only after the ops-qa live proof.
   Server.serveAdminCollectorAcksLocal, shared-key}`
   (`TestCollectorAcksCensus`). As for #322, the P-READ and P-FLOW proofs
   (`TestCollectorAcksProofRead`, `TestCollectorAcksProofFlow`) drive the
-  unwired mirror until the follow-up re-bases them. `d3ReadGate` is
+  served pair on the scripted connector: two store spans per read, and
+  two statements for a hosted-insensitive record or three when the
+  record needs its instance (S1 included). `d3ReadGate` is
   unchanged (`TestCollectorAcksOnGateMatrix`). The ON order is core's:
   nil store 503, bad JSON 400, 403 with core's text, then the store.
 - **Consistency** — primary only, as #322: S1 per request and the pin
@@ -1096,11 +1130,14 @@ telemetry, and counts as migrated only after the ops-qa live proof.
   is empty for an unfiltered acknowledgement read (the collector-failures
   query always sets both): the adapter cannot read core's error
   fields until coreserve exports the type, so this is an observability
-  downgrade from the mirror.
+  downgrade from the deleted mirror, which logged the refused instance
+  (`TestCollectorAcksTelemetry` pins the pinned and the empty case).
   There is no clock divergence: this read has no window.
-- **Differential proof (PR 1)** — the #322 `TestCollectorFailureReaderLive`
-  also runs 14 acknowledgement cases in all three plan cache modes with
-  equal status, body bytes, and Content-Type against the mirror: the
+- **Proof** — PR 1, history: the #322 `TestCollectorFailureReaderLive`
+  also ran 14 acknowledgement cases in all three plan cache modes with
+  equal status, body bytes, and Content-Type against the mirror. Since
+  PR 2 each is pinned in the #322 golden file, and the #322 vocabulary
+  pin covers this read's bounded class for every kind. The cases: the
   unfiltered read reaching a not-current record, the same read limited
   above it, limit 1 and 501, kind and instance, instance alone and
   padded, hosted-sensitive and insensitive records, a scope, a

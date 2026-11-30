@@ -22,12 +22,12 @@ import (
 // Flag OFF (default) is byte-for-byte today's behavior: the terminal is
 // serveD3Terminated, the core forward, and the store is never touched.
 // Flag ON serves the shared-key class locally: the pinned apilib
-// ServeCollectorFailuresQueryGated over the internal/adminread reader,
-// which gives core's answer order (nil store 503, bad JSON 400, 403 with
-// core's text, field 400, then the store). ON never falls back to core
-// (ADR-0002 binary ownership). apilib's {error, detail} bodies are
-// core's shape for this route, so the lane writes no bytes of its own
-// except the standing unconfigured-origin 503.
+// ServeCollectorFailuresQueryGated over internal/failureread, which wraps
+// coreserve's reader. apilib gives core's answer order (nil store 503,
+// bad JSON 400, 403 with core's text, field 400, then the store). ON
+// never falls back to core (ADR-0002 binary ownership). apilib's {error,
+// detail} bodies are core's shape for this route, so the lane writes no
+// bytes of its own except the standing unconfigured-origin 503.
 //
 // Foreign credential classes and the dark N3 session-allow branch still
 // reach core through d3ReadGate, exactly as on every sibling lane; the
@@ -37,8 +37,8 @@ import (
 // docs/decisions/admin-p0-census.md (#322 block): a standby answers the
 // not-configured 503; an enabled instance whose projection is not
 // current answers the fixed 500 where core answers 200; the 30 s budget
-// answers the fixed 500 on expiry; the satellite clock sizes the window;
-// relay-path headers are classified in the live proof.
+// answers the fixed 500 on expiry; core's reader sizes the window from
+// this pod's clock; relay-path headers are classified in the live proof.
 
 // CollectorFailuresQueryComputeEnvVar is the collector-failures compute
 // flag. Read once at boot by cmd/eshu-api; unset or any other value

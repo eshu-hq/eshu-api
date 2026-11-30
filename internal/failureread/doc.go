@@ -11,7 +11,9 @@
 // it to NewStore. This package does not import coreserve. Core's reader
 // carries the window, the resolved and acknowledgement-cover predicates,
 // the list SQL, and the bounded failure-class vocabulary, so the satellite
-// keeps no copy of them on this path.
+// keeps no copy of them. vocabulary_pin_test.go pins the vocabulary, the
+// operation bound, and the window core applies at the linked coreserve
+// version, so a bump that changes any of them fails a test here.
 //
 // What the host adds, and this package owns:
 //

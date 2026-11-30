@@ -12,7 +12,7 @@ import (
 )
 
 // readerPlanCacheModes are the plan_cache_mode values every least-privilege
-// leg runs under, the same three the differential matrix covers.
+// leg runs under, the same three the reader matrix covers.
 var readerPlanCacheModes = []string{"force_generic_plan", "force_custom_plan", "auto"}
 
 // sqlStateAsMode runs query as r on a connection whose session sets
