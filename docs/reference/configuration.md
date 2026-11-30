@@ -322,7 +322,8 @@ On success the boot logs one info line, `library auth wiring built; no
 library route is mounted` (or `library auth wiring built; <waves> routes
 are mounted`, naming the mounted waves in order, such as `auth-G2,
 auth-G3, auth-G4`), with `auth_g2_mounted`, `auth_g3_mounted`, and
-`auth_g4_mounted`.
+`auth_g4_mounted`. The auth-G5b leaf adds `auth_g5b_mounted` and names
+`auth-G5b` among the mounted waves (`eshu-hq/eshu-api#582`).
 
 ## Auth compute flag: library session, audit, admin read, session write, and identity pools
 
@@ -336,10 +337,11 @@ nothing uses them. With all three set, the auth-G3 admin reads run on the
 admin read pool (`eshu-hq/eshu-api#557`, the G3 section below). With
 session, audit and session write set, the auth-G4 session and token
 lifecycle routes run on the session write pool (`eshu-hq/eshu-api#569`,
-the G4 section below). No route uses the identity login or identity
-write pool on this build; the auth-G5a local credential routes will run
-on identity login and the auth-G5b identity lifecycle and first-run
-setup routes on identity write. Every pool
+the G4 section below). With session, audit and identity write set, the
+ten auth-G5b operator and first-run routes run on the identity write pool
+(`eshu-hq/eshu-api#582`, the G5b section below). No route uses the
+identity login pool on this build; the auth-G5a local credential routes
+will run on it. Every pool
 connects lazily, so the boot never dials, and every pool
 pins the primary. A connection to a standby, a read-only primary, or a
 superuser login is refused. The superuser check needs the server to
@@ -407,7 +409,8 @@ The boot logs one info line, `auth library pools configured`, with the
 configured and absent pools, the per-replica demand, and the
 primary-line total. It never logs a DSN. Whether the G2, G3 and G4
 routes mount is reported by the library wiring line (`auth_g2_mounted`,
-`auth_g3_mounted`, `auth_g4_mounted`).
+`auth_g3_mounted`, `auth_g4_mounted`, and, with the auth-G5b leaf,
+`auth_g5b_mounted`).
 
 ## Auth compute flag: G2 session and self reads
 
@@ -550,6 +553,55 @@ flag-on render without it.
 the flag on the routes answer the local `503`. The only rollback to a
 working lane is unsetting `ESHU_API_AUTH_COMPUTE`, which also reverts the
 G1 and G2 reads.
+
+## Auth compute flag: G5b operator and first-run routes
+
+`POST /api/v0/auth/local/bootstrap`, `.../local/break-glass`,
+`.../local/invitations`, `.../local/invitations/accept`,
+`.../local/users/{user_id}/password`, `.../mfa-reset` and `.../disable`,
+and `POST /api/v0/auth/setup/claim`, `.../setup/admin` and
+`.../setup/mfa` switch on `ESHU_API_AUTH_COMPUTE`
+(`eshu-hq/eshu-api#582`). Every slash twin rides the same switch except
+the invitation pair (`.../invitations/` stays on the generic relay, and
+invitation accept is exact-path only). Merging this change enables
+nothing; the live flip is its own change.
+
+- **Flag off (the default):** the routes answer exactly as before (the
+  D8 gate, the public relay, the setup relay, or the `ESHU_LOCAL_AUTH`
+  front).
+- **Flag on with `ESHU_API_AUTH_IDENTITY_WRITE_DSN`, both G2 DSNs, and an
+  enforcement source:** the pinned core library answers these routes
+  itself. Its handlers write the identity write pool; it judges every
+  credential on the same chain as the G2 reads (session pool); the routes
+  that audit append through the audit pool. The setup steps open the
+  sealed bootstrap credential with `ESHU_AUTH_SECRET_ENC_KEY`, the key
+  the wiring already requires. Nothing reaches core. The answers are the
+  library's bytes, unchanged, under the same write budget as the G4
+  routes: a late `2xx` passes through unchanged (an invitation or
+  break-glass code, the setup recovery codes and session are shown only
+  once), and any other late answer is the outcome-unknown `503`.
+- **Flag on with any of those unset (or no enforcement source):** these
+  routes answer the permanent local `503` (`backend_unavailable`,
+  `auth compute store is not configured`), never the relay. The boot logs
+  one WARN, `auth-G5b routes are not mounted`, naming every missing
+  variable, never a value, and the ten routes.
+- **Grants:** the census (`docs/decisions/auth-g5b-census.md`) lists the
+  332 column-level grants and the one table-level `DELETE` (on
+  `identity_local_auth_attempts`) the identity write role needs. It
+  writes password hashes and MFA handles but can read none of them, and
+  holds nothing on the audit table or the token table.
+- **Primary pin:** set the identity write DSN on the primary
+  (`target_session_attrs=read-write`), like the session DSN, so a session
+  the setup wizard mints, or a user it disables, is seen by the chain at
+  once.
+
+**Upgrade trap:** with the flag on and no identity write DSN, an image at
+or past this change turns these ten routes, which relay to core today,
+into permanent `503`s: first-run setup, invitations, and the admin
+password reset, MFA reset and disable stop working. The identity write
+role, its secret, and its DSN must be live before such an image rolls to
+a flag-on deployment, and the image bump sets the DSN in the same change.
+`cmd/eshu-api-l2-preflight` fails a flag-on render without it.
 
 ## OpenTelemetry providers (compute flag on)
 

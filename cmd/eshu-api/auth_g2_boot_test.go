@@ -102,6 +102,11 @@ func warnLines(logs string) []string {
 		if strings.Contains(line, authG3UnmountedPrefix) || strings.Contains(line, authG4UnmountedPrefix) {
 			continue
 		}
+		// The auth-G5b unmounted WARN (eshu-hq/eshu-api#582), pinned by
+		// cmd/eshu-api/auth_g5b_boot_test.go.
+		if strings.Contains(line, authG5bUnmountedPrefix) {
+			continue
+		}
 		if strings.Contains(line, `"level":"WARN"`) || strings.Contains(line, `"level":"ERROR"`) {
 			out = append(out, line)
 		}
