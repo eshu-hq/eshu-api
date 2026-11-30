@@ -145,8 +145,9 @@ func TestAuthG6G7RoutedSwitch(t *testing.T) {
 // route per site (two at the provider-config loop, which carries G6b and
 // G6d) so every class is seeded, builds a flag-on server with all six
 // libraries attached, and requires every seeded exact path to reach its
-// own class library through the write lane (serveAuthG7Lane delegates to
-// it until the G7a leaf replaces it) with no core call. Sites that
+// own class library with no core call: through the write lane
+// (serveAuthG7Lane delegates to it until the G7a leaf replaces it), except
+// the G6c provider-config reads, which ride the read lane. Sites that
 // register the slash twin on the seamed handler send the twin there too;
 // the G7 loops register exact paths only, so their slash spelling stays
 // off every library.
