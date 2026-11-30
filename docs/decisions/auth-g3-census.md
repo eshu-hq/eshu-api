@@ -24,8 +24,10 @@ comment about the DEK keyring fallback, so the iac census
 addendum: one mux per privilege class with no fork (the chain on the
 session and audit pools, the handlers on the class pool); G3 serves nine
 reads, not twelve; the three provider-config reads select `sealed_secret`,
-move to G6, and stay on the core relay; the admin_read DSN unset answers
-the G1 local 503, never the relay; no post-processing of library bytes
+moved to G6c (docs/decisions/auth-g6c-census.md): flag off they relay as
+before, flag on they take the G6c lane (the G1 local 503 while it is
+unmounted) and never reach G3; the admin_read DSN unset answers the G1
+local 503, never the relay; no post-processing of library bytes
 (ADR-0002 N1).
 
 ## Census scope
