@@ -10,7 +10,8 @@ same change.
 **Baseline identity** — branch `drive/603-g6d-l1-provider-probe`, on top
 of the behavior-neutral G6/G7 seams (`api/auth_g6_seam.go`,
 `api/auth_g7_seam.go`), the six G6/G7 pool kinds of `eshu-hq/eshu-api#592`,
-and the merged G6a (`#594`) and G6b (`#597`) L1 leaves. Pinned library
+and the merged G6a (`#594`), G6b (`#597`) and G6c (`#600`) L1 leaves
+(rebased onto `origin/main` 4e3aea1). Pinned library
 `go/coreserve v0.3.0`, whose `go.mod` pins the core module
 `github.com/eshu-hq/eshu/go v0.0.0-20261129140621-f0b5ae9a3661`. Every
 `core:` reference below is a path under `internal/` inside that pinned
@@ -170,10 +171,12 @@ edited. The leaf appends to `internal/l2preflight` (the
 `flagDSNs`, and provider_probe out of the names-test pending set),
 `cmd/eshu-api-l2-preflight/main_test.go`, `.github/workflows/ci.yml` and
 the lane tests (`ci_classifier_inputs_test.go` slice index
-`goSourceLanes[10:]`), `CONTRIBUTING.md` (the ten PostgreSQL lanes),
+`goSourceLanes[11:]`), `CONTRIBUTING.md` (the eleven PostgreSQL lanes),
 `docs/contributing/README.md`, `docs/auth-g2-l2-preflight.md`,
-`docs/telemetry.md` and `docs/reference/configuration.md`. The G6c and
-G7a leaves append to the same lists; the later PR rebases. The fixtures
+`docs/telemetry.md` and `docs/reference/configuration.md`. G6c merged
+first and this leaf rebased onto it, keeping both rows in every list
+(provider_probe after provider_read); the G7a leaf appends to the same
+lists, and the later PR rebases. The fixtures
 reuse the G6b helpers (`g6bDo`, `g6bState`, `diffG6b`,
 `authG6bProviderWriteGrants`) read-only.
 

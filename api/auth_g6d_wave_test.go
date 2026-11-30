@@ -222,6 +222,7 @@ func TestAuthG6dFlagOnMountsNoOtherRoute(t *testing.T) {
 	routes = append(routes, AuthG5bRoutes()...)
 	routes = append(routes, AuthG6aRoutes()...)
 	routes = append(routes, AuthG6bRoutes()...)
+	routes = append(routes, AuthG6cRoutes()...)
 	routes = append(routes, "GET /api/v0/auth/providers", "PUT /api/v0/auth/admin/provider-configs", "GET /api/v0/repositories")
 	probed := 0
 	for _, route := range routes {
