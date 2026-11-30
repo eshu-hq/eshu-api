@@ -161,6 +161,9 @@ func TestAuthG5aRequestLogNeverCarriesBodyOrSecrets(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("X-Eshu-CSRF", "g5aCanaryReqCSRF")
 			req.Header.Set("Authorization", "Bearer g5aCanaryBearer")
+			if got := req.Header.Get("Authorization"); !strings.Contains(got, "g5aCanaryBearer") {
+				t.Fatalf("the request carries Authorization %q, want the bearer canary: the no-leak check would be vacuous", got)
+			}
 			req.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "g5aCanaryReqCookie"})
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)

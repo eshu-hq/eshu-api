@@ -119,7 +119,7 @@ CGO_CFLAGS=-std=gnu17 go test -race -count=1 -run Live -v \
 docker rm -f eshu-api-pg
 ```
 
-CI pins the six PostgreSQL lanes (`quarantine-fixtures`, `live-postgres`,
+CI pins the seven PostgreSQL lanes (`quarantine-fixtures`, `live-postgres`,
 `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`,
 `auth-g5a-fixtures`, `auth-g5b-fixtures`) to the org's GHCR copy,
 `ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71`,

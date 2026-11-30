@@ -168,11 +168,11 @@ func TestQuarantineFixturesFailOnSkip(t *testing.T) {
 }
 
 // postgresLanes are the jobs that start the pinned PostgreSQL service
-// container; the ci.yml header names the same six.
+// container; the ci.yml header names the same seven.
 var postgresLanes = []string{"quarantine-fixtures", "live-postgres", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures"}
 
 // TestPostgresLanesShareOnePinnedImage keeps the header's claim true: every
-// PostgreSQL lane has exactly one service image, all six on the same
+// PostgreSQL lane has exactly one service image, all seven on the same
 // digest pin, and the header records that reference verbatim. A partial
 // bump would leave the lanes on different PostgreSQL minors
 // (eshu-hq/eshu-api#545).
