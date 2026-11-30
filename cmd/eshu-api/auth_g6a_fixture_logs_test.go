@@ -30,12 +30,12 @@ func g6aSpanText(spans tracetest.SpanStubs) string {
 	for _, s := range spans {
 		fmt.Fprintf(&b, "%s|%s|", s.Name, s.Status.Description)
 		for _, kv := range s.Attributes {
-			fmt.Fprintf(&b, "%s=%s|", kv.Key, kv.Value.Emit())
+			fmt.Fprintf(&b, "%s=%s|", kv.Key, kv.Value.String())
 		}
 		for _, ev := range s.Events {
 			fmt.Fprintf(&b, "%s|", ev.Name)
 			for _, kv := range ev.Attributes {
-				fmt.Fprintf(&b, "%s=%s|", kv.Key, kv.Value.Emit())
+				fmt.Fprintf(&b, "%s=%s|", kv.Key, kv.Value.String())
 			}
 		}
 		b.WriteString("\n")
