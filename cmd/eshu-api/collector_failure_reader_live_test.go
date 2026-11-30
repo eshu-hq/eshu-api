@@ -51,7 +51,7 @@ func TestCollectorFailureReaderLive(t *testing.T) {
 	reader := db.createLoginRole(t, "cfr", slices.Concat(manifest, probeRows))
 	seed := seedReaderLive(t, db, "rl")
 
-	for _, mode := range []string{"force_generic_plan", "force_custom_plan", "auto"} {
+	for _, mode := range readerPlanCacheModes {
 		t.Run("differential/"+mode, func(t *testing.T) {
 			requireReaderDifferential(t, db, reader, seed, mode)
 		})

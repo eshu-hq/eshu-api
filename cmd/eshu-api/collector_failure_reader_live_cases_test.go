@@ -121,47 +121,6 @@ func requireReaderDifferential(t *testing.T, db *retireLiveDB, r liveRole, s rea
 	}
 }
 
-// requireReaderLeastPrivilege proves R reads exactly its manifest: the
-// granted column lists answer, every other read shape and every write is
-// 42501.
-func requireReaderLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
-	t.Helper()
-	for _, q := range []string{
-		`SELECT instance_id, collector_kind, enabled, deactivated_at, extension_hosted, scan_interval_ns, projection_current FROM collector_instances`,
-		`SELECT work_item_id, collector_kind, collector_instance_id, scope_id, status, updated_at, last_failure_class, last_failure_operation FROM workflow_work_items`,
-		`SELECT acknowledged_at, actor_class, collector_instance_id, collector_kind, correlation_id, failure_at, failure_class, reason, scope_id, work_item_id FROM collector_terminal_failure_acknowledgements`,
-	} {
-		if got := db.sqlStateAs(t, r, q); got != "" {
-			t.Fatalf("granted read %.60q = %s, want success", q, got)
-		}
-	}
-	denied := []string{
-		`SELECT configuration FROM collector_instances`,
-		`SELECT projection_source_sha256 FROM collector_instances`,
-		`SELECT projection_version FROM collector_instances`,
-		`SELECT instance_id FROM collector_instances WHERE configuration IS NOT NULL`,
-		`SELECT last_failure_message FROM workflow_work_items`,
-		`SELECT last_failure_status_code FROM workflow_work_items`,
-		`SELECT actor_id_hash FROM collector_terminal_failure_acknowledgements`,
-		`SELECT count(*) FROM admin_replay_requests`,
-	}
-	for table, column := range map[string]string{
-		"collector_instances": "collector_kind", "workflow_work_items": "collector_kind",
-		"collector_terminal_failure_acknowledgements": "collector_kind", "admin_replay_requests": "status",
-	} {
-		denied = append(denied,
-			`SELECT * FROM `+table,
-			`INSERT INTO `+table+` DEFAULT VALUES`,
-			`UPDATE `+table+` SET `+column+` = `+column,
-			`DELETE FROM `+table)
-	}
-	for _, q := range denied {
-		if got := db.sqlStateAs(t, r, q); got != sqlStateDenied {
-			t.Errorf("%s as the reader = %q, want %s", q, got, sqlStateDenied)
-		}
-	}
-}
-
 // requireReaderFailsClosed boots each fail-closed configuration and
 // requires both lanes to answer the apilib not-configured 503 with zero
 // core contact and the boot log to name the cause.

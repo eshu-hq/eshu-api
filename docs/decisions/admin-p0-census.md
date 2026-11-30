@@ -1091,9 +1091,12 @@ telemetry, and counts as migrated only after the ops-qa live proof.
   (c) the 30 s budget answers the fixed 500 on expiry.
   (d) headers that core middleware adds on the relay path are
   unmeasured; the ops-qa live proof classifies each one.
-  (e) the not-current log line names the refused instance only when the
-  filter pinned `collector_kind` and `instance_id`: the adapter cannot
-  read core's error fields until coreserve exports the type.
+  (e) the not-current log line carries whichever trimmed selectors the
+  filter pinned (`collector_kind` alone, `instance_id` alone, or both) and
+  is empty for an unfiltered acknowledgement read (the collector-failures
+  query always sets both): the adapter cannot read core's error
+  fields until coreserve exports the type, so this is an observability
+  downgrade from the mirror.
   There is no clock divergence: this read has no window.
 - **Differential proof (PR 1)** — the #322 `TestCollectorFailureReaderLive`
   also runs 14 acknowledgement cases in all three plan cache modes with
