@@ -314,7 +314,11 @@ boot whenever core-api would:
   pools are set. Turning any of them on (an `_ENABLED=true`, a
   `_CONFIG_FILE`, or a non-empty providers JSON) with the flag on
   refuses the boot. Do not copy core-api's provider-login settings onto
-  eshu-api yet.
+  eshu-api yet. The one exception since auth-G7a
+  (`eshu-hq/eshu-api#606`): with `ESHU_API_AUTH_SAML_LOGIN_DSN` set, the
+  startup check does not see `ESHU_SAML_PROVIDERS_JSON`, and the wave
+  wirings, which have a database, parse it instead (the G7a section
+  below).
 - **`ESHU_GOVERNANCE_*`:** loaded for the hosted-governance posture, the
   way core-api loads it.
 
@@ -328,7 +332,9 @@ auth-G3, auth-G4`), with `auth_g2_mounted`, `auth_g3_mounted`, and
 `auth_g6a_mounted` and names `auth-G6a` among the mounted waves
 (`eshu-hq/eshu-api#594`). The auth-G6b leaf adds
 `auth_g6b_mounted` and names `auth-G6b` (`eshu-hq/eshu-api#597`). The auth-G6c leaf adds
-`auth_g6c_mounted` and names `auth-G6c` (`eshu-hq/eshu-api#600`). The auth-G7b leaf adds
+`auth_g6c_mounted` and names `auth-G6c` (`eshu-hq/eshu-api#600`). The
+auth-G7a leaf adds `auth_g7a_mounted` and `auth_g7a_saml_env` and names
+`auth-G7a` (`eshu-hq/eshu-api#606`). The auth-G7b leaf adds
 `auth_g7b_mounted` (false until the mountable form lands) and never names
 `auth-G7b` among the mounted waves (`eshu-hq/eshu-api#609`).
 
@@ -360,10 +366,13 @@ provider-config writes run on the provider write pool
 With session, audit and provider read set, the three auth-G6c
 provider-config reads run on the provider read pool
 (`eshu-hq/eshu-api#600`, the G6c section below).
+With session, audit and SAML login set, the three auth-G7a SAML routes
+run on the SAML login pool (`eshu-hq/eshu-api#606`, the G7a section
+below).
 No route uses the provider
-probe, SAML login, or OAuth login pool on this build; the auth-G6d
-provider enable and test-connection, auth-G7a SAML
-routes, and auth-G7b OIDC and GitHub login routes will run on them.
+probe or OAuth login pool on this build; the auth-G6d
+provider enable and test-connection and auth-G7b OIDC and GitHub login
+routes will run on them.
 Every pool
 connects lazily, so the boot never dials, and every pool
 pins the primary. A connection to a standby, a read-only primary, or a
@@ -447,10 +456,10 @@ is an unknown setting to the server, so the connect fails.
 The boot logs one info line, `auth library pools configured`, with the
 configured and absent pools, the per-replica demand, and the
 primary-line total. It never logs a DSN. Whether the G2, G3, G4, G5a,
-G5b, G6a, G6b and G6c routes mount is reported by the library wiring line (`auth_g2_mounted`,
+G5b, G6a, G6b, G6c and G7a routes mount is reported by the library wiring line (`auth_g2_mounted`,
 `auth_g3_mounted`, `auth_g4_mounted`, `auth_g5a_mounted`,
-`auth_g5b_mounted`, `auth_g6a_mounted`, `auth_g6b_mounted`, and
-`auth_g6c_mounted`).
+`auth_g5b_mounted`, `auth_g6a_mounted`, `auth_g6b_mounted`,
+`auth_g6c_mounted`, and `auth_g7a_mounted`).
 
 ## Auth compute flag: G2 session and self reads
 
@@ -828,6 +837,69 @@ into permanent `503`s. The provider read role, its secret, and its DSN
 must be live before such an image rolls to a flag-on deployment, and the
 image bump sets the DSN in the same change. `cmd/eshu-api-l2-preflight`
 fails a flag-on render without it.
+
+## Auth compute flag: G7a SAML login
+
+`GET /api/v0/auth/saml/providers/{provider_id}/metadata`, `GET
+.../login` and `POST .../acs` switch on `ESHU_API_AUTH_COMPUTE`
+(`eshu-hq/eshu-api#606`). The SAML loop registers exact paths only, so
+the slash spellings keep the generic relay. Merging this change enables
+nothing; the live flip is its own change.
+
+- **Flag off (the default):** the routes answer exactly as before.
+- **Flag on with `ESHU_API_AUTH_SAML_LOGIN_DSN`, both G2 DSNs, and an
+  enforcement source:** the pinned core library answers these routes
+  itself. Its handlers read and write the SAML login pool: login writes
+  one AuthnRequest row (5 minute lifetime) and answers the `302` to the
+  IdP; the ACS consumes that row once, verifies the signed assertion
+  against the metadata, reserves the replay key, resolves the subject,
+  mints the browser session on the same pool, and answers the `303` to
+  the stored `return_to` (or the `201` JSON session) with the session and
+  CSRF cookies; every ACS outcome past the form check appends its audit
+  row through the audit pool. All flow state is in Postgres, so a login
+  started on one replica completes on another. No route makes an
+  outbound call. Nothing reaches core. The answers are the library's
+  bytes, unchanged, under the G7 lane: a late `2xx` or `3xx` passes
+  through unchanged, and any other late answer is the outcome-unknown
+  `503`; metadata keeps the retryable `503`.
+- **SAML environment:** the library serves SAML only when
+  `ESHU_SAML_PROVIDERS_JSON` is set with at least one provider, even for
+  providers stored in the database. Unset, the mounted routes answer the
+  library's own `503` (`saml provider store is not configured`, or `saml
+  login is not configured` on the ACS), and the wiring line says
+  `auth_g7a_saml_env=false`. Set the same `ESHU_SAML_PROVIDERS_JSON` and
+  every metadata variable it names on eshu-api as on core-api, or the two
+  binaries disagree on which providers exist. Every wave's wiring parses
+  it, so a malformed value refuses the whole flag-on boot (the error
+  names the auth-G2 wiring), and without the SAML login DSN a set value
+  still refuses the boot.
+- **Flag on with any of those DSNs unset (or no enforcement source):**
+  these routes answer the permanent local `503` (`backend_unavailable`,
+  `auth compute store is not configured`), never the relay. The boot logs
+  one WARN, `auth-G7a routes are not mounted`, naming every missing
+  variable, never a value, and the three routes.
+- **Grants:** the census (`docs/decisions/auth-g7a-census.md`) lists the
+  171 column-level grants the SAML login role needs. It writes the two
+  SAML ledgers and `browser_sessions`, reads every identity table
+  SELECT-only, and holds nothing on the audit table.
+- **Primary pin:** set the SAML login DSN on the primary
+  (`target_session_attrs=read-write`), like the session DSN, so the ACS
+  finds the AuthnRequest the login start wrote and the next request
+  resolves the session the ACS minted.
+- **Known limit:** one non-admin SAML login (a session with the permission
+  catalog enforced) holds two SAML login connections at once inside the
+  library, so a burst of them on the default 2-connection pool waits on
+  itself until the request budget, and each answers the outcome-unknown
+  `503`. Admin logins hold one. The fix is upstream; eshu-api adds no
+  limiter.
+
+**Upgrade trap:** with the flag on and no SAML login DSN, an image at or
+past this change turns these three routes, which terminate on core
+today, into permanent `503`s: no one can sign in with SAML. The SAML
+login role, its secret, and its DSN must be live before such an image
+rolls to a flag-on deployment, and the image bump sets the DSN in the
+same change. `cmd/eshu-api-l2-preflight` fails a flag-on render without
+it.
 
 ## OpenTelemetry providers (compute flag on)
 

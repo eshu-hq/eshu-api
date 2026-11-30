@@ -13,8 +13,8 @@ import (
 )
 
 var (
-	docPinLanes   = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "live-postgres", "quarantine-fixtures", "test"}
-	goSourceLanes = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "gosec", "lint", "live-neo4j", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}
+	docPinLanes   = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "live-postgres", "quarantine-fixtures", "test"}
+	goSourceLanes = []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "gosec", "lint", "live-neo4j", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}
 
 	// parityScriptPath finds repo-relative path literals in the parity
 	// scripts. Upstream source paths match too; only the ones that exist
@@ -91,10 +91,10 @@ func TestClassifierParityInputsSelectParity(t *testing.T) {
 		"internal source":   {[]string{"internal/adminread/adminread.go"}, goSourceLanes},
 		"cmd source":        {[]string{"cmd/eshu-api/main.go"}, goSourceLanes},
 		"openapi copy":      {[]string{"openapi/paths/status/compare.go"}, goSourceLanes},
-		"go.mod":            {[]string{"go.mod"}, append([]string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "gosec", "govulncheck"}, goSourceLanes[11:]...)},
-		"component schemas": {[]string{"openapi/components.json"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "test"}},
-		"closure golden":    {[]string{"scripts/coreserve-v0.3.0-closure.txt"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "image", "lint", "live-neo4j", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}},
-		"lint config":       {[]string{".golangci.yml"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "gosec", "lint", "live-neo4j", "live-postgres", "quarantine-fixtures", "race", "test"}},
+		"go.mod":            {[]string{"go.mod"}, append([]string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "gosec", "govulncheck"}, goSourceLanes[12:]...)},
+		"component schemas": {[]string{"openapi/components.json"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "live-postgres", "parity", "quarantine-fixtures", "test"}},
+		"closure golden":    {[]string{"scripts/coreserve-v0.3.0-closure.txt"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "image", "lint", "live-neo4j", "live-postgres", "parity", "quarantine-fixtures", "race", "test"}},
+		"lint config":       {[]string{".golangci.yml"}, []string{"auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "coreserve-consumer", "gosec", "lint", "live-neo4j", "live-postgres", "quarantine-fixtures", "race", "test"}},
 	} {
 		if got := selectedLanes(t, tc.paths); !slices.Equal(got, tc.want) {
 			t.Errorf("%s %v: lanes = %v, want %v", name, tc.paths, got, tc.want)

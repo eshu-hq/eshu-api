@@ -30,6 +30,7 @@ make ci
 fixtures),
 `auth-g6b-fixtures` (the auth-G6b provider-config write fixtures),
 `auth-g6c-fixtures` (the auth-G6c provider-config read fixtures),
+`auth-g7a-fixtures` (the auth-G7a SAML login fixtures),
 `auth-g7b-fixtures` (the auth-G7b login-state fixtures), and
 `live-neo4j` (the `ESHU_TEST_NEO4J_URI` graph-read proof against a
 throwaway Community Neo4j) by changed path — the root

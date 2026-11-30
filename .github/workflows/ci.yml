@@ -99,6 +99,16 @@
 #   span and metric canaries) against its own throwaway postgres:18-alpine
 #   service container, under -race, and fails if any of them skips or any
 #   listed suite does not pass. Same gate as run-test; a ci-complete need.
+# - `auth-g7a-fixtures` (eshu-hq/eshu-api#606 auth-G7a L1) runs the
+#   cmd/eshu-api TestFixture_AuthG7a* suites (the saml_login library mux
+#   for the SAML metadata, login, and ACS routes vs a reference coreserve
+#   mux on a second identically seeded database, with a test IdP signing
+#   assertions in the test process, the census column grants, the replay
+#   and cross-replica proofs, the contention fixture, and the real-library
+#   log, span and metric canary) against its own throwaway
+#   postgres:18-alpine service container, under -race, and fails if any of
+#   them skips or any listed suite does not pass. Same gate as run-test; a
+#   ci-complete need.
 # - `auth-g7b-fixtures` (eshu-hq/eshu-api#609 auth-G7b L1) runs the
 #   cmd/eshu-api TestFixture_AuthG7b* suites (the unmounted lane's oauth
 #   login census column grants on the login state and grant-resolution
@@ -163,7 +173,8 @@
 # pin-only PR runs every lane that reads the copies (test, coreserve-consumer,
 # quarantine-fixtures, live-postgres, auth-g2-fixtures, auth-g3-fixtures,
 # auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures,
-# auth-g6b-fixtures, auth-g6c-fixtures, auth-g7b-fixtures, plus lint, race,
+# auth-g6b-fixtures, auth-g6c-fixtures, auth-g7a-fixtures, auth-g7b-fixtures,
+# plus lint, race,
 # gosec and live-neo4j for .go copies). Since eshu-hq/eshu-api#540 the
 # contract docs (contracts/*.md) and
 # docs/provenance.md ride `fixtures` too (api tests read them), every local
@@ -189,7 +200,7 @@
 # Pinned service images:
 #   quarantine-fixtures, live-postgres, auth-g2-fixtures, auth-g3-fixtures,
 #   auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures,
-#   auth-g6b-fixtures, auth-g6c-fixtures, auth-g7b-fixtures
+#   auth-g6b-fixtures, auth-g6c-fixtures, auth-g7a-fixtures, auth-g7b-fixtures
 #   (the org's GHCR copy
 #   of the PostgreSQL 18.7 index, the one the 18-alpine tag served on
 #   2026-11-29; Docker Hub's anonymous pull limit stops hosted jobs at
@@ -1070,6 +1081,76 @@ jobs:
             fi
           done
 
+  auth-g7a-fixtures:
+    # eshu-hq/eshu-api#606 auth-G7a L1: the cmd/eshu-api
+    # TestFixture_AuthG7a* suites build two G2 fixtures plus the G3 seed, the
+    # SAML provider and external subjects, and the saml_login role (the
+    # census column grants: it writes the SAML ledgers and browser_sessions
+    # and reads every identity table SELECT-only) on a throwaway PostgreSQL
+    # and diff the dest boot's saml_login library mux against a reference
+    # coreserve mux on the second database (metadata on every credential
+    # class, the login redirect, every ACS success and denial shape signed
+    # by a test IdP in the test process, store down, negative grants,
+    # read-your-writes, start on one replica and finish on the other,
+    # replay, the 2 x 32 contention fixture, the two-connection finding,
+    # the metadata_url-only no-egress leg, and the real-library log
+    # canary). No request leaves the runner. `lanes /
+    # test` has no database, so there they skip; this job gives them a
+    # service-container cluster (the DSN user is its superuser, which the
+    # fixtures need to create databases and roles) and fails on any SKIP.
+    # Same gate as run-test.
+    needs: [changes]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_PASSWORD: authg7a
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Auth-G7a fixtures against throwaway PostgreSQL (fail on any skip)
+        # cmd/eshu-api links the shared library's tree-sitter graph, whose
+        # vendored BSD bsearch.h (go-sitter-forest/perl) collides with
+        # glibc's _Generic bsearch in C23 mode: pin the pre-C23 standard,
+        # as the coreserve-consumer job does.
+        env:
+          CGO_CFLAGS: -std=gnu17
+          ESHU_API_AUTH_G7A_PG_DSN: postgres://postgres:authg7a@localhost:5432/postgres?sslmode=disable
+        run: |
+          set -euo pipefail
+          # Capture the listing first so a compile failure fails the step
+          # with its own error instead of a bare "listed 0".
+          listing="$(go test ./cmd/eshu-api/ -list '^TestFixture_AuthG7a')"
+          mapfile -t fixtures < <(grep '^TestFixture_AuthG7a' <<<"$listing")
+          if [ "${#fixtures[@]}" -lt 10 ]; then
+            echo "::error::expected at least 10 TestFixture_AuthG7a* tests, listed ${#fixtures[@]}"
+            exit 1
+          fi
+          go test -race ./cmd/eshu-api/ -run '^TestFixture_AuthG7a' -count=1 -v 2>&1 | tee auth-g7a-fixtures.log
+          if grep -E -- '--- SKIP' auth-g7a-fixtures.log; then
+            echo "::error::an auth-G7a fixture skipped: the live differential did not run"
+            exit 1
+          fi
+          for name in "${fixtures[@]}"; do
+            if ! grep -q -- "--- PASS: ${name} " auth-g7a-fixtures.log; then
+              echo "::error::${name} did not PASS"
+              exit 1
+            fi
+          done
+
   auth-g7b-fixtures:
     # eshu-hq/eshu-api#609 auth-G7b L1: the cmd/eshu-api
     # TestFixture_AuthG7b* suites build the G2 fixture plus the oauth_login
@@ -1198,7 +1279,7 @@ jobs:
           done
 
   ci-complete:
-    needs: [changes, parity, lanes, coreserve-consumer, quarantine-fixtures, live-postgres, auth-g2-fixtures, auth-g3-fixtures, auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures, auth-g6b-fixtures, auth-g6c-fixtures, auth-g7b-fixtures, live-neo4j]
+    needs: [changes, parity, lanes, coreserve-consumer, quarantine-fixtures, live-postgres, auth-g2-fixtures, auth-g3-fixtures, auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures, auth-g6b-fixtures, auth-g6c-fixtures, auth-g7a-fixtures, auth-g7b-fixtures, live-neo4j]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

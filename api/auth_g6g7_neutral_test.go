@@ -145,9 +145,11 @@ func TestAuthG6G7RoutedSwitch(t *testing.T) {
 // route per site (two at the provider-config loop, which carries G6b and
 // G6d) so every class is seeded, builds a flag-on server with all six
 // libraries attached, and requires every seeded exact path to reach its
-// own class library with no core call: through the write lane
-// (serveAuthG7Lane delegates to it until the G7a leaf replaces it), except
-// the G6c provider-config reads, which ride the read lane. Sites that
+// own class library with no core call: the G6 classes through the write
+// lane except the G6c provider-config reads, which ride the read lane, and
+// the G7 classes through the G7 lane (serveAuthG7Lane, auth_g7_budget.go):
+// its writer for every G7 route but SAML metadata, which rides the read
+// lane. Sites that
 // register the slash twin on the seamed handler send the twin there too;
 // the G7 loops register exact paths only, so their slash spelling stays
 // off every library.
@@ -176,9 +178,9 @@ func TestAuthG6G7SeamIsAtEveryRegistrationSite(t *testing.T) {
 
 	core := newCountingCore(t)
 	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true)
-	libs := map[string]*laneLibrary{}
+	libs := map[string]*g7LaneLibrary{}
 	for _, c := range authG6G7Classes() {
-		libs[c.name] = &laneLibrary{}
+		libs[c.name] = &g7LaneLibrary{}
 		c.attach(srv, libs[c.name])
 	}
 	h := srv.Handler("")
@@ -209,10 +211,16 @@ func TestAuthG6G7SeamIsAtEveryRegistrationSite(t *testing.T) {
 					s.site, method, probe, rec.Code, rec.Body.String(), s.class, served)
 				continue
 			}
-			// The G6c reads take the read lane; every other class the write lane.
-			wantWrite := s.class != "G6c"
+			// The G6c reads take the read lane; every other G6 class the
+			// write lane. The G7 classes take the G7 lane's writer, except
+			// SAML metadata, which takes the read lane.
+			wantWrite := strings.HasPrefix(s.class, "G6") && s.class != "G6c"
+			wantG7 := strings.HasPrefix(s.class, "G7") && s.route != d9SAMLMetadata
 			if lanes := lib.lanes(); lanes[len(lanes)-1] != wantWrite {
 				t.Errorf("%s %s %s reached the %s library with write lane = %v, want %v", s.site, method, probe, s.class, lanes[len(lanes)-1], wantWrite)
+			}
+			if g7 := lib.g7Lanes(); g7[len(g7)-1] != wantG7 {
+				t.Errorf("%s %s %s reached the %s library with G7 lane = %v, want %v", s.site, method, probe, s.class, g7[len(g7)-1], wantG7)
 			}
 		}
 		if !sites[s.site].slash {

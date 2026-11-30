@@ -86,13 +86,17 @@ func (s *Server) serveAuthG7Routed(w http.ResponseWriter, r *http.Request, legac
 	legacy.ServeHTTP(w, r)
 }
 
-// serveAuthG7Lane is the single place the G7 routes reach their library,
-// and the single place the G7a L1 leaf replaces. G7 needs its own lane
-// (ruling section 7, api/auth_g7_budget.go, owned by G7a): a late 2xx OR a
-// late 3xx must pass verbatim, because a login redirect carries the session
-// cookies, while the G4 write lane turns a late 3xx into a 503. Until G7a
-// lands, no route is in a G7 set, so this lane is unreachable in
-// production and delegates to the write lane unchanged.
+// serveAuthG7Lane is the single place the G7 routes reach their library.
+// G7 has its own lane (ruling section 7, api/auth_g7_budget.go, owned by
+// G7a since eshu-hq/eshu-api#606): a late 2xx OR a late 3xx passes
+// verbatim, because a login redirect carries the session cookies, where
+// the G4 write lane would turn a late 3xx into a 503. The one read route,
+// SAML metadata (authG7ReadRoute), keeps the G2 read lane and its
+// retryable 503.
 func (s *Server) serveAuthG7Lane(w http.ResponseWriter, r *http.Request, library http.Handler) {
-	s.serveAuthLibraryWrite(w, r, library)
+	if authG7ReadRoute(r) {
+		s.serveAuthLibraryLocal(w, r, library)
+		return
+	}
+	s.serveAuthG7Login(w, r, library)
 }
