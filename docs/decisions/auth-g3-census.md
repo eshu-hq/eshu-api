@@ -48,14 +48,17 @@ carries its trailing-slash twin, a subtree pattern. The wave golden
 `api/testdata/route_table_auth_g3.golden` pins all 27 probes; the shared
 `api/testdata/route_table.golden` is byte-identical.
 
-**Moved to G6 (stay on the core relay):** #177
+**Moved to G6 (G6c, `docs/decisions/auth-g6c-census.md`):** #177
 `GET /api/v0/auth/admin/provider-configs`, #178
 `.../provider-configs/{provider_config_id}`, #179
 `.../provider-configs/{provider_config_id}/revisions`. Their SQL reads
 `identity_provider_config_revisions.sealed_secret`, which the admin_read
-role never holds. Their LeafB rows (`api/leafb_wave.go:84-86`) and the
-LeafB gated loop are untouched (`TestAuthG3ProviderConfigReadsStayRelayed`,
-and the provider-config leg of `TestFixture_AuthG3Differential`).
+role never holds. Their LeafB rows (`api/leafb_wave.go:84-86`) are
+untouched, and G3 never serves them: flag off they relay as before, and
+since `eshu-hq/eshu-api#600` flag on they take the G6c lane, answering
+the G1 local 503 while it is unmounted
+(`TestAuthG3ProviderConfigReadsStayRelayed`, and the provider-config leg
+of `TestFixture_AuthG3Differential`).
 
 ## The lanes (definitions)
 
