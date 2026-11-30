@@ -16,7 +16,7 @@ import (
 // sign-in-policy registrar). Flag off they keep their legacy lanes
 // exactly; flag on they bypass the legacy gate and serve the admin_read
 // library mux verbatim, or the G1 local 503 when no G3 mux is wired. The
-// three provider-config reads stay on the core relay (moved to G6).
+// three provider-config reads moved to G6c and never reach G3.
 
 // g3Want is the exact wave table, in registration order.
 var g3Want = []string{
@@ -32,7 +32,7 @@ var g3Want = []string{
 }
 
 // g3ProviderConfigReads are the three reads that select sealed_secret and
-// stay on the core relay until G6.
+// belong to G6c; G3 never serves them.
 var g3ProviderConfigReads = []string{
 	"/api/v0/auth/admin/provider-configs",
 	"/api/v0/auth/admin/provider-configs/p",
@@ -221,10 +221,12 @@ func TestAuthG3FlagOnMountsNoOtherRoute(t *testing.T) {
 }
 
 // TestAuthG3ProviderConfigReadsStayRelayed pins the sealed-column ruling:
-// with the flag on and both library muxes wired, the three provider-config
-// GETs answer exactly as with the flag off for every credential class, the
-// shared key reaches core and returns core bytes, and neither library
-// serves one.
+// G3 never serves a provider-config read. Since the auth-G6c L1
+// (eshu-hq/eshu-api#600) the three GETs belong to the G6c class, so with
+// the flag on, both G2 and G3 muxes wired, and no G6c mux, every
+// credential class gets the G1 local 503, never core, and neither the G2
+// nor the G3 library serves one. The flag-off positive control proves the
+// core counter fires.
 func TestAuthG3ProviderConfigReadsStayRelayed(t *testing.T) {
 	core := newCountingCore(t)
 	g2, g3 := &recordingLibrary{}, &recordingLibrary{}
@@ -234,13 +236,9 @@ func TestAuthG3ProviderConfigReadsStayRelayed(t *testing.T) {
 		for _, spelled := range []string{path, path + "/"} {
 			for _, c := range g2Credentials() {
 				got := g2Serve(on, http.MethodGet, spelled, c.apply)
-				want := g2Serve(off, http.MethodGet, spelled, c.apply)
-				if got.Code != want.Code || got.Body.String() != want.Body.String() {
-					t.Errorf("GET %s [%s] flag on = %d %q, want the flag-off relay %d %q",
-						spelled, c.name, got.Code, got.Body.String(), want.Code, want.Body.String())
-				}
-				if c.name == "shared_key" && (got.Code != http.StatusTeapot || got.Body.String() != `{"core":"answered"}`) {
-					t.Errorf("GET %s [shared_key] flag on = %d %q, want the core bytes", spelled, got.Code, got.Body.String())
+				if got.Code != http.StatusServiceUnavailable || !strings.Contains(got.Body.String(), "auth compute store is not configured") {
+					t.Errorf("GET %s [%s] flag on without a G6c mux = %d %q, want the G1 local 503",
+						spelled, c.name, got.Code, got.Body.String())
 				}
 			}
 		}
@@ -248,8 +246,14 @@ func TestAuthG3ProviderConfigReadsStayRelayed(t *testing.T) {
 	if n := len(g2.served()) + len(g3.served()); n != 0 {
 		t.Fatalf("library calls = %d (G2 %v, G3 %v), want 0", n, g2.served(), g3.served())
 	}
+	if n := core.calls.Load(); n != 0 {
+		t.Fatalf("core calls = %d with the flag on, want 0", n)
+	}
+	g2Serve(off, http.MethodGet, g3ProviderConfigReads[0], func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+skeletonTestKey)
+	})
 	if core.calls.Load() == 0 {
-		t.Fatal("the provider-config reads never reached core")
+		t.Fatal("positive control: the flag-off provider-config read never reached core")
 	}
 }
 

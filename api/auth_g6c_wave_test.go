@@ -156,8 +156,9 @@ func TestAuthG6cFlagOnUnconfiguredAnswersG1Local503(t *testing.T) {
 }
 
 // TestAuthG6cFlagOnServesLibraryVerbatim pins the mount: every spelling and
-// credential class reaches the G6c library through the G6 seam's lane (the
-// Leaf B wave gate bypassed, so even a credential-less request does), its
+// credential class reaches the G6c library through the read lane
+// (serveAuthLibraryLocal, the G2 budget lane; the Leaf B wave gate
+// bypassed, so even a credential-less request does), its
 // status, headers, and bytes come back unmodified, no other library sees a
 // G6c route, and core is never contacted.
 func TestAuthG6cFlagOnServesLibraryVerbatim(t *testing.T) {
@@ -186,8 +187,8 @@ func TestAuthG6cFlagOnServesLibraryVerbatim(t *testing.T) {
 		t.Fatalf("library served %d requests, want %d", len(served), want)
 	}
 	for i, write := range lib.lanes() {
-		if !write {
-			t.Errorf("request %d (%s) reached the G6c library outside the G6 seam's lane", i, served[i])
+		if write {
+			t.Errorf("request %d (%s) reached the G6c library through the write lane, want the read lane", i, served[i])
 		}
 	}
 	for i, other := range others {

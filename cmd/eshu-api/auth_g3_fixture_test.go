@@ -23,7 +23,7 @@ var g3Paths = []string{
 	"/api/v0/auth/admin/sign-in-policy",
 }
 
-// g3ProviderConfigPaths are the three reads that stay on the core relay.
+// g3ProviderConfigPaths are the three reads G3 never serves (G6c).
 var g3ProviderConfigPaths = []string{
 	"/api/v0/auth/admin/provider-configs",
 	"/api/v0/auth/admin/provider-configs/pc-act",
@@ -106,8 +106,9 @@ FROM governance_audit_events WHERE event_id NOT LIKE 'ev-%' ORDER BY persisted_a
 // the same database and requires identical status, observable headers,
 // body, and governance audit rows. The success legs must succeed, so a
 // harness that denies everything cannot pass. The dest core origin counts
-// calls: the nine reads never reach it, the three provider-config reads
-// do, and the flag-off positive control proves the counter fires.
+// calls: neither the nine reads nor the three provider-config reads (G6c,
+// unmounted here) reach it, and the flag-off positive control proves the
+// counter fires.
 func TestFixture_AuthG3Differential(t *testing.T) {
 	f := newG3Fixture(t)
 	core, calls := failingCore(t)
@@ -155,21 +156,24 @@ func TestFixture_AuthG3Differential(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("dest contacted core %d times on the G3 reads, want 0", n)
 	}
-	// The three provider-config reads select sealed_secret and stay on the
-	// core relay: the shared key gets the core answer (418), not a library
-	// one, and appends no audit row.
-	for i, path := range g3ProviderConfigPaths {
+	// The three provider-config reads select sealed_secret: G3 never serves
+	// them. They belong to the G6c class (eshu-hq/eshu-api#600), and this
+	// boot has no provider_read pool, so the shared key gets the G1 local
+	// 503, never core and never a G3 library answer, and appends no audit
+	// row.
+	for _, path := range g3ProviderConfigPaths {
 		got := g3Do(t, dest, f.owner, path, g2Case{name: "shared_key", apply: bearer(g2FixtureKey)})
-		if got.status != http.StatusTeapot || len(got.audit) != 0 {
-			t.Errorf("GET %s [shared_key] = %d %q audit %v, want the core 418 and no library audit row", path, got.status, got.body, got.audit)
+		if got.status != http.StatusServiceUnavailable || !strings.Contains(got.body, "auth compute store is not configured") ||
+			len(got.audit) != 0 {
+			t.Errorf("GET %s [shared_key] = %d %q audit %v, want the G1 local 503 and no audit row", path, got.status, got.body, got.audit)
 		}
-		if n := calls.Load(); n != int64(i+1) {
-			t.Fatalf("GET %s reached core %d times in total, want %d", path, n, i+1)
-		}
+	}
+	if n := calls.Load(); n != 0 {
+		t.Fatalf("the provider-config reads reached core %d times, want 0", n)
 	}
 	off := api.NewServer(core.URL, g2FixtureKey)
 	g3Do(t, off.Handler(""), f.owner, "/api/v0/auth/admin/roles", g2Case{name: "control", apply: bearer(g2FixtureKey)})
-	if n := calls.Load(); n != int64(len(g3ProviderConfigPaths)+1) {
+	if n := calls.Load(); n != 1 {
 		t.Fatalf("positive control: the flag-off lane did not reach core (total %d)", n)
 	}
 }

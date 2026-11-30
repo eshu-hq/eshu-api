@@ -135,3 +135,33 @@ func TestAuthG6cRequestLogNeverCarriesBodyQueryOrSecrets(t *testing.T) {
 		}
 	}
 }
+
+// TestAuthG6cBudgetExpiryAnswersLaneRetryable503 pins that the G6c reads
+// take the read lane's budget rule, as every other auth read does
+// (TestAuthG3BudgetExpiryAnswersLaneRetryable503): a G6c library that
+// first commits after the budget answers the lane's retryable 503 with
+// Retry-After, filing local_retryable_503 with failure=timeout, never the
+// write lane's outcome-unknown 503 (a read has nothing to verify) and
+// never the library's false 401.
+func TestAuthG6cBudgetExpiryAnswersLaneRetryable503(t *testing.T) {
+	for _, route := range g6cWant {
+		_, path, _ := strings.Cut(route, " ")
+		path = routeTableWildcard.ReplaceAllString(path, "pc-p")
+		var logs bytes.Buffer
+		srv := g2BudgetServer(t, nil, &logs).WithAuthG6cLibrary(&stallingLibrary{})
+		rec := g2Serve(srv, http.MethodGet, path, func(r *http.Request) {
+			r.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "valid"})
+		})
+		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != authG2BudgetRetryAfter ||
+			!strings.Contains(rec.Body.String(), authG2BudgetMessage) {
+			t.Errorf("GET %s after expiry = %d Retry-After=%q %q, want the lane retryable 503",
+				path, rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), reasonOutcomeUnknown) {
+			t.Errorf("GET %s after expiry answered the write lane's outcome-unknown 503", path)
+		}
+		if line := g2RequestLine(t, &logs); line["outcome"] != outcomeLocalRetryable || line["failure"] != reasonTimeout {
+			t.Errorf("GET %s log outcome=%v failure=%v, want %s %s", path, line["outcome"], line["failure"], outcomeLocalRetryable, reasonTimeout)
+		}
+	}
+}
