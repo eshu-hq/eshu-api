@@ -31,9 +31,13 @@ import (
 //     before it calls the IdP.
 //   - Egress: the tester makes the outbound calls (OIDC discovery, the SAML
 //     metadata_url, the GitHub API root) from inside the library. The
-//     lane's 4s deadline bounds each; eshu-api adds no URL filter, limiter,
-//     cache, or retry (ruling section 4). The live roll waits on the egress
-//     policy of eshu-hq/eshu-api#484.
+//     lane's 4s deadline bounds each; limiter, cache, retry, and
+//     serialization stay out (ruling section 4). URL and dial guarding is
+//     the decided G6d exception to ruling N1 (census Egress and SSRF): the
+//     guarded probe client lands with the upstream release
+//     (eshu-hq/eshu#11862), and enforced egress is provided by merged
+//     eshu-hq/eshu-api#619. The live roll waits on the egress policy of
+//     eshu-hq/eshu-api#484.
 //   - GovernanceAudit: the G4 decorator (authG4AuditStore,
 //     auth_g4_audit.go, reused unchanged) around a NewGovernanceAuditStore
 //     over the AUDIT pool, so a G6d append survives an expired request,

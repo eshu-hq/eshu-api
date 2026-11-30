@@ -26,9 +26,12 @@ package api
 // the write lane (serveAuthLibraryWrite, api/auth_g4_budget.go): no relay,
 // no capture, no re-encoding, no body read (N1), and a library 2xx
 // committed after the budget passes verbatim. The lane's 4s deadline
-// bounds every outbound IdP call; eshu-api adds no URL filter, limiter,
-// cache, or retry (ruling section 4). Flag ON without the mux: the G1
-// local 503, never the relay.
+// bounds every outbound IdP call; limiter, cache, retry, and
+// serialization stay out (ruling section 4). URL and dial guarding is the
+// decided G6d exception to ruling N1 (census Egress and SSRF): the guarded
+// probe client lands with the upstream release (eshu-hq/eshu#11862), and
+// enforced egress is provided by merged eshu-hq/eshu-api#619. Flag ON
+// without the mux: the G1 local 503, never the relay.
 //
 // Only these two patterns reach the G6d library
 // (TestAuthG6dFlagOnMountsNoOtherRoute), and no pattern is in two waves

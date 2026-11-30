@@ -868,15 +868,18 @@ live flip is its own change, and it waits on the egress policy below.
   one WARN, `auth-G6d routes are not mounted`, naming every missing
   variable, never a value, and the two routes.
 - **Grants:** the census (`docs/decisions/auth-g6d-census.md`) lists the
-  18 column-level grants the provider probe role needs. It reads a
+  14 column-level grants the provider probe role needs. It reads a
   revision's `sealed_secret` and `configuration`, may update only a
   config's `status` and `updated_at`, and holds nothing on the audit
   table.
-- **Egress:** the library validates no IdP URL and has no private-address
-  guard; eshu-api adds none. An all-scope admin can make the pod send a
-  GET to any URL the config names. Do not set the DSN on a deployment
-  until an egress policy limits the pod to DNS, Postgres and the named
-  IdP hosts (`eshu-hq/eshu-api#484`).
+- **Egress:** against the pinned core library there is no IdP URL
+  validation and no private-address guard; the decided G6d exception to
+  ruling N1 is a fail-closed two-layer SSRF guard (census Egress and
+  SSRF). The guarded probe client lands with the upstream release
+  (`eshu-hq/eshu#11862`), and enforced egress is provided by merged
+  `eshu-hq/eshu-api#619`. Do not set the DSN on a deployment until an
+  egress policy limits the pod to DNS, Postgres and the named IdP hosts
+  (`eshu-hq/eshu-api#484`).
 - **Primary pin:** set the provider probe DSN on the primary
   (`target_session_attrs=read-write`), like the session DSN, so a config
   created or updated by one request is tested and enabled by the next.

@@ -60,14 +60,14 @@ const authG6dProviderProbeRole = "eshu_api_authlib_provider_probe"
 const authG6dProviderProbeGrants = `
 GRANT SELECT (provider_config_id, tenant_id, provider_kind, status, active_revision_id, created_at, updated_at,
   tombstoned_at) ON identity_provider_configs TO %[1]s;
-GRANT SELECT (provider_config_id, revision_id, status, sealed_secret, configuration, created_at, activated_at,
-  superseded_at) ON identity_provider_config_revisions TO %[1]s;
+GRANT SELECT (provider_config_id, revision_id, sealed_secret, configuration) ON identity_provider_config_revisions
+  TO %[1]s;
 GRANT UPDATE (status, updated_at) ON identity_provider_configs TO %[1]s;
 `
 
-// authG6dCensusColumns is the census column privilege count: 16 SELECT
+// authG6dCensusColumns is the census column privilege count: 12 SELECT
 // and 2 UPDATE.
-const authG6dCensusColumns = 18
+const authG6dCensusColumns = 14
 
 // authG6dCensusGrantLines is the number of column GRANT statements in
 // authG6dProviderProbeGrants.

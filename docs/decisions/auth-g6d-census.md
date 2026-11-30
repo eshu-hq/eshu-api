@@ -25,9 +25,14 @@ privilege class with no fork (the chain on the session and audit pools,
 the handlers on the provider_probe pool); the G4 audit decorator over the
 AUDIT pool, unchanged; the G4 write lane (`serveAuthLibraryWrite`),
 unchanged, with the 4s budget not raised; the DSN unset answers the G1
-local 503 and never the relay; no URL filtering, limiter, cache, retry or
-serialization in eshu-api. Create, update, revert and disable share the
-provider-config loop but are G6b; the three GET reads are G6c.
+local 503 and never the relay; no limiter, cache, retry or serialization
+in eshu-api (ruling N1, "Will not"). For G6d only, the #603 arbiter ruling
+supersedes N1's "no URL filtering in eshu-api": G6d gets a fail-closed
+two-layer SSRF guard (an upstream injectable probe client plus an
+eshu-api guarded DialContext), with the #484 egress policy a live-roll
+blocker enforced by l2preflight (see [Egress and SSRF]). Create, update,
+revert and disable share the provider-config loop but are G6b; the three
+GET reads are G6c.
 
 ## Census scope
 
@@ -51,9 +56,17 @@ envelope second (AAD `eshu:provider-secret:v1|<provider_config_id>|<revision_id>
   the API root `:85-102` (15s client, `connector.go:22`), open `:73`.
 
 Every outbound request carries the request context, so the lane's 4s
-deadline cancels it. The `detail` strings are fixed library text; no
-tester quotes the IdP's answer, and a tester error is dropped in favour
-of `ok=false`.
+deadline cancels it. IdP bytes cross exactly three surfaces, stated once
+here: (a) the HTTP answers carry fixed library `detail` strings only
+(per the probes' fixed Details), never IdP bytes; (b) internal errors DO
+carry IdP bytes — go-oidc discovery errors quote the response body, and
+SAML metadata fetches accept up to 5 MiB — but the three testers discard
+them, returning a fixed Detail with a nil error; (c) the only
+error-to-telemetry path is `handleTestConnection`/`handleStatusChange`
+marking adapter, store, or keyring errors on the request span via
+`tracing.WriteServerFailure`, and
+`TestFixture_AuthG6dRealLibraryLogsCarryNoSecrets` proves the canary
+absent from logs, spans, and metrics on every enumerated leg.
 
 The wave golden `api/testdata/route_table_auth_g6d.golden` pins 6 probes
 (the two routes, each slash twin, and the unmatched `probe` spellings);
@@ -115,39 +128,41 @@ under the role.
 ## Grants (census-derived, fixture-proven)
 
 Role `eshu_api_authlib_provider_probe`, column level only, no table-level
-privilege, no INSERT, no DELETE, member of no role. 18 column privileges:
-16 SELECT, 2 UPDATE. The single record is `authG6dProviderProbeGrants`
+privilege, no INSERT, no DELETE, member of no role. 14 column privileges:
+12 SELECT, 2 UPDATE. The single record is `authG6dProviderProbeGrants`
 (`cmd/eshu-api/auth_g6d_fixture_db_test.go`).
 
 | Table | SELECT | UPDATE |
 | --- | --- | --- |
 | `identity_provider_configs` | `provider_config_id, tenant_id, provider_kind, status, active_revision_id, created_at, updated_at, tombstoned_at` | `status, updated_at` (the status flip; also what the `FOR UPDATE` lock needs) |
-| `identity_provider_config_revisions` | `provider_config_id, revision_id, status, sealed_secret, configuration, created_at, activated_at, superseded_at` | none |
+| `identity_provider_config_revisions` | `provider_config_id, revision_id, sealed_secret, configuration` | none |
 
 Nothing on `governance_audit_events` (the audit pool's role appends),
 `browser_sessions`, `tenants`, the identity, credential, MFA, token or
 bootstrap tables. `TestFixture_AuthG6dNegativeGrants` pins exactly those
-18 privileges, reads every census SELECT column (`sealed_secret`
+14 privileges, reads every census SELECT column (`sealed_secret`
 included), runs the four library statements, and gets `42501` on every
-read of the hash, handle and dedup columns, `SELECT *`, any INSERT, any
-UPDATE of a revision or of a config column outside `status, updated_at`,
-DELETE, TRUNCATE, and the other tables. Sibling roles prove the
-load-bearing grants: without `SELECT (sealed_secret)` the material read is
-refused, without `UPDATE (status)` the status flip is refused.
+read of the hash, handle and dedup columns, the four trimmed revision
+columns (`status`, `created_at`, `activated_at`, `superseded_at`),
+`SELECT *`, any INSERT, any UPDATE of a revision or of a config column
+outside `status, updated_at`, DELETE, TRUNCATE, and the other tables.
+Sibling roles prove the load-bearing grants: without
+`SELECT (sealed_secret)` the material read is refused, without
+`SELECT (configuration)` the material read is refused, and without
+`UPDATE (status)` the status flip is refused.
 
 ### Deviations from the ruling's literal lists
 
-None in the grant set: it is the ruling's `provider_read` SELECT set plus
+One deliberate trim from the ruling's literal `provider_read` SELECT set
+(provider_probe only): the role drops the four revision columns no G6d
+statement reads — `status`, `created_at`, `activated_at`,
+`superseded_at` on `identity_provider_config_revisions` — under least
+privilege, and the fixture proves each trimmed column refused with
+`42501`. G6c's `provider_read` and the L0a census are untouched by this
+trim; the ruling's literal list still describes them. Otherwise the grant
+set is the ruling's `provider_read` SELECT set plus
 `UPDATE (status, updated_at)` on `identity_provider_configs`, and the
 PostgreSQL 18.7 fixture found no missing column.
-
-**FINDING (slack, kept).** Four revision columns in the ruling's
-`provider_read` set are read by no G6d statement: `status`, `created_at`,
-`activated_at`, `superseded_at` on `identity_provider_config_revisions`. A
-sibling role without them runs all four statements
-(`TestFixture_AuthG6dNegativeGrants`, the `slack` sibling). They are
-kept so the role matches the ruling and the L0a census; an owner may trim
-them in the L0a role without changing any G6d answer.
 
 Fixture shape deviations (recorded, not grant changes):
 
@@ -186,27 +201,40 @@ reuse the G6b helpers (`g6bDo`, `g6bState`, `diffG6b`,
 
 ## Egress and SSRF
 
-**FINDING.** Both routes make outbound HTTP from inside the library to a
-URL an admin stored: the OIDC `issuer`, the SAML `metadata_url`, the
-GitHub `base_url` or `api_base_url`. No write-time URL validation exists
-(core `query/admin/provider/config/build.go:84-123`), there is no scheme
-or private-address guard anywhere in the probe path, and OIDC discovery
-uses `http.DefaultClient`. An all-scope tenant admin can therefore make
-the pod send a blind GET to any URL, link-local metadata and
+**FINDING (decided end state: two layers, neither alone passes).** Both
+routes make outbound HTTP from inside the library to a URL an admin
+stored: the OIDC `issuer`, the SAML `metadata_url`, the GitHub
+`base_url` or `api_base_url`. Against the pinned coreserve v0.3.0, no
+write-time URL validation exists (core
+`query/admin/provider/config/build.go:84-123`), there is no scheme or
+private-address guard anywhere in the probe path, and OIDC discovery uses
+`http.DefaultClient`. An all-scope tenant admin can therefore make the
+pod send a blind GET to any URL, link-local metadata and
 cluster-internal addresses included, with a pass/fail oracle in the
-answer's `ok`. The answer's `detail` is fixed text and never quotes the
-response.
+answer's `ok`.
 
-eshu-api adds no URL filter, allow-list, limiter, cache or retry in the
-lane (ruling N1, "Will not"). The lane's 4s deadline is the only bound,
-and it already bounds every outbound call. The fixtures run every probe
-against an `httptest` mock IdP inside the test process (an OIDC discovery
-issuer, a SAML metadata document signed by a fixture certificate, a
-GitHub API root) or the closed port `127.0.0.1:1`, never an external
-host.
+The #603 arbiter ruling answers this with a fail-closed two-layer SSRF
+guard, superseding ruling N1 for G6d only, and neither layer alone
+passes. Layer one is a guarded probe client: an injectable upstream HTTP
+client threaded through all three testers (plus write-time URL
+validation in core `query/admin/provider/config/build.go`), tracked as
+eshu-hq/eshu#11862 with PR eshu-hq/eshu#11866 open; until that upstream
+release lands, the guarded DialContext and the mount refusal that needs
+it (1a/1b) stay unbuilt and out of this leaf. Layer two is enforced
+egress, and it is PROVIDED: the merged eshu-hq/eshu-api#619 egress gate
+fails any flag-on render that sets `ESHU_API_AUTH_PROVIDER_PROBE_DSN`
+without a selecting egress `NetworkPolicy`, so this leaf reuses it
+instead of duplicating it (see [Shared files outside the owned list]).
 
-**L2 gate.** The live roll waits on `eshu-hq/eshu-api#484`: an egress
-policy that selects the satellite pod, denies link-local and
+Limiter, cache, retry, and serialization stay out of the lane (ruling
+N1, "Will not" — none of them addresses SSRF). The lane's 4s deadline
+bounds every outbound call. The fixtures run every probe against an
+`httptest` mock IdP inside the test process (an OIDC discovery issuer, a
+SAML metadata document signed by a fixture certificate, a GitHub API
+root) or the closed port `127.0.0.1:1`, never an external host.
+
+**L2 gate.** The live roll still waits on `eshu-hq/eshu-api#484`: an
+egress policy that selects the satellite pod, denies link-local and
 cluster-internal ranges, and allows only DNS, Postgres and the named IdP
 endpoints, plus deployed mock OIDC, SAML and GitHub IdPs for the L2
 proof. Until then the provider_probe DSN must not be set on any
@@ -267,10 +295,16 @@ answers `409` on both sides; the next enable activates the new revision.
 
 ## Upstream asks (record only)
 
-Write-time URL validation and an SSRF-safe, injectable HTTP client for
-the three testers (scheme and private-range guards, no
-`http.DefaultClient`); a bounded connector and JWKS cache (eshu#11802);
-a detached audit context in the library.
+- eshu-hq/eshu#11862 (PR eshu-hq/eshu#11866 open): an injectable,
+  SSRF-safe probe HTTP client for the three testers (scheme and
+  private-range guards, no `http.DefaultClient`), threaded to OIDC
+  discovery, the SAML metadata fetch, and the GitHub API-root probe with
+  a nil client failing closed, plus write-time URL validation in
+  `query/admin/provider/config/build.go` (https only, host required, no
+  userinfo, no fragment). Blocks the G6d mount guard (1a/1b); the
+  upstream release is not cut yet.
+- A bounded connector and JWKS cache (eshu#11802); a detached audit
+  context in the library.
 
 ## Evidence
 

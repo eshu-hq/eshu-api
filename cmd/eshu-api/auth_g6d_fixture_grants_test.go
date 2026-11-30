@@ -105,20 +105,20 @@ func g6dStatementResults(t *testing.T, db *sql.DB) map[string]error {
 }
 
 // TestFixture_AuthG6dNegativeGrants pins least privilege on the
-// provider_probe role. The role holds exactly the 18 census column
+// provider_probe role. The role holds exactly the 14 census column
 // privileges (every one live, none extra) and no table-level privilege;
 // every census SELECT column is readable, sealed_secret included, and the
 // four library statements run verbatim. Every statement outside the census
 // is refused with 42501: any read of the hash, handle, and dedup columns;
-// any INSERT; any UPDATE on the revisions or outside (status, updated_at);
-// DELETE or TRUNCATE anywhere; anything on governance_audit_events,
-// browser_sessions, tenants, the identity, credential, MFA, token, and
-// bootstrap tables. The role is a member of no role. Sibling roles prove
-// the load-bearing grants: without SELECT (sealed_secret) the material
-// read is refused, and without UPDATE (status) the status flip is refused;
-// a sibling without the four revision columns no G6d statement reads
-// (status, created_at, activated_at, superseded_at) still runs all four,
-// the slack the census records.
+// the four trimmed revision columns (status, created_at, activated_at,
+// superseded_at); any INSERT; any UPDATE on the revisions or outside
+// (status, updated_at); DELETE or TRUNCATE anywhere; anything on
+// governance_audit_events, browser_sessions, tenants, the identity,
+// credential, MFA, token, and bootstrap tables. The role is a member of no
+// role. Sibling roles prove the load-bearing grants: without SELECT
+// (sealed_secret) the material read is refused, without SELECT
+// (configuration) the material read is refused, and without UPDATE
+// (status) the status flip is refused.
 func TestFixture_AuthG6dNegativeGrants(t *testing.T) {
 	f := newG6dFixture(t, testDEK(t), newG6dIdP(t, ""))
 	ctx := context.Background()
@@ -172,6 +172,10 @@ func TestFixture_AuthG6dNegativeGrants(t *testing.T) {
 		"SELECT credential_handle FROM identity_provider_configs",
 		"SELECT duplicate_of_provider_config_id FROM identity_provider_configs",
 		"SELECT * FROM identity_provider_configs",
+		"SELECT status FROM identity_provider_config_revisions",
+		"SELECT created_at FROM identity_provider_config_revisions",
+		"SELECT activated_at FROM identity_provider_config_revisions",
+		"SELECT superseded_at FROM identity_provider_config_revisions",
 		"SELECT configuration_hash FROM identity_provider_config_revisions",
 		"SELECT metadata_hash FROM identity_provider_config_revisions",
 		"SELECT metadata_handle FROM identity_provider_config_revisions",
@@ -216,17 +220,12 @@ WHERE r.rolname = $1`, f.ppRole).Scan(&memberships); err != nil {
 		name, revoke, statement string
 	}{
 		{"no_sealed_secret", "REVOKE SELECT (sealed_secret) ON identity_provider_config_revisions FROM %s", "material"},
+		{"no_configuration", "REVOKE SELECT (configuration) ON identity_provider_config_revisions FROM %s", "material"},
 		{"no_update_status", "REVOKE UPDATE (status) ON identity_provider_configs FROM %s", "set_status"},
 	} {
 		results := g6dStatementResults(t, g6bRoleDB(t, g6dSibling(t, f, sib.name, sib.revoke)))
 		if !g6dIsDenied(results[sib.statement]) {
 			t.Errorf("%s: the library %s statement = %v, want permission denied (42501)", sib.name, sib.statement, results[sib.statement])
-		}
-	}
-	slack := g6dSibling(t, f, "slack", "REVOKE SELECT (status, created_at, activated_at, superseded_at) ON identity_provider_config_revisions FROM %s")
-	for name, err := range g6dStatementResults(t, g6bRoleDB(t, slack)) {
-		if err != nil {
-			t.Errorf("slack sibling: the library %s statement = %v; the four revision columns are not slack", name, err)
 		}
 	}
 }
