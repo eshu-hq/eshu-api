@@ -17,8 +17,8 @@
 //   - flag_dsns (d): a truthy ESHU_API_AUTH_COMPUTE ("1" or "true") needs
 //     ESHU_API_AUTH_READ_DSN, ESHU_API_AUTH_SESSION_DSN,
 //     ESHU_API_AUTH_AUDIT_DSN, ESHU_API_AUTH_ADMIN_READ_DSN (auth-G3),
-//     ESHU_API_AUTH_SESSION_WRITE_DSN (auth-G4) and
-//     ESHU_API_AUTH_IDENTITY_WRITE_DSN (auth-G5b) in the same change.
+//     ESHU_API_AUTH_SESSION_WRITE_DSN (auth-G4), ESHU_API_AUTH_IDENTITY_LOGIN_DSN
+//     (auth-G5a) and ESHU_API_AUTH_IDENTITY_WRITE_DSN (auth-G5b) in the same change.
 //   - local_auth (e): ESHU_LOCAL_AUTH not on beside a G2 DSN.
 //   - env_from (f): an envFrom source that is not a ConfigMap in the
 //     render is UNKNOWN, never PASS, and so is any variable it could set.
