@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
@@ -69,12 +70,24 @@ func TestPreflightNamesMatchTheBoot(t *testing.T) {
 	// the G3 admin_read pool (eshu-hq/eshu-api#556) and the G4
 	// session_write pool (eshu-hq/eshu-api#568, rows since #569), the G5a
 	// identity_login pool (eshu-hq/eshu-api#579, row since #581) and the G5b
-	// identity_write pool (row since eshu-hq/eshu-api#582). No pool is pending a
-	// row any more: a seventh pool must trip this until its wave adds its row.
-	pending := map[authwrite.Pool]bool{}
-	if got := authwrite.All(); len(got) != 6 || got[2] != authwrite.AdminRead || got[3] != authwrite.SessionWrite ||
-		got[4] != authwrite.IdentityLogin || got[5] != authwrite.IdentityWrite {
-		t.Errorf("authwrite pools = %v; the preflight checks the six pools above, and a new pool needs its own flag_dsns row", got)
+	// identity_write pool (row since eshu-hq/eshu-api#582). The G6/G7
+	// admin_write, provider_write, provider_read, provider_probe,
+	// saml_login, and oauth_login pools (eshu-hq/eshu-api#592) are pending
+	// their rows until the auth-G6a, G6b, G6c, G6d, G7a, and G7b L1 leaves
+	// extend the preflight; each must then leave the pending set. A
+	// thirteenth pool must trip this until its wave adds its row.
+	pending := map[authwrite.Pool]bool{
+		authwrite.AdminWrite: true, authwrite.ProviderWrite: true, authwrite.ProviderRead: true,
+		authwrite.ProviderProbe: true, authwrite.SAMLLogin: true, authwrite.OAuthLogin: true,
+	}
+	want := []authwrite.Pool{
+		authwrite.Session, authwrite.Audit, authwrite.AdminRead, authwrite.SessionWrite,
+		authwrite.IdentityLogin, authwrite.IdentityWrite,
+		authwrite.AdminWrite, authwrite.ProviderWrite, authwrite.ProviderRead,
+		authwrite.ProviderProbe, authwrite.SAMLLogin, authwrite.OAuthLogin,
+	}
+	if got := authwrite.All(); !slices.Equal(got, want) {
+		t.Errorf("authwrite pools = %v; the preflight checks the first six pools, the six G6/G7 pools are pending their rows, and a new pool needs its own flag_dsns row", got)
 	}
 	for _, pool := range authwrite.All() {
 		found := false

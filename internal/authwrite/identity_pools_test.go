@@ -17,7 +17,8 @@ import (
 // pools are the fifth and sixth closed pools, defined exactly as
 // SessionWrite is.
 
-// sixPoolEnv sets all six DSNs on distinct logins.
+// sixPoolEnv sets the first six DSNs (session through identity_write) on
+// distinct logins.
 func sixPoolEnv() map[string]string {
 	env := fourPoolEnv()
 	env[IdentityLoginDSNEnv] = dsnFor("l")
@@ -58,12 +59,12 @@ func TestIdentityPoolsContract(t *testing.T) {
 			t.Fatalf("%s contract = %v %s %s %d %s", p, p.Valid(), p.DSNEnv(), p.MaxConnsEnv(), p.DefaultMaxConns(), p.AppName())
 		}
 	}
-	if got := All(); !slices.Equal(got[4:], []Pool{IdentityLogin, IdentityWrite}) || got[3] != SessionWrite {
+	if got := All(); !slices.Equal(got[4:6], []Pool{IdentityLogin, IdentityWrite}) || got[3] != SessionWrite {
 		t.Fatalf("All = %v, want identity_login and identity_write after session_write", got)
 	}
 }
 
-// TestIdentityPoolsConfigured pins the defaults with every pool set: both
+// TestIdentityPoolsConfigured pins the defaults with the first six set: both
 // identity pools open at 2, and the per-replica demand on the primary
 // line rises from 10 to 14, (4 + 2 + 2 + 2 + 2 + 2) x (1 + 1) = 28 on
 // top of the 933 worst case.
@@ -72,11 +73,11 @@ func TestIdentityPoolsConfigured(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
-	if got := cfg.Configured(); !slices.Equal(got, All()) || len(got) != 6 {
-		t.Fatalf("Configured = %v, want all six pools", got)
+	if got := cfg.Configured(); !slices.Equal(got, All()[:6]) || len(got) != 6 {
+		t.Fatalf("Configured = %v, want the first six pools", got)
 	}
-	if len(cfg.Absent()) != 0 {
-		t.Fatalf("Absent = %v, want none", cfg.Absent())
+	if got := cfg.Absent(); !slices.Equal(got, g6g7PoolNames()) {
+		t.Fatalf("Absent = %v, want the six G6/G7 pools", got)
 	}
 	for _, ip := range identityPools {
 		if cfg.MaxConns(ip.pool) != 2 {
@@ -99,8 +100,8 @@ func TestIdentityPoolsAbsent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
-	if got := cfg.Absent(); !slices.Equal(got, []Pool{IdentityLogin, IdentityWrite}) {
-		t.Fatalf("Absent = %v, want [identity_login identity_write]", got)
+	if got := cfg.Absent(); !slices.Equal(got, withG6G7(IdentityLogin, IdentityWrite)) {
+		t.Fatalf("Absent = %v, want [identity_login identity_write admin_write provider_write provider_read provider_probe saml_login oauth_login]", got)
 	}
 	if cfg.MaxConns(IdentityLogin) != 0 || cfg.MaxConns(IdentityWrite) != 0 || cfg.PerReplicaConns() != 10 {
 		t.Fatalf("identity max = %d/%d, per replica = %d, want 0/0 and 10",
@@ -116,8 +117,8 @@ func TestIdentityPoolsAbsent(t *testing.T) {
 			if err != nil {
 				t.Fatalf("LoadConfig(without %s): %v", other.pool, err)
 			}
-			if got := cfg.Absent(); !slices.Equal(got, []Pool{other.pool}) || cfg.PerReplicaConns() != 12 {
-				t.Fatalf("Absent = %v, per replica = %d, want [%s] and 12", got, cfg.PerReplicaConns(), other.pool)
+			if got := cfg.Absent(); !slices.Equal(got, withG6G7(other.pool)) || cfg.PerReplicaConns() != 12 {
+				t.Fatalf("Absent = %v, per replica = %d, want [%s] and the G6/G7 pools, and 12", got, cfg.PerReplicaConns(), other.pool)
 			}
 			only, err := LoadConfig(envMap(map[string]string{ip.dsnEnv: dsnFor(ip.login), ip.maxEnv: " 3 "}))
 			if err != nil {

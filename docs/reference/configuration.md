@@ -326,13 +326,15 @@ auth-G3, auth-G4`), with `auth_g2_mounted`, `auth_g3_mounted`, and
 `auth_g5b_mounted` and name `auth-G5a` and `auth-G5b` among the mounted waves
 (`eshu-hq/eshu-api#581` and `#582`).
 
-## Auth compute flag: library session, audit, admin read, session write, and identity pools
+## Auth compute flag: library session, audit, admin, identity, provider, and login pools
 
-With `ESHU_API_AUTH_COMPUTE` on, the boot also loads up to six Postgres
+With `ESHU_API_AUTH_COMPUTE` on, the boot also loads up to twelve Postgres
 pools for the auth library: session and audit (`eshu-hq/eshu-api#512`),
 admin read (`eshu-hq/eshu-api#556`), session write
-(`eshu-hq/eshu-api#568`), and identity login and identity write
-(`eshu-hq/eshu-api#579`). With session and audit both
+(`eshu-hq/eshu-api#568`), identity login and identity write
+(`eshu-hq/eshu-api#579`), and admin write, provider write, provider
+read, provider probe, SAML login, and OAuth login
+(`eshu-hq/eshu-api#592`). With session and audit both
 set, the auth-G2 reads run on them (next section); with one or none,
 nothing uses them. With all three set, the auth-G3 admin reads run on the
 admin read pool (`eshu-hq/eshu-api#557`, the G3 section below). With
@@ -343,6 +345,11 @@ auth-G5a self-service credential routes run on the identity login pool
 (`eshu-hq/eshu-api#581`, the G5a section below). With session, audit and
 identity write set, the ten auth-G5b operator and first-run routes run on
 the identity write pool (`eshu-hq/eshu-api#582`, the G5b section below).
+No route uses the admin write, provider write, provider read, provider
+probe, SAML login, or OAuth login pool on this build; the auth-G6a admin
+identity mutations, auth-G6b provider config writes, auth-G6c provider
+config reads, auth-G6d provider enable and test-connection, auth-G7a SAML
+routes, and auth-G7b OIDC and GitHub login routes will run on them.
 Every pool
 connects lazily, so the boot never dials, and every pool
 pins the primary. A connection to a standby, a read-only primary, or a
@@ -368,6 +375,18 @@ is an unknown setting to the server, so the connect fails.
 | `ESHU_API_AUTH_IDENTITY_LOGIN_MAX_CONNS` (env) | `2` | Per-replica identity login pool ceiling. Minimum `2`. Login is bound by bcrypt CPU, not connections |
 | `ESHU_API_AUTH_IDENTITY_WRITE_DSN` (env) | empty | Identity write pool DSN, role `eshu_api_authlib_identity_write` (column-level grants). Unset leaves the pool absent |
 | `ESHU_API_AUTH_IDENTITY_WRITE_MAX_CONNS` (env) | `2` | Per-replica identity write pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_ADMIN_WRITE_DSN` (env) | empty | Admin write pool DSN, role `eshu_api_authlib_admin_write` (column-level grants). Unset leaves the pool absent |
+| `ESHU_API_AUTH_ADMIN_WRITE_MAX_CONNS` (env) | `2` | Per-replica admin write pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_PROVIDER_WRITE_DSN` (env) | empty | Provider write pool DSN, role `eshu_api_authlib_provider_write` (column-level grants, no `SELECT` on `sealed_secret`). Unset leaves the pool absent |
+| `ESHU_API_AUTH_PROVIDER_WRITE_MAX_CONNS` (env) | `2` | Per-replica provider write pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_PROVIDER_READ_DSN` (env) | empty | Provider read pool DSN, role `eshu_api_authlib_provider_read` (SELECT-only). Unset leaves the pool absent |
+| `ESHU_API_AUTH_PROVIDER_READ_MAX_CONNS` (env) | `2` | Per-replica provider read pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_PROVIDER_PROBE_DSN` (env) | empty | Provider probe pool DSN, role `eshu_api_authlib_provider_probe` (column-level grants). Unset leaves the pool absent |
+| `ESHU_API_AUTH_PROVIDER_PROBE_MAX_CONNS` (env) | `2` | Per-replica provider probe pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_SAML_LOGIN_DSN` (env) | empty | SAML login pool DSN, role `eshu_api_authlib_saml_login` (column-level grants). Unset leaves the pool absent |
+| `ESHU_API_AUTH_SAML_LOGIN_MAX_CONNS` (env) | `2` | Per-replica SAML login pool ceiling. Minimum `2` |
+| `ESHU_API_AUTH_OAUTH_LOGIN_DSN` (env) | empty | OAuth login pool DSN, role `eshu_api_authlib_oauth_login` (column-level grants). Unset leaves the pool absent |
+| `ESHU_API_AUTH_OAUTH_LOGIN_MAX_CONNS` (env) | `2` | Per-replica OAuth login pool ceiling. Minimum `2` |
 
 - **Flag off (the default):** none of these variables is read, and
   `ESHU_LOCAL_AUTH` combines with anything as before.
@@ -380,10 +399,11 @@ is an unknown setting to the server, so the connect fails.
 - **Credentials:** use a dedicated role for each pool. Never use
   `eshu_api_session_rw`, the G1 reader role, or the owner login.
 - **Budget:** the pools are sized on the primary line together with
-  the admin writer pools. At the defaults they take
-  `4 + 2 + 2 + 2 + 2 + 2 = 14` connections per replica (10 before the
-  identity pools, 8 before the session write pool, 6 before the admin
-  read pool): `14 x (1 replica + 1 surge) = 28`.
+  the admin writer pools. Only configured pools count. With all twelve
+  set at the defaults they take `4 + 11 x 2 = 26` connections per
+  replica (14 before the six G6/G7 pools, 10 before the identity pools,
+  8 before the session write pool, 6 before the admin read pool):
+  `26 x (1 replica + 1 surge) = 52`.
   The line is `max_connections 1000`, minus a worst case of 873 for the
   rest of the fleet, minus 10 reserved and a 50-connection floor. That
   leaves 67 connections, so the combined per-replica ceiling can be at
@@ -394,23 +414,26 @@ is an unknown setting to the server, so the connect fails.
 - **Room left:** the admin mutation lanes open their pools in
   `cmd/eshu-api/admin_mutation_pools.go` and are checked jointly with
   these. One enabled lane reserves 4 per replica at the defaults (a writer
-  pool of 2 plus the shared audit pool of 2), so `14 + 4 = 18` of the 33;
-  each further enabled lane adds its own `MAX_CONNS` (default 2) and the
-  audit pool counts once. Next to these six pools at the defaults the
-  joint check admits at most 19 admin mutation connections per replica
-  (`14 + 19 = 33`); the 22 it admitted next to the first four pools no
-  longer fits. A second steady replica (2 replicas + 1 surge) cuts the
-  share to `67 / 3 = 22`, which 18 still fits.
-- **Next census:** before any of these DSNs is set on a live primary,
-  the primary connection census must capture the live `max_connections`
-  and the standing fleet (873 predates the knob change), the backends per
-  role, the auth audit pool wait, and login p99 together with pod CPU
-  throttling at 10 logins/s.
+  pool of 2 plus the shared audit pool of 2), so `26 + 4 = 30` of the 33
+  with all twelve pools set; each further enabled lane adds its own
+  `MAX_CONNS` (default 2) and the audit pool counts once. Next to these
+  twelve pools at the defaults the joint check admits at most 7 admin
+  mutation connections per replica (`26 + 7 = 33`; `26 + 8` refuses);
+  the 19 it admitted next to the first six pools no longer fits. A second
+  steady replica (2 replicas + 1 surge) cuts the share to `67 / 3 = 22`,
+  which the twelve pools alone (26) no longer fit: at that replica count
+  the boot refuses all twelve DSNs set at the defaults.
+- **Next census:** a fresh primary connection census must precede every
+  L2 here; only configured pools count, so L0b merges dark. Before any of
+  these DSNs is set on a live primary, the census must capture the live
+  `max_connections` and the standing fleet (873 predates the knob
+  change), the backends per role, the auth audit pool wait, and login
+  p99 together with pod CPU throttling at 10 logins/s.
 
 The boot logs one info line, `auth library pools configured`, with the
 configured and absent pools, the per-replica demand, and the
-primary-line total. It never logs a DSN. Whether the G2, G3 and G4
-routes mount is reported by the library wiring line (`auth_g2_mounted`,
+primary-line total. It never logs a DSN. Whether the G2, G3, G4, G5a
+and G5b routes mount is reported by the library wiring line (`auth_g2_mounted`,
 `auth_g3_mounted`, `auth_g4_mounted`, `auth_g5a_mounted`, and
 `auth_g5b_mounted`).
 

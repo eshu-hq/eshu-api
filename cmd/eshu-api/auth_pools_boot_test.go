@@ -70,6 +70,12 @@ func TestOpenAuthPoolsRefusesLocalAuthConflict(t *testing.T) {
 		"session_write":  authwrite.SessionWriteDSNEnv,
 		"identity_login": authwrite.IdentityLoginDSNEnv,
 		"identity_write": authwrite.IdentityWriteDSNEnv,
+		"admin_write":    authwrite.AdminWriteDSNEnv,
+		"provider_write": authwrite.ProviderWriteDSNEnv,
+		"provider_read":  authwrite.ProviderReadDSNEnv,
+		"provider_probe": authwrite.ProviderProbeDSNEnv,
+		"saml_login":     authwrite.SAMLLoginDSNEnv,
+		"oauth_login":    authwrite.OAuthLoginDSNEnv,
 	} {
 		t.Run(name, func(t *testing.T) {
 			opened := stubAuthPoolOpen(t)
@@ -110,7 +116,7 @@ func TestOpenAuthPoolsLocalAuthWithoutDSNsPasses(t *testing.T) {
 		t.Fatalf("openAuthPools = (%v, %v), want (nil, nil)", pools, err)
 	}
 	out := logs.String()
-	if !strings.Contains(out, "level=INFO") || !strings.Contains(out, "absent=\"[session audit admin_read session_write identity_login identity_write]\"") {
+	if !strings.Contains(out, "level=INFO") || !strings.Contains(out, "absent=\"[session audit admin_read session_write identity_login identity_write admin_write provider_write provider_read provider_probe saml_login oauth_login]\"") {
 		t.Fatalf("log = %q, want one info line listing every pool absent", out)
 	}
 }
