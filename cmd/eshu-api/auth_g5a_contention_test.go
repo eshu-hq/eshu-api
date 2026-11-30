@@ -6,6 +6,8 @@ package main
 import (
 	"database/sql"
 	"net/http"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -55,6 +57,9 @@ type g5aRaceSide struct {
 // answer the write lane's outcome-unknown 503. The lane code it drives is
 // the reused G4 write lane, which runs under -race in every other suite.
 func TestFixture_AuthG5aContention(t *testing.T) {
+	if strings.TrimSpace(os.Getenv(authG5aFixtureDSNEnv)) == "" {
+		t.Skip(authG5aFixtureDSNEnv + " unset: the auth library differential needs a throwaway PostgreSQL")
+	}
 	if g5aRaceDetector {
 		t.Fatal("run TestFixture_AuthG5aContention without -race: bcrypt under the race detector cannot meet the 4s lane budget at a 2 x 32 burst")
 	}
