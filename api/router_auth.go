@@ -32,9 +32,11 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 	// generic proxy. Each trailing-slash spelling stays on the native
 	// route for the same never-split reason; the family's reads and
 	// every other family still cross the byte-relay below.
+	// The auth-G6 seam (api/auth_g6_seam.go) returns the native chain
+	// unchanged for every route outside the G6 sets.
 	for _, route := range adminIdentityRoutes {
-		mux.Handle(route, s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.adminIdentityWriteThrough))))
-		mux.Handle(route+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.adminIdentityWriteThrough))))
+		mux.Handle(route, s.instrumented(viaNative, s.authG6Seam(route, RequireAuth(s.apiKey, http.HandlerFunc(s.adminIdentityWriteThrough)))))
+		mux.Handle(route+"/", s.instrumented(viaNative, s.authG6Seam(route, RequireAuth(s.apiKey, http.HandlerFunc(s.adminIdentityWriteThrough)))))
 	}
 	// Native dispatch, Setup (D10 GET plus W7-writers trio): the four
 	// pre-auth first-run wizard routes are the strict
@@ -64,10 +66,12 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 	// every other family still cross the byte-relay below. The create
 	// and update POSTs share path keys with the family list/detail
 	// GETs, but Go matches method and path together, so the POSTs ride
-	// the native route while those GETs stay relayed.
+	// the native route while those GETs stay relayed. The auth-G6 seam
+	// (api/auth_g6_seam.go) returns the native chain unchanged for every
+	// route outside the G6 sets.
 	for _, route := range providerConfigRoutes {
-		mux.Handle(route, s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.providerConfigWriteThrough))))
-		mux.Handle(route+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.providerConfigWriteThrough))))
+		mux.Handle(route, s.instrumented(viaNative, s.authG6Seam(route, RequireAuth(s.apiKey, http.HandlerFunc(s.providerConfigWriteThrough)))))
+		mux.Handle(route+"/", s.instrumented(viaNative, s.authG6Seam(route, RequireAuth(s.apiKey, http.HandlerFunc(s.providerConfigWriteThrough)))))
 	}
 	// Native dispatch, SessionResolver tier-C clones (D8): the 18
 	// authed session/token-lifecycle routes cross the D8
@@ -121,8 +125,10 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 	// dest-side, registered exactly those paths outside every gate.
 	// GitHub/SAML ride their own lanes; non-GET spellings keep the
 	// standing 401; credentials cross as opaque bytes.
+	// The auth-G7 seam (api/auth_g7_seam.go) returns the terminated
+	// handler unchanged for every route outside the G7 sets.
 	for _, route := range d9Routes {
-		terminated := s.instrumented(viaNative, http.HandlerFunc(s.oidcTerminatedHandler(route)))
+		terminated := s.instrumented(viaNative, s.authG7Seam(route, http.HandlerFunc(s.oidcTerminatedHandler(route))))
 		// Exact paths only: a trailing-slash twin would be a
 		// subtree pattern swallowing past the auth bypass, and the
 		// carve-out is exactly these two paths. The slash
@@ -137,8 +143,10 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 	// OIDC stays on its own landed termination lane and SAML rides
 	// its own landed lane; non-GET spellings keep the standing 401;
 	// credentials cross as opaque bytes.
+	// The auth-G7 seam (api/auth_g7_seam.go) returns the terminated
+	// handler unchanged for every route outside the G7 sets.
 	for _, route := range d9GitHubRoutes {
-		terminated := s.instrumented(viaNative, http.HandlerFunc(s.githubTerminatedHandler(route)))
+		terminated := s.instrumented(viaNative, s.authG7Seam(route, http.HandlerFunc(s.githubTerminatedHandler(route))))
 		// Exact paths only: a trailing-slash twin would be a
 		// subtree pattern swallowing past the auth bypass, and the
 		// carve-out is exactly these two paths. The slash
@@ -154,8 +162,10 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 	// on their own landed termination lanes; non-GET spellings of
 	// the metadata/login paths (plus non-POST spellings of the ACS
 	// path) keep the standing 401; credentials cross as opaque bytes.
+	// The auth-G7 seam (api/auth_g7_seam.go) returns the terminated
+	// handler unchanged for every route outside the G7 sets.
 	for _, route := range d9SAMLRoutes {
-		terminated := s.instrumented(viaNative, http.HandlerFunc(s.samlTerminatedHandler(route)))
+		terminated := s.instrumented(viaNative, s.authG7Seam(route, http.HandlerFunc(s.samlTerminatedHandler(route))))
 		// Exact paths only: a trailing-slash twin would be a
 		// subtree pattern swallowing past the auth bypass, and the
 		// carve-out is exactly these three paths. The slash

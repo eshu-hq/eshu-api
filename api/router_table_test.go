@@ -42,7 +42,13 @@ func authWaveRouteTables() []authWaveTable {
 		{"g5a", authG5aRouteTable()},
 		{"g5b", authG5bRouteTable()},
 		{"g6", authG6RouteTable()},
+		{"g6a", authG6aRouteTable()},
+		{"g6b", authG6bRouteTable()},
+		{"g6c", authG6cRouteTable()},
+		{"g6d", authG6dRouteTable()},
 		{"g7", authG7RouteTable()},
+		{"g7a", authG7aRouteTable()},
+		{"g7b", authG7bRouteTable()},
 	}
 }
 
