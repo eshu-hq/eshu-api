@@ -70,7 +70,10 @@ flag and the login family), and the G7b gate refuses the rest (names the
 flag, the `guarded-login-egress-client` requirement, and the live
 variables), never a DSN or secret value
 (`TestAuthG7bBootFailsFastWhenIdPConfiguredLive`,
-`TestAuthG7bGateRefusesLiveIdP`). `TestAuthG7bBootIdPDisabledValuesAreNotLive`
+`TestAuthG7bGateRefusesLiveIdP`,
+`TestAuthG7bGateRefusesLiveIdPWithoutPools` — the live check runs before
+the pools/chain early return, so missing pools cannot bypass it).
+`TestAuthG7bBootIdPDisabledValuesAreNotLive`
 pins the liveness boundary (explicit false-y values and blank paths are
 not live).
 
@@ -94,8 +97,11 @@ resolve-all, non-global dial, ServerName=hostname, Proxy=nil, redirect cap
 5 re-validated), with the pin bump and the guard wiring in the same PR
 series. Until then the boot gate above keeps the lane unmounted, and
 `TestAuthG7bNoEgressWhileUnmounted` (counting OIDC issuer and GitHub API
-root, all four routes, zero hits) trips any pin bump or boot edit that
-makes G7b fetch.
+root, all four routes, zero hits) trips a seam-layer change that makes
+the api-terminated routes fetch. It builds the Server directly without
+the boot, so it cannot see a boot edit or a pin bump: the guard against
+those is the `lib.g7b != nil` assertions in the boot tests, which fail
+on any edit that mounts a fetch-capable mux.
 
 ## FINDING: the login start upserts provider config (owner sign-off)
 
@@ -244,9 +250,10 @@ alone is insufficient (testers only).
 
 A coreserve pin bump that adds the login-path injectable client does not
 by itself mount G7b: `buildAuthG7b` still returns nil until the guard
-precondition is wired in the same PR series (`TestAuthG7bNoEgressWhileUnmounted`
-fails on any fetch-capable mount). Pin bump and guard wiring land
-together and revert together, never the pin alone.
+precondition is wired in the same PR series (a fetch-capable mount fails
+the `lib.g7b != nil` boot assertions and the no-egress tripwire). Pin
+bump and guard wiring land together and revert together, never the pin
+alone.
 
 ## L2-gated (not PR-blocking, named verbatim)
 

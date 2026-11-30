@@ -83,14 +83,18 @@ var authG7bGitHubIdPEnv = []string{"ESHU_AUTH_GITHUB_ENABLED", "ESHU_AUTH_GITHUB
 // stays nil on every path. It runs after buildAuthG2 (which builds the
 // chain). On error the caller shuts the telemetry down.
 func buildAuthG7b(lib *libraryAuth, in authLibraryInputs) error {
+	// The live-IdP refusal runs first: any live IdP variable refuses the
+	// boot even when pools or the chain are absent, so a live-looking
+	// operator config can never boot silently unmounted (reviewd P2 on
+	// PR #624).
+	if live := authG7bLiveIdP(in); len(live) > 0 {
+		return fmt.Errorf("eshu-api: %s on: auth-G7b needs the %s (upstream login-path injectable HTTP client plus internal/idpegress, eshu-hq/eshu-api#609); %s is set, so the OIDC and GitHub login routes stay unmounted: unset %s or leave them unmounted",
+			api.AuthComputeEnvVar, authG7bGuardRequirement, strings.Join(live, ", "), strings.Join(live, ", "))
+	}
 	_, haveOAuth := in.pools.DB(authwrite.OAuthLogin)
 	if !haveOAuth || lib.chain == nil {
 		warnAuthG7bUnmounted(in.log, authG7bAbsent(in, haveOAuth))
 		return nil
-	}
-	if live := authG7bLiveIdP(in); len(live) > 0 {
-		return fmt.Errorf("eshu-api: %s on: auth-G7b needs the %s (upstream login-path injectable HTTP client plus internal/idpegress, eshu-hq/eshu-api#609); %s is set, so the OIDC and GitHub login routes stay unmounted: unset %s or leave them unmounted",
-			api.AuthComputeEnvVar, authG7bGuardRequirement, strings.Join(live, ", "), strings.Join(live, ", "))
 	}
 	warnAuthG7bUnmounted(in.log, []string{authG7bGuardRequirement})
 	return nil

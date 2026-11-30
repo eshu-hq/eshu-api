@@ -229,6 +229,57 @@ func TestAuthG7bBootFailsFastWhenIdPConfiguredLive(t *testing.T) {
 	}
 }
 
+// TestAuthG7bGateRefusesLiveIdPWithoutPools pins the fail-fast ordering:
+// a live IdP refuses the build even when the oauth_login pool or the G2
+// chain is absent, so a live-looking operator config can never boot
+// silently unmounted (reviewd P2 on PR #624: the live check used to run
+// after the pools/chain early return).
+func TestAuthG7bGateRefusesLiveIdPWithoutPools(t *testing.T) {
+	cases := []struct {
+		name                  string
+		session, audit, oauth bool
+		chain                 bool
+	}{
+		{"config file, oauth pool missing", true, true, false, true},
+		{"config file, session pool missing", false, true, true, true},
+		{"config file, chain missing", true, true, true, false},
+		{"config file, everything missing", false, false, false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			extra := map[string]string{"ESHU_AUTH_OIDC_CONFIG_FILE": "/etc/eshu/oidc.json"}
+			var pools *authwrite.Pools
+			if tc.session || tc.audit || tc.oauth {
+				pools = g7bTestPools(t, tc.session, tc.audit, tc.oauth)
+			}
+			in := authLibraryInputs{
+				getenv: bootEnv(g2BootEnv(t, extra)),
+				apiKey: "key",
+				pools:  pools,
+				log:    testG7bLogger(),
+			}
+			lib := &libraryAuth{}
+			if tc.chain {
+				lib.chain = &authLibraryChain{}
+			}
+			if err := buildAuthG7b(lib, in); err == nil {
+				t.Fatal("buildAuthG7b() = nil, want the guard refusal for a live IdP")
+			} else {
+				msg := err.Error()
+				for _, want := range []string{api.AuthComputeEnvVar, authG7bGuardRequirement, "ESHU_AUTH_OIDC_CONFIG_FILE"} {
+					if !strings.Contains(msg, want) {
+						t.Errorf("gate error %q lacks %q", msg, want)
+					}
+				}
+				assertNoG7bSecrets(t, "error", msg)
+			}
+			if lib.g7b != nil {
+				t.Fatal("G7b mux built on the gate refusal path")
+			}
+		})
+	}
+}
+
 // TestAuthG7bBootIdPDisabledValuesAreNotLive pins the liveness boundary:
 // explicit false-y enablement values and empty config paths do not count
 // as a live IdP, so the boot stays on the unmounted WARN path and does not
