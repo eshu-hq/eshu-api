@@ -52,14 +52,16 @@ func (r *Render) egressOutcome(d side) (Result, string) {
 		}
 		governing, ok := egressGoverning(obj)
 		if !ok {
-			return Unknown, "policy_undecided"
+			undecided = true
+			continue
 		}
 		if !governing {
 			continue
 		}
 		selects, ok := policySelects(obj, d)
 		if !ok {
-			return Unknown, "policy_undecided"
+			undecided = true
+			continue
 		}
 		if !selects {
 			continue
@@ -181,9 +183,11 @@ type egressPeer struct {
 
 // policyRestrictive folds obj's egress rules: absent or empty rules deny
 // all. A rule is permissive when it is empty, its to is absent or empty,
-// any peer is empty, or an allow-all ipBlock leaves a protected prefix
-// uncovered. Non-allow-all ipBlocks and pod/namespaceSelector peers are
-// restrictive by construction. Anything undecodable is maybe.
+// any peer is empty, or an ipBlock's cidr-minus-except coverage reaches a
+// protected range. Breadth alone stays restrictive: only overlap with a
+// protected range is permissive. A malformed cidr or except is undecided,
+// never restrictive. Pod and namespaceSelector peers are restrictive by
+// construction. Anything undecodable is maybe.
 func policyRestrictive(obj *object) tri {
 	spec, valid := parseSpec(obj)
 	if !valid {
@@ -234,8 +238,9 @@ func peerRestrictive(to *[]json.RawMessage) tri {
 
 // onePeer decides one to-peer. yes means restrictive, no means permissive.
 // An empty peer allows all. An unrecognized shape or a malformed CIDR is
-// undecided. An allow-all CIDR is permissive unless its except union fully
-// covers every protected prefix.
+// undecided. An ipBlock is permissive when its cidr-minus-except coverage
+// reaches a protected range, undecided when its cidr or any except is
+// malformed.
 func onePeer(raw json.RawMessage) tri {
 	var shape map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &shape); err != nil {
@@ -283,33 +288,41 @@ var protectedV6 = []string{
 	"127.0.0.0/8", "100.64.0.0/10", "169.254.0.0/16",
 }
 
-// ipBlockRestrictive decides one ipBlock peer. Only an allow-all CIDR can
-// be permissive, and only while its except union leaves a protected prefix
-// uncovered. yes means restrictive, no means permissive.
+// ipBlockRestrictive decides one ipBlock peer. The allow and each except
+// are masked, and the effective coverage is the allow minus the except
+// union. yes means restrictive, no means permissive: coverage reaching a
+// protected range (the v4 set for a v4 allow, the v6 set otherwise) is
+// permissive, while disjoint coverage is restrictive however broad. A
+// malformed cidr or except is undecided (maybe).
 func ipBlockRestrictive(block *ipBlock) tri {
 	allow, err := netip.ParsePrefix(block.CIDR)
 	if err != nil {
 		return maybe
 	}
-	var protected []string
-	switch allow {
-	case netip.MustParsePrefix("0.0.0.0/0"):
-		protected = protectedV4
-	case netip.MustParsePrefix("::/0"):
-		protected = protectedV6
-	default:
-		return yes
-	}
+	allow = allow.Masked()
 	var excepts []canonPrefix
 	for _, e := range block.Except {
 		p, err := netip.ParsePrefix(e)
 		if err != nil {
 			return maybe
 		}
-		excepts = append(excepts, canon(p))
+		excepts = append(excepts, canon(p.Masked()))
+	}
+	allowC := canon(allow)
+	protected := protectedV6
+	if allow.Addr().Is4() {
+		protected = protectedV4
 	}
 	for _, want := range protected {
-		if !covered(canon(netip.MustParsePrefix(want)), excepts) {
+		wantC := canon(netip.MustParsePrefix(want))
+		if !wantC.overlaps(allowC) {
+			continue
+		}
+		overlap := allowC
+		if wantC.bits > overlap.bits {
+			overlap = wantC
+		}
+		if !covered(overlap, excepts) {
 			return no
 		}
 	}
