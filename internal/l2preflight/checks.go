@@ -42,6 +42,14 @@ const envProviderWrite = "ESHU_API_AUTH_PROVIDER_WRITE_DSN"
 // (authwrite.ProviderReadDSNEnv, eshu-hq/eshu-api#600).
 const envProviderRead = "ESHU_API_AUTH_PROVIDER_READ_DSN"
 
+// envProviderProbe is the G6d provider_probe pool DSN
+// (authwrite.ProviderProbeDSNEnv, eshu-hq/eshu-api#592).
+const envProviderProbe = "ESHU_API_AUTH_PROVIDER_PROBE_DSN"
+
+// envOAuthLogin is the G7b oauth_login pool DSN
+// (authwrite.OAuthLoginDSNEnv, eshu-hq/eshu-api#592).
+const envOAuthLogin = "ESHU_API_AUTH_OAUTH_LOGIN_DSN"
+
 // g2DSNs are the two library session-pool DSNs (internal/authwrite). The
 // boot refuses ESHU_LOCAL_AUTH beside either.
 var g2DSNs = []string{envSessionDSN, envAuditDSN}
@@ -87,6 +95,7 @@ func Check(render *Render, core, dest Target) (Report, error) {
 	rows = append(rows, render.checkAPIKey(d))
 	rows = append(rows, render.checkFlagDSNs(d)...)
 	rows = append(rows, render.checkLocalAuth(d))
+	rows = append(rows, render.checkEgressPolicy(d)...)
 	rows = append(rows, render.checkEnvFrom(c)...)
 	rows = append(rows, render.checkEnvFrom(d)...)
 	return Report{Rows: rows}, nil

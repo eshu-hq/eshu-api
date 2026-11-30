@@ -19,6 +19,10 @@ type workload struct {
 	kind, name, namespace, container string
 	image                            string
 	env, envFrom, mounts, volumes    []any
+	// labels are the pod-template labels, emitted as object metadata for a
+	// Pod and as template metadata otherwise. Nil emits no metadata, which
+	// reads as labels unknown.
+	labels map[string]string
 }
 
 func (w workload) object() map[string]any {
@@ -43,14 +47,23 @@ func (w workload) object() map[string]any {
 	if w.namespace != "" {
 		meta["namespace"] = w.namespace
 	}
+	tmplMeta := func() map[string]any {
+		if w.labels == nil {
+			return map[string]any{"spec": pod}
+		}
+		return map[string]any{"metadata": map[string]any{"labels": w.labels}, "spec": pod}
+	}
 	var spec map[string]any
 	switch w.kind {
 	case "Pod":
+		if w.labels != nil {
+			meta["labels"] = w.labels
+		}
 		spec = pod
 	case "CronJob":
-		spec = map[string]any{"jobTemplate": map[string]any{"spec": map[string]any{"template": map[string]any{"spec": pod}}}}
+		spec = map[string]any{"jobTemplate": map[string]any{"spec": map[string]any{"template": tmplMeta()}}}
 	default:
-		spec = map[string]any{"template": map[string]any{"spec": pod}}
+		spec = map[string]any{"template": tmplMeta()}
 	}
 	return map[string]any{"apiVersion": "apps/v1", "kind": w.kind, "metadata": meta, "spec": spec}
 }

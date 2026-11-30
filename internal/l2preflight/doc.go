@@ -23,6 +23,9 @@
 //     ESHU_API_AUTH_PROVIDER_WRITE_DSN (auth-G6b) and
 //     ESHU_API_AUTH_PROVIDER_READ_DSN (auth-G6c) in the same change.
 //   - local_auth (e): ESHU_LOCAL_AUTH not on beside a G2 DSN.
+//   - egress_policy (g): the G6d provider_probe and G7b oauth_login
+//     DSNs (eshu-hq/eshu-api#619) need a restrictive egress
+//     NetworkPolicy selecting the dest workload.
 //   - env_from (f): an envFrom source that is not a ConfigMap in the
 //     render is UNKNOWN, never PASS, and so is any variable it could set.
 //
