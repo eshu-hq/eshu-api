@@ -24,6 +24,10 @@ const (
 	envLocalAuth    = "ESHU_LOCAL_AUTH"
 )
 
+// envIdentityWrite is the G5b identity_write pool DSN
+// (authwrite.IdentityWriteDSNEnv, eshu-hq/eshu-api#582).
+const envIdentityWrite = "ESHU_API_AUTH_IDENTITY_WRITE_DSN"
+
 // g2DSNs are the two library session-pool DSNs (internal/authwrite). The
 // boot refuses ESHU_LOCAL_AUTH beside either.
 var g2DSNs = []string{envSessionDSN, envAuditDSN}
@@ -35,8 +39,12 @@ var g2DSNs = []string{envSessionDSN, envAuditDSN}
 // absent DSN is a FAIL. The admin_read and session_write DSNs must also be
 // primary-pinned (target_session_attrs=read-write); the boot's pool pin
 // refuses a standby on connect, and the preflight never reads a DSN's
-// value, so it checks presence only.
-var flagDSNs = []string{envReadDSN, envSessionDSN, envAuditDSN, envAdminReadDSN, envSessionWrite}
+// value, so it checks presence only. The G5b identity_write DSN
+// (eshu-hq/eshu-api#582) is pinned the same way.
+var flagDSNs = []string{
+	envReadDSN, envSessionDSN, envAuditDSN, envAdminReadDSN, envSessionWrite,
+	envIdentityWrite,
+}
 
 // Check runs the #525 preflight matrix over render for the core-api
 // workload core and the eshu-api workload dest. It returns an error only
