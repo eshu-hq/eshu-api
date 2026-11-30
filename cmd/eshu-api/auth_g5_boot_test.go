@@ -12,14 +12,14 @@ import (
 // Auth-G5 L1-prep boot (eshu-hq/eshu-api#580): the G5a build step and
 // attach point exist but build nothing until the G5a L1 leaf lands, so a
 // flag-on boot with every earlier wave's pool set mounts no G5a mux, logs
-// no G5a key, and names only the earlier waves on its info line. The G5b
+// no mounted G5 wave, and names only the earlier waves on its info line. The G5b
 // half moved to auth_g5b_boot_test.go with the G5b L1 leaf
 // (eshu-hq/eshu-api#582).
 
 // TestAuthG5BootStubsMountNothing pins the neutral prep boot: with the G2
 // pools and the session_write pool set (no identity_write pool), the boot
 // mounts G2 and G4 exactly as before and leaves both G5 muxes nil, with no
-// G5a key on any log line.
+// mounted G5 wave on any log line.
 func TestAuthG5BootStubsMountNothing(t *testing.T) {
 	core := screamingCore(t)
 	defer core.Close()
@@ -39,9 +39,14 @@ func TestAuthG5BootStubsMountNothing(t *testing.T) {
 	if want := []string{"auth-G2", "auth-G4"}; !reflect.DeepEqual(lib.mountedWaves(), want) {
 		t.Errorf("mountedWaves() = %v, want %v", lib.mountedWaves(), want)
 	}
-	for _, key := range []string{"auth_g5a", "G5a", "auth-G5a"} {
+	// Neither G5 wave may report a mounted mux. Each wave's unmounted WARN
+	// and its *_mounted=false key may appear (each is pinned by that
+	// wave's own boot test), so this check holds whichever of the G5a
+	// (eshu-hq/eshu-api#581) and G5b (eshu-hq/eshu-api#582) L1 leaves
+	// lands first.
+	for _, key := range []string{`"auth_g5a_mounted":true`, `"auth_g5b_mounted":true`, "auth-G5a routes are mounted", "auth-G5b routes are mounted"} {
 		if strings.Contains(logs, key) {
-			t.Errorf("boot log carries %q, want no G5 output: %s", key, logs)
+			t.Errorf("boot log carries %q, want no mounted G5 wave: %s", key, logs)
 		}
 	}
 	assertNoG4Secrets(t, "boot log", logs)
