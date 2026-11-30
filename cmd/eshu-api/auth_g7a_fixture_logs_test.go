@@ -114,8 +114,10 @@ func TestFixture_AuthG7aRealLibraryLogsCarryNoSecrets(t *testing.T) {
 	serve(g7aCase{method: http.MethodPost, path: g7aBase + "/acs", query: query, form: "probe=g7a-canary-query"})
 	mustExec(t, f.owner, fmt.Sprintf("REVOKE SELECT (return_to_path) ON identity_saml_authn_requests FROM %s", f.slRole))
 	acs(g7aNameAdmin, query)
-	for _, code := range []int{http.StatusOK, http.StatusNotFound, http.StatusFound, http.StatusSeeOther, http.StatusCreated,
-		http.StatusUnauthorized, http.StatusBadRequest, http.StatusInternalServerError} {
+	for _, code := range []int{
+		http.StatusOK, http.StatusNotFound, http.StatusFound, http.StatusSeeOther, http.StatusCreated,
+		http.StatusUnauthorized, http.StatusBadRequest, http.StatusInternalServerError,
+	} {
 		if !statuses[code] {
 			t.Errorf("no leg answered %d; the canary does not cover that outcome (got %v)", code, statuses)
 		}

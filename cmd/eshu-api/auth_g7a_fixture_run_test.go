@@ -25,7 +25,6 @@ var g7aHeaders = append(append([]string(nil), g2Headers...), "Location")
 // g7aCase is one SAML request: a method, a path and query, a form body
 // (the ACS), and a credential.
 type g7aCase struct {
-	name   string
 	method string
 	path   string
 	query  string
