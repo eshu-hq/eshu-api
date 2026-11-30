@@ -39,8 +39,9 @@ type readinessFlipper interface{ BeginDrain() }
 // auth_library_pools, admin_read, auth_read, graph_read,
 // admin_mutation_pools (the admin mutation writer and audit pools, opened
 // only for an ON lane with a wirer, eshu-hq/eshu-api#336).
-// auth_library_pools (the auth library session and audit pools, opened
-// only with ESHU_API_AUTH_COMPUTE on and a G2 DSN set) closes last:
+// auth_library_pools (the auth library session, audit, admin_read,
+// session_write, identity_login, and identity_write pools, opened only
+// with ESHU_API_AUTH_COMPUTE on and one of their DSNs set) closes last:
 // pools close in reverse open order and it opens first.
 type poolCloser struct {
 	name  string

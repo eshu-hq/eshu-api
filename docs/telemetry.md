@@ -82,7 +82,11 @@ session and audit pools register as `auth_library_session` and
 reads mounted too (`eshu-hq/eshu-api#557`) the admin read pool registers
 as `auth_library_admin_read`. With the auth-G4 session and token
 lifecycle routes mounted (`eshu-hq/eshu-api#569`) the session write pool
-(`eshu-hq/eshu-api#568`) registers as `auth_library_session_write`. An
+(`eshu-hq/eshu-api#568`) registers as `auth_library_session_write`. The
+auth identity login and identity write pools (`eshu-hq/eshu-api#579`) are
+reserved the labels `auth_library_identity_login` and
+`auth_library_identity_write`; no series carries them until the auth-G5a
+and auth-G5b routes mount on them, so this build emits nothing new. An
 admin mutation lane turned ON with a
 wirer (`eshu-hq/eshu-api#336`, `workflow_retire_unclaimed` first) registers
 one writer pool per ON lane as `admin_mutation_<operation>` (for example
@@ -101,13 +105,16 @@ The reopen lane (`eshu-hq/eshu-api#330`) registers `admin_mutation_reopen`,
 and core's store emits `eshu_dp_reducer_requeue_total{reason="admin_reopen"}`
 on the lane instruments.
 Connection budget: the auth library pools' `max_open` ceilings sum
-to the per-replica primary-line demand, 10 at the defaults (session 4,
-audit 2, admin read 2, session write 2; 8 before the session write
-pool), out of the 33-per-replica share they split with the admin writer
-pools. One enabled admin mutation lane reserves 4 at the defaults
-(14 of 33 with these pools) and each further lane adds its own, with 22
-the ceiling the joint check admits, so any later pool needs a fresh
-primary connection census first
+to the per-replica primary-line demand, 14 at the defaults (session 4,
+audit 2, admin read 2, session write 2, identity login 2, identity
+write 2; 10 before the identity pools), out of the 33-per-replica share
+they split with the admin writer pools. One enabled admin mutation lane
+reserves 4 at the defaults (18 of 33 with these pools) and each further
+lane adds its own, with 19 the ceiling the joint check admits next to
+the six auth pools. The next primary connection census must capture the
+live `max_connections` and standing fleet, the backends per role, the
+auth audit pool wait (`eshu_api_db_pool_wait_duration_seconds_total{pool="auth_library_audit"}`),
+and login p99 with pod CPU throttling at 10 logins/s
 ([configuration](reference/configuration.md)). A pool closed during
 the drain keeps reporting its final counts.
 
@@ -310,7 +317,7 @@ began), `abandoned_requests` (still running after the 5 s settle), and
 timed out` (error) carries `pool` (`otel_providers`, `auth_library_pools`,
 `admin_mutation_pools`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
 within the 5 s bound. `auth_library_pools` is the auth library session,
-audit, admin read, and session write pools, opened only with `ESHU_API_AUTH_COMPUTE` on
+audit, admin read, session write, identity login, and identity write pools, opened only with `ESHU_API_AUTH_COMPUTE` on
 and one of their DSNs set; it closes last, because pools close in reverse open order and
 it opens first. `admin_mutation_pools` is the admin mutation writer and
 audit pools, opened only for an ON lane with a wirer. With the compute flag on, `otel_providers` closes first: it

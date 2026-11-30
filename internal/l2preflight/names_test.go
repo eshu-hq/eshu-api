@@ -65,17 +65,25 @@ func TestPreflightNamesMatchTheBoot(t *testing.T) {
 	}
 	// The preflight checks every auth library pool DSN: the two G2 pools,
 	// the G3 admin_read pool (eshu-hq/eshu-api#556) and the G4
-	// session_write pool (eshu-hq/eshu-api#568, rows since #569). A fifth
-	// pool must trip this until its wave adds its row.
-	if got := authwrite.All(); len(got) != 4 || got[2] != authwrite.AdminRead || got[3] != authwrite.SessionWrite {
-		t.Errorf("authwrite pools = %v; the preflight checks the four pools above, and a new pool needs its own flag_dsns row", got)
+	// session_write pool (eshu-hq/eshu-api#568, rows since #569). The G5
+	// identity_login and identity_write pools (eshu-hq/eshu-api#579) are
+	// pending their rows until the auth-G5a and auth-G5b L1 leaves extend
+	// the preflight; each must then leave the pending set. A seventh pool
+	// must trip this until its wave adds its row.
+	pending := map[authwrite.Pool]bool{authwrite.IdentityLogin: true, authwrite.IdentityWrite: true}
+	if got := authwrite.All(); len(got) != 6 || got[2] != authwrite.AdminRead || got[3] != authwrite.SessionWrite ||
+		got[4] != authwrite.IdentityLogin || got[5] != authwrite.IdentityWrite {
+		t.Errorf("authwrite pools = %v; the preflight checks the four pools above, identity_login and identity_write are pending their G5 rows, and a new pool needs its own flag_dsns row", got)
 	}
 	for _, pool := range authwrite.All() {
 		found := false
 		for _, row := range report.Rows {
 			found = found || (row.Check == "flag_dsns" && row.Variable == pool.DSNEnv())
 		}
-		if !found {
+		switch {
+		case pending[pool] && found:
+			t.Errorf("pool %s: a flag_dsns row now checks %s; drop it from the pending set", pool, pool.DSNEnv())
+		case !pending[pool] && !found:
 			t.Errorf("pool %s: no flag_dsns row checks %s", pool, pool.DSNEnv())
 		}
 	}

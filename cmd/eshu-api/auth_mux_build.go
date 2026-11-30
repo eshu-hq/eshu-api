@@ -177,7 +177,8 @@ func registerAuthPoolTelemetry(lib *libraryAuth, pools *authwrite.Pools, labels 
 	if lib.connectCounters == nil {
 		lib.connectCounters = make(map[authwrite.Pool]func(string), len(labels))
 	}
-	// The closed pool order (session, audit, admin_read), not map order.
+	// The closed pool order (session, audit, admin_read, session_write,
+	// identity_login, identity_write), not map order.
 	order := slices.DeleteFunc(authwrite.All(), func(p authwrite.Pool) bool { _, ok := labels[p]; return !ok })
 	for _, pool := range order {
 		if _, done := lib.connectCounters[pool]; done {

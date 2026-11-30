@@ -208,6 +208,38 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if spare := PrimaryPerReplicaShare() - (22 + 10); spare != 1 {
 		t.Fatalf("share left after adminwrite 22 + auth 10 = %d, want 1", spare)
 	}
+	// G5 L0b (eshu-hq/eshu-api#579): the auth identity_login and
+	// identity_write pools (2 each) take the auth library demand from 10
+	// to 14. One enabled admin mutation lane reserves 4 (a writer pool of
+	// 2 plus the shared audit pool of 2), so the joint line is 18 of 33.
+	// The admin mutation pools may now reserve at most 19 next to the auth
+	// pools, so the 22-connection reservation no longer fits.
+	if got := PrimaryLine(14).Total(); got != 961 {
+		t.Fatalf("auth with both identity pools total = %d, want 961", got)
+	}
+	if got := PrimaryLine(14 + 4).Total(); got != 969 {
+		t.Fatalf("auth 14 plus one admin mutation lane total = %d, want 969", got)
+	}
+	if spare := PrimaryPerReplicaShare() - (14 + 4); spare != 15 {
+		t.Fatalf("share left after auth 14 + one lane 4 = %d, want 15", spare)
+	}
+	if err := PrimaryLine(14 + 19).Validate(); err != nil {
+		t.Fatalf("auth 14 + adminwrite 19 = 999 must pass: %v", err)
+	}
+	if err := PrimaryLine(14 + 22).Validate(); err == nil {
+		t.Fatal("auth 14 + adminwrite 22 = 1005 must refuse")
+	}
+	// A second steady replica (2 + 1 surge) cuts the share to
+	// (1000 - 873 - 60) / 3 = 22; the 18 above still fits it.
+	second := PrimaryLine(18)
+	second.MaxReplicas = 2
+	if err := second.Validate(); err != nil || second.Total() != 987 {
+		t.Fatalf("18 per replica on 2 + 1 replicas = %d (%v), want 987 passing", second.Total(), err)
+	}
+	second.PerReplicaMaxConns = 23
+	if err := second.Validate(); err == nil {
+		t.Fatal("23 per replica on 2 + 1 replicas = 1002 must refuse")
+	}
 }
 
 // TestPrimaryPerReplicaShare pins the share every primary-line pool
