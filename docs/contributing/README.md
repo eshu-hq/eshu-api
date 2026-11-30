@@ -28,7 +28,8 @@ make ci
 `auth-g5b-fixtures` (the auth-G5b operator and first-run fixtures),
 `auth-g6a-fixtures` (the auth-G6a admin identity and sign-in-policy write
 fixtures),
-`auth-g6b-fixtures` (the auth-G6b provider-config write fixtures), and
+`auth-g6b-fixtures` (the auth-G6b provider-config write fixtures),
+`auth-g6c-fixtures` (the auth-G6c provider-config read fixtures), and
 `live-neo4j` (the `ESHU_TEST_NEO4J_URI` graph-read proof against a
 throwaway Community Neo4j) by changed path — the root
 [CONTRIBUTING.md](../../CONTRIBUTING.md) maps which paths run which

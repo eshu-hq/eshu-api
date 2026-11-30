@@ -24,8 +24,10 @@ comment about the DEK keyring fallback, so the iac census
 addendum: one mux per privilege class with no fork (the chain on the
 session and audit pools, the handlers on the class pool); G3 serves nine
 reads, not twelve; the three provider-config reads select `sealed_secret`,
-move to G6, and stay on the core relay; the admin_read DSN unset answers
-the G1 local 503, never the relay; no post-processing of library bytes
+moved to G6c (docs/decisions/auth-g6c-census.md): flag off they relay as
+before, flag on they take the G6c lane (the G1 local 503 while it is
+unmounted) and never reach G3; the admin_read DSN unset answers the G1
+local 503, never the relay; no post-processing of library bytes
 (ADR-0002 N1).
 
 ## Census scope
@@ -48,14 +50,17 @@ carries its trailing-slash twin, a subtree pattern. The wave golden
 `api/testdata/route_table_auth_g3.golden` pins all 27 probes; the shared
 `api/testdata/route_table.golden` is byte-identical.
 
-**Moved to G6 (stay on the core relay):** #177
+**Moved to G6 (G6c, `docs/decisions/auth-g6c-census.md`):** #177
 `GET /api/v0/auth/admin/provider-configs`, #178
 `.../provider-configs/{provider_config_id}`, #179
 `.../provider-configs/{provider_config_id}/revisions`. Their SQL reads
 `identity_provider_config_revisions.sealed_secret`, which the admin_read
-role never holds. Their LeafB rows (`api/leafb_wave.go:84-86`) and the
-LeafB gated loop are untouched (`TestAuthG3ProviderConfigReadsStayRelayed`,
-and the provider-config leg of `TestFixture_AuthG3Differential`).
+role never holds. Their LeafB rows (`api/leafb_wave.go:84-86`) are
+untouched, and G3 never serves them: flag off they relay as before, and
+since `eshu-hq/eshu-api#600` flag on they take the G6c lane, answering
+the G1 local 503 while it is unmounted
+(`TestAuthG3ProviderConfigReadsStayRelayed`, and the provider-config leg
+of `TestFixture_AuthG3Differential`).
 
 ## The lanes (definitions)
 

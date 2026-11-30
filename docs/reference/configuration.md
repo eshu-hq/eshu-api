@@ -327,7 +327,8 @@ auth-G3, auth-G4`), with `auth_g2_mounted`, `auth_g3_mounted`, and
 (`eshu-hq/eshu-api#581` and `#582`). The auth-G6a leaf adds
 `auth_g6a_mounted` and names `auth-G6a` among the mounted waves
 (`eshu-hq/eshu-api#594`). The auth-G6b leaf adds
-`auth_g6b_mounted` and names `auth-G6b` (`eshu-hq/eshu-api#597`).
+`auth_g6b_mounted` and names `auth-G6b` (`eshu-hq/eshu-api#597`). The auth-G6c leaf adds
+`auth_g6c_mounted` and names `auth-G6c` (`eshu-hq/eshu-api#600`).
 
 ## Auth compute flag: library session, audit, admin, identity, provider, and login pools
 
@@ -354,9 +355,12 @@ and sign-in-policy write routes run on the admin write pool
 With session, audit and provider write set, the four auth-G6b
 provider-config writes run on the provider write pool
 (`eshu-hq/eshu-api#597`, the G6b section below).
-No route uses the provider read, provider
-probe, SAML login, or OAuth login pool on this build; the auth-G6c provider
-config reads, auth-G6d provider enable and test-connection, auth-G7a SAML
+With session, audit and provider read set, the three auth-G6c
+provider-config reads run on the provider read pool
+(`eshu-hq/eshu-api#600`, the G6c section below).
+No route uses the provider
+probe, SAML login, or OAuth login pool on this build; the auth-G6d
+provider enable and test-connection, auth-G7a SAML
 routes, and auth-G7b OIDC and GitHub login routes will run on them.
 Every pool
 connects lazily, so the boot never dials, and every pool
@@ -441,9 +445,10 @@ is an unknown setting to the server, so the connect fails.
 The boot logs one info line, `auth library pools configured`, with the
 configured and absent pools, the per-replica demand, and the
 primary-line total. It never logs a DSN. Whether the G2, G3, G4, G5a,
-G5b, G6a and G6b routes mount is reported by the library wiring line (`auth_g2_mounted`,
+G5b, G6a, G6b and G6c routes mount is reported by the library wiring line (`auth_g2_mounted`,
 `auth_g3_mounted`, `auth_g4_mounted`, `auth_g5a_mounted`,
-`auth_g5b_mounted`, `auth_g6a_mounted`, and `auth_g6b_mounted`).
+`auth_g5b_mounted`, `auth_g6a_mounted`, `auth_g6b_mounted`, and
+`auth_g6c_mounted`).
 
 ## Auth compute flag: G2 session and self reads
 
@@ -522,8 +527,9 @@ enables nothing; the live flip is its own change.
   variable, never a value.
 - **The three provider-config reads**
   (`GET /api/v0/auth/admin/provider-configs`, `.../{provider_config_id}`,
-  `.../{provider_config_id}/revisions`) read sealed secrets. They stay on
-  the core relay in every state and move with the provider-config wave.
+  `.../{provider_config_id}/revisions`) read sealed secrets. G3 never
+  serves them: with the flag on they take the G6c lane (the G6c section
+  below), and answer the local `503` while it is unmounted.
 - **Grants:** the census (`docs/decisions/auth-g3-census.md`) lists the
   SELECT-only column grants the admin read role needs: no sealed-secret,
   credential-hash, or key column, and no write. The shared-operator audit
@@ -782,6 +788,44 @@ disable an IdP configuration. The provider write role, its secret, and
 its DSN must be live before such an image rolls to a flag-on deployment,
 and the image bump sets the DSN in the same change.
 `cmd/eshu-api-l2-preflight` fails a flag-on render without it.
+
+## Auth compute flag: G6c provider-config reads
+
+`GET /api/v0/auth/admin/provider-configs`, `.../{provider_config_id}`,
+and `.../{provider_config_id}/revisions`, plus their trailing-slash
+spellings, switch on `ESHU_API_AUTH_COMPUTE` (`eshu-hq/eshu-api#600`).
+Merging this change enables nothing; the live flip is its own change.
+
+- **Flag off (the default):** the routes answer exactly as before (the
+  Leaf B wave gate, then the core forward).
+- **Flag on with `ESHU_API_AUTH_PROVIDER_READ_DSN`, both G2 DSNs, and an
+  enforcement source:** the pinned core library answers these reads
+  itself. Its handlers read the provider read pool; it judges every
+  credential on the same chain as the G2 reads (session pool) and appends
+  its denial audit rows through the audit pool. Nothing reaches core. The
+  answers are the library's bytes, unchanged, under the read budget of the
+  G3 reads.
+- **Flag on with any of those unset (or no enforcement source):** these
+  reads answer the permanent local `503` (`backend_unavailable`,
+  `auth compute store is not configured`), never the relay. The boot logs
+  one WARN, `auth-G6c routes are not mounted`, naming every missing
+  variable, never a value, and the three routes.
+- **Grants:** the census (`docs/decisions/auth-g6c-census.md`) lists the
+  SELECT-only column grants the provider read role needs, the
+  `sealed_secret` ciphertext column included (the library derives
+  `has_secret`, `secret_fingerprint`, and `key_id` from it and never
+  opens or returns it), and `tenants` for the env-only SAML entries. No
+  write anywhere, nothing on the audit table.
+- **Primary pin:** set the provider read DSN on the primary
+  (`target_session_attrs=read-write`), so a provider config core writes
+  is read back at once.
+
+**Upgrade trap:** with the flag on and no provider read DSN, an image at
+or past this change turns these three reads, which relay to core today,
+into permanent `503`s. The provider read role, its secret, and its DSN
+must be live before such an image rolls to a flag-on deployment, and the
+image bump sets the DSN in the same change. `cmd/eshu-api-l2-preflight`
+fails a flag-on render without it.
 
 ## OpenTelemetry providers (compute flag on)
 
