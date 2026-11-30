@@ -4,17 +4,12 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"go.opentelemetry.io/otel/sdk/trace/tracetest"
-
-	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
 // Request-header canaries for the real-library log test. The bearer leg is
@@ -41,16 +36,7 @@ const (
 func TestFixture_AuthG6cRequestLogNeverCarriesBodyQueryOrSecrets(t *testing.T) {
 	f := newG6cFixture(t)
 	core, _ := failingCore(t)
-	spans := tracetest.NewInMemoryExporter()
-	orig := telemetryBuilder
-	telemetryBuilder = func(getenv func(string) string, log *slog.Logger) (*telemetry, error) {
-		p, err := otelsdk.New(context.Background(), otelsdk.Config{Getenv: getenv, Logger: log, SpanExporter: spans})
-		if err != nil {
-			return nil, err
-		}
-		return telemetryFrom(p, log)
-	}
-	t.Cleanup(func() { telemetryBuilder = orig })
+	canary := recordCanarySpans(t)
 	logs := &g5bLockedBuffer{}
 	log := slog.New(slog.NewJSONHandler(logs, nil))
 	prevDefault := slog.Default()
@@ -78,10 +64,7 @@ func TestFixture_AuthG6cRequestLogNeverCarriesBodyQueryOrSecrets(t *testing.T) {
 	}
 	metrics := httptest.NewRecorder()
 	h.ServeHTTP(metrics, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-	if err := lib.telemetry.providers.TracerProvider().ForceFlush(context.Background()); err != nil {
-		t.Fatalf("flush spans: %v", err)
-	}
-	recorded := spans.GetSpans()
+	recorded := canary.ended(t, lib.telemetry)
 	if len(recorded) == 0 {
 		t.Fatal("no span recorded; the span leg is not exercising the library")
 	}

@@ -48,7 +48,7 @@ func TestFixture_AuthG5bRealLibraryLogsCarryNoSecrets(t *testing.T) {
 	core, _ := failingCore(t)
 	f := newG5bFixture(t, testDEK(t))
 	env := g5bFixtureEnv(t, f)
-	restoreOtelGlobal(t)
+	canary := recordCanarySpans(t)
 	cfg, err := authwrite.LoadConfig(bootEnv(env))
 	if err != nil {
 		t.Fatalf("authwrite.LoadConfig: %v", err)
@@ -112,6 +112,17 @@ func TestFixture_AuthG5bRealLibraryLogsCarryNoSecrets(t *testing.T) {
 		if canary != "" && strings.Contains(out, canary) {
 			// Name the canary by index only: it may be a live secret.
 			t.Errorf("the logs carry canary #%d (of %d)", i, len(canaries))
+		}
+	}
+	recorded := canary.ended(t, lib.telemetry)
+	if len(recorded) == 0 {
+		t.Fatal("the recording tracer saw no span; the span leg is not exercising the library")
+	}
+	traced := g6aSpanText(recorded)
+	for i, canary := range canaries {
+		if canary != "" && strings.Contains(traced, canary) {
+			// Name the canary by index only: it may be a live secret.
+			t.Errorf("the spans carry canary #%d (of %d)", i, len(canaries))
 		}
 	}
 }

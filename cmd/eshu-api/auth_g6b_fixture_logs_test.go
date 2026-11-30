@@ -11,9 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
@@ -53,9 +51,7 @@ func TestFixture_AuthG6bRealLibraryLogsCarryNoSecrets(t *testing.T) {
 	core, _ := failingCore(t)
 	f := newG6bFixture(t, testDEK(t))
 	env := g6bFixtureEnv(t, f)
-	restoreOtelGlobal(t)
-	spans := tracetest.NewSpanRecorder()
-	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)))
+	canary := recordCanarySpans(t)
 	cfg, err := authwrite.LoadConfig(bootEnv(env))
 	if err != nil {
 		t.Fatalf("authwrite.LoadConfig: %v", err)
@@ -133,7 +129,7 @@ func TestFixture_AuthG6bRealLibraryLogsCarryNoSecrets(t *testing.T) {
 	if !strings.Contains(out, "admin provider config write failed") {
 		t.Fatal("the library's own store-failure line did not reach the sink; the 500 leg is not covered")
 	}
-	ended := spans.Ended()
+	ended := canary.ended(t, lib.telemetry).Snapshots()
 	if len(ended) == 0 {
 		t.Fatal("the recording tracer saw no span; the library is not tracing through the otel global")
 	}
