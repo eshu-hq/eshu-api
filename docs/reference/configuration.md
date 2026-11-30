@@ -328,7 +328,9 @@ auth-G3, auth-G4`), with `auth_g2_mounted`, `auth_g3_mounted`, and
 `auth_g6a_mounted` and names `auth-G6a` among the mounted waves
 (`eshu-hq/eshu-api#594`). The auth-G6b leaf adds
 `auth_g6b_mounted` and names `auth-G6b` (`eshu-hq/eshu-api#597`). The auth-G6c leaf adds
-`auth_g6c_mounted` and names `auth-G6c` (`eshu-hq/eshu-api#600`).
+`auth_g6c_mounted` and names `auth-G6c` (`eshu-hq/eshu-api#600`). The auth-G7b leaf adds
+`auth_g7b_mounted` (false until the mountable form lands) and never names
+`auth-G7b` among the mounted waves (`eshu-hq/eshu-api#609`).
 
 ## Auth compute flag: library session, audit, admin, identity, provider, and login pools
 

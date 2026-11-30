@@ -1,0 +1,12 @@
+GET /api/v0/auth/github/callback => GET /api/v0/auth/github/callback
+GET /api/v0/auth/github/callback/ => /api/
+GET /api/v0/auth/github/callback/probe => /api/
+GET /api/v0/auth/github/login => GET /api/v0/auth/github/login
+GET /api/v0/auth/github/login/ => /api/
+GET /api/v0/auth/github/login/probe => /api/
+GET /api/v0/auth/oidc/callback => GET /api/v0/auth/oidc/callback
+GET /api/v0/auth/oidc/callback/ => /api/
+GET /api/v0/auth/oidc/callback/probe => /api/
+GET /api/v0/auth/oidc/login => GET /api/v0/auth/oidc/login
+GET /api/v0/auth/oidc/login/ => /api/
+GET /api/v0/auth/oidc/login/probe => /api/
