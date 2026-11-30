@@ -143,7 +143,9 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 // The first BuildAuthWiring always runs over a nil database and a nil
 // governance audit store, so any provider-login configuration (OIDC,
 // GitHub, SAML), which needs Postgres, refuses the boot exactly as
-// before: G2 keeps the login flows dark. With both pools configured the
+// before: G2 keeps the login flows dark. The one exception is SAML with
+// the saml_login pool configured (auth-G7a): the probe does not see it,
+// and the wave wirings parse it (authLibraryProbeGetenv). With both pools configured the
 // boot then builds the G2 library mux (buildAuthG2): a second wiring
 // over the session pool, the governance audit store over the audit
 // pool, and the G2 NewCoreServeMux. With the admin_read pool configured
@@ -165,7 +167,9 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 		return nil, fmt.Errorf("eshu-api: %s on: otel providers: %w", api.AuthComputeEnvVar, err)
 	}
 	wiring, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{
-		Getenv:        getenv,
+		// The SAML provider list is hidden from this probe once a wave can
+		// serve SAML (authLibraryProbeGetenv, auth_g7a_boot.go).
+		Getenv:        authLibraryProbeGetenv(getenv, pools),
 		DB:            nil,
 		Instruments:   tel.instruments,
 		CookieSecure:  cookieSecure,
