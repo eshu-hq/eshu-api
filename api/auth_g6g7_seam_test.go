@@ -250,3 +250,31 @@ func TestAuthG6G7RoutesReturnCopies(t *testing.T) {
 		}
 	}
 }
+
+// TestAuthG6cReadsTakeTheReadLane pins the one lane exception in the G6
+// seam: the G6c provider-config reads are served through the read lane
+// (serveAuthLibraryLocal), every other G6 class through the write lane.
+func TestAuthG6cReadsTakeTheReadLane(t *testing.T) {
+	for _, want := range authG6G7TwentyTwo {
+		if !strings.HasPrefix(want.class, "G6") {
+			continue
+		}
+		seedAuthG6G7Sets(t, map[string]string{want.route: want.class})
+		srv := NewServer(newCountingCore(t).srv.URL, skeletonTestKey).WithAuthCompute(true)
+		libs := map[string]*laneLibrary{}
+		for _, c := range authG6G7Classes() {
+			libs[c.name] = &laneLibrary{}
+			c.attach(srv, libs[c.name])
+		}
+		method, path, _ := strings.Cut(want.route, " ")
+		path = routeTableWildcard.ReplaceAllString(path, "p")
+		g5Serve(srv.Handler(""), method, path, func(*http.Request) {})
+		lanes := libs[want.class].lanes()
+		if len(lanes) != 1 {
+			t.Fatalf("#%d %s %s: library served %d requests, want 1", want.issue, method, path, len(lanes))
+		}
+		if wantWrite := want.class != "G6c"; lanes[0] != wantWrite {
+			t.Errorf("#%d %s %s (%s): write lane = %v, want %v", want.issue, method, path, want.class, lanes[0], wantWrite)
+		}
+	}
+}

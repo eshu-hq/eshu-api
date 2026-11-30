@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -98,16 +99,19 @@ func g2ApplyKey(t *testing.T, core, key string, vars map[string]string, pools *a
 // cmd/eshu-api/auth_g4_boot_test.go (eshu-hq/eshu-api#569). The auth-G5a
 // WARN (no identity_login DSN) is skipped the same way, pinned by
 // cmd/eshu-api/auth_g5a_boot_test.go (eshu-hq/eshu-api#581).
+// laterWaveUnmountedWarn matches the unmounted WARN of every auth wave after
+// G2 (G3, G4, G5a, G5b, G6a-d, G7a, G7b).
+var laterWaveUnmountedWarn = regexp.MustCompile(`auth-G[3-9][a-d]? routes are not mounted`)
+
 func warnLines(logs string) []string {
 	var out []string
 	for _, line := range strings.Split(logs, "\n") {
-		if strings.Contains(line, authG3UnmountedPrefix) || strings.Contains(line, authG4UnmountedPrefix) ||
-			strings.Contains(line, authG5aUnmountedPrefix) {
-			continue
-		}
-		// The auth-G5b unmounted WARN (eshu-hq/eshu-api#582), pinned by
-		// cmd/eshu-api/auth_g5b_boot_test.go.
-		if strings.Contains(line, authG5bUnmountedPrefix) {
+		// Every later wave's unmounted WARN (auth-G3 through auth-G7b)
+		// reads "auth-G<n><x> routes are not mounted: ...". Each is pinned by
+		// that wave's own boot test, so the G2 boot tests count none of
+		// them; a new wave needs no edit here. The G2 mux's own WARN is
+		// not skipped.
+		if laterWaveUnmountedWarn.MatchString(line) {
 			continue
 		}
 		if strings.Contains(line, `"level":"WARN"`) || strings.Contains(line, `"level":"ERROR"`) {

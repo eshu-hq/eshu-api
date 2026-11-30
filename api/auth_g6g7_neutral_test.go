@@ -208,8 +208,10 @@ func TestAuthG6G7SeamIsAtEveryRegistrationSite(t *testing.T) {
 					s.site, method, probe, rec.Code, rec.Body.String(), s.class, served)
 				continue
 			}
-			if lanes := lib.lanes(); !lanes[len(lanes)-1] {
-				t.Errorf("%s %s %s reached the %s library outside the write lane", s.site, method, probe, s.class)
+			// The G6c reads take the read lane; every other class the write lane.
+			wantWrite := s.class != "G6c"
+			if lanes := lib.lanes(); lanes[len(lanes)-1] != wantWrite {
+				t.Errorf("%s %s %s reached the %s library with write lane = %v, want %v", s.site, method, probe, s.class, lanes[len(lanes)-1], wantWrite)
 			}
 		}
 		if !sites[s.site].slash {

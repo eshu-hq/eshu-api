@@ -33,8 +33,10 @@ import "net/http"
 //     itself, so the chain is unchanged.
 //   - Flag OFF: legacy, byte for byte.
 //   - Flag ON with the class's library mux: the write lane
-//     (serveAuthLibraryWrite, api/auth_g4_budget.go) over that mux, for
-//     every G6 class (ruling section 7).
+//     (serveAuthLibraryWrite, api/auth_g4_budget.go) over that mux for the
+//     G6a, G6b and G6d writes (ruling section 7); the G6c reads take the
+//     read lane (serveAuthLibraryLocal), whose expired-budget answer is
+//     the retryable 503 a read can safely repeat.
 //   - Flag ON without it: the G1 local 503, never the relay.
 //
 // No route is in two waves (TestAuthG6G7NoRouteInTwoWaves).
@@ -108,10 +110,18 @@ func (s *Server) authG6Seam(route string, legacy http.Handler) http.Handler {
 
 // serveAuthG6Routed is the flag switch for the G6 routes: flag OFF hands
 // the request to the untouched legacy lane; flag ON serves the class's
-// library through the write lane. The two branches stay textually
-// separate so the census can certify the ON lane core-free.
+// library through the write lane, except the G6c provider-config reads,
+// which are pure GETs: a late non-2xx answer to a read has no outcome to
+// verify, so they take the read lane every other auth read uses
+// (serveAuthLibraryLocal: the lane's retryable 503 on an expired budget),
+// the way the G3 admin reads do. The two branches stay textually separate
+// so the census can certify the ON lane core-free.
 func (s *Server) serveAuthG6Routed(w http.ResponseWriter, r *http.Request, legacy http.Handler, library *http.Handler) {
 	if s.authCompute {
+		if library == &s.authG6cLibrary {
+			s.serveAuthLibraryLocal(w, r, *library)
+			return
+		}
 		s.serveAuthLibraryWrite(w, r, *library)
 		return
 	}
