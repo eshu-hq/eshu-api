@@ -6,7 +6,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,7 +17,6 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"github.com/eshu-hq/eshu-api/internal/failureread"
 )
 
@@ -33,11 +31,11 @@ const (
 // through the real build(): a scratch database bootstrapped by core at the
 // pinned parent and one login role R holding only
 // coreserve.CollectorFailureReadGrants plus the schema probe rows. In all
-// three plan_cache_mode values the new path (core's reader on the
-// dedicated pool) answers every case of the matrix with the same status,
-// body bytes, and Content-Type as the unwired mirror store (the
-// differential oracle) over the same role. It then proves R's denials, every
-// fail-closed boot, OFF rollback, acknowledge-then-list, and the metrics.
+// three plan_cache_mode values the served path (core's reader on the
+// dedicated pool) answers every case of the matrix with the status,
+// Content-Type, and normalized body bytes pinned in readerGoldens. It then
+// proves R's denials, every fail-closed boot, OFF rollback,
+// acknowledge-then-list, and the metrics.
 // It needs ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
 // live-postgres CI job runs it and fails on a skip.
 func TestCollectorFailureReaderLive(t *testing.T) {
@@ -52,8 +50,8 @@ func TestCollectorFailureReaderLive(t *testing.T) {
 	seed := seedReaderLive(t, db, "rl")
 
 	for _, mode := range readerPlanCacheModes {
-		t.Run("differential/"+mode, func(t *testing.T) {
-			requireReaderDifferential(t, db, reader, seed, mode)
+		t.Run("matrix/"+mode, func(t *testing.T) {
+			requireReaderMatrix(t, db, reader, seed, mode)
 		})
 	}
 	t.Run("least privilege", func(t *testing.T) {
@@ -151,21 +149,4 @@ func bootReaderLane(t *testing.T, db *retireLiveDB, r liveRole, mode string) *bo
 		t.Fatalf("reader probe passed %d times, want once:\n%s", n, logs.String())
 	}
 	return b
-}
-
-// readerOracle is the differential oracle: the unwired mirror store
-// (internal/adminread) behind the same api lanes, as role r in mode.
-func readerOracle(t *testing.T, db *retireLiveDB, r liveRole, mode string) http.Handler {
-	t.Helper()
-	store, err := adminread.NewStore(db.ctx, adminread.Config{DSN: db.roleDSN(r, mode), MaxConns: 2})
-	if err != nil {
-		t.Fatalf("open the oracle store: %v", err)
-	}
-	t.Cleanup(store.Close)
-	core := screamingCore(t)
-	t.Cleanup(core.Close)
-	srv := api.NewServer(core.URL, "key").WithTelemetry(api.NewTelemetry(slog.New(slog.DiscardHandler))).
-		WithCollectorFailuresCompute(true).WithCollectorFailureStore(store).
-		WithCollectorAcksCompute(true).WithCollectorAckStore(store)
-	return srv.Handler(api.V0SunsetFromEnv(bootEnv(nil)))
 }
