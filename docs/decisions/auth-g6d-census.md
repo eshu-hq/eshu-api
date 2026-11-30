@@ -166,9 +166,13 @@ Fixture shape deviations (recorded, not grant changes):
 ### Shared files outside the owned list
 
 None of the shared seam, server, router, boot, budget, or G2-G6c files is
-edited. The leaf appends to `internal/l2preflight` (the
-`ESHU_API_AUTH_PROVIDER_PROBE_DSN` presence row, appended last in
-`flagDSNs`, and provider_probe out of the names-test pending set),
+edited. The leaf does not add a `flagDSNs` presence row: the merged
+eshu-hq/eshu-api#619 egress gate already fails a flag-on render that
+sets `ESHU_API_AUTH_PROVIDER_PROBE_DSN` without a selecting egress
+`NetworkPolicy`, which is exactly this leaf's machine-checkable
+requirement, so this leaf reuses it instead of duplicating it and
+leaves provider_probe in the names-test pending set. The leaf pins the
+compliant shape (probe DSN plus a selecting deny policy) in
 `cmd/eshu-api-l2-preflight/main_test.go`, `.github/workflows/ci.yml` and
 the lane tests (`ci_classifier_inputs_test.go` slice index
 `goSourceLanes[11:]`), `CONTRIBUTING.md` (the eleven PostgreSQL lanes),
@@ -291,9 +295,12 @@ permanent local 503s: an admin can no longer test or enable an IdP
 configuration. The provider_probe role, secret, and DSN (L0a) and the
 `#484` egress policy must be live on ops-qa before such an image rolls
 there, and the image bump sets the DSN in the same change.
-`cmd/eshu-api-l2-preflight` fails a flag-on render without
-`ESHU_API_AUTH_PROVIDER_PROBE_DSN` (presence only; the boot's pool pin
-enforces `target_session_attrs=read-write`).
+`cmd/eshu-api-l2-preflight` (via the merged eshu-hq/eshu-api#619 egress
+gate, pinned by this leaf's passing render) fails a flag-on render that
+sets `ESHU_API_AUTH_PROVIDER_PROBE_DSN` without a selecting egress
+`NetworkPolicy`; the boot's pool pin enforces
+`target_session_attrs=read-write`. An unset DSN stays a dark 503 by
+design and is allowed to roll.
 
 ## Rollback
 
