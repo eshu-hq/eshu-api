@@ -229,8 +229,13 @@ func TestFixture_AuthG5aLockoutAcrossReplicas(t *testing.T) {
 		c    g4Case
 		want int
 	}{
-		{wrong, http.StatusUnauthorized}, {wrong, http.StatusUnauthorized}, {wrong, http.StatusUnauthorized},
-		{wrong, http.StatusUnauthorized}, {wrong, http.StatusLocked}, {right, http.StatusLocked}, {right, http.StatusLocked},
+		{wrong, http.StatusUnauthorized},
+		{wrong, http.StatusUnauthorized},
+		{wrong, http.StatusUnauthorized},
+		{wrong, http.StatusUnauthorized},
+		{wrong, http.StatusLocked},
+		{right, http.StatusLocked},
+		{right, http.StatusLocked},
 	}
 	for i, s := range steps {
 		got := g5aDo(t, replicas[i%2], p.dest.owner, s.c)

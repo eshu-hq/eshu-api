@@ -195,9 +195,19 @@ func seedG5a(t *testing.T, db *sql.DB) {
 	mustExec(t, db, `INSERT INTO identity_roles (tenant_id, role_id, role_key_hash, status, policy_revision_hash, created_at, updated_at)
 VALUES ('t-active', 'owner', 'rk-owner', 'active', 'sha256:5eed0e1a', $1, $1)`, past)
 	users := []g5aSeedUser{
-		{login: g5aUser}, {login: g5aAdmin, admin: true}, {login: g5aLocked}, {login: g5aDisabled, status: "disabled"},
-		{login: g5aMustChange, mustChange: true}, {login: g5aRotate}, {login: g5aBoot}, {login: g5aTOTPAdmin, admin: true},
-		{login: g5aRaceLock}, {login: g5aRaceRecovery, admin: true}, {login: g5aRaceRotate}, {login: g5aLockout}, {login: g5aRYW},
+		{login: g5aUser},
+		{login: g5aAdmin, admin: true},
+		{login: g5aLocked},
+		{login: g5aDisabled, status: "disabled"},
+		{login: g5aMustChange, mustChange: true},
+		{login: g5aRotate},
+		{login: g5aBoot},
+		{login: g5aTOTPAdmin, admin: true},
+		{login: g5aRaceLock},
+		{login: g5aRaceRecovery, admin: true},
+		{login: g5aRaceRotate},
+		{login: g5aLockout},
+		{login: g5aRYW},
 	}
 	for _, u := range users {
 		seedG5aUser(t, db, u, past)
@@ -223,7 +233,9 @@ sealed_credential, key_id, generated_at) VALUES ('t-active', 'w-1', $1, $2, 'ESK
 		code    string
 		expires time.Time
 	}{
-		{g5aBreakGlassCodes.diff, future}, {g5aBreakGlassCodes.race, future}, {g5aBreakGlassCodes.ryw, future},
+		{g5aBreakGlassCodes.diff, future},
+		{g5aBreakGlassCodes.race, future},
+		{g5aBreakGlassCodes.ryw, future},
 		{g5aBreakGlassCodes.expired, past.Add(30 * time.Minute)},
 	} {
 		mustExec(t, db, `INSERT INTO identity_break_glass_windows (recovery_id, tenant_id, workspace_id, subject_id_hash,
