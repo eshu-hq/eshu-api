@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/authwrite"
+)
+
+// Auth-G6b fixture harness (eshu-hq/eshu-api#597). The TestFixture_AuthG6b*
+// suites run only when ESHU_API_AUTH_G6B_PG_DSN names a throwaway
+// PostgreSQL whose user may create databases and roles; otherwise they
+// skip. CI gives them their own service container in the auth-g6b-fixtures
+// job, which fails on any skip.
+//
+// Each fixture builds the G2 fixture (pinned core DDL, the session and
+// audit roles, the G2 seed) on that cluster, adds the G3 seed (a second
+// tenant with its own all-scopes admin, and one provider config per
+// tenant), the G6b rows below (provider configs of the library's own kind
+// with an active and a superseded revision), and the provider_write login
+// role with the census grants. The G6b routes write, so a differential
+// pairs two such fixtures: the dest boot runs on one database over the
+// real roles, the owner-backed reference mux (g2Reference) on the other,
+// both reading the same DEK, and every request runs once on each side in
+// the same order.
+
+// authG6bFixtureDSNEnv names the fixture cluster DSN.
+const authG6bFixtureDSNEnv = "ESHU_API_AUTH_G6B_PG_DSN"
+
+// authG6bProviderWriteRole is the census role name (G6/G7 ruling section
+// 2). The fixture suffixes it per run so reruns and a crashed run's
+// leftover never collide.
+const authG6bProviderWriteRole = "eshu_api_authlib_provider_write"
+
+// authG6bProviderWriteGrants is the provider_write role's grant set,
+// derived column for column from the pinned SQL
+// (core storage/postgres/identity_provider_config_writes_sql.go:17-143)
+// and proven on PostgreSQL 18 by TestFixture_AuthG6b*
+// (docs/decisions/auth-g6b-census.md, the single record of these grants),
+// grouped INSERT, UPDATE, then SELECT. Column level only, no table-level
+// privilege, no DELETE. The role INSERTs a revision's sealed_secret and
+// configuration but never SELECTs either; it holds nothing on
+// governance_audit_events, the identity tables, or browser_sessions. The
+// SELECT set is exactly the columns the statements read: the partial-index
+// ON CONFLICT arbiter (tenant_id, provider_kind, provider_key_hash) and its
+// predicate column tombstoned_at, the RETURNING columns
+// (provider_config_id, status), and every WHERE column; FOR UPDATE rides
+// the UPDATE grant. %[1]s is the role. Any change here must change the
+// census in the same change.
+const authG6bProviderWriteGrants = `
+GRANT INSERT (provider_config_id, tenant_id, provider_kind, provider_key_hash, status, issuer_hash,
+  metadata_url_hash, entity_id_hash, client_id_hash, credential_handle, active_revision_id,
+  duplicate_of_provider_config_id, created_at, updated_at, tombstoned_at) ON identity_provider_configs TO %[1]s;
+GRANT INSERT (provider_config_id, revision_id, status, configuration_hash, metadata_hash, metadata_handle,
+  credential_handle, sealed_secret, configuration, created_at, activated_at, superseded_at) ON
+  identity_provider_config_revisions TO %[1]s;
+GRANT UPDATE (active_revision_id, status, updated_at) ON identity_provider_configs TO %[1]s;
+GRANT UPDATE (status, activated_at, superseded_at) ON identity_provider_config_revisions TO %[1]s;
+GRANT SELECT (provider_config_id, tenant_id, provider_kind, provider_key_hash, status, active_revision_id,
+  tombstoned_at) ON identity_provider_configs TO %[1]s;
+GRANT SELECT (provider_config_id, revision_id, status) ON identity_provider_config_revisions TO %[1]s;
+`
+
+// authG6bCensusColumns is the census column privilege count: 27 INSERT,
+// 6 UPDATE and 10 SELECT.
+const authG6bCensusColumns = 43
+
+// authG6bCensusGrantLines is the number of column GRANT statements in
+// authG6bProviderWriteGrants (two tables x INSERT, UPDATE, SELECT).
+const authG6bCensusGrantLines = 6
+
+// G6b fixture identities (test-only, never production values).
+const (
+	// g6bSeed is an OIDC provider config in t-active of the library's own
+	// kind, active on g6bSeedRev1 with g6bSeedRev0 superseded: the
+	// differential's update, revert and disable target.
+	g6bSeed     = "pc-g6b-seed"
+	g6bSeedRev0 = "rev-g6b-seed-0"
+	g6bSeedRev1 = "rev-g6b-seed-1"
+	// g6bRace is the contention target, shaped like g6bSeed.
+	g6bRace     = "pc-g6b-race"
+	g6bRaceRev0 = "rev-g6b-race-0"
+	g6bRaceRev1 = "rev-g6b-race-1"
+	// g6bIssuer is the OIDC issuer of every fixture create; no request
+	// ever reaches it (no G6b route calls the IdP).
+	g6bIssuer = "https://idp.g6b.invalid"
+)
+
+// g6bFixture is the G2 fixture plus the G3 seed, the G6b rows, and the
+// provider_write role.
+type g6bFixture struct {
+	*g2Fixture
+	pwRole string
+	pwDSN  string
+	dek    string
+}
+
+// newG6bFixture builds one G6b fixture database on ESHU_API_AUTH_G6B_PG_DSN
+// whose dest and reference both seal with dek (standard base64, 32 bytes).
+func newG6bFixture(t *testing.T, dek string) *g6bFixture {
+	t.Helper()
+	g2 := newG2FixtureOn(t, authG6bFixtureDSNEnv)
+	f := &g6bFixture{
+		g2Fixture: g2, dek: dek,
+		pwRole: authG6bProviderWriteRole + "_" + strings.TrimPrefix(g2.sessRole, "g2sess_"),
+	}
+	mustExec(t, f.owner, fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s' NOSUPERUSER NOINHERIT", f.pwRole, g2FixturePassword))
+	// Registered after the G2 cleanups, so it runs first, while the
+	// scratch database and the owner handle still exist.
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = f.owner.ExecContext(ctx, "DROP OWNED BY "+f.pwRole)
+		_, _ = f.owner.ExecContext(ctx, "DROP ROLE IF EXISTS "+f.pwRole)
+	})
+	f.pwDSN = dsnWith(t, f.base, f.scratch, f.pwRole, g2FixturePassword)
+	mustExec(t, f.owner, fmt.Sprintf(authG6bProviderWriteGrants, f.pwRole))
+	seedG3(t, f.owner)
+	seedG6b(t, f.owner)
+	return f
+}
+
+// seedG6b adds the two library-shaped provider configs (g6bSeed, g6bRace)
+// in t-active, each active on its second revision with the first
+// superseded. The seeded sealed_secret is an opaque placeholder: no G6b
+// route opens it.
+func seedG6b(t *testing.T, db *sql.DB) {
+	t.Helper()
+	past := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+	for _, pc := range []struct{ id, rev0, rev1 string }{{g6bSeed, g6bSeedRev0, g6bSeedRev1}, {g6bRace, g6bRaceRev0, g6bRaceRev1}} {
+		mustExec(t, db, `INSERT INTO identity_provider_configs (provider_config_id, tenant_id, provider_kind, provider_key_hash, status,
+active_revision_id, created_at, updated_at) VALUES ($1, 't-active', 'external_oidc', $2, 'active', $3, $4, $4)`,
+			pc.id, g2Hash("key-"+pc.id), pc.rev1, past)
+		for i, rev := range []string{pc.rev0, pc.rev1} {
+			status, superseded := "superseded", any(past.Add(time.Minute))
+			if i == 1 {
+				status, superseded = "active", nil
+			}
+			mustExec(t, db, `INSERT INTO identity_provider_config_revisions (provider_config_id, revision_id, status, configuration_hash,
+sealed_secret, configuration, created_at, activated_at, superseded_at) VALUES ($1, $2, $3, $4, 'ESK1.seeded.placeholder', $5, $6, $6, $7)`,
+				pc.id, rev, status, g2Hash("config-"+rev), `{"issuer":"`+g6bIssuer+`","client_id":"cid-`+rev+`"}`, past.Add(time.Duration(i)*time.Second), superseded)
+		}
+	}
+}
+
+// g6bFixtureEnv is the dest environment: the G2 environment with the
+// fixture's DEK plus the provider_write DSN.
+func g6bFixtureEnv(t *testing.T, f *g6bFixture) map[string]string {
+	t.Helper()
+	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
+	env["ESHU_AUTH_SECRET_ENC_KEY"] = f.dek
+	env[authwrite.ProviderWriteDSNEnv] = f.pwDSN
+	return env
+}
+
+// g6bDest boots one dest replica the production way and returns its
+// handler, its library holder, and its pools.
+func g6bDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
+	t.Helper()
+	restoreOtelGlobal(t)
+	cfg, err := authwrite.LoadConfig(bootEnv(env))
+	if err != nil {
+		t.Fatalf("authwrite.LoadConfig: %v", err)
+	}
+	pools, err := authwrite.Open(cfg)
+	if err != nil {
+		t.Fatalf("authwrite.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = pools.Close() })
+	srv := api.NewServer(core, g2FixtureKey)
+	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("applyAuthComputeWith: %v", err)
+	}
+	shutdownLibraryAuth(t, lib)
+	if lib == nil || lib.g6b == nil {
+		t.Fatal("dest boot did not mount the G6b library")
+	}
+	return srv.Handler(""), lib, pools
+}
+
+// g6bPair is one differential: the dest boot over fixture dest and the
+// owner-backed reference mux over fixture ref, both on one DEK.
+type g6bPair struct {
+	dest, ref   *g6bFixture
+	destH, refH http.Handler
+	lib         *libraryAuth
+	pools       *authwrite.Pools
+}
+
+// newG6bPair builds two identical fixtures and both sides.
+func newG6bPair(t *testing.T, core string) *g6bPair {
+	t.Helper()
+	dek := testDEK(t)
+	p := &g6bPair{dest: newG6bFixture(t, dek), ref: newG6bFixture(t, dek)}
+	p.destH, p.lib, p.pools = g6bDest(t, core, g6bFixtureEnv(t, p.dest))
+	p.refH = g2Reference(t, p.ref.owner, g6bFixtureEnv(t, p.ref))
+	return p
+}
