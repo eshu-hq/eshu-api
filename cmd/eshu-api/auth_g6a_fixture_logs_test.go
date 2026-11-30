@@ -46,7 +46,8 @@ func g6aSpanText(spans tracetest.SpanStubs) string {
 // (G6/G7 ruling section 7): the dest boots the production way, with the
 // request log, the boot log, and the library's own logs in one JSON sink
 // and the library's spans in the shared canary sink (recordCanarySpans:
-// the otel global and the boot's own providers). Every G6a route runs against the real admin_write library
+// the otel global and the boot's own providers). Every G6a route runs
+// against the real admin_write library
 // with canaries in the body (the raw external group, which the library
 // only ever stores hashed, unknown user and role ids) and in the query,
 // success and failure legs both, under the shared key, the admin cookie,

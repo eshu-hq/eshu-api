@@ -6,9 +6,12 @@ package main
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"testing"
 
 	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 // TestSpanCanaryRecordsEveryBootInOneProcess is the issue #618 regression:
@@ -18,8 +21,19 @@ import (
 // otel.Tracer), which is before installGlobals (buildLibraryAuthWith), so
 // the tracer is taken here before installGlobals too. Each section's span
 // must reach that section's canary sink: a sink that still depends on
-// which provider the process set first fails the second section.
+// which provider the process set first fails the later sections.
 func TestSpanCanaryRecordsEveryBootInOneProcess(t *testing.T) {
+	// Polluter phase first, mirroring the issue order: a base-G6b-style
+	// boot sets a recorder provider as the otel global and captures a
+	// tracer from it before any canary boots. A helper that only feeds
+	// the boot's own providers leaves these spans in the polluter's sink.
+	prevGlobal := otel.GetTracerProvider()
+	polluter := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(polluter)))
+	t.Cleanup(func() { otel.SetTracerProvider(prevGlobal) })
+	_, polluterSpan := otel.Tracer("eshu-api/canary-regression").Start(context.Background(), "canary-polluter-setup")
+	polluterSpan.End()
+
 	for _, section := range []string{"first", "second"} {
 		t.Run(section, func(t *testing.T) {
 			canary := recordCanarySpans(t)
@@ -44,6 +58,25 @@ func TestSpanCanaryRecordsEveryBootInOneProcess(t *testing.T) {
 					t.Errorf("span %q not recorded in this section's sink (got %v)", want, got)
 				}
 			}
+			// Negative isolation: no other section's span and no
+			// polluter span may reach this section's sink.
+			other := "first"
+			if section == "first" {
+				other = "second"
+			}
+			for _, forbidden := range []string{"canary-section-" + other, "canary-late-" + other, "canary-polluter-setup"} {
+				if got[forbidden] {
+					t.Errorf("span %q leaked into section %q's sink (got %v)", forbidden, section, got)
+				}
+			}
 		})
+	}
+
+	// The polluter's sink must not have absorbed any canary span: that
+	// leak is the issue #618 failure mode the shared sink removes.
+	for _, s := range polluter.Ended() {
+		if strings.HasPrefix(s.Name(), "canary-section-") || strings.HasPrefix(s.Name(), "canary-late-") {
+			t.Errorf("span %q leaked into the pre-canary provider's sink", s.Name())
+		}
 	}
 }

@@ -6,7 +6,6 @@ package main
 import (
 	"context"
 	"log/slog"
-	"reflect"
 	"testing"
 
 	"go.opentelemetry.io/otel"
@@ -28,12 +27,14 @@ type spanCanary struct{ exp *tracetest.InMemoryExporter }
 // the otel global's default tracers delegate only once, to the first
 // provider ever set. It also points telemetryBuilder at the same exporter,
 // so a tracer taken after installGlobals lands here as well. Cleanup
-// restores telemetryBuilder and the previous global tracer provider and
-// text-map propagator.
+// restores telemetryBuilder and the previous global tracer provider.
+//
+// Callers must not run in parallel: the helper mutates the otel global
+// and the telemetryBuilder variable. Call it before any boot or wiring
+// build in the test, so every captured tracer binds to this sink.
 func recordCanarySpans(t *testing.T) *spanCanary {
 	t.Helper()
 	prevTracer := otel.GetTracerProvider()
-	prevPropagator := otel.GetTextMapPropagator()
 	exp := tracetest.NewInMemoryExporter()
 	global := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp))
 	otel.SetTracerProvider(global)
@@ -48,26 +49,21 @@ func recordCanarySpans(t *testing.T) *spanCanary {
 	t.Cleanup(func() {
 		telemetryBuilder = orig
 		otel.SetTracerProvider(prevTracer)
-		if !sameOtelGlobal(otel.GetTextMapPropagator(), prevPropagator) {
-			otel.SetTextMapPropagator(prevPropagator)
-		}
 		_ = global.Shutdown(context.Background())
 	})
 	return &spanCanary{exp: exp}
-}
-
-// sameOtelGlobal reports whether a and b are the same otel global value.
-// Setting the default delegating propagator to itself makes otel log an
-// error, so an unchanged propagator is left in place. A value whose type
-// cannot be compared (a composite propagator is a slice) counts as changed.
-func sameOtelGlobal(a, b any) bool {
-	return reflect.TypeOf(a) == reflect.TypeOf(b) && reflect.TypeOf(a).Comparable() && a == b
 }
 
 // ended flushes the boot's providers and returns every span recorded so
 // far. The recording global exports synchronously and needs no flush.
 func (c *spanCanary) ended(t *testing.T, tel *telemetry) tracetest.SpanStubs {
 	t.Helper()
+	if c == nil || c.exp == nil {
+		t.Fatalf("ended: no canary sink; call recordCanarySpans before the boot")
+	}
+	if tel == nil || tel.providers == nil {
+		t.Fatalf("ended: no boot telemetry; build the telemetry before reading spans")
+	}
 	if tp := tel.providers.TracerProvider(); tp != nil {
 		if err := tp.ForceFlush(context.Background()); err != nil {
 			t.Fatalf("flush spans: %v", err)
