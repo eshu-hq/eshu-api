@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -16,16 +17,16 @@ import (
 )
 
 // Auth-G7b L1 boot (eshu-hq/eshu-api#609): with the compute flag on, the
-// G2 chain built, and the oauth_login pool configured, the boot would
-// build a coreserve NewCoreServeMux over the oauth_login pool and hand it
-// to the G7 seam. At coreserve v0.3.0 the guarded login-path egress client
-// seam does not exist (oidclogin/connector.go discovers over
-// http.DefaultClient, githublogin/connector.go dials its own client, and
-// core Deps carries no HTTP client), so the mountable form is blocked and
-// the boot stays fail-closed: any live IdP configuration fails the boot
-// fast, anything else leaves G7b unmounted with one WARN, and the four
-// routes answer the G1 local 503 (flag on) or their legacy lane (flag
-// off).
+// G2 chain built, and the oauth_login pool configured, the boot builds a
+// coreserve NewCoreServeMux over the oauth_login pool and hands it to the
+// G7 seam (auth_g7b_boot_flip_test.go pins the mount matrix). The guarded
+// login-path egress client (internal/idpegress.NewLoginClient into the
+// pinned LoginHTTPClient seam, go/coreserve v0.6.0) is a mount
+// precondition like the pools. This file pins the unmounted states: a
+// live IdP configuration with any precondition absent fails the boot
+// fast, anything else absent leaves G7b unmounted with one WARN, and the
+// four routes answer the G1 local 503 (flag on) or their legacy lane
+// (flag off).
 
 // g7bOAuthTestDSN is a dead-port DSN on its own login: the pool opens
 // lazily, so the boot never dials it.
@@ -124,10 +125,6 @@ func TestAuthG7bBootMountsNothingWithoutFullPreconditions(t *testing.T) {
 			name: "all pools, empty key", session: true, audit: true, oauth: true,
 			absent: []string{apiKeyEnvVar}, present: []string{authwrite.OAuthLoginDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv},
 		},
-		{
-			name: "all pools, no IdP env", key: "key", session: true, audit: true, oauth: true, wantG2: true,
-			absent: []string{authG7bGuardRequirement}, present: []string{authwrite.OAuthLoginDSNEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv, apiKeyEnvVar},
-		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -142,7 +139,7 @@ func TestAuthG7bBootMountsNothingWithoutFullPreconditions(t *testing.T) {
 				t.Fatalf("applyAuthComputeWith() = %v, want a boot", err)
 			}
 			if lib.g7b != nil {
-				t.Fatal("G7b mux built without the guarded login egress client")
+				t.Fatal("G7b mux built without its preconditions")
 			}
 			if got := lib.g2 != nil; got != tc.wantG2 {
 				t.Errorf("G2 mounted = %v, want %v", got, tc.wantG2)
@@ -180,27 +177,21 @@ func TestAuthG7bBootMountsNothingWithoutFullPreconditions(t *testing.T) {
 	}
 }
 
-// TestAuthG7bBootFailsFastWhenIdPConfiguredLive pins the fail-fast gate:
-// flag on with the oauth_login pool, the G2 chain, and either IdP family
-// configured as live refuses the boot (never a DSN or secret value in the
-// error), instead of leaving G7b silently unmounted while the operator
-// believes login is live. The refusal has two layers: an *_ENABLED family
-// is refused by core's own nil-DB probe build (names the flag and the login
-// family), while a config-file-only family passes the probe and is refused
-// by the G7b gate (names the flag, the guard requirement, and the live IdP
-// variables).
-func TestAuthG7bBootFailsFastWhenIdPConfiguredLive(t *testing.T) {
+// TestAuthG7bBootRefusesUnusableIdPConfigFile pins the remaining
+// fail-fast layer for full preconditions: a live config file the wave
+// wirings cannot read refuses the boot (never a DSN or secret value in
+// the error). Live configurations the library accepts mount instead
+// (auth_g7b_boot_flip_test.go), and a live configuration with a mount
+// precondition absent refuses at the probe or the G7b gate
+// (TestAuthG7bBootFailsFastWhenLiveIdPAndPreconditionAbsent).
+func TestAuthG7bBootRefusesUnusableIdPConfigFile(t *testing.T) {
 	cases := []struct {
 		name  string
 		extra map[string]string
 		want  []string
 	}{
-		{"oidc enabled", map[string]string{"ESHU_AUTH_OIDC_ENABLED": "1"}, []string{"oidc login"}},
-		{"oidc enabled true", map[string]string{"ESHU_AUTH_OIDC_ENABLED": "true"}, []string{"oidc login"}},
 		{"oidc config file", map[string]string{"ESHU_AUTH_OIDC_CONFIG_FILE": "/etc/eshu/oidc.json"}, []string{"oidc login"}},
-		{"github enabled", map[string]string{"ESHU_AUTH_GITHUB_ENABLED": "1"}, []string{"github login"}},
 		{"github config file", map[string]string{"ESHU_AUTH_GITHUB_CONFIG_FILE": "/etc/eshu/github.json"}, []string{"github login"}},
-		{"both families", map[string]string{"ESHU_AUTH_OIDC_ENABLED": "1", "ESHU_AUTH_GITHUB_ENABLED": "true"}, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -209,7 +200,7 @@ func TestAuthG7bBootFailsFastWhenIdPConfiguredLive(t *testing.T) {
 			pools := g7bTestPools(t, true, true, true)
 			_, lib, logs, err := g2ApplyKey(t, core.URL, "key", g2BootEnv(t, tc.extra), pools)
 			if err == nil {
-				t.Fatal("applyAuthComputeWith() = nil, want the fail-fast refusal")
+				t.Fatal("applyAuthComputeWith() = nil, want the config refusal")
 			}
 			msg := err.Error()
 			if !strings.Contains(msg, api.AuthComputeEnvVar) {
@@ -223,7 +214,7 @@ func TestAuthG7bBootFailsFastWhenIdPConfiguredLive(t *testing.T) {
 			assertNoG7bSecrets(t, "error", msg)
 			assertNoG7bSecrets(t, "log", logs.String())
 			if lib != nil && lib.g7b != nil {
-				t.Fatal("G7b mux built on the fail-fast path")
+				t.Fatal("G7b mux built on the config refusal path")
 			}
 		})
 	}
@@ -232,8 +223,9 @@ func TestAuthG7bBootFailsFastWhenIdPConfiguredLive(t *testing.T) {
 // TestAuthG7bGateRefusesLiveIdPWithoutPools pins the fail-fast ordering:
 // a live IdP refuses the build even when the oauth_login pool or the G2
 // chain is absent, so a live-looking operator config can never boot
-// silently unmounted (reviewd P2 on PR #624: the live check used to run
-// after the pools/chain early return).
+// silently unmounted (reviewd P2 on PR #624). Through the full boot the
+// DB-nil probe or an earlier wave may refuse first; this gate is the
+// G7b-owned layer.
 func TestAuthG7bGateRefusesLiveIdPWithoutPools(t *testing.T) {
 	cases := []struct {
 		name                  string
@@ -241,7 +233,7 @@ func TestAuthG7bGateRefusesLiveIdPWithoutPools(t *testing.T) {
 		chain                 bool
 	}{
 		{"config file, oauth pool missing", true, true, false, true},
-		{"config file, session pool missing", false, true, true, true},
+		{"config file, session pool missing (no chain)", false, true, true, false},
 		{"config file, chain missing", true, true, true, false},
 		{"config file, everything missing", false, false, false, false},
 	}
@@ -263,10 +255,10 @@ func TestAuthG7bGateRefusesLiveIdPWithoutPools(t *testing.T) {
 				lib.chain = &authLibraryChain{}
 			}
 			if err := buildAuthG7b(lib, in); err == nil {
-				t.Fatal("buildAuthG7b() = nil, want the guard refusal for a live IdP")
+				t.Fatal("buildAuthG7b() = nil, want the fail-fast refusal for a live IdP")
 			} else {
 				msg := err.Error()
-				for _, want := range []string{api.AuthComputeEnvVar, authG7bGuardRequirement, "ESHU_AUTH_OIDC_CONFIG_FILE"} {
+				for _, want := range []string{api.AuthComputeEnvVar, "ESHU_AUTH_OIDC_CONFIG_FILE", "auth-G7b is not mounted"} {
 					if !strings.Contains(msg, want) {
 						t.Errorf("gate error %q lacks %q", msg, want)
 					}
@@ -282,8 +274,9 @@ func TestAuthG7bGateRefusesLiveIdPWithoutPools(t *testing.T) {
 
 // TestAuthG7bBootIdPDisabledValuesAreNotLive pins the liveness boundary:
 // explicit false-y enablement values and empty config paths do not count
-// as a live IdP, so the boot stays on the unmounted WARN path and does not
-// fail.
+// as a live IdP. With full preconditions the mux mounts regardless (the
+// library's own login handlers stay unconfigured), and nothing fails or
+// WARNs.
 func TestAuthG7bBootIdPDisabledValuesAreNotLive(t *testing.T) {
 	core := screamingCore(t)
 	defer core.Close()
@@ -294,19 +287,20 @@ func TestAuthG7bBootIdPDisabledValuesAreNotLive(t *testing.T) {
 	}
 	_, lib, logs, err := g2ApplyKey(t, core.URL, "key", g2BootEnv(t, extra), pools)
 	if err != nil {
-		t.Fatalf("applyAuthComputeWith() = %v, want the unmounted boot", err)
+		t.Fatalf("applyAuthComputeWith() = %v, want the mounted boot", err)
 	}
-	if lib.g7b != nil {
-		t.Fatal("G7b mux built without the guarded login egress client")
+	if lib.g7b == nil {
+		t.Fatal("G7b mux not built with full preconditions")
 	}
-	if warns := g7bWarnLines(logs.String()); len(warns) != 1 {
-		t.Fatalf("auth-G7b WARN lines = %d, want exactly one:\n%s", len(warns), logs.String())
+	if warns := g7bWarnLines(logs.String()); len(warns) != 0 {
+		t.Fatalf("auth-G7b WARN lines = %d, want none on the mounted boot:\n%s", len(warns), logs.String())
 	}
 }
 
-// TestAuthG7bBootLogAttrs pins the wiring info line key: the line always
-// carries auth_g7b_mounted (false until the mountable form lands), so the
-// operator-facing key cannot drift from the holder.
+// TestAuthG7bBootLogAttrs pins the wiring info line keys: the line always
+// carries auth_g7b_mounted and auth_g7b_egress_guard (strict on the
+// mounted boot), so the operator-facing keys cannot drift from the
+// holder.
 func TestAuthG7bBootLogAttrs(t *testing.T) {
 	core := screamingCore(t)
 	defer core.Close()
@@ -314,11 +308,14 @@ func TestAuthG7bBootLogAttrs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith() = %v", err)
 	}
-	if lib.g7b != nil {
-		t.Fatal("G7b mux built without the guarded login egress client")
+	if lib.g7b == nil {
+		t.Fatal("G7b mux not built with full preconditions")
 	}
-	if !strings.Contains(logs, `"auth_g7b_mounted":false`) {
-		t.Errorf("boot log %q lacks auth_g7b_mounted=false", logs)
+	if !strings.Contains(logs, `"auth_g7b_mounted":true`) {
+		t.Errorf("boot log %q lacks auth_g7b_mounted=true", logs)
+	}
+	if !strings.Contains(logs, `"auth_g7b_egress_guard":"strict"`) {
+		t.Errorf("boot log %q lacks auth_g7b_egress_guard=strict", logs)
 	}
 	if !strings.Contains(logs, "library auth wiring built") {
 		t.Errorf("boot log %q lacks the wiring info line", logs)
@@ -330,13 +327,14 @@ func testG7bLogger() *slog.Logger {
 	return slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))
 }
 
-// TestAuthG7bGateRefusesLiveIdP pins the G7b guard gate itself: with the
-// oauth_login pool and a G2 chain present, any live IdP variable refuses
-// the build with an error naming the flag, the guard requirement, and the
-// live variables (never a value). Through the full boot core's nil-DB
-// probe build fires first; this gate is the second layer, so a future core
-// that tolerates IdP config on a nil DB still cannot mount G7b unguarded.
-func TestAuthG7bGateRefusesLiveIdP(t *testing.T) {
+// TestAuthG7bGateRefusesLiveIdPWithBrokenGuard pins the G7b gate itself:
+// with the oauth_login pool and a G2 chain present but the login client
+// refused (nil or error), any live IdP variable refuses the build with an
+// error naming the flag, the guard, and the live variables (never a
+// value). A live IdP with a working guard proceeds past this gate to the
+// audit store and mux build; the full-boot matrix is in
+// auth_g7b_boot_flip_test.go.
+func TestAuthG7bGateRefusesLiveIdPWithBrokenGuard(t *testing.T) {
 	cases := []struct {
 		name  string
 		extra map[string]string
@@ -353,29 +351,35 @@ func TestAuthG7bGateRefusesLiveIdP(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			pools := g7bTestPools(t, true, true, true)
-			in := authLibraryInputs{
-				getenv: bootEnv(g2BootEnv(t, tc.extra)),
-				apiKey: "key",
-				pools:  pools,
-				log:    testG7bLogger(),
-			}
-			lib := &libraryAuth{chain: &authLibraryChain{}}
-			if err := buildAuthG7b(lib, in); err == nil {
-				t.Fatal("buildAuthG7b() = nil, want the guard refusal")
-			} else {
-				msg := err.Error()
-				for _, want := range append([]string{api.AuthComputeEnvVar, authG7bGuardRequirement}, tc.want...) {
-					if !strings.Contains(msg, want) {
-						t.Errorf("gate error %q lacks %q", msg, want)
-					}
+		for _, broken := range []struct {
+			name string
+			err  error
+		}{{"client nil", nil}, {"client error", errors.New("guard build refused")}} {
+			t.Run(tc.name+"/"+broken.name, func(t *testing.T) {
+				overrideG7bLoginClient(t, nil, broken.err)
+				pools := g7bTestPools(t, true, true, true)
+				in := authLibraryInputs{
+					getenv: bootEnv(g2BootEnv(t, tc.extra)),
+					apiKey: "key",
+					pools:  pools,
+					log:    testG7bLogger(),
 				}
-				assertNoG7bSecrets(t, "error", msg)
-			}
-			if lib.g7b != nil {
-				t.Fatal("G7b mux built on the gate refusal path")
-			}
-		})
+				lib := &libraryAuth{chain: &authLibraryChain{}}
+				if err := buildAuthG7b(lib, in); err == nil {
+					t.Fatal("buildAuthG7b() = nil, want the guard refusal")
+				} else {
+					msg := err.Error()
+					for _, want := range append([]string{api.AuthComputeEnvVar, authG7bGuardAbsent}, tc.want...) {
+						if !strings.Contains(msg, want) {
+							t.Errorf("gate error %q lacks %q", msg, want)
+						}
+					}
+					assertNoG7bSecrets(t, "error", msg)
+				}
+				if lib.g7b != nil {
+					t.Fatal("G7b mux built on the gate refusal path")
+				}
+			})
+		}
 	}
 }

@@ -218,12 +218,12 @@ On this build only `workflow_retire_unclaimed`, `replay`,
 `backfill`, `reindex`, `refinalize`, `recover_generations` and
 `repository_retirements` have a handler (see the next sections). The
 boot injects core's shared auth context
-(`ContextWithSharedAuthContext`, coreserve v0.5.0) after the shared key
+(`ContextWithSharedAuthContext`, coreserve v0.6.0) after the shared key
 passes. Every other flag lands in the unconfigured case: setting one
 turns that mutation into a permanent local `503` on every replica that
 carries it. Merging this host enables nothing; each operation gets its
 own enablement change. In particular `repository_retirements` stays
-unconfigured-`503` on this build even though the pinned coreserve v0.5.0
+unconfigured-`503` on this build even though the pinned coreserve v0.6.0
 exports its mount: no wirer is registered (eshu-hq/eshu-api#333).
 
 ### `workflow_retire_unclaimed` lane
@@ -449,7 +449,7 @@ on another. This lane adds no dedup, cap, retry or timeout of its own; see
 ## Auth compute flag: library auth wiring
 
 `ESHU_API_AUTH_COMPUTE` (`1` or `true`, any case) also makes the boot
-build core's auth wiring from the pinned library (coreserve v0.5.0;
+build core's auth wiring from the pinned library (coreserve v0.6.0;
 wired by `eshu-hq/eshu-api#508` at v0.2.0). With both library pools set it also serves the
 three auth-G2 reads, with the admin read pool set too the nine auth-G3
 admin reads, and with the session write pool set the seven auth-G4
@@ -473,11 +473,14 @@ boot whenever core-api would:
   pools are set. Turning any of them on (an `_ENABLED=true`, a
   `_CONFIG_FILE`, or a non-empty providers JSON) with the flag on
   refuses the boot. Do not copy core-api's provider-login settings onto
-  eshu-api yet. The one exception since auth-G7a
-  (`eshu-hq/eshu-api#606`): with `ESHU_API_AUTH_SAML_LOGIN_DSN` set, the
-  startup check does not see `ESHU_SAML_PROVIDERS_JSON`, and the wave
-  wirings, which have a database, parse it instead (the G7a section
-  below).
+  eshu-api yet. Two exceptions: since auth-G7a
+  (`eshu-hq/eshu-api#606`), with `ESHU_API_AUTH_SAML_LOGIN_DSN` set, the
+  startup check does not see `ESHU_SAML_PROVIDERS_JSON`; and since
+  auth-G7b (`eshu-hq/eshu-api#609`), with
+  `ESHU_API_AUTH_OAUTH_LOGIN_DSN` set, it does not see the four
+  `ESHU_AUTH_OIDC_*` / `ESHU_AUTH_GITHUB_*` activation variables. Either
+  way the wave wirings, which have a database, parse them instead (the
+  G7a and G7b sections below).
 - **`ESHU_GOVERNANCE_*`:** loaded for the hosted-governance posture, the
   way core-api loads it.
 
@@ -496,8 +499,8 @@ auth-G6d leaf adds `auth_g6d_mounted` and names `auth-G6d`
 (`eshu-hq/eshu-api#603`). The
 auth-G7a leaf adds `auth_g7a_mounted` and `auth_g7a_saml_env` and names
 `auth-G7a` (`eshu-hq/eshu-api#606`). The auth-G7b leaf adds
-`auth_g7b_mounted` (false until the mountable form lands) and never names
-`auth-G7b` among the mounted waves (`eshu-hq/eshu-api#609`).
+`auth_g7b_mounted` and `auth_g7b_egress_guard` and names `auth-G7b`
+among the mounted waves when it mounts (`eshu-hq/eshu-api#609`).
 
 ## Auth compute flag: library session, audit, admin, identity, provider, and login pools
 
@@ -533,8 +536,9 @@ probe pool (`eshu-hq/eshu-api#603`, the G6d section below).
 With session, audit and SAML login set, the three auth-G7a SAML routes
 run on the SAML login pool (`eshu-hq/eshu-api#606`, the G7a section
 below).
-No route uses the OAuth login pool on this build; the auth-G7b OIDC
-and GitHub login routes will run on it.
+With session, audit and OAuth login set, the four auth-G7b OIDC and
+GitHub login routes run on the OAuth login pool
+(`eshu-hq/eshu-api#609`, the G7b section below).
 Every pool
 connects lazily, so the boot never dials, and every pool
 pins the primary. A connection to a standby, a read-only primary, or a
@@ -1036,7 +1040,7 @@ live flip is its own change, and it waits on the egress policy below.
 - **Egress:** the decided G6d exception to ruling N1 is a fail-closed
   two-layer SSRF guard (census Egress and SSRF). Layer one is built: the
   upstream injectable probe client (`eshu-hq/eshu#11862`, pinned
-  `go/coreserve v0.5.0`) fed by the strict `internal/idpegress` guarded
+  `go/coreserve v0.6.0`) fed by the strict `internal/idpegress` guarded
   client (https only, every resolved address validated, pinned-IP dial,
   no proxy, 5 redirects max); layer two is enforced egress from merged
   `eshu-hq/eshu-api#619`. The pinned core library also refuses non-https
@@ -1118,6 +1122,67 @@ login role, its secret, and its DSN must be live before such an image
 rolls to a flag-on deployment, and the image bump sets the DSN in the
 same change. `cmd/eshu-api-l2-preflight` fails a flag-on render without
 it.
+
+## Auth compute flag: G7b OIDC and GitHub login
+
+`GET /api/v0/auth/oidc/login`, `GET .../oidc/callback`, `GET
+.../github/login` and `GET .../github/callback` switch on
+`ESHU_API_AUTH_COMPUTE` (`eshu-hq/eshu-api#609`). Merging this change
+enables nothing; the live flip is its own change
+(`eshu-hq/eshu-api#611`).
+
+- **Flag off (the default):** the routes answer exactly as before.
+- **Flag on with `ESHU_API_AUTH_OAUTH_LOGIN_DSN`, both G2 DSNs, and an
+  enforcement source:** the pinned core library answers these routes
+  itself, mounted regardless of IdP environment. A login start upserts
+  the provider-config row and writes the state row on the OAuth login
+  pool, then answers the `302` to the IdP; the callback consumes the
+  state once and completes the exchange. All flow state is in Postgres,
+  so a login started on one replica completes on another. Nothing
+  reaches core. The answers are the library's bytes, unchanged, under
+  the G7 lane: a late `2xx` or `3xx` passes through unchanged, and any
+  other late answer is the outcome-unknown `503`.
+- **IdP environment:** the library serves a login family only when its
+  `ESHU_AUTH_OIDC_*` or `ESHU_AUTH_GITHUB_*` activation variables are
+  set. Unset, the mounted routes answer the library's own `503`. Set
+  the same IdP environment on eshu-api as on core-api, or the two
+  binaries disagree on which providers exist. Every wave's wiring
+  parses them, so an unreadable or malformed config file refuses the
+  whole flag-on boot (the error names the auth-G2 wiring).
+- **Flag on with any of those DSNs unset (or no enforcement source):**
+  these routes answer the permanent local `503` (`backend_unavailable`,
+  `auth compute store is not configured`), never the relay. The boot
+  logs one WARN, `auth-G7b routes are not mounted`, naming every missing
+  variable, never a value, and the four routes. With an IdP family live
+  in that state the boot refuses instead, naming the flag, the live
+  variables, and every absent variable.
+- **Egress:** login is unauthenticated, so anyone can trigger pod egress
+  to the stored issuer and GitHub endpoints. The guard is fail-closed
+  in two layers (census SSRF section): the pinned login-path injectable
+  client seam (`go/coreserve v0.6.0`) fed by the strict
+  `internal/idpegress` guarded login client (https only, every resolved
+  address validated, pinned-IP dial, no proxy, 5 redirects max), and
+  enforced egress from merged `eshu-hq/eshu-api#619`. Do not set the
+  DSN on a deployment until an egress policy limits the pod to DNS,
+  Postgres and the named IdP hosts (`eshu-hq/eshu-api#484`). The wiring
+  line reports `auth_g7b_egress_guard=strict` on the mounted boot.
+- **Grants:** the census (`docs/decisions/auth-g7b-census.md`) lists the
+  122 column-level grants the OAuth login role needs. It upserts the
+  provider-config row and writes the two login-state tables, reads the
+  grant-resolution tables SELECT-only, and holds nothing on the audit
+  table or the provider-config revision secrets.
+- **Primary pin:** set the OAuth login DSN on the primary
+  (`target_session_attrs=read-write`), like the session DSN, so the
+  callback finds the state the login start wrote.
+
+**Upgrade trap:** with the flag on and no OAuth login DSN, an image at
+or past this change turns these four routes, which terminate on core
+today, into permanent `503`s — and with a live IdP environment in that
+state, into a refused boot: no one can sign in with OIDC or GitHub. The
+OAuth login role, its secret, and its DSN must be live before such an
+image rolls to a flag-on deployment, and the image bump sets the DSN in
+the same change. `cmd/eshu-api-l2-preflight` fails a flag-on render
+without it.
 
 ## OpenTelemetry providers (compute flag on)
 

@@ -70,18 +70,30 @@ const authSAMLProvidersEnv = "ESHU_SAML_PROVIDERS_JSON"
 // authLibraryProbeGetenv is the environment the flag-ON boot's first,
 // database-less BuildAuthWiring reads (auth_library_boot.go). That probe
 // refuses any provider-login configuration, because every login handler
-// needs Postgres. Since auth-G7a, SAML has a wave that serves it: with the
-// saml_login pool configured, the probe does not see
-// ESHU_SAML_PROVIDERS_JSON, and the wave wirings, which all have a
-// database, parse it instead (a malformed value then refuses the boot at
-// the G2 wiring). Without the saml_login pool the probe sees it and refuses
-// the boot as before. OIDC and GitHub stay refused until auth-G7b.
+// needs Postgres: the upstream adapters refuse a nil database before any
+// nil-client substitution, so a live login variable on the DB-nil probe
+// refuses the whole boot. Each login family hides its activation
+// variables from the probe once its wave can serve it, and the wave
+// wirings, which all have a database, parse them instead (a malformed
+// value then refuses the boot at the G2 wiring): SAML hides
+// ESHU_SAML_PROVIDERS_JSON behind the saml_login pool (auth-G7a), and
+// OIDC/GitHub hide exactly their four activation variables behind the
+// oauth_login pool (auth-G7b, auth_g7b_boot.go). The two hides compose
+// independently; without the family's pool the probe sees its variables
+// and refuses the boot as before. Wave wirings that receive a database
+// with no login client build no login handler: those routes answer the
+// library's own 503 (census docs/decisions/auth-g7b-census.md).
 func authLibraryProbeGetenv(getenv func(string) string, pools *authwrite.Pools) func(string) string {
-	if _, ok := pools.DB(authwrite.SAMLLogin); !ok {
+	_, haveSAML := pools.DB(authwrite.SAMLLogin)
+	_, haveOAuth := pools.DB(authwrite.OAuthLogin)
+	if !haveSAML && !haveOAuth {
 		return getenv
 	}
 	return func(key string) string {
-		if key == authSAMLProvidersEnv {
+		if haveSAML && key == authSAMLProvidersEnv {
+			return ""
+		}
+		if haveOAuth && authG7bIsIdPEnv(key) {
 			return ""
 		}
 		return getenv(key)

@@ -21,14 +21,14 @@ import (
 // skip. CI gives them their own service container in the auth-g7b-fixtures
 // job, which fails on any skip.
 //
-// The mountable G7b form is blocked (no guarded login egress client at
-// coreserve v0.3.0), so there is no dest library mux to difference: the
-// fixtures prove the oauth_login privilege census and the state-store
+// The fixtures prove the oauth_login privilege census and the state-store
 // exactly-once semantics directly, egress-free, over the library's own SQL
-// text. Every HTTP leg stays on the unmounted G1 local 503 (pinned by the
-// boot tests); the egress differential against mock OIDC/GitHub IdPs is
-// the L2-gated seam leg, named in docs/decisions/auth-g7b-census.md and
-// excluded from the CI lane.
+// text. The mounted login-guard leg (auth_g7b_fixture_mounted_test.go)
+// boots the dest library mux over this same fixture and runs the
+// strict-versus-permissive login start against an in-process mock OIDC
+// issuer; the full egress differential against deployed mock IdPs is the
+// L2 leaf (eshu-hq/eshu-api#611), named in
+// docs/decisions/auth-g7b-census.md.
 //
 // Each fixture builds the G2 fixture (pinned core DDL, the session and
 // audit roles, the G2 seed) on that cluster, then the oauth_login login
@@ -44,8 +44,9 @@ const authG7bOAuthLoginRole = "eshu_api_authlib_oauth_login"
 
 // authG7bOAuthLoginGrants is the oauth_login role's grant set, derived
 // column for column from the pinned library SQL the login start and
-// callback run at coreserve v0.3.0's core pin
-// (v0.0.0-20261129140621-f0b5ae9a3661):
+// callback run at coreserve v0.6.0's core pin
+// (v0.0.0-20261201152459-294076df39ba; the login SQL is byte-identical
+// to the v0.3.0-era pin the census was first derived at):
 //
 //   - the state create upserts (core storage/postgres/oidc_login_schema.go
 //     createOIDCLoginStateQuery, github_login_schema.go

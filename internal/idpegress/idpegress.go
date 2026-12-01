@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package idpegress builds the guarded HTTP client the auth-G6d
-// provider-config connection-test probe uses for its outbound IdP calls
-// (OIDC discovery, the SAML metadata_url fetch, the GitHub API-root GET).
-// It is the eshu-api half of the #603 arbiter ruling's fail-closed
-// two-layer SSRF guard: the upstream injectable probe client seam (core
-// auth wiring Deps.ProbeHTTPClient, eshu-hq/eshu#11862) carries this
-// client, and the merged eshu-hq/eshu-api#619 egress gate is the second
-// layer. Neither layer alone passes.
+// Package idpegress builds the guarded HTTP clients the auth library
+// uses for its outbound IdP calls: the auth-G6d provider-config
+// connection-test probe (OIDC discovery, the SAML metadata_url fetch, the
+// GitHub API-root GET) and the auth-G7b OIDC and GitHub login fetch
+// (discovery, token exchange, JWKS, the GitHub API calls). It is the
+// eshu-api half of the #603 and #609 arbiter rulings' fail-closed
+// two-layer SSRF guard: the upstream injectable HTTP client seams (core
+// auth wiring Deps.ProbeHTTPClient, eshu-hq/eshu#11862, and
+// Deps.LoginHTTPClient, pinned go/coreserve v0.6.0) carry these clients,
+// and the merged eshu-hq/eshu-api#619 egress gate is the second layer.
+// Neither layer alone passes. The probe and login clients share one
+// guarded builder but keep separate timeouts, redirect caps, and error
+// names, so the unauthenticated login policy stays independently tunable
+// from the authenticated probe policy.
 //
 // The guard, in request order:
 //
@@ -59,6 +65,16 @@ const probeClientTimeout = 15 * time.Second
 // maxProbeRedirects caps the redirect chain the probe client follows.
 const maxProbeRedirects = 5
 
+// loginClientTimeout bounds one login fetch end to end. It is the login
+// client's own constant, deliberately not shared with
+// probeClientTimeout, so the unauthenticated login budget can move
+// without touching the probe's (eshu-hq/eshu-api#609).
+const loginClientTimeout = 15 * time.Second
+
+// maxLoginRedirects caps the redirect chain the login client follows. It
+// is the login client's own constant, like loginClientTimeout.
+const maxLoginRedirects = 5
+
 // denyCIDRs are the non-global ranges the dial guard refuses. The list is
 // explicit: it does not rely on IsPrivate alone, which misses link-local,
 // CGNAT, multicast, and reserved space. !IsGlobalUnicast stays as the
@@ -104,6 +120,38 @@ var (
 	errProbeRedir  = errors.New("idpegress: the probe redirect is refused")
 )
 
+// The login client's refusals: the same rules under the login client's own
+// neutral names, so a login denial never reads as a probe denial. They
+// name the rule only, never the URL, host, or address.
+var (
+	errLoginScheme = errors.New("idpegress: the login URL must use https with no userinfo")
+	errLoginDial   = errors.New("idpegress: the login host resolves to a non-global address")
+	errLoginRedir  = errors.New("idpegress: the login redirect is refused")
+)
+
+// guardPolicy is one guarded client's tunable surface: its end-to-end
+// timeout, its redirect cap, and the refusal errors its guard returns.
+// The probe and login clients each carry their own policy value.
+type guardPolicy struct {
+	timeout   time.Duration
+	maxRedir  int
+	schemeErr error
+	dialErr   error
+	redirErr  error
+}
+
+// probePolicy is the G6d probe client's policy.
+var probePolicy = guardPolicy{
+	timeout: probeClientTimeout, maxRedir: maxProbeRedirects,
+	schemeErr: errProbeScheme, dialErr: errProbeDial, redirErr: errProbeRedir,
+}
+
+// loginPolicy is the G7b login client's policy.
+var loginPolicy = guardPolicy{
+	timeout: loginClientTimeout, maxRedir: maxLoginRedirects,
+	schemeErr: errLoginScheme, dialErr: errLoginDial, redirErr: errLoginRedir,
+}
+
 // lookupFunc resolves a hostname to ALL its addresses (A and AAAA).
 type lookupFunc func(ctx context.Context, host string) ([]netip.Addr, error)
 
@@ -138,22 +186,23 @@ func isDenied(addr netip.Addr) bool {
 
 // resolveValidated resolves host and refuses it when ANY resolved address
 // is non-global. It returns the validated addresses in resolver order.
-// A literal-IP host is validated with no resolution.
-func resolveValidated(ctx context.Context, lookup lookupFunc, host string) ([]netip.Addr, error) {
+// A literal-IP host is validated with no resolution. dialErr is the
+// calling policy's refusal.
+func resolveValidated(ctx context.Context, lookup lookupFunc, host string, dialErr error) ([]netip.Addr, error) {
 	if addr, err := netip.ParseAddr(host); err == nil {
 		addr = addr.Unmap()
 		if isDenied(addr) {
-			return nil, errProbeDial
+			return nil, dialErr
 		}
 		return []netip.Addr{addr}, nil
 	}
 	addrs, err := lookup(ctx, host)
 	if err != nil || len(addrs) == 0 {
-		return nil, errProbeDial
+		return nil, dialErr
 	}
 	for _, addr := range addrs {
 		if isDenied(addr.Unmap()) {
-			return nil, errProbeDial
+			return nil, dialErr
 		}
 	}
 	return addrs, nil
@@ -161,8 +210,9 @@ func resolveValidated(ctx context.Context, lookup lookupFunc, host string) ([]ne
 
 // guardDialer dials only validated resolved IPs.
 type guardDialer struct {
-	lookup lookupFunc
-	dial   dialFunc
+	lookup  lookupFunc
+	dial    dialFunc
+	dialErr error
 }
 
 // dialContext resolves addr's host through the guard and dials the first
@@ -170,9 +220,9 @@ type guardDialer struct {
 func (g *guardDialer) dialContext(ctx context.Context, network, addr string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
-		return nil, errProbeDial
+		return nil, g.dialErr
 	}
-	addrs, err := resolveValidated(ctx, g.lookup, host)
+	addrs, err := resolveValidated(ctx, g.lookup, host, g.dialErr)
 	if err != nil {
 		return nil, err
 	}
@@ -182,41 +232,46 @@ func (g *guardDialer) dialContext(ctx context.Context, network, addr string) (ne
 // schemeGate refuses non-https URLs and URLs with userinfo before the
 // inner RoundTripper runs.
 type schemeGate struct {
-	inner http.RoundTripper
+	inner     http.RoundTripper
+	schemeErr error
 }
 
 func (s *schemeGate) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.URL == nil || req.URL.Scheme != "https" || req.URL.User != nil {
-		return nil, errProbeScheme
+		return nil, s.schemeErr
 	}
 	return s.inner.RoundTrip(req)
 }
 
-// checkProbeRedirect caps the chain and re-checks the scheme on every hop.
-// The dial guard re-validates every hop's host when its connection opens.
-func checkProbeRedirect(req *http.Request, via []*http.Request) error {
-	if len(via) >= maxProbeRedirects {
-		return errProbeRedir
+// newCheckRedirect returns the redirect policy for one guarded client: it
+// caps the chain at the policy's maximum and re-checks the scheme on
+// every hop. The dial guard re-validates every hop's host when its
+// connection opens.
+func newCheckRedirect(p guardPolicy) func(*http.Request, []*http.Request) error {
+	return func(req *http.Request, via []*http.Request) error {
+		if len(via) >= p.maxRedir {
+			return p.redirErr
+		}
+		if req.URL == nil || req.URL.Scheme != "https" || req.URL.User != nil {
+			return p.schemeErr
+		}
+		return nil
 	}
-	if req.URL == nil || req.URL.Scheme != "https" || req.URL.User != nil {
-		return errProbeScheme
-	}
-	return nil
 }
 
-// newProbeClientWithSeams builds the guarded client over the given seams.
-// A nil lookup selects the process resolver, a nil dial the plain dialer,
-// a nil tlsConfig the strict TLS floor, and a nil inner the default
-// transport (with the guarded dialer). Tests pass seams to pin the pin,
-// the zero-dial refusals, and the SNI behavior.
-func newProbeClientWithSeams(lookup lookupFunc, dial dialFunc, tlsConfig *tls.Config, inner http.RoundTripper) *http.Client {
+// newGuardedClientWithSeams builds one guarded client under policy p over
+// the given seams. A nil lookup selects the process resolver, a nil dial
+// the plain dialer, a nil tlsConfig the strict TLS floor, and a nil inner
+// the default transport (with the guarded dialer). Tests pass seams to
+// pin the pin, the zero-dial refusals, and the SNI behavior.
+func newGuardedClientWithSeams(p guardPolicy, lookup lookupFunc, dial dialFunc, tlsConfig *tls.Config, inner http.RoundTripper) *http.Client {
 	if lookup == nil {
 		lookup = defaultLookup
 	}
 	if dial == nil {
 		dial = (&net.Dialer{}).DialContext
 	}
-	g := &guardDialer{lookup: lookup, dial: dial}
+	g := &guardDialer{lookup: lookup, dial: dial, dialErr: p.dialErr}
 	if tlsConfig == nil {
 		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
@@ -229,10 +284,22 @@ func newProbeClientWithSeams(lookup lookupFunc, dial dialFunc, tlsConfig *tls.Co
 		inner = tr
 	}
 	return &http.Client{
-		Transport:     &schemeGate{inner: inner},
-		CheckRedirect: checkProbeRedirect,
-		Timeout:       probeClientTimeout,
+		Transport:     &schemeGate{inner: inner, schemeErr: p.schemeErr},
+		CheckRedirect: newCheckRedirect(p),
+		Timeout:       p.timeout,
 	}
+}
+
+// newProbeClientWithSeams builds the guarded probe client over the given
+// seams.
+func newProbeClientWithSeams(lookup lookupFunc, dial dialFunc, tlsConfig *tls.Config, inner http.RoundTripper) *http.Client {
+	return newGuardedClientWithSeams(probePolicy, lookup, dial, tlsConfig, inner)
+}
+
+// newLoginClientWithSeams builds the guarded login client over the given
+// seams.
+func newLoginClientWithSeams(lookup lookupFunc, dial dialFunc, tlsConfig *tls.Config, inner http.RoundTripper) *http.Client {
+	return newGuardedClientWithSeams(loginPolicy, lookup, dial, tlsConfig, inner)
 }
 
 // NewProbeClient returns the strict guarded probe client for the G6d
@@ -240,4 +307,13 @@ func newProbeClientWithSeams(lookup lookupFunc, dial dialFunc, tlsConfig *tls.Co
 // the library's testers turn into their fixed probe-failure Detail.
 func NewProbeClient() *http.Client {
 	return newProbeClientWithSeams(nil, nil, nil, nil)
+}
+
+// NewLoginClient returns the strict guarded login client for the G7b OIDC
+// and GitHub login fetch, fed to the wiring's LoginHTTPClient seam. It is
+// a distinct client from NewProbeClient's, with its own timeout, redirect
+// cap, and refusal errors. It fails closed: any guard denial is an error
+// the library's login handlers fail on, never a fallback dial.
+func NewLoginClient() *http.Client {
+	return newLoginClientWithSeams(nil, nil, nil, nil)
 }

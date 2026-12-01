@@ -71,6 +71,10 @@ type libraryAuth struct {
 	// (auth_g6d_egress_guard): "strict" when the G6d mux mounts with the
 	// idpegress probe client, or the unmounted reason otherwise.
 	g6dGuard string
+	// g7bGuard is the egress-guard state the boot line reports
+	// (auth_g7b_egress_guard): "strict" when the G7b mux mounts with the
+	// idpegress login client, or the unmounted reason otherwise.
+	g7bGuard string
 	// chain is the auth chain every wave's mux shares (auth_mux_build.go),
 	// or nil when G2 left it unbuilt.
 	chain *authLibraryChain
@@ -147,9 +151,11 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 // The first BuildAuthWiring always runs over a nil database and a nil
 // governance audit store, so any provider-login configuration (OIDC,
 // GitHub, SAML), which needs Postgres, refuses the boot exactly as
-// before: G2 keeps the login flows dark. The one exception is SAML with
-// the saml_login pool configured (auth-G7a): the probe does not see it,
-// and the wave wirings parse it (authLibraryProbeGetenv). With both pools configured the
+// before: G2 keeps the login flows dark. The exceptions are SAML with
+// the saml_login pool configured (auth-G7a) and OIDC/GitHub with the
+// oauth_login pool configured (auth-G7b): the probe does not see those
+// activation variables, and the wave wirings parse them instead
+// (authLibraryProbeGetenv). With both pools configured the
 // boot then builds the G2 library mux (buildAuthG2): a second wiring
 // over the session pool, the governance audit store over the audit
 // pool, and the G2 NewCoreServeMux. With the admin_read pool configured
@@ -171,8 +177,9 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 		return nil, fmt.Errorf("eshu-api: %s on: otel providers: %w", api.AuthComputeEnvVar, err)
 	}
 	wiring, err := coreserve.BuildAuthWiring(coreserve.AuthWiringDeps{
-		// The SAML provider list is hidden from this probe once a wave can
-		// serve SAML (authLibraryProbeGetenv, auth_g7a_boot.go).
+		// The SAML provider list and the OAuth activation variables are
+		// hidden from this probe once a wave can serve them
+		// (authLibraryProbeGetenv, auth_g7a_boot.go).
 		Getenv:        authLibraryProbeGetenv(getenv, pools),
 		DB:            nil,
 		Instruments:   tel.instruments,

@@ -15,9 +15,10 @@ package api
 // The G7b leaf owns this file, its golden, cmd/eshu-api/auth_g7b_boot.go
 // and its fixtures, and never edits the shared seam, server, or boot
 // files. The mountable form (a fetch-capable mux over the oauth_login
-// pool) is blocked on the upstream login-path injectable HTTP client seam
-// plus internal/idpegress; until then the boot leaves the library nil and
-// the flag-ON lane answers the G1 local 503 (never the relay).
+// pool) feeds the upstream login-path injectable HTTP client seam
+// (pinned go/coreserve v0.6.0) with the strict internal/idpegress login
+// client; while the library is nil the flag-ON lane answers the G1 local
+// 503 (never the relay).
 
 // authG7bRouteTable is the wave's route-table probe hook for
 // TestAuthWaveRouteTableGoldens: the wave returns its route table here

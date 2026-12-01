@@ -62,11 +62,13 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.5.0 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.4.1 by eshu-hq/eshu-api#628 for the
-# eshu-hq/eshu-api#322 re-flip; parent 9673ef548772 embeds 404 migrations;
-# the retirement row is present in the pin but unwired here. The v0.5.0
-# closure golden records +0 packages vs v0.4.1, no dialing surface).
+# github.com/eshu-hq/eshu/go/coreserve v0.6.0 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.5.0 by eshu-hq/eshu-api#609 for
+# the auth-G7b mountable flip; parent 294076df39ba carries the
+# login-path injectable HTTP client seam, LoginHTTPClient, fed by
+# internal/idpegress in the same series; the v0.6.0 code-flow names and
+# the retirement row are present in the pin but unwired here. The v0.6.0
+# closure golden records +0 packages vs v0.5.0, 484 package lines).
 # Everything else under
 # eshu-hq/eshu (go/internal
 # query tree, sdk, any other sibling) stays banned, and a
@@ -112,8 +114,8 @@ check_no_core_import() {
     cat "${tmpdir}/coreserve.err" >&2
     exit 1
   }
-  if [ "${coreserve_pin}" != "v0.5.0 clean" ]; then
-    echo "FAIL: coreserve exemption needs exactly v0.5.0 with no replace, got: ${coreserve_pin}" >&2
+  if [ "${coreserve_pin}" != "v0.6.0 clean" ]; then
+    echo "FAIL: coreserve exemption needs exactly v0.6.0 with no replace, got: ${coreserve_pin}" >&2
     exit 1
   fi
   if ! (cd "${root}" && go list -f '{{join .Imports "\n"}}' ./api/... ./internal/... ./cmd/...) >"${tmpdir}/direct" 2>"${tmpdir}/direct.err"; then
@@ -127,9 +129,9 @@ check_no_core_import() {
     cat "${tmpdir}/core.deps" >&2
     exit 1
   fi
-  echo "OK: runtime packages import no eshu-hq/eshu code outside pinned go/apilib v0.5.0 and go/coreserve v0.5.0"
-  if [ ! -s "${root}/scripts/coreserve-v0.5.0-closure.txt" ]; then
-    echo "FAIL: scripts/coreserve-v0.5.0-closure.txt is missing or empty" >&2
+  echo "OK: runtime packages import no eshu-hq/eshu code outside pinned go/apilib v0.5.0 and go/coreserve v0.6.0"
+  if [ ! -s "${root}/scripts/coreserve-v0.6.0-closure.txt" ]; then
+    echo "FAIL: scripts/coreserve-v0.6.0-closure.txt is missing or empty" >&2
     exit 1
   fi
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/closure" 2>"${tmpdir}/closure.err"; then
@@ -138,9 +140,9 @@ check_no_core_import() {
     exit 1
   fi
   { grep '^github\.com/eshu-hq/eshu/' "${tmpdir}/closure" | grep -v '^github\.com/eshu-hq/eshu-api/' | sort || true; } >"${tmpdir}/closure.actual"
-  grep -v '^#' "${root}/scripts/coreserve-v0.5.0-closure.txt" >"${tmpdir}/closure.want" || true
+  grep -v '^#' "${root}/scripts/coreserve-v0.6.0-closure.txt" >"${tmpdir}/closure.want" || true
   if ! diff -u "${tmpdir}/closure.want" "${tmpdir}/closure.actual" >"${tmpdir}/closure.diff"; then
-    echo "FAIL: transitive eshu closure differs from scripts/coreserve-v0.5.0-closure.txt (growth or shrinkage)" >&2
+    echo "FAIL: transitive eshu closure differs from scripts/coreserve-v0.6.0-closure.txt (growth or shrinkage)" >&2
     cat "${tmpdir}/closure.diff" >&2
     exit 1
   fi
