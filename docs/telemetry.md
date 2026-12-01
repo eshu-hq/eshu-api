@@ -127,6 +127,10 @@ per request on the lane instruments.
 The reindex lane (`eshu-hq/eshu-api#329`) registers `admin_mutation_reindex`;
 core's handler emits no `eshu_dp_*` series on the lane instruments, only the
 host's `eshu_api_admin_mutation_lane_total{operation="reindex"}`.
+The refinalize lane (`eshu-hq/eshu-api#328`) registers
+`admin_mutation_refinalize`; core's handler emits
+`eshu_dp_recovery_scopes_skipped_total` on the lane instruments beside the
+host's `eshu_api_admin_mutation_lane_total{operation="refinalize"}`.
 The collector-failure reader pool (`eshu-hq/eshu-api#322`, either read
 flag on) registers as `collector_failure_read`, adds 2 at the default
 ceiling to the same joint primary-line check, and reuses the auth
