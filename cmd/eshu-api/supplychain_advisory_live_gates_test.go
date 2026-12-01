@@ -62,7 +62,11 @@ func supplyGateCombos() []supplyGateCombo {
 // supplyGateInputs is the anchored-evidence-plus-catalog subset the
 // four gate combinations run: the catalog legs decide the rollup
 // gate, the anchored evidence legs decide the winners gate, and
-// the unanchored legs are the controls neither gate moves.
+// the unanchored legs are the controls neither gate moves. The
+// support-only anchor and rollup-only catalog legs carry the
+// differentiating seed, so same-gates parity itself fails when a
+// gate is stuck: their answers differ between the read models,
+// not just between dest and the reference.
 var supplyGateInputs = []struct {
 	name   string
 	target string
@@ -71,8 +75,10 @@ var supplyGateInputs = []struct {
 	{"catalog data", "/api/v0/supply-chain/advisories?limit=10", http.StatusOK},
 	{"catalog severity", "/api/v0/supply-chain/advisories?limit=10&severity=high", http.StatusOK},
 	{"catalog query", "/api/v0/supply-chain/advisories?limit=10&q=CVE-2024-0002", http.StatusOK},
+	{"catalog rollup-only query", "/api/v0/supply-chain/advisories?limit=10&q=CVE-2024-0010", http.StatusOK},
 	{"catalog kev", "/api/v0/supply-chain/advisories?limit=10&kev_only=true", http.StatusOK},
 	{"evidence cve", "/api/v0/supply-chain/advisories/evidence?limit=10&cve_id=CVE-2024-0001", http.StatusOK},
+	{"evidence support-only anchor", "/api/v0/supply-chain/advisories/evidence?limit=10&repository_id=repo:acme/gadgets", http.StatusOK},
 	{"evidence repository id", "/api/v0/supply-chain/advisories/evidence?limit=10&repository_id=repo:acme/widgets", http.StatusOK},
 	{"evidence repository name", "/api/v0/supply-chain/advisories/evidence?limit=10&repository_id=widgets", http.StatusOK},
 	{"evidence service", "/api/v0/supply-chain/advisories/evidence?limit=10&service_id=svc:web", http.StatusOK},
@@ -109,6 +115,142 @@ func requireSupplyGateMatrix(t *testing.T, db *retireLiveDB, reader liveRole, re
 	for _, cve := range []string{"CVE-2024-0001", "CVE-2024-0002"} {
 		if !strings.Contains(rec.Body.String(), cve) {
 			t.Errorf("anchored evidence lacks %s under gates %v: %s", cve, gates, rec.Body.String())
+		}
+	}
+}
+
+// gateProbeTargets are the requests the cross-gate inequality leg
+// asks under every gate combination. The seed differentiates the
+// two read models so each gate has exactly one probe it moves:
+// CVE-2024-0003 is anchored to repo:acme/gadgets by a support row
+// only (no legacy finding fact), so the gadgets evidence carries
+// it only with the winners gate on; CVE-2024-0010 exists only as
+// an advisory_catalog_rollup row, so the catalog carries it only
+// with the rollup gate on (its presence is judged on the
+// unfiltered catalog, because the prefix query's scope echo
+// carries the q value even when no row matches). The remaining
+// probes are controls no gate flip on the orthogonal axis may
+// move.
+var gateProbeTargets = struct {
+	rollupOnlyCatalog string
+	gadgetsEvidence   string
+	catalogData       string
+	unanchored        string
+}{
+	rollupOnlyCatalog: "/api/v0/supply-chain/advisories?limit=10&q=CVE-2024-0010",
+	gadgetsEvidence:   "/api/v0/supply-chain/advisories/evidence?limit=10&repository_id=repo:acme/gadgets",
+	catalogData:       "/api/v0/supply-chain/advisories?limit=10",
+	unanchored:        "/api/v0/supply-chain/advisories/evidence?limit=10&cve_id=CVE-2024-0001",
+}
+
+// gateAnswers is one boot's answers to gateProbeTargets.
+type gateAnswers struct {
+	rollupOnlyCatalog string
+	gadgetsEvidence   string
+	catalogData       string
+	unanchored        string
+}
+
+// requireSupplyGateInequalities boots dest once per gate
+// combination and requires the answers to differ exactly where
+// the flipped gate says they should. Same-gates byte parity
+// against the reference (requireSupplyGateMatrix) cannot see a
+// gate stuck on or off when both read models answer alike; the
+// differentiating seed plus these cross-combination assertions
+// can. Parity per combination plus inequality across
+// combinations together pin that dest mirrors each gate.
+func requireSupplyGateInequalities(t *testing.T, db *retireLiveDB, reader liveRole) {
+	t.Helper()
+	answers := map[string]gateAnswers{}
+	for _, combo := range supplyGateCombos() {
+		core := screamingCore(t)
+		b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), combo.gates))
+		if !strings.Contains(logs.String(), `"store_ready":true`) {
+			t.Fatalf("%s: lane not wired store-ready; logs:\n%s", combo.name, logs.String())
+		}
+		ask := func(target string) string {
+			rec := bootScannerIdentical(b.handler, "key", target, "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s %s = %d %q, want 200", combo.name, target, rec.Code, rec.Body.String())
+			}
+			return rec.Body.String()
+		}
+		answers[combo.name] = gateAnswers{
+			rollupOnlyCatalog: ask(gateProbeTargets.rollupOnlyCatalog),
+			gadgetsEvidence:   ask(gateProbeTargets.gadgetsEvidence),
+			catalogData:       ask(gateProbeTargets.catalogData),
+			unanchored:        ask(gateProbeTargets.unanchored),
+		}
+		core.Close()
+	}
+	onOn := answers["rollup_on_winners_on"]
+	onOff := answers["rollup_on_winners_off"]
+	offOn := answers["rollup_off_winners_on"]
+	offOff := answers["rollup_off_winners_off"]
+
+	// Winners axis, at each rollup setting: the support-only
+	// anchor is visible only with the winners gate on.
+	for _, pair := range []struct {
+		name string
+		on   gateAnswers
+		off  gateAnswers
+	}{
+		{"rollup on", onOn, onOff},
+		{"rollup off", offOn, offOff},
+	} {
+		if !strings.Contains(pair.on.gadgetsEvidence, "CVE-2024-0003") {
+			t.Errorf("%s winners on: gadgets evidence lacks the support-only anchor CVE-2024-0003: %s", pair.name, pair.on.gadgetsEvidence)
+		}
+		if strings.Contains(pair.off.gadgetsEvidence, "CVE-2024-0003") {
+			t.Errorf("%s winners off: gadgets evidence carries CVE-2024-0003, want the legacy read without it: %s", pair.name, pair.off.gadgetsEvidence)
+		}
+		if pair.on.gadgetsEvidence == pair.off.gadgetsEvidence {
+			t.Errorf("%s: gadgets evidence is byte-identical across the winners flip; the gate proof is vacuous", pair.name)
+		}
+		// Controls the winners flip must not move.
+		if pair.on.catalogData != pair.off.catalogData {
+			t.Errorf("%s: catalog differs across the winners flip:\non:  %s\noff: %s", pair.name, pair.on.catalogData, pair.off.catalogData)
+		}
+		if pair.on.rollupOnlyCatalog != pair.off.rollupOnlyCatalog {
+			t.Errorf("%s: rollup-only catalog probe differs across the winners flip:\non:  %s\noff: %s", pair.name, pair.on.rollupOnlyCatalog, pair.off.rollupOnlyCatalog)
+		}
+		if pair.on.unanchored != pair.off.unanchored {
+			t.Errorf("%s: unanchored evidence differs across the winners flip:\non:  %s\noff: %s", pair.name, pair.on.unanchored, pair.off.unanchored)
+		}
+	}
+
+	// Rollup axis, at each winners setting: the rollup-only
+	// catalog row is visible only with the rollup gate on.
+	for _, pair := range []struct {
+		name string
+		on   gateAnswers
+		off  gateAnswers
+	}{
+		{"winners on", onOn, offOn},
+		{"winners off", onOff, offOff},
+	} {
+		// Presence is judged on the unfiltered catalog: the q
+		// probe's scope echo carries "CVE-2024-0010" even over an
+		// empty page, so it can only testify by inequality.
+		if !strings.Contains(pair.on.catalogData, "CVE-2024-0010") {
+			t.Errorf("%s rollup on: catalog lacks the rollup-only advisory CVE-2024-0010: %s", pair.name, pair.on.catalogData)
+		}
+		if strings.Contains(pair.off.catalogData, "CVE-2024-0010") {
+			t.Errorf("%s rollup off: catalog carries CVE-2024-0010, want the live read without it: %s", pair.name, pair.off.catalogData)
+		}
+		if pair.on.catalogData == pair.off.catalogData {
+			t.Errorf("%s: catalog is byte-identical across the rollup flip; the gate proof is vacuous", pair.name)
+		}
+		if pair.on.rollupOnlyCatalog == pair.off.rollupOnlyCatalog {
+			t.Errorf("%s: rollup-only catalog probe is byte-identical across the rollup flip; the gate proof is vacuous", pair.name)
+		}
+		// Controls the rollup flip must not move: evidence never
+		// reads the rollup tables.
+		if pair.on.gadgetsEvidence != pair.off.gadgetsEvidence {
+			t.Errorf("%s: gadgets evidence differs across the rollup flip:\non:  %s\noff: %s", pair.name, pair.on.gadgetsEvidence, pair.off.gadgetsEvidence)
+		}
+		if pair.on.unanchored != pair.off.unanchored {
+			t.Errorf("%s: unanchored evidence differs across the rollup flip:\non:  %s\noff: %s", pair.name, pair.on.unanchored, pair.off.unanchored)
 		}
 	}
 }

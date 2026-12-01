@@ -47,20 +47,26 @@ func supplyLiveEnv(dsn string, gates map[string]string) map[string]string {
 	return env
 }
 
-// seedSupplyLive plants, as the fixture superuser, two advisories
-// and one impact anchor the L-ADV matrix reads:
+// seedSupplyLive plants, as the fixture superuser, the advisories
+// and impact anchors the L-ADV matrix reads:
 //
 //   - adv A: CVE-2024-0001 / GHSA-aaaa-bbbb-cccc, high, CVSS 7.5,
 //     npm lodash, KEV-listed, with nvd and ghsa source copies (the
 //     ghsa copy exercises the newest-copy election).
 //   - adv B: CVE-2024-0002, low, CVSS 3.1, pypi requests, no KEV.
+//   - adv C: CVE-2024-0003, medium, CVSS 5.4, npm express, no
+//     KEV. Adv C is the gate differentiator: it is anchored to
+//     repo:acme/gadgets (svc:api, deploy/api) by a winners
+//     support row only, with no legacy finding fact, so anchored
+//     gadgets evidence carries it only with the winners gate on.
 //   - two reducer_supply_chain_impact_finding facts anchoring adv
 //     A and adv B to repository repo:acme/widgets, service
 //     svc:web, workload deploy/web (two anchored rows, so the
-//     evidence keyset second page is non-vacuous), a repository
-//     scope row naming widgets so the name-shaped repository
-//     selector resolves through the content catalog leg, and the
-//     winners supports rows for the same two findings with the
+//     evidence keyset second page is non-vacuous), repository
+//     scope rows naming widgets and gadgets so the repository
+//     selectors resolve through the content catalog leg, and the
+//     winners supports rows — the same two widget findings plus
+//     the support-only gadgets finding for adv C — with the
 //     backfill marker complete and the dirty fence empty, so the
 //     winners-on legs serve the anchored evidence from
 //     supply_chain_impact_finding_supports.
@@ -76,6 +82,7 @@ VALUES ($1, $2, 'scheduled', $3, $3, 'active')`, id+"-gen", id, now)
 	}
 	scope("sl-vuln", "vulnerability", `{}`)
 	scope("sl-repo", "repository", `{"repo_id":"repo:acme/widgets","name":"widgets"}`)
+	scope("sl-repo2", "repository", `{"repo_id":"repo:acme/gadgets","name":"gadgets"}`)
 	fact := func(id, scopeID, kind, payload string) {
 		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 VALUES ($1, $2, $3, $4, $1, 'test', $1, $5, $5, $6::jsonb)`, id, scopeID, scopeID+"-gen", kind, now, payload)
@@ -92,6 +99,13 @@ VALUES ($1, $2, $3, $4, $1, 'test', $1, $5, $5, $6::jsonb)`, id, scopeID, scopeI
 		`{"cve_id":"CVE-2024-0002","source":"nvd","severity_label":"low","cvss_score":"3.1","published_at":"2024-03-04T00:00:00Z"}`)
 	fact("sl-f6", "sl-vuln", "vulnerability.affected_package",
 		`{"cve_id":"CVE-2024-0002","source":"nvd","ecosystem":"pypi","package_id":"pypi:requests","purl":"pkg:pypi/requests@2.31.0"}`)
+	// Adv C's source facts. Unlike adv A and B, adv C gets no
+	// legacy finding fact below: its only anchor is the support
+	// row, so it differentiates the winners gate.
+	fact("sl-f9", "sl-vuln", "vulnerability.cve",
+		`{"cve_id":"CVE-2024-0003","source":"nvd","severity_label":"medium","cvss_score":"5.4","published_at":"2024-04-05T00:00:00Z"}`)
+	fact("sl-f10", "sl-vuln", "vulnerability.affected_package",
+		`{"cve_id":"CVE-2024-0003","source":"nvd","ecosystem":"npm","package_id":"npm:express","purl":"pkg:npm/express@4.18.2"}`)
 	// Migration 358 stops new impact-finding fact writes (findings
 	// live in supply_chain_impact_finding_supports since #10880);
 	// the evidence store's legacy read (winners gate off) still
@@ -104,20 +118,25 @@ VALUES ($1, $2, $3, $4, $1, 'test', $1, $5, $5, $6::jsonb)`, id, scopeID, scopeI
 	fact("sl-f8", "sl-repo", "reducer_supply_chain_impact_finding",
 		`{"cve_id":"CVE-2024-0002","repository_id":"repo:acme/widgets","package_id":"pypi:requests","service_ids":["svc:web"],"workload_ids":["deploy/web"]}`)
 	db.exec(t, `ALTER TABLE fact_records ENABLE TRIGGER fact_records_reject_supply_chain_impact_finding`)
-	// The winners read model of the same two findings: one support
-	// per finding fact carrying the same payload, the backfill
-	// marker complete at contract version 1, and the old-writer
-	// fence drained (the fact inserts above mark sl-repo dirty
-	// through the fence trigger). The seed runs as the fixture
-	// superuser, as a reducer backfill would leave it.
-	support := func(id, cve, pkg, payload string) {
+	// The winners read model: one support per legacy finding fact
+	// carrying the same payload, plus the support-only gadgets
+	// finding for adv C whose payload no legacy fact carries —
+	// the row that makes winners-off answers observably differ.
+	// The backfill marker is complete at contract version 1 and
+	// the old-writer fence is drained below (the fact inserts
+	// above mark sl-repo dirty through the fence trigger). The
+	// seed runs as the fixture superuser, as a reducer backfill
+	// would leave it.
+	support := func(id, scopeID, repo, cve, pkg, payload string) {
 		db.exec(t, `INSERT INTO supply_chain_impact_finding_supports (fact_id, canonical_key, scope_id, generation_id, finding_id, has_payload_finding_id, priority_score, source_confidence, suppression_state, repository_id, cve_id, package_id, payload)
-VALUES ($1, $2, 'sl-repo', 'sl-repo-gen', $1, 0, 0, 'high', 'active', 'repo:acme/widgets', $2, $3, $4::jsonb)`, id, cve, pkg, payload)
+VALUES ($1, $2, $3, $4, $1, 0, 0, 'high', 'active', $5, $2, $6, $7::jsonb)`, id, cve, scopeID, scopeID+"-gen", repo, pkg, payload)
 	}
-	support("sl-f7", "CVE-2024-0001", "npm:lodash",
+	support("sl-f7", "sl-repo", "repo:acme/widgets", "CVE-2024-0001", "npm:lodash",
 		`{"cve_id":"CVE-2024-0001","repository_id":"repo:acme/widgets","package_id":"npm:lodash","service_ids":["svc:web"],"workload_ids":["deploy/web"]}`)
-	support("sl-f8", "CVE-2024-0002", "pypi:requests",
+	support("sl-f8", "sl-repo", "repo:acme/widgets", "CVE-2024-0002", "pypi:requests",
 		`{"cve_id":"CVE-2024-0002","repository_id":"repo:acme/widgets","package_id":"pypi:requests","service_ids":["svc:web"],"workload_ids":["deploy/web"]}`)
+	support("sl-f11", "sl-repo2", "repo:acme/gadgets", "CVE-2024-0003", "npm:express",
+		`{"cve_id":"CVE-2024-0003","repository_id":"repo:acme/gadgets","package_id":"npm:express","service_ids":["svc:api"],"workload_ids":["deploy/api"]}`)
 	db.exec(t, `DELETE FROM supply_chain_impact_finding_supports_dirty`)
 	db.exec(t, `INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at) VALUES ('supply_chain_impact_finding_supports_v1', 1, now())`)
 }
@@ -255,9 +274,13 @@ func supplyAfterKey(body string) string {
 // the owner-backed library mux built with the same gate env on the
 // same database, in all three plan-cache modes, over the live and
 // the rollup catalog reads and all four rollup/winners gate
-// combinations; the winners-not-ready 503 shape, the role's
-// denials, the negative-grant, grant-revoked-after-boot and
-// store-down boots, and the OFF rollback follow. It needs
+// combinations — with cross-gate inequality assertions over the
+// differentiating seed (a support-only anchor and a rollup-only
+// catalog row) so a gate stuck on or off fails the proof; the
+// winners-not-ready 503 shape, the role's denials, the
+// negative-grant, grant-revoked-after-boot and store-down boots,
+// the OFF rollback, and the shadow-jsonb-domain probe boot (in
+// its own scratch database) follow. It needs
 // ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
 // live-postgres CI job runs it and fails on a skip.
 func TestSupplyChainAdvisoryLive(t *testing.T) {
@@ -284,15 +307,22 @@ func TestSupplyChainAdvisoryLive(t *testing.T) {
 		})
 	}
 	t.Run("rollup read", func(t *testing.T) {
-		// Flip the rollup ready with rows mirroring the seed, then
-		// the catalog legs must still agree byte for byte: both
-		// muxes resolve the rollup read on.
+		// Flip the rollup ready with rows mirroring the seeded
+		// advisories plus one rollup-only advisory (CVE-2024-0010,
+		// no source facts: the row that makes rollup-off catalog
+		// answers observably differ), then the catalog legs must
+		// still agree byte for byte: both muxes resolve the
+		// rollup read on.
 		db.exec(t, `INSERT INTO advisory_catalog_rollup (advisory_key, cvss_score, severity_label, cve_id, ghsa_id, published_at, sources, ecosystems, package_ids, kev)
 VALUES ('CVE-2024-0001', 7.5, 'high', 'CVE-2024-0001', 'GHSA-aaaa-bbbb-cccc', '2024-01-02T00:00:00Z', ARRAY['ghsa','nvd'], ARRAY['npm'], ARRAY['npm:lodash'], TRUE),
-       ('CVE-2024-0002', 3.1, 'low', 'CVE-2024-0002', NULL, '2024-03-04T00:00:00Z', ARRAY['nvd'], ARRAY['pypi'], ARRAY['pypi:requests'], FALSE)`)
+       ('CVE-2024-0002', 3.1, 'low', 'CVE-2024-0002', NULL, '2024-03-04T00:00:00Z', ARRAY['nvd'], ARRAY['pypi'], ARRAY['pypi:requests'], FALSE),
+       ('CVE-2024-0003', 5.4, 'medium', 'CVE-2024-0003', NULL, '2024-04-05T00:00:00Z', ARRAY['nvd'], ARRAY['npm'], ARRAY['npm:express'], FALSE),
+       ('CVE-2024-0010', 9.8, 'critical', 'CVE-2024-0010', NULL, '2024-05-06T00:00:00Z', ARRAY['nvd'], ARRAY['npm'], ARRAY['npm:rolluponly'], FALSE)`)
 		db.exec(t, `INSERT INTO advisory_catalog_rollup_packages (advisory_key, token_lower)
 VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.20'),
-       ('CVE-2024-0002', 'pypi:requests'), ('CVE-2024-0002', 'pkg:pypi/requests@2.31.0')`)
+       ('CVE-2024-0002', 'pypi:requests'), ('CVE-2024-0002', 'pkg:pypi/requests@2.31.0'),
+       ('CVE-2024-0003', 'npm:express'), ('CVE-2024-0003', 'pkg:npm/express@4.18.2'),
+       ('CVE-2024-0010', 'npm:rolluponly'), ('CVE-2024-0010', 'pkg:npm/rolluponly@1.0.0')`)
 		db.exec(t, `INSERT INTO advisory_catalog_rollup_state (singleton, contract_version, backfill_complete) VALUES (1, 1, TRUE)`)
 		requireSupplyMatrix(t, db, reader, reference, "force_generic_plan", nil)
 	})
@@ -302,6 +332,9 @@ VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.2
 			requireSupplyGateMatrix(t, db, reader, ref, combo.gates)
 		})
 	}
+	t.Run("gates/cross-gate inequality", func(t *testing.T) {
+		requireSupplyGateInequalities(t, db, reader)
+	})
 	t.Run("winners not ready", func(t *testing.T) {
 		requireSupplyWinnersNotReady(t, db, reader, ownerDB)
 	})
