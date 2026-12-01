@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package supplyread owns the supply-chain reader pool and the
+// least-privilege grant manifest of its role (satellite
+// eshu-hq/eshu-api#295, #296, #310; epic #69 leaf L-ADV): one pool for
+// the whole supply-chain read family, opened by
+// cmd/eshu-api/supplychain_reader_boot.go and handed to the pinned
+// coreserve library mux as CoreServeDeps.DB, which builds the
+// advisory stores from it. Later leaves (L-CIMG, L-IMPACT, L-SBOM,
+// L-SECALERT) widen Grants with their own store SQL; no grant is
+// widened ahead of its leaf.
+//
+// The reads themselves are core's: the library mux runs core's
+// advisory catalog and evidence handlers over advisory.CatalogStore
+// and advisory.EvidenceStore (core module
+// internal/query/supply/chain/advisory at the pinned parent), so this
+// package keeps no copy of any query. What the host owns here:
+//
+//   - The pool. One lazily connecting, primary-pinned *sql.DB opened
+//     through adminwrite.OpenPinnedWith, so the superuser, standby,
+//     and read-only refusals and the forced search_path=public have
+//     one implementation, exactly as internal/failureread. The reads
+//     are read-replica eligible under ADR-0002 section 3, but every
+//     sibling reader lane pins the primary at this pin and the boot
+//     schema probe must judge the primary's migration ledger, so
+//     this lane pins too; replica routing is a later routing change,
+//     recorded in docs/decisions/supplychain-read-census.md. Unlike
+//     failureread there is no per-request standby check: the library
+//     runs the queries, so the host has no statement boundary to
+//     check at; the connect-time pin is the guard, as on the auth
+//     library lanes. Connect errors are a ConnectError with fixed
+//     text and a closed reason.
+//   - The grant manifest (Grants) and boot probe (Probe).
+//     coreserve v0.4.1 exports no advisory-read manifest (only
+//     CollectorFailureReadGrants), so the rows are dest-authored
+//     from the opened store SQL at the pinned parent — but in
+//     core's own grant vocabulary (coreserve.AdminMutationGrant),
+//     never hand-written GRANT text: Grant.Statement renders each
+//     row. The pinned coreserve.ProbeAdminMutationSchema cannot
+//     judge them (its expected-shape catalog covers none of these
+//     columns; see probe.go), so Probe is the dest-owned
+//     presence-and-privilege probe with compatible, incompatible,
+//     and absent verdicts. grants_pin_test.go pins the pinned
+//     parent the census was taken against, so a coreserve bump
+//     fails a test here until the SQL is re-censused — the
+//     failureread vocabulary-pin approach.
+package supplyread
