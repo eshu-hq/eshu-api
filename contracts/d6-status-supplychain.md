@@ -132,6 +132,28 @@ relay. The other 16 SupplyChain rows stay on the wave forward
 until their leaves land. Rollback is the one boolean; no state
 changes.
 
+Advisory leaf (L-ADV, `eshu-hq/eshu-api#295`, `#296`, `#310`):
+behind the same flag, `GET supply-chain/advisories`,
+`advisories/evidence`, and `vulnerabilities/{advisory_id}` serve
+the shared-key class through the same in-process library mux,
+built over the supply-chain reader pool (`internal/supplyread`,
+`cmd/eshu-api/supplychain_reader_boot.go`) that
+`NewCoreServeMux` turns into the advisory catalog and evidence
+stores, with zero core-origin HTTP calls for the request. A
+DB-nil mux answers these routes with the library's store-down
+500, so the seam gates them on the boot's store-ready verdict:
+flag ON without a probed reader leaves the scanner route serving
+locally while the three advisory routes answer the lane's local
+503, never the relay and never the 500; flag OFF is byte-for-byte
+the D6 forward. Proofs: the seam matrix and RouteClaims
+(`api/supplychain_advisory_compute_test.go`), hermetic
+differential parity (`api/supplychain_advisory_parity_test.go`),
+and the live least-privilege differential against the
+owner-backed library mux (`cmd/eshu-api/supplychain_advisory_live_test.go`);
+the grant census is `docs/decisions/supplychain-read-census.md`.
+The other 13 SupplyChain rows stay on the wave forward until
+their leaves land. Rollback is still the one boolean.
+
 Cookie rule (D2 follow-up lesson, shared with the D3/D4 gates): only
 session-cookie-shaped credentials relay — a Cookie member named
 `eshu_session` (or `__Host-eshu_session`, the two names the core

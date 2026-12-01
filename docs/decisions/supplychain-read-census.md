@@ -107,16 +107,89 @@ relay. The seam is family-shaped
 (`WithSupplyChainLibrary`, one mux) so L-ADV through L-SECALERT
 extend it with their reader pools; only #311 is wired here.
 
-## Leaf in flight: L-ADV (#295/#296/#310)
+## Leaf outcome: L-ADV (#295/#296/#310)
 
-The pilot landed in PR #630 (merged, dark). L-ADV is the first
-store-backed leaf: the advisory catalog, evidence, and
-vulnerability-detail reads over `advisory.CatalogStore` and
-`advisory.EvidenceStore` (core module
-`internal/query/supply/chain/advisory/`), plus the `impact`
-finding anchors the evidence read derives for repository, service,
-and workload scopes. Grant rows for the dest reader role are
-recorded in this leaf from the opened store SQL — tables in play
-include `fact_records`, `ingestion_scopes`, and
-`scope_generations` — before any code consumes them; the exact
-column set lands with the leaf.
+Behind the same flag, the three advisory reads now serve the
+shared-key class locally: the one library mux builds over the
+supply-chain reader pool (`internal/supplyread`, boot
+`cmd/eshu-api/supplychain_reader_boot.go`) — `NewCoreServeMux`
+builds `advisory.CatalogStore` and `advisory.EvidenceStore` from
+`CoreServeDeps.DB`, verified in the pinned module source. #310's
+handler reads through `EvidenceStore` alone (the classification
+table above said catalog + evidence; the opened handler settles
+it). The `impact` anchors the evidence read derives for
+repository, service, and workload scopes are `fact_records` rows
+of fact_kind `reducer_supply_chain_impact_finding` inside the
+evidence SQL itself, so no further table joins. A non-canonical
+`repository_id` selector additionally resolves through the
+library's content catalog read over `ingestion_scopes`; a
+name only the graph could resolve 404s on this lane (the mux
+carries no graph), the one disclosed selector divergence.
+
+Settled empirically against coreserve v0.4.1 before wiring: a
+DB-nil mux answers all three advisory routes with the library's
+own store-down 500 (`advisory catalog read failed` and siblings),
+not the sibling lanes' not-configured 503, because the serve
+wiring always installs a value store over the (nil) reader. So
+the seam splits the four wired routes by store need over ONE mux:
+the boot builds it with `DB` = the probed reader pool when one is
+ready, nil otherwise, and reports it via
+`WithSupplyChainStoreReady`. Flag ON with no DSN (or a failed
+probe): scanner-contract 200 local, the three advisory routes
+answer the dest local 503 before the library is touched. Flag ON
+with the reader: all four local. Flag OFF: byte-for-byte forwards,
+unchanged. `Getenv` stays nil exactly as the pilot set it, which
+pins the library's default read models on this lane (catalog
+rollup read on, impact winners read off); the winners leg's
+`supply_chain_impact_finding_supports` table is therefore
+unreachable and ungranted until a leaf wires that gate.
+
+Reader role (suggested `eshu_api_supply_chain_read`): one
+lazily connecting, primary-pinned pool shared by the later
+leaves (`ESHU_API_SUPPLY_CHAIN_READ_DSN`,
+`ESHU_API_SUPPLY_CHAIN_READ_MAX_CONNS` default 2 per replica,
+jointly budgeted on the primary line with the auth, admin-write,
+and collector-failure reader pools). The reads are
+read-replica eligible (classification above), but every sibling
+reader lane pins the primary at this pin and the pinned opener
+refuses a standby at connect, so this lane pins too; replica
+routing is a later routing change, not a grant change. Grant
+census from the opened SQL at parent
+`v0.0.0-20261130151331-ff8dd3c7b7a7` (digest-pinned in
+`internal/supplyread/grants_pin_test.go`); render every row
+through `coreserve.AdminMutationGrant.Statement` to the role:
+
+| Object | Privilege | Columns |
+|---|---|---|
+| schema `public` | USAGE | — |
+| `fact_records` | SELECT | fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, schema_version, scope_id, source_confidence |
+| `ingestion_scopes` | SELECT | active_generation_id, payload, scope_id, scope_kind |
+| `scope_generations` | SELECT | generation_id, scope_id, status |
+| `advisory_catalog_rollup` | SELECT | advisory_key, cve_id, cvss_score, ecosystems, ghsa_id, kev, package_ids, published_at, severity_label, sources |
+| `advisory_catalog_rollup_packages` | SELECT | advisory_key, token_lower |
+| `advisory_catalog_rollup_state` | SELECT | backfill_complete, contract_version, singleton |
+| `eshu_schema_migrations` | SELECT | checksum_sha256, path, variant (the schema probe's own rows, `coreserve.AdminMutationSchemaProbeGrants`) |
+
+coreserve v0.4.1 exports no advisory grants/probe surface: the
+manifest is dest-authored in core's grant vocabulary
+(`internal/supplyread.Grants`), and the boot probe is dest-owned
+(`internal/supplyread.Probe`, compatible/incompatible/absent)
+because the pinned `ProbeAdminMutationSchema` refuses every one
+of these columns as unshaped input before any SQL — its
+expected-shape catalog covers only the admin-mutation and
+collector-failure manifests. Pool telemetry (the
+`eshu_api_db_pool_*` gauges and connect-failure rows under
+`supply_chain_read`) and the library `Instruments` ride the boot
+telemetry the way the collector-failure reader lane wires them,
+so the library's store-query spans emit (ADR-0002 section 1).
+Proofs: the seam matrix and RouteClaims
+(`api/supplychain_advisory_compute_test.go`), hermetic
+differential parity vs the standalone library and vs the core
+forward (`api/supplychain_advisory_parity_test.go`), the live
+least-privilege differential over both catalog read routes and
+both plan-cache modes plus least-privilege, negative-grant,
+store-down, and OFF-rollback legs
+(`cmd/eshu-api/supplychain_advisory_live_test.go`, live-postgres
+lane), and the dest-side overhead benches
+(`api/supplychain_advisory_bench_test.go`; store latency excluded
+by construction).
