@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261130151331-ff8dd3c7b7a7, coreserve v0.4.1): the store
+// v0.0.0-20261201104524-9673ef548772, coreserve v0.5.0): the store
 // SQL the census was taken from, plus the execution-deciding files
 // around it — the two stores and the supports derivation, the
 // winners-gate parse (impact/findings.go), the serve wiring that

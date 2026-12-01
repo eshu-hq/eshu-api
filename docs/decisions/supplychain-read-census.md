@@ -136,9 +136,12 @@ catalog read itself finds still answers the structured 409 on
 this lane, and only ambiguity the graph fallback alone would
 find degrades from that 409 to the 404.
 
-Settled empirically against coreserve v0.4.1 before wiring: a
-DB-nil mux answers all three advisory routes with the library's
-own store-down 500 (`advisory catalog read failed` and siblings),
+Settled empirically against coreserve v0.4.1 before wiring (the
+pinned execution files are byte-identical at the current
+coreserve v0.5.0 pin — see the digest pin below — so the
+settlement carries): a DB-nil mux answers all three advisory
+routes with the library's own store-down 500 (`advisory catalog
+read failed` and siblings),
 not the sibling lanes' not-configured 503, because the serve
 wiring always installs a value store over the (nil) reader. So
 the seam splits the four wired routes by store need over ONE mux:
@@ -179,7 +182,7 @@ reader lane pins the primary at this pin and the pinned opener
 refuses a standby at connect, so this lane pins too; replica
 routing is a later routing change, not a grant change. Grant
 census from the opened SQL at parent
-`v0.0.0-20261130151331-ff8dd3c7b7a7` (digest-pinned in
+`v0.0.0-20261201104524-9673ef548772` (digest-pinned in
 `internal/supplyread/grants_pin_test.go`); render every row
 through `coreserve.AdminMutationGrant.Statement` to the role:
 
@@ -197,7 +200,7 @@ through `coreserve.AdminMutationGrant.Statement` to the role:
 | `supply_chain_impact_finding_supports_dirty` | SELECT | scope_id |
 | `eshu_schema_migrations` | SELECT | checksum_sha256, path, variant (the schema probe's own rows, `coreserve.AdminMutationSchemaProbeGrants`; future-proofing only — nothing on this lane reads it) |
 
-coreserve v0.4.1 exports no advisory grants/probe surface: the
+coreserve v0.5.0 exports no advisory grants/probe surface: the
 manifest is dest-authored in core's grant vocabulary
 (`internal/supplyread.Grants`), and the boot probe is dest-owned
 (`internal/supplyread.Probe`, compatible/incompatible/absent)
@@ -215,9 +218,11 @@ differential parity vs the standalone library and vs the core
 forward (`api/supplychain_advisory_parity_test.go`), the live
 least-privilege differential over both catalog read routes, all
 three plan-cache modes, and all four rollup/winners gate
-combinations, plus the winners-not-ready, least-privilege,
-negative-grant, grant-revoked-after-boot, store-down, and
-OFF-rollback legs
+combinations with cross-gate inequality assertions over a
+support-only anchor and a rollup-only catalog row (so a gate
+stuck on or off fails the proof), plus the winners-not-ready,
+least-privilege, negative-grant, shadow-jsonb-domain probe,
+grant-revoked-after-boot, store-down, and OFF-rollback legs
 (`cmd/eshu-api/supplychain_advisory_live_test.go`, live-postgres
 lane), and the dest-side overhead benches
 (`api/supplychain_advisory_bench_test.go`; store latency excluded

@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// The boot schema probe is dest-owned. coreserve v0.4.1's
+// The boot schema probe is dest-owned. coreserve v0.5.0's
 // ProbeAdminMutationSchema cannot judge these grants: its input
 // validation refuses any column without an expected shape, and the
 // shape catalog at the pinned parent covers only the columns the

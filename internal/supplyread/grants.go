@@ -12,7 +12,7 @@ import (
 // grants is the L-ADV grant census of the reader role (satellite
 // eshu-hq/eshu-api#295, #296, #310), taken from the store SQL of
 // advisory.CatalogStore and advisory.EvidenceStore at the pinned
-// parent (see grants_pin_test.go). coreserve v0.4.1 exports no
+// parent (see grants_pin_test.go). coreserve v0.5.0 exports no
 // advisory-read manifest, so the rows are dest-authored — but in
 // core's own grant vocabulary: rendering goes through
 // coreserve.AdminMutationGrant.Statement, so no GRANT text is

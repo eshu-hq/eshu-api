@@ -32,7 +32,7 @@
 //     library lanes. Connect errors are a ConnectError with fixed
 //     text and a closed reason.
 //   - The grant manifest (Grants) and boot probe (Probe).
-//     coreserve v0.4.1 exports no advisory-read manifest (only
+//     coreserve v0.5.0 exports no advisory-read manifest (only
 //     CollectorFailureReadGrants), so the rows are dest-authored
 //     from the opened store SQL at the pinned parent — but in
 //     core's own grant vocabulary (coreserve.AdminMutationGrant),
@@ -41,7 +41,7 @@
 //     judge them (its expected-shape catalog covers none of these
 //     columns; see probe.go), so Probe is the dest-owned
 //     presence, privilege, and minimal-shape probe (table relkind,
-//     payload jsonb) with compatible, incompatible, and absent
+//     payload pg_catalog.jsonb) with compatible, incompatible, and absent
 //     verdicts. grants_pin_test.go pins the pinned
 //     parent the census was taken against, so a coreserve bump
 //     fails a test here until the SQL is re-censused — the
