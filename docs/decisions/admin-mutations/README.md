@@ -76,10 +76,8 @@ lives once in this README and the records link to it.
 | #330 | `POST /api/v0/admin/reopen` | [330-reopen.md](330-reopen.md) | 3 | lane merged dark; enablement blockers in the record |
 | #328 | `POST /api/v0/admin/refinalize` | [328-refinalize.md](328-refinalize.md) | 4 | common blockers, route-level deadline design |
 | #327 | `POST /api/v0/admin/recover-generations` | [327-recover-generations.md](327-recover-generations.md) | 4 | common blockers, route-level deadline design |
-| #318 | `POST /api/v0/admin/backfill` | [318-backfill.md](318-backfill.md) | 5 | common blockers |
-| #323 | `POST /api/v0/admin/dead-letter` | [323-dead-letter.md](323-dead-letter.md) | 5 | lane merged dark; enablement blockers in the record |
 | #318 | `POST /api/v0/admin/backfill` | [318-backfill.md](318-backfill.md) | 5 | lane merged dark; enablement blockers in the record |
-| #323 | `POST /api/v0/admin/dead-letter` | [323-dead-letter.md](323-dead-letter.md) | 5 | common blockers |
+| #323 | `POST /api/v0/admin/dead-letter` | [323-dead-letter.md](323-dead-letter.md) | 5 | lane merged dark; enablement blockers in the record |
 | #329 | `POST /api/v0/admin/reindex` | [329-reindex.md](329-reindex.md) | 5 | common blockers |
 | #334 | `POST /api/v0/admin/skip` | [334-skip.md](334-skip.md) | 5 | lane merged dark; enablement blockers in the record |
 | #333 | `POST /api/v0/admin/repository-retirements` | [333-repository-retirements.md](333-repository-retirements.md) | 6 | owner purge-authority decision, deadline design |
