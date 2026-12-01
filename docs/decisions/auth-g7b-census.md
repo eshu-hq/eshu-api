@@ -1,18 +1,22 @@
 # Auth G7b census — OIDC and GitHub login (4 routes)
 
 **Status** — Living P0 record. This record observes the flag-gated G7b
-library lane (`eshu-hq/eshu-api#609`, auth-G7b L1). The code lands dark and
-unmounted: it authorizes no enablement and builds no mux. Live enablement
-on ops-qa is the separate L2 leaf. Any lane move after this census must
-diff against this table and update it in the same change.
+library lane (`eshu-hq/eshu-api#609`, auth-G7b L1). The mountable form
+has landed: with the flag on, the oauth_login pool, the shared chain,
+and the guarded login egress client, the boot builds the oauth_login
+mux (below). The code still lands dark — it authorizes no enablement,
+sets no DSN, and the live roll on ops-qa is the separate L2 leaf
+(`eshu-hq/eshu-api#611`). Any lane move after this census must diff
+against this table and update it in the same change.
 
-**Baseline identity** — branch `drive/609-g7b-l1-oauth-login`, on top of
-the behavior-neutral G6/G7 seams (`api/auth_g7_seam.go`,
-`api/auth_g6_seam.go`) and the six G6/G7 pool kinds of
-`eshu-hq/eshu-api#592`. Pinned library `go/coreserve v0.3.0`, whose
-`go.mod` pins the core module
-`github.com/eshu-hq/eshu/go v0.0.0-20261129140621-f0b5ae9a3661`. Every
-`core:` reference below is a path inside that pinned module.
+**Baseline identity** — the unmounted leaf landed on branch
+`drive/609-g7b-l1-oauth-login`; the mountable flip lands in this series
+on top of it. Pinned library `go/coreserve v0.6.0` (re-pinned from
+v0.5.0 in this series), whose `go.mod` pins the core module
+`github.com/eshu-hq/eshu/go v0.0.0-20261201152459-294076df39ba`. Every
+`core:` reference below is a path inside that pinned module. The login
+SQL below is byte-identical between the v0.5.0 and v0.6.0 parents
+(measured), so the 122-grant census carries over unchanged.
 
 **Ruling** — the auth-G6/G7 arbiter ruling (on top of the G3, G4 and G5
 rulings): six privilege classes; G7b is the four OIDC and GitHub login and
@@ -46,62 +50,81 @@ WARN names the routes from it. No pattern is in two waves
 
 - **Flag OFF (default)** — every spelling keeps its legacy terminated
   lane byte for byte (`TestAuthG7bFlagOffKeepsLegacyLanes`).
-- **Flag ON, G7b mux wired (mountable form, blocked)** — the G7 seam
-  sends the four patterns to the oauth_login library mux
-  (`buildAuthG7b`, `cmd/eshu-api/auth_g7b_boot.go`) through the G7 lane.
-  Nothing relays to core. This form does not land in this leaf.
-- **Flag ON, no G7b mux (this leaf)** — the oauth_login DSN, a G2 DSN, an
-  enforcement source, or the guarded login egress client absent: the G1
-  local 503, never the relay
+- **Flag ON, G7b mux wired (mountable form)** — the G7 seam sends the
+  four patterns to the oauth_login library mux (`buildAuthG7b`,
+  `cmd/eshu-api/auth_g7b_boot.go`) through the G7 lane. Nothing relays
+  to core. Full preconditions mount regardless of IdP environment; with
+  no IdP family configured the library's own login handlers answer
+  their own 503 (`TestAuthG7bBootMountsTheLibrary`,
+  `TestAuthG7bBootMountsWithLiveIdP`).
+- **Flag ON, no G7b mux** — the oauth_login DSN, a G2 DSN, an enforcement
+  source, or the guarded login egress client absent (and no IdP family
+  live): the G1 local 503, never the relay
   (`TestAuthG7bFlagOnUnconfiguredAnswersG1Local503`), and one boot WARN
   `auth-G7b routes are not mounted: ...` with `flag` and `absent`
-  (variable names only; `TestAuthG7bBootMountsNothingWithoutFullPreconditions`).
+  (variable names only; `TestAuthG7bBootMountsNothingWithoutFullPreconditions`,
+  `TestAuthG7bBootRefusesWithoutGuardWhenNotLive`).
 
 ## Boot wiring
 
 Flag ON with `ESHU_API_AUTH_OAUTH_LOGIN_DSN`, the two G2 DSNs, an
-enforcement source, and no live IdP variable: the shared chain unchanged;
-nothing mounts; one WARN. Flag ON with any IdP liveness variable
-(`ESHU_AUTH_OIDC_ENABLED`, `ESHU_AUTH_OIDC_CONFIG_FILE`,
-`ESHU_AUTH_GITHUB_ENABLED`, `ESHU_AUTH_GITHUB_CONFIG_FILE` — the exact
-core `internal/core/auth/env.go` names at the pin) refuses the boot: an
-`*_ENABLED` family is refused by core's own nil-DB probe build (names the
-flag and the login family), and the G7b gate refuses the rest (names the
-flag, the `guarded-login-egress-client` requirement, and the live
-variables), never a DSN or secret value
-(`TestAuthG7bBootFailsFastWhenIdPConfiguredLive`,
-`TestAuthG7bGateRefusesLiveIdP`,
-`TestAuthG7bGateRefusesLiveIdPWithoutPools` — the live check runs before
-the pools/chain early return, so missing pools cannot bypass it).
-`TestAuthG7bBootIdPDisabledValuesAreNotLive`
-pins the liveness boundary (explicit false-y values and blank paths are
-not live).
+enforcement source, and the login client built: the boot builds the
+oauth_login mux on the shared chain, hands the wiring the strict
+`internal/idpegress` login client through `LoginHTTPClient` (only the
+G7b class carries it; every other wave's wiring gets nil and builds no
+login handler — with a database present core logs
+`auth.oidc.login_client_missing` / `auth.github.login_client_missing`
+per enabled family and those muxes answer login 503s), and mounts
+regardless of IdP environment. The DB-nil boot probe hides exactly the
+four OAuth activation variables (`ESHU_AUTH_OIDC_ENABLED`,
+`ESHU_AUTH_OIDC_CONFIG_FILE`, `ESHU_AUTH_GITHUB_ENABLED`,
+`ESHU_AUTH_GITHUB_CONFIG_FILE` — the exact core
+`internal/core/auth/env.go` names at the pin) when the oauth_login pool
+exists, composing independently with the SAML hide
+(`TestAuthLibraryProbeGetenvHidesOAuthVars`); without the pool the
+probe's refusal stands. Flag ON with any of those variables live and
+any mount precondition absent (pool, chain, client nil, or client
+error) refuses the boot — at the probe without the pool, at the G7b
+gate otherwise — naming the flag, the live variables, and every absent
+variable, never a DSN or secret value
+(`TestAuthG7bBootFailsFastWhenLiveIdPAndPreconditionAbsent`,
+`TestAuthG7bGateRefusesLiveIdPWithBrokenGuard`,
+`TestAuthG7bGateRefusesLiveIdPWithoutPools`). A live config file the
+wirings cannot read refuses at the G2 wiring
+(`TestAuthG7bBootRefusesUnusableIdPConfigFile`).
+`TestAuthG7bBootIdPDisabledValuesAreNotLive` pins the liveness boundary
+(explicit false-y values and blank paths are not live).
 
-## SSRF: probe versus login, and why eshu#11862 is insufficient
+## SSRF: probe versus login, closed by the login seam
 
 G6d's test-connection (#345) is an authenticated tenant-admin probe of one
 stored URL. G7b's login start and callback are unauthenticated: anyone can
 trigger pod egress to the stored OIDC issuer and GitHub endpoints
 repeatedly (oracle plus amplification), so the guard bar is higher, not
-lower, than #603's. Upstream `eshu#11862` threads an injectable HTTP
-client through the three testers only (`oidclogin.TestConnection`,
-`samlauth` metadata fetch, `githublogin` probeAPIRoot) plus write-time URL
-validation; the login connectors are out of scope, so the G7b login fetch
-stays unguarded even after #11862 lands. The mountable G7b flip needs a
-new upstream issue (login-path injectable HTTP client threaded to the
+lower, than #603's. Upstream `eshu#11862` threaded an injectable HTTP
+client through the three testers only, which was insufficient for login.
+That gap is now closed: pinned `go/coreserve v0.6.0` carries the
+login-path injectable HTTP client (`Deps.LoginHTTPClient` threaded to the
 oidclogin connector — `oidc.ClientContext` for discovery, exchange, and
-JWKS — and the githublogin connector, nil = login unavailable, never
-`DefaultClient`) plus a coreserve release carrying it, plus this repo's
-`internal/idpegress` guarded dialer reused from #603 (https-only,
-resolve-all, non-global dial, ServerName=hostname, Proxy=nil, redirect cap
-5 re-validated), with the pin bump and the guard wiring in the same PR
-series. Until then the boot gate above keeps the lane unmounted, and
-`TestAuthG7bNoEgressWhileUnmounted` (counting OIDC issuer and GitHub API
-root, all four routes, zero hits) trips a seam-layer change that makes
-the api-terminated routes fetch. It builds the Server directly without
-the boot, so it cannot see a boot edit or a pin bump: the guard against
-those is the `lib.g7b != nil` assertions in the boot tests, which fail
-on any edit that mounts a fetch-capable mux.
+the lazy JWKS key set — and the githublogin connector; nil builds no
+login handler and never falls back to `DefaultClient`), and this leaf
+feeds it `internal/idpegress.NewLoginClient` — the #603 guarded dialer
+(https-only, resolve-all, non-global dial refused, pinned-IP dial with
+ServerName=hostname, Proxy=nil, redirect cap 5 re-validated per hop)
+under the login client's own timeout (15s), redirect cap, and refusal
+errors, so login policy stays tunable apart from the probe's. The pin
+bump and the guard wiring land in this same series, and the mux mounts
+only with the client built. Proof: the seven `TestLoginClient*`
+tripwires in `internal/idpegress` (the mixed-DNS leg runs there, through
+the same guarded builder — the shipped client has no resolver seam by
+design), and `TestFixture_AuthG7bMountedLoginGuard`, which boots the
+mounted mux under the census role against a loopback mock issuer: the
+strict client writes its state row, then discovery is denied before any
+dial (zero issuer hits, no redirect), while the `_test.go`-only
+permissive client discovers once and redirects. The env-file provider
+keeps that positive leg inside the 122 grants (no revision read);
+`TestAuthG7bNoEgressWhileUnmounted` still trips a seam-layer change that
+makes the api-terminated routes fetch while unmounted.
 
 ## FINDING: the login start upserts provider config (owner sign-off)
 
@@ -175,33 +198,33 @@ arbiter column or the predicate column is refused with `42501`).
 it is not granted.
 
 The provider-config revision reads (`sealed_secret`, `configuration`,
-`active_revision_id`) and the callback session create are derived for the
-mountable form and named here, not granted: no egress-free leg exercises
-them, so the fixture cannot prove them and the census does not claim
-them. Granting them is L2-gated on the seam.
+`active_revision_id`) and the callback session create stay named here,
+not granted: the mounted fixture's env-file provider leg deliberately
+stays inside the 122 (above), so no leg in this leaf proves them and the
+census does not claim them. Granting them is L2 work
+(`eshu-hq/eshu-api#611`), gated on the callback-positive parity leg and
+its sign-offs.
 
-## Budget-lane dependency
+## Budget lane
 
-G7 needs its own lane (ruling section 7, `api/auth_g7_budget.go`, owned by
-G7a): a late 2xx or a late 3xx must pass verbatim, because a login
+G7 has its own lane (ruling section 7, `api/auth_g7_budget.go`, landed
+with G7a): a late 2xx or a late 3xx passes verbatim, because a login
 redirect carries the session cookies, while the G4 write lane turns a late
-3xx into a 503. Until G7a lands, `serveAuthG7Lane` delegates to the write
-lane and no route is in a G7 set, so the lane is unreachable in
-production. The G7b leaf does not create or edit the budget lane
-(G7a-owned, `drive/606*` untouched). `TestAuthG7Late3xxPassesWithCookiesIntact`
-is PR-blocking for the mountable form and is listed here as blocked on
-G7a; the unmounted form merges without it only because the lane is
-unreachable (`lib.g7b == nil`). The coordinator sequences G7a (with the
-budget lane) before any mountable G7b flip.
+3xx into a 503. `TestAuthG7Late3xxPassesWithCookiesIntact`
+(`api/auth_g7_budget_test.go`) is green, so the mountable flip is not
+budget-blocked. This leaf makes no seam, budget, route, or l2preflight
+change: the G7 seam and budget already serve `lib.g7b`, and the
+l2preflight oauth egress row already exists.
 
 ## Audit rows
 
-The mountable form appends through the G4 decorator
+The mounted wiring appends through the G4 decorator
 (`authG7bAuditStore`, `auth_g4_audit.go`, reused unchanged) around a
 `NewGovernanceAuditStore` over the AUDIT pool: callbacks append on every
-outcome, starts append none. Unmounted, nothing appends; the callbacks'
-503s are G1-local and carry no audit row. The append-survives-expired
-shape is proved for the mountable wiring only after G7a/G7b mount.
+outcome, starts append none (`TestAuthG7bAuditAppendSurvivesExpiredRequest`
+pins the decorator, the shared counter, and the expired-request shape).
+Unmounted, nothing appends; the callbacks' 503s are G1-local and carry no
+audit row.
 
 ## Idempotency and contention
 
@@ -215,60 +238,73 @@ pins the fail-closed store (a dead handle errors promptly).
 
 ## Telemetry
 
-The wiring info line carries `auth_g7b_mounted` (false until the
-mountable form lands) and names `auth-G7b` among the mounted waves only
-when it mounts. No pool telemetry registers while unmounted: the
-`auth_library_oauth_login` connect-failure rows appear with the mountable
-form. The request log never carries the callback query (`code`, `state`),
-the bearer, cookie, CSRF header, or library answer
+The wiring info line carries `auth_g7b_mounted` and
+`auth_g7b_egress_guard` (`strict` when mounted with the idpegress login
+client, or the unmounted reason) and names `auth-G7b` among the mounted
+waves when it mounts. Mounted, the `auth_library_oauth_login` pool gauges
+and connect-failure rows register beside the other auth library pools
+(`TestAuthG7bBootRegistersPoolStats`); unmounted, no pool telemetry
+registers. The request log never carries the callback query (`code`,
+`state`), the bearer, cookie, CSRF header, or library answer
 (`TestAuthG7bRequestLogNeverCarriesQueryOrSecrets`).
 
 ## Upstream asks (record only)
 
-New upstream issue (coordinator files, modeled on eshu#11862): a
-login-path injectable HTTP client in `core/auth` `Deps` threaded to the
-oidclogin connector (discovery, exchange, JWKS remote key set) and the
-githublogin connector, with nil failing closed; plus core tests covering
-nil refusal and hit counts. A coreserve release carrying it. eshu#11862
-alone is insufficient (testers only).
+Landed: the login-path injectable HTTP client in `core/auth` `Deps`
+threaded to the oidclogin connector (discovery, exchange, JWKS remote key
+set) and the githublogin connector, nil failing closed, carried by pinned
+`go/coreserve v0.6.0` (`AuthWiringDeps.LoginHTTPClient`). eshu#11862
+alone was insufficient (testers only). No upstream ask remains open for
+this leaf.
 
 ## Evidence
 
 - `api/auth_g7b_wave.go`, `api/auth_g7b_wave_test.go`,
   `api/testdata/route_table_auth_g7b.golden`
-- `cmd/eshu-api/auth_g7b_boot.go`, `cmd/eshu-api/auth_g7b_boot_test.go`
+- `internal/idpegress/idpegress.go` (`NewLoginClient`),
+  `internal/idpegress/idpegress_login_test.go`
+- `cmd/eshu-api/auth_g7b_boot.go`, `cmd/eshu-api/auth_g7b_boot_test.go`,
+  `cmd/eshu-api/auth_g7b_boot_flip_test.go`
 - `cmd/eshu-api/auth_g7b_fixture_test.go`,
   `cmd/eshu-api/auth_g7b_fixture_grants_test.go`,
-  `cmd/eshu-api/auth_g7b_fixture_state_test.go`
+  `cmd/eshu-api/auth_g7b_fixture_state_test.go`,
+  `cmd/eshu-api/auth_g7b_fixture_mounted_test.go`
 - `.github/workflows/ci.yml` `auth-g7b-fixtures` job (fail on any skip,
-  minimum 5 `TestFixture_AuthG7b*` tests listed)
+  minimum 6 `TestFixture_AuthG7b*` tests listed)
 - `internal/l2preflight` egress-policy row: flag on with
   `ESHU_API_AUTH_OAUTH_LOGIN_DSN` set and no selecting egress
   NetworkPolicy is a FAIL
 
 ## Upgrade trap
 
-A coreserve pin bump that adds the login-path injectable client does not
-by itself mount G7b: `buildAuthG7b` still returns nil until the guard
-precondition is wired in the same PR series (a fetch-capable mount fails
-the `lib.g7b != nil` boot assertions; the no-egress tripwire guards only
-the api seam layer). Pin bump and guard wiring land together and revert
-together, never the pin alone.
+Pin bump and guard wiring landed together in this series and revert
+together, never the pin alone: a v0.6.0 pin without the wiring would hand
+the login connectors an unguarded (or nil) client, and the wiring without
+the pin does not compile (no `LoginHTTPClient` seam). Operationally, with
+the flag on and no oauth_login DSN, an image at or past this change
+answers the four routes with the G1 local 503 where they terminate on
+core today, and a live IdP environment in that state refuses the boot:
+the oauth_login role, its secret, and its DSN must be live before such an
+image rolls to a flag-on deployment that promises login. The DSN itself
+is not set by this leaf (L2, `eshu-hq/eshu-api#611`).
 
 ## L2-gated (not PR-blocking, named verbatim)
 
-The mountable mux and its build (`buildAuthLibraryMux` over the
-oauth_login pool, G4-decorated audit-pool store); the real-library egress
-differential against mock OIDC/GitHub IdPs; `#484` egress policy plus
-deployed mock IdPs; the positive login/callback leg with the real sealed
-secret; owner sign-offs (sealed-secret read and DEK open on satellite,
-public-route provider-config write, egress, pool budget fresh census);
-login CSRF / no-PKCE / no shared limiter (parity: upstream asks, eshu-api
-adds nothing); the revision-read and session-create grant extensions
-above; `TestAuthG7Late3xxPassesWithCookiesIntact` (blocked on G7a).
+`#484` egress policy plus deployed mock IdPs; the positive callback leg
+with the real sealed secret (callback-positive parity); owner sign-offs
+(sealed-secret read and DEK open on satellite, public-route
+provider-config write, egress, pool budget fresh census); login CSRF /
+no-PKCE / no shared limiter (parity: upstream asks, eshu-api adds
+nothing); the revision-read and session-create grant extensions above.
+All of it is `eshu-hq/eshu-api#611`; this leaf changes no DSN, env, or
+iac surface.
 
 ## Rollback
 
-Revert the leaf: the four patterns leave the G7 set, the seam returns the
-legacy terminated lane, the boot stops logging. No migration, no role,
-no state.
+Unset `ESHU_API_AUTH_COMPUTE` or the oauth_login DSN, or roll back the
+image. The four patterns stay in the G7 set either way: flag on without
+the mux they answer the G1 local 503, flag off they keep their legacy
+terminated lane. Reverting this series reverts the pin bump and the guard
+wiring together (above) and restores the fail-closed unmounted boot. No
+migration, no role change; login state rows already written expire on
+their own TTL.
