@@ -4,7 +4,7 @@
 library lane (`eshu-hq/eshu-api#582`, auth-G5b L1). Live on ops-qa since
 roll 1 and LIVE-PROVEN 2026-12-01 under the #583 proof-only close (10
 routes, shared-operator break-glass enable + redeem, setup trio in
-sealed state). Any lane move after this census must diff against this table and
+sealed state). Proof record: #583 issuecomment-7311331997 (run-5 33/33 all_ok, zero-core with positive control; satellite sha256:498a15d9 at pin 2172137; owner-ratified 2026-12-01 after WS0 adversarial recount). Any lane move after this census must diff against this table and
 update it in the same change.
 
 **Baseline identity** — branch `drive/582-g5b-l1-identity-write-mux`, base
