@@ -128,7 +128,9 @@ const adminwriteImportPath = "github.com/eshu-hq/eshu-api/internal/adminwrite"
 // no adminwrite pool. internal/failureread opens the collector-failure
 // reader pool through OpenPinnedWith and reuses ConnectReason and
 // ErrNotPrimary (eshu-hq/eshu-api#322); it opens no writer pool.
-var allowedOutsideImporters = map[string]bool{"internal/authwrite": true, "internal/failureread": true}
+// internal/deltaunionread pins the delta-union reader pool through
+// PinnedConnConfig (eshu-hq/eshu-api#169); it opens no writer pool.
+var allowedOutsideImporters = map[string]bool{"internal/authwrite": true, "internal/failureread": true, "internal/deltaunionread": true}
 
 // allowedOutsideImporterFiles lists repo-relative files (slash-separated)
 // that may import the package. The admin mutation lane boot
@@ -140,6 +142,12 @@ var allowedOutsideImporters = map[string]bool{"internal/authwrite": true, "inter
 var allowedOutsideImporterFiles = map[string]bool{
 	"cmd/eshu-api/admin_mutation_pools.go":      true,
 	"cmd/eshu-api/admin_mutation_pools_test.go": true,
+	// internal/adminread/deltaunion.go maps the connect-time standby
+	// pin (ErrNotPrimary) to the delta-union replica refusal
+	// (eshu-hq/eshu-api#169), and its test drives the fake pool with
+	// the sentinel; neither opens a writer pool.
+	"internal/adminread/deltaunion.go":      true,
+	"internal/adminread/deltaunion_test.go": true,
 }
 
 // outsideImporterAllowed reports whether the repo-relative file rel may
@@ -156,8 +164,11 @@ func TestOutsideImporterAllowlistIsNarrow(t *testing.T) {
 	for rel, want := range map[string]bool{
 		"cmd/eshu-api/admin_mutation_pools.go":                     true,
 		"cmd/eshu-api/admin_mutation_pools_test.go":                true,
+		"internal/adminread/deltaunion.go":                         true,
+		"internal/adminread/deltaunion_test.go":                    true,
 		"internal/authwrite/pools.go":                              true,
 		"internal/failureread/pool.go":                             true,
+		"internal/deltaunionread/pool.go":                          true,
 		"internal/failureread/sub/x.go":                            false,
 		"cmd/eshu-api/main.go":                                     false,
 		"cmd/eshu-api/boot.go":                                     false,

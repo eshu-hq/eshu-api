@@ -10,8 +10,6 @@ import (
 	"os"
 	"strings"
 
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
-
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"github.com/eshu-hq/eshu-api/internal/authread"
@@ -42,6 +40,13 @@ type boot struct {
 	// adminMutation is the admin mutation lane runtime (eshu-hq/eshu-api#336)
 	// when an ON lane opened its writer or audit pool; nil otherwise.
 	adminMutation *adminMutationRuntime
+	// deltaUnionReader is the delta-union reader runtime
+	// (eshu-hq/eshu-api#169); its pool is nil unless the flag-ON lane
+	// opened it. deltaUnionPerReplicaConns is its published primary-line
+	// demand, set when the runtime opens the pool, for the collector
+	// lane's joint check.
+	deltaUnionReader          *deltaUnionReaderRuntime
+	deltaUnionPerReplicaConns int
 	// collectorFailureReader is the collector-failure reader runtime
 	// (eshu-hq/eshu-api#322); its pool is nil unless an ON read lane
 	// opened it.
@@ -120,10 +125,6 @@ func (s *server) build() (*boot, error) {
 		b.authPools = authPools
 		b.opened("auth_library_pools", func(context.Context) { _ = authPools.Close() })
 	}
-	// deltaActive stays a nil interface (never a typed-nil store) when
-	// no admin reader is mounted, so the delta-union lane sees the gap.
-	var deltaActive apilibadmin.DeltaUnionActiveSource
-	adminMaxConns := 0
 	if adminCfg != nil {
 		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
 		defer cancel()
@@ -133,7 +134,6 @@ func (s *server) build() (*boot, error) {
 		}
 		b.opened("admin_read", func(context.Context) { store.Close() })
 		srv.WithWorkItemStore(store).WithDeadLetterStore(store).WithDecisionStore(store).WithInputInvalidStore(store).WithPoisonedLinksStore(store).WithReplayEventStore(store).WithReindexProgress(store)
-		deltaActive, adminMaxConns = store, int(adminCfg.MaxConns)
 	}
 	if authCfg != nil {
 		openCtx, cancel := context.WithTimeout(context.Background(), adminReadOpenTimeout)
@@ -152,21 +152,26 @@ func (s *server) build() (*boot, error) {
 		return fail(err)
 	}
 	b.libraryAuth = lib
-	// The delta-union lane (#169 R2b) rides dark behind its own flag
-	// and composes the admin reader above with the graph runner.
-	runner, err := applyDeltaUnionCompute(srv, os.Getenv, deltaActive, adminMaxConns, s.log)
-	if err != nil {
-		return fail(err)
-	}
-	if runner != nil {
-		b.opened("graph_read", func(ctx context.Context) { _ = runner.Close(ctx) })
-	}
 	// The admin mutation lanes (#497 S3) ride dark behind one flag per
 	// operation. ON lanes run core's own handler locally over their
 	// writer and audit pools with core's shared auth context injected
 	// (#336, cmd/eshu-api/admin_mutation_pools.go).
 	if err := applyAdminMutationLanes(srv, os.Getenv, adminMutationWirers, b.adminMutationDeps(srv, os.Getenv, s.log), s.log); err != nil {
 		return fail(err)
+	}
+	// The delta-union lane (#169 R2b) rides dark behind its own flag
+	// and composes the dedicated delta-union reader with the graph
+	// runner. It runs after the mutation lanes, whose pools it budgets
+	// with, and before the collector-failure reader, which sums its
+	// demand.
+	delta := newDeltaUnionReaderRuntime(b, srv, os.Getenv, s.log)
+	b.deltaUnionReader = delta
+	runner, err := applyDeltaUnionCompute(srv, os.Getenv, delta.source, s.log)
+	if err != nil {
+		return fail(err)
+	}
+	if runner != nil {
+		b.opened("graph_read", func(ctx context.Context) { _ = runner.Close(ctx) })
 	}
 	// The collector-failures (#322) and acknowledgements (#321) query lanes
 	// ride dark behind their own flags. ON lanes serve through core's

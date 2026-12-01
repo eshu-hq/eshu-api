@@ -11,9 +11,11 @@ walkthrough, see [Auth setup](../guides/auth-setup.md) and
 | `--addr` | No | `:8080` | Address and port to listen on |
 | `--core-base-url` | Yes | none | Core read-API origin, for example `https://core:8443` |
 | `ESHU_API_KEY` (env) | Yes, in practice | empty | Shared Bearer token checked on gated `/api/*` routes |
-| `ESHU_API_ADMIN_READ_DSN` (env) | No | empty | Reader-role PG DSN for the work-items, dead-letters, decisions, input-invalid-facts, poisoned-links, and replay-events query lanes (one pool serves all seven), the ACTIVE side of the flag-gated delta-union lane (primary only); unset keeps the unconfigured lane (local 503, never a forward), set-but-bad refuses the boot |
+| `ESHU_API_ADMIN_READ_DSN` (env) | No | empty | Reader-role PG DSN for the work-items, dead-letters, decisions, input-invalid-facts, poisoned-links, replay-events, and reindex-progress query lanes (one pool serves all seven); unset keeps the unconfigured lane (local 503, never a forward), set-but-bad refuses the boot. Never read by the delta-union lane |
 | `ESHU_API_ADMIN_READ_MAX_CONNS` (env) | No | `5` | Per-replica reader-pool ceiling; must stay inside the census reader budget |
-| `ESHU_API_DELTA_UNION_COMPUTE` (env) | No | off | Delta-union completeness local compute (`eshu-hq/eshu-api#169`, dark by default). `1` or `true` (any case, trimmed) serves `GET /api/v0/admin/delta-union/completeness` for shared-key callers locally; anything else keeps the core forward byte for byte. Read once at boot. While off, none of the variables below is read |
+| `ESHU_API_DELTA_UNION_COMPUTE` (env) | No | off | Delta-union completeness local compute (`eshu-hq/eshu-api#169`, dark by default). `1` or `true` (any case, trimmed) serves `GET /api/v0/admin/delta-union/completeness` for shared-key callers locally through core's four ACTIVE statements on the `ESHU_API_DELTA_UNION_READ_DSN` pool; anything else keeps the core forward byte for byte. Read once at boot. While off, none of the variables below is read |
+| `ESHU_API_DELTA_UNION_READ_DSN` (env, secret) | Only with the flag on | empty | Delta-union reader DSN (`eshu-hq/eshu-api#169`), read only when the flag above is on; one dedicated primary-pinned pool serves the lane. Connect as a non-superuser primary role (suggested `eshu_api_delta_union_read`) holding exactly `deltaunionread.ReadGrants`; a superuser, a standby, or a read-only primary is refused at connect. Unset leaves the ON lane on the local 503. An unparseable value refuses the boot without echoing it |
+| `ESHU_API_DELTA_UNION_READ_MAX_CONNS` (env) | No | `3` | Per-replica reader pool ceiling, from `2` to the primary's `max_connections`; it joins the joint primary-line check with the auth and admin writer pools. Set without the DSN, or out of range, refuses the boot |
 | `ESHU_API_COLLECTOR_FAILURES_QUERY_COMPUTE` (env) | No | off | Collector-failures query local compute (`eshu-hq/eshu-api#322`, dark by default). `1` or `true` (any case, trimmed) serves `POST /api/v0/admin/collector-failures/query` for shared-key callers locally through core's collector-failure reader on the `ESHU_API_COLLECTOR_FAILURE_READ_DSN` pool; anything else keeps the core forward byte for byte. Read once at boot; while off nothing else is read. On without that DSN, or with a reader role whose boot schema probe is not `compatible`, logs one error and answers the not-configured 503, never a forward. Enabling needs the reader role provisioned with `coreserve.CollectorFailureReadGrants` plus the schema probe rows (census #322 block) |
 | `ESHU_API_COLLECTOR_ACKS_QUERY_COMPUTE` (env) | No | off | Acknowledgements query local compute (`eshu-hq/eshu-api#321`, dark by default). `1` or `true` (any case, trimmed) serves `POST /api/v0/admin/collector-failures/acknowledgements/query` for shared-key callers locally through core's collector-failure reader on the same `ESHU_API_COLLECTOR_FAILURE_READ_DSN` pool as #322; anything else keeps the core forward byte for byte. Read once at boot; while off nothing else is read. On without that DSN, or with a reader role whose boot schema probe is not `compatible`, logs one error and answers the not-configured 503, never a forward. Enabling needs the #322 reader role and a zero-row enablement probe (census #321 block) |
 | `ESHU_API_COLLECTOR_FAILURE_READ_DSN` (env, secret) | Only with a collector-failure read flag on | empty | Collector-failure reader DSN (`eshu-hq/eshu-api#322`, #321), read only when either flag above is on; one primary-pinned pool serves both lanes. Connect as a non-superuser primary role (suggested `eshu_api_collector_failure_read`) holding exactly `coreserve.CollectorFailureReadGrants` plus the schema probe rows; a superuser, a standby, or a read-only primary is refused at connect. Unset leaves both ON lanes on the local 503. An unparseable value refuses the boot without echoing it |
@@ -1080,23 +1082,27 @@ this lane, never loads or opens `internal/graphread`, and the route
 forwards to core exactly as before. Flag on:
 
 - A graph config error (backend not `neo4j`, a partial credential set,
-  the `system` database, an oversized pool) refuses the boot.
-- The graph opt-in unset, or `ESHU_API_ADMIN_READ_DSN` unset, leaves the
-  lane unconfigured: the route answers the core-shaped
+  the `system` database, an oversized pool) refuses the boot, as does
+  a dedicated-reader config error or a primary-line overflow.
+- The graph opt-in unset, or `ESHU_API_DELTA_UNION_READ_DSN` unset,
+  leaves the lane unconfigured: the route answers the core-shaped
   `{"status":"unavailable"}` 503, never a forward, and the boot logs one
-  error line naming the missing half.
-- With both present, the boot opens the graph driver lazily (no dial: a
-  graph outage never blocks the API) and refuses when
-  `ESHU_API_ADMIN_READ_MAX_CONNS` is not larger than the admission (2).
-- The lane reads Postgres on the primary only. The admin reader DSN is
-  documented as replica-assumed for the sibling lanes; on a hot standby
-  this lane answers the unconfigured 503. Enabling it needs a DSN on the
-  primary, the primary-line budget re-size, and the column-level
-  `fact_records` grant (see `docs/decisions/admin-p0-census.md`, #169).
-  The DSN must pin the primary with `target_session_attrs=read-write` or
-  be a single-host primary DSN: the primary probe and the four reads are
-  separate pool queries, so a multi-host DSN without it could land a
-  later read on a standby.
+  error line naming the missing halves.
+- With both present, the boot opens the dedicated reader pool lazily
+  (no dial: a primary outage never blocks the API) and the graph driver
+  lazily (no dial: a graph outage never blocks the API), and refuses
+  when `ESHU_API_DELTA_UNION_READ_MAX_CONNS` is not larger than the
+  admission (2).
+- The lane reads Postgres on the primary only, from its own pool: it
+  never reads `ESHU_API_ADMIN_READ_DSN`. On a hot standby it answers
+  the unconfigured 503. Enabling it needs a DSN on the primary, the
+  primary-line budget re-size, and the `deltaunionread.ReadGrants`
+  manifest (see `docs/decisions/admin-p0-census.md`, #169).
+  Every physical connection refuses a superuser login, a standby, and
+  a read-only primary, and starts with `search_path=public`; the
+  per-request probe refuses what a repointed pooled connection the
+  pin missed. `target_session_attrs` in the DSN is optional
+  defense-in-depth, not the pin.
 
 The graph adapter's loader rules still hold:
 

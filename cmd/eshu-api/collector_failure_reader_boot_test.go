@@ -130,11 +130,15 @@ func TestCollectorFailureReaderSourceRefusals(t *testing.T) {
 	for name, tc := range map[string]struct {
 		env    map[string]string
 		writer int
+		delta  int
 		want   string
 	}{
-		"max without dsn":   {map[string]string{failureread.DSNEnv: "", failureread.MaxConnsEnv: "4"}, 0, failureread.MaxConnsEnv},
-		"reader over share": {map[string]string{failureread.MaxConnsEnv: "34"}, 0, "auth 0 + adminwrite 0 + collector-failure reader 34"},
-		"joint over share":  {map[string]string{failureread.MaxConnsEnv: "14"}, 20, "auth 0 + adminwrite 20 + collector-failure reader 14"},
+		"max without dsn":   {map[string]string{failureread.DSNEnv: "", failureread.MaxConnsEnv: "4"}, 0, 0, failureread.MaxConnsEnv},
+		"reader over share": {map[string]string{failureread.MaxConnsEnv: "34"}, 0, 0, "auth 0 + adminwrite 0 + delta-union reader 0 + collector-failure reader 34"},
+		"joint over share":  {map[string]string{failureread.MaxConnsEnv: "14"}, 20, 0, "auth 0 + adminwrite 20 + delta-union reader 0 + collector-failure reader 14"},
+		// The delta-union reader demand joins the sum: 20 + 14 passed at
+		// three terms (33) and now refuses at four (37).
+		"delta tips the sum": {map[string]string{failureread.MaxConnsEnv: "14"}, 20, 3, "auth 0 + adminwrite 20 + delta-union reader 3 + collector-failure reader 14"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -142,11 +146,26 @@ func TestCollectorFailureReaderSourceRefusals(t *testing.T) {
 			if tc.writer > 0 {
 				b.adminMutation = &adminMutationRuntime{perReplicaConns: tc.writer}
 			}
+			b.deltaUnionPerReplicaConns = tc.delta
 			_, _, err := rt.source()
 			if err == nil || !strings.Contains(err.Error(), tc.want) || opens.Load() != 0 {
 				t.Fatalf("err = %v (opens %d), want a refusal naming %q before any open", err, opens.Load(), tc.want)
 			}
 		})
+	}
+}
+
+// TestCollectorFailureReaderFourTermBoundary pins the joint share with
+// the delta-union reader open: 26 + 3 + 4 = 33 still wires the store,
+// one more connection refuses.
+func TestCollectorFailureReaderFourTermBoundary(t *testing.T) {
+	t.Parallel()
+
+	rt, b, _, _, _ := newTestReaderRuntime(t, readerEnv(map[string]string{failureread.MaxConnsEnv: "4"}))
+	b.adminMutation = &adminMutationRuntime{perReplicaConns: 26}
+	b.deltaUnionPerReplicaConns = 3
+	if store, missing, err := rt.source(); err != nil || store == nil || len(missing) != 0 {
+		t.Fatalf("source = (%v, %v, %v), want 26 + 3 + 4 = 33 to pass", store, missing, err)
 	}
 }
 

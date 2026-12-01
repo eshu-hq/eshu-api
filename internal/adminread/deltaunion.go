@@ -14,6 +14,7 @@ import (
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 
+	"github.com/eshu-hq/eshu-api/internal/adminwrite"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -50,9 +51,10 @@ import (
 //     as the narrow-the-filter 500. Core has no such bound
 //     (eshu-hq/eshu#11734).
 //
-// Grant: the reader role needs SELECT on scope_generations (already
-// granted for the reindex-progress lane) and the column-level grant
-// on fact_records documented in the package doc. Errors wrap in
+// Grant: the reader runs as the delta-union role, which holds the
+// column-level grants in deltaunionread.ReadGrants: SELECT on the
+// nine scope_generations columns and the six fact_records columns
+// the four statements reference. Errors wrap in
 // *DeltaUnionReadError, carrying a closed step label and the SQLSTATE;
 // Unwrap keeps context errors visible. One postgresql/read store span
 // is recorded per statement.
@@ -320,10 +322,17 @@ func (s *Store) ReadDeltaUnionActive(ctx context.Context, scopeIDs []string) (ap
 	return snapshot, nil
 }
 
-// requirePrimary refuses a hot standby before any ACTIVE read.
+// requirePrimary refuses a hot standby before any ACTIVE read. A standby
+// refusal from the connect-time pin (a pooler repointing an open
+// connection past the pin) is the same verdict as an in-recovery answer:
+// the permanent unconfigured 503. Only ErrNotPrimary maps; superuser and
+// read-only pin errors stay primary-step failures.
 func (s *Store) requirePrimary(ctx context.Context) error {
 	rows, err := s.pool.Query(ctx, deltaUnionPrimaryQuery)
 	if err != nil {
+		if errors.Is(err, adminwrite.ErrNotPrimary) {
+			return stepError(DeltaUnionStepPrimary, ErrDeltaUnionReplica)
+		}
 		return stepError(DeltaUnionStepPrimary, err)
 	}
 	defer rows.Close()

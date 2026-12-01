@@ -6,6 +6,7 @@ package adminread
 import (
 	"context"
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -19,6 +20,7 @@ import (
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 
+	"github.com/eshu-hq/eshu-api/internal/adminwrite"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -231,6 +233,30 @@ func TestDeltaUnionReadRefusesReplica(t *testing.T) {
 	t.Parallel()
 
 	pool := &deltaFakePool{inRecov: true}
+	_, err := NewStoreFromPool(pool).ReadDeltaUnionActive(context.Background(), []string{"s1"})
+	if !errors.Is(err, ErrDeltaUnionReplica) {
+		t.Fatalf("err = %v, want ErrDeltaUnionReplica", err)
+	}
+	var unconfigured interface{ DeltaUnionUnconfigured() bool }
+	if !errors.As(err, &unconfigured) || !unconfigured.DeltaUnionUnconfigured() {
+		t.Errorf("err = %v does not report DeltaUnionUnconfigured", err)
+	}
+	assertDeltaStep(t, err, DeltaUnionStepPrimary, "")
+	if got := pool.statements(); !reflect.DeepEqual(got, []string{deltaUnionPrimaryQuery}) {
+		t.Errorf("statements = %q, want only the recovery probe", got)
+	}
+}
+
+// TestDeltaUnionReadMapsTheNotPrimaryPinToReplica pins the connect-time
+// pin mapping: a standby refusal from the pooler (adminwrite.ErrNotPrimary
+// on the primary probe) is the same verdict as an in-recovery answer —
+// the permanent unconfigured 503 at the primary step.
+func TestDeltaUnionReadMapsTheNotPrimaryPinToReplica(t *testing.T) {
+	t.Parallel()
+
+	pool := &deltaFakePool{queryErr: map[string]error{
+		deltaUnionPrimaryQuery: fmt.Errorf("connect: %w", adminwrite.ErrNotPrimary),
+	}}
 	_, err := NewStoreFromPool(pool).ReadDeltaUnionActive(context.Background(), []string{"s1"})
 	if !errors.Is(err, ErrDeltaUnionReplica) {
 		t.Fatalf("err = %v, want ErrDeltaUnionReplica", err)
