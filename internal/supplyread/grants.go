@@ -174,8 +174,9 @@ var grants = []coreserve.AdminMutationGrant{
 }
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
-// public plus one column-level SELECT row per table the L-ADV store SQL
-// reads. The boot probes the role against exactly these rows —
+// public plus one column-level SELECT row per table the supply-chain
+// store SQL reads (both landed leaves, L-ADV and L-CIMG). The boot
+// probes the role against exactly these rows —
 // Probe checks censusColumns (the table/column pairs flattened from
 // this manifest) and nothing else; the schema-probe rows the fixture
 // also grants (AdminMutationSchemaProbeGrants) are not probed here.

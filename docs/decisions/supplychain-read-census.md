@@ -253,6 +253,10 @@ census object — that named view, relkind `v`, only with
 `security_invoker=true` in its reloptions, so a security-definer
 redefinition probes non-compatible instead of silently widening
 the role past the census (`internal/supplyread/probe.go`). The
+probe's shape branches are name-exclusive: the named object can
+only pass as that invoker view (never as a same-named plain or
+partitioned table), and every other census name can only pass
+as a table. The
 #297 handler additionally runs the collector-readiness probe on
 an empty page (`collector_instances`) and resolves
 `source_repository_id` through the same content catalog read
@@ -284,7 +288,22 @@ New grant rows on the same `eshu_api_supply_chain_read` role
 
 `container_image_identity_support_sets` is never granted: the
 view joins supports to scope state on `active_set_id` without
-reading the sets table. Proofs: the seam matrix and RouteClaims
+reading the sets table.
+
+Deployment order (union-probe consequence): the boot probe
+judges the union census of every landed leaf against the one
+shared role, so **grant first, deploy second**. Upgrading the
+binary before re-granting the role with this leaf's new rows
+probes non-compatible and leaves *all* store-backed supply
+routes — the L-ADV advisory reads included, not only the three
+container-image routes — on the local 503 (the static scanner
+route still serves) until the role is re-granted and the
+process restarted. The probe is at-least: it proves the role
+holds every census grant, so excess grants boot `compatible`;
+least-privilege exactness is the provisioning instruction, not
+a probe verdict.
+
+Proofs: the seam matrix and RouteClaims
 (`api/supplychain_container_compute_test.go`), hermetic
 differential parity vs the standalone library and vs the core
 forward (`api/supplychain_container_parity_test.go`), the live
@@ -294,11 +313,17 @@ OCI repositories (list/count canonical vs per-repository
 inventory), a legacy-fact-arm-only digest, a keyset page-two leg,
 and an enabled `oci_registry` collector instance proving the
 readiness-probe grant on the empty page — plus least-privilege
-over the accumulated union, negative-grant,
+over the accumulated union, a revoke-one-column necessity
+sweep over this leaf's 73 new census columns (each must
+degrade the real serve path when revoked, so a consistently
+widened census fails), negative-grant,
 grant-revoked-after-boot (the advisory routes on the same role
 keep serving), store-down, and OFF-rollback legs
 (`cmd/eshu-api/supplychain_container_images_live_test.go`,
-live-postgres lane), and the dest-side overhead benches
+live-postgres lane), the seeded-violation legs executing the
+probe's view exception against a real catalog (a
+security-definer flip and a same-named table masquerade, in
+their own scratch database), and the dest-side overhead benches
 (`api/supplychain_container_bench_test.go`; store latency
 excluded by construction). The L-ADV shadow-jsonb-domain leg now
 files `absent` alongside the mis-shaped payload column, because

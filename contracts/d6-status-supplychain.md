@@ -181,9 +181,17 @@ flag OFF is byte-for-byte the D6 forward. The stores read only
 the security-invoker view
 `container_image_identity_current_supports`; the boot probe
 admits that one named view only with `security_invoker=true`,
-and the role holds the view columns plus every underlying
+name-exclusively (the named object cannot pass as a table, and
+no other census name can pass as a view), and the role holds
+the view columns plus every underlying
 column the view definition touches (census:
-`docs/decisions/supplychain-read-census.md`). No read-model gate
+`docs/decisions/supplychain-read-census.md`). Deployment
+order is part of the contract: the probe judges the union
+census of every landed leaf, so grant first, deploy second —
+upgrading the binary before re-granting the shared reader role
+leaves *all* store-backed supply routes (the advisory reads
+included) on the local 503 until the role is re-granted and
+the process restarted. No read-model gate
 beyond the two already mirrored reaches these handlers (traced
 at the pin; the filter is unchanged). The L-ADV graph-only
 selector divergence applies identically to
@@ -191,7 +199,10 @@ selector divergence applies identically to
 RouteClaims (`api/supplychain_container_compute_test.go`),
 hermetic differential parity
 (`api/supplychain_container_parity_test.go`), and the live
-least-privilege differential over both arms of the view
+least-privilege differential over both arms of the view,
+including the revoke-one-column necessity sweep over this
+leaf's new census columns and the seeded definer-view and
+table-masquerade probe boots
 (`cmd/eshu-api/supplychain_container_images_live_test.go`). The
 other 10 SupplyChain rows stay on the wave forward until their
 leaves land. Rollback is still the one boolean.
