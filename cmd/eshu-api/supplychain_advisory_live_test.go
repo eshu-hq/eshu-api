@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -23,11 +24,16 @@ import (
 
 // supplyLiveEnv is the flag-ON supply-chain environment over dsn,
 // with every sibling lane blanked so only the supply lane wires.
-func supplyLiveEnv(dsn string) map[string]string {
-	return map[string]string{
+// gates carries the operator's two read-model gate settings for
+// this leg (supplyChainRollupGateEnv, supplyChainWinnersGateEnv);
+// both start blanked so an ambient value cannot leak into a leg.
+func supplyLiveEnv(dsn string, gates map[string]string) map[string]string {
+	env := map[string]string{
 		api.SupplyChainComputeEnvVar: "true",
 		supplyread.DSNEnv:            dsn,
 		supplyread.MaxConnsEnv:       "",
+		supplyChainRollupGateEnv:     "",
+		supplyChainWinnersGateEnv:    "",
 		"ESHU_API_AUTH_COMPUTE":      "",
 		"ESHU_LOCAL_AUTH":            "",
 		"ESHU_API_ADMIN_READ_DSN":    "",
@@ -35,6 +41,10 @@ func supplyLiveEnv(dsn string) map[string]string {
 		ackFlag:                      "",
 		retireFlag:                   "",
 	}
+	for k, v := range gates {
+		env[k] = v
+	}
+	return env
 }
 
 // seedSupplyLive plants, as the fixture superuser, two advisories
@@ -44,11 +54,16 @@ func supplyLiveEnv(dsn string) map[string]string {
 //     npm lodash, KEV-listed, with nvd and ghsa source copies (the
 //     ghsa copy exercises the newest-copy election).
 //   - adv B: CVE-2024-0002, low, CVSS 3.1, pypi requests, no KEV.
-//   - one reducer_supply_chain_impact_finding anchoring adv A to
-//     repository repo:acme/widgets, service svc:web, workload
-//     deploy/web, and a repository scope row naming widgets so the
-//     name-shaped repository selector resolves through the content
-//     catalog leg.
+//   - two reducer_supply_chain_impact_finding facts anchoring adv
+//     A and adv B to repository repo:acme/widgets, service
+//     svc:web, workload deploy/web (two anchored rows, so the
+//     evidence keyset second page is non-vacuous), a repository
+//     scope row naming widgets so the name-shaped repository
+//     selector resolves through the content catalog leg, and the
+//     winners supports rows for the same two findings with the
+//     backfill marker complete and the dirty fence empty, so the
+//     winners-on legs serve the anchored evidence from
+//     supply_chain_impact_finding_supports.
 func seedSupplyLive(t *testing.T, db *retireLiveDB) {
 	t.Helper()
 	now := time.Now().UTC()
@@ -79,14 +94,32 @@ VALUES ($1, $2, $3, $4, $1, 'test', $1, $5, $5, $6::jsonb)`, id, scopeID, scopeI
 		`{"cve_id":"CVE-2024-0002","source":"nvd","ecosystem":"pypi","package_id":"pypi:requests","purl":"pkg:pypi/requests@2.31.0"}`)
 	// Migration 358 stops new impact-finding fact writes (findings
 	// live in supply_chain_impact_finding_supports since #10880);
-	// the evidence store's legacy read — the read model the dest
-	// mux resolves — still anchors from the fact rows a pre-#10880
-	// corpus holds, so the fixture plants one behind the disabled
-	// write-stop trigger to keep the anchor legs non-vacuous.
+	// the evidence store's legacy read (winners gate off) still
+	// anchors from the fact rows a pre-#10880 corpus holds, so the
+	// fixture plants both anchors behind the disabled write-stop
+	// trigger to keep the legacy anchor legs non-vacuous.
 	db.exec(t, `ALTER TABLE fact_records DISABLE TRIGGER fact_records_reject_supply_chain_impact_finding`)
 	fact("sl-f7", "sl-repo", "reducer_supply_chain_impact_finding",
 		`{"cve_id":"CVE-2024-0001","repository_id":"repo:acme/widgets","package_id":"npm:lodash","service_ids":["svc:web"],"workload_ids":["deploy/web"]}`)
+	fact("sl-f8", "sl-repo", "reducer_supply_chain_impact_finding",
+		`{"cve_id":"CVE-2024-0002","repository_id":"repo:acme/widgets","package_id":"pypi:requests","service_ids":["svc:web"],"workload_ids":["deploy/web"]}`)
 	db.exec(t, `ALTER TABLE fact_records ENABLE TRIGGER fact_records_reject_supply_chain_impact_finding`)
+	// The winners read model of the same two findings: one support
+	// per finding fact carrying the same payload, the backfill
+	// marker complete at contract version 1, and the old-writer
+	// fence drained (the fact inserts above mark sl-repo dirty
+	// through the fence trigger). The seed runs as the fixture
+	// superuser, as a reducer backfill would leave it.
+	support := func(id, cve, pkg, payload string) {
+		db.exec(t, `INSERT INTO supply_chain_impact_finding_supports (fact_id, canonical_key, scope_id, generation_id, finding_id, has_payload_finding_id, priority_score, source_confidence, suppression_state, repository_id, cve_id, package_id, payload)
+VALUES ($1, $2, 'sl-repo', 'sl-repo-gen', $1, 0, 0, 'high', 'active', 'repo:acme/widgets', $2, $3, $4::jsonb)`, id, cve, pkg, payload)
+	}
+	support("sl-f7", "CVE-2024-0001", "npm:lodash",
+		`{"cve_id":"CVE-2024-0001","repository_id":"repo:acme/widgets","package_id":"npm:lodash","service_ids":["svc:web"],"workload_ids":["deploy/web"]}`)
+	support("sl-f8", "CVE-2024-0002", "pypi:requests",
+		`{"cve_id":"CVE-2024-0002","repository_id":"repo:acme/widgets","package_id":"pypi:requests","service_ids":["svc:web"],"workload_ids":["deploy/web"]}`)
+	db.exec(t, `DELETE FROM supply_chain_impact_finding_supports_dirty`)
+	db.exec(t, `INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at) VALUES ('supply_chain_impact_finding_supports_v1', 1, now())`)
 }
 
 // supplyLiveInputs is the differential outcome matrix: 200 data,
@@ -131,14 +164,16 @@ var supplyLiveInputs = []struct {
 }
 
 // requireSupplyMatrix boots the real build() over the reader role
-// in mode and requires byte parity with the owner-backed library
-// mux on the same database for every matrix input, with zero core
-// contact (the screaming core fails the test if reached).
-func requireSupplyMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, mode string) {
+// in mode under gates and requires byte parity with the
+// owner-backed library mux built with the same gate env
+// (core-as-configured) on the same database for every matrix
+// input, with zero core contact (the screaming core fails the
+// test if reached).
+func requireSupplyMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, mode string, gates map[string]string) {
 	t.Helper()
 	core := screamingCore(t)
 	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, mode)))
+	b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, mode), gates))
 	if !strings.Contains(logs.String(), `"msg":"supply-chain compute lane wired","flag":"ESHU_API_SUPPLY_CHAIN_COMPUTE","store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
@@ -177,6 +212,39 @@ func requireSupplyMatrix(t *testing.T, db *retireLiveDB, reader liveRole, refere
 			t.Errorf("%s body lacks the anchored advisory: %s", target, rec.Body.String())
 		}
 	}
+	// Evidence keyset second page: page one of the two anchored
+	// rows at limit 1 must carry a next cursor, and the page after
+	// that cursor must carry the other advisory, byte-identical
+	// to the reference.
+	pageOne := bootScannerIdentical(b.handler, "key",
+		"/api/v0/supply-chain/advisories/evidence?limit=1&repository_id=repo:acme/widgets", "")
+	cursor := supplyAfterKey(pageOne.Body.String())
+	if cursor == "" {
+		t.Fatalf("%s evidence page one carries no after_advisory_key cursor: %s", mode, pageOne.Body.String())
+	}
+	other := "CVE-2024-0002"
+	if strings.Contains(cursor, "0002") {
+		other = "CVE-2024-0001"
+	}
+	pageTwo := "/api/v0/supply-chain/advisories/evidence?limit=1&repository_id=repo:acme/widgets&after_advisory_key=" + url.QueryEscape(cursor)
+	got := bootScannerIdentical(b.handler, "key", pageTwo, "")
+	want := bootScannerIdentical(reference, "key", pageTwo, "")
+	assertBootScannerParity(t, mode+" evidence page two", got, want, skip)
+	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), other) {
+		t.Errorf("evidence page two = %d %s, want the second anchored advisory %s", got.Code, got.Body.String(), other)
+	}
+}
+
+// supplyAfterKey extracts the after_advisory_key cursor value from
+// one evidence page body, or "" when the page carries none.
+func supplyAfterKey(body string) string {
+	const marker = `"after_advisory_key":"`
+	_, rest, ok := strings.Cut(body, marker)
+	if !ok {
+		return ""
+	}
+	key, _, _ := strings.Cut(rest, `"`)
+	return key
 }
 
 // TestSupplyChainAdvisoryLive is the #295/#296/#310 live proof
@@ -184,12 +252,14 @@ func requireSupplyMatrix(t *testing.T, db *retireLiveDB, reader liveRole, refere
 // at the pinned parent and one login role holding only
 // supplyread.Grants plus the schema probe rows. Dest (seam over the
 // reader role) must answer every matrix input byte-identically to
-// the owner-backed library mux on the same database, in both
-// plan-cache modes, over the live and the rollup catalog reads; the
-// role's denials, the negative-grant and store-down boots, and the
-// OFF rollback follow. It needs ESHU_TEST_PG_DSN naming a superuser
-// on a throwaway cluster; the live-postgres CI job runs it and
-// fails on a skip.
+// the owner-backed library mux built with the same gate env on the
+// same database, in all three plan-cache modes, over the live and
+// the rollup catalog reads and all four rollup/winners gate
+// combinations; the winners-not-ready 503 shape, the role's
+// denials, the negative-grant, grant-revoked-after-boot and
+// store-down boots, and the OFF rollback follow. It needs
+// ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
+// live-postgres CI job runs it and fails on a skip.
 func TestSupplyChainAdvisoryLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
@@ -206,14 +276,11 @@ func TestSupplyChainAdvisoryLive(t *testing.T) {
 		t.Fatalf("open owner pool: %v", err)
 	}
 	t.Cleanup(func() { _ = ownerDB.Close() })
-	reference, err := buildSupplyChainLibrary(bootEnv(nil), "key", ownerDB, nil, discardLog())
-	if err != nil || reference == nil {
-		t.Fatalf("build reference mux = (%v, %v), want a mux", reference, err)
-	}
+	reference := supplyReferenceMux(t, ownerDB, nil)
 
-	for _, mode := range []string{"auto", "force_generic_plan"} {
+	for _, mode := range []string{"auto", "force_custom_plan", "force_generic_plan"} {
 		t.Run("matrix/"+mode, func(t *testing.T) {
-			requireSupplyMatrix(t, db, reader, reference, mode)
+			requireSupplyMatrix(t, db, reader, reference, mode, nil)
 		})
 	}
 	t.Run("rollup read", func(t *testing.T) {
@@ -227,7 +294,16 @@ VALUES ('CVE-2024-0001', 7.5, 'high', 'CVE-2024-0001', 'GHSA-aaaa-bbbb-cccc', '2
 VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.20'),
        ('CVE-2024-0002', 'pypi:requests'), ('CVE-2024-0002', 'pkg:pypi/requests@2.31.0')`)
 		db.exec(t, `INSERT INTO advisory_catalog_rollup_state (singleton, contract_version, backfill_complete) VALUES (1, 1, TRUE)`)
-		requireSupplyMatrix(t, db, reader, reference, "force_generic_plan")
+		requireSupplyMatrix(t, db, reader, reference, "force_generic_plan", nil)
+	})
+	for _, combo := range supplyGateCombos() {
+		t.Run("gates/"+combo.name, func(t *testing.T) {
+			ref := supplyReferenceMux(t, ownerDB, combo.gates)
+			requireSupplyGateMatrix(t, db, reader, ref, combo.gates)
+		})
+	}
+	t.Run("winners not ready", func(t *testing.T) {
+		requireSupplyWinnersNotReady(t, db, reader, ownerDB)
 	})
 	t.Run("least privilege", func(t *testing.T) {
 		requireSupplyLeastPrivilege(t, db, reader)
@@ -249,7 +325,7 @@ VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.2
 		weak := db.createLoginRole(t, "scw", slices.Concat(short, probeRows))
 		core := screamingCore(t)
 		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(weak, "auto")))
+		b, _ := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(weak, "auto"), nil))
 		if rec := bootServeScanner(b.api, "key"); rec.Code != http.StatusOK {
 			t.Errorf("scanner with a short role = %d, want the local 200", rec.Code)
 		}
@@ -262,8 +338,11 @@ VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.2
 			}
 		}
 	})
+	t.Run("grant revoked after boot", func(t *testing.T) {
+		requireSupplyGrantRevoked(t, db, reader)
+	})
 	t.Run("store down", func(t *testing.T) {
-		dead := supplyLiveEnv("postgres://supply_role:pw@127.0.0.1:1/eshu?sslmode=disable")
+		dead := supplyLiveEnv("postgres://supply_role:pw@127.0.0.1:1/eshu?sslmode=disable", nil)
 		core := screamingCore(t)
 		defer core.Close()
 		b, _ := bootRetireLane(t, core.URL, dead)
@@ -282,7 +361,7 @@ VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.2
 			_, _ = io.WriteString(w, `{"relayed":true}`)
 		}))
 		defer core.Close()
-		env := supplyLiveEnv(db.roleDSN(reader, "auto"))
+		env := supplyLiveEnv(db.roleDSN(reader, "auto"), nil)
 		env[api.SupplyChainComputeEnvVar] = ""
 		b, _ := bootRetireLane(t, core.URL, env)
 		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), supplyChainReadPoolCloser) {
@@ -313,6 +392,12 @@ func requireSupplyLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		`SELECT advisory_key, cve_id, cvss_score, ecosystems, ghsa_id, kev, package_ids, published_at, severity_label, sources FROM advisory_catalog_rollup`,
 		`SELECT advisory_key, token_lower FROM advisory_catalog_rollup_packages`,
 		`SELECT backfill_complete, contract_version, singleton FROM advisory_catalog_rollup_state`,
+		`SELECT fact_id, generation_id, payload, repository_id, scope_id FROM supply_chain_impact_finding_supports`,
+		`SELECT completed_at, contract_version, marker_name FROM supply_chain_impact_finding_supports_backfill`,
+		`SELECT scope_id FROM supply_chain_impact_finding_supports_dirty`,
+		// The readiness predicate itself, verbatim shape: the
+		// dirty EXISTS must serve on the scope_id column grant.
+		`SELECT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_backfill WHERE marker_name = 'supply_chain_impact_finding_supports_v1' AND completed_at IS NOT NULL AND contract_version = 1) AND NOT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_backfill WHERE contract_version > 1) AND NOT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_dirty)`,
 	}
 	denied := []string{
 		`SELECT source_system FROM fact_records`,
@@ -322,7 +407,10 @@ func requireSupplyLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		`SELECT trigger_kind FROM scope_generations`,
 		`SELECT materialized_at FROM advisory_catalog_rollup`,
 		`SELECT count(*) FROM advisory_catalog_dirty_scopes`,
-		`SELECT count(*) FROM supply_chain_impact_finding_supports`,
+		`SELECT canonical_key FROM supply_chain_impact_finding_supports`,
+		`SELECT cursor_scope_id FROM supply_chain_impact_finding_supports_backfill`,
+		`SELECT dirty_version FROM supply_chain_impact_finding_supports_dirty`,
+		`SELECT count(*) FROM supply_chain_impact_canonical_winners`,
 		`SELECT count(*) FROM workflow_work_items`,
 	}
 	for _, table := range []string{"fact_records", "ingestion_scopes", "advisory_catalog_rollup"} {
