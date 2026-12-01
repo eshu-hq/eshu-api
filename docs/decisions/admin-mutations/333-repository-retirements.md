@@ -205,7 +205,7 @@ Residual 8); that is why the wirer adds the D5 satellite guard.
   open-index name (`postgres store statement failed`), so the mark
   fails generically and no second row opens. Core's 409 proof is
   fake-marker-only at the pin. The satellite preserves the measured
-  behavior exactly.
+  behavior exactly. Upstream: https://github.com/eshu-hq/eshu/issues/11949.
 - A blocked exit measured deterministically is `derive_lock_busy` (a
   held derive advisory lock; the purge's bounded wait expires and the
   row stays). A same-request scope-row hold cannot reach the purge's
@@ -428,6 +428,9 @@ concurrency proofs at the pin).
   stays dark in every environment until they are answered.
 - Enabling before P5 is green (Owner decision 7, first half) and the
   primary connection budget (Owner decision 7, second half).
+- Live enablement is additionally blocked until eshu-hq/eshu#11949
+  ships in a new coreserve pin with the live resume leg re-pinned to
+  409, or the owner records explicit acceptance of the 500 semantics.
 
 ## Owner decisions
 

@@ -14,9 +14,9 @@ import (
 // interrupt (sequence USAGE revoked after boot, so the fence's
 // active-pointer null fires the epoch trigger as a role that can no
 // longer burn the epoch) fails the request with the tombstone open, a
-// different key is refused 409 while open, and restoring the grant lets
-// the same key resume to a completed duplicate with exactly one
-// tombstone.
+// different key answers the measured 500 while open (deviation,
+// eshu-hq/eshu#11949), and restoring the grant lets the same key
+// resume to a completed duplicate with exactly one tombstone.
 func requireRRLaneResumeFenceInterrupt(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
 	core := screamingCore(t)

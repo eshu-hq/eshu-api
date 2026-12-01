@@ -9,6 +9,7 @@ import (
 	"database/sql/driver"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -131,6 +132,15 @@ func TestRepositoryRetirementsLaneMountKeepsCoreGuard(t *testing.T) {
 	}
 	if connects2.Load() != 0 {
 		t.Fatalf("validation contacted the store %d times, want 0: the 400 must precede the store", connects2.Load())
+	}
+	bare := http.NewServeMux()
+	if err := coreserve.MountAdminRepositoryRetirements(bare, coreserve.AdminMutationDeps{}); err != nil {
+		t.Fatalf("bare mount = %v, want core's POST-only mount", err)
+	}
+	getRec := httptest.NewRecorder()
+	bare.ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, repositoryRetirementsPath, nil))
+	if getRec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET on the mount = %d %q, want 405", getRec.Code, getRec.Body.String())
 	}
 }
 
