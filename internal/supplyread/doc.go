@@ -40,8 +40,9 @@
 //     row. The pinned coreserve.ProbeAdminMutationSchema cannot
 //     judge them (its expected-shape catalog covers none of these
 //     columns; see probe.go), so Probe is the dest-owned
-//     presence-and-privilege probe with compatible, incompatible,
-//     and absent verdicts. grants_pin_test.go pins the pinned
+//     presence, privilege, and minimal-shape probe (table relkind,
+//     payload jsonb) with compatible, incompatible, and absent
+//     verdicts. grants_pin_test.go pins the pinned
 //     parent the census was taken against, so a coreserve bump
 //     fails a test here until the SQL is re-censused — the
 //     failureread vocabulary-pin approach.

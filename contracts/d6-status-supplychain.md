@@ -144,8 +144,21 @@ DB-nil mux answers these routes with the library's store-down
 500, so the seam gates them on the boot's store-ready verdict:
 flag ON without a probed reader leaves the scanner route serving
 locally while the three advisory routes answer the lane's local
-503, never the relay and never the 500; flag OFF is byte-for-byte
-the D6 forward. Proofs: the seam matrix and RouteClaims
+503 at boot, never the relay and never the 500 (that claim is
+boot-time only: a grant revoked after a ready boot answers the
+library's store-down 500 at request time, exactly as core
+answers it); flag OFF is byte-for-byte the D6 forward. The mux
+mirrors the operator's catalog-rollup and impact-winners gate
+settings from dest's own environment (exactly those two keys),
+so both read models resolve as core-as-configured resolves
+them. The one disclosed selector divergence rides this leaf:
+the mux carries no graph, so a graph-only `repository_id`
+selector 404s here where core's graph fallback resolves it —
+concretely a `remote_url` selector, which the content catalog
+read never matches and only the graph lookup on `r.remote_url`
+resolves; ambiguity only the graph fallback would find likewise
+degrades from its structured 409 to that 404, while
+catalog-found ambiguity keeps the 409. Proofs: the seam matrix and RouteClaims
 (`api/supplychain_advisory_compute_test.go`), hermetic
 differential parity (`api/supplychain_advisory_parity_test.go`),
 and the live least-privilege differential against the

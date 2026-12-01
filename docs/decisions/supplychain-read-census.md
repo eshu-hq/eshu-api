@@ -30,7 +30,7 @@ zero-core-call proof for the scanner-contract route.
 | #307 | GET security-alerts/reconciliations | PostgreSQL (alerts list store) | read |
 | #308 | GET security-alerts/reconciliations/count | PostgreSQL (alerts aggregate store) | read |
 | #309 | GET security-alerts/reconciliations/inventory | PostgreSQL (alerts aggregate store) | read |
-| #310 | GET vulnerabilities/{advisory_id} | PostgreSQL (`advisory.CatalogStore` + `advisory.EvidenceStore`) | read |
+| #310 | GET vulnerabilities/{advisory_id} | PostgreSQL (`advisory.EvidenceStore`) | read |
 | #311 | GET vulnerability-scanner/contract | none — static payload, no store port | read |
 | #443 | POST impact/suppressions | PostgreSQL primary (`VulnerabilitySuppressionMutationStore`) | **mutation (P6)** |
 
@@ -89,8 +89,9 @@ Landed behind `ESHU_API_SUPPLY_CHAIN_COMPUTE`: seam
 `api/supplychain_compute.go` (terminal swap behind the untouched
 D6 gate via `d6WaveTerminal`), boot
 `cmd/eshu-api/supplychain_boot.go` (`BuildScopedTokenAuth` +
-`GovernanceStatusConfigFromEnv` + `NewCoreServeMux`, DB/Graph/
-Getenv nil). Flag OFF is byte-for-byte the D6 forward; flag ON
+`GovernanceStatusConfigFromEnv` + `NewCoreServeMux`, DB/Graph
+nil; the mux getenv is the two-gate filter the L-ADV block below
+records). Flag OFF is byte-for-byte the D6 forward; flag ON
 serves the shared-key class locally with zero core-origin calls
 for the request. The static RouteClaim
 (`api/supplychain_compute_test.go`) certifies the flag-ON local
@@ -115,16 +116,25 @@ supply-chain reader pool (`internal/supplyread`, boot
 `cmd/eshu-api/supplychain_reader_boot.go`) — `NewCoreServeMux`
 builds `advisory.CatalogStore` and `advisory.EvidenceStore` from
 `CoreServeDeps.DB`, verified in the pinned module source. #310's
-handler reads through `EvidenceStore` alone (the classification
-table above said catalog + evidence; the opened handler settles
-it). The `impact` anchors the evidence read derives for
-repository, service, and workload scopes are `fact_records` rows
-of fact_kind `reducer_supply_chain_impact_finding` inside the
-evidence SQL itself, so no further table joins. A non-canonical
-`repository_id` selector additionally resolves through the
-library's content catalog read over `ingestion_scopes`; a
-name only the graph could resolve 404s on this lane (the mux
-carries no graph), the one disclosed selector divergence.
+handler reads through `EvidenceStore` alone (the opened handler
+settles it; the classification table above records that). The
+`impact` anchors the evidence read derives for repository,
+service, and workload scopes are `fact_records` rows of
+fact_kind `reducer_supply_chain_impact_finding` inside the
+evidence SQL itself — or, with the winners gate on, the
+per-support rows of the same findings — so no further table
+joins. A non-canonical `repository_id` selector additionally
+resolves through the library's content catalog read over
+`ingestion_scopes`; a selector only the graph could resolve
+404s on this lane (the mux carries no graph), the one disclosed
+selector divergence. Concretely: a `remote_url` selector is
+graph-only — the catalog read (`MatchRepositories`) never
+matches on `payload->>'remote_url'`, so on core it falls through
+to the graph lookup on `r.remote_url`, and on this lane it 404s.
+The same scoping bounds the ambiguity divergence: ambiguity the
+catalog read itself finds still answers the structured 409 on
+this lane, and only ambiguity the graph fallback alone would
+find degrades from that 409 to the 404.
 
 Settled empirically against coreserve v0.4.1 before wiring: a
 DB-nil mux answers all three advisory routes with the library's
@@ -138,18 +148,32 @@ ready, nil otherwise, and reports it via
 probe): scanner-contract 200 local, the three advisory routes
 answer the dest local 503 before the library is touched. Flag ON
 with the reader: all four local. Flag OFF: byte-for-byte forwards,
-unchanged. `Getenv` stays nil exactly as the pilot set it, which
-pins the library's default read models on this lane (catalog
-rollup read on, impact winners read off); the winners leg's
-`supply_chain_impact_finding_supports` table is therefore
-unreachable and ungranted until a leaf wires that gate.
+unchanged. That no-store boot-time split is the whole of the
+never-the-500 claim: a census grant revoked after a ready boot
+answers the library's own store-down 500 at request time, exactly
+as core answers it (pinned by the live grant-revoked leg). The
+mux `Getenv` is a filtered getenv forwarding exactly the
+operator's two read-model gates from dest's own environment —
+`ESHU_ADVISORY_CATALOG_ROLLUP_READ_ENABLED` and
+`ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ`, blank for every other
+key (arbiter A1) — so dest mirrors core-as-configured on both
+read models, and core and dest are set alike during cutover.
+With the winners gate on, anchored evidence reads
+`supply_chain_impact_finding_supports` under its readiness
+predicate, granted and probed below; the canonical-winners
+table that gate also drives on the impact routes is never
+granted here, as no route this seam wires reads it.
 
 Reader role (suggested `eshu_api_supply_chain_read`): one
 lazily connecting, primary-pinned pool shared by the later
 leaves (`ESHU_API_SUPPLY_CHAIN_READ_DSN`,
 `ESHU_API_SUPPLY_CHAIN_READ_MAX_CONNS` default 2 per replica,
 jointly budgeted on the primary line with the auth, admin-write,
-and collector-failure reader pools). The reads are
+and collector-failure reader pools — share 33 per replica, and at
+full sibling defaults those four consumers demand
+26 + 4 + 2 + 2 = 34, so enablement at full sibling defaults
+requires reducing a sibling primary-line pool first or the boot
+refuses). The reads are
 read-replica eligible (classification above), but every sibling
 reader lane pins the primary at this pin and the pinned opener
 refuses a standby at connect, so this lane pins too; replica
@@ -168,7 +192,10 @@ through `coreserve.AdminMutationGrant.Statement` to the role:
 | `advisory_catalog_rollup` | SELECT | advisory_key, cve_id, cvss_score, ecosystems, ghsa_id, kev, package_ids, published_at, severity_label, sources |
 | `advisory_catalog_rollup_packages` | SELECT | advisory_key, token_lower |
 | `advisory_catalog_rollup_state` | SELECT | backfill_complete, contract_version, singleton |
-| `eshu_schema_migrations` | SELECT | checksum_sha256, path, variant (the schema probe's own rows, `coreserve.AdminMutationSchemaProbeGrants`) |
+| `supply_chain_impact_finding_supports` | SELECT | fact_id, generation_id, payload, repository_id, scope_id |
+| `supply_chain_impact_finding_supports_backfill` | SELECT | completed_at, contract_version, marker_name |
+| `supply_chain_impact_finding_supports_dirty` | SELECT | scope_id |
+| `eshu_schema_migrations` | SELECT | checksum_sha256, path, variant (the schema probe's own rows, `coreserve.AdminMutationSchemaProbeGrants`; future-proofing only — nothing on this lane reads it) |
 
 coreserve v0.4.1 exports no advisory grants/probe surface: the
 manifest is dest-authored in core's grant vocabulary
@@ -186,9 +213,11 @@ Proofs: the seam matrix and RouteClaims
 (`api/supplychain_advisory_compute_test.go`), hermetic
 differential parity vs the standalone library and vs the core
 forward (`api/supplychain_advisory_parity_test.go`), the live
-least-privilege differential over both catalog read routes and
-both plan-cache modes plus least-privilege, negative-grant,
-store-down, and OFF-rollback legs
+least-privilege differential over both catalog read routes, all
+three plan-cache modes, and all four rollup/winners gate
+combinations, plus the winners-not-ready, least-privilege,
+negative-grant, grant-revoked-after-boot, store-down, and
+OFF-rollback legs
 (`cmd/eshu-api/supplychain_advisory_live_test.go`, live-postgres
 lane), and the dest-side overhead benches
 (`api/supplychain_advisory_bench_test.go`; store latency excluded
