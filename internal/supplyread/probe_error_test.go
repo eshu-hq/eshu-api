@@ -23,16 +23,16 @@ import (
 type probeNextErrDriver struct{ err error }
 
 func (d probeNextErrDriver) Open(string) (driver.Conn, error) {
-	return probeNextErrConn{err: d.err}, nil
+	return probeNextErrConn(d), nil
 }
 
 type probeNextErrConnector struct{ err error }
 
 func (c probeNextErrConnector) Connect(context.Context) (driver.Conn, error) {
-	return probeNextErrConn{err: c.err}, nil
+	return probeNextErrConn(c), nil
 }
 
-func (c probeNextErrConnector) Driver() driver.Driver { return probeNextErrDriver{err: c.err} }
+func (c probeNextErrConnector) Driver() driver.Driver { return probeNextErrDriver(c) }
 
 type probeNextErrConn struct{ err error }
 
@@ -47,7 +47,7 @@ func (probeNextErrConn) Begin() (driver.Tx, error) { return nil, errors.New("no 
 func (probeNextErrConn) CheckNamedValue(*driver.NamedValue) error { return nil }
 
 func (c probeNextErrConn) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
-	return probeNextErrRows{err: c.err}, nil
+	return probeNextErrRows(c), nil
 }
 
 type probeNextErrRows struct{ err error }
