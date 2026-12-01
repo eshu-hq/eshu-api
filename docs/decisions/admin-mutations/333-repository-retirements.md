@@ -14,7 +14,9 @@ registry lists only #336
 (`go/internal/core/admin/mutation/operation.go:26-37` at `5170221d7359`);
 core's exported manifest and live least-privilege test replace this
 record's manifest when this operation's core PR of eshu-hq/eshu#11666
-merges (planned for coreserve v0.6.0; README, Library vehicle).
+merges (landed in pinned coreserve v0.5.0 by eshu-hq/eshu-api#628; the
+lane stays unwired and this record's source-derived manifest table stays
+superseded-at-leaf until eshu-hq/eshu-api#333 wires it).
 Common rules, the common harness and the common lane proof are in
 [README.md](README.md). This is the least verified record: read the
 Unverified section before relying on the table manifest.

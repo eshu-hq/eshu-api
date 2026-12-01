@@ -341,6 +341,37 @@ func TestAdminMutationOperationNamesAgree(t *testing.T) {
 			t.Fatalf("api op %s has no adminwrite pool family", op)
 		}
 	}
+	// Pinned go/coreserve v0.5.0 (eshu-hq/eshu-api#628) lists the same
+	// eleven operations in the same order as the host and the writer
+	// families: the 11th row is repository_retirements, wired by
+	// eshu-hq/eshu-api#333, not here.
+	registry := coreserve.AdminMutationOperations()
+	if len(registry) != 11 {
+		t.Fatalf("coreserve registry has %d rows, want 11 (v0.5.0)", len(registry))
+	}
+	hostOps := api.AdminMutationOps()
+	writerOps := adminwrite.Operations()
+	if len(hostOps) != len(registry) || len(writerOps) != len(registry) {
+		t.Fatalf("op counts differ: coreserve %d host %d adminwrite %d", len(registry), len(hostOps), len(writerOps))
+	}
+	for i, row := range registry {
+		if string(row.ID) != string(hostOps[i]) || string(row.ID) != string(writerOps[i]) {
+			t.Fatalf("row %d differs: coreserve %q host %q adminwrite %q", i, row.ID, hostOps[i], writerOps[i])
+		}
+	}
+	retirements, ok := adminMutationManifest(coreserve.AdminMutationRepositoryRetirements)
+	if !ok {
+		t.Fatal("coreserve lists no repository_retirements operation")
+	}
+	if retirements.Method != "POST" || retirements.Path != "/api/v0/admin/repository-retirements" || !retirements.Audits {
+		t.Fatalf("retirements manifest route = %s %s audits=%v", retirements.Method, retirements.Path, retirements.Audits)
+	}
+	if len(retirements.Grants) != 104 {
+		t.Fatalf("retirements manifest has %d grants, want 104", len(retirements.Grants))
+	}
+	if adminMutationWirers[api.AdminMutationRepositoryRetirements] != nil {
+		t.Fatal("repository_retirements must stay wirer-less in this build (eshu-hq/eshu-api#333 owns the wirer)")
+	}
 }
 
 func TestAdminMutationRuntimeNilLogDiscards(t *testing.T) {
