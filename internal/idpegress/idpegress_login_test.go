@@ -32,8 +32,8 @@ func TestLoginClientRejectsHTTPScheme(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}
-	if _, err := client.Do(req); err == nil {
-		t.Fatal("http login URL = nil error, want a scheme refusal")
+	if _, err := client.Do(req); !errors.Is(err, errLoginScheme) {
+		t.Fatalf("http login URL error = %v, want the login scheme refusal identity", err)
 	}
 	if got := inner.hits.Load(); got != 0 {
 		t.Errorf("inner transport hits = %d, want 0", got)
@@ -151,15 +151,15 @@ func TestLoginClientRedirectPolicy(t *testing.T) {
 		}
 		return r
 	}
-	if err := check(req(downgrade), []*http.Request{req(next)}); err == nil {
-		t.Error("redirect to http = nil error, want a scheme refusal")
+	if err := check(req(downgrade), []*http.Request{req(next)}); !errors.Is(err, errLoginRedir) {
+		t.Errorf("redirect to http error = %v, want the login redirect refusal identity", err)
 	}
-	via := make([]*http.Request, maxLoginRedirects)
+	via := make([]*http.Request, 5)
 	for i := range via {
 		via[i] = req(next)
 	}
-	if err := check(req(next), via); err == nil {
-		t.Errorf("redirect %d = nil error, want a cap refusal", len(via)+1)
+	if err := check(req(next), via); !errors.Is(err, errLoginRedir) {
+		t.Errorf("redirect %d error = %v, want the login redirect refusal identity", len(via)+1, err)
 	}
 	if got := inner.hits.Load(); got != 0 {
 		t.Errorf("inner transport hits = %d, want 0", got)

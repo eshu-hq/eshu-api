@@ -15,7 +15,7 @@ import (
 
 // The recover-generations lane (eshu-hq/eshu-api#327): POST
 // /api/v0/admin/recover-generations served locally by core's own handler
-// through coreserve v0.5.0, dark by default behind
+// through coreserve v0.6.0, dark by default behind
 // ESHU_API_ADMIN_MUTATION_RECOVER_GENERATIONS_COMPUTE. Design record:
 // docs/decisions/admin-mutations/327-recover-generations.md.
 func init() {
