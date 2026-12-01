@@ -185,8 +185,8 @@ func TestLoginClientPositivePublicTLSControl(t *testing.T) {
 		ServerName:         "public.example.invalid",
 		MinVersion:         tls.VersionTLS12,
 	}, nil)
-	if client.Timeout != loginClientTimeout {
-		t.Errorf("login client timeout = %v, want %v", client.Timeout, loginClientTimeout)
+	if client.Timeout != 15*time.Second {
+		t.Errorf("login client timeout = %v, want 15s", client.Timeout)
 	}
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://public.example.invalid/", nil)
 	if err != nil {
@@ -208,6 +208,13 @@ func TestLoginClientPositivePublicTLSControl(t *testing.T) {
 	}
 	if got, _ := srv.sni.Load().(string); got != "public.example.invalid" {
 		t.Errorf("TLS ServerName = %q, want the original hostname", got)
+	}
+	badReq, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://169.254.169.254/latest/meta-data/", nil)
+	if err != nil {
+		t.Fatalf("new link-local request: %v", err)
+	}
+	if _, err := client.Do(badReq); !errors.Is(err, errLoginDial) {
+		t.Errorf("link-local fetch error = %v, want the login dial guard error identity", err)
 	}
 }
 
