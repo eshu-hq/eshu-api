@@ -4,12 +4,12 @@ Status: source-read design record; authorizes no enablement and no writer
 credential; grant manifests are source-derived and are superseded by core's
 exported manifest and live least-privilege test operation by operation, as
 each core PR of eshu-hq/eshu#11666 merges. Only #336, #331, #320, #330,
-#323, #334 and #318 have: their manifests are core's measured ones
-(#336 at eshu-hq/eshu `5170221d7359`, #331, #320 and #330 at the
-consumed parent `f0b5ae9a3661`, #323, #334 and #318 at the consumed
-parent `ff8dd3c7b7a7`), and their lanes are merged dark on coreserve
-v0.3.0 (v0.4.1 for #323, #334 and #318), each with its own live
-least-privilege proof (see
+#323, #334, #318 and #329 have: their manifests are core's measured
+ones (#336 at eshu-hq/eshu `5170221d7359`, #331, #320 and #330 at the
+consumed parent `f0b5ae9a3661`, #323, #334, #318 and #329 at the
+consumed parent `ff8dd3c7b7a7`), and their lanes are merged dark on
+coreserve v0.3.0 (v0.4.1 for #323, #334, #318 and #329), each with its
+own live least-privilege proof (see
 [336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md),
 [331-replay.md](331-replay.md),
 [320-collector-failures-acknowledge.md](320-collector-failures-acknowledge.md),
@@ -17,6 +17,9 @@ least-privilege proof (see
 [323-dead-letter.md](323-dead-letter.md)),
 [334-skip.md](334-skip.md)) and
 [318-backfill.md](318-backfill.md)).
+[334-skip.md](334-skip.md)),
+[318-backfill.md](318-backfill.md)) and
+[329-reindex.md](329-reindex.md)).
 
 This folder holds one design record per admin mutation that the P6 phase
 of ADR-0002 moves from a core relay to a local lane (`0002:131-132`). It
@@ -78,7 +81,7 @@ lives once in this README and the records link to it.
 | #327 | `POST /api/v0/admin/recover-generations` | [327-recover-generations.md](327-recover-generations.md) | 4 | common blockers, route-level deadline design |
 | #318 | `POST /api/v0/admin/backfill` | [318-backfill.md](318-backfill.md) | 5 | lane merged dark; enablement blockers in the record |
 | #323 | `POST /api/v0/admin/dead-letter` | [323-dead-letter.md](323-dead-letter.md) | 5 | lane merged dark; enablement blockers in the record |
-| #329 | `POST /api/v0/admin/reindex` | [329-reindex.md](329-reindex.md) | 5 | common blockers |
+| #329 | `POST /api/v0/admin/reindex` | [329-reindex.md](329-reindex.md) | 5 | lane merged dark; enablement blockers in the record |
 | #334 | `POST /api/v0/admin/skip` | [334-skip.md](334-skip.md) | 5 | lane merged dark; enablement blockers in the record |
 | #333 | `POST /api/v0/admin/repository-retirements` | [333-repository-retirements.md](333-repository-retirements.md) | 6 | owner purge-authority decision, deadline design |
 
@@ -442,6 +445,8 @@ are open.
   18.7, against core's skip manifest at `ff8dd3c7b7a7`.
   #318 too: its lane by `TestAdminMutationBackfillLive` here on
   PostgreSQL 18.7, against core's backfill manifest at `ff8dd3c7b7a7`.
+  #329 too: its lane by `TestAdminMutationReindexLive` here on
+  PostgreSQL 18.7, against core's reindex manifest at `ff8dd3c7b7a7`.
 - The coreserve v0.3.0 surface (tagged and pinned at `go.mod:7`): only the
   exported names cited under Library vehicle were read for this record,
   not their behavior.

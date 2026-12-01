@@ -124,6 +124,9 @@ on the lane instruments.
 The skip lane (`eshu-hq/eshu-api#334`) registers `admin_mutation_skip`,
 and the lane files `eshu_api_admin_mutation_lane_total{operation="skip"}`
 per request on the lane instruments.
+The reindex lane (`eshu-hq/eshu-api#329`) registers `admin_mutation_reindex`;
+core's handler emits no `eshu_dp_*` series on the lane instruments, only the
+host's `eshu_api_admin_mutation_lane_total{operation="reindex"}`.
 The collector-failure reader pool (`eshu-hq/eshu-api#322`, either read
 flag on) registers as `collector_failure_read`, adds 2 at the default
 ceiling to the same joint primary-line check, and reuses the auth
