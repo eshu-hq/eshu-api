@@ -27,7 +27,7 @@ walkthrough, see [Auth setup](../guides/auth-setup.md) and
 | `ESHU_API_GRAPH_READ_PASSWORD` (env) | Only with the flag on | empty | Password for that user; env only, never printed in an error, span, or `fmt` rendering |
 | `ESHU_API_GRAPH_READ_DATABASE` (env) | Only with the flag on | empty | The database every session is pinned to. Required once the URI is set; `system` is refused |
 | `ESHU_API_GRAPH_READ_MAX_CONNS` (env) | No | `4` | Pool size and the in-flight statement cap together; may only lower the default (budget `4 x (1 replica + 1 surge) = 8`). Below `2` the flag-on boot refuses: the lane admits `min(2, cap)` checks per replica |
-| `ESHU_API_ADMIN_MUTATION_<OP>_COMPUTE` (env, 11 flags) | No | off | Per-operation admin mutation local compute (`eshu-hq/eshu-api#497`, dark by default). One flag per mutation route, no master flag; see [Admin mutation lanes](#admin-mutation-lanes-s3-host). Only `workflow_retire_unclaimed`, `replay`, `collector_failures_acknowledge`, `reopen`, `dead_letter`, `skip`, `backfill` and `reindex` can serve locally on this build, and only with their writer and audit pools below; any other set flag turns its route into a permanent local 503 |
+| `ESHU_API_ADMIN_MUTATION_<OP>_COMPUTE` (env, 11 flags) | No | off | Per-operation admin mutation local compute (`eshu-hq/eshu-api#497`, dark by default). One flag per mutation route, no master flag; see [Admin mutation lanes](#admin-mutation-lanes-s3-host). Only `workflow_retire_unclaimed`, `replay`, `collector_failures_acknowledge`, `reopen`, `dead_letter`, `skip`, `backfill`, `reindex` and `refinalize` can serve locally on this build, and only with their writer pool below (and the audit pool for every lane but `refinalize`, which mounts with no audit appender); any other set flag turns its route into a permanent local 503 |
 | `ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `workflow_retire_unclaimed` lane (`eshu-hq/eshu-api#336`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's manifest for the operation plus the schema probe rows. Unset leaves the lane on the local 503 |
 | `ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
 | `ESHU_API_ADMIN_WRITE_REPLAY_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `replay` lane (`eshu-hq/eshu-api#331`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's manifest for the operation plus the schema probe rows. Unset leaves the lane on the local 503 |
@@ -44,6 +44,8 @@ walkthrough, see [Auth setup](../guides/auth-setup.md) and
 | `ESHU_API_ADMIN_WRITE_BACKFILL_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
 | `ESHU_API_ADMIN_WRITE_REINDEX_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `reindex` lane (`eshu-hq/eshu-api#329`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's manifest for the operation plus the schema probe rows. Unset leaves the lane on the local 503 |
 | `ESHU_API_ADMIN_WRITE_REINDEX_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
+| `ESHU_API_ADMIN_WRITE_REFINALIZE_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `refinalize` lane (`eshu-hq/eshu-api#328`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's manifest for the operation plus the schema probe rows. Unset leaves the lane on the local 503. No audit pool is needed for this lane; the audit DSN is ignored when only it is on |
+| `ESHU_API_ADMIN_WRITE_REFINALIZE_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
 | `ESHU_API_ADMIN_WRITE_AUDIT_DSN` (env, secret) | Only with a mutation lane on | empty | Governance audit role DSN for the admin mutation lanes. Read only when a lane with a handler is on. A separate login from every writer role, holding only core's audit append manifest plus the schema probe rows. Unset leaves the lane on the local 503 |
 | `ESHU_API_ADMIN_WRITE_AUDIT_MAX_CONNS` (env) | No | `2` | Per-replica audit pool ceiling, from `2` up; set without the DSN refuses the boot |
 | `ESHU_API_DRAIN_READINESS_DELAY` (env) | No | `5s` | Go duration. After the first SIGTERM or SIGINT, `/readyz` answers `503` with reason `draining` and the process keeps serving every request for this long before it closes the listener, while the endpoint removal propagates. `0s` is allowed (use it when the chart sleeps in a native `preStop`). Ceiling `60s`; above the ceiling, negative, or unparsable refuses the boot and names the variable. Every SIGTERM or SIGINT waits this long, even with no request in flight |
@@ -207,7 +209,7 @@ only the shared key passes, and every other caller gets the same local
 
 On this build only `workflow_retire_unclaimed`, `replay`,
 `collector_failures_acknowledge`, `reopen`, `dead_letter`, `skip`,
-`backfill` and `reindex` have a handler (see the next sections). The
+`backfill`, `reindex` and `refinalize` have a handler (see the next sections). The
 boot injects core's shared auth context
 (`ContextWithSharedAuthContext`, coreserve v0.5.0) after the shared key
 passes. Every other flag lands in the unconfigured case: setting one
@@ -352,6 +354,24 @@ other. The repository scope resolves every selector before the claim, so an
 unresolved selector answers 400 and leaves the key unconsumed. This lane
 adds no cap, retry or timeout of its own; see
 [329-reindex.md](../decisions/admin-mutations/329-reindex.md).
+
+### `refinalize` lane
+
+With `ESHU_API_ADMIN_MUTATION_REFINALIZE_COMPUTE` on, `POST /api/v0/admin/refinalize`
+runs core's own handler (`MountAdminRefinalize`, behind core's shared-principal
+guard) in this process, with only the writer pool
+(`ESHU_API_ADMIN_WRITE_REFINALIZE_DSN`, pool label `admin_mutation_refinalize`)
+and a passing boot schema probe of the writer role against core's 18-row
+refinalize manifest; anything missing answers the local `503`. There is no
+audit appender, no audit event, no idempotency key, and no ledger row: the
+body carries only `scope_ids` (empty or missing answers 400), the second run
+over the same scopes converges (guarded counters zero), and a busy fence
+answers `409 blocked/claim_fence_busy` after core's cumulative fence budget
+(about 30 s). A refinalize that outlasts the 30 s OFF relay bound keeps
+running ON while the OFF lane would have cut at 30 s, so parity holds only
+inside the OFF bound; the server 45 s write timeout and the drain budget are
+unchanged. This lane adds no cap, retry or timeout of its own; see
+[328-refinalize.md](../decisions/admin-mutations/328-refinalize.md).
 
 ### `backfill` lane
 
