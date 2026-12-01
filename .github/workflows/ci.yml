@@ -435,7 +435,7 @@ jobs:
 
   coreserve-consumer:
     # N1 (eshu-hq/eshu-api#446) external-consumer proof: the versioned
-    # shared library (coreserve v0.5.0) serving /readyz, one auth read, and
+    # shared library (coreserve v0.6.0) serving /readyz, one auth read, and
     # the authed mux built from the exported auth builders, from fixture
     # stores with zero core-origin HTTP calls. Separate Go
     # module, so the reusable root-module lanes cannot cover it.

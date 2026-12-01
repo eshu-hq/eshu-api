@@ -218,12 +218,12 @@ On this build only `workflow_retire_unclaimed`, `replay`,
 `backfill`, `reindex`, `refinalize`, `recover_generations` and
 `repository_retirements` have a handler (see the next sections). The
 boot injects core's shared auth context
-(`ContextWithSharedAuthContext`, coreserve v0.5.0) after the shared key
+(`ContextWithSharedAuthContext`, coreserve v0.6.0) after the shared key
 passes. Every other flag lands in the unconfigured case: setting one
 turns that mutation into a permanent local `503` on every replica that
 carries it. Merging this host enables nothing; each operation gets its
 own enablement change. In particular `repository_retirements` stays
-unconfigured-`503` on this build even though the pinned coreserve v0.5.0
+unconfigured-`503` on this build even though the pinned coreserve v0.6.0
 exports its mount: no wirer is registered (eshu-hq/eshu-api#333).
 
 ### `workflow_retire_unclaimed` lane
@@ -449,7 +449,7 @@ on another. This lane adds no dedup, cap, retry or timeout of its own; see
 ## Auth compute flag: library auth wiring
 
 `ESHU_API_AUTH_COMPUTE` (`1` or `true`, any case) also makes the boot
-build core's auth wiring from the pinned library (coreserve v0.5.0;
+build core's auth wiring from the pinned library (coreserve v0.6.0;
 wired by `eshu-hq/eshu-api#508` at v0.2.0). With both library pools set it also serves the
 three auth-G2 reads, with the admin read pool set too the nine auth-G3
 admin reads, and with the session write pool set the seven auth-G4
@@ -1036,7 +1036,7 @@ live flip is its own change, and it waits on the egress policy below.
 - **Egress:** the decided G6d exception to ruling N1 is a fail-closed
   two-layer SSRF guard (census Egress and SSRF). Layer one is built: the
   upstream injectable probe client (`eshu-hq/eshu#11862`, pinned
-  `go/coreserve v0.5.0`) fed by the strict `internal/idpegress` guarded
+  `go/coreserve v0.6.0`) fed by the strict `internal/idpegress` guarded
   client (https only, every resolved address validated, pinned-IP dial,
   no proxy, 5 redirects max); layer two is enforced egress from merged
   `eshu-hq/eshu-api#619`. The pinned core library also refuses non-https
