@@ -163,6 +163,19 @@ type Server struct {
 	// flag-ON calls answer the apilib not-configured 503 and never
 	// forward.
 	collectorAcks apilibadmin.TerminalFailureAckReader
+	// supplyChainCompute is the supply-chain compute flag (see
+	// api/supplychain_compute.go). Default off: the family keeps its
+	// core forwards. The binary wires it from
+	// ESHU_API_SUPPLY_CHAIN_COMPUTE at boot; tests toggle it directly.
+	supplyChainCompute bool
+	// supplyChainLibrary is the coreserve library mux behind the
+	// flag-ON supply-chain lane. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	supplyChainLibrary http.Handler
+	// supplyChainBudget bounds one flag-ON supply-chain library call
+	// (see api/supplychain_compute.go). Zero is the
+	// SupplyChainRequestBudget default; tests shorten it.
+	supplyChainBudget time.Duration
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.

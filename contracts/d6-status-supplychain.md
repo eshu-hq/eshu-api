@@ -108,6 +108,30 @@ for that day and unreachable on live routes.
 | Status | 15 GETs (`collector-readiness`, `collectors`, `ingesters`, `ingesters/{ingester}` in legacy and `/status/` spellings, plus `status/pipeline`, `status/collector-readiness`, `status/freshness-causality`, `status/operator-control-plane`, `status/semantic-extraction`, plus phase-2 `status/operations`, `status/index`, `index-status`) | wave-gated terminate / relay-explicit | shared-key allow |
 | SupplyChain | 17 GETs (`supply-chain/advisories`, `advisories/evidence`, `container-images/identities` + `count` + `inventory`, `impact/explain`, `impact/findings` + `count` + `inventory`, `sbom-attestations/attachments` + `count` + `inventory`, `security-alerts/reconciliations` + `count` + `inventory`, `vulnerabilities/{advisory_id}`, `vulnerability-scanner/contract`) | wave-gated terminate / relay-explicit | shared-key allow |
 
+Compute pilot (L-SCAN, `eshu-hq/eshu-api#311`): behind
+`ESHU_API_SUPPLY_CHAIN_COMPUTE`, the scanner-contract route's
+shared-key class is served by the pinned coreserve library mux
+in-process (`api/supplychain_compute.go`,
+`cmd/eshu-api/supplychain_boot.go`) with zero core-origin HTTP
+calls for the request — the handler is static, so the mux needs
+no store. The static RouteClaim (`api/supplychain_compute_test.go`)
+certifies the flag-ON local sub-closure only; the runtime proofs
+through `Handler()` (`api/supplychain_compute_test.go`,
+`api/supplychain_parity_test.go`) bind pattern → registration →
+flag, and the rest of the claim rests on the handler being static.
+The lane still requires a configured core origin to serve
+(`s.core==nil` answers the local 503, like the sibling lanes):
+zero core-origin calls for the request, not core-independence.
+Flag OFF is byte-for-byte the D6 forward above; flag ON with no
+enforcement source at boot leaves the lane unmounted, never the
+relay — with an empty key callers get the gate's standing 401
+before any terminal runs, so the unconfigured local 503 is a
+defense-in-depth terminal state pinned by unit test, not a
+production path; foreign credential classes keep the explicit
+relay. The other 16 SupplyChain rows stay on the wave forward
+until their leaves land. Rollback is the one boolean; no state
+changes.
+
 Cookie rule (D2 follow-up lesson, shared with the D3/D4 gates): only
 session-cookie-shaped credentials relay — a Cookie member named
 `eshu_session` (or `__Host-eshu_session`, the two names the core

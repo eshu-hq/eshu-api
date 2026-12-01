@@ -183,6 +183,13 @@ func (s *server) build() (*boot, error) {
 	if err := applyCollectorAcksCompute(srv, os.Getenv, readers.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The supply-chain L-SCAN pilot (#311) rides dark behind its own
+	// flag. ON builds the coreserve library mux once (no store: the
+	// scanner-contract handler is static) and the shared-key class
+	// serves locally (cmd/eshu-api/supplychain_boot.go).
+	if err := applySupplyChainCompute(srv, os.Getenv, s.apiKey, s.log); err != nil {
+		return fail(err)
+	}
 	if localAuthEnabled(os.Getenv) {
 		// The session store is genuinely absent in this lane: no
 		// session-pool construction has landed yet, so no
