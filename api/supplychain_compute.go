@@ -146,12 +146,13 @@ func (s *Server) WithSupplyChainLibrary(h http.Handler) *Server {
 
 // WithSupplyChainStoreReady reports whether the attached library
 // mux was built over a probed reader pool (CoreServeDeps.DB), so
-// the store-backed advisory routes may be handed to it, and returns
+// the store-backed routes (the three advisory and three
+// container-image identity routes) may be handed to it, and returns
 // the server for chaining. Default (zero value) is not ready:
-// flag-ON advisory calls answer the local 503 before the library is
-// touched — a DB-nil mux would answer them with the library's own
-// store-down 500 — while the static scanner-contract route keeps
-// serving from the same mux.
+// flag-ON store-backed calls answer the local 503 before the
+// library is touched — a DB-nil mux would answer them with the
+// library's own store-down 500 — while the static
+// scanner-contract route keeps serving from the same mux.
 func (s *Server) WithSupplyChainStoreReady(ready bool) *Server {
 	s.supplyChainStoreReady = ready
 	return s

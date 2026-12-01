@@ -152,8 +152,9 @@ func supplyChainGateGetenv(getenv func(string) string) func(string) string {
 // buildAuthLibraryMux: Graph stays nil, so every unmounted handler
 // in the mux fails closed and only the wired supply-chain routes
 // are ever handed a request by the seam. A nil db builds the
-// pilot's static-only mux; the seam then keeps the advisory routes
-// on its local 503 (store not ready). Getenv is the filtered gate
+// pilot's static-only mux; the seam then keeps the six store-backed
+// routes (the three advisory and three container-image identity
+// reads) on its local 503 (store not ready). Getenv is the filtered-gate
 // getenv above, so the mux mirrors the operator's two gate
 // settings from dest's own environment and nothing else.
 func buildSupplyChainMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
