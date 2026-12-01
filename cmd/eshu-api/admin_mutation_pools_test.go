@@ -369,8 +369,8 @@ func TestAdminMutationOperationNamesAgree(t *testing.T) {
 	if len(retirements.Grants) != 104 {
 		t.Fatalf("retirements manifest has %d grants, want 104", len(retirements.Grants))
 	}
-	if adminMutationWirers[api.AdminMutationRepositoryRetirements] != nil {
-		t.Fatal("repository_retirements must stay wirer-less in this build (eshu-hq/eshu-api#333 owns the wirer)")
+	if adminMutationWirers[api.AdminMutationRepositoryRetirements] == nil {
+		t.Fatal("repository_retirements has no registered wirer (eshu-hq/eshu-api#333 owns it)")
 	}
 }
 

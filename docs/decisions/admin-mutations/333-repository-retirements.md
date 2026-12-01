@@ -3,306 +3,496 @@
 | Field | Value |
 | --- | --- |
 | Route | `POST /api/v0/admin/repository-retirements` |
-| Census row | #333 (`census:283`) |
+| Census row | #333 (`census:283`, `census:586`) |
 | Leaf issue | eshu-hq/eshu-api#333 |
 | Wave | 6, last |
-| Core pin | eshu-hq/eshu `6a415f553821` |
+| Core pin | eshu-hq/eshu `9673ef548772`, coreserve v0.5.0 (`go.mod:8`) |
+| Lane flag | `ESHU_API_ADMIN_MUTATION_REPOSITORY_RETIREMENTS_COMPUTE`, default OFF |
+| Lane status | Merged dark; enablement blockers in the record |
 
-Status: source-read design record; authorizes no enablement and no writer
-credential; grant manifests are source-derived and not measured. Core's
-registry lists only #336
-(`go/internal/core/admin/mutation/operation.go:26-37` at `5170221d7359`);
-core's exported manifest and live least-privilege test replace this
-record's manifest when this operation's core PR of eshu-hq/eshu#11666
-merges (landed in pinned coreserve v0.5.0 by eshu-hq/eshu-api#628; the
-lane stays unwired and this record's source-derived manifest table stays
-superseded-at-leaf until eshu-hq/eshu-api#333 wires it).
-Common rules, the common harness and the common lane proof are in
-[README.md](README.md). This is the least verified record: read the
-Unverified section before relying on the table manifest.
+Status: lane design record with a measured manifest and a live
+least-privilege proof; authorizes no enablement and no writer
+credential. Core's exported manifest and live least-privilege test
+replace the old source-derived manifest table. Common rules, the
+common harness and the common lane proof are in
+[README.md](README.md). Nothing here moves traffic. Merge is not
+enablement (`census:685-686`).
 
 ## Today
 
 - The route is registered inside `RequireAuth` with its slash twin
-  (`api/native_singles.go:43-44`) and forwards to core after the all-scopes
-  authorizer (`api/retirement.go:55-60`).
+  (`api/native_singles.go:43-44`) and forwards to core after the
+  all-scopes authorizer (`api/retirement.go:55-60`). The relay is
+  bounded at 30 s (`api/dispatch.go:46`).
 - Core retires 1 to 25 repositories per request through a resumable
   sequence that is not one transaction: mark a tombstone, fence the
-  repositories, purge each repository in its own transaction. Reason and key
-  are mandatory. The answer is 202 with one outcome per repository, and a
-  designed purge exit appears as a `blocked` outcome, not an error
+  repositories, purge each repository in its own transaction. Reason
+  and key are mandatory. The answer is 202 with one outcome per
+  repository, and designed purge exits answer as `blocked` outcomes,
+  not errors
   (`go/internal/query/admin/retirement/handler.go:98-194`,
-  `go/internal/query/admin/retirement/handler.go:288-313`).
+  `go/internal/query/admin/retirement/handler.go:288-313` at the
+  pinned parent).
 - Graph retraction is deferred; the keys are captured in PostgreSQL
   (`census:580`).
 
 ## Core handler and store
 
-- Handler: `go/internal/query/admin/retirement/handler.go:114-171`; the
-  selector resolve is `go/internal/query/admin/retirement/handler.go:205-224`.
-- Trigger: `go/internal/query/admin/retirement/trigger.go:153-198` (mark),
-  `go/internal/query/admin/retirement/trigger.go:207-247` (fence, purge).
+- Handler: `go/internal/query/admin/retirement/handler.go:114-171`
+  at the pinned parent; the selector resolve is
+  `handler.go:205-224`. The request body carries `repositories`
+  (1–25 selectors), `reason`, and `idempotency_key`, all mandatory
+  (`handler.go:100-138`). Resolution is all-or-nothing before any
+  write; a cancel after a committed step answers 499 with that step
+  durable and the same key resumes
+  (`handler.go:166-171`).
 - Mark: `go/internal/storage/postgres/repository_retirements.go:144-151`.
-  Fence: `go/internal/storage/postgres/repository_retirements_fence_attempt.go:20-102`
-  with SQL in `go/internal/storage/postgres/repository_retirements_fence_sql.go:14-110`.
-  Purge: `go/internal/storage/postgres/repository_retirements_purge.go:184-322`
-  with SQL in `go/internal/storage/postgres/repository_retirements_purge_sql.go:13-184`
-  and leftovers in
-  `go/internal/storage/postgres/repository_retirements_purge_sweep.go:75-107`.
-- Wiring: `go/internal/query/serve_adapters_data.go:308-318`. The repository
-  catalog matcher is core's `stores.content` reader
-  (`go/internal/query/serve_adapters_data.go:275`,
-  `go/internal/query/serve_adapters_data.go:309`); its handle in the
-  satellite is unverified.
-- In-handler gate: Mode set and not all-scopes is refused
-  (`go/internal/query/admin/retirement/handler.go:134-138`); a shared key
-  always passes.
+  Fence: `repository_retirements_fence_attempt.go:20-102` with SQL in
+  `repository_retirements_fence_sql.go:14-110`. Purge:
+  `repository_retirements_purge.go:184-322` with SQL in
+  `repository_retirements_purge_sql.go:13-184`.
+- Mount: `MountAdminRepositoryRetirements`
+  (`mutation.go:312-334` in coreserve v0.5.0), behind core's
+  shared-principal guard, over the writer pool DB including the
+  catalog matcher `query.NewContentReader(deps.DB)` — the matcher
+  handle is the writer pool DB; the satellite constructs no matcher,
+  fencer, or purger. `Deps.Audit` receives per-repository
+  `admin_retirement_action` events. No fence or purge budget knob
+  exists: the mount godoc says "no fence or purge budget: core's
+  defaults apply".
+- Exactly ONE route is owned: `POST
+  /api/v0/admin/repository-retirements`. The brief's keyless GET does
+  not exist: the census lists no GET for #333, the mount registers
+  only the POST pattern (`mutation_mounts_test.go`), and GET on the
+  mounted mux answers 405. Do not add, map, or special-case any GET.
 
 ## Tables and verbs
 
-Source-derived, incomplete and not measured; core's exported manifest
-replaces it when merged. The
-purge deletes exactly 33 distinct tables, one `DELETE FROM` each, in
-`go/internal/storage/postgres/repository_retirements_purge_sql.go`: 29
-leftover deletes before the scope delete, `ingestion_scopes` itself, then
-`supply_chain_impact_scope_pass_state` and
-`package_manifest_consumption_key_dirty_scopes` and
-`relationship_generations` after the cascade. Each is its own row below
-(`ingestion_scopes` is in the fence row, with its fence verbs).
+Measured: the 104-row manifest, exported as the
+`AdminMutationRepositoryRetirements` row of `AdminMutationOperations()`
+with `Audits:true` (`coreserve/mutation.go:130` at v0.5.0), with core
+live proof `TestRepositoryRetirementsLeastPrivilegeLive`. Privileges:
+SELECT 50 / INSERT 5 / UPDATE 7 / DELETE 40 / USAGE 2; 179 necessity
+units. Live roles are built only from `Grant.Statement` plus
+`AdminMutationSchemaProbeGrants` (schema USAGE, PUBLIC revoked).
+DELETE is table-level on exactly 40 tables; no DELETE on the
+tombstone table, no `admin_replay_requests` row, and no
+`governance_audit_events` row in the writer manifest.
 
-| Table | Verbs | Reason | Citation |
-| --- | --- | --- | --- |
-| `repository_retirements` | INSERT, UPDATE, SELECT (FOR UPDATE) | mark: pending/fenced tombstone with `ON CONFLICT (repo_id, idempotency_key_hash) DO UPDATE` (same-key resume); purge claims it `FOR UPDATE` and completes it | `go/internal/storage/postgres/repository_retirements.go:144-151`, `go/internal/storage/postgres/repository_retirements_purge_sql.go:17-18`, `go/internal/storage/postgres/repository_retirements_purge_sql.go:180-183` |
-| `ingestion_scopes` | SELECT, UPDATE, DELETE (FOR NO KEY UPDATE, NOWAIT) | fence: resolve, row lock, null the active-generation pointer; purge: NOWAIT scope lock and the scope delete | `go/internal/storage/postgres/repository_retirements_fence_sql.go:35-36`, `go/internal/storage/postgres/repository_retirements_fence_sql.go:69-70`, `go/internal/storage/postgres/repository_retirements_purge_sql.go:26-27`, `go/internal/storage/postgres/repository_retirements_purge_sql.go:163` |
-| `scope_generations` | SELECT, UPDATE | fence: precheck count, generation pairs, supersede; purge: terminal-gate read | `go/internal/storage/postgres/repository_retirements_fence_sql.go:37-38`, `go/internal/storage/postgres/repository_retirements_fence_sql.go:67-68`, `go/internal/storage/postgres/repository_retirements_purge_sql.go:33-35` |
-| `fact_work_items` | SELECT, UPDATE, LOCK TABLE EXCLUSIVE | fence: lease checks, the table fence, supersede projector and reducer rows | `go/internal/storage/postgres/repository_retirements_fence_sql.go:29-34`, `go/internal/storage/postgres/repository_retirements_fence_sql.go:63`, `go/internal/storage/postgres/repository_retirements_fence_sql.go:75-83`, `go/internal/storage/postgres/repository_retirements_fence_sql.go:90-98` |
-| `fact_work_item_leases` | DELETE | fence: clear lease-mirror rows of the marked reducer rows | `go/internal/storage/postgres/repository_retirements_fence_sql.go:101-105` |
-| `repository_reindex_requests` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:53` |
-| `repository_selection_observations` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:54` |
-| `content_files` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:59` |
-| `content_entities` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:60` |
-| `content_file_references` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:61` |
-| `repository_refs` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:62` |
-| `shared_projection_intents` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:69` |
-| `shared_projection_unroutable_intents` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:71` |
-| `collector_generation_dead_letters` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:77` |
-| `supply_chain_impact_write_admission` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:91` |
-| `reducer_readiness_waits` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:110` |
-| `reducer_waiting_items` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:114` |
-| `projection_decision_evidence` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:117` |
-| `projection_decisions` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:119` |
-| `crossplane_satisfied_by_redrive_state` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:120` |
-| `crossplane_satisfied_by_redrive_target_ledger` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:121` |
-| `service_materialization_generations` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:122` |
-| `code_function_fingerprint` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:123` |
-| `code_fingerprint_band` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:124` |
-| `function_summaries` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:125` |
-| `function_sources` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:126` |
-| `function_graph_ids` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:127` |
-| `content_file_ref_deltas` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:128` |
-| `content_file_ref_delta_bases` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:129` |
-| `config_artifact_paths` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:130` |
-| `infra_resource_entities` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:131` |
-| `infra_resource_entity_dirty_repos` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:132` |
-| `package_manifest_consumption_key_dirty_scopes` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:133` |
-| `relationship_generations` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:134` |
-| `relationship_evidence_facts` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:143` |
-| `relationship_candidates` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:144` |
-| `supply_chain_impact_scope_pass_state` | DELETE | purge leftover | `go/internal/storage/postgres/repository_retirements_purge_sql.go:173` |
-| `tenant_scope_grants` | SELECT | purge pre-count; the rows are removed by the scope-delete cascade, whose privilege need is UNKNOWN | `go/internal/storage/postgres/repository_retirements_purge_sql.go:42-48` |
-| `tenant_repository_grants` | SELECT | purge pre-count; the rows are removed by the scope-delete cascade, whose privilege need is UNKNOWN | `go/internal/storage/postgres/repository_retirements_purge_sql.go:42-48` |
-| `identity_role_scope_targets` | SELECT | purge pre-count; the rows are removed by the scope-delete cascade, whose privilege need is UNKNOWN | `go/internal/storage/postgres/repository_retirements_purge_sql.go:42-48` |
-| `identity_role_repository_targets` | SELECT | purge pre-count; the rows are removed by the scope-delete cascade, whose privilege need is UNKNOWN | `go/internal/storage/postgres/repository_retirements_purge_sql.go:42-48` |
-| `service_evidence_snapshots` | SELECT | purge pre-count; the rows are removed by the scope-delete cascade, whose privilege need is UNKNOWN | `go/internal/storage/postgres/repository_retirements_purge_sql.go:42-48` |
+| Table | Grants |
+| --- | --- |
+| schema `public` | USAGE |
+| `code_fingerprint_band` | DELETE (table-level); SELECT (repo_id) |
+| `code_function_fingerprint` | DELETE (table-level); SELECT (repo_id) |
+| `collector_generation_dead_letters` | DELETE (table-level); SELECT (scope_id) |
+| `config_artifact_content_versions` | INSERT (bumped_at, bumped_xid, repo_id, version trigger `config_artifact_fence_pending_commit`); SELECT (bumped_at, bumped_xid, repo_id, version trigger `config_artifact_fence_pending_commit`); UPDATE (bumped_at, bumped_xid, version trigger `config_artifact_fence_pending_commit`) |
+| `config_artifact_fence_pending` | DELETE (— trigger `config_artifact_fence_pending_commit`); INSERT (bumped_xid, repo_id trigger `content_files_version_fence_delete`); SELECT (bumped_xid, repo_id trigger `config_artifact_fence_pending_commit`) |
+| `config_artifact_paths` | DELETE (table-level); SELECT (repo_id) |
+| `container_image_identity_activation_epoch_seq` | USAGE (— trigger `ingestion_scopes_container_image_identity_state_reset`) |
+| `container_image_identity_scope_state` | INSERT (activation_epoch, active_generation_id, scope_id trigger `ingestion_scopes_container_image_identity_state_reset`); SELECT (activation_epoch, active_generation_id, scope_id trigger `ingestion_scopes_container_image_identity_state_reset`); UPDATE (activation_epoch, active_generation_id, active_set_id, fencing_token, published_claim_epoch, source_fact_key, updated_at trigger `ingestion_scopes_container_image_identity_state_reset`) |
+| `content_entities` | DELETE (table-level); SELECT (repo_id) |
+| `content_file_ref_delta_bases` | DELETE (table-level); SELECT (repo_id) |
+| `content_file_ref_deltas` | DELETE (table-level); SELECT (repo_id) |
+| `content_file_references` | DELETE (table-level); SELECT (repo_id) |
+| `content_files` | DELETE (table-level); SELECT (repo_id) |
+| `crossplane_satisfied_by_redrive_state` | DELETE (table-level); SELECT (xrd_scope_id) |
+| `crossplane_satisfied_by_redrive_target_ledger` | DELETE (table-level); SELECT (target_scope_id) |
+| `fact_records` | SELECT (scope_id) |
+| `fact_work_item_leases` | DELETE (table-level); SELECT (work_item_id) |
+| `fact_work_items` | DELETE (table-level); SELECT (claim_until, failure_class, failure_details, failure_message, generation_id, scope_id, stage, status, updated_at, work_item_id); UPDATE (claim_until, failure_class, failure_details, lease_owner, status, updated_at) |
+| `function_graph_ids` | DELETE (table-level); SELECT (repo) |
+| `function_sources` | DELETE (table-level); SELECT (repo) |
+| `function_summaries` | DELETE (table-level); SELECT (repo) |
+| `identity_role_repository_targets` | SELECT (scope_id) |
+| `identity_role_scope_targets` | SELECT (scope_id) |
+| `infra_resource_entities` | DELETE (table-level); SELECT (repo_id) |
+| `infra_resource_entity_dirty_repos` | DELETE (table-level); INSERT (marked_at, repo_id trigger `content_entities_infra_dirty_delete`); SELECT (marked_at, repo_id); UPDATE (marked_at trigger `content_entities_infra_dirty_delete`) |
+| `ingestion_scopes` | DELETE (table-level); SELECT (partition_key, payload, scope_id, scope_kind); UPDATE (active_generation_id) |
+| `package_manifest_consumption_key_dirty_scopes` | DELETE (table-level); SELECT (scope_id) |
+| `package_manifest_consumption_keys` | DELETE (table-level); SELECT (generation_id, scope_id) |
+| `package_registry_identity_keys` | DELETE (table-level); SELECT (generation_id, scope_id) |
+| `projection_decision_evidence` | DELETE (table-level); SELECT (decision_id) |
+| `projection_decisions` | DELETE (table-level); SELECT (decision_id, repository_id) |
+| `reducer_readiness_waits` | DELETE (table-level); SELECT (scope_id) |
+| `reducer_waiting_items` | DELETE (table-level); SELECT (scope_id) |
+| `relationship_candidates` | DELETE (table-level); SELECT (generation_id) |
+| `relationship_evidence_facts` | DELETE (table-level); SELECT (generation_id) |
+| `relationship_generations` | DELETE (table-level); SELECT (generation_id, scope) |
+| `relationship_reference_candidate_keys` | DELETE (table-level); SELECT (generation_id, scope_id) |
+| `repository_refs` | DELETE (table-level); SELECT (repo_id) |
+| `repository_reindex_requests` | DELETE (table-level); SELECT (scope_id) |
+| `repository_retirements` | INSERT (actor_class, actor_id_hash, generation_ids_hash, idempotency_key_hash, phase, reason_code, reason_hash, repo_id, requested_at, retirement_id, scope_id, scope_id_hash, state, updated_at); SELECT (idempotency_key_hash, phase, readmitted_at, repo_id, retirement_id, rows_deleted, scope_id, state); UPDATE (phase, retired_at, rows_deleted, state, updated_at) |
+| `repository_selection_observations` | DELETE (table-level); SELECT (scope_id) |
+| `scope_generations` | SELECT (generation_id, scope_id, status); UPDATE (status, superseded_at) |
+| `security_alert_reconciliation_keys` | DELETE (table-level); SELECT (generation_id, scope_id) |
+| `service_evidence_snapshots` | SELECT (generation_id) |
+| `service_materialization_generations` | DELETE (table-level); SELECT (generation_id, scope_id) |
+| `shared_projection_intents` | DELETE (table-level); SELECT (repository_id, scope_id) |
+| `shared_projection_unroutable_intents` | DELETE (table-level); SELECT (repository_id, scope_id) |
+| `supply_chain_impact_scope_pass_state` | DELETE (table-level); SELECT (scope_id) |
+| `supply_chain_impact_write_admission` | DELETE (table-level); SELECT (scope_id) |
+| `tenant_repository_grants` | SELECT (scope_id) |
+| `tenant_scope_grants` | SELECT (scope_id) |
 
-The scope delete cascades generations and every generation-FK and scope-FK
-table, and the per-fact key sidecars are pruned first by
-`factkeys.DeleteGenerations`
-(`go/internal/storage/postgres/repository_retirements_purge.go:280-297`).
-Neither the cascade set nor the sidecar tables are enumerated here; both
-are UNKNOWN. The purge SQL header states the narrowing:
-`go/internal/storage/postgres/repository_retirements_purge_sql.go:6-12`.
-
-`LOCK TABLE ... IN EXCLUSIVE MODE` on `fact_work_items` needs UPDATE,
-DELETE, TRUNCATE or MAINTAIN, and the retirement role needs DELETE on 33
-tables plus the cascade. That is the purge-authority owner decision (README,
-Owner decisions 3). The type comment of the mark store says wiring passes
-the read store, but production wiring passes the writer handle
-(`go/internal/storage/postgres/repository_retirements.go:124-128`,
-`go/internal/query/serve_adapters_data.go:311`), so the mark INSERT needs a
-writer grant.
+`LOCK TABLE ... IN EXCLUSIVE MODE` on `fact_work_items` needs
+UPDATE, DELETE, TRUNCATE or MAINTAIN (README, Role and grant
+discipline). The `fact_work_items` DELETE row is also the fence
+authority. The sequence row covers the cascade-queued invoker
+trigger `ingestion_scopes_container_image_identity_state_reset`,
+which fires as the calling role on the fence's active-pointer null
+pre-18 semantics (parent `repository-retirements.md` Cascade +
+Residual 8); that is why the wirer adds the D5 satellite guard.
 
 ## Transaction and locks
 
 - Mark: one autocommit statement per repository, committed before the
   fence
   (`go/internal/query/admin/retirement/trigger.go:171-206`,
-  `go/internal/storage/postgres/repository_retirements.go:173`).
-- Fence: one transaction for the whole request after a lock-free drain.
-  Order: advisory key, scope row locks, under-lock budget recheck, 1 s
-  `LOCK TABLE fact_work_items IN EXCLUSIVE MODE`, live-lease recheck,
-  marks, marker rows, assertion, commit
-  (`go/internal/storage/postgres/repository_retirements_fence_attempt.go:111-203`,
-  `go/internal/storage/postgres/repository_retirements_fence_attempt.go:212-259`).
+  `go/internal/storage/postgres/repository_retirements.go:173` at the
+  pinned parent).
+- Fence: one transaction for the whole request after a lock-free
+  drain. Order: advisory key, scope row locks, under-lock budget
+  recheck, 1 s `LOCK TABLE fact_work_items IN EXCLUSIVE MODE`,
+  live-lease recheck, marks, marker rows, assertion, commit
+  (`repository_retirements_fence_attempt.go:111-203`,
+  `repository_retirements_fence_attempt.go:212-259`).
 - The advisory lock is taken per repository, sorted, with
   `pg_advisory_xact_lock(hashtext($1), hashtext($2))` in the namespace
-  `deferred_relationship_maintenance`
-  (`go/internal/storage/postgres/repository_retirements_fence_attempt.go:122-130`,
-  `go/internal/storage/postgres/lock/deferred_maintenance.go:20`,
-  `go/internal/storage/postgres/lock/deferred_maintenance.go:32`,
-  `go/internal/storage/postgres/lock/deferred_maintenance.go:60-79`).
-  The line `go/internal/storage/postgres/repository_retirements_fence_sql.go:63`
-  is the table lock only; the advisory SQL is not in that file.
-- The scope locks use `FOR NO KEY UPDATE`
-  (`go/internal/storage/postgres/repository_retirements_fence_sql.go:35-36`).
-  While the EXCLUSIVE lock is held through the marks, marker write and
-  assertion, every `fact_work_items` writer cluster-wide stalls
-  (`go/internal/storage/postgres/repository_retirements_fence.go:195-203`).
+  `deferred_relationship_maintenance`.
+- The scope locks use `FOR NO KEY UPDATE`. While the EXCLUSIVE lock is
+  held through the marks, marker write and assertion, every
+  `fact_work_items` writer cluster-wide stalls
+  (`repository_retirements_fence.go:195-203`).
 - Purge: one transaction per repository. It claims the tombstone `FOR
-  UPDATE`, takes the scope rows with `FOR NO KEY UPDATE NOWAIT` (a miss is
-  the designed `scope_lock_busy` exit), reads the terminal gate, takes two
-  derive advisory locks, deletes the leftovers, prunes key sidecars,
-  deletes the scopes and completes the tombstone
-  (`go/internal/storage/postgres/repository_retirements_purge.go:184-322`,
-  `go/internal/storage/postgres/repository_retirements_purge_sql.go:26-27`).
-- The two derive advisory locks are the infra inventory lock and the
-  config-artifact lock, taken before any content delete and bounded by a
-  transaction-local `lock_timeout`
-  (`go/internal/storage/postgres/repository_retirements_purge_sweep.go:195-243`).
-  The lock SQL itself lives in packages not read here.
+  UPDATE`, takes the scope rows with `FOR NO KEY UPDATE NOWAIT` (a miss
+  is the designed `scope_lock_busy` exit), reads the terminal gate,
+  takes two derive advisory locks, deletes the leftovers, prunes key
+  sidecars, deletes the scopes and completes the tombstone
+  (`repository_retirements_purge.go:184-322`).
+- Lock order is core's (sorted advisory repo keys -> sorted scope rows
+  `FOR NO KEY UPDATE` -> `LOCK TABLE fact_work_items EXCLUSIVE`; per
+  purge: tombstone `FOR UPDATE` -> scope `NOWAIT` -> derive advisory
+  locks -> deletes in core order). The `fact_work_items` DELETE in the
+  manifest exists to authorize the LOCK TABLE, not to delete rows.
 
 ## Idempotency and ledger
 
 - The key is not in `admin_replay_requests`. It is stored hashed in the
-  tombstone (`idempotency_key_hash`), and a same-key retry resumes the open
-  row; a different key while a row is open fails with the already-open
-  refusal, answered as 409
-  (`go/internal/storage/postgres/repository_retirements.go:153-156`,
-  `go/internal/query/admin/retirement/handler.go:180-183`).
+  tombstone (`idempotency_key_hash`), and a same-key retry resumes the
+  open row; the terminal duplicate semantics are strict: same-key
+  re-POST after completion is 400 `no repository matched`
+  (selectors no longer resolve) and opens nothing
+  (`repository_retirements.go:153-156`,
+  `handler.go:180-183`). Do not smooth this into a 202 replay.
 - The handler refuses before any write: 1 to 25 selectors, reason, key,
   authorization, selector resolution, with a denial audit each
-  (`go/internal/query/admin/retirement/handler.go:114-150`). Resolution is
-  all-or-nothing and records nothing
-  (`go/internal/query/admin/retirement/handler.go:202-224`).
-- Each step commits on its own, so a cancel after a step answers 499 with
-  that step's work durable and a re-POST with the same key resumes
-  (`go/internal/query/admin/retirement/handler.go:166-171`). A repository
-  whose purge is `blocked` stays fenced and the operator's re-POST retries
-  the same fenced row
-  (`go/internal/storage/postgres/repository_retirements_purge.go:38-47`).
-- The actor class and hash are persisted in the tombstone row
-  (`go/internal/query/admin/retirement/trigger.go:176-180`).
+  (`handler.go:114-150`). Resolution is all-or-nothing and records
+  nothing (`handler.go:202-224`).
+- Each step commits on its own, so a cancel after a step answers 499
+  with that step's work durable and a re-POST with the same key resumes
+  the open row (`handler.go:166-171`). A repository whose purge is
+  `blocked` stays fenced and the operator's re-POST retries the same
+  fenced row (`repository_retirements_purge.go:38-47`).
+- Success is 202, one entry per repo, `completed` or `blocked` with
+  `blocked_reason` in `scope_lock_busy`, `derive_lock_busy`, or
+  `terminal_not_reached`; `duplicate:true` marks resumed repos.
+  Fence refusal (over-budget/drain/lock-budget) is 409; any other
+  mark/fence/purge error is 500 with per-repo `failed`/`refused` /
+  `not_attempted` entries and core's fixed detail.
+- Measured deviation at the pin: a different key while a tombstone is
+  open answers 500 `failed`, not 409. Core's handler maps an unwrapped
+  `ErrRetirementAlreadyOpen` to 409, but the bounded store masks the
+  open-index name (`postgres store statement failed`), so the mark
+  fails generically and no second row opens. Core's 409 proof is
+  fake-marker-only at the pin. The satellite preserves the measured
+  behavior exactly.
+- A blocked exit measured deterministically is `derive_lock_busy` (a
+  held derive advisory lock; the purge's bounded wait expires and the
+  row stays). A same-request scope-row hold cannot reach the purge's
+  NOWAIT gate: the fence takes the scope locks blocking-first ahead of
+  the purge, so it stalls the fence instead (measured: the fenced
+  request waited out the hold and then answered gracefully).
 
 ## Audit ordering
 
-- Per repository, never one event per request. `accepted` is appended after
-  each mark commits, then per repository `refused` at the fence, `failed` or
-  `blocked`, or `completed` after the purge
-  (`go/internal/query/admin/retirement/trigger.go:204-205`,
-  `go/internal/query/admin/retirement/trigger.go:223-246`,
-  `go/internal/query/admin/retirement/trigger.go:264-276`).
-- Handler denials: invalid request, missing reason, missing key,
-  unauthorized, selector problems
-  (`go/internal/query/admin/retirement/handler.go:115-146`). Events carry
-  the hashed key as the correlation id and the hashed scope id
-  (`go/internal/query/admin/retirement/trigger.go:406-430`).
-- Each append is bounded at 500 ms, its error is discarded, a nil appender
-  drops events, and none is transactional with a step (README, Audit).
+- Per repository, never one event per request. `accepted` is appended
+  after each mark commits, then per repository `refused` at the fence,
+  `failed` or `blocked`, or `completed` after the purge
+  (`trigger.go:204-205`, `trigger.go:223-246`,
+  `trigger.go:264-276`). The event type is `admin_retirement_action`;
+  handler denials carry `repository_retire_refused_*` reason codes
+  (`handler.go:115-156`). Events carry the hashed key as the
+  correlation id and the hashed scope id
+  (`trigger.go:406-430`).
+- Each append is bounded at 500 ms, its error is discarded, a nil
+  appender drops events, and none is transactional with a step (README,
+  Audit). The lane requires the appender anyway (unlike #328): ON with
+  no audit DSN is the local 503, never a silent no-audit serve.
+- A mark-failure that is not already-open audits nothing (only the
+  already-open arm audits `refused`); the fence-error arm audits
+  `refused` per repo; the purge-error arm audits `failed` per repo.
 
 ## Deadlines and drain
 
-Four numbers apply, and the fence deadline alone exceeds what eshu-api allows today:
+DEFERRED by design (arbiter ruling 2026-12-01), mirroring #328's
+ruling verbatim in structure. No satellite deadline is added: no
+`TimeoutHandler`, no context wrapper, no `ResponseController`
+extension, no change to `serverWriteTimeout` (45 s), the 57 s
+`minDrainBudget` floor, drain budget, or chart grace; no
+deadline/drain/fence/purge-budget env var (core exposes no such knob
+— mount godoc: "no fence or purge budget: core's defaults apply").
+Verified non-composing numbers: core fence deadline 5m30s from request
+start (drain bound 5m, fenced-section budget 30s, 1 s table-lock
+attempts; parent `repository_retirements_fence.go:39-47`), purge
+derive-lock waits bounded inside core's defaults, OFF relay cut 30 s
+(`api/dispatch.go:46`), server WriteTimeout 45 s (bounds the write,
+not by itself the handler ctx), drain force-close at default 60 s.
+Differential parity is claimed only for requests completing within
+the OFF 30 s bound. Critical #333-specific consequence (contrast
+#328): past those bounds ON does NOT roll back as one unit — each
+committed step (mark / fence / per-repo purge) stays durable, an
+uncommitted step cancels, and convergence is by same-key re-POST.
+Flipping ON in any deployed environment is prohibited until owner
+decisions 1–4 below are answered.
 
-1. The fence deadline is 5 minutes 30 seconds from request start, with a
-   5 minute reducer-drain bound, a 30 second fenced-section budget and a 1 s table
-   lock attempt
-   (`go/internal/storage/postgres/repository_retirements_fence.go:36-50`).
-2. The purge waits up to 10 s per derive lock and 30 s per request, then
-   100 ms attempts
-   (`go/internal/storage/postgres/repository_retirements_purge_sweep.go:109-127`,
-   `go/internal/storage/postgres/repository_retirements_purge.go:44-53`).
-   Its comment sizes that margin inside core's 6 minute API write deadline
-   (`go/internal/storage/postgres/repository_retirements_purge_sweep.go:114-120`).
-3. eshu-api bounds the relay at 30 s (`api/dispatch.go:46`) and the server
-   write timeout at 45 s (`cmd/eshu-api/main.go:156`). The OFF lane already
-   cuts at 30 s.
-4. A request is capped at 25 repositories, 5000 generations and 20000
-   reducer rows
-   (`go/internal/storage/postgres/repository_retirements_fence.go:25-34`).
+## Lane
 
-The route-level deadline is an open design item of this leaf. A handler
-budget above the 45 s write timeout must raise the 57 s eshu-api drain
-floor in the same change (`cmd/eshu-api/drain_config.go:30-38`,
-`cmd/eshu-api/drain_config.go:50-54`). An open tombstone left by a pod kill
-is resumed only by the same key. SIGTERM no longer strands a key: eshu-api
-drains first (README, Cross-cutting risks). A SIGKILL, OOM kill or node
-loss still does, and ledger rows never expire. A request still running when
-the default 60 s drain budget ends is force-closed; its fence deadline is 5
-minutes 30 seconds, far above that budget. A forced close cancels a step
-that has not committed.
-
-## Contention proof
-
-Added to the common harness; build on core's proof matrix
-(`go/internal/storage/postgres/retirement-proof-matrix.md:1-118`):
-
-- Same-key resume from two replicas gives one tombstone per repository; a
-  different key gets 409.
-- Retirement against refinalize, live claims and an ingester write over the
-  same repositories: measure the table-lock hold and claim recovery, zero
-  40P01.
-- Purge against a derive holding the advisory locks reports
-  `derive_lock_busy` with nothing written, and against retention reports
-  `scope_lock_busy`.
-- Two requests with overlapping repository sets, locked in sorted order.
-- A replica SIGKILL between mark, fence and purge: the same key resumes.
+- Wirer: `cmd/eshu-api/admin_mut_repository_retirements_boot.go`
+  registers `wireRepositoryRetirements` for
+  `api.AdminMutationRepositoryRetirements`; the
+  `wireRepositoryRetirementsWith` seam mirrors the auditing siblings
+  (`admin_mut_skip_boot.go:32-48`), plus the D5 version seam: after the
+  writer probe passes and before mounting, one bounded
+  `server_version_num` read over the writer DB refuses anything below
+  PostgreSQL 18 with a missing piece (the sole satellite-added runtime
+  check; core's Residual 8 explicitly recommends the satellite host
+  check).
+- Flag `ESHU_API_ADMIN_MUTATION_REPOSITORY_RETIREMENTS_COMPUTE`, read
+  once at boot, default OFF. OFF is byte-for-byte today's write-through
+  on the route, its slash twin, and the `/api/v1` alias, including the
+  30 s relay bound and its permanent 503 on timeout. ON without a
+  configured writer pool, audit appender, passing probes, PG18, or a
+  clean mount is the local 503 `unconfigured`, never a forward.
+- Writer pool `ESHU_API_ADMIN_WRITE_REPOSITORY_RETIREMENTS_DSN`,
+  ceiling `ESHU_API_ADMIN_WRITE_REPOSITORY_RETIREMENTS_MAX_CONNS`
+  (default/min 2, `internal/adminwrite/budget.go:11-13`), label
+  `admin_mutation_repository_retirements`, primary-pinned through the
+  existing `adminwrite` connector plus `coreserve.NewBoundedConnector`.
+  No new env vars of any kind.
+- Missing-piece set (each answers local 503, never forward, never
+  boot refusal): nil Writer/Audit/Probe seam; writer pool absent;
+  audit appender absent/nil without missing text; writer probe not
+  `compatible` (`unknown`/`incompatible`/failed all fail closed);
+  audit probe failure; D5 version guard failure; mount error. ONLY a
+  registry miss
+  (`adminMutationManifest(coreserve.AdminMutationRepositoryRetirements)`
+  → false) refuses the boot. `AdminMutationDeps{DB, Audit,
+  Instruments-or-nil}` — Audit is passed, never nil-swallowed.
+- Probe and role construction: roles are built ONLY from
+  `Grant.Statement` over `manifest.Grants` (writer) and
+  `GovernanceAuditAppendGrants()` (audit), each additionally holding
+  `AdminMutationSchemaProbeGrants`, schema USAGE with PUBLIC revoked.
+  The probe call passes `manifest.Grants` unchanged (sequence row
+  included); never filter, reorder, or augment rows satellite-side.
+- The lane host's `RequireAuth` gate is unchanged: no shared context
+  answers core's own guard 503 (not the lane's), a non-shared
+  credential the host 401/403, before the body is read.
 
 ## Lane proof
 
-The common lane proof applies. Operation-specific additions:
+Hermetic (`admin_mut_repository_retirements_boot_test.go`,
+`admin_mut_repository_retirements_guard_test.go`, mirroring the
+sibling names):
+`TestRepositoryRetirementsLaneOffForwardsByteForByte` (route, slash
+twin, `/api/v1`; DSN set but flag off → forwarded, pool unused),
+`TestRepositoryRetirementsLaneOnServesCoreHandlerLocally` (zero core
+calls; slash twin and subpath → library 404),
+`TestRepositoryRetirementsLaneOnInjectsSharedPrincipal` (writer pool,
+non-nil audit appender, lane instruments),
+`TestRepositoryRetirementsLaneOnUnconfigured` (each D3 missing piece
+plus the D5 version cases → local 503),
+`TestRepositoryRetirementsLaneVersionGuard` (170000/read-error refuse,
+180007 mounts),
+`TestRepositoryRetirementsLaneCrossWiredMountFails` (another op's
+mount leaves the route 404),
+`TestRepositoryRetirementsLaneRegistryMissRefusesBoot`,
+`TestRepositoryRetirementsLaneOperationNamesAgree` (api = adminwrite
+= coreserve = `repository_retirements`; POST route; audits true; 104
+grants; 40 DELETE tables exactly; exactly 1 sequence row; no
+`admin_replay_requests`/`governance_audit_events` /
+`repository_retirements`-DELETE row),
+`TestRepositoryRetirementsLaneRollback` (ON→OFF byte-for-byte),
+`TestRepositoryRetirementsLaneBinaryProbeFailsClosed` (real `build()`,
+unreachable writer),
+`TestRepositoryRetirementsLaneWirerDirectSeams` (nil instruments still
+mounts; probe runs against the manifest incl. the sequence row),
+`TestRepositoryRetirementsLaneMountKeepsCoreGuard` (no shared context
+→ core's guard 503 with zero store contacts; GET → 405 from the
+library mux).
 
-- All outcomes (`accepted`, `completed`, `blocked`, `refused`, `failed`)
-  and the per-repository audit events match core.
-- The ON lane's behavior at the 30 s, 45 s and fence-deadline bounds is
-  proven, not assumed.
-- The 33 DELETE targets in the manifest equal core's purge at the consumed
-  pin, checked by the live least-privilege test.
+Sensitivity mutation (exactly one, recorded): cross-wire the
+production wirer to `coreserve.MountAdminSkip` and observe
+`TestRepositoryRetirementsLaneOnServesCoreHandlerLocally` red (404
+where core's 400 belongs); restore and observe green.
+(`TestRepositoryRetirementsLaneOperationNamesAgree` is
+mount-independent — manifest data, not wiring — so it stays green
+under the mutation; that is expected, not a gap.)
+
+Live (`TestAdminMutationRepositoryRetirementsLive`, disposable
+PostgreSQL 18.6 scratch database asserting `server_version_num >=
+180000` at setup, core bootstrap at the pinned parent, roles from
+`Grant.Statement` only, schema USAGE with PUBLIC revoked; full run
+49 s):
+serves in all three plan modes (202 `completed` `duplicate:false`;
+all seeded rows gone; tombstone complete with a counted ledger;
+exactly one tombstone; audit accepted + completed as `shared_token`;
+no ledger row; lane ok counter moves; pool gauge is 2; core funnel
+accepted 1 and completed 1);
+duplicate matrix (keyless, missing reason, 0 and 26 selectors,
+unknown and mixed selectors with nothing opened, malformed bodies →
+400; same-key-after-completion → 400 no-repo-matched opening nothing;
+header `Idempotency-Key` without body key → 400; wrong key → host
+401; slash twin ON → library 404);
+resume fence-interrupt (sequence USAGE revoked post-boot → 500 with a
+`refused` entry, tombstone pending/fenced open, exactly one
+tombstone; different key → measured 500 `failed` with no second row —
+see the deviation note; restore + same key → 202 `completed`
+`duplicate:true`, one tombstone, scope gone; audit delta accepted x2,
+refused x1, completed x1);
+resume purge-interrupt (DELETE on `content_files` revoked → 500,
+content intact, tombstone open; restore + same key → 202
+`completed` `duplicate:true`, full end state);
+resume blocked (held infra derive lock → 202
+`blocked`/`derive_lock_busy` in ~10 s with nothing purged; release →
+202 `completed`);
+fence-hold (LOCK TABLE held → graceful non-deadlock answer with no
+leaked internals; release → 202 `completed`; deadlocks delta 0;
+observed 37.8 s wall);
+denial matrix as 42501 with a positive control, every denied column
+first confirmed in `information_schema` (11 writer denials incl.
+tombstone DELETE/UPDATE, any governance/ledger access, withheld
+payload/status/trigger columns, cascade-only `fact_records` DELETE,
+sequence `setval`, TRUNCATE; 4 audit denials);
+fail-closed set (sequence-unit-removed and one-purge-DELETE-removed
+provision → probe `incompatible` → local 503, rows unchanged;
+superuser writer login refused; audit role without probe rows;
+either DSN absent with the anti-#328 audit row; one login serving
+writer+audit refuses the boot);
+grant-revoked-after-boot (DELETE on `content_files` revoked → core's
+fixed 500 with no role/password/SQL/grants/42501 in the body, durable
+state exactly the committed steps, retry same 500, re-grant + same key
+converges; lane failed counter moves; logs carry the store error
+with SQLSTATE 42501);
+contention (six concurrent same-key posts: at least one `completed`,
+every 202 `completed` or `blocked`, non-202 only post-purge 400 and
+the serializing classes, exactly one tombstone, scope ledger
+`ingestion_scopes=1` matching the reference seed, scopes gone,
+deadlocks delta 0; overlapping different-key sets serialize on the
+open index with at least one winner, then every repo converges via
+same-key retries with zero deadlocks).
+Retirement-vs-refinalize and SIGKILL-between-steps legs were not run;
+the record states they rest on core's proof
+(`TestRepositoryRetirementsLeastPrivilegeLive` plus the stages and
+concurrency proofs at the pin).
+
+## Contention proof
+
+- Six concurrent same-key posts for one repo (2 replicas x 4 conns):
+  invariants, not counts — observed completed 1, blocked 0, scope
+  ledger `ingestion_scopes=1` equal to the sequential reference,
+  exactly one tombstone, deadlocks delta 0. The full-ledger equality
+  is deliberately NOT pinned: the merge is winner-takes-all, so
+  fence-attributed leftover counts vary with fence interleaving while
+  the scope half stays exact.
+- Overlapping different-key sets serialize on the open-tombstone
+  index (observed winners 1 of 2): the loser 500s on the bounded
+  already-open signal, never deadlocks, and every repo converges via
+  same-key retries (a repo stranded by a gone sibling converges on a
+  subset retry under its own key). Zero 40P01 throughout.
+- While `LOCK TABLE fact_work_items IN EXCLUSIVE MODE` is held, a
+  retirement answers gracefully (no 40P01, no leaked internals) and
+  the same key completes after release with recovery after commit.
+- A held infra derive advisory lock answers 202
+  `blocked`/`derive_lock_busy` after the bounded derive wait
+  (observed ~10 s) with nothing written.
+- Not run here: retirement-vs-refinalize and SIGKILL-between-steps
+  (rest on core's proof, as recorded above).
 
 ## Blocked on
 
-- The common blockers (README, Operations): scaffolding and the coreserve
-  release that exports this operation's mount and manifest, plus a
-  constructor for the repository catalog matcher and the fencer and purger
-  wiring (planned v0.6.0, not merged; eshu-hq/eshu#11666). Core already has
-  the guarded mount `MountRetireRepository`
-  (`go/internal/query/admin/retirement/handler.go:88-95` at `5170221d7359`),
-  in an internal package.
-- The owner's purge-authority decision (README, Owner decisions 3).
-- The route-level deadline design (above).
+- An owner-approved writer role, including table-level DELETE on 40
+  tables where the `ingestion_scopes` DELETE cascades into 111 tables
+  (113-table closure, about half of `public`), `LOCK TABLE` authority
+  on `fact_work_items`, and the sequence / probe / trigger posture.
+- The route-level deadline design (Owner decisions 1–4): the lane
+  stays dark in every environment until they are answered.
+- Enabling before P5 is green (Owner decision 7, first half) and the
+  primary connection budget (Owner decision 7, second half).
 
 ## Owner decisions
 
-- Purge authority across 33 DELETE targets and the scope cascade: grant it,
-  redesign it, or name a carve-out (README, Owner decisions 3).
-- Writer credential in the internet-facing pod, and enabling before P5 is
-  green (README, Owner decisions 1 and 2).
-- `LOCK TABLE` and DELETE authority from the API tier (README, Owner
-  decisions 4).
+Record the answers here. The flag stays OFF in every environment
+until decisions 1–4 are answered.
+
+1. "Purge authority (README Owner decision 3): grant, redesign, or
+carve-out for a role that can DELETE any row of 40 tables, where
+`ingestion_scopes` DELETE cascades into 111 tables (113-table
+closure, about half of `public` — the whole ingested corpus), take up
+to ACCESS EXCLUSIVE on those 40, hold EXCLUSIVE on `fact_work_items`
+fence-to-commit stalling every writer cluster-wide, null any scope's
+active pointer / supersede any generation or work item / open a
+tombstone blocking a repo's ingest, burn activation epochs via
+sequence USAGE, and read every `ingestion_scopes.payload` plus every
+`fact_work_items.failure_message/failure_details` (core Residuals 1-7
+at the pin)."
+2. "Writer credential in the internet-facing pod + mechanism (N login
+roles vs one NOINHERIT login + per-pool SET ROLE), secretKeyRef
+provisioning, `target_session_attrs=read-write`, role-level
+`statement_timeout` named or explicitly none (README OD 1)."
+3. "`LOCK TABLE`/DELETE authority from the API tier incl. the
+`fact_work_items` DELETE-as-lock-authority (MAINTAIN alternative
+needs PG17+ and probe support; core notes it narrows nothing in
+Residual 1) (README OD 4)."
+4. "Route deadline choice among the #328-record option shapes (no
+satellite deadline / <=45s per-route cut / raise WriteTimeout+drain
+floor+chart grace above 5m30s fence+purge / per-route
+ResponseController extension + drain raise), with ingress/proxy
+timeouts confirmed — noting that for #333 a cut strands resumable
+durable state rather than rolling back."
+5. "PostgreSQL 18 floor for this manifest vs a second pre-18 manifest
+(core Residual 8); the D5 guard enforces the floor until/unless the
+owner chooses otherwise."
+6. "Abandoned-tombstone procedure: how an operator retires/abandons
+an open `pending/fenced` tombstone whose key is lost (role cannot
+delete/readmit one; core's commit gate treats the repo as retiring
+until a same-key completion). Live evidence: a loser of an
+overlapping different-key race keeps its non-conflicting repos as
+open-pending rows that converge only on subset retries under their
+own key."
+7. "Enable before P5 green, per environment, ops-qa first (README OD
+2); primary connection budget admitting a default-2 writer pool per
+replica whose connections can be held through a 5-minute fence drain,
+summed on the primary line (README OD 6)."
 
 ## Unverified
 
-- No test, build or live database run backs this record.
-- The purge manifest is the 33 DELETE statements plus the cascade. The FK
-  cascade set, the key-sidecar tables that `factkeys.DeleteGenerations`
-  prunes, the two derive lock statements (infra inventory and config
-  artifact), and the derived-scope ledger reads
-  (`go/internal/storage/postgres/repository_retirements_purge.go:276-279`)
-  were not read.
-- Whether the privilege needed for an FK cascade is the cascading role's or
-  the table owner's.
-- Which database handle the repository catalog matcher reads in the
-  satellite. Core derives it from the same writer database
-  (`go/internal/query/serve_router.go:96-106`); the coreserve
-  constructor is not decided, and this belongs in the eshu-hq/eshu#11666
-  needs. The matcher's SQL was not read.
-- How an operator abandons an open tombstone whose key is lost.
+- WriteTimeout/connection-close effect on an in-flight multi-minute
+  fence in the real binary and the >30 s OFF-cut vs ON answers (no
+  recorder test may claim 45 s behavior); ingress/proxy POST timeouts
+  and retry behavior.
+- Live PG17 behavior of D5 (seam-tested only; core's pre-18 grant set
+  was measured on a model, not the production schema).
+- Mixed-fleet (core-version actor) and reducer/projector claim-loop
+  interplay beyond the legs actually run in contention; trigger
+  inventory drift since core's proof at `9673ef548772` (the satellite
+  live proof re-measures at the consumed pin and is the evidence).
+- Production server version, replica counts, and primary
+  `max_connections`.
+- The defeated expectations, kept as findings (satellite preserves
+  core's measured answers exactly): different-key-while-open is 500,
+  not 409 (bounded store masks the open index; core's 409 proof is
+  fake-marker-only); same-request scope-row hold stalls the fence
+  instead of reaching the purge NOWAIT gate (deterministic blocked
+  proof uses the derive lock); full-ledger equality under concurrent
+  same-key bursts is not pinned (winner-takes-all merge; only the
+  scope half is asserted).

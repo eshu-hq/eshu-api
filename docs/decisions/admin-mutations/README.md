@@ -4,13 +4,13 @@ Status: source-read design record; authorizes no enablement and no writer
 credential; grant manifests are source-derived and are superseded by core's
 exported manifest and live least-privilege test operation by operation, as
 each core PR of eshu-hq/eshu#11666 merges. Only #336, #331, #320, #330,
-#323, #334, #318, #329, #328 and #327 have: their manifests are core's
-measured ones (#336 at eshu-hq/eshu `5170221d7359`, #331, #320 and #330
-at the consumed parent `f0b5ae9a3661`, #323, #334, #318 and #329 at the
-consumed parent `ff8dd3c7b7a7`, #328 and #327 at the consumed parent
-`9673ef548772`), and their lanes are merged dark on
-coreserve v0.3.0 (v0.4.1 for #323, #334, #318 and #329; v0.5.0 for #328
-and #327), each with its own live least-privilege proof (see
+#323, #334, #318, #329, #328, #327 and #333 have: their manifests are
+core's measured ones (#336 at eshu-hq/eshu `5170221d7359`, #331, #320
+and #330 at the consumed parent `f0b5ae9a3661`, #323, #334, #318 and
+#329 at the consumed parent `ff8dd3c7b7a7`, #328, #327 and #333 at the
+consumed parent `9673ef548772`), and their lanes are merged dark on
+coreserve v0.3.0 (v0.4.1 for #323, #334, #318 and #329; v0.5.0 for
+#328, #327 and #333), each with its own live least-privilege proof (see
 [336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md),
 [331-replay.md](331-replay.md),
 [320-collector-failures-acknowledge.md](320-collector-failures-acknowledge.md),
@@ -19,8 +19,9 @@ and #327), each with its own live least-privilege proof (see
 [334-skip.md](334-skip.md),
 [318-backfill.md](318-backfill.md),
 [329-reindex.md](329-reindex.md),
-[328-refinalize.md](328-refinalize.md) and
-[327-recover-generations.md](327-recover-generations.md)).
+[328-refinalize.md](328-refinalize.md),
+[327-recover-generations.md](327-recover-generations.md) and
+[333-repository-retirements.md](333-repository-retirements.md)).
 
 This folder holds one design record per admin mutation that the P6 phase
 of ADR-0002 moves from a core relay to a local lane (`0002:131-132`). It
@@ -84,7 +85,7 @@ lives once in this README and the records link to it.
 | #323 | `POST /api/v0/admin/dead-letter` | [323-dead-letter.md](323-dead-letter.md) | 5 | lane merged dark; enablement blockers in the record |
 | #329 | `POST /api/v0/admin/reindex` | [329-reindex.md](329-reindex.md) | 5 | lane merged dark; enablement blockers in the record |
 | #334 | `POST /api/v0/admin/skip` | [334-skip.md](334-skip.md) | 5 | lane merged dark; enablement blockers in the record |
-| #333 | `POST /api/v0/admin/repository-retirements` | [333-repository-retirements.md](333-repository-retirements.md) | 6 | owner purge-authority decision, deadline design |
+| #333 | `POST /api/v0/admin/repository-retirements` | [333-repository-retirements.md](333-repository-retirements.md) | 6 | lane merged dark; enablement blockers in the record |
 
 Route rows are `census:275-285`. Common blockers are the scaffolding below,
 core's coreserve vehicle (v0.3.0 for the rows marked "lane merged dark"
@@ -168,8 +169,8 @@ apilib ports to coreserve.
   11th registry row (`AdminMutationRepositoryRetirements`,
   `MountAdminRepositoryRetirements`, `AdminMutationObjectSequence`):
   `POST /api/v0/admin/repository-retirements`, audits, 104 grants. The
-  satellite wires none of the new surface: eshu-hq/eshu-api#333 owns the
-  wirer, the role and the live proof. The re-pinned probe embeds 404
+  satellite wires that surface in the #333 lane (dark by default):
+  eshu-hq/eshu-api#333 owns the wirer, the role and the live proof. The re-pinned probe embeds 404
   migrations, so an environment with an admin-mutation lane ON needs its
   core database at or past `9673ef548772` or that lane serves 503 until
   migrated; flags-off (the default) is unaffected.
