@@ -177,6 +177,20 @@ func connConfigFor(appName string, parsed *pgx.ConnConfig) *pgx.ConnConfig {
 	return cc
 }
 
+// PinnedConnConfig copies parsed, fills application_name with appName when
+// the DSN leaves it out, forces search_path=public over any DSN value, and
+// installs the primary pin (superuser, standby, and read-only refusals).
+// It is the single pgxpool entry to the pin (internal/deltaunionread,
+// eshu-hq/eshu-api#169): pgxpool constructs connections through
+// pgx.ConnectConfig, so ValidateConnect runs per physical connection. A
+// nil parsed returns nil. The copy is never the caller's map.
+func PinnedConnConfig(appName string, parsed *pgx.ConnConfig) *pgx.ConnConfig {
+	if parsed == nil {
+		return nil
+	}
+	return connConfigFor(appName, parsed)
+}
+
 // DB returns the pool for op. It reports false when op is not configured.
 func (p *Pools) DB(op Operation) (*sql.DB, bool) {
 	db, ok := p.dbs[op]

@@ -552,7 +552,12 @@ either flag is on) logs `collector-failure reader pool configured` with
 probe logs the admin mutation probe lines with `role`
 `collector_failure reader`. Its gauges and
 `eshu_api_db_pool_connect_failures_total` register under
-`pool="collector_failure_read"`.
+`pool="collector_failure_read"`. The dedicated delta-union reader pool
+logs `delta-union reader pool configured` with `per_replica_conns` and
+`primary_line_total` at boot, and the wired lane logs `delta-union
+compute lane wired`; no `eshu_api_db_pool_*` series and no
+connect-failure counter exist for `delta_union_read` (pgxpool exposes
+no `sql.DB` for `RegisterDBStats` and no connector hook).
 Shutdown drain (`eshu-hq/eshu-api#499`) logs at most four kinds of
 line, all closed vocabularies or integers (no DSN, key, or error
 text). `eshu-api drain started` (info) carries `signal` (`SIGTERM`,
@@ -570,7 +575,7 @@ three, since no request was forced.
 began), `abandoned_requests` (still running after the 5 s settle), and
 `drain_budget_ms`; the process then exits `1`. `eshu-api pool close
 timed out` (error) carries `pool` (`otel_providers`, `auth_library_pools`,
-`admin_mutation_pools`, `collector_failure_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
+`admin_mutation_pools`, `collector_failure_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
 within the 5 s bound. `auth_library_pools` is the auth library session,
 audit, admin read, session write, identity login, identity write, admin write, provider write, provider read, provider probe, SAML login, and OAuth login pools, opened only with `ESHU_API_AUTH_COMPUTE` on
 and one of their DSNs set; it closes last, because pools close in reverse open order and
@@ -578,7 +583,10 @@ it opens first. `admin_mutation_pools` is the admin mutation writer and
 audit pools, opened only for an ON lane with a wirer.
 `collector_failure_read_pool` is the collector-failure reader pool, opened
 only when a collector-failure read flag is on and
-`ESHU_API_COLLECTOR_FAILURE_READ_DSN` is set. When the reader builds its own
+`ESHU_API_COLLECTOR_FAILURE_READ_DSN` is set. `delta_union_read_pool`
+is the delta-union reader pool, opened only when
+`ESHU_API_DELTA_UNION_COMPUTE` is on and
+`ESHU_API_DELTA_UNION_READ_DSN` is set. When the reader builds its own
 OTEL providers (no auth library and no mutation runtime), `otel_providers` is
 opened first and closes after this pool, which closes in reverse open order.
 With the compute flag on, `otel_providers` closes first: it

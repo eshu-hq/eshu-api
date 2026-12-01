@@ -242,7 +242,7 @@ Contract record:
 
 | # | Operation | Lane | Wave entry | Registration | forwardToCore site |
 | --- | --- | --- | --- | --- | --- |
-| 169 | `GET /api/v0/admin/delta-union/completeness` | d3ReadGate-gated; flag-gated local compute (`ESHU_API_DELTA_UNION_COMPUTE`, default OFF) | `api/d3trio_wave.go:69` (kept) | `api/router.go:141-146` via `s.d3ReadGate` + `s.d3TrioTerminal(entry)` (`api/router.go:143`, terminal `serveAdminDeltaUnionRouted`, `api/delta_union_compute.go:109`) | OFF: unchanged, `api/d3_terminate.go:96` (`viaNative`); ON, shared-key class: none — local `apilibadmin.ServeDeltaUnionCompleteness` (`api/delta_union_compute.go:166`) over the reader + graph runner (`local_ok` / `local_503` / `local_retryable_503`); foreign classes relay `api/d3_terminate.go:185` either way (P0 block below) |
+| 169 | `GET /api/v0/admin/delta-union/completeness` | d3ReadGate-gated; flag-gated local compute (`ESHU_API_DELTA_UNION_COMPUTE`, default OFF) | `api/d3trio_wave.go:69` (kept) | `api/router.go:141-146` via `s.d3ReadGate` + `s.d3TrioTerminal(entry)` (`api/router.go:143`, terminal `serveAdminDeltaUnionRouted`, `api/delta_union_compute.go:109`) | OFF: unchanged, `api/d3_terminate.go:96` (`viaNative`); ON, shared-key class: none — local `apilibadmin.ServeDeltaUnionCompleteness` (`api/delta_union_compute.go:166`) over the dedicated delta-union reader (`internal/deltaunionread`) + graph runner (`local_ok` / `local_503` / `local_retryable_503`); foreign classes relay `api/d3_terminate.go:185` either way (P0 block below) |
 | 170 | `GET /api/v0/admin/reindex/progress` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_reindex_progress_terminate.go:68`) | `api/router_admin.go:40` via `s.d3ReadGate` + `serveAdminReindexProgressTerminated` | none — local `apilibadmin.ServeReindexProgress` (pinned apilib v0.5.0, no replace) on the reader-role store (`local_ok`); scope_id/fleet_requested_at enforced dest-side with core-identical 400s; foreign classes relay `api/d3_terminate.go:185` |
 | 171 | `GET /api/v0/admin/shared-projection/tuning-report` | d3ReadGate-gated, locally terminated | none (promoted; `api/admin_tuning_terminate.go:52`) | `api/router_admin.go:19` via `s.d3ReadGate` + `serveAdminTuningTerminated` | none — local `apilibadmin.WriteTuningReport` (`local_ok`); foreign classes relay `api/d3_terminate.go:185` |
 
@@ -564,7 +564,7 @@ UNKNOWN, never inferred from the route name.
 
 | # | Operation | Family (core) | Store (core) | Credential class | Read / mutation (core) |
 | --- | --- | --- | --- | --- | --- |
-| 169 | `GET /api/v0/admin/delta-union/completeness` | A trio | PG (active facts/generations, core reads through the writer handle, `serve_router.go:456-459` at `725b5a89`) + Neo4j read-only; flag-gated dest lane: `internal/adminread` (primary only) + `internal/graphread`, not migrated until live proof | UNKNOWN beyond shared key + core backstop | read-only; explicitly never repairs |
+| 169 | `GET /api/v0/admin/delta-union/completeness` | A trio | PG (active facts/generations, core reads through the writer handle, `serve_router.go:456-459` at `725b5a89`) + Neo4j read-only; flag-gated dest lane: `internal/deltaunionread` (dedicated primary-pinned pool, role `eshu_api_delta_union_read`, binding `internal/adminread`) + `internal/graphread`, not migrated until live proof | UNKNOWN beyond shared key + core backstop | read-only; explicitly never repairs |
 | 170 | `GET /api/v0/admin/reindex/progress` | A trio | PG-only reads (via writer-handle maintenance stores) | UNKNOWN beyond shared key + core backstop | read; no write |
 | 171 | `GET /api/v0/admin/shared-projection/tuning-report` | A trio | none (static pinned constants) | UNKNOWN beyond shared key + core backstop | read; no store |
 | 319 | `POST /api/v0/admin/changed-since/poisoned-links/query` | B query | PG-only bounded read via `readStore` | UNKNOWN beyond shared key + core backstop | read-only candidate |
@@ -648,14 +648,19 @@ baseline: none.
   flagged PG+graph synchronous; tuning-report is flagged no-store;
   all other pool rows stay TBD until the store cells above are
   core-proven per op.
-  - #169 lines (flag-gated, dark): PG replica line unchanged at
-    `5 x (1 + 1) + 0 + 10 = 20 <= 100` (same pool, same role, same
-    DSN); the lane is primary-only, so enablement re-sizes it against
-    the primary line first. Graph line
+  - #169 lines (flag-gated, dark): the dedicated delta-union
+    reader pool carries the primary line, not the replica line — the
+    lane never touches the shared admin reader pool, role, or DSN.
+    Primary line (`internal/poolbudget/primary.go`: server 1000,
+    standing fleet 873, headroom 60, 1 + 1 replicas, share 33):
+    reader alone 3 is `3 x 2 + 873 + 60 = 939`; census-#322 defaults
+    (10 + 10 + 2 = 22) plus delta 3 is 25 (`983`, spare 8); the
+    twelve-auth worst case (26 + 4) plus delta 3 is 33 (`999`, spare
+    0); adding failureread 2 is 35 and refuses (1003). Graph line
     `4 x (1 + 1) = 8 <= 8` (`internal/graphread/budget.go:14-22`; the
     Neo4j ceiling is an arbiter allowance, not a measured server
-    limit). Admission 2 per replica leaves 3 of 5 PG connections to
-    the sibling lanes.
+    limit). Admission 2 per replica leaves 1 of the 3 dedicated pool
+    connections spare for recycle and validate headroom.
   - #335/#324/#325/#170 reader line (replica line, ops-qa scale carried
     from the sessionstore 002 worked example: server
     max_connections 100, max replicas 1, surge 1, no HPA; the
@@ -700,21 +705,24 @@ separate Community Neo4j user before ops-prod).
   (`api/delta_union_compute.go:109`) switches on
   `ESHU_API_DELTA_UNION_COMPUTE` (`:50`, `1`/`true`, default OFF,
   read once at boot by `applyDeltaUnionCompute`,
-  `cmd/eshu-api/delta_union_boot.go:43`, called at
-  `cmd/eshu-api/main.go:140`). OFF calls `serveD3Terminated`
+  `cmd/eshu-api/delta_union_boot.go:52`, called at
+  `cmd/eshu-api/boot.go:169`, after the admin mutation lanes). OFF
+  calls `serveD3Terminated`
   unchanged: the d3trio tests, `api/testdata/route_table.golden`,
   and `openapi/spec_snapshot.json` pass with zero edits, and
   `api/d3_terminate.go` and `api/router_admin.go` are untouched.
-  OFF never loads `ESHU_API_GRAPH_READ_*` and never opens the driver
-  (`TestApplyDeltaUnionComputeOffReadsNoGraphEnv`).
-- **Store class** — PG reader role `eshu_api_admin_read` (same
-  role, DSN, and pool as the sibling lanes):
-  `(*Store).ReadDeltaUnionActive`
-  (`internal/adminread/deltaunion.go`), four statements
-  byte-identical to core at `725b5a89`
-  (`TestDeltaUnionSQLMatchesUpstream`), plus the Neo4j runner
-  (`internal/graphread`), composed by the pinned apilib
-  `DeltaUnionCompletenessChecker` (MaxRepos 0 = 500, as core).
+  OFF reads only the flag and never calls the reader source
+  (`TestApplyDeltaUnionComputeOffReadsOnlyTheFlag`).
+- **Store class** — dedicated reader role
+  `eshu_api_delta_union_read` on its own primary-pinned pool
+  (`internal/deltaunionread`, `ESHU_API_DELTA_UNION_READ_DSN`,
+  never the shared admin reader DSN): `(*Store).ReadDeltaUnionActive`
+  (`internal/adminread/deltaunion.go`, bound through
+  `adminread.NewStoreFromPool`), four statements byte-identical to
+  core at `725b5a89` (`TestDeltaUnionSQLMatchesUpstream`), plus the
+  Neo4j runner (`internal/graphread`), composed by the pinned apilib
+  `DeltaUnionCompletenessChecker` (MaxRepos 0 = 500, as core). The
+  seven sibling lanes stay on the shared replica pool untouched.
 - **Auth class** — shared-key only. Census claim
   `{GET /api/v0/admin/delta-union/completeness,
   Server.serveAdminDeltaUnionLocal, shared-key}`
@@ -722,19 +730,23 @@ separate Community Neo4j user before ops-prod).
   `TestDeltaUnionProofRead`) and P-FLOW (`TestDeltaUnionProofFlow`)
   zero-core proofs. Foreign classes and the dark N3 session-allow
   branch still reach core through `d3ReadGate`.
-- **Consistency** — primary only. Core reads through its writer
-  handle; the check compares ACTIVE facts with the graph, and an
-  unfenced replica can be arbitrarily stale (false mismatches and
-  false completes), so ADR-0002:89-93 does not allow a replica here.
-  The reader probes `pg_is_in_recovery()` first and answers the
-  permanent unconfigured 503 on a standby. The admin DSN is
-  replica-assumed today, so enablement needs a primary DSN and a
-  primary-line budget re-size. The DSN must pin the primary:
-  `target_session_attrs=read-write`, or a single-host DSN that points
-  at the primary. The `pg_is_in_recovery()` probe and the four reads
-  are separate pool queries, so on a multi-host DSN without that
-  parameter a later read could land on a standby after the probe
-  passed.
+- **Consistency** — primary only, in three layers. Core reads
+  through its writer handle; the check compares ACTIVE facts with
+  the graph, and an unfenced replica can be arbitrarily stale (false
+  mismatches and false completes), so ADR-0002:89-93 does not allow
+  a replica here. (a) The connect-time pin
+  (`adminwrite.PinnedConnConfig`): every physical connection
+  refuses a superuser login, a standby, and a read-only primary,
+  and starts with `search_path=public`. (b) The per-request probe:
+  the reader probes `pg_is_in_recovery()` first and answers the
+  permanent unconfigured 503 on a standby, and a standby refusal
+  from the pin maps to the same verdict. (c) `target_session_attrs`
+  in the DSN is optional defense-in-depth only, no longer the load-
+  bearing operator pin. The `pg_is_in_recovery()` probe and the four
+  reads are separate pool queries, so on a pooler that repoints an
+  open connection past the pin, the per-request probe still refuses.
+  A physical standby cannot be stood up in these fixtures; the
+  hermetic per-request pins are the stated proof.
 - **Read-only** — SELECT only; no writes, DDL, locks, or repairs.
 - **Budgets** — 30 s request budget (`DeltaUnionRequestBudget`,
   equal to the relay dispatch timeout, under the 45 s server write
@@ -777,31 +789,54 @@ separate Community Neo4j user before ops-prod).
   apilib's own non-verdict bodies are `{error,detail}`
   (eshu-hq/eshu#11733).
 - **Security checklist** — shared API key (unchanged); reader DSN
-  by secretKeyRef (unchanged); new column grant
-  `GRANT SELECT (scope_id, generation_id, fact_kind,
-  stable_fact_key, is_tombstone, payload) ON fact_records TO
-  eshu_api_admin_read;` proven live with an ungranted column and
-  writes denied (`TestAdminReadDeltaUnionLiveProof`). Residual:
-  `payload` is the whole JSONB, so the role can read every fact
-  payload; a column grant cannot narrow JSON keys. Accepted for
-  ops-qa only (the pod already holds the shared Neo4j credential and
-  the shared API key); before ops-prod, narrow it or record owner
-  acceptance. Shared Neo4j credential on Community Edition: the
-  allowlist and read-mode sessions are not a security boundary
-  (owner sign-off on #169); ops-prod needs the separate user.
+  by secretKeyRef (the new `ESHU_API_DELTA_UNION_READ_DSN`, never
+  `ESHU_API_ADMIN_READ_DSN`); the delta role
+  `eshu_api_delta_union_read` holds exactly
+  `deltaunionread.ReadGrants()`: schema `USAGE` on `public`,
+  column `SELECT` on the nine `scope_generations` columns the four
+  statements reference, and column `SELECT` on the six
+  `fact_records` columns, proven live with ungranted columns
+  (`source_uri`, whole `payload`, whole-row `SELECT *`) and writes
+  denied (`TestAdminReadDeltaUnionLiveProof`,
+  `TestDeltaUnionReaderLive`). The two grants leave the
+  `eshu_api_admin_read` block (the `scope_generations` table grant
+  stays there for reindex-progress); the `fact_records` column grant
+  and the delta paragraphs are recorded as revocable from
+  `eshu_api_admin_read` wherever applied for #169. Divergence: no
+  boot schema probe runs for this lane — `ProbeAdminMutationSchema`
+  refuses input for the columns the role holds (only five of the
+  nine `scope_generations` columns and none of `fact_records` have
+  expected shapes), so a missing grant surfaces per request as
+  `42501` (the fixed 500), never as a boot-time 503; the probe rows
+  (`eshu_schema_migrations`) are deliberately not granted. Follow-up
+  is a core ask (`coreserve.DeltaUnionReadGrants` + shapes), not this
+  PR. Residual: `payload` is the whole JSONB, so the role can read
+  every fact payload; a column grant cannot narrow JSON keys.
+  Accepted for ops-qa only (the pod already holds the shared Neo4j
+  credential and the shared API key); before ops-prod, narrow it or
+  record owner acceptance. Shared Neo4j credential on Community
+  Edition: the allowlist and read-mode sessions are not a security
+  boundary (owner sign-off on #169); ops-prod needs the separate
+  user.
 - **Telemetry** — dispatch outcomes `local_ok`, `local_503`,
   `local_retryable_503`, `denied`;
   `eshu_api_delta_union_checks_total{result}`; one structured line
   per check (`docs/telemetry.md`); one postgresql/read span per
-  statement plus `graphread.delta_union_graph_files`.
+  statement plus `graphread.delta_union_graph_files`; one boot info
+  line `delta-union reader pool configured`
+  (`per_replica_conns`, `primary_line_total`). No
+  `eshu_api_db_pool_*` series and no connect-failure counter exist
+  for `delta_union_read` (pgxpool exposes no connector hook);
+  `docs/telemetry.md` records the absence.
 - **Closure golden** — unchanged (476 packages; `apilib/admin`
   already present).
 - **Rollback** — unset the flag and redeploy: the route forwards to
   core byte for byte (`TestDeltaUnionOffRollbackRelaysByteForByte`).
 - **Live proof (gates enablement, not merge; not run)** — on ops-qa:
-  preconditions (grant applied, `pg_is_in_recovery()` false through
-  the reader DSN with `target_session_attrs=read-write` or a
-  single-host primary DSN, `max_connections` and the primary-line arithmetic,
+  preconditions (delta role and D11 grants applied,
+  `pg_is_in_recovery()` false through the dedicated reader DSN
+  (`ESHU_API_DELTA_UNION_READ_DSN`) on the primary,
+  `max_connections` and the primary-line arithmetic,
   pod memory limit, Neo4j edition and user); OFF baseline call; ON
   same call byte-equal on a quiescent scope with every header
   difference classified; zero core-origin requests plus the
@@ -839,7 +874,8 @@ migrated only after the ops-qa live proof.
   (`api/collector_failures_compute.go:48`, `1`/`true`, default OFF,
   read once at boot by `applyCollectorFailuresCompute`,
   `cmd/eshu-api/collector_failures_boot.go:31`, called at
-  `cmd/eshu-api/boot.go:177`, after the admin mutation lanes). OFF reads
+  `cmd/eshu-api/boot.go:185`, after the delta-union reader and the admin
+  mutation lanes). OFF reads
   only the flag, never calls the reader source, opens no pool, and calls
   `serveD3Terminated` unchanged
   (`TestCollectorFailuresOffRollbackRelaysByteForByte`,
@@ -1068,7 +1104,7 @@ telemetry, and counts as migrated only after the ops-qa live proof.
   (`api/collector_acks_compute.go:50`, `1`/`true` trimmed in any case,
   default OFF). `applyCollectorAcksCompute` reads it once at boot
   (`cmd/eshu-api/collector_acks_boot.go:31`, called at
-  `cmd/eshu-api/boot.go:180`). It does not collide with
+  `cmd/eshu-api/boot.go:188`). It does not collide with
   `ESHU_API_COLLECTOR_FAILURES_QUERY_COMPUTE` or
   `ESHU_API_ADMIN_MUTATION_COLLECTOR_FAILURES_ACKNOWLEDGE_COMPUTE`
   (`TestCollectorAcksComputeFlagParses`). OFF reads only the flag and

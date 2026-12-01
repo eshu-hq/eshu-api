@@ -275,6 +275,32 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if err := twelve.Validate(); err != nil || twelve.Total() != 999 {
 		t.Fatalf("22 per replica on 2 + 1 replicas = %d (%v), want 999 passing", twelve.Total(), err)
 	}
+	// Delta-union L0b (eshu-hq/eshu-api#169): the dedicated delta-union
+	// reader pool (default 3) joins the primary line. Alone it is 939;
+	// with the census-#322 defaults (auth 10 + adminwrite 10 + reader 2)
+	// it is 25 of 33 (983, spare 8); with the twelve-auth worst case and
+	// one admin mutation lane (26 + 4) it is 33 of 33 (999, spare 0);
+	// adding the failureread pool (2) on top is 35 and refuses. The
+	// delta source validates the prefix without the reader term and the
+	// collector source validates the full sum.
+	if got := PrimaryLine(3).Total(); got != 939 {
+		t.Fatalf("delta-union reader alone total = %d, want 939", got)
+	}
+	if got := PrimaryLine(22 + 3).Total(); got != 983 {
+		t.Fatalf("census defaults plus delta total = %d, want 983", got)
+	}
+	if spare := PrimaryPerReplicaShare() - (22 + 3); spare != 8 {
+		t.Fatalf("share left after 22 + delta 3 = %d, want 8", spare)
+	}
+	if err := PrimaryLine(26 + 4 + 3).Validate(); err != nil {
+		t.Fatalf("auth 26 + adminwrite 4 + delta 3 = 999 must pass: %v", err)
+	}
+	if spare := PrimaryPerReplicaShare() - (26 + 4 + 3); spare != 0 {
+		t.Fatalf("share left after 26 + 4 + delta 3 = %d, want 0", spare)
+	}
+	if err := PrimaryLine(26 + 4 + 3 + 2).Validate(); err == nil {
+		t.Fatal("auth 26 + adminwrite 4 + delta 3 + failureread 2 = 1003 must refuse")
+	}
 }
 
 // TestPrimaryPerReplicaShare pins the share every primary-line pool

@@ -55,7 +55,6 @@
 //	GRANT SELECT ON runtime_ingester_control TO eshu_api_admin_read;
 //	GRANT SELECT ON repository_reindex_requests TO eshu_api_admin_read;
 //	GRANT SELECT ON scope_generations TO eshu_api_admin_read;
-//	GRANT SELECT (scope_id, generation_id, fact_kind, stable_fact_key, is_tombstone, payload) ON fact_records TO eshu_api_admin_read;
 //
 // The ingestion_scopes grant serves only the dead-letters lane
 // (satellite eshu-hq/eshu-api#324), which joins it for the collector
@@ -77,17 +76,15 @@
 // repository_reindex_requests, and
 // scope_generations grants serve only the reindex-progress lane
 // (satellite eshu-hq/eshu-api#170): still SELECT-only, still
-// grantable to a reader. The column-level fact_records grant serves
-// only the delta-union completeness lane (satellite
-// eshu-hq/eshu-api#169), which also reads the already-granted
-// scope_generations: still SELECT-only, and narrower than the
-// table-level sibling grants, but payload is the whole JSONB column,
-// so the role can read every fact payload (a column grant cannot
-// narrow JSON keys). That residual is accepted for ops-qa only and is
-// recorded in the census security checklist and on #169. The lane is
-// primary-only: it refuses a hot standby (pg_is_in_recovery), so its
-// enablement needs a DSN on the primary and the primary-line budget
-// re-size the census records.
+// grantable to a reader. The delta-union completeness lane (satellite
+// eshu-hq/eshu-api#169) reads the same tables through its own role
+// and pool (internal/deltaunionread, eshu_api_delta_union_read):
+// its column-level grants live in deltaunionread.ReadGrants, and the
+// census security checklist records them as revocable from this role
+// wherever they were applied for #169. The ACTIVE-side reader in
+// deltaunion.go is primary-only: it refuses a hot standby
+// (pg_is_in_recovery), so its enablement needs a DSN on the primary
+// and the primary-line budget re-size the census records.
 //
 // The serving pods authenticate AS that role with a per-role
 // password granted via the secret store; the DSN travels by

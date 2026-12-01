@@ -16,7 +16,9 @@ import (
 // completeness checks. Each check walks repositories serially through
 // the graph runner, so admission at or below the graph concurrency cap
 // means no walk loses its statement slot part-way, and two checks leave
-// three of the five reader-pool connections to the sibling admin lanes.
+// one of the three dedicated delta-union reader-pool connections spare
+// for recycle and validate headroom (the statements run and close
+// sequentially, so one check holds at most one connection).
 const DefaultDeltaUnionAdmission = 2
 
 // MinDeltaUnionAdmission is the smallest admission the boot accepts:

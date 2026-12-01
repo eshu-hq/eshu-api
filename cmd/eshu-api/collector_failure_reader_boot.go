@@ -105,10 +105,15 @@ func (rt *collectorFailureReaderRuntime) build() (*failureread.Store, []string, 
 	if m := rt.b.adminMutation; m != nil {
 		writers = m.perReplicaConns
 	}
-	total := poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(auth, writers), cfg.MaxConns())
+	// The delta-union reader opened above (delta_union_reader_boot.go)
+	// publishes its demand here; unset (flag off or unconfigured) adds
+	// nothing. Every opener validates its prefix and the last opener
+	// validates the full sum.
+	delta := rt.b.deltaUnionPerReplicaConns
+	total := poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(auth, writers), delta), cfg.MaxConns())
 	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return nil, nil, fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d + collector-failure reader %d per replica, share %d): %w",
-			auth, writers, cfg.MaxConns(), poolbudget.PrimaryPerReplicaShare(), err)
+		return nil, nil, fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d + delta-union reader %d + collector-failure reader %d per replica, share %d): %w",
+			auth, writers, delta, cfg.MaxConns(), poolbudget.PrimaryPerReplicaShare(), err)
 	}
 	rt.log.Info("collector-failure reader pool configured",
 		"per_replica_conns", cfg.MaxConns(),

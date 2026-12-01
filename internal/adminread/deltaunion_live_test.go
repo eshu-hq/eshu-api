@@ -18,6 +18,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
+
+	"github.com/eshu-hq/eshu-api/internal/deltaunionread"
 )
 
 // deltaUnionLiveSchema is the core column shape of the two tables the
@@ -72,13 +74,24 @@ INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fa
     ('f5', 's2', 'g-full', 'content', 'content:z', NULL, true, '{"repo_id":"repo-2","content_path":"z.md"}'),
     ('f6', 's2', 'g-full', 'file', 'file:orphan', NULL, false, '{"relative_path":"orphan.go"}')`
 
-// deltaUnionReaderGrants is the census-recorded grant for this lane:
-// table SELECT on scope_generations and the column-level SELECT on
-// fact_records.
-var deltaUnionReaderGrants = []string{
-	"GRANT USAGE ON SCHEMA public TO %s",
-	"GRANT SELECT ON scope_generations TO %s",
-	"GRANT SELECT (scope_id, generation_id, fact_kind, stable_fact_key, is_tombstone, payload) ON fact_records TO %s",
+// deltaUnionReaderGrants renders the D11 manifest the delta-union role
+// holds (internal/deltaunionread.ReadGrants): schema USAGE plus
+// column-level SELECT on the two tables the ACTIVE read touches. The
+// column list, not the SQL text, is the grant boundary the 42501 matrix
+// below proves.
+func deltaUnionReaderGrants(t *testing.T, role string) []string {
+	t.Helper()
+
+	grants := deltaunionread.ReadGrants()
+	rendered := make([]string, 0, len(grants))
+	for _, g := range grants {
+		stmt, err := g.Statement(role)
+		if err != nil {
+			t.Fatalf("render grant %+v: %v", g, err)
+		}
+		rendered = append(rendered, stmt)
+	}
+	return rendered
 }
 
 // connPool adapts one role-assumed connection to the Pool seam, so the
@@ -141,8 +154,8 @@ func TestAdminReadDeltaUnionLiveProof(t *testing.T) {
 			}
 		}
 	}()
-	for _, grant := range append(append([]string{}, deltaUnionReaderGrants...), "GRANT %s TO CURRENT_USER") {
-		if _, err := scratchPool.Exec(ctx, fmt.Sprintf(grant, role)); err != nil {
+	for _, grant := range append(deltaUnionReaderGrants(t, role), "GRANT "+role+" TO CURRENT_USER") {
+		if _, err := scratchPool.Exec(ctx, grant); err != nil {
 			t.Fatalf("grant %q: %v", grant, err)
 		}
 	}
@@ -188,8 +201,12 @@ func TestAdminReadDeltaUnionLiveProof(t *testing.T) {
 
 	// An ungranted column and any write refuse with 42501 under the
 	// same role: the column grant is the boundary, not the SQL text.
+	// The whole-row and whole-JSONB reads refuse even though the role
+	// holds the neighboring columns.
 	for _, denied := range []string{
 		"SELECT source_uri FROM fact_records LIMIT 1",
+		"SELECT payload FROM scope_generations LIMIT 1",
+		"SELECT * FROM fact_records LIMIT 1",
 		"UPDATE fact_records SET is_tombstone = true",
 		"INSERT INTO scope_generations (generation_id, scope_id, ingested_at, status) VALUES ('x', 'x', now(), 'pending')",
 	} {
