@@ -109,7 +109,7 @@ instruments wiring, the coreserve consume and the boot schema probe
 (eshu-hq/eshu-api#497's remaining item). Library work waited on eshu-hq/eshu#11709
 (closed; it delivered coreserve v0.2.0) and then on eshu-hq/eshu#11666,
 whose title now names coreserve per-operation admin mutation mounts. That
-issue is still open; its coreserve v0.5.0 tag is pinned at `go.mod:7`. A re-scope comment of 2026-11-29 changed the vehicle from
+issue is still open; its coreserve v0.6.0 tag is pinned at `go.mod:8`. A re-scope comment of 2026-11-29 changed the vehicle from
 apilib ports to coreserve.
 
 ## Library vehicle
@@ -117,14 +117,14 @@ apilib ports to coreserve.
 - apilib exports reads only and forbids widening: "Do not add handlers,
   routes, or store methods beyond the proof reads"
   (`go/apilib/AGENTS.md:17`). The satellite pins apilib v0.5.0
-  (`go.mod:6`) and coreserve v0.5.0 (`go.mod:7`).
+  (`go.mod:7`) and coreserve v0.6.0 (`go.mod:8`).
 - At the core pin, core registers every admin route at once
   (`go/internal/query/admin/handler.go:291-317`) and coreserve exports the
   auth family only (`go/coreserve/handlers.go:15-46`). The mutation wiring
   is private today (`go/internal/query/serve_adapters_data.go:270-326`,
   `go/internal/query/serve_router.go:450-460`).
 - The needed packages are in the pinned closure
-  (`scripts/coreserve-v0.5.0-closure.txt:179-185`, `:291`, `:440`); v0.3.0
+  (`scripts/coreserve-v0.6.0-closure.txt:179-185`, `:291`, `:440`); v0.3.0
   adds `go/internal/core/admin/mutation` (`:40`).
 - ADR-0002 forbids a second hand-maintained copy (`0002:65-72`). The
   satellite therefore does not author mutation SQL or stores.
@@ -148,7 +148,7 @@ apilib ports to coreserve.
   `go/coreserve` re-export (PR 5), then a v0.3.0 tag. The registry lists
   one operation (`go/internal/core/admin/mutation/operation.go:26-37`).
 - coreserve v0.3.0 (tag `go/coreserve/v0.3.0`, eshu-hq/eshu
-  `945e87d9266c`; superseded at `go.mod:7` by v0.5.0, see below), exports
+  `945e87d9266c`; superseded at `go.mod:8` by v0.6.0, see below), exports
   the bounded connector
   (`go/coreserve/postgres.go:28`), the schema compatibility probe
   (`go/coreserve/probe.go:84-101`), the operation registry, the audit
@@ -164,8 +164,10 @@ apilib ports to coreserve.
   operation mounts are wired on this build.
 - coreserve v0.5.0 (tag `go/coreserve/v0.5.0` at eshu-hq/eshu
   `47849a69c52f`, parent core module
-  `v0.0.0-20261201104524-9673ef548772`), pinned at `go.mod:7` by
-  eshu-hq/eshu-api#628 for the eshu-hq/eshu-api#322 re-flip, exports the
+  `v0.0.0-20261201104524-9673ef548772`), pinned by
+  eshu-hq/eshu-api#628 for the eshu-hq/eshu-api#322 re-flip and since
+  superseded at `go.mod:8` by coreserve v0.6.0 (eshu-hq/eshu-api#609),
+  exports the
   11th registry row (`AdminMutationRepositoryRetirements`,
   `MountAdminRepositoryRetirements`, `AdminMutationObjectSequence`):
   `POST /api/v0/admin/repository-retirements`, audits, 104 grants. The
