@@ -151,8 +151,8 @@ func TestLoginClientRedirectPolicy(t *testing.T) {
 		}
 		return r
 	}
-	if err := check(req(downgrade), []*http.Request{req(next)}); !errors.Is(err, errLoginRedir) {
-		t.Errorf("redirect to http error = %v, want the login redirect refusal identity", err)
+	if err := check(req(downgrade), []*http.Request{req(next)}); !errors.Is(err, errLoginScheme) {
+		t.Errorf("redirect to http error = %v, want the login scheme refusal identity", err)
 	}
 	via := make([]*http.Request, 5)
 	for i := range via {
