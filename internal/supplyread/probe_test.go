@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -161,6 +162,21 @@ func TestProbeIncompatibleOnPayloadWrongType(t *testing.T) {
 	}
 	if !slices.Equal(report.Missing, []string{"fact_records.payload"}) {
 		t.Fatalf("Missing = %v, want the mis-typed payload column", report.Missing)
+	}
+}
+
+// TestProbeQueryPinsPgCatalogJSONB pins the namespace half of the
+// payload shape check: the fake driver above cannot evaluate SQL,
+// so this test pins the statement text itself. A user domain
+// public.jsonb over text shares the typname 'jsonb'; only a
+// pg_catalog namespace requirement keeps such a column from
+// probing compatible and then failing at request time on the
+// jsonb operators the store SQL runs. The live shadow-domain leg
+// of TestSupplyChainAdvisoryLive proves the semantics against a
+// real catalog.
+func TestProbeQueryPinsPgCatalogJSONB(t *testing.T) {
+	if !strings.Contains(probeQuery, "t.typnamespace = 'pg_catalog'::regnamespace") {
+		t.Fatal("probeQuery judges payload shape by typname alone: a same-named domain outside pg_catalog would probe compatible")
 	}
 }
 

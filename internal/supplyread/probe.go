@@ -53,7 +53,7 @@ type Report struct {
 	// privilege, "table <name>" for an absent table or a same-named
 	// object that is not a table (relkind outside 'r'/'p'), and
 	// "<table>.<column>" for an absent column, a missing SELECT, or
-	// a payload column that is not jsonb. Per-column rows of an
+	// a payload column that is not pg_catalog.jsonb. Per-column rows of an
 	// absent or mis-shaped table are suppressed: the table row
 	// already files the verdict.
 	Missing []string
@@ -66,7 +66,11 @@ type Report struct {
 // the same way as every other census table), the session role's
 // SELECT privilege, and a minimal shape verdict: a census table
 // must be a table (relkind 'r' or 'p', never a same-named view) and
-// every payload column must be jsonb. The $1 pairs are (table,
+// every payload column must be pg_catalog.jsonb — the namespace is
+// part of the check, because a same-named user domain (public.jsonb
+// over text) would otherwise probe compatible and only fail at
+// request time, where the store SQL's jsonb operators do not exist
+// on the domain. The $1 pairs are (table,
 // column) rows from censusColumns; the result carries one row per
 // pair plus sentinel rows for the schema and each table (empty
 // column).
@@ -111,6 +115,7 @@ SELECT 'column', want.table_name || '.' || want.column_name,
                   AND a.attname = want.column_name
                   AND NOT a.attisdropped
                   AND t.typname = 'jsonb'
+                  AND t.typnamespace = 'pg_catalog'::regnamespace
             )
        END
 FROM unnest($1::text[], $2::text[]) AS want(table_name, column_name)

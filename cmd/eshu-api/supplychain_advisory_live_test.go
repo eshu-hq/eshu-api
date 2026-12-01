@@ -378,6 +378,9 @@ VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.2
 			}
 		}
 	})
+	t.Run("shadow jsonb domain probe", func(t *testing.T) {
+		requireSupplyShadowJSONBDomain(t, base)
+	})
 }
 
 // requireSupplyLeastPrivilege proves the reader role holds exactly
