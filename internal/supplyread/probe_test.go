@@ -183,18 +183,64 @@ func TestProbeQueryPinsPgCatalogJSONB(t *testing.T) {
 // TestProbeQueryPinsSecurityInvokerView pins the one relkind
 // exception: only the named container-image view may probe shaped
 // as a view, and only with security_invoker=true, so the reader's
-// own underlying grants gate the read. The fake driver cannot
-// evaluate SQL, so this pins the statement text; the live proof
-// runs the real query against the bootstrapped view.
+// own underlying grants gate the read. The branches are
+// name-exclusive: the generic table branch must refuse the named
+// object (c.relname <> ...), or a same-named plain or partitioned
+// table would probe shaped through it and the view branch would
+// never gate anything. The fake driver cannot evaluate SQL, so
+// this pins the statement text; the live seeded-violation leg of
+// TestSupplyChainContainerImagesLive proves the semantics against
+// a real catalog.
 func TestProbeQueryPinsSecurityInvokerView(t *testing.T) {
 	for _, want := range []string{
 		"c.relname = 'container_image_identity_current_supports'",
 		"c.relkind = 'v'",
 		"'security_invoker=true' = ANY(COALESCE(c.reloptions, '{}'::text[]))",
+		"c.relname <> 'container_image_identity_current_supports'",
+		"c.relkind IN ('r', 'p')",
 	} {
 		if !strings.Contains(probeQuery, want) {
-			t.Fatalf("probeQuery lacks %q: the view exception must stay named and security-invoker-pinned", want)
+			t.Fatalf("probeQuery lacks %q: the view exception must stay named, security-invoker-pinned, and name-exclusive", want)
 		}
+	}
+}
+
+// TestProbeNamedViewShapeVerdicts pins the verdict mapping for
+// the named view's shape outcomes. The scripted shaped flag is
+// what probeQuery's name-exclusive branches compute per case
+// (proven live); this test pins that a not-shaped named object
+// files incompatible naming the table row once, however it got
+// there, while a shaped invoker view and ordinary shaped tables
+// stay compatible.
+func TestProbeNamedViewShapeVerdicts(t *testing.T) {
+	const named = "container_image_identity_current_supports"
+	for _, tc := range []struct {
+		name    string
+		table   string
+		shaped  bool
+		verdict Verdict
+		missing []string
+	}{
+		{"named object as plain table", named, false, VerdictIncompatible, []string{"table " + named}},
+		{"named security-definer view", named, false, VerdictIncompatible, []string{"table " + named}},
+		{"named security-invoker view", named, true, VerdictCompatible, nil},
+		{"ordinary census table", "fact_records", true, VerdictCompatible, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := fullCensusRows()
+			for i, row := range rows {
+				if row[0] == "table" && row[1] == tc.table {
+					rows[i] = []driver.Value{"table", tc.table, true, true, tc.shaped}
+				}
+			}
+			report, err := Probe(context.Background(), probeDB(t, rows, nil))
+			if err != nil || report.Verdict != tc.verdict {
+				t.Fatalf("Probe = (%v, %v), want verdict %q", report, err, tc.verdict)
+			}
+			if !slices.Equal(report.Missing, tc.missing) {
+				t.Fatalf("Missing = %v, want %v", report.Missing, tc.missing)
+			}
+		})
 	}
 }
 
