@@ -1282,8 +1282,8 @@ jobs:
           # with its own error instead of a bare "listed 0".
           listing="$(go test ./cmd/eshu-api/ -list '^TestFixture_AuthG7b')"
           mapfile -t fixtures < <(grep '^TestFixture_AuthG7b' <<<"$listing")
-          if [ "${#fixtures[@]}" -lt 5 ]; then
-            echo "::error::expected at least 5 TestFixture_AuthG7b* tests, listed ${#fixtures[@]}"
+          if [ "${#fixtures[@]}" -lt 6 ]; then
+            echo "::error::expected at least 6 TestFixture_AuthG7b* tests, listed ${#fixtures[@]}"
             exit 1
           fi
           go test -race ./cmd/eshu-api/ -run '^TestFixture_AuthG7b' -count=1 -v 2>&1 | tee auth-g7b-fixtures.log

@@ -72,13 +72,13 @@ func TestAuthG7bFixturesFailOnSkip(t *testing.T) {
 		t.Fatalf("bash is required to execute the workflow script: %v", err)
 	}
 	script := jobRunScript(t, "auth-g7b-fixtures")
-	five := []string{
+	six := []string{
 		"TestFixture_AuthG7bNegativeGrants", "TestFixture_AuthG7bSiblingMinusArbiterIsRefused",
 		"TestFixture_AuthG7bStateConsumedOnce", "TestFixture_AuthG7bStoreDown",
-		"TestFixture_AuthG7bStateContention",
+		"TestFixture_AuthG7bStateContention", "TestFixture_AuthG7bMountedLoginGuard",
 	}
 	var allPass strings.Builder
-	for _, name := range five {
+	for _, name := range six {
 		allPass.WriteString("=== RUN   " + name + "\n--- PASS: " + name + " (0.10s)\n")
 	}
 	allPass.WriteString("PASS\n")
@@ -90,12 +90,12 @@ func TestAuthG7bFixturesFailOnSkip(t *testing.T) {
 		code   int
 		wantOK bool
 	}{
-		{name: "every fixture passes", listed: five, log: pass, wantOK: true},
-		{name: "fixture skips", listed: five, log: strings.Replace(pass, "--- PASS: TestFixture_AuthG7bStoreDown", "--- SKIP: TestFixture_AuthG7bStoreDown", 1)},
-		{name: "subtest skips", listed: five, log: pass + "    --- SKIP: TestFixture_AuthG7bStateContention/leg (0.00s)\n"},
-		{name: "fixture absent from log", listed: five, log: strings.Replace(pass, "--- PASS: TestFixture_AuthG7bStateContention (0.10s)\n", "", 1)},
-		{name: "too few fixtures listed", listed: five[:4], log: pass},
-		{name: "go test fails", listed: five, log: pass, code: 1},
+		{name: "every fixture passes", listed: six, log: pass, wantOK: true},
+		{name: "fixture skips", listed: six, log: strings.Replace(pass, "--- PASS: TestFixture_AuthG7bStoreDown", "--- SKIP: TestFixture_AuthG7bStoreDown", 1)},
+		{name: "subtest skips", listed: six, log: pass + "    --- SKIP: TestFixture_AuthG7bStateContention/leg (0.00s)\n"},
+		{name: "fixture absent from log", listed: six, log: strings.Replace(pass, "--- PASS: TestFixture_AuthG7bStateContention (0.10s)\n", "", 1)},
+		{name: "too few fixtures listed", listed: six[:5], log: pass},
+		{name: "go test fails", listed: six, log: pass, code: 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

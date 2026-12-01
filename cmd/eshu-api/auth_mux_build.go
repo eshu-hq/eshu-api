@@ -129,6 +129,13 @@ type authMuxClass struct {
 	// client disables test-connection/enable with the existing audited
 	// 503 and never falls back to http.DefaultClient.
 	probeClient *http.Client
+	// loginClient is the guarded HTTP client the wiring hands to the
+	// OIDC and GitHub login connectors (coreserve
+	// AuthWiringDeps.LoginHTTPClient). Only auth-G7b sets it; every other
+	// wave passes nil, so its wiring builds no login handler (the login
+	// routes on that mux stay the library's own 503) and never falls
+	// back to http.DefaultClient.
+	loginClient *http.Client
 }
 
 // buildAuthLibraryMux builds one wave's NewCoreServeMux: the handlers from
@@ -146,6 +153,7 @@ func buildAuthLibraryMux(lib *libraryAuth, in authLibraryInputs, chain *authLibr
 		GovernanceAudit: class.audit,
 		Logger:          in.log,
 		ProbeHTTPClient: class.probeClient,
+		LoginHTTPClient: class.loginClient,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("eshu-api: %s on: %s library wiring: %w", api.AuthComputeEnvVar, class.wave, err)
