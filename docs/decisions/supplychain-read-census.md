@@ -227,3 +227,14 @@ grant-revoked-after-boot, store-down, and OFF-rollback legs
 lane), and the dest-side overhead benches
 (`api/supplychain_advisory_bench_test.go`; store latency excluded
 by construction).
+
+## Leaf in flight: L-CIMG (#297/#298/#299)
+
+L-ADV landed in PR #637 (merged, dark). L-CIMG extends the same
+seam and reader pool with the container-image identity reads over
+`ContainerImageIdentityStore` and
+`ContainerImageIdentityAggregateStore` (core module
+`internal/query/supply/chain/` container-image handlers and
+stores). Grant rows are derived from the opened store SQL in this
+leaf, extending the existing `eshu_api_supply_chain_read` role; no
+grant is widened ahead of the SQL that needs it.
