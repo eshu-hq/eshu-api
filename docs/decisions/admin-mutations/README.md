@@ -21,9 +21,6 @@ and #327), each with its own live least-privilege proof (see
 [329-reindex.md](329-reindex.md),
 [328-refinalize.md](328-refinalize.md) and
 [327-recover-generations.md](327-recover-generations.md)).
-[334-skip.md](334-skip.md)),
-[318-backfill.md](318-backfill.md)) and
-[329-reindex.md](329-reindex.md)).
 
 This folder holds one design record per admin mutation that the P6 phase
 of ADR-0002 moves from a core relay to a local lane (`0002:131-132`). It
