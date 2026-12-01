@@ -214,10 +214,12 @@ func containerAfterID(body string) string {
 // supplyread.Grants plus the schema probe rows must answer every
 // matrix input byte-identically to the owner-backed library mux
 // in all three plan-cache modes, over both arms of the
-// security-invoker current view; least-privilege, negative-grant,
-// grant-revoked, store-down, and OFF-rollback legs follow. It
-// needs ESHU_TEST_PG_DSN on a throwaway cluster; the live-postgres
-// CI job runs it and fails on a skip.
+// security-invoker current view; least-privilege, column-
+// necessity, negative-grant, grant-revoked, store-down, and
+// OFF-rollback legs follow, plus the seeded view-violation boots
+// in their own scratch database. It needs ESHU_TEST_PG_DSN on a
+// throwaway cluster; the live-postgres CI job runs it and fails
+// on a skip.
 func TestSupplyChainContainerImagesLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
@@ -243,6 +245,9 @@ func TestSupplyChainContainerImagesLive(t *testing.T) {
 	}
 	t.Run("least privilege", func(t *testing.T) {
 		requireContainerLeastPrivilege(t, db, reader)
+	})
+	t.Run("column necessity sweep", func(t *testing.T) {
+		requireContainerColumnNecessity(t, db, reader)
 	})
 	t.Run("negative grant probe", func(t *testing.T) {
 		short := withoutColumn(manifest, "container_image_identity_supports", coreserve.AdminMutationPrivilegeSelect, "digest")
@@ -299,6 +304,9 @@ func TestSupplyChainContainerImagesLive(t *testing.T) {
 				t.Errorf("OFF %s = %d %s with core hits %d, want the core forward", target, got.Code, got.Body.String(), coreHits.Load())
 			}
 		}
+	})
+	t.Run("seeded view violations", func(t *testing.T) {
+		requireContainerSeededViewViolations(t, base)
 	})
 }
 
