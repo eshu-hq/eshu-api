@@ -154,6 +154,19 @@ apilib ports to coreserve.
   (`MountAdminCollectorFailuresAcknowledge`), the #330 mount
   (`MountAdminReopen`) and the #334 mount (`MountAdminSkip`): all five
   operation mounts are wired on this build.
+- coreserve v0.5.0 (tag `go/coreserve/v0.5.0` at eshu-hq/eshu
+  `47849a69c52f`, parent core module
+  `v0.0.0-20261201104524-9673ef548772`), pinned at `go.mod:7` by
+  eshu-hq/eshu-api#628 for the eshu-hq/eshu-api#322 re-flip, exports the
+  11th registry row (`AdminMutationRepositoryRetirements`,
+  `MountAdminRepositoryRetirements`, `AdminMutationObjectSequence`):
+  `POST /api/v0/admin/repository-retirements`, audits, 104 grants. The
+  satellite wires none of the new surface: eshu-hq/eshu-api#333 owns the
+  wirer, the role and the live proof. The re-pinned probe embeds 404
+  migrations, so an environment with an admin-mutation lane ON needs its
+  core database at or past `9673ef548772` or that lane serves 503 until
+  migrated; flags-off (the default) is unaffected.
+>>>>>>> a38e8b4 (docs(628): cite the coreserve v0.5.0 pin)
 - Planned tags, from the sequence ruling on eshu-hq/eshu#11666 (comment
   7250419265 of 2026-11-29). This is a plan in an issue comment, not merged
   code: v0.3.0 carries the foundation and #336; v0.4.0 #320, #331 and #330 and the
