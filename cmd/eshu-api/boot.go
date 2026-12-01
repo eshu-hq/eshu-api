@@ -51,6 +51,10 @@ type boot struct {
 	// (eshu-hq/eshu-api#322); its pool is nil unless an ON read lane
 	// opened it.
 	collectorFailureReader *collectorFailureReaderRuntime
+	// supplyChainReader is the supply-chain reader runtime
+	// (eshu-hq/eshu-api#295, #296, #310); its pool is nil unless the
+	// ON supply-chain lane opened it.
+	supplyChainReader *supplyChainReaderRuntime
 }
 
 // opened records one pool the boot opened. Prepending keeps pools in
@@ -188,11 +192,16 @@ func (s *server) build() (*boot, error) {
 	if err := applyCollectorAcksCompute(srv, os.Getenv, readers.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The supply-chain L-SCAN pilot (#311) rides dark behind its own
-	// flag. ON builds the coreserve library mux once (no store: the
-	// scanner-contract handler is static) and the shared-key class
-	// serves locally (cmd/eshu-api/supplychain_boot.go).
-	if err := applySupplyChainCompute(srv, os.Getenv, s.apiKey, s.log); err != nil {
+	// The supply-chain lane (L-SCAN pilot #311; L-ADV #295/#296/#310)
+	// rides dark behind its own flag. ON builds the coreserve library
+	// mux once — over the supply-chain reader pool when its runtime
+	// probed one ready, store-free otherwise — and the shared-key
+	// class serves locally (cmd/eshu-api/supplychain_boot.go,
+	// cmd/eshu-api/supplychain_reader_boot.go). It runs last among
+	// the compute lanes, whose pools it budgets with.
+	supplyReaders := newSupplyChainReaderRuntime(b, srv, os.Getenv, s.log)
+	b.supplyChainReader = supplyReaders
+	if err := applySupplyChainCompute(srv, os.Getenv, s.apiKey, supplyReaders.source, s.log); err != nil {
 		return fail(err)
 	}
 	if localAuthEnabled(os.Getenv) {
