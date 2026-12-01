@@ -135,6 +135,12 @@ The recover-generations lane (`eshu-hq/eshu-api#327`) registers
 `admin_mutation_recover_generations`; core's handler emits
 `eshu_dp_recovery_scopes_skipped_total` on the lane instruments beside the
 host's `eshu_api_admin_mutation_lane_total{operation="recover_generations"}`.
+The repository-retirements lane (`eshu-hq/eshu-api#333`) registers
+`admin_mutation_repository_retirements`; core's handler emits
+`eshu_dp_repository_retirements_total` (by trigger outcome) and
+`eshu_dp_repository_retirements_purged_total` on the lane instruments
+beside the host's
+`eshu_api_admin_mutation_lane_total{operation="repository_retirements"}`.
 The collector-failure reader pool (`eshu-hq/eshu-api#322`, either read
 flag on) registers as `collector_failure_read`, adds 2 at the default
 ceiling to the same joint primary-line check, and reuses the auth
