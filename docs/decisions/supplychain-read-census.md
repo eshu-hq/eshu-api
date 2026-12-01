@@ -332,3 +332,15 @@ excluded by construction). The L-ADV shadow-jsonb-domain leg now
 files `absent` alongside the mis-shaped payload column, because
 its fixture drops this leaf's census view to retype the column;
 the boot still degrades to the local 503.
+
+## Leaf in flight: L-IMPACT (#300/#301/#302/#303)
+
+L-CIMG landed in PR #641 (merged, dark). L-IMPACT extends the
+same seam and reader pool with the four impact reads over
+`impact.FindingStore`, `impact.AggregateStore`,
+`impact.GroupedInventoryStore`, `impact.ExplanationStore`, and
+`impact.ReadinessStore`. These are the routes the winners
+read-model gate was built for: grant rows (including any
+canonical-winners surface these handlers actually reach, unlike
+the evidence leg) are derived from the opened store SQL in this
+leaf and recorded below.
