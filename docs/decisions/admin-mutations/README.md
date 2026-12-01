@@ -445,8 +445,8 @@ are open.
   18.7, against core's skip manifest at `ff8dd3c7b7a7`.
   #318 too: its lane by `TestAdminMutationBackfillLive` here on
   PostgreSQL 18.7, against core's backfill manifest at `ff8dd3c7b7a7`.
-  PostgreSQL 18.7, against core's backfill manifest at
-  `ff8dd3c7b7a7`.
+  #329 too: its lane by `TestAdminMutationReindexLive` here on
+  PostgreSQL 18.7, against core's reindex manifest at `ff8dd3c7b7a7`.
 - The coreserve v0.3.0 surface (tagged and pinned at `go.mod:7`): only the
   exported names cited under Library vehicle were read for this record,
   not their behavior.
