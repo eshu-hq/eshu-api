@@ -24,7 +24,8 @@ const supplyChainBuildTimeout = 30 * time.Second
 
 // applySupplyChainCompute reads the supply-chain compute flag once
 // at boot (L-SCAN pilot eshu-hq/eshu-api#311; L-ADV
-// eshu-hq/eshu-api#295, #296, #310) and wires the lane.
+// eshu-hq/eshu-api#295, #296, #310; L-CIMG #297, #298, #299) and
+// wires the lane.
 //
 //   - OFF (default): only the flag is read; no library mux is built,
 //     source is never called, and the family keeps its core
@@ -46,11 +47,12 @@ const supplyChainBuildTimeout = 30 * time.Second
 //     piece (no reader DSN, a probe that did not pass) one
 //     error-level line names it and the mux builds with no store:
 //     the static scanner-contract route serves locally while the
-//     three advisory routes answer the local 503 at boot, never
+//     store-backed advisory and container-image routes answer the
+//     local 503 at boot, never
 //     the library's store-down 500 and never a forward (a grant
 //     revoked after a ready boot is the library's store-down 500
 //     at request time, exactly as core answers it). With the
-//     reader, the mux builds over its pool and all four wired
+//     reader, the mux builds over its pool and all seven wired
 //     routes serve locally. Values are never logged.
 func applySupplyChainCompute(srv *api.Server, getenv func(string) string, apiKey string, source supplyChainReaderSource, log *slog.Logger) error {
 	on := api.SupplyChainComputeEnabled(getenv)
@@ -78,7 +80,7 @@ func applySupplyChainCompute(srv *api.Server, getenv func(string) string, apiKey
 	var db *sql.DB
 	var instruments *coreserve.Instruments
 	if len(missing) > 0 {
-		log.Error("supply-chain compute is on but the advisory reads are unconfigured; the scanner contract still serves locally",
+		log.Error("supply-chain compute is on but the store-backed reads are unconfigured; the scanner contract still serves locally",
 			"flag", api.SupplyChainComputeEnvVar,
 			"missing", strings.Join(missing, ", "))
 	} else {

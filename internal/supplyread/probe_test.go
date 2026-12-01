@@ -180,6 +180,24 @@ func TestProbeQueryPinsPgCatalogJSONB(t *testing.T) {
 	}
 }
 
+// TestProbeQueryPinsSecurityInvokerView pins the one relkind
+// exception: only the named container-image view may probe shaped
+// as a view, and only with security_invoker=true, so the reader's
+// own underlying grants gate the read. The fake driver cannot
+// evaluate SQL, so this pins the statement text; the live proof
+// runs the real query against the bootstrapped view.
+func TestProbeQueryPinsSecurityInvokerView(t *testing.T) {
+	for _, want := range []string{
+		"c.relname = 'container_image_identity_current_supports'",
+		"c.relkind = 'v'",
+		"'security_invoker=true' = ANY(COALESCE(c.reloptions, '{}'::text[]))",
+	} {
+		if !strings.Contains(probeQuery, want) {
+			t.Fatalf("probeQuery lacks %q: the view exception must stay named and security-invoker-pinned", want)
+		}
+	}
+}
+
 func TestProbeShortReadFails(t *testing.T) {
 	if _, err := Probe(context.Background(), probeDB(t, fullCensusRows()[:3], nil)); err == nil {
 		t.Fatal("a short probe read must fail, never read compatible")

@@ -97,8 +97,13 @@ END $$`)
 	if err != nil {
 		t.Fatalf("Probe over the shadow-domain database: %v", err)
 	}
-	if report.Verdict != supplyread.VerdictIncompatible {
-		t.Errorf("Probe verdict = %q (missing %v), want incompatible for a payload column of domain public.jsonb", report.Verdict, report.Missing)
+	// Since L-CIMG the dropped container view is itself a census
+	// object, so the verdict files absent (that view) alongside the
+	// mis-shaped payload column; before L-CIMG it filed
+	// incompatible. Either way the payload column must be named and
+	// the verdict must not be compatible.
+	if report.Verdict == supplyread.VerdictCompatible {
+		t.Errorf("Probe verdict = %q (missing %v), want a non-compatible verdict for a payload column of domain public.jsonb", report.Verdict, report.Missing)
 	}
 	if !slices.Contains(report.Missing, "fact_records.payload") {
 		t.Errorf("Probe missing = %v, want it to name fact_records.payload", report.Missing)

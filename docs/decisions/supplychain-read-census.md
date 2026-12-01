@@ -228,13 +228,79 @@ lane), and the dest-side overhead benches
 (`api/supplychain_advisory_bench_test.go`; store latency excluded
 by construction).
 
-## Leaf in flight: L-CIMG (#297/#298/#299)
+## Leaf outcome: L-CIMG (#297/#298/#299)
 
-L-ADV landed in PR #637 (merged, dark). L-CIMG extends the same
-seam and reader pool with the container-image identity reads over
+Behind the same flag and store-ready gate, the three
+container-image identity reads now serve the shared-key class
+locally through the same library mux: `NewCoreServeMux` builds
 `ContainerImageIdentityStore` and
-`ContainerImageIdentityAggregateStore` (core module
-`internal/query/supply/chain/` container-image handlers and
-stores). Grant rows are derived from the opened store SQL in this
-leaf, extending the existing `eshu_api_supply_chain_read` role; no
-grant is widened ahead of the SQL that needs it.
+`ContainerImageIdentityAggregateStore` from the same reader pool
+(verified in the pinned module: `newCoreSupplyChainHandler` in
+`serve_adapters_data.go`). No new pool, flag, or budget term.
+
+Store class: PostgreSQL. All three stores read only the view
+`container_image_identity_current_supports`
+(`container_image_identity_v3_sql.go`), defined by migration 092a
+`WITH (security_invoker = true)` over two arms — the active-set
+arm over `container_image_identity_supports` and the legacy-fact
+arm over `fact_records` — joined through
+`container_image_identity_scope_state`, `ingestion_scopes`, and
+`scope_generations`. Settled empirically on PG18: a
+security-invoker view needs SELECT on the view's own columns AND
+on every underlying column its definition touches (either alone
+denies). The boot probe therefore admits exactly one non-table
+census object — that named view, relkind `v`, only with
+`security_invoker=true` in its reloptions, so a security-definer
+redefinition probes non-compatible instead of silently widening
+the role past the census (`internal/supplyread/probe.go`). The
+#297 handler additionally runs the collector-readiness probe on
+an empty page (`collector_instances`) and resolves
+`source_repository_id` through the same content catalog read
+L-ADV grants; the graph-only selector divergence recorded for
+L-ADV applies identically to that selector here (the mux carries
+no graph).
+
+Read-model gates: traced, none reach these handlers. The serve
+wiring reads exactly the two already-mirrored gates for this
+family (`serve_router.go`: the winners flag into
+`newCoreSupplyChainHandler`, the rollup flag onto the catalog
+store); the container stores are constructed unconditionally
+from the reader, and no `Getenv`/`os.Getenv` reaches the three
+handlers, their stores, the V3 SQL, the readiness probe, or the
+selector at the pin (digest-pinned in
+`internal/supplyread/grants_pin_test.go`). The two-gate filter is
+unchanged.
+
+New grant rows on the same `eshu_api_supply_chain_read` role
+(render through `coreserve.AdminMutationGrant.Statement`):
+
+| Object | Privilege | Columns |
+|---|---|---|
+| `collector_instances` | SELECT | collector_kind, deactivated_at, enabled |
+| `container_image_identity_current_supports` (view) | SELECT | activation_epoch, base_image_for_repository_ids, build_provenance_repository_ids, canonical_id, canonical_writes, cause, collector_kind, digest, evidence_fact_ids, fencing_token, generation_id, identity_id, identity_strength, image_ref, ingested_at, missing_evidence, observed_at, outcome, published_claim_epoch, reason, repository_id, scope_id, service_ids, set_id, source_confidence, source_fact_key, source_layers, source_repository_ids, source_revision, source_revision_provenance, source_system, support_id, workload_ids |
+| `container_image_identity_scope_state` | SELECT | activation_epoch, active_generation_id, active_set_id, cause, collector_kind, fencing_token, ingested_at, observed_at, published_claim_epoch, scope_id, source_confidence, source_fact_key, source_system |
+| `container_image_identity_supports` | SELECT | base_image_for_repository_ids, build_provenance_repository_ids, canonical_writes, digest, evidence_fact_ids, identity_strength, image_ref, missing_evidence, outcome, reason, repository_id, service_ids, set_id, source_layers, source_repository_ids, source_revision, source_revision_provenance, support_id, workload_ids |
+| `fact_records` (extends L-ADV) | SELECT | adds collector_kind, fencing_token, ingested_at, source_fact_key, source_system |
+
+`container_image_identity_support_sets` is never granted: the
+view joins supports to scope state on `active_set_id` without
+reading the sets table. Proofs: the seam matrix and RouteClaims
+(`api/supplychain_container_compute_test.go`), hermetic
+differential parity vs the standalone library and vs the core
+forward (`api/supplychain_container_parity_test.go`), the live
+least-privilege differential in all three plan-cache modes with
+a differentiating seed — a supports-arm digest folded across two
+OCI repositories (list/count canonical vs per-repository
+inventory), a legacy-fact-arm-only digest, a keyset page-two leg,
+and an enabled `oci_registry` collector instance proving the
+readiness-probe grant on the empty page — plus least-privilege
+over the accumulated union, negative-grant,
+grant-revoked-after-boot (the advisory routes on the same role
+keep serving), store-down, and OFF-rollback legs
+(`cmd/eshu-api/supplychain_container_images_live_test.go`,
+live-postgres lane), and the dest-side overhead benches
+(`api/supplychain_container_bench_test.go`; store latency
+excluded by construction). The L-ADV shadow-jsonb-domain leg now
+files `absent` alongside the mis-shaped payload column, because
+its fixture drops this leaf's census view to retype the column;
+the boot still degrades to the local 503.

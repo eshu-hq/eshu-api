@@ -15,7 +15,9 @@ import (
 // Supply-chain flag-gated local compute (epic #69): the L-SCAN
 // pilot (eshu-hq/eshu-api#311) wired the vulnerability-scanner
 // contract route; L-ADV (eshu-hq/eshu-api#295, #296, #310) extends
-// this seam with the three advisory reads. The routes keep their D6
+// this seam with the three advisory reads, and L-CIMG
+// (eshu-hq/eshu-api#297, #298, #299) with the three container-image
+// identity reads on the same store-ready gate. The routes keep their D6
 // wave entries (api/d6_wave.go) and the registerD6Wave loop picks
 // their terminals through d6WaveTerminal, behind the untouched D6
 // wave gate — the delta-union shape (api/delta_union_compute.go).
@@ -77,6 +79,15 @@ const (
 	supplyChainAdvisoriesPath = "/api/v0/supply-chain/advisories"
 	supplyChainEvidencePath   = "/api/v0/supply-chain/advisories/evidence"
 	supplyChainVulnDetailPath = "/api/v0/supply-chain/vulnerabilities/{advisory_id}"
+)
+
+// Store-backed route paths the D6 wave carries for L-CIMG (#297,
+// #298, #299): the container-image identity list, count, and
+// inventory reads, behind the same store-ready gate as L-ADV.
+const (
+	supplyChainContainerIdentitiesPath = "/api/v0/supply-chain/container-images/identities"
+	supplyChainContainerCountPath      = "/api/v0/supply-chain/container-images/identities/count"
+	supplyChainContainerInventoryPath  = "/api/v0/supply-chain/container-images/identities/inventory"
 )
 
 // SupplyChainRequestBudget bounds one local supply-chain library
@@ -146,16 +157,18 @@ func (s *Server) WithSupplyChainStoreReady(ready bool) *Server {
 }
 
 // d6WaveTerminal picks the terminal behind the D6 wave gate for one
-// wave entry: the scanner-contract route and the three advisory
-// routes take the supply-chain flag switch, any other entry keeps
-// the core forward. The later supply-chain leaves add their entries
-// here.
+// wave entry: the scanner-contract route, the three advisory
+// routes, and the three container-image identity routes take the
+// supply-chain flag switch, any other entry keeps the core forward.
+// The later supply-chain leaves add their entries here.
 func (s *Server) d6WaveTerminal(entry d6Route) http.HandlerFunc {
 	switch entry.Path {
 	case supplyChainScannerContractPath:
 		return s.serveSupplyChainScannerRouted
 	case supplyChainAdvisoriesPath, supplyChainEvidencePath, supplyChainVulnDetailPath:
 		return s.serveSupplyChainAdvisoryRouted
+	case supplyChainContainerIdentitiesPath, supplyChainContainerCountPath, supplyChainContainerInventoryPath:
+		return s.serveSupplyChainContainerRouted
 	default:
 		return s.serveD6Terminated
 	}
@@ -194,6 +207,31 @@ func (s *Server) serveSupplyChainScannerLocal(w http.ResponseWriter, r *http.Req
 // GET locally with zero core contact.
 func (s *Server) serveSupplyChainAdvisoryLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveSupplyChainAdvisoryLocalAs(w, r, true)
+}
+
+// serveSupplyChainContainerRouted is the flag switch for the three
+// store-backed container-image identity routes, the advisory
+// switch's sibling: OFF serves the core forward untouched; ON
+// serves the local lane.
+func (s *Server) serveSupplyChainContainerRouted(w http.ResponseWriter, r *http.Request) {
+	if s.supplyChainCompute {
+		s.serveSupplyChainContainerLocal(w, r)
+		return
+	}
+	s.serveD6Terminated(w, r)
+}
+
+// serveSupplyChainContainerLocal terminates one shared-key
+// container-image identity GET locally with zero core contact.
+func (s *Server) serveSupplyChainContainerLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveSupplyChainContainerLocalAs(w, r, true)
+}
+
+// serveSupplyChainContainerLocalAs is the container-image lane's
+// testable core: the shared local serve behind the store-ready
+// gate, exactly as the advisory lane's.
+func (s *Server) serveSupplyChainContainerLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+	s.serveSupplyChainLocalAs(w, r, allScopes, true)
 }
 
 // serveSupplyChainScannerLocalAs is the scanner lane's testable
