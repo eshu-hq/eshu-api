@@ -180,45 +180,61 @@ func (s *Server) serveSupplyChainScannerLocalAs(w http.ResponseWriter, r *http.R
 	defer cancel()
 	sw := &supplyChainStatusWriter{ResponseWriter: w}
 	library.ServeHTTP(sw, r.WithContext(ctx))
-	status := sw.status
-	if status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// The library returned without writing after the request
 		// budget expired: answer the lane's retryable 503 (the auth
 		// read lane's answerIfExpired shape) instead of filing
 		// local_ok on an implicit empty 200. A canceled caller is
 		// not an expiry, so a no-write return under a live budget
-		// keeps today's pass-through.
-		w.Header().Set("Retry-After", supplyChainBudgetRetryAfter)
-		writeBackendUnavailable(w, r, supplyChainBudgetMessage, reasonTimeout)
-		status = http.StatusServiceUnavailable
+		// keeps today's pass-through. The answer goes through the
+		// status writer so the dispatch outcome files from the real
+		// answer, the delta-union shape.
+		sw.Header().Set("Retry-After", supplyChainBudgetRetryAfter)
+		writeBackendUnavailable(sw, r, supplyChainBudgetMessage, reasonTimeout)
 	}
-	s.fileSupplyChainOutcome(r, status, time.Since(start))
+	s.fileSupplyChainOutcome(r, sw, time.Since(start))
 }
 
 // fileSupplyChainOutcome files the native-lane dispatch outcome
-// from the answer the library wrote: a 503 is local_503, every
-// other answer local_ok. No core answered, so the core latency
-// stays zero.
-func (s *Server) fileSupplyChainOutcome(r *http.Request, status int, elapsed time.Duration) {
-	outcome := outcomeLocalOK
-	if status == http.StatusServiceUnavailable {
+// from the answer the lane wrote, with the local latency: a 503
+// carrying Retry-After is local_retryable_503, any other 503
+// local_503, and every other answer local_ok. No core answered, so
+// the core latency stays zero. No failure reason is filed: the
+// delta-union read lane shape, not the auth lane's timeout line.
+func (s *Server) fileSupplyChainOutcome(r *http.Request, sw *supplyChainStatusWriter, elapsed time.Duration) {
+	outcome, retryAfter := outcomeLocalOK, false
+	if sw.status == http.StatusServiceUnavailable {
 		outcome = outcomeLocal503
+		if sw.retryAfter {
+			outcome, retryAfter = outcomeLocalRetryable, true
+		}
 	}
-	s.dispatchLocalOutcome(r, outcome, elapsed)
+	if rec := dispatchNote(r); rec != nil {
+		rec.outcome = outcome
+		rec.localLatency = elapsed
+		rec.retryAfter = retryAfter
+		return
+	}
+	if s.telemetry != nil {
+		s.telemetry.observeDispatch(classifyFamily(r.URL.Path), viaNative, outcome, 0)
+	}
 }
 
 // supplyChainStatusWriter passes every call straight through to the
-// client writer and remembers the first status written. It buffers
-// nothing and changes nothing.
+// client writer and remembers the first status and the Retry-After
+// header the lane writes, without buffering the body, so the
+// dispatch outcome files from the real answer.
 type supplyChainStatusWriter struct {
 	http.ResponseWriter
-	status int
+	status     int
+	retryAfter bool
 }
 
-// WriteHeader records the first status, then forwards.
+// WriteHeader records the status and Retry-After, then forwards.
 func (w *supplyChainStatusWriter) WriteHeader(status int) {
 	if w.status == 0 {
 		w.status = status
+		w.retryAfter = w.Header().Get("Retry-After") != ""
 	}
 	w.ResponseWriter.WriteHeader(status)
 }

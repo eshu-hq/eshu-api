@@ -277,9 +277,9 @@ func TestSupplyChainScannerOnUnconfiguredLibrary503(t *testing.T) {
 // TestSupplyChainScannerOnBudgetExpiryAnswersRetryable503 pins the
 // expired-budget/no-write leg (review P2-2): a library that blocks
 // past the tiny test budget and writes nothing gets the lane's
-// retryable local 503 with Retry-After, filed as local_503 — never
-// an implicit empty 200 filed as local_ok. It mirrors the auth
-// lane's silent-library leg
+// retryable local 503 with Retry-After, filed as
+// local_retryable_503 — never an implicit empty 200 filed as
+// local_ok. It mirrors the auth lane's silent-library leg
 // (TestAuthG2BudgetExpiryAnswersLaneRetryable503).
 func TestSupplyChainScannerOnBudgetExpiryAnswersRetryable503(t *testing.T) {
 	t.Parallel()
@@ -318,8 +318,8 @@ func TestSupplyChainScannerOnBudgetExpiryAnswersRetryable503(t *testing.T) {
 		}
 		counter.AssertZero(t, "supply-chain scanner budget expiry")
 		snap := tel.snapshot()
-		if snap.dispatches["supply_chain"][viaNative][outcomeLocal503] != 1 {
-			t.Errorf("Accept %q: dispatches = %v, want 1 native local_503 row", accept, snap.dispatches["supply_chain"])
+		if snap.dispatches["supply_chain"][viaNative][outcomeLocalRetryable] != 1 {
+			t.Errorf("Accept %q: dispatches = %v, want 1 native local_retryable_503 row", accept, snap.dispatches["supply_chain"])
 		}
 	}
 }
