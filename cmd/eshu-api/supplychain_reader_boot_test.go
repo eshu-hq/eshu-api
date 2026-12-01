@@ -117,12 +117,16 @@ func TestSupplyChainReaderSourceRefusals(t *testing.T) {
 	for name, tc := range map[string]struct {
 		env       map[string]string
 		writer    int
+		delta     int
 		collector int
 		want      string
 	}{
-		"max without dsn":   {map[string]string{supplyread.DSNEnv: "", supplyread.MaxConnsEnv: "4"}, 0, 0, supplyread.MaxConnsEnv},
-		"reader over share": {map[string]string{supplyread.MaxConnsEnv: "34"}, 0, 0, "auth 0 + adminwrite 0 + collector-failure reader 0 + supply-chain reader 34"},
-		"joint over share":  {map[string]string{supplyread.MaxConnsEnv: "10"}, 20, 4, "auth 0 + adminwrite 20 + collector-failure reader 4 + supply-chain reader 10"},
+		"max without dsn":   {map[string]string{supplyread.DSNEnv: "", supplyread.MaxConnsEnv: "4"}, 0, 0, 0, supplyread.MaxConnsEnv},
+		"reader over share": {map[string]string{supplyread.MaxConnsEnv: "34"}, 0, 0, 0, "auth 0 + adminwrite 0 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 34"},
+		"joint over share":  {map[string]string{supplyread.MaxConnsEnv: "10"}, 20, 0, 4, "auth 0 + adminwrite 20 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 10"},
+		// The delta-union reader demand joins the sum: 20 + 4 + 9 passed
+		// at four terms (33) and now refuses at five (36).
+		"delta tips the sum": {map[string]string{supplyread.MaxConnsEnv: "9"}, 20, 3, 4, "auth 0 + adminwrite 20 + delta-union reader 3 + collector-failure reader 4 + supply-chain reader 9"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -130,6 +134,7 @@ func TestSupplyChainReaderSourceRefusals(t *testing.T) {
 			if tc.writer > 0 {
 				b.adminMutation = &adminMutationRuntime{perReplicaConns: tc.writer}
 			}
+			b.deltaUnionPerReplicaConns = tc.delta
 			if tc.collector > 0 {
 				db := sql.OpenDB(&emptyRowsDB{})
 				db.SetMaxOpenConns(tc.collector)
@@ -141,6 +146,24 @@ func TestSupplyChainReaderSourceRefusals(t *testing.T) {
 				t.Fatalf("err = %v (opens %d), want a refusal naming %q before any open", err, opens.Load(), tc.want)
 			}
 		})
+	}
+}
+
+// TestSupplyChainReaderFiveTermBoundary pins the joint share with the
+// delta-union reader open: 24 + 3 + 2 + 4 = 33 still wires the pool,
+// one more connection refuses (covered in the refusals above).
+func TestSupplyChainReaderFiveTermBoundary(t *testing.T) {
+	t.Parallel()
+
+	rt, b, _, _, _ := newTestSupplyReaderRuntime(t, supplyReaderEnv(map[string]string{supplyread.MaxConnsEnv: "4"}))
+	b.adminMutation = &adminMutationRuntime{perReplicaConns: 24}
+	b.deltaUnionPerReplicaConns = 3
+	db := sql.OpenDB(&emptyRowsDB{})
+	db.SetMaxOpenConns(2)
+	t.Cleanup(func() { _ = db.Close() })
+	b.collectorFailureReader = &collectorFailureReaderRuntime{db: db}
+	if reader, missing, err := rt.source(); err != nil || reader == nil || len(missing) != 0 {
+		t.Fatalf("source = (%v, %v, %v), want 24 + 3 + 2 + 4 = 33 to pass", reader, missing, err)
 	}
 }
 

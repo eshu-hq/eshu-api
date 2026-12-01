@@ -96,11 +96,15 @@ func (rt *supplyChainReaderRuntime) source() (*supplyChainReader, []string, erro
 //     unset DSN is the store-backed routes' missing piece and opens
 //     nothing.
 //  2. Validate the joint primary-line demand of the auth library pools,
-//     the admin mutation pools, the collector-failure reader pool, and
-//     the supply-chain reader pool. Overflow refuses the boot.
+//     the admin mutation pools, the delta-union reader pool, the
+//     collector-failure reader pool, and the supply-chain reader pool.
+//     Overflow refuses the boot. This lane opens last, so it validates
+//     the full five-term sum; every earlier opener validates its prefix.
 //  3. Acquire telemetry: the auth library's, else the mutation
 //     runtime's, else the collector-failure reader's, else
-//     lane-owned providers whose closer is recorded.
+//     lane-owned providers whose closer is recorded. (The delta-union
+//     reader owns no providers — delta_union_reader_boot.go opens its
+//     pool with no telemetry — so there is no delta set to consult.)
 //  4. Open the pool lazily with core's bounded connector, counting
 //     connect failures by closed reason, record its closer, and publish
 //     its gauges.
@@ -124,12 +128,17 @@ func (rt *supplyChainReaderRuntime) build() (*supplyChainReader, []string, error
 	if m := rt.b.adminMutation; m != nil {
 		writers = m.perReplicaConns
 	}
+	// The delta-union reader opened above (delta_union_reader_boot.go)
+	// publishes its demand here; unset (flag off or unconfigured) adds
+	// nothing. Every opener validates its prefix and the last opener
+	// validates the full sum.
+	delta := rt.b.deltaUnionPerReplicaConns
 	collector := collectorReaderPerReplicaConns(rt.b)
 	total := poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
-		poolbudget.SaturatingAdd(auth, writers), collector), cfg.MaxConns())
+		poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(auth, writers), delta), collector), cfg.MaxConns())
 	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return nil, nil, fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d + collector-failure reader %d + supply-chain reader %d per replica, share %d): %w",
-			auth, writers, collector, cfg.MaxConns(), poolbudget.PrimaryPerReplicaShare(), err)
+		return nil, nil, fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d + delta-union reader %d + collector-failure reader %d + supply-chain reader %d per replica, share %d): %w",
+			auth, writers, delta, collector, cfg.MaxConns(), poolbudget.PrimaryPerReplicaShare(), err)
 	}
 	rt.log.Info("supply-chain reader pool configured",
 		"per_replica_conns", cfg.MaxConns(),

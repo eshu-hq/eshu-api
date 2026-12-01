@@ -84,15 +84,17 @@ func TestSupplyChainReaderProbeClosedReasons(t *testing.T) {
 }
 
 // TestSupplyChainReaderReusesBootTelemetry pins the telemetry order:
-// the auth library's providers, else the mutation runtime's; reuse
-// records no telemetry closer of its own and never builds a second
-// owned set.
+// the auth library's providers, else the mutation runtime's, else the
+// collector-failure reader's (the delta-union reader owns no providers
+// to reuse); reuse records no telemetry closer of its own and never
+// builds a second owned set.
 func TestSupplyChainReaderReusesBootTelemetry(t *testing.T) {
 	t.Parallel()
 
 	for name, attach := range map[string]func(*boot, *telemetry){
-		"auth library":    func(b *boot, tel *telemetry) { b.libraryAuth = &libraryAuth{telemetry: tel} },
-		"mutation writer": func(b *boot, tel *telemetry) { b.adminMutation = &adminMutationRuntime{tel: tel} },
+		"auth library":     func(b *boot, tel *telemetry) { b.libraryAuth = &libraryAuth{telemetry: tel} },
+		"mutation writer":  func(b *boot, tel *telemetry) { b.adminMutation = &adminMutationRuntime{tel: tel} },
+		"collector reader": func(b *boot, tel *telemetry) { b.collectorFailureReader = &collectorFailureReaderRuntime{tel: tel} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

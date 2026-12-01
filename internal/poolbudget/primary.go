@@ -6,10 +6,11 @@ package poolbudget
 // Live primary-line inputs. They are census constants, not environment
 // knobs, and this is their only source: every primary-line consumer
 // (the authwrite library pools, the adminwrite writer pools, the
-// collector-failure reader pool, and the supply-chain reader pool)
-// sizes against PrimaryLine, and the boot validates their summed
-// per-replica demand. At the sibling defaults that sum is
-// 26 + 4 + 2 + 2 = 34 per replica, one over the 33 share below.
+// delta-union reader pool, the collector-failure reader pool, and the
+// supply-chain reader pool) sizes against PrimaryLine, and the boot
+// validates their summed per-replica demand. At the sibling defaults
+// that sum is 26 + 4 + 3 + 2 + 2 = 37 per replica, four over the 33
+// share below.
 //
 // Provenance, recorded so the next census can replace the numbers:
 //   - 1000 is the QA primary's max_connections after the eshu#11301
@@ -45,10 +46,10 @@ const (
 // PrimaryPerReplicaShare is the largest summed per-replica demand the
 // live primary line admits: (PrimaryServerMaxConnections -
 // PrimaryStandingFleet - PrimaryHeadroom) / (PrimaryMaxReplicas +
-// PrimarySurgeReplicas), 33 today. All four primary-line consumers
-// (authwrite, adminwrite, the collector-failure reader, and the
-// supply-chain reader — 26 + 4 + 2 + 2 = 34 at their defaults) split
-// it, so the full set at defaults does not fit.
+// PrimarySurgeReplicas), 33 today. All five primary-line consumers
+// (authwrite, adminwrite, the delta-union reader, the collector-failure
+// reader, and the supply-chain reader — 26 + 4 + 3 + 2 + 2 = 37 at
+// their defaults) split it, so the full set at defaults does not fit.
 func PrimaryPerReplicaShare() int {
 	return (PrimaryServerMaxConnections - PrimaryStandingFleet - PrimaryHeadroom) /
 		(PrimaryMaxReplicas + PrimarySurgeReplicas)

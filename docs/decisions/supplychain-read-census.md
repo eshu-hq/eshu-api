@@ -172,9 +172,9 @@ lazily connecting, primary-pinned pool shared by the later
 leaves (`ESHU_API_SUPPLY_CHAIN_READ_DSN`,
 `ESHU_API_SUPPLY_CHAIN_READ_MAX_CONNS` default 2 per replica,
 jointly budgeted on the primary line with the auth, admin-write,
-and collector-failure reader pools — share 33 per replica, and at
-full sibling defaults those four consumers demand
-26 + 4 + 2 + 2 = 34, so enablement at full sibling defaults
+delta-union reader, and collector-failure reader pools — share 33 per
+replica, and at full sibling defaults those five consumers demand
+26 + 4 + 3 + 2 + 2 = 37, so enablement at full sibling defaults
 requires reducing a sibling primary-line pool first or the boot
 refuses). The reads are
 read-replica eligible (classification above), but every sibling
