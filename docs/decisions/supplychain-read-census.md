@@ -106,3 +106,17 @@ request, not core-independence. Foreign classes keep the D6
 relay. The seam is family-shaped
 (`WithSupplyChainLibrary`, one mux) so L-ADV through L-SECALERT
 extend it with their reader pools; only #311 is wired here.
+
+## Leaf in flight: L-ADV (#295/#296/#310)
+
+The pilot landed in PR #630 (merged, dark). L-ADV is the first
+store-backed leaf: the advisory catalog, evidence, and
+vulnerability-detail reads over `advisory.CatalogStore` and
+`advisory.EvidenceStore` (core module
+`internal/query/supply/chain/advisory/`), plus the `impact`
+finding anchors the evidence read derives for repository, service,
+and workload scopes. Grant rows for the dest reader role are
+recorded in this leaf from the opened store SQL — tables in play
+include `fact_records`, `ingestion_scopes`, and
+`scope_generations` — before any code consumes them; the exact
+column set lands with the leaf.
