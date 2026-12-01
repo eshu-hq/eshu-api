@@ -31,8 +31,6 @@ const (
 	DefaultMaxConns = 3
 	// MinMaxConns is the smallest ceiling LoadConfig accepts.
 	MinMaxConns = 2
-	// PoolName is the pool label of the boot info log.
-	PoolName = "delta_union_read"
 	// appName fills application_name when the DSN leaves it out.
 	appName = "eshu-api-delta-union-read"
 )
