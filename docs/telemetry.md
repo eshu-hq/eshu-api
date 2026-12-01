@@ -120,6 +120,10 @@ registers as `admin_mutation_collector_failures_acknowledge`.
 The reopen lane (`eshu-hq/eshu-api#330`) registers `admin_mutation_reopen`,
 and core's store emits `eshu_dp_reducer_requeue_total{reason="admin_reopen"}`
 on the lane instruments.
+
+The skip lane (`eshu-hq/eshu-api#334`) registers `admin_mutation_skip`,
+and the lane files `eshu_api_admin_mutation_lane_total{operation="skip"}`
+per request on the lane instruments.
 The collector-failure reader pool (`eshu-hq/eshu-api#322`, either read
 flag on) registers as `collector_failure_read`, adds 2 at the default
 ceiling to the same joint primary-line check, and reuses the auth

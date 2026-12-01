@@ -3,16 +3,18 @@
 Status: source-read design record; authorizes no enablement and no writer
 credential; grant manifests are source-derived and are superseded by core's
 exported manifest and live least-privilege test operation by operation, as
-each core PR of eshu-hq/eshu#11666 merges. Only #336, #331, #320, #330 and #323 have: their
-manifests are core's measured ones (#336 at eshu-hq/eshu `5170221d7359`,
-#331, #320 and #330 at the consumed parent `f0b5ae9a3661`, #323 at the
-consumed parent `ff8dd3c7b7a7`), and their lanes are merged
-dark on coreserve v0.3.0 (v0.4.1 for #323), each with its own live least-privilege proof (see
+each core PR of eshu-hq/eshu#11666 merges. Only #336, #331, #320, #330,
+#323 and #334 have: their manifests are core's measured ones (#336 at
+eshu-hq/eshu `5170221d7359`, #331, #320 and #330 at the consumed parent
+`f0b5ae9a3661`, #323 and #334 at the consumed parent `ff8dd3c7b7a7`), and
+their lanes are merged dark on coreserve v0.3.0 (v0.4.1 for #323 and
+#334), each with its own live least-privilege proof (see
 [336-workflow-retire-unclaimed.md](336-workflow-retire-unclaimed.md),
 [331-replay.md](331-replay.md),
 [320-collector-failures-acknowledge.md](320-collector-failures-acknowledge.md),
 [330-reopen.md](330-reopen.md) and
-[323-dead-letter.md](323-dead-letter.md)).
+[323-dead-letter.md](323-dead-letter.md)) and
+[334-skip.md](334-skip.md)).
 
 This folder holds one design record per admin mutation that the P6 phase
 of ADR-0002 moves from a core relay to a local lane (`0002:131-132`). It
@@ -75,7 +77,7 @@ lives once in this README and the records link to it.
 | #318 | `POST /api/v0/admin/backfill` | [318-backfill.md](318-backfill.md) | 5 | common blockers |
 | #323 | `POST /api/v0/admin/dead-letter` | [323-dead-letter.md](323-dead-letter.md) | 5 | lane merged dark; enablement blockers in the record |
 | #329 | `POST /api/v0/admin/reindex` | [329-reindex.md](329-reindex.md) | 5 | common blockers |
-| #334 | `POST /api/v0/admin/skip` | [334-skip.md](334-skip.md) | 5 | common blockers |
+| #334 | `POST /api/v0/admin/skip` | [334-skip.md](334-skip.md) | 5 | lane merged dark; enablement blockers in the record |
 | #333 | `POST /api/v0/admin/repository-retirements` | [333-repository-retirements.md](333-repository-retirements.md) | 6 | owner purge-authority decision, deadline design |
 
 Route rows are `census:275-285`. Common blockers are the scaffolding below,
@@ -149,8 +151,9 @@ apilib ports to coreserve.
   satellite wires the bounded connector, the probe, the registry, the
   audit append grants, `ContextWithSharedAuthContext`, the #336 mount,
   the #331 mount (`MountAdminReplay`), the #320 mount
-  (`MountAdminCollectorFailuresAcknowledge`) and the #330 mount
-  (`MountAdminReopen`): all four operation mounts are wired on this build.
+  (`MountAdminCollectorFailuresAcknowledge`), the #330 mount
+  (`MountAdminReopen`) and the #334 mount (`MountAdminSkip`): all five
+  operation mounts are wired on this build.
 - Planned tags, from the sequence ruling on eshu-hq/eshu#11666 (comment
   7250419265 of 2026-11-29). This is a plan in an issue comment, not merged
   code: v0.3.0 carries the foundation and #336; v0.4.0 #320, #331 and #330 and the
@@ -420,6 +423,8 @@ are open.
   #323 too: its lane by `TestAdminMutationDeadLetterLive` here on
   PostgreSQL 18.6, against core's dead-letter manifest at
   `ff8dd3c7b7a7` (coreserve v0.4.1).
+  #334 too: its lane by `TestAdminMutationSkipLive` here on PostgreSQL
+  18.7, against core's skip manifest at `ff8dd3c7b7a7`.
 - The coreserve v0.3.0 surface (tagged and pinned at `go.mod:7`): only the
   exported names cited under Library vehicle were read for this record,
   not their behavior.
