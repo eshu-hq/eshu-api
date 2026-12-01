@@ -1,9 +1,9 @@
 # Auth G4 census — session and token lifecycle (7 operations)
 
 **Status** — Living P0 record. This record observes the flag-gated G4
-library lane (`eshu-hq/eshu-api#569`, auth-G4 L1). The code lands dark:
-it authorizes no enablement. Live enablement on ops-qa is the separate L2
-leaf. Any lane move after this census must diff against this table and
+library lane (`eshu-hq/eshu-api#569`, auth-G4 L1). Live on ops-qa since
+roll 1 and LIVE-PROVEN 2026-12-01 under the #570 proof-only close (68
+checks, cross-side session/token validity both directions). Any lane move after this census must diff against this table and
 update it in the same change.
 
 **Baseline identity** — branch `drive/569-g4-l1-session-token-mux`, base

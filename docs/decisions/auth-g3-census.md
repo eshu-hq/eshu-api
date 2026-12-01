@@ -1,9 +1,10 @@
 # Auth G3 census — admin reads (9 operations)
 
 **Status** — Living P0 record. This record observes the flag-gated G3
-library lane (`eshu-hq/eshu-api#557`, auth-G3 L1). The code lands dark:
-it authorizes no enablement. Live enablement on ops-qa is the separate L2
-leaf. Any lane move after this census must diff against this table and
+library lane (`eshu-hq/eshu-api#557`, auth-G3 L1). Live on ops-qa since
+roll 1 and LIVE-PROVEN 2026-12-01 under the #558 proof-only close (full
+9-route parity matrix, zero-core with positive control, grants
+exact-set). Any lane move after this census must diff against this table and
 update it in the same change.
 
 **Baseline identity** — branch `drive/557-g3-l1-admin-read-mux`, base

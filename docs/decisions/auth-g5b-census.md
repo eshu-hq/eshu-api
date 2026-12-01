@@ -1,9 +1,10 @@
 # Auth G5b census — operator and first-run routes (10 operations)
 
 **Status** — Living P0 record. This record observes the flag-gated G5b
-library lane (`eshu-hq/eshu-api#582`, auth-G5b L1). The code lands dark:
-it authorizes no enablement. Live enablement on ops-qa is the separate L2
-leaf. Any lane move after this census must diff against this table and
+library lane (`eshu-hq/eshu-api#582`, auth-G5b L1). Live on ops-qa since
+roll 1 and LIVE-PROVEN 2026-12-01 under the #583 proof-only close (10
+routes, shared-operator break-glass enable + redeem, setup trio in
+sealed state). Any lane move after this census must diff against this table and
 update it in the same change.
 
 **Baseline identity** — branch `drive/582-g5b-l1-identity-write-mux`, base
