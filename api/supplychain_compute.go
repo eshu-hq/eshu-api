@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"strings"
@@ -63,6 +64,22 @@ const supplyChainScannerContractPath = "/api/v0/supply-chain/vulnerability-scann
 // call end to end. It equals the relay dispatch timeout and stays
 // under the server write timeout (45 s), the delta-union choice.
 const SupplyChainRequestBudget = 30 * time.Second
+
+// supplyChainBudgetRetryAfter is the Retry-After the expiry 503 carries.
+const supplyChainBudgetRetryAfter = "1"
+
+// supplyChainBudgetMessage is the fixed expiry message. It names no
+// store, driver, or role.
+const supplyChainBudgetMessage = "eshu-api: the supply-chain compute library did not answer within the request budget; retry"
+
+// supplyChainRequestBudget is the budget this server applies: the
+// configured field, or SupplyChainRequestBudget when it is unset.
+func (s *Server) supplyChainRequestBudget() time.Duration {
+	if s.supplyChainBudget > 0 {
+		return s.supplyChainBudget
+	}
+	return SupplyChainRequestBudget
+}
 
 // SupplyChainComputeEnabled reports whether the supply-chain compute
 // flag is switched on for this process. Default off: today's
@@ -159,11 +176,23 @@ func (s *Server) serveSupplyChainScannerLocalAs(w http.ResponseWriter, r *http.R
 			"eshu-api: supply-chain compute is not configured")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), SupplyChainRequestBudget)
+	ctx, cancel := context.WithTimeout(r.Context(), s.supplyChainRequestBudget())
 	defer cancel()
 	sw := &supplyChainStatusWriter{ResponseWriter: w}
 	library.ServeHTTP(sw, r.WithContext(ctx))
-	s.fileSupplyChainOutcome(r, sw.status, time.Since(start))
+	status := sw.status
+	if status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		// The library returned without writing after the request
+		// budget expired: answer the lane's retryable 503 (the auth
+		// read lane's answerIfExpired shape) instead of filing
+		// local_ok on an implicit empty 200. A canceled caller is
+		// not an expiry, so a no-write return under a live budget
+		// keeps today's pass-through.
+		w.Header().Set("Retry-After", supplyChainBudgetRetryAfter)
+		writeBackendUnavailable(w, r, supplyChainBudgetMessage, reasonTimeout)
+		status = http.StatusServiceUnavailable
+	}
+	s.fileSupplyChainOutcome(r, status, time.Since(start))
 }
 
 // fileSupplyChainOutcome files the native-lane dispatch outcome

@@ -113,12 +113,24 @@ Compute pilot (L-SCAN, `eshu-hq/eshu-api#311`): behind
 shared-key class is served by the pinned coreserve library mux
 in-process (`api/supplychain_compute.go`,
 `cmd/eshu-api/supplychain_boot.go`) with zero core-origin HTTP
-calls — the handler is static, so the mux needs no store. Flag OFF
-is byte-for-byte the D6 forward above; flag ON with no library
-mux (no enforcement source at boot) answers the local 503, never
-the relay; foreign credential classes keep the explicit relay.
-The other 16 SupplyChain rows stay on the wave forward until
-their leaves land. Rollback is the one boolean; no state changes.
+calls for the request — the handler is static, so the mux needs
+no store. The static RouteClaim (`api/zerocore_census_test.go`)
+certifies the flag-ON local sub-closure only; the runtime proofs
+through `Handler()` (`api/supplychain_compute_test.go`,
+`api/supplychain_parity_test.go`) bind pattern → registration →
+flag, and the rest of the claim rests on the handler being static.
+The lane still requires a configured core origin to serve
+(`s.core==nil` answers the local 503, like the sibling lanes):
+zero core-origin calls for the request, not core-independence.
+Flag OFF is byte-for-byte the D6 forward above; flag ON with no
+enforcement source at boot leaves the lane unmounted, never the
+relay — with an empty key callers get the gate's standing 401
+before any terminal runs, so the unconfigured local 503 is a
+defense-in-depth terminal state pinned by unit test, not a
+production path; foreign credential classes keep the explicit
+relay. The other 16 SupplyChain rows stay on the wave forward
+until their leaves land. Rollback is the one boolean; no state
+changes.
 
 Cookie rule (D2 follow-up lesson, shared with the D3/D4 gates): only
 session-cookie-shaped credentials relay — a Cookie member named

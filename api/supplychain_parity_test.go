@@ -7,7 +7,10 @@ package api
 // dest seam's flag-ON answer must be byte-identical to the pinned
 // coreserve library mux served standalone on identical inputs, and
 // byte-identical to the flag-OFF answer relayed from a core origin
-// that IS that same library mux (today's core-served behavior).
+// that IS that same library mux (today's core-served behavior). The
+// matrix covers the v1 alias spellings through the production v1
+// rewrite on both sides, and the comparison covers the full header
+// maps (minus transport-set Date and Content-Length).
 // Empirical fork, settled by running this suite's probe first: the
 // minimal CoreServeDeps that answer this route correctly are the
 // shared APIKey plus AuthEnforcementConfigured — DB nil, no
@@ -18,6 +21,7 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,8 +44,11 @@ func supplyChainLibraryMux(t *testing.T) http.Handler {
 
 // scannerParityInputs is the outcome matrix: the plain read, the
 // route-filtered read, the invalid-route 400, both negotiated
-// shapes, and the trailing-slash spelling (core 404s it; the local
-// lane must 404 identically).
+// shapes, the trailing-slash spelling (core 404s it; the local
+// lane must 404 identically), and the v1 alias spellings (the dest
+// Handler rewrites /api/v1/ to /api/v0/ ahead of the gate; the
+// standalone reference gets the same production rewrite so both
+// sides serve the identical canonical path).
 var scannerParityInputs = []struct {
 	name   string
 	target string
@@ -53,6 +60,9 @@ var scannerParityInputs = []struct {
 	{"route filtered envelope", scannerContractTarget + "?route=scanner_report", EnvelopeMIME},
 	{"route invalid", scannerContractTarget + "?route=whole_graph", ""},
 	{"trailing slash", scannerContractTarget + "/", ""},
+	{"v1 alias", "/api/v1/supply-chain/vulnerability-scanner/contract", ""},
+	{"v1 alias envelope", "/api/v1/supply-chain/vulnerability-scanner/contract", EnvelopeMIME},
+	{"v1 trailing slash", "/api/v1/supply-chain/vulnerability-scanner/contract/", ""},
 }
 
 // serveScannerIdentical issues one shared-key request with a pinned
@@ -69,6 +79,11 @@ func serveScannerIdentical(handler http.Handler, target, accept string) *httptes
 	return rec
 }
 
+// scannerParitySkipHeaders are transport-set, not handler-set: the
+// live server stamps Date and the relay path may carry a
+// Content-Length the in-process lane never sets.
+var scannerParitySkipHeaders = map[string]bool{"Date": true, "Content-Length": true}
+
 func assertScannerParity(t *testing.T, name string, got, want *httptest.ResponseRecorder) {
 	t.Helper()
 	if got.Code != want.Code {
@@ -77,8 +92,17 @@ func assertScannerParity(t *testing.T, name string, got, want *httptest.Response
 	if got.Body.String() != want.Body.String() {
 		t.Errorf("%s: body differs\ngot  %q\nwant %q", name, got.Body.String(), want.Body.String())
 	}
-	if gotCT, wantCT := got.Header().Get("Content-Type"), want.Header().Get("Content-Type"); gotCT != wantCT {
-		t.Errorf("%s: Content-Type = %q, want %q", name, gotCT, wantCT)
+	seen := map[string]bool{}
+	for _, h := range []http.Header{got.Header(), want.Header()} {
+		for key := range h {
+			if seen[key] || scannerParitySkipHeaders[key] {
+				continue
+			}
+			seen[key] = true
+			if gotV, wantV := got.Header().Values(key), want.Header().Values(key); !slices.Equal(gotV, wantV) {
+				t.Errorf("%s: header %s = %q, want %q", name, key, gotV, wantV)
+			}
+		}
 	}
 }
 
@@ -90,10 +114,18 @@ func TestSupplyChainScannerParityVsLibraryStandalone(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
-	_, handler, core, counter := supplyChainServer(t, library, nil)
+	srv, handler, core, counter := supplyChainServer(t, library, nil)
 
+	// The standalone reference rides the same production outer stack
+	// the dest Handler applies around the route — the v1 rewrite
+	// (the coreserve mux registers v0 only) inside the v0
+	// deprecation headers, plus the per-route instrumented wrap that
+	// echoes the correlation ID — so the comparison proves the lane
+	// itself adds no byte beyond what every route carries.
+	standalone := deprecationHeadersMiddleware(
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range scannerParityInputs {
-		want := serveScannerIdentical(library, in.target, in.accept)
+		want := serveScannerIdentical(standalone, in.target, in.accept)
 		got := serveScannerIdentical(handler, in.target, in.accept)
 		assertScannerParity(t, in.name, got, want)
 	}

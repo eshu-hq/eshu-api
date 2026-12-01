@@ -172,6 +172,10 @@ type Server struct {
 	// flag-ON supply-chain lane. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	supplyChainLibrary http.Handler
+	// supplyChainBudget bounds one flag-ON supply-chain library call
+	// (see api/supplychain_compute.go). Zero is the
+	// SupplyChainRequestBudget default; tests shorten it.
+	supplyChainBudget time.Duration
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.

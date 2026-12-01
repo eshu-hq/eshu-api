@@ -2,12 +2,14 @@
 
 P0 record for the 17 supply-chain read GETs and the one POST in the
 `supply-chain` section of eshu-hq/eshu-api#69, taken against
-`origin/main` 2172137. Every operation still forwards to the core
-origin today (`api/d6_wave.go` -> `api/d6_terminate.go` ->
+`origin/main` 2172137. At that pin every operation still forwarded
+to the core origin (`api/d6_wave.go` -> `api/d6_terminate.go` ->
 `forwardToCore`, `api/dispatch.go:252`); forwarding behind the local
-gate is not compute ownership (ADR-0002 section 1). Existing D6
-parity tests prove forward fidelity only; no zero-core-call proof
-exists for any of these routes.
+gate is not compute ownership (ADR-0002 section 1). The D6 parity
+tests at the pin proved forward fidelity only, with no
+zero-core-call proof for any of these routes; the L-SCAN pilot
+below leaves the other 16 rows on that forward and adds the first
+zero-core-call proof for the scanner-contract route.
 
 ## Classification
 
@@ -55,7 +57,10 @@ surface. The dest shape follows the auth-G6 and delta-union
 precedents: a seam in `api/`, a flag-gated boot in `cmd/eshu-api`,
 and a least-privilege reader pool. Flag OFF keeps today's forward
 byte-for-byte (the rollback inverse); flag ON without its pool
-answers the local 503, never the relay.
+leaves the lane unmounted, never the relay — with an empty key
+callers get the gate's standing 401 before any terminal runs, so
+the unconfigured local 503 is a defense-in-depth terminal state
+pinned by unit test, not a production path.
 
 Leaf train (shared-handler evidence): L-SCAN #311 pilot, then
 L-ADV (#295/#296/#310), L-CIMG (#297-#299), L-IMPACT (#300-#303),
@@ -75,7 +80,10 @@ key, 401 credential-less/wrong, 400 on an invalid `?route=`), so
 this leaf opens no reader pool and adds no grant row. Empty deps
 answer anonymously (library dev mode), so the boot attaches a mux
 only with an enforcement source (shared key or scoped-token file);
-ON without one stays unmounted and answers the local 503.
+ON without one stays unmounted — with an empty key callers get
+the gate's standing 401 before any terminal runs, so the
+unconfigured local 503 is a defense-in-depth terminal state
+pinned by unit test, not a production path.
 
 Landed behind `ESHU_API_SUPPLY_CHAIN_COMPUTE`: seam
 `api/supplychain_compute.go` (terminal swap behind the untouched
@@ -84,12 +92,17 @@ D6 gate via `d6WaveTerminal`), boot
 `GovernanceStatusConfigFromEnv` + `NewCoreServeMux`, DB/Graph/
 Getenv nil). Flag OFF is byte-for-byte the D6 forward; flag ON
 serves the shared-key class locally with zero core-origin calls
-(counting-stub and census proof in
-`api/supplychain_compute_test.go` and
-`api/zerocore_census_test.go`); foreign classes keep the D6
-relay; differential byte parity vs the library standalone and vs
-the same library as the core origin is in
-`api/supplychain_parity_test.go` (including the trailing-slash
-404, identical on both paths). The seam is family-shaped
+for the request. The static RouteClaim
+(`api/zerocore_census_test.go`) certifies the flag-ON local
+sub-closure only; the runtime proofs through `Handler()`
+(`api/supplychain_compute_test.go` and
+`api/supplychain_parity_test.go`, including the v1 alias
+spellings and the trailing-slash 404, identical on both paths)
+bind pattern → registration → flag, and the rest of the claim
+rests on the handler being static. The lane still requires a
+configured core origin to serve (`s.core==nil` answers the local
+503, like the sibling lanes): zero core-origin calls for the
+request, not core-independence. Foreign classes keep the D6
+relay. The seam is family-shaped
 (`WithSupplyChainLibrary`, one mux) so L-ADV through L-SECALERT
 extend it with their reader pools; only #311 is wired here.

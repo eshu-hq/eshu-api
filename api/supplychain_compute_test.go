@@ -4,20 +4,24 @@
 package api
 
 // Supply-chain L-SCAN pilot lane matrix (eshu-hq/eshu-api#311, epic
-// #69): the flag, the OFF rollback, the ON success path with zero
-// core contact, the unconfigured 503, the untouched D6 gate matrix,
-// and the telemetry. The differential byte-parity proof against the
-// pinned coreserve library mux lives in
+// #69): the flag, the OFF rollback, the ON routing/zero-core proof
+// with a fixed-body fake, the budget-expiry 503, the DefaultTransport
+// tripwire, the unconfigured 503, the untouched D6 gate matrix, and
+// the telemetry. Response shape and the differential byte-parity
+// proof against the pinned coreserve library mux live in
 // api/supplychain_parity_test.go; the zero-core census claim lives in
 // api/zerocore_census_test.go.
 
 import (
+	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // countingLibrary is the fake coreserve library mux the lane matrix
@@ -57,6 +61,19 @@ func supplyChainServer(t *testing.T, library http.Handler, tel *Telemetry) (*Ser
 }
 
 const scannerContractTarget = "/api/v0/supply-chain/vulnerability-scanner/contract"
+
+// supplyChainTestBudget is the short budget the expiry unit test runs
+// with, mirroring the auth lane's g2TestBudget (api/auth_g2_budget_test.go).
+const supplyChainTestBudget = 40 * time.Millisecond
+
+// silentSupplyChainLibrary blocks until the lane budget ends and
+// writes nothing, the way a stalled library store call would: the
+// lane must answer its retryable 503, never an implicit empty 200.
+type silentSupplyChainLibrary struct{}
+
+func (silentSupplyChainLibrary) ServeHTTP(_ http.ResponseWriter, r *http.Request) {
+	<-r.Context().Done()
+}
 
 // serveScanner sends one shared-key GET with the given Accept.
 func serveScanner(handler http.Handler, target, accept string) *httptest.ResponseRecorder {
@@ -138,11 +155,14 @@ func TestSupplyChainScannerOffRollbackRelaysByteForByte(t *testing.T) {
 	}
 }
 
-// TestSupplyChainScannerOnServesLocally pins the ON success path on
-// every spelling the wave gate carries (v0, v1 alias, trailing
-// slash): the library bytes verbatim, zero core contact, and the
-// native-lane telemetry rows.
-func TestSupplyChainScannerOnServesLocally(t *testing.T) {
+// TestSupplyChainScannerOnRoutingAndZeroCore pins the ON lane's
+// routing on every spelling the wave gate carries (v0, v1 alias,
+// trailing slash, filtered query) with a fixed-body fake: each
+// spelling reaches the library, nothing reaches core, and the
+// native-lane telemetry rows file. The fake answers every input
+// identically, so it cannot prove response shape — shape is proven
+// against the real library in api/supplychain_parity_test.go.
+func TestSupplyChainScannerOnRoutingAndZeroCore(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
@@ -179,6 +199,59 @@ func TestSupplyChainScannerOnServesLocally(t *testing.T) {
 	}
 }
 
+// defaultTransportTripwire stands in for http.DefaultTransport and
+// fails any request the flag-ON lane serves: CoreCallCounter wraps
+// only Server.httpClient, so a library-side http.DefaultClient call
+// would pass that counter. Any trip is a zero-core violation.
+type defaultTransportTripwire struct {
+	calls atomic.Int64
+}
+
+// RoundTrip records one process-wide default-client call and refuses
+// it, so a tripped proof fails fast instead of dialing anywhere.
+func (t *defaultTransportTripwire) RoundTrip(req *http.Request) (*http.Response, error) {
+	t.calls.Add(1)
+	return nil, errors.New("supply-chain zero-core: unexpected http.DefaultClient call to " + req.URL.Host)
+}
+
+// CloseIdleConnections keeps the httptest cleanup shape: Server.Close
+// calls it on whatever http.DefaultTransport holds.
+func (t *defaultTransportTripwire) CloseIdleConnections() {}
+
+// TestSupplyChainScannerOnUsesNoDefaultClient pins the full zero-core
+// claim on the real library serve: with the stub DefaultTransport
+// above installed, the flag-ON contract read answers the static
+// contract with zero default-client calls, zero core hits, and a
+// clean CoreCallCounter.
+//
+// Not parallel on purpose: it swaps the process-wide
+// http.DefaultTransport, and Go runs every sequential test to
+// completion before any parallel test resumes (see
+// TestLingerServerCleanupSkipsSecondClose).
+func TestSupplyChainScannerOnUsesNoDefaultClient(t *testing.T) {
+	tripwire := &defaultTransportTripwire{}
+	original := http.DefaultTransport
+	http.DefaultTransport = tripwire
+	t.Cleanup(func() { http.DefaultTransport = original })
+
+	library := supplyChainLibraryMux(t)
+	_, handler, core, counter := supplyChainServer(t, library, nil)
+
+	for _, accept := range []string{"", EnvelopeMIME} {
+		rec := serveScanner(handler, scannerContractTarget, accept)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "eshu.vulnerability_scanner_read_contract.v1") {
+			t.Fatalf("Accept %q: %d %.120q, want the local v1 scanner contract", accept, rec.Code, rec.Body.String())
+		}
+	}
+	if got := tripwire.calls.Load(); got != 0 {
+		t.Fatalf("http.DefaultClient calls = %d, want 0 (library-side dial would pass CoreCallCounter)", got)
+	}
+	if core.hits != 0 {
+		t.Errorf("core hits = %d, want 0", core.hits)
+	}
+	counter.AssertZero(t, "supply-chain scanner real-library serve")
+}
+
 // TestSupplyChainScannerOnUnconfiguredLibrary503 pins the ON lane
 // with no library mux attached: the permanent local 503 in both
 // negotiated shapes, never a relay, zero core contact.
@@ -199,6 +272,56 @@ func TestSupplyChainScannerOnUnconfiguredLibrary503(t *testing.T) {
 		t.Errorf("core hits = %d, want 0 (never relay)", core.hits)
 	}
 	counter.AssertZero(t, "supply-chain scanner ON unconfigured")
+}
+
+// TestSupplyChainScannerOnBudgetExpiryAnswersRetryable503 pins the
+// expired-budget/no-write leg (review P2-2): a library that blocks
+// past the tiny test budget and writes nothing gets the lane's
+// retryable local 503 with Retry-After, filed as local_503 — never
+// an implicit empty 200 filed as local_ok. It mirrors the auth
+// lane's silent-library leg
+// (TestAuthG2BudgetExpiryAnswersLaneRetryable503).
+func TestSupplyChainScannerOnBudgetExpiryAnswersRetryable503(t *testing.T) {
+	t.Parallel()
+
+	for _, accept := range []string{"", "application/json", EnvelopeMIME} {
+		tel := NewTelemetry(nil)
+		srv, _, core, counter := supplyChainServer(t, silentSupplyChainLibrary{}, tel)
+		srv.supplyChainBudget = supplyChainTestBudget
+
+		rec := serveScanner(srv.Handler(DefaultV0Sunset), scannerContractTarget, accept)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("Accept %q: status = %d %q, want the retryable lane 503", accept, rec.Code, rec.Body.String())
+		}
+		if got := rec.Header().Get("Retry-After"); got != supplyChainBudgetRetryAfter {
+			t.Errorf("Accept %q: Retry-After = %q, want %q", accept, got, supplyChainBudgetRetryAfter)
+		}
+		var code, message, reason string
+		if accept == EnvelopeMIME {
+			var env envelope
+			if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil || env.Error == nil {
+				t.Fatalf("Accept %q: body %q is not the envelope error shape: %v", accept, rec.Body.String(), err)
+			}
+			code, message, reason = env.Error.Code, env.Error.Message, env.Error.Details["reason"]
+		} else {
+			var body errorBody
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("Accept %q: body %q is not the lane error shape: %v", accept, rec.Body.String(), err)
+			}
+			code, message, reason = body.ErrorCode, body.Message, body.Details["reason"]
+		}
+		if code != backendUnavailableCode || message != supplyChainBudgetMessage || reason != reasonTimeout {
+			t.Errorf("Accept %q: body %q, want backend_unavailable %q reason timeout", accept, rec.Body.String(), supplyChainBudgetMessage)
+		}
+		if core.hits != 0 {
+			t.Errorf("Accept %q: core hits = %d, want 0 (never relay)", accept, core.hits)
+		}
+		counter.AssertZero(t, "supply-chain scanner budget expiry")
+		snap := tel.snapshot()
+		if snap.dispatches["supply_chain"][viaNative][outcomeLocal503] != 1 {
+			t.Errorf("Accept %q: dispatches = %v, want 1 native local_503 row", accept, snap.dispatches["supply_chain"])
+		}
+	}
 }
 
 // TestSupplyChainScannerOnUnconfiguredOriginFailsClosed pins the

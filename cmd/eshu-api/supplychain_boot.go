@@ -31,8 +31,11 @@ const supplyChainBuildTimeout = 30 * time.Second
 //     scoped-token file) the lane stays unmounted — an
 //     unenforced library mux would answer anonymously (dev mode)
 //     while the flag-off gate fails closed — and one error-level
-//     line names the missing source; calls then answer the local
-//     503, never a forward. Values are never logged.
+//     line names the missing source; with an empty key callers get
+//     the gate's standing 401 before any terminal runs, so the
+//     unconfigured local 503 is a defense-in-depth terminal state
+//     pinned by unit test, never a forward and never a production
+//     path. Values are never logged.
 //
 // This leaf wires only the scanner-contract route (#311): its
 // handler is static (no store port), so the mux needs no database.
