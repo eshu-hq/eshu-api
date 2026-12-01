@@ -132,14 +132,22 @@ func TestAuthG7bBootFailsFastWhenLiveIdPAndPreconditionAbsent(t *testing.T) {
 		// Without the pool the DB-nil probe sees the live variables and
 		// refuses first (its refusal stands, as for G7a): the error names
 		// the flag and the login family, not the G7b absent list.
-		{name: "no oauth pool", key: "key", session: true, audit: true,
-			wantAbsent: []string{"login"}},
-		{name: "no chain (empty key)", session: true, audit: true, oauth: true,
-			wantAbsent: []string{apiKeyEnvVar}},
-		{name: "client nil", key: "key", session: true, audit: true, oauth: true,
-			override: true, wantAbsent: []string{authG7bGuardAbsent}},
-		{name: "client error", key: "key", session: true, audit: true, oauth: true,
-			override: true, clientErr: errors.New("guard build refused"), wantAbsent: []string{authG7bGuardAbsent}},
+		{
+			name: "no oauth pool", key: "key", session: true, audit: true,
+			wantAbsent: []string{"login"},
+		},
+		{
+			name: "no chain (empty key)", session: true, audit: true, oauth: true,
+			wantAbsent: []string{apiKeyEnvVar},
+		},
+		{
+			name: "client nil", key: "key", session: true, audit: true, oauth: true,
+			override: true, wantAbsent: []string{authG7bGuardAbsent},
+		},
+		{
+			name: "client error", key: "key", session: true, audit: true, oauth: true,
+			override: true, clientErr: errors.New("guard build refused"), wantAbsent: []string{authG7bGuardAbsent},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.override {
