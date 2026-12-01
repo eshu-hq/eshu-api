@@ -5,6 +5,8 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,6 +20,10 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 )
+
+// errSupplySourceBoom is the fixed reader refusal the boot-refusal
+// leg feeds the apply.
+var errSupplySourceBoom = errors.New("supply reader refused")
 
 // countingCore is a core origin that counts every hit, so the ON
 // lane's zero-core-contact claim is observable at boot level.
@@ -55,7 +61,7 @@ func TestApplySupplyChainComputeOffReadsOnlyFlag(t *testing.T) {
 	core, hits := countingCore(t)
 	env := &recordingEnv{vars: map[string]string{api.SupplyChainComputeEnvVar: ""}}
 	srv := api.NewServer(core.URL, "key")
-	if err := applySupplyChainCompute(srv, env.get, "key", discardLog()); err != nil {
+	if err := applySupplyChainCompute(srv, env.get, "key", missingSupplySource(t), discardLog()); err != nil {
 		t.Fatalf("OFF: err = %v, want nil", err)
 	}
 	for _, key := range env.read {
@@ -78,7 +84,7 @@ func TestApplySupplyChainComputeOnServesContractLocally(t *testing.T) {
 	core, hits := countingCore(t)
 	srv := api.NewServer(core.URL, "key")
 	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
-	if err := applySupplyChainCompute(srv, env, "key", discardLog()); err != nil {
+	if err := applySupplyChainCompute(srv, env, "key", missingSupplySource(t), discardLog()); err != nil {
 		t.Fatalf("ON: err = %v, want nil", err)
 	}
 	rec := bootServeScanner(srv, "key")
@@ -102,7 +108,7 @@ func TestApplySupplyChainComputeOnWithoutEnforcementStaysUnmounted(t *testing.T)
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
 	srv := api.NewServer("http://core.invalid", "")
 	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "1"})
-	if err := applySupplyChainCompute(srv, env, "", log); err != nil {
+	if err := applySupplyChainCompute(srv, env, "", missingSupplySource(t), log); err != nil {
 		t.Fatalf("ON unmounted: err = %v, want nil (the lane answers its 503)", err)
 	}
 	if !strings.Contains(logBuf.String(), "unconfigured") || !strings.Contains(logBuf.String(), "enforcement") {
@@ -189,7 +195,7 @@ func TestBuildSupplyChainLibraryMatchesMinimalDepsByteForByte(t *testing.T) {
 		for k, v := range gov.vars {
 			vars[k] = v
 		}
-		bootMux, err := buildSupplyChainLibrary(bootEnv(vars), "key", discardLog())
+		bootMux, err := buildSupplyChainLibrary(bootEnv(vars), "key", nil, nil, discardLog())
 		if err != nil || bootMux == nil {
 			t.Fatalf("%s: buildSupplyChainLibrary() = %v, %v, want a mux", gov.name, bootMux, err)
 		}
@@ -214,7 +220,7 @@ func TestBuildSupplyChainLibraryMatchesMinimalDepsByteForByte(t *testing.T) {
 		// the api parity suite), so only those are skipped here.
 		core, hits := countingCore(t)
 		srv := api.NewServer(core.URL, "key")
-		if err := applySupplyChainCompute(srv, bootEnv(vars), "key", discardLog()); err != nil {
+		if err := applySupplyChainCompute(srv, bootEnv(vars), "key", missingSupplySource(t), discardLog()); err != nil {
 			t.Fatalf("%s: applySupplyChainCompute: %v", gov.name, err)
 		}
 		handler := srv.Handler(api.V0SunsetFromEnv(bootEnv(nil)))
@@ -238,11 +244,160 @@ func TestBuildSupplyChainLibraryRefusesBrokenScopedRegistry(t *testing.T) {
 	t.Parallel()
 
 	env := bootEnv(map[string]string{scopedTokensFileEnv: "/nonexistent/scoped-tokens.json"})
-	mux, err := buildSupplyChainLibrary(env, "key", discardLog())
+	mux, err := buildSupplyChainLibrary(env, "key", nil, nil, discardLog())
 	if err == nil || mux != nil {
 		t.Fatalf("mux = %v, err = %v, want a refusal with no mux", mux, err)
 	}
 	if strings.Contains(err.Error(), "key") && !strings.Contains(err.Error(), "scoped") {
 		t.Errorf("err = %v, want it to name the scoped-token chain", err)
+	}
+}
+
+// countingSupplySource answers reader, missing, and err and counts
+// its calls, so the apply legs can pin when the boot asks for the
+// reader pool.
+type countingSupplySource struct {
+	calls   atomic.Int32
+	reader  *supplyChainReader
+	missing []string
+	err     error
+}
+
+func (c *countingSupplySource) source() (*supplyChainReader, []string, error) {
+	c.calls.Add(1)
+	return c.reader, c.missing, c.err
+}
+
+// missingSupplySource is a reader source with no pool behind it,
+// the no-DSN boot the pilot legs ran against.
+func missingSupplySource(t *testing.T) supplyChainReaderSource {
+	t.Helper()
+	return (&countingSupplySource{missing: []string{"reader pool (ESHU_API_SUPPLY_CHAIN_READ_DSN)"}}).source
+}
+
+// bootServeSupply runs one shared-key GET through srv.
+func bootServeSupply(srv *api.Server, key, target string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	rec := httptest.NewRecorder()
+	srv.Handler(api.V0SunsetFromEnv(func(string) string { return "" })).ServeHTTP(rec, req)
+	return rec
+}
+
+// TestApplySupplyChainComputeOffNeverAsksSource pins that the OFF
+// boot reads only the flag: the reader source is never called, so
+// no pool can open.
+func TestApplySupplyChainComputeOffNeverAsksSource(t *testing.T) {
+	t.Parallel()
+
+	src := &countingSupplySource{}
+	srv := api.NewServer("http://core.invalid", "key")
+	env := &recordingEnv{vars: map[string]string{api.SupplyChainComputeEnvVar: ""}}
+	if err := applySupplyChainCompute(srv, env.get, "key", src.source, discardLog()); err != nil {
+		t.Fatalf("OFF: err = %v, want nil", err)
+	}
+	if src.calls.Load() != 0 {
+		t.Errorf("source calls = %d, want 0 while the flag is off", src.calls.Load())
+	}
+	for _, key := range env.read {
+		if key != api.SupplyChainComputeEnvVar {
+			t.Errorf("OFF read %q; only the flag may be read", key)
+		}
+	}
+}
+
+// TestApplySupplyChainComputeOnNoStoreScannerLocalAdvisory503 pins
+// the mixed lane at boot: ON with a missing reader serves the
+// static contract locally with zero core calls while the three
+// advisory routes answer the local 503 — never the library's
+// store-down 500, never a forward — and one error line names the
+// missing piece without logging a value.
+func TestApplySupplyChainComputeOnNoStoreScannerLocalAdvisory503(t *testing.T) {
+	t.Parallel()
+
+	core, hits := countingCore(t)
+	var logBuf bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logBuf, nil))
+	srv := api.NewServer(core.URL, "key")
+	src := &countingSupplySource{missing: []string{"reader pool (ESHU_API_SUPPLY_CHAIN_READ_DSN)"}}
+	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
+	if err := applySupplyChainCompute(srv, env, "key", src.source, log); err != nil {
+		t.Fatalf("ON no store: err = %v, want nil (the lane answers its 503)", err)
+	}
+	if src.calls.Load() != 1 {
+		t.Fatalf("source calls = %d, want 1", src.calls.Load())
+	}
+	if !strings.Contains(logBuf.String(), "advisory reads are unconfigured") || !strings.Contains(logBuf.String(), "ESHU_API_SUPPLY_CHAIN_READ_DSN") {
+		t.Errorf("log = %q, want one line naming the missing reader pool", logBuf.String())
+	}
+	if rec := bootServeScanner(srv, "key"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "eshu.vulnerability_scanner_read_contract.v1") {
+		t.Errorf("scanner ON no store = %d %.120q, want the local v1 contract", rec.Code, rec.Body.String())
+	}
+	for _, target := range []string{
+		"/api/v0/supply-chain/advisories?limit=10",
+		"/api/v0/supply-chain/advisories/evidence?limit=10&cve_id=CVE-2024-0001",
+		"/api/v0/supply-chain/vulnerabilities/CVE-2024-0001",
+	} {
+		rec := bootServeSupply(srv, "key", target)
+		if rec.Code != http.StatusServiceUnavailable || strings.Contains(rec.Body.String(), "read failed") {
+			t.Errorf("%s ON no store = %d %q, want the dest local 503, never the library store-down answer", target, rec.Code, rec.Body.String())
+		}
+	}
+	if hits.Load() != 0 {
+		t.Errorf("core hits = %d, want 0", hits.Load())
+	}
+}
+
+// TestApplySupplyChainComputeOnWithStoreServesAdvisoryLocally pins
+// the wired lane end to end at boot over the real library: with a
+// ready reader whose pool answers zero rows, the advisory reads
+// serve locally (200 empty pages, 404 unknown advisory) with zero
+// core-origin calls. Data parity over a least-privilege role is
+// the live proof.
+func TestApplySupplyChainComputeOnWithStoreServesAdvisoryLocally(t *testing.T) {
+	t.Parallel()
+
+	core, hits := countingCore(t)
+	empty := &emptyRowsDB{}
+	db := sql.OpenDB(empty)
+	t.Cleanup(func() { _ = db.Close() })
+	src := &countingSupplySource{reader: &supplyChainReader{DB: db}}
+	srv := api.NewServer(core.URL, "key")
+	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
+	if err := applySupplyChainCompute(srv, env, "key", src.source, discardLog()); err != nil {
+		t.Fatalf("ON with store: err = %v, want nil", err)
+	}
+	for target, want := range map[string]int{
+		"/api/v0/supply-chain/advisories?limit=10":                               http.StatusOK,
+		"/api/v0/supply-chain/advisories/evidence?limit=10&cve_id=CVE-2024-0001": http.StatusOK,
+		"/api/v0/supply-chain/vulnerabilities/CVE-2024-0001":                     http.StatusNotFound,
+		"/api/v0/supply-chain/vulnerability-scanner/contract":                    http.StatusOK,
+	} {
+		if rec := bootServeSupply(srv, "key", target); rec.Code != want {
+			t.Errorf("%s ON with store = %d %q, want %d locally", target, rec.Code, rec.Body.String(), want)
+		}
+	}
+	if hits.Load() != 0 {
+		t.Errorf("core hits = %d, want 0", hits.Load())
+	}
+	if empty.queries.Load() == 0 {
+		t.Error("the library never queried the reader pool")
+	}
+}
+
+// TestApplySupplyChainComputeOnSourceErrorRefusesBoot pins that a
+// reader refusal (invalid configuration, budget overflow) refuses
+// the boot instead of degrading silently.
+func TestApplySupplyChainComputeOnSourceErrorRefusesBoot(t *testing.T) {
+	t.Parallel()
+
+	src := &countingSupplySource{err: errSupplySourceBoom}
+	srv := api.NewServer("http://core.invalid", "key")
+	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "1"})
+	err := applySupplyChainCompute(srv, env, "key", src.source, discardLog())
+	if err == nil || !strings.Contains(err.Error(), api.SupplyChainComputeEnvVar) {
+		t.Fatalf("err = %v, want a boot refusal naming the flag", err)
 	}
 }

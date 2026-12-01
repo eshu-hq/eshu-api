@@ -172,6 +172,12 @@ type Server struct {
 	// flag-ON supply-chain lane. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	supplyChainLibrary http.Handler
+	// supplyChainStoreReady reports whether the attached library mux
+	// was built over a probed reader pool, so the store-backed
+	// routes may be handed to it (see api/supplychain_compute.go).
+	// False keeps them on the local 503 while the static
+	// scanner-contract route keeps serving. Default false.
+	supplyChainStoreReady bool
 	// supplyChainBudget bounds one flag-ON supply-chain library call
 	// (see api/supplychain_compute.go). Zero is the
 	// SupplyChainRequestBudget default; tests shorten it.

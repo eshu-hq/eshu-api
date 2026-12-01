@@ -46,8 +46,14 @@ type collectorFailureReaderRuntime struct {
 	newReader      func(*sql.DB) apilibadmin.TerminalFailureReadStore
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 
-	built   bool
-	db      *sql.DB // the reader pool, once opened
+	built bool
+	db    *sql.DB // the reader pool, once opened
+	// tel is the telemetry this lane publishes on, retained the way
+	// adminMutationRuntime retains its own so a later reader lane
+	// (the supply-chain reader) can reuse the same providers
+	// instead of building a second owned set whose /metrics
+	// appender would replace this lane's.
+	tel     *telemetry
 	store   *failureread.Store
 	missing []string
 	err     error
@@ -122,6 +128,7 @@ func (rt *collectorFailureReaderRuntime) build() (*failureread.Store, []string, 
 	if err != nil {
 		return nil, nil, err
 	}
+	rt.tel = tel
 	countFailure, err := tel.providers.RegisterConnectFailures(failureread.PoolName, failureread.ConnectReasons())
 	if err != nil {
 		return nil, nil, err

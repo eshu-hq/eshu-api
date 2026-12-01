@@ -12,13 +12,13 @@ import (
 	"time"
 )
 
-// Supply-chain flag-gated local compute, L-SCAN pilot
-// (eshu-hq/eshu-api#311, epic #69). This file is the family seam the
-// later supply-chain leaves (#295-#310) extend; this leaf wires only
-// the vulnerability-scanner contract route. The route keeps its D6
-// wave entry (api/d6_wave.go) and the registerD6Wave loop picks its
-// terminal through d6WaveTerminal, behind the untouched D6 wave
-// gate — the delta-union shape (api/delta_union_compute.go).
+// Supply-chain flag-gated local compute (epic #69): the L-SCAN
+// pilot (eshu-hq/eshu-api#311) wired the vulnerability-scanner
+// contract route; L-ADV (eshu-hq/eshu-api#295, #296, #310) extends
+// this seam with the three advisory reads. The routes keep their D6
+// wave entries (api/d6_wave.go) and the registerD6Wave loop picks
+// their terminals through d6WaveTerminal, behind the untouched D6
+// wave gate — the delta-union shape (api/delta_union_compute.go).
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the terminal
 // is serveD6Terminated, the core forward, and the library is never
@@ -26,27 +26,37 @@ import (
 // coreserve library mux (NewCoreServeMux over CoreServeDeps, built
 // by cmd/eshu-api/supplychain_boot.go) answers in-process with zero
 // core-origin HTTP calls — one extracted implementation, no fork of
-// the handler or its static payload (ADR-0002 section 2). ON never
+// the handlers or their payloads (ADR-0002 section 2). ON never
 // falls back to core: a missing library answers the local 503, never
 // the relay (ADR-0002 binary ownership).
 //
 // The scanner-contract handler is static (no store port;
-// contracts/upstream/supply-chain-read-wire-shapes.txt), settled
-// empirically against coreserve v0.4.1: CoreServeDeps{APIKey,
-// AuthEnforcementConfigured} with DB nil answers the route
-// correctly, so this leaf needs no reader pool. Empty deps would
-// answer anonymously (the library's dev mode), so the boot attaches
-// a mux only with an enforcement source. The request reaches the
-// library with its credential intact — the D6 gate already judged
-// the shared key, and the library's own auth chain re-judges it
-// identically, the way the auth-G6 lanes hand requests to their
-// muxes (serveAuthLibraryLocal).
+// contracts/upstream/supply-chain-read-wire-shapes.txt): a mux built
+// with DB nil answers it correctly. The advisory handlers are
+// store-backed — NewCoreServeMux builds advisory.CatalogStore and
+// advisory.EvidenceStore from CoreServeDeps.DB — and settled
+// empirically against coreserve v0.4.1 a DB-nil mux answers the
+// three advisory routes with the library's own store-down 500
+// ("advisory catalog read failed" and its siblings), not the dest
+// lanes' not-configured 503. So the seam splits the four wired
+// routes by store need: the boot builds ONE mux (DB = the probed
+// supplyread reader pool when one is configured, nil otherwise) and
+// reports it through WithSupplyChainStoreReady; flag-ON advisory
+// calls reach the library only when the store is ready, and
+// otherwise answer the lane's local 503 before the library is
+// touched, while the static route serves from either mux. Empty
+// deps would answer anonymously (the library's dev mode), so the
+// boot attaches a mux only with an enforcement source. The request
+// reaches the library with its credential intact — the D6 gate
+// already judged the shared key, and the library's own auth chain
+// re-judges it identically, the way the auth-G6 lanes hand requests
+// to their muxes (serveAuthLibraryLocal).
 //
 // Foreign credential classes still reach core through d6ReadGate,
 // exactly as on every sibling lane; the census claim covers the
-// shared-key class only. The trailing-slash spelling rides the same
-// terminal and the library 404s it exactly as core does today
-// (pinned by the differential parity suite).
+// shared-key class only. The trailing-slash spellings ride the same
+// terminals and the library 404s them exactly as core does today
+// (pinned by the differential parity suites).
 
 // SupplyChainComputeEnvVar is the supply-chain compute flag. Read
 // once at boot by cmd/eshu-api; unset or any other value keeps the
@@ -59,6 +69,15 @@ const SupplyChainComputeEnvVar = "ESHU_API_SUPPLY_CHAIN_COMPUTE"
 // supplyChainScannerContractPath is the route path the D6 wave
 // carries for the L-SCAN pilot (#311).
 const supplyChainScannerContractPath = "/api/v0/supply-chain/vulnerability-scanner/contract"
+
+// Store-backed route paths the D6 wave carries for L-ADV (#295,
+// #296, #310). They reach the library only when the boot reports
+// the reader store ready; otherwise the local lane answers its 503.
+const (
+	supplyChainAdvisoriesPath = "/api/v0/supply-chain/advisories"
+	supplyChainEvidencePath   = "/api/v0/supply-chain/advisories/evidence"
+	supplyChainVulnDetailPath = "/api/v0/supply-chain/vulnerabilities/{advisory_id}"
+)
 
 // SupplyChainRequestBudget bounds one local supply-chain library
 // call end to end. It equals the relay dispatch timeout and stays
@@ -113,15 +132,33 @@ func (s *Server) WithSupplyChainLibrary(h http.Handler) *Server {
 	return s
 }
 
+// WithSupplyChainStoreReady reports whether the attached library
+// mux was built over a probed reader pool (CoreServeDeps.DB), so
+// the store-backed advisory routes may be handed to it, and returns
+// the server for chaining. Default (zero value) is not ready:
+// flag-ON advisory calls answer the local 503 before the library is
+// touched — a DB-nil mux would answer them with the library's own
+// store-down 500 — while the static scanner-contract route keeps
+// serving from the same mux.
+func (s *Server) WithSupplyChainStoreReady(ready bool) *Server {
+	s.supplyChainStoreReady = ready
+	return s
+}
+
 // d6WaveTerminal picks the terminal behind the D6 wave gate for one
-// wave entry: the scanner-contract route takes the supply-chain
-// flag switch, any other entry keeps the core forward. The later
-// supply-chain leaves add their entries here.
+// wave entry: the scanner-contract route and the three advisory
+// routes take the supply-chain flag switch, any other entry keeps
+// the core forward. The later supply-chain leaves add their entries
+// here.
 func (s *Server) d6WaveTerminal(entry d6Route) http.HandlerFunc {
-	if entry.Path == supplyChainScannerContractPath {
+	switch entry.Path {
+	case supplyChainScannerContractPath:
 		return s.serveSupplyChainScannerRouted
+	case supplyChainAdvisoriesPath, supplyChainEvidencePath, supplyChainVulnDetailPath:
+		return s.serveSupplyChainAdvisoryRouted
+	default:
+		return s.serveD6Terminated
 	}
-	return s.serveD6Terminated
 }
 
 // serveSupplyChainScannerRouted is the flag switch: OFF serves the
@@ -136,19 +173,50 @@ func (s *Server) serveSupplyChainScannerRouted(w http.ResponseWriter, r *http.Re
 	s.serveD6Terminated(w, r)
 }
 
+// serveSupplyChainAdvisoryRouted is the flag switch for the three
+// store-backed advisory routes, the scanner switch's sibling: OFF
+// serves the core forward untouched; ON serves the local lane.
+func (s *Server) serveSupplyChainAdvisoryRouted(w http.ResponseWriter, r *http.Request) {
+	if s.supplyChainCompute {
+		s.serveSupplyChainAdvisoryLocal(w, r)
+		return
+	}
+	s.serveD6Terminated(w, r)
+}
+
 // serveSupplyChainScannerLocal terminates one shared-key
 // scanner-contract GET locally with zero core contact.
 func (s *Server) serveSupplyChainScannerLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveSupplyChainScannerLocalAs(w, r, true)
 }
 
-// serveSupplyChainScannerLocalAs is the testable core of the local
-// lane; allScopes is the resolved caller scope (always true behind
-// the wave gate today). Order mirrors serveD6TerminatedAs:
-// unconfigured origin, family authorizer, then the library under
-// the request budget. The dispatch outcome is filed from the answer
-// actually written.
+// serveSupplyChainAdvisoryLocal terminates one shared-key advisory
+// GET locally with zero core contact.
+func (s *Server) serveSupplyChainAdvisoryLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveSupplyChainAdvisoryLocalAs(w, r, true)
+}
+
+// serveSupplyChainScannerLocalAs is the scanner lane's testable
+// core: the shared local serve with no store need.
 func (s *Server) serveSupplyChainScannerLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+	s.serveSupplyChainLocalAs(w, r, allScopes, false)
+}
+
+// serveSupplyChainAdvisoryLocalAs is the advisory lane's testable
+// core: the shared local serve behind the store-ready gate.
+func (s *Server) serveSupplyChainAdvisoryLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+	s.serveSupplyChainLocalAs(w, r, allScopes, true)
+}
+
+// serveSupplyChainLocalAs is the testable core of the local lane;
+// allScopes is the resolved caller scope (always true behind the
+// wave gate today) and needsStore splits the store-backed routes
+// from the static one. Order mirrors serveD6TerminatedAs:
+// unconfigured origin, family authorizer, then the library under
+// the request budget — reached on a store-backed route only when
+// the boot reported the reader store ready. The dispatch outcome
+// is filed from the answer actually written.
+func (s *Server) serveSupplyChainLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, needsStore bool) {
 	start := time.Now()
 	if s.core == nil {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
@@ -170,7 +238,11 @@ func (s *Server) serveSupplyChainScannerLocalAs(w http.ResponseWriter, r *http.R
 		tel.observeAuthorizer(family, decisionAllow)
 	}
 	library := s.supplyChainLibrary
-	if library == nil {
+	if library == nil || (needsStore && !s.supplyChainStoreReady) {
+		// The store-backed routes stop here when the boot built the
+		// mux without a probed reader pool: handing the request to a
+		// DB-nil mux would leak the library's store-down 500 where
+		// every sibling lane answers this not-configured 503.
 		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(start))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: supply-chain compute is not configured")

@@ -5,9 +5,11 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -21,27 +23,36 @@ import (
 const supplyChainBuildTimeout = 30 * time.Second
 
 // applySupplyChainCompute reads the supply-chain compute flag once
-// at boot (eshu-hq/eshu-api#311, L-SCAN pilot) and wires the lane.
+// at boot (L-SCAN pilot eshu-hq/eshu-api#311; L-ADV
+// eshu-hq/eshu-api#295, #296, #310) and wires the lane.
 //
-//   - OFF (default): only the flag is read; no library mux is built
-//     and the family keeps its core forwards.
-//   - ON: the coreserve library mux builds once. A broken
-//     scoped-token registry or a mux build failure refuses the
-//     boot. With no enforcement source (an empty shared key and no
-//     scoped-token file) the lane stays unmounted — an
-//     unenforced library mux would answer anonymously (dev mode)
-//     while the flag-off gate fails closed — and one error-level
-//     line names the missing source; with an empty key callers get
-//     the gate's standing 401 before any terminal runs, so the
+//   - OFF (default): only the flag is read; no library mux is built,
+//     source is never called, and the family keeps its core
+//     forwards.
+//   - ON: the scoped-token chain builds first. A broken
+//     scoped-token registry refuses the boot. With no enforcement
+//     source (an empty shared key and no scoped-token file) the
+//     lane stays unmounted — an unenforced library mux would
+//     answer anonymously (dev mode) while the flag-off gate fails
+//     closed — one error-level line names the missing source, and
+//     no reader pool opens; with an empty key callers get the
+//     gate's standing 401 before any terminal runs, so the
 //     unconfigured local 503 is a defense-in-depth terminal state
 //     pinned by unit test, never a forward and never a production
-//     path. Values are never logged.
-//
-// This leaf wires only the scanner-contract route (#311): its
-// handler is static (no store port), so the mux needs no database.
-// The later supply-chain leaves extend buildSupplyChainLibrary with
-// their reader pools; no pool is opened ahead of its leaf.
-func applySupplyChainCompute(srv *api.Server, getenv func(string) string, apiKey string, log *slog.Logger) error {
+//     path.
+//   - ON with an enforcement source asks source for the reader
+//     (supplychain_reader_boot.go). Invalid reader configuration or
+//     a primary-line overflow refuses the boot. With a missing
+//     piece (no reader DSN, a probe that did not pass) one
+//     error-level line names it and the mux builds with no store:
+//     the static scanner-contract route serves locally while the
+//     three advisory routes answer the local 503 at boot, never
+//     the library's store-down 500 and never a forward (a grant
+//     revoked after a ready boot is the library's store-down 500
+//     at request time, exactly as core answers it). With the
+//     reader, the mux builds over its pool and all four wired
+//     routes serve locally. Values are never logged.
+func applySupplyChainCompute(srv *api.Server, getenv func(string) string, apiKey string, source supplyChainReaderSource, log *slog.Logger) error {
 	on := api.SupplyChainComputeEnabled(getenv)
 	srv.WithSupplyChainCompute(on)
 	if !on {
@@ -50,33 +61,47 @@ func applySupplyChainCompute(srv *api.Server, getenv func(string) string, apiKey
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	mux, err := buildSupplyChainLibrary(getenv, apiKey, log)
+	scoped, err := buildSupplyChainChain(getenv, apiKey, log)
 	if err != nil {
 		return err
 	}
-	if mux == nil {
+	if scoped == nil {
 		log.Error("supply-chain compute is on but the lane is unconfigured",
 			"flag", api.SupplyChainComputeEnvVar,
 			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
 		return nil
 	}
-	srv.WithSupplyChainLibrary(mux)
+	reader, missing, err := supplyChainLaneReader(source)
+	if err != nil {
+		return fmt.Errorf("eshu-api: supply-chain compute (%s): %w", api.SupplyChainComputeEnvVar, err)
+	}
+	var db *sql.DB
+	var instruments *coreserve.Instruments
+	if len(missing) > 0 {
+		log.Error("supply-chain compute is on but the advisory reads are unconfigured; the scanner contract still serves locally",
+			"flag", api.SupplyChainComputeEnvVar,
+			"missing", strings.Join(missing, ", "))
+	} else {
+		db, instruments = reader.DB, reader.Instruments
+	}
+	mux, err := buildSupplyChainMux(scoped, getenv, apiKey, db, instruments, log)
+	if err != nil {
+		return err
+	}
+	srv.WithSupplyChainLibrary(mux).WithSupplyChainStoreReady(len(missing) == 0)
 	log.Info("supply-chain compute lane wired",
 		"flag", api.SupplyChainComputeEnvVar,
+		"store_ready", len(missing) == 0,
 		"request_budget_ms", api.SupplyChainRequestBudget.Milliseconds())
 	return nil
 }
 
-// buildSupplyChainLibrary builds the supply-chain coreserve mux:
-// the shared auth-chain judgment (scoped-token chain over the
-// shared key and any file registry, governance posture from env)
-// over a NewCoreServeMux with no store handles, mirroring
-// buildAuthLibraryMux — DB, Graph, and Getenv stay nil, so every
-// unmounted handler in the mux fails closed and only the wired
-// supply-chain routes are ever handed a request by the seam. It
-// returns a nil mux and no error when the chain has no enforcement
-// source, so the caller leaves the lane unmounted.
-func buildSupplyChainLibrary(getenv func(string) string, apiKey string, log *slog.Logger) (http.Handler, error) {
+// buildSupplyChainChain builds the shared auth-chain judgment (the
+// scoped-token chain over the shared key and any file registry). It
+// returns a nil chain and no error when the chain has no
+// enforcement source, so the caller leaves the lane unmounted and
+// opens no reader pool.
+func buildSupplyChainChain(getenv func(string) string, apiKey string, log *slog.Logger) (*coreserve.ScopedTokenAuth, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), supplyChainBuildTimeout)
 	defer cancel()
 	scoped, err := coreserve.BuildScopedTokenAuth(ctx, coreserve.ScopedTokenDeps{
@@ -90,18 +115,70 @@ func buildSupplyChainLibrary(getenv func(string) string, apiKey string, log *slo
 	if !scoped.EnforcementConfigured {
 		return nil, nil
 	}
+	return &scoped, nil
+}
+
+// The two operator read-model gates the dest mux mirrors from its
+// own environment (arbiter A1 on #295): core and dest are set alike
+// during cutover, so the library resolves the same catalog and
+// evidence read models core-as-configured resolves. Every other
+// key stays blank — dest never forwards its whole environment.
+const (
+	supplyChainRollupGateEnv  = "ESHU_ADVISORY_CATALOG_ROLLUP_READ_ENABLED"
+	supplyChainWinnersGateEnv = "ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ"
+)
+
+// supplyChainGateGetenv filters getenv down to the two read-model
+// gates above, returning "" for every other key. A nil source
+// yields the blank getenv.
+func supplyChainGateGetenv(getenv func(string) string) func(string) string {
+	return func(key string) string {
+		if getenv == nil {
+			return ""
+		}
+		switch key {
+		case supplyChainRollupGateEnv, supplyChainWinnersGateEnv:
+			return getenv(key)
+		default:
+			return ""
+		}
+	}
+}
+
+// buildSupplyChainMux builds the supply-chain coreserve mux over
+// the chain and, when db is non-nil, the reader pool, mirroring
+// buildAuthLibraryMux: Graph stays nil, so every unmounted handler
+// in the mux fails closed and only the wired supply-chain routes
+// are ever handed a request by the seam. A nil db builds the
+// pilot's static-only mux; the seam then keeps the advisory routes
+// on its local 503 (store not ready). Getenv is the filtered gate
+// getenv above, so the mux mirrors the operator's two gate
+// settings from dest's own environment and nothing else.
+func buildSupplyChainMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
-		DB:                        nil,
+		DB:                        db,
 		Graph:                     nil,
-		Getenv:                    nil,
+		Getenv:                    supplyChainGateGetenv(getenv),
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
 		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Instruments:               instruments,
 		Logger:                    log,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("eshu-api: %s on: supply-chain library mux: %w", api.SupplyChainComputeEnvVar, err)
 	}
 	return mux, nil
+}
+
+// buildSupplyChainLibrary is buildSupplyChainChain plus
+// buildSupplyChainMux over one call, kept for the boot parity suite;
+// a nil mux with no error is the no-enforcement-source outcome.
+func buildSupplyChainLibrary(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	scoped, err := buildSupplyChainChain(getenv, apiKey, log)
+	if err != nil || scoped == nil {
+		return nil, err
+	}
+	return buildSupplyChainMux(scoped, getenv, apiKey, db, instruments, log)
 }
