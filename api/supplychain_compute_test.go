@@ -410,25 +410,32 @@ func TestSupplyChainScannerOnGateMatrix(t *testing.T) {
 	}
 }
 
-// TestSupplyChainScannerOnWiresOnlyScannerRoute pins the pilot
-// scope: with the flag ON, every other D6 supply-chain route keeps
-// its core forward — the seam is family-shaped but only the #311
-// route is wired in this leaf.
-func TestSupplyChainScannerOnWiresOnlyScannerRoute(t *testing.T) {
+// TestSupplyChainOnWiresScannerAndAdvisoryOnly pins the wired
+// scope after L-ADV: with the flag ON and no reader store behind
+// the library (the pilot helper never sets store-ready), the three
+// advisory routes answer the local 503 with zero core contact while
+// every still-unwired D6 supply-chain route keeps its core forward.
+// The store-ready advisory matrix lives in
+// api/supplychain_advisory_compute_test.go.
+func TestSupplyChainOnWiresScannerAndAdvisoryOnly(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
 	_, handler, core, _ := supplyChainServer(t, library, nil)
 	for _, target := range []string{
 		"/api/v0/supply-chain/advisories",
-		"/api/v0/supply-chain/impact/findings",
 		"/api/v0/supply-chain/vulnerabilities/GHSA-1234-5678-abcd",
 	} {
 		before := core.hits
 		rec := serveScanner(handler, target, "")
-		if core.hits != before+1 || rec.Body.String() != core.body {
-			t.Errorf("%s: core hits +%d body %q, want the untouched forward", target, core.hits-before, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || core.hits != before {
+			t.Errorf("%s: %d with core hits +%d, want the local 503 and no forward", target, rec.Code, core.hits-before)
 		}
+	}
+	before := core.hits
+	rec := serveScanner(handler, "/api/v0/supply-chain/impact/findings", "")
+	if core.hits != before+1 || rec.Body.String() != core.body {
+		t.Errorf("impact/findings: core hits +%d body %q, want the untouched forward", core.hits-before, rec.Body.String())
 	}
 	if library.callCount() != 0 {
 		t.Errorf("library calls = %d, want 0", library.callCount())
