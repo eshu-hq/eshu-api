@@ -13,8 +13,10 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the core files the Grants
-// census and the lane's execution rest on at the linked parent
+// pinnedCensusSources pins, by sha256, the 33 core files the Grants
+// census and the lane's execution rest on (one map entry per file:
+// 21 L-ADV files plus the 12 L-CIMG files under their own comment
+// below) at the linked parent
 // module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261201104524-9673ef548772, coreserve v0.5.0): the store
 // SQL the census was taken from, plus the execution-deciding files

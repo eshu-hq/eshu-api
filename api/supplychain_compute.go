@@ -40,13 +40,14 @@ import (
 // empirically against coreserve v0.4.1 a DB-nil mux answers the
 // three advisory routes with the library's own store-down 500
 // ("advisory catalog read failed" and its siblings), not the dest
-// lanes' not-configured 503. So the seam splits the four wired
+// lanes' not-configured 503. So the seam splits the seven wired
 // routes by store need: the boot builds ONE mux (DB = the probed
 // supplyread reader pool when one is configured, nil otherwise) and
-// reports it through WithSupplyChainStoreReady; flag-ON advisory
-// calls reach the library only when the store is ready, and
-// otherwise answer the lane's local 503 before the library is
-// touched, while the static route serves from either mux. Empty
+// reports it through WithSupplyChainStoreReady; flag-ON store-backed
+// calls (the three advisory and three container-image routes) reach
+// the library only when the store is ready, and otherwise answer
+// the lane's local 503 before the library is touched, while the
+// static route serves from either mux. Empty
 // deps would answer anonymously (the library's dev mode), so the
 // boot attaches a mux only with an enforcement source. The request
 // reaches the library with its credential intact — the D6 gate

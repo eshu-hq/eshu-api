@@ -144,13 +144,16 @@ routes with the library's own store-down 500 (`advisory catalog
 read failed` and siblings),
 not the sibling lanes' not-configured 503, because the serve
 wiring always installs a value store over the (nil) reader. So
-the seam splits the four wired routes by store need over ONE mux:
+the seam splits the seven wired routes by store need over ONE mux
+(one static scanner-contract route plus six store-backed routes:
+the three advisory reads and, since L-CIMG below, the three
+container-image identity reads):
 the boot builds it with `DB` = the probed reader pool when one is
 ready, nil otherwise, and reports it via
 `WithSupplyChainStoreReady`. Flag ON with no DSN (or a failed
-probe): scanner-contract 200 local, the three advisory routes
+probe): scanner-contract 200 local, the six store-backed routes
 answer the dest local 503 before the library is touched. Flag ON
-with the reader: all four local. Flag OFF: byte-for-byte forwards,
+with the reader: all seven local. Flag OFF: byte-for-byte forwards,
 unchanged. That no-store boot-time split is the whole of the
 never-the-500 claim: a census grant revoked after a ready boot
 answers the library's own store-down 500 at request time, exactly
