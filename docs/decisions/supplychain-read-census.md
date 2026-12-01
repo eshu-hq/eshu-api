@@ -93,7 +93,7 @@ D6 gate via `d6WaveTerminal`), boot
 Getenv nil). Flag OFF is byte-for-byte the D6 forward; flag ON
 serves the shared-key class locally with zero core-origin calls
 for the request. The static RouteClaim
-(`api/zerocore_census_test.go`) certifies the flag-ON local
+(`api/supplychain_compute_test.go`) certifies the flag-ON local
 sub-closure only; the runtime proofs through `Handler()`
 (`api/supplychain_compute_test.go` and
 `api/supplychain_parity_test.go`, including the v1 alias

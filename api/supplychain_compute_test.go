@@ -9,8 +9,8 @@ package api
 // tripwire, the unconfigured 503, the untouched D6 gate matrix, and
 // the telemetry. Response shape and the differential byte-parity
 // proof against the pinned coreserve library mux live in
-// api/supplychain_parity_test.go; the zero-core census claim lives in
-// api/zerocore_census_test.go.
+// api/supplychain_parity_test.go; the zero-core census claim
+// (TestZeroCore_SupplyChainScannerClaim) lives below.
 
 import (
 	"encoding/json"
@@ -433,4 +433,17 @@ func TestSupplyChainScannerOnWiresOnlyScannerRoute(t *testing.T) {
 	if library.callCount() != 0 {
 		t.Errorf("library calls = %d, want 0", library.callCount())
 	}
+}
+
+// TestZeroCore_SupplyChainScannerClaim is the static half of the
+// L-SCAN pilot's zero-core claim (eshu-hq/eshu-api#311): the flag-ON
+// scanner-contract closure reaches no core sink for the shared-key
+// class. Foreign credential classes keep their documented relay
+// through the D6 gate and are not claimed.
+func TestZeroCore_SupplyChainScannerClaim(t *testing.T) {
+	t.Parallel()
+
+	AssertNoCorePath(t, []RouteClaim{
+		{Pattern: "GET /api/v0/supply-chain/vulnerability-scanner/contract", Handler: "Server.serveSupplyChainScannerLocal", Credential: "shared-key"},
+	})
 }

@@ -114,7 +114,7 @@ shared-key class is served by the pinned coreserve library mux
 in-process (`api/supplychain_compute.go`,
 `cmd/eshu-api/supplychain_boot.go`) with zero core-origin HTTP
 calls for the request — the handler is static, so the mux needs
-no store. The static RouteClaim (`api/zerocore_census_test.go`)
+no store. The static RouteClaim (`api/supplychain_compute_test.go`)
 certifies the flag-ON local sub-closure only; the runtime proofs
 through `Handler()` (`api/supplychain_compute_test.go`,
 `api/supplychain_parity_test.go`) bind pattern → registration →
