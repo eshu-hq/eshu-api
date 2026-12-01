@@ -64,3 +64,32 @@ files, L-SUPPRESS #443 last under P6 proof.
 
 Reader-role grant rows are added per leaf below as each leaf's
 store SQL is opened; no grant is widened ahead of its leaf.
+
+## Pilot outcome: L-SCAN #311
+
+Settled empirically against coreserve v0.4.1 before wiring: the
+scanner-contract handler is static, and
+`CoreServeDeps{APIKey, AuthEnforcementConfigured}` with DB nil and
+no resolvers answers the route correctly in-process (200 shared
+key, 401 credential-less/wrong, 400 on an invalid `?route=`), so
+this leaf opens no reader pool and adds no grant row. Empty deps
+answer anonymously (library dev mode), so the boot attaches a mux
+only with an enforcement source (shared key or scoped-token file);
+ON without one stays unmounted and answers the local 503.
+
+Landed behind `ESHU_API_SUPPLY_CHAIN_COMPUTE`: seam
+`api/supplychain_compute.go` (terminal swap behind the untouched
+D6 gate via `d6WaveTerminal`), boot
+`cmd/eshu-api/supplychain_boot.go` (`BuildScopedTokenAuth` +
+`GovernanceStatusConfigFromEnv` + `NewCoreServeMux`, DB/Graph/
+Getenv nil). Flag OFF is byte-for-byte the D6 forward; flag ON
+serves the shared-key class locally with zero core-origin calls
+(counting-stub and census proof in
+`api/supplychain_compute_test.go` and
+`api/zerocore_census_test.go`); foreign classes keep the D6
+relay; differential byte parity vs the library standalone and vs
+the same library as the core origin is in
+`api/supplychain_parity_test.go` (including the trailing-slash
+404, identical on both paths). The seam is family-shaped
+(`WithSupplyChainLibrary`, one mux) so L-ADV through L-SECALERT
+extend it with their reader pools; only #311 is wired here.

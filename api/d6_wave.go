@@ -142,10 +142,14 @@ var d6Wave = []d6Route{
 // still cross their existing lanes. Compare terminates in its
 // gap-04 lane (see api/compare_wave.go). Lives here (not in
 // routes()) so the shared router stays under the file-size cap.
+// The terminal behind the gate is per-entry (d6WaveTerminal): the
+// supply-chain compute pilot (#311) swaps the scanner-contract
+// route's terminal behind its own flag; every other entry keeps
+// serveD6Terminated.
 func (s *Server) registerD6Wave(mux *http.ServeMux) {
 	for _, entry := range d6Wave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.d6ReadGate(http.HandlerFunc(s.serveD6Terminated)))
+		gated := s.instrumented(viaNative, s.d6ReadGate(http.HandlerFunc(s.d6WaveTerminal(entry))))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}

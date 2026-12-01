@@ -488,3 +488,16 @@ func TestZeroCore_AssertNoCorePathPassThrough(t *testing.T) {
 		{Pattern: "GET /health", Handler: "Server.health", Credential: "none"},
 	})
 }
+
+// TestZeroCore_SupplyChainScannerClaim is the static half of the
+// L-SCAN pilot's zero-core claim (eshu-hq/eshu-api#311): the flag-ON
+// scanner-contract closure reaches no core sink for the shared-key
+// class. Foreign credential classes keep their documented relay
+// through the D6 gate and are not claimed.
+func TestZeroCore_SupplyChainScannerClaim(t *testing.T) {
+	t.Parallel()
+
+	AssertNoCorePath(t, []RouteClaim{
+		{Pattern: "GET /api/v0/supply-chain/vulnerability-scanner/contract", Handler: "Server.serveSupplyChainScannerLocal", Credential: "shared-key"},
+	})
+}
