@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The login client tests mirror the seven probe tripwires
@@ -259,8 +260,8 @@ func TestNewLoginClientIsGuardedAndDistinct(t *testing.T) {
 	if login == probe {
 		t.Fatal("NewLoginClient returned the probe client instance")
 	}
-	if login.Timeout != loginClientTimeout {
-		t.Errorf("login timeout = %v, want %v", login.Timeout, loginClientTimeout)
+	if login.Timeout != 15*time.Second {
+		t.Errorf("login timeout = %v, want 15s", login.Timeout)
 	}
 	if login.CheckRedirect == nil {
 		t.Fatal("the login client has no redirect policy")
@@ -271,7 +272,7 @@ func TestNewLoginClientIsGuardedAndDistinct(t *testing.T) {
 	}
 	if _, err := login.Do(req); err == nil {
 		t.Fatal("link-local login fetch = nil error, want a dial refusal")
-	} else if !strings.Contains(err.Error(), "idpegress") {
-		t.Errorf("link-local refusal = %q, want the idpegress guard error", err)
+	} else if !errors.Is(err, errLoginDial) {
+		t.Errorf("link-local refusal = %q, want the login dial guard error identity", err)
 	}
 }
