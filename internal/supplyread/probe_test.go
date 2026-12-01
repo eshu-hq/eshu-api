@@ -14,8 +14,8 @@ import (
 )
 
 // probeRowsDriver serves one scripted result set: (kind, name,
-// present, granted) rows, so Probe's verdict mapping runs without a
-// server. The live proof runs the real query.
+// present, granted, shaped) rows, so Probe's verdict mapping runs
+// without a server. The live proof runs the real query.
 type probeRowsDriver struct {
 	rows [][]driver.Value
 	err  error
@@ -47,7 +47,7 @@ type probeRows struct {
 	next int
 }
 
-func (probeRows) Columns() []string { return []string{"kind", "name", "present", "granted"} }
+func (probeRows) Columns() []string { return []string{"kind", "name", "present", "granted", "shaped"} }
 func (probeRows) Close() error      { return nil }
 
 func (r *probeRows) Next(dest []driver.Value) error {
@@ -62,15 +62,15 @@ func (r *probeRows) Next(dest []driver.Value) error {
 // fullCensusRows is the all-present, all-granted probe answer over
 // the real census.
 func fullCensusRows() [][]driver.Value {
-	rows := [][]driver.Value{{"schema", "", true, true}}
+	rows := [][]driver.Value{{"schema", "", true, true, true}}
 	seen := map[string]bool{}
 	tables, columns := censusColumns()
 	for i := range tables {
 		if !seen[tables[i]] {
 			seen[tables[i]] = true
-			rows = append(rows, []driver.Value{"table", tables[i], true, true})
+			rows = append(rows, []driver.Value{"table", tables[i], true, true, true})
 		}
-		rows = append(rows, []driver.Value{"column", tables[i] + "." + columns[i], true, true})
+		rows = append(rows, []driver.Value{"column", tables[i] + "." + columns[i], true, true, true})
 	}
 	return rows
 }
@@ -99,7 +99,7 @@ func TestProbeIncompatibleOnMissingPrivilege(t *testing.T) {
 	rows := fullCensusRows()
 	for i, row := range rows {
 		if row[1] == "fact_records.payload" {
-			rows[i] = []driver.Value{"column", "fact_records.payload", true, false}
+			rows[i] = []driver.Value{"column", "fact_records.payload", true, false, true}
 		}
 	}
 	report, err := Probe(context.Background(), probeDB(t, rows, nil))
@@ -115,11 +115,11 @@ func TestProbeAbsentOnMissingTable(t *testing.T) {
 	rows := fullCensusRows()
 	for i, row := range rows {
 		if row[0] == "table" && row[1] == "advisory_catalog_rollup" {
-			rows[i] = []driver.Value{"table", "advisory_catalog_rollup", false, true}
+			rows[i] = []driver.Value{"table", "advisory_catalog_rollup", false, true, false}
 		}
 		if row[0] == "column" {
-			if name, _ := row[1].(string); len(name) > 23 && name[:23] == "advisory_catalog_rollup" {
-				rows[i] = []driver.Value{"column", name, false, false}
+			if name, _ := row[1].(string); len(name) > 24 && name[:24] == "advisory_catalog_rollup." {
+				rows[i] = []driver.Value{"column", name, false, false, false}
 			}
 		}
 	}
@@ -127,8 +127,40 @@ func TestProbeAbsentOnMissingTable(t *testing.T) {
 	if err != nil || report.Verdict != VerdictAbsent {
 		t.Fatalf("Probe = (%v, %v), want absent", report, err)
 	}
-	if !slices.Contains(report.Missing, "table advisory_catalog_rollup") {
-		t.Fatalf("Missing = %v, want the absent table named", report.Missing)
+	if !slices.Equal(report.Missing, []string{"table advisory_catalog_rollup"}) {
+		t.Fatalf("Missing = %v, want only the absent table (per-column rows suppressed)", report.Missing)
+	}
+}
+
+func TestProbeIncompatibleOnWrongRelkind(t *testing.T) {
+	rows := fullCensusRows()
+	for i, row := range rows {
+		if row[0] == "table" && row[1] == "fact_records" {
+			rows[i] = []driver.Value{"table", "fact_records", true, true, false}
+		}
+	}
+	report, err := Probe(context.Background(), probeDB(t, rows, nil))
+	if err != nil || report.Verdict != VerdictIncompatible {
+		t.Fatalf("Probe = (%v, %v), want incompatible for a same-named view", report, err)
+	}
+	if !slices.Equal(report.Missing, []string{"table fact_records"}) {
+		t.Fatalf("Missing = %v, want the mis-shaped table named once", report.Missing)
+	}
+}
+
+func TestProbeIncompatibleOnPayloadWrongType(t *testing.T) {
+	rows := fullCensusRows()
+	for i, row := range rows {
+		if row[1] == "fact_records.payload" {
+			rows[i] = []driver.Value{"column", "fact_records.payload", true, true, false}
+		}
+	}
+	report, err := Probe(context.Background(), probeDB(t, rows, nil))
+	if err != nil || report.Verdict != VerdictIncompatible {
+		t.Fatalf("Probe = (%v, %v), want incompatible for a non-jsonb payload", report, err)
+	}
+	if !slices.Equal(report.Missing, []string{"fact_records.payload"}) {
+		t.Fatalf("Missing = %v, want the mis-typed payload column", report.Missing)
 	}
 }
 

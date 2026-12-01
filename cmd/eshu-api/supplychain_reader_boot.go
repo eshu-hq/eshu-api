@@ -99,7 +99,8 @@ func (rt *supplyChainReaderRuntime) source() (*supplyChainReader, []string, erro
 //     the admin mutation pools, the collector-failure reader pool, and
 //     the supply-chain reader pool. Overflow refuses the boot.
 //  3. Acquire telemetry: the auth library's, else the mutation
-//     runtime's, else lane-owned providers whose closer is recorded.
+//     runtime's, else the collector-failure reader's, else
+//     lane-owned providers whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting
 //     connect failures by closed reason, record its closer, and publish
 //     its gauges.
@@ -220,14 +221,22 @@ func supplyProbeReason(err error) string {
 }
 
 // laneTelemetry reuses the auth library's providers, else the mutation
-// runtime's, and otherwise builds lane-owned providers whose closer it
-// records. owned reports the last case.
+// runtime's, else the collector-failure reader's (retained on its
+// runtime the way the mutation runtime retains its own — when that
+// lane built lane-owned providers and installed their /metrics
+// appender, building a second owned set here would replace that
+// appender and vanish its pool series), and otherwise builds
+// lane-owned providers whose closer it records. owned reports the
+// last case.
 func (rt *supplyChainReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
 	if lib := rt.b.libraryAuth; lib != nil && lib.telemetry != nil {
 		return lib.telemetry, false, nil
 	}
 	if m := rt.b.adminMutation; m != nil && m.tel != nil {
 		return m.tel, false, nil
+	}
+	if c := rt.b.collectorFailureReader; c != nil && c.tel != nil {
+		return c.tel, false, nil
 	}
 	tel, err := rt.buildTelemetry(rt.getenv, rt.log)
 	if err != nil {

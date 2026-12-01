@@ -54,6 +54,9 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence") ON TABLE "public"."fact_records" TO "eshu_api_supply_chain_read"`,
 		`GRANT SELECT ("active_generation_id", "payload", "scope_id", "scope_kind") ON TABLE "public"."ingestion_scopes" TO "eshu_api_supply_chain_read"`,
 		`GRANT SELECT ("generation_id", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_supply_chain_read"`,
+		`GRANT SELECT ("fact_id", "generation_id", "payload", "repository_id", "scope_id") ON TABLE "public"."supply_chain_impact_finding_supports" TO "eshu_api_supply_chain_read"`,
+		`GRANT SELECT ("completed_at", "contract_version", "marker_name") ON TABLE "public"."supply_chain_impact_finding_supports_backfill" TO "eshu_api_supply_chain_read"`,
+		`GRANT SELECT ("scope_id") ON TABLE "public"."supply_chain_impact_finding_supports_dirty" TO "eshu_api_supply_chain_read"`,
 	}
 	slices.Sort(rendered)
 	slices.Sort(want)

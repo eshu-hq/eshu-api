@@ -47,19 +47,43 @@ import (
 //     library's content catalog read (MatchRepositories), adding
 //     ingestion_scopes (payload, scope_kind).
 //
-// The winners read (ReadFromWinners) is off in the dest mux: the boot
-// passes Getenv nil exactly as the pilot does, so the library
-// resolves its default read models (rollup on, winners off) and the
-// supply_chain_impact_finding_supports table the winners leg reads
-// stays ungranted and unreachable. Granting it is a later leaf's
-// census row, with the gate wiring that makes it reachable.
+// The winners read (ReadFromWinners, ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ)
+// mirrors the operator's gate: the boot forwards that one gate (and
+// the catalog-rollup gate) to the library mux from dest's own
+// environment (arbiter A1 on #295; cmd/eshu-api/supplychain_boot.go),
+// so an anchored evidence call may read the per-support table
+// exactly as core-as-configured does. Its exact SELECT set:
+//   - supply_chain_impact_finding_supports (evidence_supports.go,
+//     ListEvidenceFromSupportsQuery derived from evidence_sql.go:
+//     the repository probe and the active-generation scan read
+//     fact_id, payload, scope_id, generation_id, joining the probe
+//     on repository_id): fact_id, generation_id, payload,
+//     repository_id, scope_id.
+//   - supply_chain_impact_finding_supports_backfill (the readiness
+//     predicate SupplyChainImpactSupportsReady, supplyChainImpact-
+//     SupportsReadySQL in supply_chain_impact_supports_backfill.go:
+//     marker_name = $1, completed_at IS NOT NULL, contract_version
+//     = $2 and contract_version > $2): completed_at,
+//     contract_version, marker_name.
+//   - supply_chain_impact_finding_supports_dirty (the same readiness
+//     predicate's NOT EXISTS (SELECT 1 FROM ..._dirty), which names
+//     no column: under column grants the EXISTS still needs SELECT
+//     on at least one column — settled empirically on PG18 (denied
+//     with none, served with the primary key alone)): scope_id.
+//
+// supply_chain_impact_canonical_winners is never granted: the
+// evidence leg reads the per-support table, and no route this seam
+// wires reads the canonical-winners table (that is the impact
+// findings leg, a different leaf).
 //
 // The role also holds the schema probe's own rows
 // (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on
 // eshu_schema_migrations), granted by the live fixture exactly as
-// the collector-failure reader lane grants them, so a later pin
-// whose probe shapes these columns can adopt core's probe without
-// re-provisioning; the dest probe itself needs only USAGE (its
+// the collector-failure reader lane grants them. That last row is
+// future-proofing only — nothing on this lane reads
+// eshu_schema_migrations; it is held so a later pin whose probe
+// shapes these columns can adopt core's probe without
+// re-provisioning. The dest probe itself needs only USAGE (its
 // presence reads ride pg_catalog).
 var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
@@ -87,13 +111,28 @@ var grants = []coreserve.AdminMutationGrant{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"generation_id", "scope_id", "status"},
 	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"fact_id", "generation_id", "payload", "repository_id", "scope_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports_backfill", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"completed_at", "contract_version", "marker_name"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports_dirty", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"scope_id"},
+	},
 }
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
 // public plus one column-level SELECT row per table the L-ADV store SQL
-// reads. The boot probes the role against it (unioned with the probe's
-// own rows) and the live fixture builds the role from it alone. It
-// returns a deep copy.
+// reads. The boot probes the role against exactly these rows —
+// Probe checks censusColumns (the table/column pairs flattened from
+// this manifest) and nothing else; the schema-probe rows the fixture
+// also grants (AdminMutationSchemaProbeGrants) are not probed here.
+// The live fixture builds the role from this manifest plus those
+// probe rows. It returns a deep copy.
 func Grants() []coreserve.AdminMutationGrant {
 	out := make([]coreserve.AdminMutationGrant, len(grants))
 	for i, g := range grants {

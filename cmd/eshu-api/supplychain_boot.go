@@ -46,8 +46,10 @@ const supplyChainBuildTimeout = 30 * time.Second
 //     piece (no reader DSN, a probe that did not pass) one
 //     error-level line names it and the mux builds with no store:
 //     the static scanner-contract route serves locally while the
-//     three advisory routes answer the local 503, never the
-//     library's store-down 500 and never a forward. With the
+//     three advisory routes answer the local 503 at boot, never
+//     the library's store-down 500 and never a forward (a grant
+//     revoked after a ready boot is the library's store-down 500
+//     at request time, exactly as core answers it). With the
 //     reader, the mux builds over its pool and all four wired
 //     routes serve locally. Values are never logged.
 func applySupplyChainCompute(srv *api.Server, getenv func(string) string, apiKey string, source supplyChainReaderSource, log *slog.Logger) error {
@@ -116,21 +118,47 @@ func buildSupplyChainChain(getenv func(string) string, apiKey string, log *slog.
 	return &scoped, nil
 }
 
+// The two operator read-model gates the dest mux mirrors from its
+// own environment (arbiter A1 on #295): core and dest are set alike
+// during cutover, so the library resolves the same catalog and
+// evidence read models core-as-configured resolves. Every other
+// key stays blank — dest never forwards its whole environment.
+const (
+	supplyChainRollupGateEnv  = "ESHU_ADVISORY_CATALOG_ROLLUP_READ_ENABLED"
+	supplyChainWinnersGateEnv = "ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ"
+)
+
+// supplyChainGateGetenv filters getenv down to the two read-model
+// gates above, returning "" for every other key. A nil source
+// yields the blank getenv.
+func supplyChainGateGetenv(getenv func(string) string) func(string) string {
+	return func(key string) string {
+		if getenv == nil {
+			return ""
+		}
+		switch key {
+		case supplyChainRollupGateEnv, supplyChainWinnersGateEnv:
+			return getenv(key)
+		default:
+			return ""
+		}
+	}
+}
+
 // buildSupplyChainMux builds the supply-chain coreserve mux over
 // the chain and, when db is non-nil, the reader pool, mirroring
-// buildAuthLibraryMux: Graph and Getenv stay nil, so every
-// unmounted handler in the mux fails closed and only the wired
-// supply-chain routes are ever handed a request by the seam. A nil
-// db builds the pilot's static-only mux; the seam then keeps the
-// advisory routes on its local 503 (store not ready). Getenv nil
-// also pins the library's default read models (catalog rollup on,
-// impact winners off), exactly as the reference muxes in the parity
-// suites build them.
+// buildAuthLibraryMux: Graph stays nil, so every unmounted handler
+// in the mux fails closed and only the wired supply-chain routes
+// are ever handed a request by the seam. A nil db builds the
+// pilot's static-only mux; the seam then keeps the advisory routes
+// on its local 503 (store not ready). Getenv is the filtered gate
+// getenv above, so the mux mirrors the operator's two gate
+// settings from dest's own environment and nothing else.
 func buildSupplyChainMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
-		Getenv:                    nil,
+		Getenv:                    supplyChainGateGetenv(getenv),
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,

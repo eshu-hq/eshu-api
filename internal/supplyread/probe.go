@@ -50,23 +50,39 @@ type Report struct {
 	// Verdict is the closed outcome.
 	Verdict Verdict
 	// Missing lists, sorted, "schema public" for a missing USAGE
-	// privilege, "table <name>" for an absent table, and
-	// "<table>.<column>" for an absent column or a missing SELECT.
+	// privilege, "table <name>" for an absent table or a same-named
+	// object that is not a table (relkind outside 'r'/'p'), and
+	// "<table>.<column>" for an absent column, a missing SELECT, or
+	// a payload column that is not jsonb. Per-column rows of an
+	// absent or mis-shaped table are suppressed: the table row
+	// already files the verdict.
 	Missing []string
 }
 
 // probeQuery reads, in one statement over the reader's own session,
 // the schema USAGE verdict and, per census table and column,
 // presence in pg_catalog (world-readable, so a least-privilege role
-// can judge absence) and the session role's SELECT privilege. The
-// $1 pairs are (table, column) rows from censusColumns; the result
-// carries one row per pair plus sentinel rows for the schema and
-// each table (empty column).
+// can judge absence — this covers both winner-support marker tables
+// the same way as every other census table), the session role's
+// SELECT privilege, and a minimal shape verdict: a census table
+// must be a table (relkind 'r' or 'p', never a same-named view) and
+// every payload column must be jsonb. The $1 pairs are (table,
+// column) rows from censusColumns; the result carries one row per
+// pair plus sentinel rows for the schema and each table (empty
+// column).
 const probeQuery = `
-SELECT 'schema', '', TRUE, has_schema_privilege('public', 'USAGE')
+SELECT 'schema', '', TRUE, has_schema_privilege('public', 'USAGE'), TRUE
 UNION ALL
 SELECT DISTINCT 'table', want.table_name,
-       to_regclass('public.' || want.table_name) IS NOT NULL, TRUE
+       to_regclass('public.' || want.table_name) IS NOT NULL, TRUE,
+       EXISTS (
+           SELECT 1
+           FROM pg_catalog.pg_class AS c
+           JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+           WHERE n.nspname = 'public'
+             AND c.relname = want.table_name
+             AND c.relkind IN ('r', 'p')
+       )
 FROM unnest($1::text[], $2::text[]) AS want(table_name, column_name)
 UNION ALL
 SELECT 'column', want.table_name || '.' || want.column_name,
@@ -82,6 +98,20 @@ SELECT 'column', want.table_name || '.' || want.column_name,
        ),
        CASE WHEN to_regclass('public.' || want.table_name) IS NULL THEN FALSE
             ELSE has_column_privilege('public.' || want.table_name, want.column_name, 'SELECT')
+       END,
+       CASE WHEN want.column_name <> 'payload' THEN TRUE
+            ELSE EXISTS (
+                SELECT 1
+                FROM pg_catalog.pg_attribute AS a
+                JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
+                JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+                JOIN pg_catalog.pg_type AS t ON t.oid = a.atttypid
+                WHERE n.nspname = 'public'
+                  AND c.relname = want.table_name
+                  AND a.attname = want.column_name
+                  AND NOT a.attisdropped
+                  AND t.typname = 'jsonb'
+            )
        END
 FROM unnest($1::text[], $2::text[]) AS want(table_name, column_name)
 `
@@ -114,45 +144,61 @@ func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 	}
 	defer func() { _ = rows.Close() }()
 
-	report := Report{Verdict: VerdictCompatible}
-	seen := 0
+	type probeRow struct {
+		kind, name               string
+		present, granted, shaped bool
+	}
+	var found []probeRow
 	for rows.Next() {
-		var kind, name string
-		var present, granted bool
-		if err := rows.Scan(&kind, &name, &present, &granted); err != nil {
+		var row probeRow
+		if err := rows.Scan(&row.kind, &row.name, &row.present, &row.granted, &row.shaped); err != nil {
 			return Report{}, fmt.Errorf("supplyread: probe scan: %w", err)
 		}
-		seen++
-		switch {
-		case kind == "schema" && !granted:
-			report.Missing = append(report.Missing, "schema public")
-			report.Verdict = VerdictIncompatible
-		case kind == "table" && !present:
-			report.Missing = append(report.Missing, "table "+name)
-			report.Verdict = VerdictAbsent
-		case kind == "column" && !present:
-			report.Missing = append(report.Missing, name)
-			if report.Verdict == VerdictCompatible {
-				report.Verdict = VerdictIncompatible
-			}
-		case kind == "column" && !granted:
-			// An absent table already files the verdict; its
-			// columns' missing privileges add no signal.
-			if report.Verdict != VerdictAbsent {
-				report.Missing = append(report.Missing, name)
-				report.Verdict = VerdictIncompatible
-			}
-		}
+		found = append(found, row)
 	}
 	if err := rows.Err(); err != nil {
 		return Report{}, fmt.Errorf("supplyread: probe rows: %w", err)
 	}
 	// One schema row, one row per census column, one per census
 	// table: a short read is a failed probe, never compatible.
-	if want := 1 + len(columns) + censusTableCount(); seen != want {
-		return Report{}, fmt.Errorf("supplyread: probe read %d rows, want %d", seen, want)
+	if want := 1 + len(columns) + censusTableCount(); len(found) != want {
+		return Report{}, fmt.Errorf("supplyread: probe read %d rows, want %d", len(found), want)
+	}
+	// Tables first, regardless of row order: an absent or mis-shaped
+	// table files one table row and suppresses every per-column row
+	// of that table, which adds no signal.
+	report := Report{Verdict: VerdictCompatible}
+	suppressed := map[string]bool{}
+	for _, row := range found {
+		switch {
+		case row.kind == "schema" && !row.granted:
+			report.Missing = append(report.Missing, "schema public")
+		case row.kind == "table" && !row.present:
+			report.Missing = append(report.Missing, "table "+row.name)
+			suppressed[row.name] = true
+			report.Verdict = VerdictAbsent
+		case row.kind == "table" && !row.shaped:
+			report.Missing = append(report.Missing, "table "+row.name)
+			suppressed[row.name] = true
+		}
+	}
+	for _, row := range found {
+		if row.kind != "column" {
+			continue
+		}
+		table, _, _ := strings.Cut(row.name, ".")
+		if suppressed[table] {
+			continue
+		}
+		if !row.present || !row.granted || !row.shaped {
+			report.Missing = append(report.Missing, row.name)
+		}
+	}
+	if report.Verdict != VerdictAbsent && len(report.Missing) > 0 {
+		report.Verdict = VerdictIncompatible
 	}
 	slices.Sort(report.Missing)
+	report.Missing = slices.Compact(report.Missing)
 	return report, nil
 }
 
