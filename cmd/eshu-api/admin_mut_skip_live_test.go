@@ -227,6 +227,7 @@ VALUES ($1, 'repository', 'git', $2, 'git', $2, now(), now(), 'active', '{}'::js
 	db.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
     partition_key, observed_at, ingested_at, status, payload)
 VALUES ($1, 'repository', 'git', $2, 'git', $2, now(), now(), 'active', '{}'::jsonb)`, u+"-a2", u+"-a1")
+	ledgerUnknownBefore := db.count(t, `SELECT count(*) FROM admin_replay_requests`)
 	for _, tc := range []struct{ what, selector, key string }{
 		{"unknown keyless", u + "-nope", ""},
 		{"unknown keyed", u + "-nope", u + "-nope-key"},
@@ -240,6 +241,13 @@ VALUES ($1, 'repository', 'git', $2, 'git', $2, now(), now(), 'active', '{}'::js
 		}
 		if a.code != http.StatusOK || a.count() != 0 {
 			t.Fatalf("%s = %d %s, want 200 count 0", tc.what, a.code, a.raw)
+		}
+		if tc.key == "" {
+			if n := db.count(t, `SELECT count(*) FROM admin_replay_requests`); n != ledgerUnknownBefore {
+				t.Fatalf("%s moved the ledger from %d to %d rows, want no keyless row", tc.what, ledgerUnknownBefore, n)
+			}
+		} else if got := skipLedger(t, db, tc.key); got != "completed" {
+			t.Fatalf("%s ledger = %q, want completed", tc.what, got)
 		}
 	}
 	if a := skipPostKeyed(h, skipPath, skipRequest(u+"-a1"), u+"-amb-key"); a.code != http.StatusConflict {
