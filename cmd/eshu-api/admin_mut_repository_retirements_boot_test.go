@@ -308,6 +308,8 @@ func TestRepositoryRetirementsLaneVersionGuard(t *testing.T) {
 	}{
 		{"pg17 refuses", func(context.Context, *sql.DB) (int, error) { return 170000, nil }, false},
 		{"read error refuses", func(context.Context, *sql.DB) (int, error) { return 0, errors.New("dial") }, false},
+		{"just below floor refuses", func(context.Context, *sql.DB) (int, error) { return 179999, nil }, false},
+		{"pg18.0 floor mounts", func(context.Context, *sql.DB) (int, error) { return 180000, nil }, true},
 		{"pg18 mounts", func(context.Context, *sql.DB) (int, error) { return 180007, nil }, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
