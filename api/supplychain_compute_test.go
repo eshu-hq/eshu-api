@@ -411,12 +411,12 @@ func TestSupplyChainScannerOnGateMatrix(t *testing.T) {
 }
 
 // TestSupplyChainOnWiresScannerAndAdvisoryOnly pins the wired
-// scope after L-ADV: with the flag ON and no reader store behind
-// the library (the pilot helper never sets store-ready), the three
-// advisory routes answer the local 503 with zero core contact while
-// every still-unwired D6 supply-chain route keeps its core forward.
-// The store-ready advisory matrix lives in
-// api/supplychain_advisory_compute_test.go.
+// scope after L-IMPACT: with the flag ON and no reader store
+// behind the library (the pilot helper never sets store-ready),
+// the wired store-backed routes answer the local 503 with zero
+// core contact while every still-unwired D6 supply-chain route
+// keeps its core forward. The store-ready matrices live in the
+// per-leaf compute suites.
 func TestSupplyChainOnWiresScannerAndAdvisoryOnly(t *testing.T) {
 	t.Parallel()
 
@@ -425,6 +425,8 @@ func TestSupplyChainOnWiresScannerAndAdvisoryOnly(t *testing.T) {
 	for _, target := range []string{
 		"/api/v0/supply-chain/advisories",
 		"/api/v0/supply-chain/vulnerabilities/GHSA-1234-5678-abcd",
+		"/api/v0/supply-chain/impact/findings",
+		"/api/v0/supply-chain/impact/inventory",
 	} {
 		before := core.hits
 		rec := serveScanner(handler, target, "")
@@ -433,9 +435,9 @@ func TestSupplyChainOnWiresScannerAndAdvisoryOnly(t *testing.T) {
 		}
 	}
 	before := core.hits
-	rec := serveScanner(handler, "/api/v0/supply-chain/impact/findings", "")
+	rec := serveScanner(handler, "/api/v0/supply-chain/sbom-attestations/attachments", "")
 	if core.hits != before+1 || rec.Body.String() != core.body {
-		t.Errorf("impact/findings: core hits +%d body %q, want the untouched forward", core.hits-before, rec.Body.String())
+		t.Errorf("sbom-attestations/attachments: core hits +%d body %q, want the untouched forward", core.hits-before, rec.Body.String())
 	}
 	if library.callCount() != 0 {
 		t.Errorf("library calls = %d, want 0", library.callCount())

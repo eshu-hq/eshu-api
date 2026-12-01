@@ -61,17 +61,30 @@ func (r *probeRows) Next(dest []driver.Value) error {
 }
 
 // fullCensusRows is the all-present, all-granted probe answer over
-// the real census.
+// the real census. Display names follow probeQuery: unqualified in
+// public, schema-qualified anywhere else.
 func fullCensusRows() [][]driver.Value {
-	rows := [][]driver.Value{{"schema", "", true, true, true}}
-	seen := map[string]bool{}
-	tables, columns := censusColumns()
-	for i := range tables {
-		if !seen[tables[i]] {
-			seen[tables[i]] = true
-			rows = append(rows, []driver.Value{"table", tables[i], true, true, true})
+	var rows [][]driver.Value
+	seenSchema := map[string]bool{}
+	seenTable := map[string]bool{}
+	schemas, tables, columns := censusColumns()
+	display := func(schema, table string) string {
+		if schema == "public" {
+			return table
 		}
-		rows = append(rows, []driver.Value{"column", tables[i] + "." + columns[i], true, true, true})
+		return schema + "." + table
+	}
+	for i := range tables {
+		if !seenSchema[schemas[i]] {
+			seenSchema[schemas[i]] = true
+			rows = append(rows, []driver.Value{"schema", schemas[i], true, true, true})
+		}
+		name := display(schemas[i], tables[i])
+		if !seenTable[name] {
+			seenTable[name] = true
+			rows = append(rows, []driver.Value{"table", name, true, true, true})
+		}
+		rows = append(rows, []driver.Value{"column", name + "." + columns[i], true, true, true})
 	}
 	return rows
 }
@@ -242,6 +255,64 @@ func TestProbeNamedViewShapeVerdicts(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestProbeSecuritySchemaVerdicts pins the L-IMPACT second census
+// schema (eshu_security.role_policy_state): a missing USAGE files
+// "schema eshu_security", an absent table files the qualified
+// table row once with its per-column rows suppressed, and a
+// missing column privilege files the qualified column — while the
+// public rows keep their unqualified spellings.
+func TestProbeSecuritySchemaVerdicts(t *testing.T) {
+	const qualified = "eshu_security.role_policy_state"
+	t.Run("missing usage", func(t *testing.T) {
+		rows := fullCensusRows()
+		for i, row := range rows {
+			if row[0] == "schema" && row[1] == "eshu_security" {
+				rows[i] = []driver.Value{"schema", "eshu_security", true, false, true}
+			}
+		}
+		report, err := Probe(context.Background(), probeDB(t, rows, nil))
+		if err != nil || report.Verdict != VerdictIncompatible {
+			t.Fatalf("Probe = (%v, %v), want incompatible", report, err)
+		}
+		if !slices.Equal(report.Missing, []string{"schema eshu_security"}) {
+			t.Fatalf("Missing = %v, want the eshu_security schema row", report.Missing)
+		}
+	})
+	t.Run("absent table suppresses columns", func(t *testing.T) {
+		rows := fullCensusRows()
+		for i, row := range rows {
+			if row[0] == "table" && row[1] == qualified {
+				rows[i] = []driver.Value{"table", qualified, false, true, false}
+			}
+			if name, _ := row[1].(string); row[0] == "column" && strings.HasPrefix(name, qualified+".") {
+				rows[i] = []driver.Value{"column", name, false, false, false}
+			}
+		}
+		report, err := Probe(context.Background(), probeDB(t, rows, nil))
+		if err != nil || report.Verdict != VerdictAbsent {
+			t.Fatalf("Probe = (%v, %v), want absent", report, err)
+		}
+		if !slices.Equal(report.Missing, []string{"table " + qualified}) {
+			t.Fatalf("Missing = %v, want only the qualified absent table", report.Missing)
+		}
+	})
+	t.Run("missing column privilege", func(t *testing.T) {
+		rows := fullCensusRows()
+		for i, row := range rows {
+			if row[1] == qualified+".active" {
+				rows[i] = []driver.Value{"column", qualified + ".active", true, false, true}
+			}
+		}
+		report, err := Probe(context.Background(), probeDB(t, rows, nil))
+		if err != nil || report.Verdict != VerdictIncompatible {
+			t.Fatalf("Probe = (%v, %v), want incompatible", report, err)
+		}
+		if !slices.Equal(report.Missing, []string{qualified + ".active"}) {
+			t.Fatalf("Missing = %v, want the qualified column", report.Missing)
+		}
+	})
 }
 
 func TestProbeShortReadFails(t *testing.T) {

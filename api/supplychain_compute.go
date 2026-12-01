@@ -17,7 +17,9 @@ import (
 // contract route; L-ADV (eshu-hq/eshu-api#295, #296, #310) extends
 // this seam with the three advisory reads, and L-CIMG
 // (eshu-hq/eshu-api#297, #298, #299) with the three container-image
-// identity reads on the same store-ready gate. The routes keep their D6
+// identity reads, and L-IMPACT (eshu-hq/eshu-api#300, #301, #302,
+// #303) with the four impact reads, on the same store-ready gate.
+// The routes keep their D6
 // wave entries (api/d6_wave.go) and the registerD6Wave loop picks
 // their terminals through d6WaveTerminal, behind the untouched D6
 // wave gate — the delta-union shape (api/delta_union_compute.go).
@@ -40,11 +42,12 @@ import (
 // empirically against coreserve v0.4.1 a DB-nil mux answers the
 // three advisory routes with the library's own store-down 500
 // ("advisory catalog read failed" and its siblings), not the dest
-// lanes' not-configured 503. So the seam splits the seven wired
+// lanes' not-configured 503. So the seam splits the eleven wired
 // routes by store need: the boot builds ONE mux (DB = the probed
 // supplyread reader pool when one is configured, nil otherwise) and
 // reports it through WithSupplyChainStoreReady; flag-ON store-backed
-// calls (the three advisory and three container-image routes) reach
+// calls (the three advisory, three container-image, and four impact
+// routes) reach
 // the library only when the store is ready, and otherwise answer
 // the lane's local 503 before the library is touched, while the
 // static route serves from either mux. Empty
@@ -89,6 +92,17 @@ const (
 	supplyChainContainerIdentitiesPath = "/api/v0/supply-chain/container-images/identities"
 	supplyChainContainerCountPath      = "/api/v0/supply-chain/container-images/identities/count"
 	supplyChainContainerInventoryPath  = "/api/v0/supply-chain/container-images/identities/inventory"
+)
+
+// Store-backed route paths the D6 wave carries for L-IMPACT
+// (#300, #301, #302, #303): the impact explanation, findings list,
+// findings count, and grouped inventory reads, behind the same
+// store-ready gate as L-ADV and L-CIMG.
+const (
+	supplyChainImpactExplainPath   = "/api/v0/supply-chain/impact/explain"
+	supplyChainImpactFindingsPath  = "/api/v0/supply-chain/impact/findings"
+	supplyChainImpactCountPath     = "/api/v0/supply-chain/impact/findings/count"
+	supplyChainImpactInventoryPath = "/api/v0/supply-chain/impact/inventory"
 )
 
 // SupplyChainRequestBudget bounds one local supply-chain library
@@ -146,8 +160,9 @@ func (s *Server) WithSupplyChainLibrary(h http.Handler) *Server {
 
 // WithSupplyChainStoreReady reports whether the attached library
 // mux was built over a probed reader pool (CoreServeDeps.DB), so
-// the store-backed routes (the three advisory and three
-// container-image identity routes) may be handed to it, and returns
+// the store-backed routes (the three advisory, three
+// container-image identity, and four impact routes) may be handed
+// to it, and returns
 // the server for chaining. Default (zero value) is not ready:
 // flag-ON store-backed calls answer the local 503 before the
 // library is touched — a DB-nil mux would answer them with the
@@ -160,8 +175,9 @@ func (s *Server) WithSupplyChainStoreReady(ready bool) *Server {
 
 // d6WaveTerminal picks the terminal behind the D6 wave gate for one
 // wave entry: the scanner-contract route, the three advisory
-// routes, and the three container-image identity routes take the
-// supply-chain flag switch, any other entry keeps the core forward.
+// routes, the three container-image identity routes, and the four
+// impact routes take the supply-chain flag switch; any other entry
+// keeps the core forward.
 // The later supply-chain leaves add their entries here.
 func (s *Server) d6WaveTerminal(entry d6Route) http.HandlerFunc {
 	switch entry.Path {
@@ -171,6 +187,8 @@ func (s *Server) d6WaveTerminal(entry d6Route) http.HandlerFunc {
 		return s.serveSupplyChainAdvisoryRouted
 	case supplyChainContainerIdentitiesPath, supplyChainContainerCountPath, supplyChainContainerInventoryPath:
 		return s.serveSupplyChainContainerRouted
+	case supplyChainImpactExplainPath, supplyChainImpactFindingsPath, supplyChainImpactCountPath, supplyChainImpactInventoryPath:
+		return s.serveSupplyChainImpactRouted
 	default:
 		return s.serveD6Terminated
 	}
@@ -227,6 +245,30 @@ func (s *Server) serveSupplyChainContainerRouted(w http.ResponseWriter, r *http.
 // container-image identity GET locally with zero core contact.
 func (s *Server) serveSupplyChainContainerLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveSupplyChainContainerLocalAs(w, r, true)
+}
+
+// serveSupplyChainImpactRouted is the flag switch for the four
+// store-backed impact routes, the container switch's sibling: OFF
+// serves the core forward untouched; ON serves the local lane.
+func (s *Server) serveSupplyChainImpactRouted(w http.ResponseWriter, r *http.Request) {
+	if s.supplyChainCompute {
+		s.serveSupplyChainImpactLocal(w, r)
+		return
+	}
+	s.serveD6Terminated(w, r)
+}
+
+// serveSupplyChainImpactLocal terminates one shared-key impact GET
+// locally with zero core contact.
+func (s *Server) serveSupplyChainImpactLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveSupplyChainImpactLocalAs(w, r, true)
+}
+
+// serveSupplyChainImpactLocalAs is the impact lane's testable core:
+// the shared local serve behind the store-ready gate, exactly as
+// the advisory and container-image lanes'.
+func (s *Server) serveSupplyChainImpactLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+	s.serveSupplyChainLocalAs(w, r, allScopes, true)
 }
 
 // serveSupplyChainContainerLocalAs is the container-image lane's

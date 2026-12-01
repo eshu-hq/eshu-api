@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// The boot schema probe is dest-owned. coreserve v0.5.0's
+// The boot schema probe is dest-owned. coreserve v0.6.0's
 // ProbeAdminMutationSchema cannot judge these grants: its input
 // validation refuses any column without an expected shape, and the
 // shape catalog at the pinned parent covers only the columns the
@@ -49,12 +49,17 @@ const (
 type Report struct {
 	// Verdict is the closed outcome.
 	Verdict Verdict
-	// Missing lists, sorted, "schema public" for a missing USAGE
+	// Missing lists, sorted, "schema <name>" for a missing USAGE
 	// privilege, "table <name>" for an absent table or a mis-shaped
 	// census object (relkind outside 'r'/'p', or the one named
 	// view exception not a security-invoker view), and
 	// "<table>.<column>" for an absent column, a missing SELECT, or
-	// a payload column that is not pg_catalog.jsonb. Per-column rows of an
+	// a payload column that is not pg_catalog.jsonb. Names are
+	// unqualified for public objects and schema-qualified
+	// ("table eshu_security.role_policy_state",
+	// "eshu_security.role_policy_state.active") for any other
+	// census schema, so the closed vocabulary stays unambiguous.
+	// Per-column rows of an
 	// absent or mis-shaped table are suppressed: the table row
 	// already files the verdict.
 	Missing []string
@@ -81,57 +86,71 @@ type Report struct {
 // part of the check, because a same-named user domain (public.jsonb
 // over text) would otherwise probe compatible and only fail at
 // request time, where the store SQL's jsonb operators do not exist
-// on the domain. The $1 pairs are (table,
-// column) rows from censusColumns; the result carries one row per
-// pair plus sentinel rows for the schema and each table (empty
-// column).
+// on the domain; the owner-ledger winning_row column carries the
+// same jsonb operators and the same check. The $1 triples are
+// (schema, table, column) rows from censusColumns; the result
+// carries one row per triple plus sentinel rows for each census
+// schema and each table. Display names stay unqualified in public
+// and qualify with the schema anywhere else, so the public rows
+// keep their established Missing spellings byte for byte. The
+// view exception stays named to its one public object: a
+// same-named object in another schema can only pass the table
+// branch, exactly as a same-named public table cannot pass the
+// view branch.
 const probeQuery = `
-SELECT 'schema', '', TRUE, has_schema_privilege('public', 'USAGE'), TRUE
+SELECT DISTINCT 'schema', want.schema_name, TRUE,
+       has_schema_privilege(want.schema_name, 'USAGE'), TRUE
+FROM unnest($1::text[], $2::text[], $3::text[]) AS want(schema_name, table_name, column_name)
 UNION ALL
-SELECT DISTINCT 'table', want.table_name,
-       to_regclass('public.' || want.table_name) IS NOT NULL, TRUE,
+SELECT DISTINCT 'table',
+       CASE WHEN want.schema_name = 'public' THEN want.table_name
+            ELSE want.schema_name || '.' || want.table_name END,
+       to_regclass(want.schema_name || '.' || want.table_name) IS NOT NULL, TRUE,
        EXISTS (
            SELECT 1
            FROM pg_catalog.pg_class AS c
            JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-           WHERE n.nspname = 'public'
+           WHERE n.nspname = want.schema_name
              AND c.relname = want.table_name
              AND (
                  (
-                     c.relname = 'container_image_identity_current_supports'
+                     n.nspname = 'public'
+                     AND c.relname = 'container_image_identity_current_supports'
                      AND c.relkind = 'v'
                      AND 'security_invoker=true' = ANY(COALESCE(c.reloptions, '{}'::text[]))
                  )
                  OR (
-                     c.relname <> 'container_image_identity_current_supports'
+                     (n.nspname <> 'public' OR c.relname <> 'container_image_identity_current_supports')
                      AND c.relkind IN ('r', 'p')
                  )
              )
        )
-FROM unnest($1::text[], $2::text[]) AS want(table_name, column_name)
+FROM unnest($1::text[], $2::text[], $3::text[]) AS want(schema_name, table_name, column_name)
 UNION ALL
-SELECT 'column', want.table_name || '.' || want.column_name,
+SELECT 'column',
+       CASE WHEN want.schema_name = 'public' THEN want.table_name || '.' || want.column_name
+            ELSE want.schema_name || '.' || want.table_name || '.' || want.column_name END,
        EXISTS (
            SELECT 1
            FROM pg_catalog.pg_attribute AS a
            JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
            JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-           WHERE n.nspname = 'public'
+           WHERE n.nspname = want.schema_name
              AND c.relname = want.table_name
              AND a.attname = want.column_name
              AND NOT a.attisdropped
        ),
-       CASE WHEN to_regclass('public.' || want.table_name) IS NULL THEN FALSE
-            ELSE has_column_privilege('public.' || want.table_name, want.column_name, 'SELECT')
+       CASE WHEN to_regclass(want.schema_name || '.' || want.table_name) IS NULL THEN FALSE
+            ELSE has_column_privilege(want.schema_name || '.' || want.table_name, want.column_name, 'SELECT')
        END,
-       CASE WHEN want.column_name <> 'payload' THEN TRUE
+       CASE WHEN want.column_name NOT IN ('payload', 'winning_row') THEN TRUE
             ELSE EXISTS (
                 SELECT 1
                 FROM pg_catalog.pg_attribute AS a
                 JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
                 JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
                 JOIN pg_catalog.pg_type AS t ON t.oid = a.atttypid
-                WHERE n.nspname = 'public'
+                WHERE n.nspname = want.schema_name
                   AND c.relname = want.table_name
                   AND a.attname = want.column_name
                   AND NOT a.attisdropped
@@ -139,19 +158,20 @@ SELECT 'column', want.table_name || '.' || want.column_name,
                   AND t.typnamespace = 'pg_catalog'::regnamespace
             )
        END
-FROM unnest($1::text[], $2::text[]) AS want(table_name, column_name)
+FROM unnest($1::text[], $2::text[], $3::text[]) AS want(schema_name, table_name, column_name)
 `
 
-// censusColumns flattens Grants to parallel (table, column) slices
-// in manifest order.
-func censusColumns() (tables, columns []string) {
+// censusColumns flattens Grants to parallel (schema, table,
+// column) slices in manifest order.
+func censusColumns() (schemas, tables, columns []string) {
 	for _, g := range grants {
 		for _, c := range g.Columns {
+			schemas = append(schemas, g.Schema)
 			tables = append(tables, g.Table)
 			columns = append(columns, c)
 		}
 	}
-	return tables, columns
+	return schemas, tables, columns
 }
 
 // Probe judges the database behind db against Grants in one
@@ -163,8 +183,8 @@ func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 	if db == nil {
 		return Report{}, fmt.Errorf("supplyread: probe needs a reader pool")
 	}
-	tables, columns := censusColumns()
-	rows, err := db.QueryContext(ctx, probeQuery, textArray(tables), textArray(columns))
+	schemas, tables, columns := censusColumns()
+	rows, err := db.QueryContext(ctx, probeQuery, textArray(schemas), textArray(tables), textArray(columns))
 	if err != nil {
 		return Report{}, fmt.Errorf("supplyread: probe query: %w", err)
 	}
@@ -185,9 +205,9 @@ func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 	if err := rows.Err(); err != nil {
 		return Report{}, fmt.Errorf("supplyread: probe rows: %w", err)
 	}
-	// One schema row, one row per census column, one per census
-	// table: a short read is a failed probe, never compatible.
-	if want := 1 + len(columns) + censusTableCount(); len(found) != want {
+	// One row per census schema, one per census column, one per
+	// census table: a short read is a failed probe, never compatible.
+	if want := censusSchemaCount() + len(columns) + censusTableCount(); len(found) != want {
 		return Report{}, fmt.Errorf("supplyread: probe read %d rows, want %d", len(found), want)
 	}
 	// Tables first, regardless of row order: an absent or mis-shaped
@@ -198,7 +218,7 @@ func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 	for _, row := range found {
 		switch {
 		case row.kind == "schema" && !row.granted:
-			report.Missing = append(report.Missing, "schema public")
+			report.Missing = append(report.Missing, "schema "+row.name)
 		case row.kind == "table" && !row.present:
 			report.Missing = append(report.Missing, "table "+row.name)
 			suppressed[row.name] = true
@@ -212,7 +232,14 @@ func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 		if row.kind != "column" {
 			continue
 		}
-		table, _, _ := strings.Cut(row.name, ".")
+		// The display name is "<table>.<column>" in public and
+		// "<schema>.<table>.<column>" anywhere else; the table
+		// display name that keys suppression is everything before
+		// the final column segment.
+		table := row.name
+		if i := strings.LastIndex(row.name, "."); i >= 0 {
+			table = row.name[:i]
+		}
 		if suppressed[table] {
 			continue
 		}
@@ -226,6 +253,18 @@ func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 	slices.Sort(report.Missing)
 	report.Missing = slices.Compact(report.Missing)
 	return report, nil
+}
+
+// censusSchemaCount is the number of distinct schemas the census
+// table rows live in (the schema sentinel rows the probe reads).
+func censusSchemaCount() int {
+	seen := map[string]bool{}
+	for _, g := range grants {
+		if g.Table != "" {
+			seen[g.Schema] = true
+		}
+	}
+	return len(seen)
 }
 
 // censusTableCount is the number of table rows in Grants.

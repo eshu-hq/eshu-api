@@ -441,14 +441,16 @@ func requireSupplyLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		// view projects them); stable_fact_key stays ungranted.
 		`SELECT stable_fact_key FROM fact_records`,
 		`SELECT fact_id FROM fact_records WHERE stable_fact_key = 'x'`,
-		`SELECT source_key FROM ingestion_scopes`,
+		// ingestion_scopes.source_key, the supports canonical_key,
+		// and the canonical-winners table joined the union census
+		// with L-IMPACT (the impact handlers read them); the rows
+		// below stay past the union.
 		`SELECT trigger_kind FROM scope_generations`,
 		`SELECT materialized_at FROM advisory_catalog_rollup`,
 		`SELECT count(*) FROM advisory_catalog_dirty_scopes`,
-		`SELECT canonical_key FROM supply_chain_impact_finding_supports`,
 		`SELECT cursor_scope_id FROM supply_chain_impact_finding_supports_backfill`,
 		`SELECT dirty_version FROM supply_chain_impact_finding_supports_dirty`,
-		`SELECT count(*) FROM supply_chain_impact_canonical_winners`,
+		`SELECT source_count FROM supply_chain_impact_canonical_winners`,
 		`SELECT count(*) FROM workflow_work_items`,
 	}
 	for _, table := range []string{"fact_records", "ingestion_scopes", "advisory_catalog_rollup"} {

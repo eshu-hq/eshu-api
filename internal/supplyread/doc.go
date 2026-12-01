@@ -32,7 +32,7 @@
 //     library lanes. Connect errors are a ConnectError with fixed
 //     text and a closed reason.
 //   - The grant manifest (Grants) and boot probe (Probe).
-//     coreserve v0.5.0 exports no advisory-read manifest (only
+//     coreserve v0.6.0 exports no advisory-read manifest (only
 //     CollectorFailureReadGrants), so the rows are dest-authored
 //     from the opened store SQL at the pinned parent — but in
 //     core's own grant vocabulary (coreserve.AdminMutationGrant),
