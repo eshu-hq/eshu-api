@@ -10,7 +10,7 @@
 # the runtime itself, not upstream closure.
 #
 # v0.4.0 delta vs v0.3.0: +2 advisory-rollup packages (upstream #11512 source-backpressure perf work, no net/http imports, no dialing surface — reviewed).
-# v0.5.0 delta vs v0.4.1: +0 packages (measured: 499 lines before and after regen; upstream v0.5.0 adds only the repository-retirements forwarder row, no new packages).
+# v0.5.0 delta vs v0.4.1: +0 packages (measured: 484 package lines before and after regen; upstream v0.5.0 adds only the repository-retirements forwarder row, no new packages).
 # Regenerate from the repo root on a clean tree (then commit the result):
 #   { grep '^#' scripts/coreserve-v0.5.0-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.5.0-closure.txt
 #
