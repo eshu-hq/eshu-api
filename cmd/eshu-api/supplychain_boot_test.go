@@ -329,7 +329,7 @@ func TestApplySupplyChainComputeOnNoStoreScannerLocalAdvisory503(t *testing.T) {
 	if src.calls.Load() != 1 {
 		t.Fatalf("source calls = %d, want 1", src.calls.Load())
 	}
-	if !strings.Contains(logBuf.String(), "advisory reads are unconfigured") || !strings.Contains(logBuf.String(), "ESHU_API_SUPPLY_CHAIN_READ_DSN") {
+	if !strings.Contains(logBuf.String(), "store-backed reads are unconfigured") || !strings.Contains(logBuf.String(), "ESHU_API_SUPPLY_CHAIN_READ_DSN") {
 		t.Errorf("log = %q, want one line naming the missing reader pool", logBuf.String())
 	}
 	if rec := bootServeScanner(srv, "key"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "eshu.vulnerability_scanner_read_contract.v1") {
@@ -339,6 +339,9 @@ func TestApplySupplyChainComputeOnNoStoreScannerLocalAdvisory503(t *testing.T) {
 		"/api/v0/supply-chain/advisories?limit=10",
 		"/api/v0/supply-chain/advisories/evidence?limit=10&cve_id=CVE-2024-0001",
 		"/api/v0/supply-chain/vulnerabilities/CVE-2024-0001",
+		"/api/v0/supply-chain/container-images/identities?limit=10&digest=sha256:a",
+		"/api/v0/supply-chain/container-images/identities/count",
+		"/api/v0/supply-chain/container-images/identities/inventory",
 	} {
 		rec := bootServeSupply(srv, "key", target)
 		if rec.Code != http.StatusServiceUnavailable || strings.Contains(rec.Body.String(), "read failed") {

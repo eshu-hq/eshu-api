@@ -436,9 +436,11 @@ func requireSupplyLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		`SELECT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_backfill WHERE marker_name = 'supply_chain_impact_finding_supports_v1' AND completed_at IS NOT NULL AND contract_version = 1) AND NOT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_backfill WHERE contract_version > 1) AND NOT EXISTS (SELECT 1 FROM supply_chain_impact_finding_supports_dirty)`,
 	}
 	denied := []string{
-		`SELECT source_system FROM fact_records`,
-		`SELECT source_fact_key FROM fact_records`,
-		`SELECT fact_id FROM fact_records WHERE source_system = 'x'`,
+		// fact_records source_system/source_fact_key joined the
+		// census with L-CIMG (the legacy-fact arm of the container
+		// view projects them); stable_fact_key stays ungranted.
+		`SELECT stable_fact_key FROM fact_records`,
+		`SELECT fact_id FROM fact_records WHERE stable_fact_key = 'x'`,
 		`SELECT source_key FROM ingestion_scopes`,
 		`SELECT trigger_kind FROM scope_generations`,
 		`SELECT materialized_at FROM advisory_catalog_rollup`,

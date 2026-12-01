@@ -9,9 +9,10 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// grants is the L-ADV grant census of the reader role (satellite
-// eshu-hq/eshu-api#295, #296, #310), taken from the store SQL of
-// advisory.CatalogStore and advisory.EvidenceStore at the pinned
+// grants is the L-ADV + L-CIMG grant census of the reader role
+// (satellite eshu-hq/eshu-api#295, #296, #310, #297, #298, #299),
+// taken from the store SQL of advisory.CatalogStore,
+// advisory.EvidenceStore, and the container-image identity stores at the pinned
 // parent (see grants_pin_test.go). coreserve v0.5.0 exports no
 // advisory-read manifest, so the rows are dest-authored — but in
 // core's own grant vocabulary: rendering goes through
@@ -76,6 +77,37 @@ import (
 // wires reads the canonical-winners table (that is the impact
 // findings leg, a different leaf).
 //
+// L-CIMG (#297/#298/#299) extends the same role. All three stores
+// (container_image_identities.go, container_image_identity_
+// aggregates.go, container_image_identity_v3_sql.go) read only the
+// view container_image_identity_current_supports (support.* plus
+// every winner/grouped column the list payload builds), defined in
+// migration 092a WITH (security_invoker = true): the reader needs
+// SELECT on the view's own columns AND on every underlying column
+// the view definition touches, settled empirically on PG18 (view
+// privilege alone and table privileges alone both deny). The exact
+// underlying set, from 092a's two arms and 092's tables:
+//   - container_image_identity_current_supports (the view itself):
+//     all 33 projected columns.
+//   - container_image_identity_supports (the active-set arm):
+//     every column — the view projects each one.
+//   - container_image_identity_scope_state: activation_epoch,
+//     active_generation_id, active_set_id, cause, collector_kind,
+//     fencing_token, ingested_at, observed_at,
+//     published_claim_epoch, scope_id, source_confidence,
+//     source_fact_key, source_system.
+//   - fact_records (the legacy-fact arm) adds collector_kind,
+//     fencing_token, ingested_at, source_fact_key, source_system
+//     to the L-ADV set.
+//   - ingestion_scopes and scope_generations join on columns the
+//     L-ADV rows already grant. The #297 handler additionally runs
+//     the collector-readiness probe on an empty page
+//     (collector_list_readiness_postgres.go, collectorConfigured-
+//     Query: collector_instances collector_kind, enabled,
+//     deactivated_at) and resolves source_repository_id through the
+//     same content catalog read L-ADV grants
+//     (ingestion_scopes payload, scope_kind).
+//
 // The role also holds the schema probe's own rows
 // (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on
 // eshu_schema_migrations), granted by the live fixture exactly as
@@ -100,8 +132,24 @@ var grants = []coreserve.AdminMutationGrant{
 		Columns: []string{"backfill_complete", "contract_version", "singleton"},
 	},
 	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "collector_instances", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"collector_kind", "deactivated_at", "enabled"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "container_image_identity_current_supports", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"activation_epoch", "base_image_for_repository_ids", "build_provenance_repository_ids", "canonical_id", "canonical_writes", "cause", "collector_kind", "digest", "evidence_fact_ids", "fencing_token", "generation_id", "identity_id", "identity_strength", "image_ref", "ingested_at", "missing_evidence", "observed_at", "outcome", "published_claim_epoch", "reason", "repository_id", "scope_id", "service_ids", "set_id", "source_confidence", "source_fact_key", "source_layers", "source_repository_ids", "source_revision", "source_revision_provenance", "source_system", "support_id", "workload_ids"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "container_image_identity_scope_state", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"activation_epoch", "active_generation_id", "active_set_id", "cause", "collector_kind", "fencing_token", "ingested_at", "observed_at", "published_claim_epoch", "scope_id", "source_confidence", "source_fact_key", "source_system"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "container_image_identity_supports", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"base_image_for_repository_ids", "build_provenance_repository_ids", "canonical_writes", "digest", "evidence_fact_ids", "identity_strength", "image_ref", "missing_evidence", "outcome", "reason", "repository_id", "service_ids", "set_id", "source_layers", "source_repository_ids", "source_revision", "source_revision_provenance", "support_id", "workload_ids"},
+	},
+	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence"},
+		Columns: []string{"collector_kind", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_system"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -126,8 +174,9 @@ var grants = []coreserve.AdminMutationGrant{
 }
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
-// public plus one column-level SELECT row per table the L-ADV store SQL
-// reads. The boot probes the role against exactly these rows —
+// public plus one column-level SELECT row per table the supply-chain
+// store SQL reads (both landed leaves, L-ADV and L-CIMG). The boot
+// probes the role against exactly these rows —
 // Probe checks censusColumns (the table/column pairs flattened from
 // this manifest) and nothing else; the schema-probe rows the fixture
 // also grants (AdminMutationSchemaProbeGrants) are not probed here.

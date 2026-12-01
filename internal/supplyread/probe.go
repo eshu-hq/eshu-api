@@ -50,8 +50,9 @@ type Report struct {
 	// Verdict is the closed outcome.
 	Verdict Verdict
 	// Missing lists, sorted, "schema public" for a missing USAGE
-	// privilege, "table <name>" for an absent table or a same-named
-	// object that is not a table (relkind outside 'r'/'p'), and
+	// privilege, "table <name>" for an absent table or a mis-shaped
+	// census object (relkind outside 'r'/'p', or the one named
+	// view exception not a security-invoker view), and
 	// "<table>.<column>" for an absent column, a missing SELECT, or
 	// a payload column that is not pg_catalog.jsonb. Per-column rows of an
 	// absent or mis-shaped table are suppressed: the table row
@@ -65,7 +66,17 @@ type Report struct {
 // can judge absence — this covers both winner-support marker tables
 // the same way as every other census table), the session role's
 // SELECT privilege, and a minimal shape verdict: a census table
-// must be a table (relkind 'r' or 'p', never a same-named view) and
+// must be a table (relkind 'r' or 'p', never a same-named view) —
+// with exactly one exception, the L-CIMG read surface
+// container_image_identity_current_supports, which must be a view
+// (relkind 'v') carrying security_invoker=true, because only then
+// do the reader's own underlying column grants gate the read (a
+// security-definer view would answer with its owner's privileges
+// and silently widen the role past the census). The two shape
+// branches are name-exclusive: the named object can only pass
+// the view branch and every other census name only the table
+// branch, so a same-named plain table cannot masquerade as the
+// view through the generic branch. And
 // every payload column must be pg_catalog.jsonb — the namespace is
 // part of the check, because a same-named user domain (public.jsonb
 // over text) would otherwise probe compatible and only fail at
@@ -85,7 +96,17 @@ SELECT DISTINCT 'table', want.table_name,
            JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
            WHERE n.nspname = 'public'
              AND c.relname = want.table_name
-             AND c.relkind IN ('r', 'p')
+             AND (
+                 (
+                     c.relname = 'container_image_identity_current_supports'
+                     AND c.relkind = 'v'
+                     AND 'security_invoker=true' = ANY(COALESCE(c.reloptions, '{}'::text[]))
+                 )
+                 OR (
+                     c.relname <> 'container_image_identity_current_supports'
+                     AND c.relkind IN ('r', 'p')
+                 )
+             )
        )
 FROM unnest($1::text[], $2::text[]) AS want(table_name, column_name)
 UNION ALL
