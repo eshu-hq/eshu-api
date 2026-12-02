@@ -23,18 +23,26 @@ import (
 // statement is scanned before any session opens and an empty or
 // write-capable statement is refused with zero driver contact.
 //
-// Two deliberate divergences from the delta Runner (ruling Q1.5):
-// QueryRunner does not require a caller deadline (it derives its
-// own 10 s bound per statement, as core's reader does; the impact
-// seam supplies the whole-request budget), and its failures carry
-// the bridged core sentinel face (CoreGraphError), not the apilib
-// delta verdicts, because the pinned impact handlers decide
-// 503/504 by errors.Is against core's querycontract sentinels,
-// which the pinned coreserve does not export. Execution policy
-// otherwise mirrors core and the delta runner, which already
-// agree: 10 s per statement, 2 attempts with a 25 ms pause on
-// unavailability only, fail-fast overflow on the shared slots
-// semaphore (never queue-and-serialize).
+// Three deliberate divergences from the delta Runner (ruling
+// Q1.5; the third is the #424 bounded-wait ruling (c), which
+// supersedes the L1 "fail-fast, never queue" admission for this
+// runner only): QueryRunner does not require a caller deadline
+// (it derives its own 10 s bound per statement, as core's reader
+// does; the impact seam supplies the whole-request budget); its
+// failures carry the bridged core sentinel face (CoreGraphError),
+// not the apilib delta verdicts, because the pinned impact
+// handlers decide 503/504 by errors.Is against core's
+// querycontract sentinels, which the pinned coreserve does not
+// export; and slot acquisition is a bounded wait inside that
+// same 10 s budget, not fail-fast — the read context is derived
+// before the wait, so waiting consumes the statement budget
+// exactly as core derives its read context before any session
+// acquire, and a leg that out-waits its budget answers the
+// bridged deadline face before any session opens (nothing ever
+// queues on the driver; waiters are statements, four still run
+// concurrently). Execution policy otherwise mirrors core and
+// the delta runner, which already agree: 10 s per statement,
+// 2 attempts with a 25 ms pause on unavailability only.
 
 // ImpactSpanName is the store span name emitted once per driver
 // statement attempt on the impact lane (one per attempt, retry
@@ -154,15 +162,19 @@ func newQueryRunnerWithSlots(sessions SessionFactory, cfg Config, slots chan str
 }
 
 // Run executes one scanned read statement. Order matters and is
-// the control surface: scanner, context state, concurrency slot,
-// then the driver — a refused statement, a dead context, or a
-// full cap all return before any session is opened. Unlike the
-// delta Runner it derives its own 10 s bound, so a caller context
-// without a deadline is served, never refused. A retryable
-// unavailability gets one more attempt on a fresh session inside
-// the same slot and read context; deadline, cancel, and failed
-// reads never retry. Driver values pass through untouched:
-// handlers and the path probe type-switch on driver node values.
+// the control surface: scanner, context state, read context,
+// concurrency slot, then the driver — a refused statement or a
+// dead context returns before any wait, and a leg that out-waits
+// its budget returns the bridged deadline face, all before any
+// session is opened. Unlike the delta Runner it derives its own
+// 10 s bound, so a caller context without a deadline is served,
+// never refused; the bound is derived before slot acquisition
+// so the bounded wait consumes the statement budget (ruling
+// (c) decision 1). A retryable unavailability gets one more
+// attempt on a fresh session inside the same slot and read
+// context; deadline, cancel, and failed reads never retry.
+// Driver values pass through untouched: handlers and the path
+// probe type-switch on driver node values.
 func (q *QueryRunner) Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 	if q == nil || q.sessions == nil {
 		return nil, errors.New("graphread: query runner is not configured")
@@ -174,17 +186,15 @@ func (q *QueryRunner) Run(ctx context.Context, cypher string, params map[string]
 		return nil, q.classifyCore(ctx, err)
 	}
 
+	readCtx, cancel := context.WithTimeout(ctx, q.readTimeout)
+	defer cancel()
+
 	select {
 	case q.slots <- struct{}{}:
 		defer func() { <-q.slots }()
-	default:
-		// Cap-overflow maps to the unavailable face, paralleling
-		// the delta OverflowError.
-		return nil, &CoreGraphError{text: coreTextUnavailable, Reason: reasonOverflow}
+	case <-readCtx.Done():
+		return nil, q.classifyCore(readCtx, readCtx.Err())
 	}
-
-	readCtx, cancel := context.WithTimeout(ctx, q.readTimeout)
-	defer cancel()
 
 	var err error
 	for attempt := 1; ; attempt++ {

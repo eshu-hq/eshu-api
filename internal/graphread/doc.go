@@ -76,13 +76,22 @@
 //     does, because impact handlers pass the bare request context.
 //   - One dedicated driver pool sized by an explicit budget, with one cap
 //     on in-flight statements per replica equal to the pool, shared by
-//     both runners through Source, so overload fails fast instead of
-//     queueing on the driver (budget.go, runner.go, query_runner.go).
+//     both runners through Source, so nothing ever queues on the driver
+//     (budget.go, runner.go, query_runner.go). Admission on that one
+//     semaphore is deliberately mixed (#424 bounded-wait ruling (c),
+//     superseding the L1 "fail-fast, never queue" for the impact lane
+//     only): the delta Runner stays fail-fast — a full cap is its
+//     OverflowError at once — while QueryRunner waits for a slot inside
+//     its own 10 s statement budget, before any session opens, exactly
+//     as core queues on its driver pool under the same read context; a
+//     leg that out-waits its budget answers the bridged deadline face.
 //     The cap is per statement, not per route: the checker reads
 //     repositories serially. A route that mounts the delta Runner must add
 //     request-level admission around the store call, or a newcomer can
 //     take the slot between two repositories and fail an in-flight walk
-//     part-way.
+//     part-way; impact waiters never hold a slot while waiting, so they
+//     cannot widen that window — the delta statement still fails fast
+//     past them.
 //
 // # Configuration
 //
