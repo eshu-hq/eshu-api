@@ -45,12 +45,13 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		}
 		rendered = append(rendered, stmt)
 	}
+	// The fact tables are deliberately absent: fact_records,
+	// ingestion_scopes, and scope_generations are L7 legs (#425).
+	// Their censused columns are recorded as REQUIRED-at-L7 in
+	// doc.go and must not be granted here ahead of that leaf.
 	want := []string{
-		`GRANT SELECT ("active_generation_id", "scope_id") ON TABLE "public"."ingestion_scopes" TO "eshu_api_impact_read"`,
 		`GRANT SELECT ("content", "language", "line_count", "relative_path", "repo_id") ON TABLE "public"."content_files" TO "eshu_api_impact_read"`,
 		`GRANT SELECT ("end_line", "entity_id", "entity_name", "entity_type", "language", "metadata", "relative_path", "repo_id", "source_cache", "start_line") ON TABLE "public"."content_entities" TO "eshu_api_impact_read"`,
-		`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id") ON TABLE "public"."fact_records" TO "eshu_api_impact_read"`,
-		`GRANT SELECT ("generation_id", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_impact_read"`,
 		`GRANT SELECT ("singleton", "state") ON TABLE "public"."content_substring_index_state" TO "eshu_api_impact_read"`,
 		`GRANT USAGE ON SCHEMA "public" TO "eshu_api_impact_read"`,
 	}

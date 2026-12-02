@@ -14,12 +14,13 @@ import (
 // from the store SQL the pinned coreserve mux runs for the impact
 // handlers' Postgres legs at the pinned parent (see
 // grants_pin_test.go): the ContentReader methods the change-surface
-// quartet (#417/#423/#420), the exposure anchor (#426), and the
-// dual-pin pair (#419/#425) reach, plus the Postgres K8s
-// pod-template and ECS task stores serve_router.go builds from the
-// same DB handle. coreserve v0.6.2 exports no impact-read
-// manifest, so the rows are dest-authored — but in core's own grant
-// vocabulary: rendering goes through
+// quartet (#417/#423/#420) and the exposure anchor (#426) reach.
+// The fact-table legs the dual-pin pair (#419/#425) reaches through
+// the Postgres K8s pod-template and ECS task stores are L7 legs:
+// censused below, recorded as REQUIRED-at-L7 in doc.go, and
+// deliberately not granted here. coreserve v0.6.2 exports no
+// impact-read manifest, so the rows are dest-authored — but in
+// core's own grant vocabulary: rendering goes through
 // coreserve.AdminMutationGrant.Statement, so no GRANT text is
 // copied. The boot probe is dest-owned (probe.go): the pinned
 // coreserve probe refuses these columns as unshaped input.
@@ -55,6 +56,11 @@ import (
 //     K8s candidate read is a subset. Union: content_entities
 //     (end_line, entity_id, entity_name, entity_type, language,
 //     metadata, relative_path, repo_id, source_cache, start_line).
+//     The codetopicparallel ProbeSQL leg named above is unreachable
+//     via the library mux at this pin (its sqlReadStore offers no
+//     BeginReadOnlySnapshotSet, so the single-statement path always
+//     runs); its columns are identical to the single-statement
+//     probe's, so pinning its source is a harmless over-pin.
 //   - InvestigateCodeTopic's file probe (content_reader.go
 //     scopedCodeTopicFileBranch and codetopicparallel/reader.go
 //     FileBranch/ScopedFileBranch, byte-identical pool accounting:
@@ -70,6 +76,9 @@ import (
 //     DEFINER), so the calling role reads its state table:
 //     content_substring_index_state (singleton, state). Function
 //     EXECUTE defaults to PUBLIC and needs no row here.
+// Censused but NOT granted here (L7 legs, #425; recorded as
+// REQUIRED-at-L7 in doc.go with these exact columns):
+//
 //   - ECS task reads, ListRunningTasks (impact/deployment/
 //     ecs_task_store.go: the service CTE, the running-task
 //     lateral, and the image-reference read): fact_records
@@ -84,9 +93,12 @@ import (
 //     generation join, projecting only payload subfields — a
 //     subset of the ECS rows above, so no further table joins.
 //
-// The TraceContext/Entity-pin surface (#419/#425) is deliberately
-// absent: see the REQUIRED note in doc.go. No grant here is widened
-// ahead of the leaf that censused it.
+// Those three fact-table rows were granted here ahead of L7 in the
+// first census; that widening is removed. Every row below belongs
+// to a leg this leaf serves; the fact-table grants land at L7, when
+// #425 flips, in exactly the columns censused above. The
+// TraceContext/Entity-pin surface (#419/#425) beyond them stays
+// deliberately absent: see the REQUIRED note in doc.go.
 //
 // The role also holds the schema probe's own rows
 // (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on
@@ -110,18 +122,6 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "content_substring_index_state", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"singleton", "state"},
-	},
-	{
-		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id"},
-	},
-	{
-		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"active_generation_id", "scope_id"},
-	},
-	{
-		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"generation_id", "scope_id", "status"},
 	},
 }
 

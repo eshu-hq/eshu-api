@@ -47,17 +47,35 @@
 // REQUIRED (not closed by this package, named here so no flag-ON
 // claim outruns it):
 //
-//   - The TraceContext/Entity-pin surface for #419/#425. The pin's
-//     DeploymentTraceContext backend builds an entity.Handler over
-//     the same ContentReader (pin
+//   - The fact-table grants for the L7 legs (#425), censused in
+//     grants.go but deliberately not granted here. At L7 the role
+//     gains exactly these column-level SELECT rows, no wider:
+//     fact_records (fact_id, fact_kind, generation_id, is_tombstone,
+//     payload, scope_id), ingestion_scopes (active_generation_id,
+//     scope_id), and scope_generations (generation_id, scope_id,
+//     status) — the union of the ECS task store
+//     (impact/deployment/ecs_task_store.go, ListRunningTasks) and
+//     both live pod-template stores (live_evidence_store.go,
+//     live_evidence_store_declared.go), whose fact/scope/generation
+//     join is a subset of the ECS rows. grants_pin_test.go keeps
+//     those store files and the fact-table migrations (001/002/003)
+//     digest-pinned as the census source, so a core edit to them
+//     fails here long before L7 grants from a stale census.
+//   - The TraceContext/Entity-pin surface for #419/#425 beyond the
+//     fact rows above. The pin's DeploymentTraceContext backend
+//     builds an entity.Handler over the same ContentReader (pin
 //     family_impact_trace_deployment.go), whose Postgres legs reach
-//     ContentStore methods beyond the nine impact legs censused in
+//     ContentStore methods beyond the impact legs censused in
 //     grants.go. Those columns are NOT granted here and were not
 //     opened for this census; they are settled at L7 with digest
 //     pinning before #419/#425 flip, exactly as
 //     docs/decisions/impact-census.md records. Until then a role
-//     holding only Grants must be expected to fail those legs
-//     closed (permission denied), never to be widened by guesswork.
+//     holding only Grants is not uniformly refused on that surface:
+//     its entity legs run over the same wide-ten content_entities
+//     columns this census grants and would succeed; the closure as
+//     a whole fails closed (permission denied) on its ungranted
+//     file legs — commit_sha, content_hash, and artifact_type —
+//     never to be widened by guesswork.
 //   - The remaining ContentReader surface (file reads, searches,
 //     and every other method the shared mux's non-impact handlers
 //     run over the same DB handle). Grants covers only the impact

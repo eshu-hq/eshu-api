@@ -17,8 +17,8 @@ import (
 // validation refuses any column without an expected shape, and the
 // shape catalog at the pinned parent covers only the columns the
 // admin-mutation and collector-failure manifests name — no
-// content_entities, content_files, or fact_records column of this
-// census is shaped. So this probe follows the same approach: core's
+// content_entities or content_files column of this census is
+// shaped. So this probe follows the same approach: core's
 // grant vocabulary for the manifest, a dest-owned
 // privilege-and-presence probe over the census, and the digest pin
 // in grants_pin_test.go forcing a re-census on a bump. If a later

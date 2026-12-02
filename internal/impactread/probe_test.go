@@ -112,15 +112,15 @@ func TestProbeCompatible(t *testing.T) {
 func TestProbeIncompatibleOnMissingPrivilege(t *testing.T) {
 	rows := fullCensusRows()
 	for i, row := range rows {
-		if row[1] == "fact_records.payload" {
-			rows[i] = []driver.Value{"column", "fact_records.payload", true, false, true}
+		if row[1] == "content_entities.source_cache" {
+			rows[i] = []driver.Value{"column", "content_entities.source_cache", true, false, true}
 		}
 	}
 	report, err := Probe(context.Background(), probeDB(t, rows, nil))
 	if err != nil || report.Verdict != VerdictIncompatible {
 		t.Fatalf("Probe = (%v, %v), want incompatible", report, err)
 	}
-	if !slices.Equal(report.Missing, []string{"fact_records.payload"}) {
+	if !slices.Equal(report.Missing, []string{"content_entities.source_cache"}) {
 		t.Fatalf("Missing = %v, want the one ungranted column", report.Missing)
 	}
 }
@@ -149,34 +149,24 @@ func TestProbeAbsentOnMissingTable(t *testing.T) {
 func TestProbeIncompatibleOnWrongRelkind(t *testing.T) {
 	rows := fullCensusRows()
 	for i, row := range rows {
-		if row[0] == "table" && row[1] == "fact_records" {
-			rows[i] = []driver.Value{"table", "fact_records", true, true, false}
+		if row[0] == "table" && row[1] == "content_files" {
+			rows[i] = []driver.Value{"table", "content_files", true, true, false}
 		}
 	}
 	report, err := Probe(context.Background(), probeDB(t, rows, nil))
 	if err != nil || report.Verdict != VerdictIncompatible {
 		t.Fatalf("Probe = (%v, %v), want incompatible for a same-named view", report, err)
 	}
-	if !slices.Equal(report.Missing, []string{"table fact_records"}) {
+	if !slices.Equal(report.Missing, []string{"table content_files"}) {
 		t.Fatalf("Missing = %v, want the mis-shaped table named once", report.Missing)
 	}
 }
 
-func TestProbeIncompatibleOnPayloadWrongType(t *testing.T) {
-	rows := fullCensusRows()
-	for i, row := range rows {
-		if row[1] == "fact_records.payload" {
-			rows[i] = []driver.Value{"column", "fact_records.payload", true, true, false}
-		}
-	}
-	report, err := Probe(context.Background(), probeDB(t, rows, nil))
-	if err != nil || report.Verdict != VerdictIncompatible {
-		t.Fatalf("Probe = (%v, %v), want incompatible for a non-jsonb payload", report, err)
-	}
-	if !slices.Equal(report.Missing, []string{"fact_records.payload"}) {
-		t.Fatalf("Missing = %v, want the mis-typed payload column", report.Missing)
-	}
-}
+// There is no payload wrong-type probe test: no fact_records.payload
+// column is in the census until L7 (#425). The payload half of the
+// pg_catalog.jsonb shape check stays in probeQuery (pinned by
+// TestProbeQueryPinsPgCatalogJSONB) so the L7 re-add inherits it;
+// the metadata wrong-type test below covers the same verdict path.
 
 func TestProbeIncompatibleOnMetadataWrongType(t *testing.T) {
 	rows := fullCensusRows()
