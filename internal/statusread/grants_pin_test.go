@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 51 core files the Grants
+// pinnedCensusSources pins, by sha256, the 56 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261202141215-40ea787acb5d, coreserve v0.7.0): the route
@@ -32,7 +32,9 @@ import (
 // in-memory projections over the already-pinned snapshot reads),
 // plus the migrations defining fact_work_items' full
 // column set (the SELECT * work input) and the ingestion_scopes,
-// fact_records, and collector_evidence_summary columns PR1 adds.
+// fact_records, and collector_evidence_summary columns PR1 adds,
+// plus the PR4 governance handler, its audit summary statement
+// and row mapping, and the governance_audit_events migration.
 // coreserve exports no status-read manifest, so the dest manifest
 // rests on having read exactly this code; any edit to a pinned
 // file, a comment included, needs a reviewed re-census of grants.go
@@ -94,6 +96,11 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/status_operations.go":                                                    "9c043951f2342eee36620474f9f7430245d5955918fe98b6840e784c2ded7378",
 	"internal/storage/postgres/status_operations.go":                                         "98bb312d3a874a25b7a059169731ee10c2039745af751d2323d4dd1747641399",
 	"internal/query/operator_control_plane.go":                                               "d7f510928c3b29c07938042455e846cf9b7ae734d340b4c86819857f4f355929",
+	"internal/query/status_governance.go":                                                    "0372e383df69e6605d58d92f648c565575865c046b861baa809e760a59f9be62",
+	"internal/storage/postgres/governance/audit/store.go":                                    "7114a7da7befc5aa05d6949415253a4964451ae2aaebd5ba11ec05139dbe973a",
+	"internal/storage/postgres/governance/audit/reader.go":                                   "8cdeb14f5264f80d6874e975cb044e37baf524820b70b1dbcfb620e94011e23e",
+	"internal/storage/postgres/governance/audit/helpers.go":                                  "ed8de20bd338ca5c0626ef15645000ce40bd6b3d61b9841aa4b0b2265d0ea642",
+	"internal/storage/postgres/migrations/006b_governance_audit_events.sql":                  "8660e65d71d05ace9193371e668efa7a0be375f0ae4b3949be37d4ce51a23f58",
 }
 
 // TestPinnedCensusSource fails when the linked core module's status

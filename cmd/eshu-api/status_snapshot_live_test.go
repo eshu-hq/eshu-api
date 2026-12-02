@@ -4,15 +4,20 @@
 package main
 
 // Shared live-probe helpers for the PR1 snapshot-core status
-// leaves (#284 collectors, #290 ingester detail, #293 pipeline)
-// and the PR2 projection leaves (#283 collector-readiness, #285
-// freshness-causality, #294 semantic-extraction). The per-leaf
+// leaves (#284 collectors, #290 ingester detail, #293 pipeline),
+// the PR2 projection leaves (#283 collector-readiness, #285
+// freshness-causality, #294 semantic-extraction), the PR3
+// operations leaves (#291, #292), and the PR4 governance leaf
+// (#286, W8a lane). The per-leaf
 // proofs live in status_collectors_live_test.go,
 // status_ingester_detail_live_test.go,
 // status_pipeline_live_test.go,
 // status_collector_readiness_live_test.go,
-// status_freshness_causality_live_test.go, and
-// status_semantic_extraction_live_test.go; each owns its DSN
+// status_freshness_causality_live_test.go,
+// status_semantic_extraction_live_test.go,
+// status_operations_live_test.go,
+// status_operator_control_plane_live_test.go, and
+// status_governance_live_test.go; each owns its DSN
 // read, seed, and input table, and drives the legs below through
 // the real boot (bootRetireLane) as a role holding only the
 // statusread manifest. Nothing here names the live DSN env: the
@@ -157,6 +162,28 @@ func seedStatusControlPlaneLive(t *testing.T, db *retireLiveDB) {
 VALUES ($1, 'st-scope', 'st-scope-gen', 'reducer', $2, 'dead_letter', '{}', $3, $3)`, "st-dl-"+d, d, now)
 	}
 	db.exec(t, `ANALYZE fact_work_items`)
+}
+
+// seedStatusGovernanceLive plants the collectors seed (the
+// operator selection's evidence row) plus four governance
+// audit events — one allowed, two denied, one unavailable,
+// across two event types, two actor classes, and two reason
+// codes — so the governance payload's audit counts are
+// non-vacuous and the DB summary visibly overrides the env
+// seed counts.
+func seedStatusGovernanceLive(t *testing.T, db *retireLiveDB) {
+	t.Helper()
+	seedStatusCollectorsLive(t, db)
+	now := time.Now().UTC()
+	for _, row := range []struct{ id, typ, actor, decision, reason string }{
+		{"st-gov-1", "route_admission", "operator", "allowed", "policy_allowed"},
+		{"st-gov-2", "route_admission", "operator", "denied", "scope_denied"},
+		{"st-gov-3", "data_export", "service", "denied", "scope_denied"},
+		{"st-gov-4", "data_export", "service", "unavailable", "policy_missing"},
+	} {
+		db.exec(t, `INSERT INTO governance_audit_events (event_id, event_type, actor_class, scope_class, decision, reason_code, occurred_at, persisted_at)
+VALUES ($1, $2, $3, 'global', $4, $5, $6, $6)`, row.id, row.typ, row.actor, row.decision, row.reason, now)
+	}
 }
 
 // requireStatusSnapshotMatrix boots the dest lane over the
