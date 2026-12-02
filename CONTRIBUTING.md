@@ -24,7 +24,10 @@ binary clock; same fail-on-skip),
 its own clock; same fail-on-skip), `live-postgres-status` (the status
 ingesters, collectors, ingester-detail, pipeline,
 collector-readiness, freshness-causality, semantic-extraction,
-operations, operator-control-plane, and governance proofs of that family on their own binary clock; same
+operations, operator-control-plane, governance, hosted-readiness,
+and index proofs of that family on their own binary clock — the
+last two dual-store against the job's own throwaway Community
+Neo4j service, which also sets `ESHU_TEST_NEO4J_URI`; same
 fail-on-skip),
 `live-postgres-supplychain-sweeps`
 (the impact column-necessity sweep alone on its own clock; same
@@ -76,7 +79,8 @@ suites against their own throwaway PostgreSQL, under `-race`; it fails if
 any of them skips, see `docs/decisions/auth-g7b-census.md`),
 `live-neo4j` (the
 
-`ESHU_TEST_NEO4J_URI` live graph-read proof in `internal/graphread` under
+`ESHU_TEST_NEO4J_URI` live graph-read proofs in `internal/graphread` (the
+delta-union and status adapters) under
 `-race` against a throwaway Community Neo4j service container, the
 digest-pinned GHCR copy of the index `eshu-deploy` pins; it fails if the
 proof skips, `eshu-hq/eshu-api#543`), and `ci-complete`. The lanes inside `lanes` are `lint`, `test`, `race`,
@@ -186,8 +190,11 @@ removes that. A job that fails in `Initialize containers` now points at the
 package: confirm the digest is still public with the eshu repo's
 `ci-mirrors-verify-public` run before re-running it.
 
-The `ESHU_TEST_NEO4J_URI` graph-read proof also skips without a server;
-CI runs it in `live-neo4j`. To run it locally against a disposable
+The `ESHU_TEST_NEO4J_URI` graph-read proofs also skip without a server;
+CI runs them in `live-neo4j`, and the dual-store status proofs
+(`TestStatusHostedReadinessLive`, `TestStatusIndexLive`), which also
+need the disposable PostgreSQL above, in `live-postgres-status`. To
+run them locally against a disposable
 Community Neo4j (the image CI uses; the proof writes its own fixture and
 deletes it, and needs no plugin):
 
@@ -235,11 +242,14 @@ runs standalone and leaves the tree as it found it.
   `TestLivePostgresRegistersEveryProof` walks the test sources and fails
   otherwise, so a new proof cannot skip in every lane unseen. A proof in a
   new package means adding that package to the job's `pkgs=(...)` line.
-- The same rule holds for `ESHU_TEST_NEO4J_URI` and the `live-neo4j` job:
+- The same rule holds for `ESHU_TEST_NEO4J_URI` across the
+  `live-neo4j` job and dual-store `live-postgres-status` job:
   `TestLiveNeo4jRegistersEveryProof` fails when a line that names it sits
   outside a top-level `Test` function whose name contains `Live`, or in a
-  package the job does not list. Read the URI in the `Test` function
-  itself, not in a helper.
+  package exactly one of those jobs does not list and select. Read the
+  URI in the `Test` function itself, not in a helper. A dual-store proof
+  reads both `ESHU_TEST_PG_DSN` and `ESHU_TEST_NEO4J_URI` inside its
+  `Test` function and lives in `live-postgres-status`.
 
 Dependabot (gomod and github-actions) is configured. The coverage ratchet
 is live at the measured total and may only rise. Moving to the reusable

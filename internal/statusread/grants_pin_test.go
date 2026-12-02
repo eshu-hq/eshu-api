@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 56 core files the Grants
+// pinnedCensusSources pins, by sha256, the 65 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261202141215-40ea787acb5d, coreserve v0.7.0): the route
@@ -34,7 +34,9 @@ import (
 // column set (the SELECT * work input) and the ingestion_scopes,
 // fact_records, and collector_evidence_summary columns PR1 adds,
 // plus the PR4 governance handler, its audit summary statement
-// and row mapping, and the governance_audit_events migration.
+// and row mapping, and the governance_audit_events migration,
+// plus the PR5 index tombstone aggregate and the
+// repository_retirements migration.
 // coreserve exports no status-read manifest, so the dest manifest
 // rests on having read exactly this code; any edit to a pinned
 // file, a comment included, needs a reviewed re-census of grants.go
@@ -101,6 +103,8 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/governance/audit/reader.go":                                   "8cdeb14f5264f80d6874e975cb044e37baf524820b70b1dbcfb620e94011e23e",
 	"internal/storage/postgres/governance/audit/helpers.go":                                  "ed8de20bd338ca5c0626ef15645000ce40bd6b3d61b9841aa4b0b2265d0ea642",
 	"internal/storage/postgres/migrations/006b_governance_audit_events.sql":                  "8660e65d71d05ace9193371e668efa7a0be375f0ae4b3949be37d4ce51a23f58",
+	"internal/storage/postgres/repository_retirement_reads.go":                               "6ae3282865b756d5802ac2726015f1ac94de38b3b6f8b6d04b855712654e7744",
+	"internal/storage/postgres/migrations/207_repository_retirements.sql":                    "7776852a103ef9a9c2b5db24beef2065614a1355405d344d35d8a17844eb590f",
 }
 
 // TestPinnedCensusSource fails when the linked core module's status

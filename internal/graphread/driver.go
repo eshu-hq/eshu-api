@@ -55,9 +55,9 @@ func Open(cfg Config) (*Runner, error) {
 }
 
 // newDriverFactory is the one driver construction site in the
-// package: Open and OpenSource both build through it, so the guard
-// counts (one NewDriverWithContext site, one SessionConfig literal,
-// one NewSession site) survive the second runner unchanged.
+// package: Open, OpenSource, and OpenStatus all build through it, so
+// the guard counts (one NewDriverWithContext site, one SessionConfig
+// literal, one NewSession site) survive the further runners unchanged.
 func newDriverFactory(cfg Config) (*driverFactory, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
@@ -74,6 +74,18 @@ func newDriverFactory(cfg Config) (*driverFactory, error) {
 		return nil, errors.New("graphread: driver construction failed")
 	}
 	return &driverFactory{driver: driver, database: cfg.Database}, nil
+}
+
+// OpenStatus builds an owning StatusRunner (status.go) over its own
+// dedicated read-only driver, the status lane's shape when the shared
+// source did not already open the graph pool to derive from.
+// Validation and lazy dialing are Open's.
+func OpenStatus(cfg Config) (*StatusRunner, error) {
+	factory, err := newDriverFactory(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return NewStatusRunner(factory, cfg)
 }
 
 // sessionConfig is the only session configuration the package builds:

@@ -37,6 +37,9 @@ type readinessFlipper interface{ BeginDrain() }
 // closed pool vocabulary of the timeout log line: otel_providers (the
 // flag-ON OTEL providers, closed first; see (*boot).closers),
 // auth_library_pools, admin_read, auth_read, graph_read,
+// status_graph_read (the status lane's own graph pool, PR5; an
+// adapter derived from the delta-union runner closes with
+// graph_read instead),
 // admin_mutation_pools (the admin mutation writer and audit pools, opened
 // only for an ON lane with a wirer, eshu-hq/eshu-api#336).
 // auth_library_pools (the twelve auth library pools: session, audit,

@@ -150,9 +150,10 @@ var d6Wave = []d6Route{
 // plus the PR1 snapshot-core spellings (collectors, ingester
 // detail, pipeline), the PR2 projection spellings
 // (collector-readiness, freshness-causality,
-// semantic-extraction), and the PR3 operations spellings
+// semantic-extraction), the PR3 operations spellings
 // (operations, operator-control-plane; see
-// api/status_snapshot_compute.go);
+// api/status_snapshot_compute.go), and the PR5 index spellings
+// (status/index, index-status; see api/status_graph_compute.go);
 // every other entry keeps serveD6Terminated.
 func (s *Server) registerD6Wave(mux *http.ServeMux) {
 	for _, entry := range d6Wave {

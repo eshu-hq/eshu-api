@@ -116,10 +116,19 @@ func (r *Runner) Close(ctx context.Context) error {
 // more attempt on a fresh session inside the same slot and read context;
 // deadline, cancel, and unclassified failures never retry.
 func (r *Runner) Run(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
+	return r.runChecked(ctx, cypher, params, SpanName, func() error { return checkRequest(cypher, params) })
+}
+
+// runChecked is the shared execution core behind Run and the status
+// adapter (status.go): the caller's allowlist check runs first, then
+// the deadline, slot, span, retry, and classification discipline is
+// identical for both surfaces, so a second reviewed allowlist never
+// forks the pool, cap, timeout, or error-mapping behavior.
+func (r *Runner) runChecked(ctx context.Context, cypher string, params map[string]any, spanName string, check func() error) ([]map[string]any, error) {
 	if r == nil || r.sessions == nil {
 		return nil, errors.New("graphread: runner is not configured")
 	}
-	if err := checkRequest(cypher, params); err != nil {
+	if err := check(); err != nil {
 		return nil, err
 	}
 	deadline, ok := ctx.Deadline()
@@ -143,7 +152,7 @@ func (r *Runner) Run(ctx context.Context, cypher string, params map[string]any) 
 	storespans.RecordStoreSpan(ctx, storespans.StoreSpan{
 		System:    storespans.StoreSystemNeo4j,
 		Operation: storespans.StoreOpRead,
-		Name:      SpanName,
+		Name:      spanName,
 	})
 	readCtx, cancel := context.WithTimeout(ctx, r.readTimeout)
 	defer cancel()
