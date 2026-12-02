@@ -118,10 +118,10 @@ No other table, no column more, no write. A role missing any one
 column must fail the read. Both directions are proven upstream, not
 in this repo: core's live consumer test
 `TestCodeFlowConsumerLive` (eshu `go/coreserve/code_postgres_test.go`,
-in the pinned coreserve v0.6.0) mounts the cfg-summary seam over
-exactly this grant and serves, fails the same read with one manifest
-column withheld, and refuses a write through the reader pool with
-42501; it ran green in PR-1. eshu-api carries no local live-Postgres
+in the pinned coreserve v0.7.0) mounts the flow seams over
+exactly this grant and serves all four kinds, fails the same read
+with one manifest column withheld, and refuses a write through the
+reader pool with 42501; it ran green in the v0.7.0 pin PR. eshu-api carries no local live-Postgres
 test of this grant: a local live-PG least-privilege proof (serves
 with exactly `CodeFlowReadGrants`, fails with one column withheld)
 remains REQUIRED before any live enablement, like the Latency row

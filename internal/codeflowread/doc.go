@@ -2,13 +2,16 @@
 // Copyright (c) 2025-2026 eshu-hq
 
 // Package codeflowread owns the code-flow reader pool configuration
-// for the cfg-summary dark pilot (satellite eshu-hq/eshu-api#383):
-// POST /api/v0/code/flow/cfg-summary behind
-// ESHU_API_CODE_FLOW_CFG_SUMMARY_COMPUTE. It is CONFIG + POOL ONLY.
+// for the code-flow dark lanes: cfg-summary (#383, behind
+// ESHU_API_CODE_FLOW_CFG_SUMMARY_COMPUTE) and pdg-summary (#384,
+// behind ESHU_API_CODE_FLOW_PDG_SUMMARY_COMPUTE), both served from
+// this one primary-pinned pool. It is CONFIG + POOL ONLY.
 //
 // The reader itself is core's: cmd/eshu-api builds it with
 // coreserve.NewCodeFlowReader over the pool Open returns and mounts
-// coreserve.MountCodeFlowCfgSummary. This package does not import
+// all four code-flow routes over it (cfg-summary plus the
+// pdg-summary/reaching-def/taint-path trio); each lane's flag decides
+// whether its terminal ever routes into that mux. This package does not import
 // coreserve, carries no SQL, and implements no ListCodeFlow: the
 // statement, payload building, envelope/truth, selector, and fixed
 // messages stay core-owned, and byte parity comes from running
