@@ -109,17 +109,34 @@ func TestCodeFlowReaderSourceWithoutDSNIsMissing(t *testing.T) {
 }
 
 // TestCodeFlowReaderBudgetOverflowRefusesBoot pins the joint
-// check: at the worst-case sibling demand (auth 26 + writers 4 +
-// collector 2), the code-flow pool's 2 overflows the 33 share and
-// the boot refuses — two passing prefix checks must not mask it.
+// check so a regression dropping any sibling term from the sum
+// flips the verdict: adminwrite 30 + an opened supply-chain
+// reader pool of 2 + the code-flow pool's 2 = 34 overflows the 33
+// share and the boot refuses — but without the supply-chain term
+// the same demand is 32 and wires the lane (the control leg
+// below). Two passing prefix checks must not mask the full sum.
 func TestCodeFlowReaderBudgetOverflowRefusesBoot(t *testing.T) {
 	t.Parallel()
 
 	rt, b, _, _, opens := newTestCodeFlowRuntime(t, codeFlowEnv(nil))
-	b.adminMutation = &adminMutationRuntime{perReplicaConns: 32}
+	b.adminMutation = &adminMutationRuntime{perReplicaConns: 30}
+	supplyDB := sql.OpenDB(&emptyRowsDB{})
+	supplyDB.SetMaxOpenConns(2)
+	t.Cleanup(func() { _ = supplyDB.Close() })
+	b.supplyChainReader = &supplyChainReaderRuntime{db: supplyDB}
 	_, _, err := rt.source()
-	want := "auth 0 + adminwrite 32 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 0 + code-flow reader 2"
+	want := "auth 0 + adminwrite 30 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 2 + code-flow reader 2"
 	if err == nil || !strings.Contains(err.Error(), want) || opens.Load() != 0 {
 		t.Fatalf("source err = %v (opens %d), want the joint budget refusal naming %q before any open", err, opens.Load(), want)
+	}
+
+	// Control: the identical demand minus the supply-chain term
+	// (30 + 2 = 32 of 33) wires the lane, proving the supply term
+	// is what tips the refusal above.
+	rt2, b2, _, _, opens2 := newTestCodeFlowRuntime(t, codeFlowEnv(nil))
+	b2.adminMutation = &adminMutationRuntime{perReplicaConns: 30}
+	handler, missing, err := rt2.source()
+	if err != nil || len(missing) != 0 || handler == nil || opens2.Load() != 1 {
+		t.Fatalf("control source = (%v, %v, %v) opens %d, want 30 + 2 = 32 to wire the lane", handler, missing, err, opens2.Load())
 	}
 }
