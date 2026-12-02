@@ -236,13 +236,16 @@ func (s *server) build() (*boot, error) {
 		return fail(err)
 	}
 	// The code-flow cfg-summary lane (#383) rides dark behind its
-	// own flag. ON serves through core's cfg-summary mount on its
-	// own primary-pinned reader pool (cmd/eshu-api/code_flow_reader_boot.go).
+	// own flag. ON serves through core's flow mounts on their
+	// shared primary-pinned reader pool (cmd/eshu-api/code_flow_reader_boot.go).
 	// It runs after the supply-chain lanes, whose pools it budgets
 	// with, and before the status reader, which sums its demand.
 	codeFlowReaders := newCodeFlowReaderRuntime(b, srv, os.Getenv, s.log)
 	b.codeFlowReader = codeFlowReaders
 	if err := applyCodeFlowCfgSummaryCompute(srv, os.Getenv, codeFlowReaders.source, s.log); err != nil {
+		return fail(err)
+	}
+	if err := applyCodeFlowPdgSummaryCompute(srv, os.Getenv, codeFlowReaders.source, s.log); err != nil {
 		return fail(err)
 	}
 	// The status lane (#289 pilot) rides dark behind its own flag.
