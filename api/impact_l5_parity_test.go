@@ -104,6 +104,63 @@ func TestImpactL5ChangeSurfaceScopedRelayEquality(t *testing.T) {
 	runL4ScopedRelayEquality(t, l5ChangeSurfaceCase)
 }
 
+var l5InvestigateCase = l4RouteCase{
+	route:  "change-surface/investigate",
+	path:   impactChangeSurfaceInvestigatePath,
+	v1Path: "/api/v1/impact/change-surface/investigate",
+	// The census spec-canonical PG body: the content leg runs
+	// first, so over the dead DB this exercises the handler's
+	// content failure shape differentially (REQUIRED re-probe).
+	valid: `{"repo_id":"repo_1","topic":"auth refresh"}`,
+	inputs: l4Inputs(impactChangeSurfaceInvestigatePath, "/api/v1/impact/change-surface/investigate",
+		`{"repo_id":"repo_1","topic":"auth refresh"}`, []l4ParityInput{
+			{"changed paths (PG)", impactChangeSurfaceInvestigatePath, `{"repo_id":"repo_1","changed_paths":["src/a.go"]}`, ""},
+			{"topic corpus-wide (PG)", impactChangeSurfaceInvestigatePath, `{"topic":"auth refresh"}`, ""},
+			{"graph target", impactChangeSurfaceInvestigatePath, `{"target":"payments","kind":"repository"}`, ""},
+			{"repo only (nothing to investigate)", impactChangeSurfaceInvestigatePath, `{"repo_id":"repo_1"}`, ""},
+			{"changed paths without repo", impactChangeSurfaceInvestigatePath, `{"changed_paths":["src/a.go"]}`, ""},
+		}),
+}
+
+func TestImpactL5InvestigateParity(t *testing.T) {
+	t.Parallel()
+	runQuartetDualDifferential(t, l5InvestigateCase, true)
+	// The REQUIRED re-probe (census P1): the spec-canonical PG
+	// bodies were never exercised by the pilot probe. Over the
+	// dead DB the content leg fails first and the handler maps
+	// it to its fixed 503 — locally, with zero core contact.
+	_, handler, core, counter := impactQuartetServer(t,
+		impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{})))
+	for _, body := range []string{
+		`{"repo_id":"repo_1","topic":"auth refresh"}`,
+		`{"repo_id":"repo_1","changed_paths":["src/a.go"]}`,
+	} {
+		rec := serveBlastIdentical(handler, impactChangeSurfaceInvestigatePath, body, "")
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("PG body %s = %d %q, want the content-leg 503", body, rec.Code, rec.Body.String())
+		}
+	}
+	if core.hits != 0 {
+		t.Errorf("core hits = %d, want 0", core.hits)
+	}
+	counter.AssertZero(t, "impact l5 investigate dead-DB re-probe")
+}
+
+func TestImpactL5InvestigateScopedRelayEquality(t *testing.T) {
+	t.Parallel()
+	runL4ScopedRelayEquality(t, l5InvestigateCase)
+}
+
+// TestZeroCore_ImpactL5InvestigateClaim is the static
+// zero-core half for #417.
+func TestZeroCore_ImpactL5InvestigateClaim(t *testing.T) {
+	t.Parallel()
+
+	AssertNoCorePath(t, []RouteClaim{
+		{Pattern: "POST /api/v0/impact/change-surface/investigate", Handler: "Server.serveImpactChangeSurfaceInvestigateLocal", Credential: "shared-key"},
+	})
+}
+
 // TestZeroCore_ImpactL5ChangeSurfaceClaim is the static
 // zero-core half for #416 (graph only).
 func TestZeroCore_ImpactL5ChangeSurfaceClaim(t *testing.T) {

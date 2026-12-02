@@ -174,6 +174,8 @@ func (s *Server) impactWaveTerminal(entry impactRoute) http.HandlerFunc {
 		return s.serveImpactResourceInvestigationRouted
 	case impactChangeSurfacePath:
 		return s.serveImpactChangeSurfaceRouted
+	case impactChangeSurfaceInvestigatePath:
+		return s.serveImpactChangeSurfaceInvestigateRouted
 	default:
 		return s.serveImpactTerminated
 	}

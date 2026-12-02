@@ -22,6 +22,10 @@ const (
 	// impactChangeSurfacePath is #416 (graph only: resolver +
 	// per-depth traversal, no content legs).
 	impactChangeSurfacePath = "/api/v0/impact/change-surface"
+	// impactChangeSurfaceInvestigatePath is #417 (hybrid:
+	// conditional content legs over the impact reader, then
+	// the same resolver + traversal as #416).
+	impactChangeSurfaceInvestigatePath = "/api/v0/impact/change-surface/investigate"
 )
 
 // serveImpactChangeSurfaceRouted is the #416 flag switch.
@@ -37,4 +41,21 @@ func (s *Server) serveImpactChangeSurfaceRouted(w http.ResponseWriter, r *http.R
 // change-surface POST locally with zero core contact.
 func (s *Server) serveImpactChangeSurfaceLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveImpactLocalAs(w, r, true, false)
+}
+
+// serveImpactChangeSurfaceInvestigateRouted is the #417 flag switch.
+func (s *Server) serveImpactChangeSurfaceInvestigateRouted(w http.ResponseWriter, r *http.Request) {
+	if s.impactCompute {
+		s.serveImpactChangeSurfaceInvestigateLocal(w, r)
+		return
+	}
+	s.serveImpactTerminated(w, r)
+}
+
+// serveImpactChangeSurfaceInvestigateLocal terminates one
+// shared-key investigate POST locally with zero core contact,
+// behind the dbReady gate (its topic and changed-paths legs
+// read the content store).
+func (s *Server) serveImpactChangeSurfaceInvestigateLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveImpactLocalAs(w, r, true, true)
 }

@@ -38,6 +38,7 @@ var l5QuartetRoutes = []struct {
 	needsDB bool
 }{
 	{"change-surface", impactChangeSurfacePath, `{"target":"payments","kind":"repository"}`, false},
+	{"change-surface/investigate", impactChangeSurfaceInvestigatePath, `{"target":"payments","kind":"repository"}`, true},
 }
 
 // TestImpactL5FlagOnRelayPreservation pins, per flipped

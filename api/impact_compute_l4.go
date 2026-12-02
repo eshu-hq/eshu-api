@@ -112,5 +112,5 @@ func (s *Server) serveImpactResourceInvestigationRouted(w http.ResponseWriter, r
 // shared-key resource-investigation POST locally with zero
 // core contact.
 func (s *Server) serveImpactResourceInvestigationLocal(w http.ResponseWriter, r *http.Request) {
-	s.serveImpactLocalAs(w, r, true)
+	s.serveImpactLocalAs(w, r, true, false)
 }
