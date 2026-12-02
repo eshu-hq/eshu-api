@@ -234,8 +234,9 @@ func TestApplyStatusComputeInvalidSummaryConfigRefusesBoot(t *testing.T) {
 // TestApplyStatusComputeOnNoStoreListLocalAndSnapshot503 pins
 // the mixed lane at boot: ON with a missing reader serves the
 // static list locally with zero core calls, the store-backed
-// detail (wired since PR1, #290) answers the local 503 before the
-// library instead of keeping its PR0 core forward, and one error
+// detail (wired since PR1, #290) and the PR2 projection leaves
+// (#283, #285, #294) answer the local 503 before the library
+// instead of keeping their PR0 core forwards, and one error
 // line names the missing piece without logging a value.
 func TestApplyStatusComputeOnNoStoreListLocalAndSnapshot503(t *testing.T) {
 	t.Parallel()
@@ -258,7 +259,7 @@ func TestApplyStatusComputeOnNoStoreListLocalAndSnapshot503(t *testing.T) {
 	if rec := bootServeSupply(srv, "key", "/api/v0/status/ingesters"); rec.Code != http.StatusOK || hits.Load() != 0 {
 		t.Errorf("list ON no store = %d with %d core hits, want the local 200", rec.Code, hits.Load())
 	}
-	for _, target := range []string{"/api/v0/status/ingesters/repository", "/api/v0/status/collectors", "/api/v0/status/pipeline"} {
+	for _, target := range []string{"/api/v0/status/ingesters/repository", "/api/v0/status/collectors", "/api/v0/status/pipeline", "/api/v0/status/collector-readiness", "/api/v0/collector-readiness", "/api/v0/status/freshness-causality", "/api/v0/status/semantic-extraction"} {
 		if rec := bootServeSupply(srv, "key", target); rec.Code != http.StatusServiceUnavailable || hits.Load() != 0 {
 			t.Errorf("%s ON no store = %d %q with %d core hits, want the local 503 and no forward", target, rec.Code, rec.Body.String(), hits.Load())
 		}

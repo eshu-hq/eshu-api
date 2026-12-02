@@ -4,15 +4,22 @@
 package main
 
 // Shared live-probe helpers for the PR1 snapshot-core status
-// leaves (#284 collectors, #290 ingester detail, #293 pipeline).
-// The per-leaf proofs live in status_collectors_live_test.go,
-// status_ingester_detail_live_test.go, and
-// status_pipeline_live_test.go; each owns its DSN read, seed, and
-// input table, and drives the legs below through the real boot
-// (bootRetireLane) as a role holding only the statusread
-// manifest. Nothing here names the live DSN env: the lane census
-// (ci_live_lane_test.go) requires that name inside a Test
-// function, which each leaf file provides.
+// leaves (#284 collectors, #290 ingester detail, #293 pipeline)
+// and the PR2 projection leaves (#283 collector-readiness, #285
+// freshness-causality, #294 semantic-extraction). The per-leaf
+// proofs live in status_collectors_live_test.go,
+// status_ingester_detail_live_test.go,
+// status_pipeline_live_test.go,
+// status_collector_readiness_live_test.go,
+// status_freshness_causality_live_test.go, and
+// status_semantic_extraction_live_test.go; each owns its DSN
+// read, seed, and input table, and drives the legs below through
+// the real boot (bootRetireLane) as a role holding only the
+// statusread manifest. Nothing here names the live DSN env: the
+// lane census (ci_live_lane_test.go) requires that name inside a
+// Test function, which each leaf file provides. The scaled
+// local-vs-relay measurement legs live in
+// status_scaled_live_test.go.
 
 import (
 	"fmt"
@@ -67,6 +74,43 @@ VALUES ('st-tfscope', 'state_snapshot', 'terraform_state', 'st-tfscope', 'terraf
 VALUES ('terraform_state:st-tfscope:locator:lineage-1:serial:7', 'st-tfscope', 'scheduled', $1, $1, 'active')`, now)
 	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 VALUES ('st-tf-warn-1', 'st-tfscope', 'terraform_state:st-tfscope:locator:lineage-1:serial:7', 'terraform_state_warning', 'st-tf-warn-1', 'terraform_state', 'st-tf-warn-1', $1, $1, '{"warning_kind":"state_serial_gap","reason":"seeded","severity":"warning","actionability":"operator","source":"seed","source_handle":"seed-handle"}')`, now)
+}
+
+// seedStatusFreshnessLive plants the ingesters seed plus
+// lifecycle generations the active one does not cover (pending,
+// superseded with its superseded_at, failed) and one dead-letter
+// work item in a second domain, so the causality payload's
+// generation counts, recent transitions, and pending-projection
+// dead-letter count are non-vacuous over live rows.
+func seedStatusFreshnessLive(t *testing.T, db *retireLiveDB) {
+	t.Helper()
+	seedStatusIngestersLive(t, db)
+	now := time.Now().UTC()
+	db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+VALUES ('st-scope-gen-pending', 'st-scope', 'scheduled', $1, $1, 'pending')`, now)
+	db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, superseded_at)
+VALUES ('st-scope-gen-old', 'st-scope', 'scheduled', $1, $1, 'superseded', $1)`, now)
+	db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+VALUES ('st-scope-gen-failed', 'st-scope', 'scheduled', $1, $1, 'failed')`, now)
+	db.exec(t, `INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, payload, created_at, updated_at)
+VALUES ('st-work-dl', 'st-scope', 'st-scope-gen', 'projector', 'vulnerability_impact', 'dead_letter', '{}', $1, $1)`, now)
+	db.exec(t, `ANALYZE fact_work_items`)
+}
+
+// seedStatusSemanticLive plants the ingesters seed (the scope
+// and generation the jobs' foreign keys need) plus two semantic
+// extraction jobs with distinct status, source class, and
+// provider profile, the first carrying budget metadata, so the
+// semantic payload's queue counts, provider-profile counts, and
+// budget section are non-vacuous over live rows.
+func seedStatusSemanticLive(t *testing.T, db *retireLiveDB) {
+	t.Helper()
+	seedStatusIngestersLive(t, db)
+	now := time.Now().UTC()
+	db.exec(t, `INSERT INTO semantic_extraction_jobs (job_id, work_item_id, fingerprint, scope_id, generation_id, source_class, source_id_hash, chunk_id_hash, source_hash, chunk_hash, source_version, prompt_version, redaction_version, extractor_version, extraction_mode, provider_kind, provider_profile_id, provider_profile_class, policy_state, policy_reason, guard_state, guard_reason, actor_class, acl_state, status, budget_metadata, created_at, updated_at)
+VALUES ('st-sem-1', 'st-sem-work-1', 'st-fp-1', 'st-scope', 'st-scope-gen', 'documentation', 'h1', 'h2', 'h3', 'h4', 'v1', 'v1', 'v1', 'v1', 'provider', 'openai_compatible', 'st-profile', 'managed', 'allowed', 'seeded', 'passed', 'seeded', 'operator', 'allowed', 'pending', '{"state":"within_budget","reason":"seeded","budget_unit":"tokens","estimated_input_tokens":120,"estimated_output_tokens":30,"estimated_cost_micros":450,"actual_input_tokens":100,"actual_output_tokens":25,"actual_cost_micros":400,"remaining_tokens":900,"remaining_cost_micros":5000}'::jsonb, $1, $1)`, now)
+	db.exec(t, `INSERT INTO semantic_extraction_jobs (job_id, work_item_id, fingerprint, scope_id, generation_id, source_class, source_id_hash, chunk_id_hash, source_hash, chunk_hash, source_version, prompt_version, redaction_version, extractor_version, extraction_mode, provider_kind, provider_profile_id, provider_profile_class, policy_state, policy_reason, guard_state, guard_reason, actor_class, acl_state, status, failure_class, budget_metadata, created_at, updated_at)
+VALUES ('st-sem-2', 'st-sem-work-2', 'st-fp-2', 'st-scope', 'st-scope-gen', 'code_hint', 'h5', 'h6', 'h7', 'h8', 'v1', 'v1', 'v1', 'v1', 'provider', 'openai_compatible', 'st-profile', 'managed', 'allowed', 'seeded', 'passed', 'seeded', 'operator', 'allowed', 'succeeded', '', '{}'::jsonb, $1, $1)`, now)
 }
 
 // requireStatusSnapshotMatrix boots the dest lane over the
@@ -178,132 +222,6 @@ func requireStatusSnapshotDeadDSN(t *testing.T, targets []string) {
 	rec := bootScannerIdentical(b.handler, "key", "/api/v0/status/ingesters", "")
 	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "queue_outstanding") {
 		t.Errorf("list dead store = %d %q, want the static 200", rec.Code, rec.Body.String())
-	}
-}
-
-// Scaled-measurement seed cardinality for the collectors leg
-// (the widest PR1 snapshot read): a fleet-shaped state of active
-// scopes, each with an active generation and one
-// collector-evidence summary row, plus enabled collector
-// instances and outstanding reducer work items spread over the
-// scopes. The counts ride the leg's log line and the census
-// record, not a production wall-time claim.
-const (
-	statusScaledScopes    = 2000
-	statusScaledInstances = 50
-	statusScaledWorkItems = 2000
-	statusScaledWarmups   = 3
-	statusScaledRounds    = 15
-	// statusScaledRatioBound is the D6 latency-doc stop
-	// threshold (docs/d6-latency.md): the local lane must not
-	// exceed the forward it replaces by more than 50%.
-	statusScaledRatioBound = 1.50
-)
-
-// seedStatusCollectorsScaled plants the scaled state on top of
-// the collectors seed with single generate_series inserts.
-func seedStatusCollectorsScaled(t *testing.T, db *retireLiveDB) {
-	t.Helper()
-	now := time.Now().UTC()
-	db.exec(t, fmt.Sprintf(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload)
-SELECT 'st-scale-' || g, 'repository', 'git', 'st-scale-' || g, 'git', 'p', $1, $1, 'active', '{}' FROM generate_series(1, %d) AS g`, statusScaledScopes), now)
-	db.exec(t, fmt.Sprintf(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
-SELECT 'st-scale-' || g || '-gen', 'st-scale-' || g, 'scheduled', $1, $1, 'active' FROM generate_series(1, %d) AS g`, statusScaledScopes), now)
-	db.exec(t, `UPDATE ingestion_scopes SET active_generation_id = scope_id || '-gen' WHERE scope_id LIKE 'st-scale-%'`)
-	db.exec(t, fmt.Sprintf(`INSERT INTO collector_evidence_summary (scope_id, generation_id, collector_kind, evidence_source, source_system, collector_instance_id, observation_count, last_observed_at, last_ingested_at, materialized_at)
-SELECT 'st-scale-' || g, 'st-scale-' || g || '-gen', 'git', 'source_facts', 'git', 'st-coll', (g %% 97) + 1, $1, $1, $1 FROM generate_series(1, %d) AS g`, statusScaledScopes), now)
-	db.exec(t, fmt.Sprintf(`INSERT INTO collector_instances (instance_id, collector_kind, mode, enabled, bootstrap, claims_enabled, configuration, last_observed_at, deactivated_at, created_at, updated_at)
-SELECT 'st-scale-coll-' || g, 'git', 'scheduled', TRUE, FALSE, FALSE, '{"scan_interval":"15m"}'::jsonb, $1, NULL, $1, $1 FROM generate_series(1, %d) AS g`, statusScaledInstances), now)
-	db.exec(t, fmt.Sprintf(`INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, payload, created_at, updated_at)
-SELECT 'st-scale-work-' || g, 'st-scale-' || (((g - 1) %% %d) + 1), 'st-scale-' || (((g - 1) %% %d) + 1) || '-gen', 'reducer', 'repository_index', 'pending', '{}', $1, $1 FROM generate_series(1, %d) AS g`, statusScaledScopes, statusScaledScopes, statusScaledWorkItems), now)
-	db.exec(t, `ANALYZE ingestion_scopes, scope_generations, collector_evidence_summary, collector_instances, fact_work_items`)
-}
-
-// statusScaledMedian returns the median sample (upper middle for
-// an even count).
-func statusScaledMedian(samples []time.Duration) time.Duration {
-	sorted := slices.Clone(samples)
-	slices.Sort(sorted)
-	return sorted[len(sorted)/2]
-}
-
-// requireStatusCollectorsScaled is the owed scaled before/after
-// measurement for the collectors flip (#284): over the scaled
-// seed it times the flag-ON local lane (real boot, real
-// statusread pool + library mux, zero core contact) against the
-// flag-OFF forward to a core serving the owner-DB reference mux.
-// Both arms run the identical snapshot read over the same
-// database; alternating A/B rounds keep host drift shared. The
-// leg logs median ns/op per arm and the ratio, and fails past
-// the D6 1.50 stop threshold. It runs last in its proof: the
-// bulk seed must not disturb the earlier matrix legs.
-func requireStatusCollectorsScaled(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler) {
-	t.Helper()
-	seedStatusCollectorsScaled(t, db)
-	const target = "/api/v0/status/collectors"
-
-	core := screamingCore(t)
-	defer core.Close()
-	local, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
-
-	relayCore := httptest.NewServer(reference)
-	defer relayCore.Close()
-	offEnv := statusLiveEnv(db.roleDSN(reader, "auto"), nil)
-	offEnv[api.StatusComputeEnvVar] = ""
-	relay, _ := bootRetireLane(t, relayCore.URL, offEnv)
-	if relay.statusReader.db != nil {
-		t.Fatal("scaled relay arm opened the reader pool with the flag off")
-	}
-
-	serve := func(h http.Handler) (time.Duration, *httptest.ResponseRecorder) {
-		start := time.Now()
-		rec := bootScannerIdentical(h, "key", target, "")
-		return time.Since(start), rec
-	}
-	// Warmup doubles as the correctness anchor: both arms must
-	// answer the owner-backed reference body (volatile fields
-	// scrubbed) over the scaled seed before anything is timed.
-	want := bootScannerIdentical(reference, "key", target, "")
-	if want.Code != http.StatusOK {
-		t.Fatalf("scaled reference = %d %q, want 200", want.Code, want.Body.String())
-	}
-	for _, arm := range []struct {
-		name string
-		h    http.Handler
-	}{{"local", local.handler}, {"relay", relay.handler}} {
-		for i := 0; i < statusScaledWarmups; i++ {
-			_, rec := serve(arm.h)
-			if rec.Code != http.StatusOK || scrubbedStatusBody(t, rec.Body.String()) != scrubbedStatusBody(t, want.Body.String()) {
-				t.Fatalf("scaled %s warmup = %d, want the reference 200 body", arm.name, rec.Code)
-			}
-		}
-	}
-
-	var localSamples, relaySamples []time.Duration
-	arms := []struct {
-		h       http.Handler
-		samples *[]time.Duration
-	}{{local.handler, &localSamples}, {relay.handler, &relaySamples}}
-	for round := 0; round < statusScaledRounds; round++ {
-		order := []int{0, 1}
-		if round%2 == 1 {
-			order = []int{1, 0}
-		}
-		for _, i := range order {
-			d, rec := serve(arms[i].h)
-			if rec.Code != http.StatusOK {
-				t.Fatalf("scaled round %d = %d %q, want 200", round, rec.Code, rec.Body.String())
-			}
-			*arms[i].samples = append(*arms[i].samples, d)
-		}
-	}
-	localMedian := statusScaledMedian(localSamples)
-	relayMedian := statusScaledMedian(relaySamples)
-	ratio := float64(localMedian) / float64(relayMedian)
-	t.Logf("scaled collectors: seed scopes=%d summary_rows=%d instances=%d work_items=%d payload_bytes=%d rounds=%d local_median_ns=%d relay_median_ns=%d ratio=%.3f bound=%.2f",
-		statusScaledScopes, statusScaledScopes, statusScaledInstances, statusScaledWorkItems, want.Body.Len(), statusScaledRounds, localMedian.Nanoseconds(), relayMedian.Nanoseconds(), ratio, statusScaledRatioBound)
-	if ratio > statusScaledRatioBound {
-		t.Errorf("scaled collectors ratio %.3f exceeds the %.2f stop threshold (local median %d ns/op, relay median %d ns/op)", ratio, statusScaledRatioBound, localMedian.Nanoseconds(), relayMedian.Nanoseconds())
 	}
 }
 
