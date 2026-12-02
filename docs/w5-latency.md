@@ -85,3 +85,18 @@ them. Dest-side cost only, 2000 iterations: local ~6.5-6.8
 us/op per quartet route vs relay ~48-50 us/op — local ran
 below the relay bound on every route; absolute numbers ride
 the escrowed live proof (census L8).
+
+## L6 trace-exposure-path (paired bench, dest-side only)
+
+`BenchmarkImpactExposureLocalRead` vs
+`BenchmarkImpactExposureRelayRead`
+(`api/impact_exposure_bench_test.go`) pairs the flag-ON local
+lane (fixed-body fake library, graph- and db-ready) against
+the flag-OFF forward (in-process stub core) for both census
+body forms of trace-exposure-path through the same production
+chain, so the numbers isolate the seam's dest-side cost —
+graph, Postgres, core, and network time are excluded and no
+production wall-time claim rides them. Dest-side cost only,
+2000 iterations: local ~6.3-6.6 us/op vs relay ~48-50 us/op
+— local ran below the relay bound on both body forms;
+absolute numbers ride the escrowed live proof (census L8).
