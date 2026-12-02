@@ -11,7 +11,7 @@ still forwarded to the core origin: the 15 D6 status spellings ride
 local gate is not compute ownership (ADR-0002 section 1). The D6/W8a
 parity suites at the pin proved forward fidelity only, with no
 zero-core-call proof for any of these routes; the #289 pilot below
-leaves the other 12 operations on that forward and adds the first
+left the other 12 operations on that forward and added the first
 zero-core-call proof for the ingesters list.
 
 Handler source below is the pinned parent's
@@ -32,7 +32,7 @@ snapshot store is `internal/storage/postgres` `StatusStore`.
 | #286 | GET status/governance | PostgreSQL + env `GovernanceStatusConfig` | read |
 | #287 | GET status/hosted-readiness | PostgreSQL + graph | read — **MIXED, deferred to PR5** behind a new graph adapter |
 | #288 | GET status/index (+ index-status alias) | PostgreSQL + graph (Neo4j repository counts, retirements leg) | read — **MIXED, deferred to PR5** behind a new graph adapter |
-| #289 | GET status/ingesters (+ ingesters alias) | static list + optional PostgreSQL enrichment | read — **pilot, this PR** |
+| #289 | GET status/ingesters (+ ingesters alias) | static list + optional PostgreSQL enrichment | read — **pilot, PR0 (landed)** |
 | #290 | GET status/ingesters/{ingester} (+ alias) | PostgreSQL | read |
 | #291 | GET status/operations | PostgreSQL (snapshot + `LiveActivityReader`) | read |
 | #292 | GET status/operator-control-plane | PostgreSQL | read |
