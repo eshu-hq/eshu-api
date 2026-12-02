@@ -50,6 +50,8 @@ func requireImpactLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		// sharded watermark read filters on it), so this table's
 		// excess-column denial rides contract_hash alone.
 		`SELECT contract_hash FROM supply_chain_impact_winners_materialization`,
+		// No winners-ON leg reads the widened watermark row whole.
+		`SELECT * FROM supply_chain_impact_winners_materialization`,
 		`SELECT count(*) FROM supply_chain_impact_winners_dirty_log`,
 		`SELECT count(*) FROM supply_chain_impact_scope_pass_state`,
 		`SELECT stable_fact_key FROM fact_records`,

@@ -420,6 +420,13 @@ cloud probe):
 | `tenants`, `workspaces`, `tenant_scope_grants` | both | predicate columns of the caller-visibility and scanner-authorization joins |
 | scanner authority surface (16 tables: `scanner_authority_epochs`, `scanner_image_result_*`, `scanner_image_scan_*`, `scanner_image_target*`, `scanner_running_image_*`, `scanner_static_impact_*`) | both | the columns the surviving protected-source, static-winner, source-vector, and readiness-scanner-authorization fragments name (manifest lists each table's exact set) |
 
+Correction: the earlier re-census premise that the watermark
+statement runs only on an unrouted leg is retracted — the
+aggregate guard executes it on routed winners-ON legs. The
+`supply_chain_impact_winners_materialization` row above is
+therefore a routed-leg grant, and its excess (`SELECT *`) is
+denied in the live least-privilege matrix.
+
 Two exclusions are load-bearing. The advisory-vector chain
 (`scanner_advisory_*` registrations, generations, receipts,
 bindings and grants, `scanner_image_result_publications`,

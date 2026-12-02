@@ -154,6 +154,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/338_supply_chain_impact_finding_supports.sql":                 "9355b094248c1efc43b060e499f5931ae9bdd3932fcbba20fbac996faf79f5e6",
 	"internal/storage/postgres/migrations/350_supply_chain_impact_finding_supports_stable_fact_key.sql": "ccc38b897b2e04bfed6fc0df1401d55e43a8e765da3cd1f4945a8030d83d62a1",
 	"internal/storage/postgres/migrations/362_supply_chain_impact_supports_key_presence.sql":            "401269fc49a983b3837dc5f7b0af63771596b888254bf9902babc9d441793da3",
+	"internal/storage/postgres/migrations/383_supply_chain_impact_winners_sharding.sql":                 "9730d05e6383eead5d28287a4fee5b5f08ef2043808d8fab24984d76a34cb03e",
 	// L-SBOM (#304/#305/#306): the attachment list and aggregate
 	// stores with their missing-evidence leg, row decode, the
 	// three route handlers, scope resolution, and store ports.
