@@ -4,9 +4,10 @@
 package main
 
 // Scaled local-vs-relay measurement legs for the status leaves:
-// #284 collectors (PR1) and the PR2 projection leaves (#283
+// #284 collectors (PR1), the PR2 projection leaves (#283
 // collector-readiness, #285 freshness-causality, #294
-// semantic-extraction). Each leg seeds a fleet-shaped state at
+// semantic-extraction), and the PR3 operations leaves (#291
+// operations, #292 operator-control-plane). Each leg seeds a fleet-shaped state at
 // the stated cardinality, pins both arms to the owner-backed
 // reference body during warmup, then times the flag-ON local
 // lane (real boot over the statusread pool) against the flag-OFF
@@ -44,8 +45,16 @@ const (
 	// statusScaledSemanticJobs is the extraction-job volume the
 	// semantic leg aggregates over.
 	statusScaledSemanticJobs = 10000
-	statusScaledWarmups      = 3
-	statusScaledRounds       = 15
+	// statusScaledOperationsInFlight is the claimed/running/
+	// retrying volume the operations leg's live-activity read
+	// orders and truncates over, past the 500 limit ceiling.
+	statusScaledOperationsInFlight = 2000
+	// statusScaledControlPlaneDomains is the work-domain spread
+	// the control-plane leg projects under DomainLimit 256,
+	// far past the default top-5 backlog cap.
+	statusScaledControlPlaneDomains = 100
+	statusScaledWarmups             = 3
+	statusScaledRounds              = 15
 	// statusScaledRatioBound is the D6 latency-doc stop
 	// threshold (docs/d6-latency.md): the local lane must not
 	// exceed the forward it replaces by more than 50%.
@@ -147,6 +156,60 @@ func seedStatusSemanticScaled(t *testing.T, db *retireLiveDB) {
 	db.exec(t, fmt.Sprintf(`INSERT INTO semantic_extraction_jobs (job_id, work_item_id, fingerprint, scope_id, generation_id, source_class, source_id_hash, chunk_id_hash, source_hash, chunk_hash, source_version, prompt_version, redaction_version, extractor_version, extraction_mode, provider_kind, provider_profile_id, provider_profile_class, policy_state, policy_reason, guard_state, guard_reason, actor_class, acl_state, status, budget_metadata, created_at, updated_at)
 SELECT 'st-sscale-' || g, 'st-sscale-work-' || g, 'st-sscale-fp-' || g, 'st-scope', 'st-scope-gen', CASE g %% 2 WHEN 0 THEN 'documentation' ELSE 'code_hint' END, 'h' || g, 'h' || g, 'h' || g, 'h' || g, 'v1', 'v1', 'v1', 'v1', 'provider', 'openai_compatible', 'st-profile-' || (g %% 3), 'managed', 'allowed', 'seeded', 'passed', 'seeded', 'operator', 'allowed', CASE g %% 5 WHEN 0 THEN 'pending' WHEN 1 THEN 'claimed' WHEN 2 THEN 'succeeded' WHEN 3 THEN 'dead_letter' ELSE 'skipped_budget' END, CASE g %% 2 WHEN 0 THEN '{"state":"within_budget","reason":"seeded","budget_unit":"tokens","estimated_input_tokens":120,"estimated_output_tokens":30,"estimated_cost_micros":450,"actual_input_tokens":100,"actual_output_tokens":25,"actual_cost_micros":400,"remaining_tokens":900,"remaining_cost_micros":5000}'::jsonb ELSE '{}'::jsonb END, $1, $1 FROM generate_series(1, %d) AS g`, statusScaledSemanticJobs), now)
 	db.exec(t, `ANALYZE semantic_extraction_jobs`)
+}
+
+// seedStatusOperationsScaled plants the scaled operations
+// state: the collectors-shaped scope spine (active generation
+// plus evidence row per scope, enabled instances), a superseded
+// generation per scope ingested an hour earlier, and in-flight
+// work items spread over the scopes — claimed and running on
+// the active generation, retrying on the superseded one (the
+// generation_state "stale" rows) — past the limit ceiling, so
+// the live-activity leg's ordered LIMIT +1 read truncates.
+// Each in-flight row carries its own conflict key: the
+// live-lease unique index admits one in-flight reducer row per
+// key.
+func seedStatusOperationsScaled(t *testing.T, db *retireLiveDB) {
+	t.Helper()
+	now := time.Now().UTC()
+	old := now.Add(-time.Hour)
+	db.exec(t, fmt.Sprintf(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload)
+SELECT 'st-oscale-' || g, 'repository', 'git', 'st-oscale-' || g, 'git', 'p', $1, $1, 'active', '{}' FROM generate_series(1, %d) AS g`, statusScaledScopes), now)
+	db.exec(t, fmt.Sprintf(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+SELECT 'st-oscale-' || g || '-gen', 'st-oscale-' || g, 'scheduled', $1, $1, 'active' FROM generate_series(1, %d) AS g`, statusScaledScopes), now)
+	db.exec(t, fmt.Sprintf(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, superseded_at)
+SELECT 'st-oscale-' || g || '-old', 'st-oscale-' || g, 'scheduled', $1, $1, 'superseded', $1 FROM generate_series(1, %d) AS g`, statusScaledScopes), old)
+	db.exec(t, `UPDATE ingestion_scopes SET active_generation_id = scope_id || '-gen' WHERE scope_id LIKE 'st-oscale-%'`)
+	db.exec(t, fmt.Sprintf(`INSERT INTO collector_evidence_summary (scope_id, generation_id, collector_kind, evidence_source, source_system, collector_instance_id, observation_count, last_observed_at, last_ingested_at, materialized_at)
+SELECT 'st-oscale-' || g, 'st-oscale-' || g || '-gen', 'git', 'source_facts', 'git', 'st-coll', (g %% 97) + 1, $1, $1, $1 FROM generate_series(1, %d) AS g`, statusScaledScopes), now)
+	db.exec(t, fmt.Sprintf(`INSERT INTO collector_instances (instance_id, collector_kind, mode, enabled, bootstrap, claims_enabled, configuration, last_observed_at, deactivated_at, created_at, updated_at)
+SELECT 'st-oscale-coll-' || g, 'git', 'scheduled', TRUE, FALSE, FALSE, '{"scan_interval":"15m"}'::jsonb, $1, NULL, $1, $1 FROM generate_series(1, %d) AS g`, statusScaledInstances), now)
+	db.exec(t, fmt.Sprintf(`INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, payload, attempt_count, conflict_key, created_at, updated_at)
+SELECT 'st-oscale-work-' || g, 'st-oscale-' || (((g - 1) %% %d) + 1), CASE WHEN g %% 3 = 2 THEN 'st-oscale-' || (((g - 1) %% %d) + 1) || '-old' ELSE 'st-oscale-' || (((g - 1) %% %d) + 1) || '-gen' END, 'reducer', 'repository_index', CASE g %% 3 WHEN 0 THEN 'claimed' WHEN 1 THEN 'running' ELSE 'retrying' END, '{}', 1, 'st-oscale-work-' || g, $1::timestamptz - (g * interval '1 second'), $1::timestamptz - (g * interval '1 second') FROM generate_series(1, %d) AS g`, statusScaledScopes, statusScaledScopes, statusScaledScopes, statusScaledOperationsInFlight), now)
+	db.exec(t, `ANALYZE ingestion_scopes, scope_generations, collector_evidence_summary, collector_instances, fact_work_items`)
+}
+
+// seedStatusControlPlaneScaled plants the scaled
+// control-plane state: the collectors-shaped scope spine plus
+// work items spread across many domains and four statuses
+// including dead_letter, so dead-lettered domains sit far past
+// the default top-5 backlog cap the DomainLimit 256 selection
+// exists to surface.
+func seedStatusControlPlaneScaled(t *testing.T, db *retireLiveDB) {
+	t.Helper()
+	now := time.Now().UTC()
+	db.exec(t, fmt.Sprintf(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload)
+SELECT 'st-cpscale-' || g, 'repository', 'git', 'st-cpscale-' || g, 'git', 'p', $1, $1, 'active', '{}' FROM generate_series(1, %d) AS g`, statusScaledScopes), now)
+	db.exec(t, fmt.Sprintf(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+SELECT 'st-cpscale-' || g || '-gen', 'st-cpscale-' || g, 'scheduled', $1, $1, 'active' FROM generate_series(1, %d) AS g`, statusScaledScopes), now)
+	db.exec(t, `UPDATE ingestion_scopes SET active_generation_id = scope_id || '-gen' WHERE scope_id LIKE 'st-cpscale-%'`)
+	db.exec(t, fmt.Sprintf(`INSERT INTO collector_evidence_summary (scope_id, generation_id, collector_kind, evidence_source, source_system, collector_instance_id, observation_count, last_observed_at, last_ingested_at, materialized_at)
+SELECT 'st-cpscale-' || g, 'st-cpscale-' || g || '-gen', 'git', 'source_facts', 'git', 'st-coll', (g %% 97) + 1, $1, $1, $1 FROM generate_series(1, %d) AS g`, statusScaledScopes), now)
+	db.exec(t, fmt.Sprintf(`INSERT INTO collector_instances (instance_id, collector_kind, mode, enabled, bootstrap, claims_enabled, configuration, last_observed_at, deactivated_at, created_at, updated_at)
+SELECT 'st-cpscale-coll-' || g, 'git', 'scheduled', TRUE, FALSE, FALSE, '{"scan_interval":"15m"}'::jsonb, $1, NULL, $1, $1 FROM generate_series(1, %d) AS g`, statusScaledInstances), now)
+	db.exec(t, fmt.Sprintf(`INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, payload, created_at, updated_at)
+SELECT 'st-cpscale-work-' || g, 'st-cpscale-' || (((g - 1) %% %d) + 1), 'st-cpscale-' || (((g - 1) %% %d) + 1) || '-gen', 'reducer', 'st_cp_' || (g %% %d), CASE g %% 4 WHEN 0 THEN 'dead_letter' WHEN 1 THEN 'pending' WHEN 2 THEN 'succeeded' ELSE 'failed' END, '{}', $1, $1 FROM generate_series(1, %d) AS g`, statusScaledScopes, statusScaledScopes, statusScaledControlPlaneDomains, statusScaledWorkItems), now)
+	db.exec(t, `ANALYZE ingestion_scopes, scope_generations, collector_evidence_summary, collector_instances, fact_work_items`)
 }
 
 // statusScaledMedian returns the median sample (upper middle for
@@ -379,5 +442,32 @@ func requireStatusSemanticScaled(t *testing.T, db *retireLiveDB, reader liveRole
 		name:   "semantic-extraction",
 		target: "/api/v0/status/semantic-extraction",
 		seed:   fmt.Sprintf("jobs=%d statuses=5 source_classes=2 profiles=3", statusScaledSemanticJobs),
+	})
+}
+
+// requireStatusOperationsScaled is the scaled before/after
+// measurement for the operations flip (#291): the timed serve
+// runs at the 500 limit ceiling over the in-flight volume, so
+// the live-activity leg's ordered read truncates on every
+// sample.
+func requireStatusOperationsScaled(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler) {
+	t.Helper()
+	seedStatusOperationsScaled(t, db)
+	measureStatusScaled(t, db, reader, reference, statusScaledLeg{
+		name:   "operations",
+		target: "/api/v0/status/operations?limit=500",
+		seed:   fmt.Sprintf("scopes=%d summary_rows=%d instances=%d in_flight=%d limit=500", statusScaledScopes, statusScaledScopes, statusScaledInstances, statusScaledOperationsInFlight),
+	})
+}
+
+// requireStatusControlPlaneScaled is the scaled before/after
+// measurement for the operator-control-plane flip (#292).
+func requireStatusControlPlaneScaled(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler) {
+	t.Helper()
+	seedStatusControlPlaneScaled(t, db)
+	measureStatusScaled(t, db, reader, reference, statusScaledLeg{
+		name:   "operator-control-plane",
+		target: "/api/v0/status/operator-control-plane",
+		seed:   fmt.Sprintf("scopes=%d summary_rows=%d instances=%d work_items=%d domains=%d", statusScaledScopes, statusScaledScopes, statusScaledInstances, statusScaledWorkItems, statusScaledControlPlaneDomains),
 	})
 }

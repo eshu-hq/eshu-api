@@ -685,6 +685,27 @@ least-privilege SQLState sweeps (`source_key` granted, its
 denial retired from every prior sweep), a column-necessity
 drop on `ingestion_scopes.source_key`, grant-revoked-after-
 boot legs, dead-DSN 503 legs, both summary gate states, and
-the OFF pool-never-opened rollback. Measured numbers land in
-the PR body, not here, so this record cannot go stale
-against a re-run.
+the OFF pool-never-opened rollback. Scaled evidence (executed
+2026-12-02, shared host, `-race` build, throwaway PostgreSQL
+18 container): each leaf's `scaled measurement` leg seeds a
+fleet-shaped state and times the flag-ON local lane through
+the real boot (statusread pool + library mux, zero core
+contact) against the flag-OFF forward to a core serving the
+owner-DB reference mux, 15 alternating A/B rounds after 3
+warmups per arm, both arms first pinned to the reference body,
+ratio asserted inside the D6 1.50 stop threshold on every live
+run. #291 operations (2,000 active scopes + 2,000
+`collector_evidence_summary` rows, 50 instances, 2,000
+in-flight claimed/running/retrying work items — retrying rows
+on superseded generations — timed at `limit=500` so the
+ordered live-activity read truncates on every sample;
+236,252-byte payload): local median 51,940,605 ns/op vs relay
+58,082,881 (ratio 0.894). #292 operator-control-plane (2,000
+scopes + evidence rows, 50 instances, 2,000 work items across
+100 domains and 4 statuses including `dead_letter`, far past
+the top-5 cap under DomainLimit 256; 20,224-byte payload):
+local 25,576,870 vs relay 29,572,806 (ratio 0.865). As on PR1
+and PR2, the read cost itself is library-owned and identical
+on both arms; the legs prove the dest lane around it adds no
+pathology at scale, and no production wall-time claim rides
+these numbers.
