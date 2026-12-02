@@ -32,7 +32,7 @@ func TestCodeFlowCfgSummaryWriterDefaultsImplicit200(t *testing.T) {
 	// The 200 above comes from the recorder, not the writer: pin the
 	// default itself, plus that an explicit status survives a Write.
 	direct := httptest.NewRecorder()
-	bareDefault := &codeFlowCfgSummaryStatusWriter{ResponseWriter: direct}
+	bareDefault := &codeFlowLocalStatusWriter{ResponseWriter: direct}
 	if _, err := bareDefault.Write([]byte("x")); err != nil {
 		t.Fatalf("direct write: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestCodeFlowCfgSummaryWriterDefaultsImplicit200(t *testing.T) {
 		t.Errorf("default status = %d, want the implicit 200", bareDefault.status)
 	}
 	explicit := httptest.NewRecorder()
-	explicitWriter := &codeFlowCfgSummaryStatusWriter{ResponseWriter: explicit}
+	explicitWriter := &codeFlowLocalStatusWriter{ResponseWriter: explicit}
 	explicitWriter.WriteHeader(http.StatusCreated)
 	if _, err := explicitWriter.Write([]byte("x")); err != nil {
 		t.Fatalf("explicit write: %v", err)
@@ -64,7 +64,7 @@ func TestCodeFlowCfgSummaryWriterExposesUnderlying(t *testing.T) {
 	t.Parallel()
 
 	rec := httptest.NewRecorder()
-	sw := &codeFlowCfgSummaryStatusWriter{ResponseWriter: rec}
+	sw := &codeFlowLocalStatusWriter{ResponseWriter: rec}
 	if sw.Unwrap() != http.ResponseWriter(rec) {
 		t.Fatal("Unwrap must expose the client writer")
 	}

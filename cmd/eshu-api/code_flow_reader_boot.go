@@ -25,8 +25,8 @@ const codeFlowReadPoolCloser = "code_flow_read_pool"
 // codeFlowProbeRole is the probe log role value of the reader.
 const codeFlowProbeRole = "code-flow reader"
 
-// codeFlowReadSource returns the handler the cfg-summary lane
-// serves from, or the missing pieces, or an error that refuses the
+// codeFlowReadSource returns the handler every code-flow lane serves
+// from, or the missing pieces, or an error that refuses the
 // boot. The handler is never nil without a missing piece: a lane
 // with a missing piece gets the mount over a literal-nil reader,
 // so calls answer core's own store-unavailable 503 and never
@@ -35,7 +35,7 @@ type codeFlowReadSource func() (http.Handler, []string, error)
 
 // codeFlowReaderRuntime builds the code-flow reader once per boot:
 // the reader pool, its telemetry, the boot schema probe, and
-// core's cfg-summary mount over core's reader. The function fields
+// core's four flow mounts over core's reader. The function fields
 // are the production seams; tests replace them on their own
 // runtime.
 type codeFlowReaderRuntime struct {
@@ -70,23 +70,39 @@ func newCodeFlowReaderRuntime(b *boot, srv *api.Server, getenv func(string) stri
 		b: b, srv: srv, getenv: getenv, log: log,
 		probe:          coreserve.ProbeAdminMutationSchema,
 		open:           codeflowread.Open,
-		newHandler:     buildCodeFlowCfgSummaryHandler,
+		newHandler:     buildCodeFlowHandler,
 		buildTelemetry: telemetryBuilder,
 	}
 }
 
-// buildCodeFlowCfgSummaryHandler mounts core's cfg-summary route
-// over core's reader on db. A nil db yields core's literal-nil
-// reader: the route still mounts and answers core's own
-// store-unavailable 503. Neo4j and Content stay nil and Profile
-// zero (the mount defaults it), so only canonical repository ids
-// resolve — the census selector restriction.
-func buildCodeFlowCfgSummaryHandler(db *sql.DB) (http.Handler, error) {
+// buildCodeFlowHandler mounts core's four code-flow routes over
+// core's reader on db: cfg-summary through its pilot deps shape
+// and the pdg-summary/reaching-def/taint-path trio through the
+// family deps, all over the one reader admission (the read is
+// kind-parameterized, so one pool and grant serve the family).
+// Every flag-OFF lane simply never routes into this mux. A nil db
+// yields core's literal-nil reader: the routes still mount and
+// answer core's own store-unavailable 503. Neo4j and Content stay
+// nil and Profile zero (each mount defaults it), so only
+// canonical repository ids resolve — the census selector
+// restriction.
+func buildCodeFlowHandler(db *sql.DB) (http.Handler, error) {
 	mux := http.NewServeMux()
+	reader := coreserve.NewCodeFlowReader(db)
 	if err := coreserve.MountCodeFlowCfgSummary(mux, coreserve.CodeFlowCfgSummaryDeps{
-		CodeFlow: coreserve.NewCodeFlowReader(db),
+		CodeFlow: reader,
 	}); err != nil {
 		return nil, fmt.Errorf("mount code-flow cfg-summary: %w", err)
+	}
+	deps := coreserve.CodeFlowDeps{CodeFlow: reader}
+	for _, mount := range []func(*http.ServeMux, coreserve.CodeFlowDeps) error{
+		coreserve.MountCodeFlowPdgSummary,
+		coreserve.MountCodeFlowReachingDef,
+		coreserve.MountCodeFlowTaintPath,
+	} {
+		if err := mount(mux, deps); err != nil {
+			return nil, fmt.Errorf("mount code-flow route: %w", err)
+		}
 	}
 	return mux, nil
 }
@@ -250,21 +266,4 @@ func supplyChainReaderPerReplicaConns(b *boot) int {
 		return 0
 	}
 	return b.supplyChainReader.db.Stats().MaxOpenConnections
-}
-
-// codeFlowCfgSummaryLaneHandler asks source for the handler of the
-// ON lane and returns it, or the missing pieces, or the boot
-// refusal. It never returns a nil handler without a missing piece.
-func codeFlowCfgSummaryLaneHandler(source codeFlowReadSource) (http.Handler, []string, error) {
-	if source == nil {
-		return nil, []string{"code-flow reader (no source in this build)"}, nil
-	}
-	handler, missing, err := source()
-	if err != nil {
-		return nil, nil, err
-	}
-	if len(missing) == 0 && handler == nil {
-		missing = []string{"code-flow reader (source returned none)"}
-	}
-	return handler, missing, nil
 }

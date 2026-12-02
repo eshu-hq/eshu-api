@@ -79,7 +79,7 @@ func cfgScriptedHandler(t *testing.T) (http.Handler, *cfgScriptedDB) {
 	d := &cfgScriptedDB{}
 	db := sql.OpenDB(codeflowread.WrapConnector(d))
 	t.Cleanup(func() { _ = db.Close() })
-	handler, err := buildCodeFlowCfgSummaryHandler(db)
+	handler, err := buildCodeFlowHandler(db)
 	if err != nil {
 		t.Fatalf("build handler: %v", err)
 	}
@@ -122,7 +122,7 @@ func TestApplyCodeFlowCfgSummaryComputeOffReadsOnlyTheFlag(t *testing.T) {
 func TestApplyCodeFlowCfgSummaryComputeWithMissingReaderServesCore503(t *testing.T) {
 	t.Parallel()
 
-	nilHandler, err := buildCodeFlowCfgSummaryHandler(nil)
+	nilHandler, err := buildCodeFlowHandler(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

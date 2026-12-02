@@ -228,6 +228,16 @@ type Server struct {
 	// api/status_compute.go). Zero is the StatusRequestBudget
 	// default; tests shorten it.
 	statusBudget time.Duration
+	// codeFlowPdgSummaryCompute is the pdg-summary compute flag
+	// (see api/code_flow_pdg_summary_compute.go). Default off: the
+	// route keeps its core forward. The binary wires it from
+	// ESHU_API_CODE_FLOW_PDG_SUMMARY_COMPUTE at boot.
+	codeFlowPdgSummaryCompute bool
+	// codeFlowPdgSummaryHandler is the coreserve mount behind the
+	// pdg-summary flag-ON lane, built by the boot over the
+	// code-flow reader pool. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeFlowPdgSummaryHandler http.Handler
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.

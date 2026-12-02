@@ -3,25 +3,17 @@
 
 package api
 
-import (
-	"context"
-	"errors"
-	"net/http"
-	"os"
-	"strings"
-	"time"
-
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-)
+import "net/http"
 
 // Code-flow cfg-summary flag-gated local compute (satellite
 // eshu-hq/eshu-api#383, epic #69): the dark pilot of the code-flow
 // census (docs/decisions/code-flow-census.md). The route keeps its
 // W6a wave entry (api/code_flow_wave.go) and the registerCodeFlowWave
 // loop; only the terminal behind the untouched wave gate changes,
-// through codeFlowWaveTerminal (api/code_flow_wave_terminal.go),
-// and only for cfg-summary — pdg-summary, reaching-def, and
-// taint-path keep their core forwards.
+// through codeFlowWaveTerminal (api/code_flow_wave_terminal.go).
+// The serving core is shared with the pdg-summary lane (#384) in
+// api/code_flow_local.go; reaching-def and taint-path keep their
+// core forwards.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveCodeFlowTerminated, the core forward, and the
@@ -67,12 +59,13 @@ const codeFlowCfgSummaryPath = "/api/v0/code/flow/cfg-summary"
 
 // CodeFlowCfgSummaryRequestBudget bounds one local cfg-summary
 // library call end to end. It equals the relay dispatch timeout
-// and stays under the server write timeout (45 s).
-const CodeFlowCfgSummaryRequestBudget = 30 * time.Second
+// and stays under the server write timeout (45 s). The shared
+// code-flow local core enforces it (api/code_flow_local.go).
+const CodeFlowCfgSummaryRequestBudget = codeFlowLocalBudget
 
 // codeFlowCfgSummaryBudgetRetryAfter is the Retry-After the expiry
 // 503 carries.
-const codeFlowCfgSummaryBudgetRetryAfter = "1"
+const codeFlowCfgSummaryBudgetRetryAfter = codeFlowLocalBudgetRetryAfter
 
 // codeFlowCfgSummaryBudgetMessage is the fixed expiry message. It
 // names no store, driver, or role.
@@ -81,15 +74,7 @@ const codeFlowCfgSummaryBudgetMessage = "eshu-api: the code-flow cfg-summary com
 // CodeFlowCfgSummaryComputeEnabled reports whether the cfg-summary
 // compute flag is on for this process. Default off.
 func CodeFlowCfgSummaryComputeEnabled(getenv func(string) string) bool {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	switch strings.ToLower(strings.TrimSpace(getenv(CodeFlowCfgSummaryComputeEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
+	return codeFlowComputeEnabled(getenv, CodeFlowCfgSummaryComputeEnvVar)
 }
 
 // WithCodeFlowCfgSummaryCompute switches the cfg-summary compute
@@ -129,105 +114,11 @@ func (s *Server) serveCodeFlowCfgSummaryLocal(w http.ResponseWriter, r *http.Req
 	s.serveCodeFlowCfgSummaryLocalAs(w, r, true)
 }
 
-// serveCodeFlowCfgSummaryLocalAs is the testable core of the local
-// lane; allScopes is the resolved caller scope (always true behind
-// the wave gate today). Order mirrors serveCodeFlowTerminatedAs:
-// unconfigured origin, the family authorizer, then the library
-// under the request budget on core's shared principal. The
-// dispatch outcome is filed from the answer actually written.
+// serveCodeFlowCfgSummaryLocalAs is the cfg-summary spelling of
+// the shared code-flow local core (api/code_flow_local.go),
+// kept as the test seam the deny branch drives.
 func (s *Server) serveCodeFlowCfgSummaryLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	start := time.Now()
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	family := classifyFamily(r.URL.Path)
-	if !authorizeCodeFlowSharedKey(allScopes) {
-		if tel := s.telemetry; tel != nil {
-			tel.observeAuthorizer(family, decisionDeny)
-		}
-		s.dispatchOutcome(r, viaNative, outcomeDenied, 0, false)
-		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
-			codeFlowFamilyDenyMessage)
-		return
-	}
-	if tel := s.telemetry; tel != nil {
-		tel.observeAuthorizer(family, decisionAllow)
-	}
-	handler := s.codeFlowCfgSummaryHandler
-	if handler == nil {
-		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(start))
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: code-flow cfg-summary compute is not configured")
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), CodeFlowCfgSummaryRequestBudget)
-	defer cancel()
-	sw := &codeFlowCfgSummaryStatusWriter{ResponseWriter: w}
-	handler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
-	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		// The library returned without writing after the request
-		// budget expired: answer the lane's retryable 503 (the
-		// supply-chain shape) instead of filing local_ok on an
-		// implicit empty 200.
-		sw.Header().Set("Retry-After", codeFlowCfgSummaryBudgetRetryAfter)
-		writeBackendUnavailable(sw, r, codeFlowCfgSummaryBudgetMessage, reasonTimeout)
-	}
-	s.fileCodeFlowCfgSummaryOutcome(r, sw, time.Since(start))
+	s.serveCodeFlowLocalAs(w, r, allScopes, s.codeFlowCfgSummaryHandler,
+		codeFlowCfgSummaryBudgetMessage,
+		"eshu-api: code-flow cfg-summary compute is not configured")
 }
-
-// fileCodeFlowCfgSummaryOutcome files the native-lane dispatch
-// outcome from the answer the lane wrote, with the local latency:
-// a 503 carrying Retry-After is local_retryable_503, any other 503
-// local_503, and every other answer local_ok. No core answered,
-// so the core latency stays zero.
-func (s *Server) fileCodeFlowCfgSummaryOutcome(r *http.Request, sw *codeFlowCfgSummaryStatusWriter, elapsed time.Duration) {
-	outcome, retryAfter := outcomeLocalOK, false
-	if sw.status == http.StatusServiceUnavailable {
-		outcome = outcomeLocal503
-		if sw.retryAfter {
-			outcome, retryAfter = outcomeLocalRetryable, true
-		}
-	}
-	if rec := dispatchNote(r); rec != nil {
-		rec.outcome = outcome
-		rec.localLatency = elapsed
-		rec.retryAfter = retryAfter
-		return
-	}
-	if s.telemetry != nil {
-		s.telemetry.observeDispatch(classifyFamily(r.URL.Path), viaNative, outcome, 0)
-	}
-}
-
-// codeFlowCfgSummaryStatusWriter passes every call straight
-// through to the client writer and remembers the first status and
-// the Retry-After header the lane writes, without buffering the
-// body, so the dispatch outcome files from the real answer.
-type codeFlowCfgSummaryStatusWriter struct {
-	http.ResponseWriter
-	status     int
-	retryAfter bool
-}
-
-// WriteHeader records the status and Retry-After, then forwards.
-func (w *codeFlowCfgSummaryStatusWriter) WriteHeader(status int) {
-	if w.status == 0 {
-		w.status = status
-		w.retryAfter = w.Header().Get("Retry-After") != ""
-	}
-	w.ResponseWriter.WriteHeader(status)
-}
-
-// Write defaults the status to 200 like net/http, then forwards.
-func (w *codeFlowCfgSummaryStatusWriter) Write(b []byte) (int, error) {
-	if w.status == 0 {
-		w.status = http.StatusOK
-	}
-	return w.ResponseWriter.Write(b)
-}
-
-// Unwrap exposes the client writer to http.ResponseController.
-func (w *codeFlowCfgSummaryStatusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }

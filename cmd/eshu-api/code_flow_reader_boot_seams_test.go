@@ -280,15 +280,15 @@ func TestCodeFlowReaderHandlerBuildLegs(t *testing.T) {
 // answers the canonical selector locally. (The mount-error return is
 // unreachable in production: MountCodeFlowCfgSummary fails only on a
 // nil mux and the build always passes a fresh one.)
-func TestBuildCodeFlowCfgSummaryHandlerMountsOverReader(t *testing.T) {
+func TestBuildCodeFlowHandlerMountsOverReader(t *testing.T) {
 	t.Parallel()
 
 	d := &cfgScriptedDB{}
 	db := sql.OpenDB(d)
 	t.Cleanup(func() { _ = db.Close() })
-	handler, err := buildCodeFlowCfgSummaryHandler(db)
+	handler, err := buildCodeFlowHandler(db)
 	if err != nil || handler == nil {
-		t.Fatalf("buildCodeFlowCfgSummaryHandler(db) = (%v, %v), want the mounted handler", handler, err)
+		t.Fatalf("buildCodeFlowHandler(db) = (%v, %v), want the mounted handler", handler, err)
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/code/flow/cfg-summary", strings.NewReader(`{"repo_id":"repository:r1"}`))
 	rec := httptest.NewRecorder()
