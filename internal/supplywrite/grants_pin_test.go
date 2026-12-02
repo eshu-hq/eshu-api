@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 13 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261201152459-294076df39ba, coreserve v0.6.0): the
+// v0.0.0-20261202023614-8b87ff529ab3, coreserve v0.6.2): the
 // Upsert transaction and every helper whose SQL it executes (the
 // streaming fact upsert with its guard lists, the projector
 // enqueue), the mutation-store adapter and the route handler
@@ -30,13 +30,16 @@ import (
 // of this file — the supplyread vocabulary-pin approach. The live
 // proof (cmd/eshu-api/supplychain_suppressions_live_test.go) is
 // the second guard: it serves the upsert as a role holding only
-// Grants.
+// Grants. Re-census at v0.6.2: exactly one pinned file moved,
+// projector_queue_sql.go — Ack's activateProjectorGenerationQuery
+// gained committed_lsn (migration 404); Ack never executes on the
+// Upsert path (which only enqueues), so grants.go is unchanged.
 var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/vulnerability_suppression_store.go":              "112f45cc4701283bfb9da2897b1667c00ee68ef25170c43a3b86179783e96d8c",
 	"internal/storage/postgres/facts_streaming.go":                              "0994bf7b89b9c96d0130609c7d7684eae66a98ebc85eb0eea6074cf0def4be2a",
 	"internal/storage/postgres/unchanged_guard.go":                              "7e43293b9b4c784d4f7453b976e9720421302db81a427a2d4d57924b4840bfc0",
 	"internal/storage/postgres/projector_queue.go":                              "122b1aecba3ca2429e9357c592e3b691d8c579e4263371a3571f19054d38f62b",
-	"internal/storage/postgres/projector_queue_sql.go":                          "7fc21d82e3f8b11817efa8a68862e111ac10429caba4017db80403810d257566",
+	"internal/storage/postgres/projector_queue_sql.go":                          "d70902d14c88c21c57cc73e469fb7ef6bdfb878b3715a4f0b54bcdab763fb731",
 	"internal/query/supply/chain/impact/suppression_mutation_postgres.go":       "7830f99c7b2fbee17112cfea745b40208734038d5db90edf405457c569555cab",
 	"internal/query/supply/chain/suppression_mutation.go":                       "90ee9f20149ac8d36883db5c5db33adf9df65c6552573f6ad9317e0544a016d5",
 	"internal/query/serve_router.go":                                            "fbeac7dcfe65edddc9a35e5f7c61e1f6a56aeb3df3abafd1094b941769b2147c",
