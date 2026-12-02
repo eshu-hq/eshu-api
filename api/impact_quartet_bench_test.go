@@ -31,6 +31,7 @@ var quartetBenchLegs = []struct {
 }{
 	{"change-surface", impactChangeSurfacePath, `{"target":"payments","kind":"repository"}`, false},
 	{"change-surface-investigate", impactChangeSurfaceInvestigatePath, `{"repo_id":"repo_1","topic":"auth refresh"}`, true},
+	{"pre-change", impactPreChangePath, `{"repo_id":"repo_1","changed_paths":["src/a.go"]}`, true},
 }
 
 func quartetBenchPost(b *testing.B, handler http.Handler, path, body string) *httptest.ResponseRecorder {

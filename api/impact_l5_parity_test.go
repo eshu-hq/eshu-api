@@ -161,6 +161,63 @@ func TestZeroCore_ImpactL5InvestigateClaim(t *testing.T) {
 	})
 }
 
+var l5PreChangeCase = l4RouteCase{
+	route:  "pre-change",
+	path:   impactPreChangePath,
+	v1Path: "/api/v1/impact/pre-change",
+	// The census spec-canonical PG body (REQUIRED re-probe):
+	// the pilot probe never exercised this route's PG legs.
+	valid: `{"repo_id":"repo_1","changed_paths":["src/a.go"]}`,
+	inputs: l4Inputs(impactPreChangePath, "/api/v1/impact/pre-change",
+		`{"repo_id":"repo_1","changed_paths":["src/a.go"]}`, []l4ParityInput{
+			{"changes form (PG)", impactPreChangePath, `{"repo_id":"repo_1","changes":[{"path":"src/a.go","status":"modified"}]}`, ""},
+			{"refs with changed paths (PG)", impactPreChangePath, `{"repo_id":"repo_1","base_ref":"main","head_ref":"feature","changed_paths":["src/a.go"]}`, ""},
+			{"topic form (PG)", impactPreChangePath, `{"repo_id":"repo_1","topic":"auth refresh"}`, ""},
+			{"graph target", impactPreChangePath, `{"target":"payments","kind":"repository"}`, ""},
+			{"repo only (nothing to assess)", impactPreChangePath, `{"repo_id":"repo_1"}`, ""},
+			{"changed paths without repo", impactPreChangePath, `{"changed_paths":["src/a.go"]}`, ""},
+			{"unsafe changed path", impactPreChangePath, `{"repo_id":"repo_1","changed_paths":["../auth.go"]}`, ""},
+		}),
+}
+
+func TestImpactL5PreChangeParity(t *testing.T) {
+	t.Parallel()
+	runQuartetDualDifferential(t, l5PreChangeCase, true)
+	// The REQUIRED re-probe: over the dead DB the content leg
+	// fails and the handler maps it to its fixed 503 locally.
+	_, handler, core, counter := impactQuartetServer(t,
+		impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{})))
+	for _, body := range []string{
+		`{"repo_id":"repo_1","changed_paths":["src/a.go"]}`,
+		`{"repo_id":"repo_1","changes":[{"path":"src/a.go","status":"modified"}]}`,
+		`{"repo_id":"repo_1","topic":"auth refresh"}`,
+	} {
+		rec := serveBlastIdentical(handler, impactPreChangePath, body, "")
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("PG body %s = %d %q, want the content-leg 503", body, rec.Code, rec.Body.String())
+		}
+	}
+	if core.hits != 0 {
+		t.Errorf("core hits = %d, want 0", core.hits)
+	}
+	counter.AssertZero(t, "impact l5 pre-change dead-DB re-probe")
+}
+
+func TestImpactL5PreChangeScopedRelayEquality(t *testing.T) {
+	t.Parallel()
+	runL4ScopedRelayEquality(t, l5PreChangeCase)
+}
+
+// TestZeroCore_ImpactL5PreChangeClaim is the static zero-core
+// half for #423.
+func TestZeroCore_ImpactL5PreChangeClaim(t *testing.T) {
+	t.Parallel()
+
+	AssertNoCorePath(t, []RouteClaim{
+		{Pattern: "POST /api/v0/impact/pre-change", Handler: "Server.serveImpactPreChangeLocal", Credential: "shared-key"},
+	})
+}
+
 // TestZeroCore_ImpactL5ChangeSurfaceClaim is the static
 // zero-core half for #416 (graph only).
 func TestZeroCore_ImpactL5ChangeSurfaceClaim(t *testing.T) {

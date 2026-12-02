@@ -26,6 +26,10 @@ const (
 	// conditional content legs over the impact reader, then
 	// the same resolver + traversal as #416).
 	impactChangeSurfaceInvestigatePath = "/api/v0/impact/change-surface/investigate"
+	// impactPreChangePath is #423 (hybrid, the #417 subset:
+	// FetchCodeSurface legs + resolver + traversal; refs are
+	// echoed only).
+	impactPreChangePath = "/api/v0/impact/pre-change"
 )
 
 // serveImpactChangeSurfaceRouted is the #416 flag switch.
@@ -57,5 +61,21 @@ func (s *Server) serveImpactChangeSurfaceInvestigateRouted(w http.ResponseWriter
 // behind the dbReady gate (its topic and changed-paths legs
 // read the content store).
 func (s *Server) serveImpactChangeSurfaceInvestigateLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveImpactLocalAs(w, r, true, true)
+}
+
+// serveImpactPreChangeRouted is the #423 flag switch.
+func (s *Server) serveImpactPreChangeRouted(w http.ResponseWriter, r *http.Request) {
+	if s.impactCompute {
+		s.serveImpactPreChangeLocal(w, r)
+		return
+	}
+	s.serveImpactTerminated(w, r)
+}
+
+// serveImpactPreChangeLocal terminates one shared-key
+// pre-change POST locally with zero core contact, behind the
+// dbReady gate.
+func (s *Server) serveImpactPreChangeLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveImpactLocalAs(w, r, true, true)
 }
