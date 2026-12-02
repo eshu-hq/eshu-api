@@ -105,7 +105,14 @@ func (s *Server) serveCodeFlowTaintPathRouted(w http.ResponseWriter, r *http.Req
 // serveCodeFlowTaintPathLocal terminates one shared-key
 // taint-path POST locally with zero core contact.
 func (s *Server) serveCodeFlowTaintPathLocal(w http.ResponseWriter, r *http.Request) {
-	s.serveCodeFlowLocalAs(w, r, true, s.codeFlowTaintPathHandler,
+	s.serveCodeFlowTaintPathLocalAs(w, r, true)
+}
+
+// serveCodeFlowTaintPathLocalAs is the taint-path spelling of the
+// shared code-flow local core (api/code_flow_local.go), kept as
+// the test seam the deny branch drives.
+func (s *Server) serveCodeFlowTaintPathLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+	s.serveCodeFlowLocalAs(w, r, allScopes, s.codeFlowTaintPathHandler,
 		codeFlowTaintPathBudgetMessage,
 		"eshu-api: code-flow taint-path compute is not configured")
 }

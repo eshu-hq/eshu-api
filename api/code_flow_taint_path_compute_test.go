@@ -17,11 +17,13 @@ package api
 // TestCodeFlowTaintPathProofRead below.
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -172,6 +174,11 @@ func TestCodeFlowTaintPathOnServesLocally(t *testing.T) {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
 	counter.AssertZero(t, "taint-path ON success")
+
+	slash := serveCodeFlowCfg(production, codeFlowTaintPathPath+"/", codeFlowCfgCanonicalBody, "")
+	if slash.Code != http.StatusNotFound {
+		t.Errorf("slash twin = %d %q, want the library 404", slash.Code, slash.Body.String())
+	}
 }
 
 // TestCodeFlowTaintPathOffRollbackRelaysByteForByte pins the OFF
@@ -268,4 +275,112 @@ func TestCodeFlowTaintPathProofRead(t *testing.T) {
 			WantStatuses: []int{http.StatusUnauthorized},
 		},
 	})
+}
+
+// TestCodeFlowTaintPathOnCoreOrder pins core's answer order on
+// the taint ON lane against the directly mounted handler's bytes:
+// the documented non-canonical-selector 400 and name-selector 400
+// (prod resolves them; the dark lane has no Neo4j/Content).
+func TestCodeFlowTaintPathOnCoreOrder(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"non-canonical selector", codeFlowParityBody},
+		{"name selector", `{"repo_id":"my-repo"}`},
+	} {
+		handler, db := codeFlowTaintScriptedHandler(t, nil)
+		_, production, core, counter := codeFlowTaintServer(t, handler, nil)
+		want := codeFlowTaintReferenceAnswer(t, tc.body, "", nil)
+		rec := serveCodeFlowCfg(production, codeFlowTaintPathPath, tc.body, "")
+		if rec.Code != http.StatusBadRequest || rec.Body.String() != want.Body.String() {
+			t.Errorf("%s: %d %q, want core's 400 %q", tc.name, rec.Code, rec.Body.String(), want.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `did not match any indexed repository`) {
+			t.Errorf("%s: body = %q, want core's selector 400", tc.name, rec.Body.String())
+		}
+		if db.queries.Load() != 0 || core.hits != 0 {
+			t.Errorf("%s: statements %d core hits %d, want 0 and 0", tc.name, db.queries.Load(), core.hits)
+		}
+		counter.AssertZero(t, tc.name)
+	}
+}
+
+// TestCodeFlowTaintPathBudgetExpiryAnswersRetryable503 pins the
+// taint lane's own budget message: a library that returns without
+// writing after the request budget expired gets the retryable 503
+// carrying the taint-path fixed message (not cfg's or pdg's), and
+// files local_retryable_503. An already-expired parent context
+// makes the budget expire deterministically.
+func TestCodeFlowTaintPathBudgetExpiryAnswersRetryable503(t *testing.T) {
+	t.Parallel()
+
+	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	tel := NewTelemetry(nil)
+	srv, _, core, _ := codeFlowTaintServer(t, silent, tel)
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	req := codeFlowCfgRequest(codeFlowTaintPathPath, codeFlowCfgCanonicalBody, "").WithContext(ctx)
+	rec := httptest.NewRecorder()
+	srv.serveCodeFlowTaintPathLocalAs(rec, req, true)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expiry = %d %q, want the lane retryable 503", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Retry-After"); got != codeFlowLocalBudgetRetryAfter {
+		t.Errorf("Retry-After = %q, want %q", got, codeFlowLocalBudgetRetryAfter)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, codeFlowTaintPathBudgetMessage) ||
+		!strings.Contains(body, `"reason":"`+reasonTimeout+`"`) {
+		t.Errorf("expiry body = %q, want the taint-path budget message with reason timeout", body)
+	}
+	if strings.Contains(rec.Body.String(), codeFlowCfgSummaryBudgetMessage) ||
+		strings.Contains(rec.Body.String(), codeFlowPdgSummaryBudgetMessage) {
+		t.Errorf("expiry body carries a sibling lane budget message: %q", rec.Body.String())
+	}
+	if got := tel.snapshot().dispatches["code_flow"][viaNative][outcomeLocalRetryable]; got != 1 {
+		t.Errorf("code_flow native local_retryable_503 = %d, want 1", got)
+	}
+	if core.hits != 0 {
+		t.Errorf("core hits = %d, want 0", core.hits)
+	}
+}
+
+// TestCodeFlowTaintPathUnconfiguredMessageText pins the taint
+// lane's own unconfigured-503 message text (not a sibling lane's).
+func TestCodeFlowTaintPathUnconfiguredMessageText(t *testing.T) {
+	t.Parallel()
+
+	_, production, _, _ := codeFlowTaintServer(t, nil, nil)
+	rec := serveCodeFlowCfg(production, codeFlowTaintPathPath, codeFlowCfgCanonicalBody, "")
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "code-flow taint-path compute is not configured") {
+		t.Errorf("no handler body = %q, want the taint-path unconfigured message", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "cfg-summary compute is not configured") ||
+		strings.Contains(rec.Body.String(), "pdg-summary compute is not configured") {
+		t.Errorf("no handler body carries a sibling lane message: %q", rec.Body.String())
+	}
+}
+
+// TestCodeFlowTaintPathDenyBranch pins the family authorizer deny
+// on the taint lane: the documented 403 with zero statements
+// (reached only through the As seam today, as on cfg, pdg, and
+// reaching-def).
+func TestCodeFlowTaintPathDenyBranch(t *testing.T) {
+	t.Parallel()
+
+	handler, db := codeFlowTaintScriptedHandler(t, nil)
+	srv, _, core, _ := codeFlowTaintServer(t, handler, nil)
+	rec := httptest.NewRecorder()
+	srv.serveCodeFlowTaintPathLocalAs(rec, codeFlowCfgRequest(codeFlowTaintPathPath, codeFlowCfgCanonicalBody, ""), false)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeFlowFamilyDenyMessage) {
+		t.Errorf("deny = %d %q, want the family 403", rec.Code, rec.Body.String())
+	}
+	if db.queries.Load() != 0 || core.hits != 0 {
+		t.Errorf("deny: statements %d core hits %d, want 0 and 0", db.queries.Load(), core.hits)
+	}
 }
