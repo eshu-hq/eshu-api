@@ -91,7 +91,7 @@ func TestLiveNeo4jJobShape(t *testing.T) {
 func TestLiveNeo4jRegistersEveryProof(t *testing.T) {
 	t.Parallel()
 
-	checkLiveProofRegistration(t, "live-neo4j", liveNeo4jEnv)
+	checkLiveProofRegistration(t, liveNeo4jEnv, "live-neo4j")
 }
 
 // TestLiveNeo4jFailOnSkip runs the live-neo4j script against a fake `go`

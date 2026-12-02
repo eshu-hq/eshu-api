@@ -19,8 +19,9 @@ make ci
 `make ci` runs the same checks as CI: `parity`, `lint`, `test`, and
 `race` (with the coverage floor). Run it before every push. CI adds
 `shell`, `image`, `govulncheck`, `gosec`, `actionlint`,
-`coreserve-consumer`, `quarantine-fixtures`, `live-postgres` (the
-`ESHU_TEST_PG_DSN` proofs against a throwaway PostgreSQL),
+`coreserve-consumer`, `quarantine-fixtures`, `live-postgres` and
+`live-postgres-supplychain` (the `ESHU_TEST_PG_DSN` proofs against a
+throwaway PostgreSQL),
 `auth-g2-fixtures` (the auth-G2 differential fixtures),
 `auth-g3-fixtures` (the auth-G3 admin-read differential fixtures),
 `auth-g4-fixtures` (the auth-G4 session and token lifecycle fixtures),

@@ -218,8 +218,8 @@ func containerAfterID(body string) string {
 // necessity, negative-grant, grant-revoked, store-down, and
 // OFF-rollback legs follow, plus the seeded view-violation boots
 // in their own scratch database. It needs ESHU_TEST_PG_DSN on a
-// throwaway cluster; the live-postgres CI job runs it and fails
-// on a skip.
+// throwaway cluster; the live-postgres-supplychain CI job runs it
+// and fails on a skip.
 func TestSupplyChainContainerImagesLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {

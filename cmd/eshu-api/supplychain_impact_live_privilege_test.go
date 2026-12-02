@@ -168,8 +168,8 @@ func impactNecessityShardCount() int {
 // in parallel only because a revoke on one role cannot move a
 // serve on another. Sequentially this sweep
 // measured past the fixture's 4-minute deadline (and left no
-// headroom in the live-postgres lane's 5-minute binary budget);
-// sharded it pays the same per-column serves concurrently over
+// headroom in the live-postgres-supplychain lane's 5-minute binary
+// budget); sharded it pays the same per-column serves concurrently over
 // independent backends.
 func requireImpactColumnNecessity(t *testing.T, db *retireLiveDB) {
 	t.Helper()

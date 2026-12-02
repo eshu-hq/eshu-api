@@ -9,9 +9,11 @@ import (
 	"testing"
 )
 
-// liveDSNEnv is the env the live PostgreSQL proofs read; liveDSNLine is the
-// only place a workflow may set it: the live-postgres step env, pointed at
-// the job's own service container (eshu-hq/eshu-api#540).
+// liveDSNEnv is the env the live PostgreSQL proofs read; liveDSNLine is
+// the live-postgres step env line that sets it, pointed at that job's own
+// service container. Only the two live-postgres* steps may set the env,
+// each to its own container (eshu-hq/eshu-api#540; the supply-chain
+// sibling's line is supplyDSNLine, ci_live_postgres_supplychain_test.go).
 const (
 	liveDSNEnv  = "ESHU_TEST_PG_DSN"
 	liveDSNLine = "          " + liveDSNEnv + ": postgres://postgres:liveproof@localhost:5432/postgres?sslmode=disable\n"
@@ -46,10 +48,10 @@ func TestLivePostgresJobShape(t *testing.T) {
 	for _, workflow := range workflows {
 		want := 0
 		if filepath.Base(workflow) == "ci.yml" {
-			want = 1
+			want = 2
 		}
 		if n := strings.Count(stripComments(readFile(t, workflow)), liveDSNEnv+":"); n != want {
-			t.Errorf("%s sets %s %d times, want %d: only the live-postgres step may set it", workflow, liveDSNEnv, n, want)
+			t.Errorf("%s sets %s %d times, want %d: only the live-postgres and live-postgres-supplychain steps may set it", workflow, liveDSNEnv, n, want)
 		}
 	}
 	if !strings.Contains(body, "\n          CGO_CFLAGS: -std=gnu17\n") {
@@ -59,7 +61,8 @@ func TestLivePostgresJobShape(t *testing.T) {
 	for _, want := range []string{
 		"set -euo pipefail",
 		`listing="$(go test -race "${pkgs[@]}" -list 'Live')"`,
-		`go test -race "${pkgs[@]}" -run 'Live' -count=1 -timeout 5m -v`,
+		`mapfile -t proofs < <(grep '^Test' <<<"$listing" | grep -v '^TestSupplyChain')`,
+		`go test -race "${pkgs[@]}" -run 'Live' -skip '^TestSupplyChain' -count=1 -timeout 5m -v`,
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("live-postgres run lacks %q", want)
@@ -68,13 +71,15 @@ func TestLivePostgresJobShape(t *testing.T) {
 }
 
 // TestLivePostgresRegistersEveryProof walks the test sources: every line
-// that names the live DSN must sit in a Test function the lane lists and
-// runs, in a package the lane names (checkLiveProofRegistration,
-// ci_live_lane_test.go), so a new proof cannot skip unseen.
+// that names the live DSN must sit in a Test function exactly one of the
+// two live-postgres lanes lists and runs, in a package that lane names
+// (checkLiveProofRegistration, ci_live_lane_test.go), so a new proof
+// cannot skip unseen and the supply-chain partition cannot lose or
+// double-run a proof.
 func TestLivePostgresRegistersEveryProof(t *testing.T) {
 	t.Parallel()
 
-	checkLiveProofRegistration(t, "live-postgres", liveDSNEnv)
+	checkLiveProofRegistration(t, liveDSNEnv, "live-postgres", "live-postgres-supplychain")
 }
 
 // TestLivePostgresFailOnSkip runs the job's own script against a fake `go`

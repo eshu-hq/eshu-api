@@ -35,8 +35,17 @@
 #   postgres-* inputs do not serve it: at this pin its test and race steps
 #   pass only TEST_TIMEOUT and CGO_CFLAGS, so no DSN reaches the tests and
 #   nothing fails on a skip. ci_live_postgres_test.go requires every test
-#   that reads the DSN to sit in a package and under a name this job runs.
-#   It carries the run-test gate, and is a ci-complete need.
+#   that reads the DSN to sit in a package and under a name exactly one of
+#   live-postgres and live-postgres-supplychain runs. It carries the
+#   run-test gate, and is a ci-complete need.
+# - `live-postgres-supplychain` (Refs eshu-hq/eshu-api#300-#303) runs the
+#   supply-chain family of those proofs (cmd/eshu-api
+#   TestSupplyChain*Live*) against its own throwaway postgres:18-alpine
+#   service container, under -race, and fails if any of them skips, so
+#   the family carries its own 5-minute binary clock instead of sharing
+#   the live-postgres cmd/eshu-api one, which the combined binary had
+#   outgrown on a 4-vCPU runner. live-postgres excludes the family with
+#   -skip. Same gate as run-test; a ci-complete need.
 # - `auth-g2-fixtures` (eshu-hq/eshu-api#514 auth-G2 L1) runs the
 #   cmd/eshu-api TestFixture_AuthG2* differential suites (dest boot vs a
 #   reference coreserve mux on the pinned core DDL) against its own
@@ -182,7 +191,8 @@
 # them, and the lint lane's 500-line cap counts the .go ones. So a pinned
 # .go copy rides the `go` class, every pinned copy rides `fixtures`, and a
 # pin-only PR runs every lane that reads the copies (test, coreserve-consumer,
-# quarantine-fixtures, live-postgres, auth-g2-fixtures, auth-g3-fixtures,
+# quarantine-fixtures, live-postgres, live-postgres-supplychain,
+# auth-g2-fixtures, auth-g3-fixtures,
 # auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures,
 # auth-g6b-fixtures, auth-g6c-fixtures, auth-g6d-fixtures, auth-g7a-fixtures,
 # auth-g7b-fixtures,
@@ -210,7 +220,8 @@
 #   eshu-hq/.github go-collector-ci v2   f52630d858905cb54afa00125fb87b6bb5555cd1
 # Every other action runs inside the reusable at that same pin.
 # Pinned service images:
-#   quarantine-fixtures, live-postgres, auth-g2-fixtures, auth-g3-fixtures,
+#   quarantine-fixtures, live-postgres, live-postgres-supplychain,
+#   auth-g2-fixtures, auth-g3-fixtures,
 #   auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures,
 #   auth-g6b-fixtures, auth-g6c-fixtures, auth-g6d-fixtures, auth-g7a-fixtures,
 #   auth-g7b-fixtures
@@ -519,7 +530,10 @@ jobs:
     # `lanes / race` set no DSN, so there they skip; this job gives them a
     # service-container cluster (the DSN user is its superuser, which the
     # proofs need to create databases and roles), runs them under -race,
-    # and fails on any SKIP. Same gate as run-test.
+    # and fails on any SKIP. The supply-chain family
+    # (TestSupplyChain*Live*) is excluded with -skip: it runs in
+    # live-postgres-supplychain on its own binary clock. Same gate as
+    # run-test.
     needs: [changes]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
     runs-on: ubuntu-latest
@@ -556,18 +570,87 @@ jobs:
           # Capture the listing first so a compile failure fails the step
           # with its own error; list under -race so the run reuses the build.
           listing="$(go test -race "${pkgs[@]}" -list 'Live')"
-          mapfile -t proofs < <(grep '^Test' <<<"$listing")
+          # -list ignores -skip, so drop the supply-chain family here:
+          # live-postgres-supplychain lists and runs it.
+          mapfile -t proofs < <(grep '^Test' <<<"$listing" | grep -v '^TestSupplyChain')
           if [ "${#proofs[@]}" -lt 1 ]; then
             echo "::error::no live proof listed"
             exit 1
           fi
-          go test -race "${pkgs[@]}" -run 'Live' -count=1 -timeout 5m -v 2>&1 | tee live-postgres.log
+          go test -race "${pkgs[@]}" -run 'Live' -skip '^TestSupplyChain' -count=1 -timeout 5m -v 2>&1 | tee live-postgres.log
           if grep -E -- '--- SKIP' live-postgres.log; then
             echo "::error::a live proof skipped: the PostgreSQL proof did not run"
             exit 1
           fi
           for name in "${proofs[@]}"; do
             if ! grep -q -- "--- PASS: ${name} " live-postgres.log; then
+              echo "::error::${name} did not PASS"
+              exit 1
+            fi
+          done
+
+  live-postgres-supplychain:
+    # Refs eshu-hq/eshu-api#300-#303: the supply-chain family of the
+    # #540 ESHU_TEST_PG_DSN live proofs (cmd/eshu-api
+    # TestSupplyChain*Live*: advisory, container-image, and impact reads
+    # through the real build) create scratch databases and roles on a
+    # throwaway PostgreSQL. It runs beside live-postgres, not inside it:
+    # the combined cmd/eshu-api binary had grown to the edge of its
+    # 5-minute clock on a 4-vCPU runner, so this family gets a binary
+    # clock of its own and live-postgres excludes it with -skip.
+    # ci_live_postgres_test.go requires every DSN proof to sit in
+    # exactly one of the two lanes. It gives the proofs a
+    # service-container cluster (the DSN user is its superuser, which
+    # they need to create databases and roles), runs them under -race,
+    # and fails on any SKIP. Same gate as run-test.
+    needs: [changes]
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env:
+          POSTGRES_PASSWORD: supplylive
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Supply-chain live proofs against throwaway PostgreSQL (fail on any skip)
+        # cmd/eshu-api links the shared library's tree-sitter graph,
+        # whose vendored BSD bsearch.h collides with glibc's _Generic
+        # bsearch in C23 mode: pin the pre-C23 standard, as the
+        # coreserve-consumer job does.
+        env:
+          CGO_CFLAGS: -std=gnu17
+          ESHU_TEST_PG_DSN: postgres://postgres:supplylive@localhost:5432/postgres?sslmode=disable
+        run: |
+          set -euo pipefail
+          pkgs=(./cmd/eshu-api/)
+          # Capture the listing first so a compile failure fails the step
+          # with its own error; list under -race so the run reuses the build.
+          listing="$(go test -race "${pkgs[@]}" -list '^TestSupplyChain.*Live')"
+          mapfile -t proofs < <(grep '^Test' <<<"$listing")
+          if [ "${#proofs[@]}" -lt 1 ]; then
+            echo "::error::no supply-chain live proof listed"
+            exit 1
+          fi
+          go test -race "${pkgs[@]}" -run '^TestSupplyChain.*Live' -count=1 -timeout 5m -v 2>&1 | tee live-postgres-supplychain.log
+          if grep -E -- '--- SKIP' live-postgres-supplychain.log; then
+            echo "::error::a supply-chain live proof skipped: the PostgreSQL proof did not run"
+            exit 1
+          fi
+          for name in "${proofs[@]}"; do
+            if ! grep -q -- "--- PASS: ${name} " live-postgres-supplychain.log; then
               echo "::error::${name} did not PASS"
               exit 1
             fi
@@ -1363,7 +1446,7 @@ jobs:
           done
 
   ci-complete:
-    needs: [changes, parity, lanes, coreserve-consumer, quarantine-fixtures, live-postgres, auth-g2-fixtures, auth-g3-fixtures, auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures, auth-g6b-fixtures, auth-g6c-fixtures, auth-g6d-fixtures, auth-g7a-fixtures, auth-g7b-fixtures, live-neo4j]
+    needs: [changes, parity, lanes, coreserve-consumer, quarantine-fixtures, live-postgres, live-postgres-supplychain, auth-g2-fixtures, auth-g3-fixtures, auth-g4-fixtures, auth-g5a-fixtures, auth-g5b-fixtures, auth-g6a-fixtures, auth-g6b-fixtures, auth-g6c-fixtures, auth-g6d-fixtures, auth-g7a-fixtures, auth-g7b-fixtures, live-neo4j]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

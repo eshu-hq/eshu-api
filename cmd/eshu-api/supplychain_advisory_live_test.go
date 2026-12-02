@@ -282,7 +282,7 @@ func supplyAfterKey(body string) string {
 // the OFF rollback, and the shadow-jsonb-domain probe boot (in
 // its own scratch database) follow. It needs
 // ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
-// live-postgres CI job runs it and fails on a skip.
+// live-postgres-supplychain CI job runs it and fails on a skip.
 func TestSupplyChainAdvisoryLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {

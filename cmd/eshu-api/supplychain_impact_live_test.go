@@ -352,8 +352,8 @@ func impactAfterFindingID(body string) string {
 
 // TestSupplyChainImpactLive is the #300-#303 live proof through
 // the real build(). It needs ESHU_TEST_PG_DSN naming a superuser
-// on a throwaway cluster; the live-postgres CI job runs it and
-// fails on a skip.
+// on a throwaway cluster; the live-postgres-supplychain CI job runs
+// it and fails on a skip.
 func TestSupplyChainImpactLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
