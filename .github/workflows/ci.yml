@@ -63,8 +63,10 @@
 #   expires mid-proof. Same gate as run-test; a ci-complete need.
 # - `live-postgres-status` (Refs eshu-hq/eshu-api#289) runs the status
 #   family's live proofs (cmd/eshu-api TestStatusIngestersLive,
-#   TestStatusCollectorsLive, TestStatusIngesterDetailLive, and
-#   TestStatusPipelineLive) against its own throwaway
+#   TestStatusCollectorsLive, TestStatusIngesterDetailLive,
+#   TestStatusPipelineLive, TestStatusCollectorReadinessLive,
+#   TestStatusFreshnessCausalityLive, and TestStatusSemanticExtractionLive)
+#   against its own throwaway
 #   postgres:18-alpine service container, under -race, and fails if
 #   any of them skips, so the status family carries its own
 #   5-minute binary clock like the supply-chain siblings. live-postgres
@@ -826,7 +828,9 @@ jobs:
   live-postgres-status:
     # Refs eshu-hq/eshu-api#289: the status live proofs
     # (cmd/eshu-api TestStatusIngestersLive, TestStatusCollectorsLive,
-    # TestStatusIngesterDetailLive, and TestStatusPipelineLive) of the
+    # TestStatusIngesterDetailLive, TestStatusPipelineLive,
+    # TestStatusCollectorReadinessLive, TestStatusFreshnessCausalityLive,
+    # and TestStatusSemanticExtractionLive) of the
     # #540 ESHU_TEST_PG_DSN family, on their own 5-minute binary clock
     # like the supply-chain siblings. ci_live_postgres_test.go requires
     # every DSN proof to sit in exactly one of the live-postgres
