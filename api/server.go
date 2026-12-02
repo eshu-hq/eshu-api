@@ -267,6 +267,16 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowTaintPathHandler http.Handler
+	// codeFlowReachingDefCompute is the reaching-def compute flag
+	// (see api/code_flow_reaching_def_compute.go). Default off: the
+	// route keeps its core forward. The binary wires it from
+	// ESHU_API_CODE_FLOW_REACHING_DEF_COMPUTE at boot.
+	codeFlowReachingDefCompute bool
+	// codeFlowReachingDefHandler is the coreserve mount behind the
+	// reaching-def flag-ON lane, built by the boot over the
+	// code-flow reader pool. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeFlowReachingDefHandler http.Handler
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.

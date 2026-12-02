@@ -241,7 +241,7 @@ func (s *server) build() (*boot, error) {
 	if err := applySupplyChainSuppressionCompute(srv, os.Getenv, s.apiKey, suppressionWriters.source, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
-	// The code-flow lanes (#383 cfg-summary, #384 pdg-summary, #386 taint-path) ride
+	// The code-flow lanes (#383 cfg-summary, #384 pdg-summary, #385 reaching-def, #386 taint-path) ride
 	// dark behind their own flags. ON serves through core's flow mounts on their
 	// shared primary-pinned reader pool (cmd/eshu-api/code_flow_reader_boot.go).
 	// It runs after the supply-chain lanes, whose pools it budgets
@@ -252,6 +252,9 @@ func (s *server) build() (*boot, error) {
 		return fail(err)
 	}
 	if err := applyCodeFlowPdgSummaryCompute(srv, os.Getenv, codeFlowReaders.source, s.log); err != nil {
+		return fail(err)
+	}
+	if err := applyCodeFlowReachingDefCompute(srv, os.Getenv, codeFlowReaders.source, s.log); err != nil {
 		return fail(err)
 	}
 	if err := applyCodeFlowTaintPathCompute(srv, os.Getenv, codeFlowReaders.source, s.log); err != nil {
