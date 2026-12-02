@@ -73,6 +73,10 @@ func TestStatusCollectorReadinessOnRoutingAndZeroCore(t *testing.T) {
 	tel := NewTelemetry(nil)
 	library := &countingLibrary{body: `{"local":true}`}
 	_, handler, core, counter := statusServer(t, library, true, tel)
+	// The trailing-slash spellings below assert seam routing
+	// only: their 200 is a fake-library artifact (the counting
+	// fake answers every path). The real library 404s them,
+	// pinned by the parity and live suites.
 	targets := []string{
 		"/api/v0/status/collector-readiness",
 		"/api/v1/status/collector-readiness",
@@ -173,6 +177,7 @@ func TestStatusCollectorReadinessOnGateMatrix(t *testing.T) {
 		for _, header := range []map[string]string{
 			{"Authorization": "Bearer [REDACTED]"},
 			{"Cookie": "eshu_session=sess_123"},
+			{"Cookie": "__Host-eshu_session=secure"},
 		} {
 			req := httptest.NewRequest(http.MethodGet, target, nil)
 			for k, v := range header {

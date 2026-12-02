@@ -70,6 +70,10 @@ func TestStatusFreshnessCausalityOnRoutingAndZeroCore(t *testing.T) {
 	tel := NewTelemetry(nil)
 	library := &countingLibrary{body: `{"local":true}`}
 	_, handler, core, counter := statusServer(t, library, true, tel)
+	// The trailing-slash spelling below asserts seam routing
+	// only: its 200 is a fake-library artifact (the counting
+	// fake answers every path). The real library 404s it,
+	// pinned by the parity and live suites.
 	targets := []string{
 		"/api/v0/status/freshness-causality",
 		"/api/v1/status/freshness-causality",
@@ -188,6 +192,7 @@ func TestStatusFreshnessCausalityOnGateMatrix(t *testing.T) {
 		for _, header := range []map[string]string{
 			{"Authorization": "Bearer [REDACTED]"},
 			{"Cookie": "eshu_session=sess_123"},
+			{"Cookie": "__Host-eshu_session=secure"},
 		} {
 			req := httptest.NewRequest(http.MethodGet, target, nil)
 			for k, v := range header {
