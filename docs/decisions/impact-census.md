@@ -450,3 +450,58 @@ every write are `42501`. It registers in the existing
 is selected by that lane's `-run 'Live'` census and excluded
 from no sibling), so no new CI job is added here; the L8
 combined lane still owes the live PG+Neo4j serve proof.
+
+## L5 outcome
+
+LANDED (dark, flag `ESHU_API_IMPACT_COMPUTE`, stacked on L4,
+in the Grouping order — #416, #417, #423, then #420, which
+cannot precede #423): the change-surface quartet flips to
+the local lane (`api/impact_compute_l5.go`), each on the
+pilot's two-branch shape. #416 change-surface is graph-only
+(graphReady); #417 investigate, #423 pre-change, and #420
+developer-change-plan are PG-legged and additionally require
+dbReady over the impact reader (L5-head above). Per route:
+selector entry, `RouteClaim{Credential:"shared-key"}`
+`AssertNoCorePath`, runtime counter + DefaultTransport
+tripwire at zero with the impact store span as local
+evidence (graph-target bodies), the dual differential (ON
+vs standalone mux, ON vs OFF-forward) byte-equal over the
+census valid bodies, handler-invalid bodies, both Accept
+shapes, trailing slash, and the v1 alias over an empty fake
+graph and a dead DB (`api/impact_l5_parity_test.go`,
+`api/impact_l5_zero_test.go`), flag-ON relay preservation
+for foreign classes, scoped verdicts by ON-relay vs OFF-relay
+equality, the dbReady gate (PG routes answer the
+not-configured 503 before the library while the reader is
+unready; #416 serves without it), and paired dest-side
+benches per route (`api/impact_quartet_bench_test.go`,
+docs/w5-latency.md: local below the relay bound on every
+route).
+
+REQUIRED re-probe closed hermetically (the P1 gap at
+"P1 empirical settlement"): the spec-canonical PG bodies —
+`{repo_id,topic}` and `{repo_id,changed_paths}` for #417,
+`{repo_id,changed_paths}`, `{repo_id,changes}`, refs and
+topic forms for #423, and the same plus `developer_intent`
+for #420 — are now exercised differentially. Over the dead
+DB the content leg fails first on every hybrid route and
+the handlers answer their fixed 503 mapping locally,
+byte-equal to the standalone mux and the OFF forward with
+zero core contact; graph legs are proven shaped over the
+empty fake graph. The scanner corpus is unchanged and
+stays honest: the quartet's graph statements already record
+through the graph-target probes at their per-leg minimums,
+and the PG-first probes still record zero (content legs are
+SQL, not Cypher; graph statements after content legs need
+content success, which the dead DB never grants), so no
+minimum moved.
+
+DEFER (live-PG data parity, L8): shaped content rows are
+not available hermetically beyond the dead DB, so byte
+parity over real content rows — topic rankings,
+changed-path entity surfaces, and the graph legs that
+follow content success — remains the combined live
+PG+Neo4j lane's proof (L8), with the bridged-verdict
+telemetry signal. Leaves stay merged dark; epic ticks still
+wait on flag-on live shared-key proof and the pool
+re-census clearing 45/33.
