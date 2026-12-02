@@ -45,7 +45,8 @@ var statusIndexLiveInputs = []statusSnapshotLiveInput{
 // library's retryable 503, never the 500), graph-neutrality of a
 // flipped graph-free leaf against a graph-less oracle, and the
 // recorded seven-statement census. Shared legs live in
-// status_snapshot_live_test.go and status_graph_live_test.go.
+// status_snapshot_live_test.go and status_graph_live_test.go; the
+// scaled dual-store leg lives in status_graph_scaled_live_test.go.
 func TestStatusIndexLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
@@ -182,6 +183,10 @@ func TestStatusIndexLive(t *testing.T) {
 		if b.statusGraph.runner != nil || slices.Contains(closerNames(b), statusGraphPoolCloser) {
 			t.Errorf("flag off opened the status graph pool (closers %v)", closerNames(b))
 		}
+	})
+	// Last: the scaled seed must not disturb the legs above.
+	t.Run("scaled measurement", func(t *testing.T) {
+		requireStatusIndexScaled(t, db, reader, raw, graphCtx, reference, gates)
 	})
 }
 

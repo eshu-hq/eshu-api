@@ -36,7 +36,8 @@ var statusHostedReadinessLiveInputs = []statusSnapshotLiveInput{
 // flips the workload_identity_leftovers check (and clears it
 // once the leftover is gone). The recorded reference statements
 // must equal the seven-statement census. Shared legs live in
-// status_snapshot_live_test.go and status_graph_live_test.go.
+// status_snapshot_live_test.go and status_graph_live_test.go; the
+// scaled dual-store leg lives in status_graph_scaled_live_test.go.
 func TestStatusHostedReadinessLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
@@ -123,6 +124,10 @@ func TestStatusHostedReadinessLive(t *testing.T) {
 	})
 	t.Run("store down", func(t *testing.T) { requireStatusSnapshotDeadDSN(t, targets) })
 	t.Run("off rollback", func(t *testing.T) { requireStatusSnapshotOffRollback(t, db, reader, targets) })
+	// Last: the scaled seed must not disturb the legs above.
+	t.Run("scaled measurement", func(t *testing.T) {
+		requireStatusHostedReadinessScaled(t, db, reader, raw, graphCtx, reference, gates)
+	})
 }
 
 // requireStatusGraphRevokedAfterBoot is

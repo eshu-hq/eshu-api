@@ -883,7 +883,7 @@ the rest of this record cannot go stale against a re-run.
 ## PR5 graph leaves: #287 hosted-readiness (W8a), #288 index (D6)
 
 Derived before wiring from the pinned handler, legacy-workload,
-and store source (coreserve v0.6.2, parent
+and store source (coreserve v0.7.0, parent
 `internal/query/status.go`, `status_scoped.go`,
 `status_hosted_readiness.go`,
 `status_hosted_readiness_leftovers.go`,
@@ -1227,7 +1227,26 @@ new table, dead-DSN and dead/wrong-credential graph legs
 answering the local 503, and the OFF rollback;
 `TestLiveStatusGraphProof` in `internal/graphread/` runs
 every allowlisted statement through the real driver and the
-READ-mode write rejection. The live-postgres-status CI job
-gains the Neo4j service so the dual-store proofs run there;
-the graphread proof stays in live-neo4j. Measured numbers
-land in the PR body, not here.
+READ-mode write rejection. Each dual-store proof ends with a
+scaled local-vs-relay leg (`status_graph_scaled_live_test.go`):
+a fleet graph seed (2000 Repository nodes with an even
+canonical/stub split, 1200 name-only Workload candidates each
+with a generation-stamped scoped twin and a DEFINES edge, 600
+WorkloadInstance edges with workload_id properties — Detect
+pages 500+500+200 past two full 500-pages) on top of the
+proof's PG seed, timed flag-ON local lane through the real boot
+against the flag-OFF forward to a core serving the
+owner-backed graph reference mux, 3 warmups plus 15 alternating
+rounds per arm, median ratio inside the D6 1.50 bound.
+Measured 2026-12-02 against throwaway PostgreSQL 18 +
+Community Neo4j: hosted-readiness seed
+`pg=collectors+evidence repos=2000 candidates=1200 twins=1200
+instances=600` payload 2773 bytes local median 274268583 ns
+relay median 272848155 ns ratio 1.005; index seed
+`pg=collectors+retirements repos=2000 candidates=1200
+twins=1200 instances=600` payload 2430 bytes local median
+9506240 ns relay median 8843992 ns ratio 1.075. The
+live-postgres-status CI job gains the Neo4j service so the
+dual-store proofs run there; the graphread proof stays in
+live-neo4j. Further measured numbers land in the PR body, not
+here.
