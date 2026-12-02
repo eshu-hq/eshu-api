@@ -4,15 +4,20 @@
 package main
 
 // Shared live-probe helpers for the PR1 snapshot-core status
-// leaves (#284 collectors, #290 ingester detail, #293 pipeline).
-// The per-leaf proofs live in status_collectors_live_test.go,
-// status_ingester_detail_live_test.go, and
-// status_pipeline_live_test.go; each owns its DSN read, seed, and
-// input table, and drives the legs below through the real boot
-// (bootRetireLane) as a role holding only the statusread
-// manifest. Nothing here names the live DSN env: the lane census
-// (ci_live_lane_test.go) requires that name inside a Test
-// function, which each leaf file provides.
+// leaves (#284 collectors, #290 ingester detail, #293 pipeline)
+// and the PR2 projection leaves (#283 collector-readiness, #285
+// freshness-causality, #294 semantic-extraction). The per-leaf
+// proofs live in status_collectors_live_test.go,
+// status_ingester_detail_live_test.go,
+// status_pipeline_live_test.go,
+// status_collector_readiness_live_test.go,
+// status_freshness_causality_live_test.go, and
+// status_semantic_extraction_live_test.go; each owns its DSN
+// read, seed, and input table, and drives the legs below through
+// the real boot (bootRetireLane) as a role holding only the
+// statusread manifest. Nothing here names the live DSN env: the
+// lane census (ci_live_lane_test.go) requires that name inside a
+// Test function, which each leaf file provides.
 
 import (
 	"fmt"
@@ -67,6 +72,43 @@ VALUES ('st-tfscope', 'state_snapshot', 'terraform_state', 'st-tfscope', 'terraf
 VALUES ('terraform_state:st-tfscope:locator:lineage-1:serial:7', 'st-tfscope', 'scheduled', $1, $1, 'active')`, now)
 	db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system, source_fact_key, observed_at, ingested_at, payload)
 VALUES ('st-tf-warn-1', 'st-tfscope', 'terraform_state:st-tfscope:locator:lineage-1:serial:7', 'terraform_state_warning', 'st-tf-warn-1', 'terraform_state', 'st-tf-warn-1', $1, $1, '{"warning_kind":"state_serial_gap","reason":"seeded","severity":"warning","actionability":"operator","source":"seed","source_handle":"seed-handle"}')`, now)
+}
+
+// seedStatusFreshnessLive plants the ingesters seed plus
+// lifecycle generations the active one does not cover (pending,
+// superseded with its superseded_at, failed) and one dead-letter
+// work item in a second domain, so the causality payload's
+// generation counts, recent transitions, and pending-projection
+// dead-letter count are non-vacuous over live rows.
+func seedStatusFreshnessLive(t *testing.T, db *retireLiveDB) {
+	t.Helper()
+	seedStatusIngestersLive(t, db)
+	now := time.Now().UTC()
+	db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+VALUES ('st-scope-gen-pending', 'st-scope', 'scheduled', $1, $1, 'pending')`, now)
+	db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, superseded_at)
+VALUES ('st-scope-gen-old', 'st-scope', 'scheduled', $1, $1, 'superseded', $1)`, now)
+	db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+VALUES ('st-scope-gen-failed', 'st-scope', 'scheduled', $1, $1, 'failed')`, now)
+	db.exec(t, `INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, payload, created_at, updated_at)
+VALUES ('st-work-dl', 'st-scope', 'st-scope-gen', 'projector', 'vulnerability_impact', 'dead_letter', '{}', $1, $1)`, now)
+	db.exec(t, `ANALYZE fact_work_items`)
+}
+
+// seedStatusSemanticLive plants the ingesters seed (the scope
+// and generation the jobs' foreign keys need) plus two semantic
+// extraction jobs with distinct status, source class, and
+// provider profile, the first carrying budget metadata, so the
+// semantic payload's queue counts, provider-profile counts, and
+// budget section are non-vacuous over live rows.
+func seedStatusSemanticLive(t *testing.T, db *retireLiveDB) {
+	t.Helper()
+	seedStatusIngestersLive(t, db)
+	now := time.Now().UTC()
+	db.exec(t, `INSERT INTO semantic_extraction_jobs (job_id, work_item_id, fingerprint, scope_id, generation_id, source_class, source_id_hash, chunk_id_hash, source_hash, chunk_hash, source_version, prompt_version, redaction_version, extractor_version, extraction_mode, provider_kind, provider_profile_id, provider_profile_class, policy_state, policy_reason, guard_state, guard_reason, actor_class, acl_state, status, budget_metadata, created_at, updated_at)
+VALUES ('st-sem-1', 'st-sem-work-1', 'st-fp-1', 'st-scope', 'st-scope-gen', 'documentation', 'h1', 'h2', 'h3', 'h4', 'v1', 'v1', 'v1', 'v1', 'provider', 'openai_compatible', 'st-profile', 'managed', 'allowed', 'seeded', 'passed', 'seeded', 'operator', 'allowed', 'pending', '{"state":"within_budget","reason":"seeded","budget_unit":"tokens","estimated_input_tokens":120,"estimated_output_tokens":30,"estimated_cost_micros":450,"actual_input_tokens":100,"actual_output_tokens":25,"actual_cost_micros":400,"remaining_tokens":900,"remaining_cost_micros":5000}'::jsonb, $1, $1)`, now)
+	db.exec(t, `INSERT INTO semantic_extraction_jobs (job_id, work_item_id, fingerprint, scope_id, generation_id, source_class, source_id_hash, chunk_id_hash, source_hash, chunk_hash, source_version, prompt_version, redaction_version, extractor_version, extraction_mode, provider_kind, provider_profile_id, provider_profile_class, policy_state, policy_reason, guard_state, guard_reason, actor_class, acl_state, status, failure_class, budget_metadata, created_at, updated_at)
+VALUES ('st-sem-2', 'st-sem-work-2', 'st-fp-2', 'st-scope', 'st-scope-gen', 'code_hint', 'h5', 'h6', 'h7', 'h8', 'v1', 'v1', 'v1', 'v1', 'provider', 'openai_compatible', 'st-profile', 'managed', 'allowed', 'seeded', 'passed', 'seeded', 'operator', 'allowed', 'succeeded', '', '{}'::jsonb, $1, $1)`, now)
 }
 
 // requireStatusSnapshotMatrix boots the dest lane over the

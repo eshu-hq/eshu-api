@@ -136,6 +136,16 @@ import (
 //     widenings, disclosed in the census like
 //     collector_instances.configuration.
 //
+// PR2 (#283 collector-readiness, #285 freshness-causality, #294
+// semantic-extraction) adds no rows: #283 runs #284's identical
+// operatorStatusSelection, #285 runs the pilot's identical
+// selection (causalityStatusSelection is the zero selection plus
+// SkipTerraformStateEvidence), and #294 runs the semantic-only
+// selection's one statement over the 14 semantic_extraction_jobs
+// columns above. In particular the readiness read never touches
+// fact_records; its aggregate is the resweep-maintained summary
+// table PR1 granted.
+//
 // The role also holds the schema probe's own rows
 // (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on
 // eshu_schema_migrations), granted by the live fixture exactly as
