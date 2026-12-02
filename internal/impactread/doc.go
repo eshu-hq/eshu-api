@@ -40,9 +40,13 @@
 //     probe.go), so Probe is the dest-owned presence, privilege,
 //     and minimal-shape probe (table relkind, payload/metadata
 //     pg_catalog.jsonb) with compatible, incompatible, and absent
-//     verdicts. grants_pin_test.go pins the pinned parent the
-//     census was taken against, so a coreserve bump fails a test
-//     here until the SQL is re-censused.
+//     verdicts. grants_pin_test.go digest-pins the 36 core files
+//     the census rests on at the linked parent — the censused
+//     store SQL, the serve wiring, the leg-dispatch files that
+//     decide which store legs run, and the L7 census source below
+//     — and asserts the parent and coreserve module versions by
+//     name, so any bump or any edit to those files fails a test
+//     here until the legs and their SQL are re-censused.
 //
 // REQUIRED (not closed by this package, named here so no flag-ON
 // claim outruns it):

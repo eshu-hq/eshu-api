@@ -79,6 +79,7 @@ import (
 //     still judges EXECUTE on both readiness functions
 //     (censusFunctions in probe.go), so a REVOKE from PUBLIC probes
 //     incompatible at boot instead of failing at request time.
+//
 // Censused but NOT granted here (L7 legs, #425; recorded as
 // REQUIRED-at-L7 in doc.go with these exact columns):
 //
