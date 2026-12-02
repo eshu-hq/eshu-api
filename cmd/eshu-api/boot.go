@@ -55,6 +55,10 @@ type boot struct {
 	// (eshu-hq/eshu-api#295, #296, #310); its pool is nil unless the
 	// ON supply-chain lane opened it.
 	supplyChainReader *supplyChainReaderRuntime
+	// supplyChainSuppressionWriter is the suppression writer
+	// runtime (eshu-hq/eshu-api#443); its pool is nil unless the ON
+	// suppression lane opened it.
+	supplyChainSuppressionWriter *supplyChainSuppressionWriterRuntime
 	// codeFlowReader is the code-flow reader runtime
 	// (eshu-hq/eshu-api#383); its pool is nil unless the ON
 	// cfg-summary lane opened it.
@@ -201,11 +205,30 @@ func (s *server) build() (*boot, error) {
 	// mux once — over the supply-chain reader pool when its runtime
 	// probed one ready, store-free otherwise — and the shared-key
 	// class serves locally (cmd/eshu-api/supplychain_boot.go,
-	// cmd/eshu-api/supplychain_reader_boot.go). It runs last among
-	// the compute lanes, whose pools it budgets with.
+	// cmd/eshu-api/supplychain_reader_boot.go). It runs after the
+	// collector-failure reader, whose pool it budgets with, and
+	// before the suppression writer, which sums its demand.
 	supplyReaders := newSupplyChainReaderRuntime(b, srv, os.Getenv, s.log)
 	b.supplyChainReader = supplyReaders
-	if err := applySupplyChainCompute(srv, os.Getenv, s.apiKey, supplyReaders.source, s.log); err != nil {
+	// One scoped-token chain serves both supply-chain muxes (the
+	// read mux here and the suppression writer mux below): the
+	// first ON lane builds it, the second reuses the identical
+	// result.
+	supplyChains := &supplyChainChainSource{}
+	if err := applySupplyChainComputeChained(srv, os.Getenv, s.apiKey, supplyReaders.source, supplyChains, s.log); err != nil {
+		return fail(err)
+	}
+	// The suppression writer lane (L-SUPPRESS #443, P6) rides dark
+	// behind its own flag, invoked unconditionally after the read
+	// lane — never nested inside it. ON builds the second,
+	// suppression-only library mux over the writer pool its
+	// runtime probed ready (cmd/eshu-api/supplychain_suppression_boot.go,
+	// cmd/eshu-api/supplychain_suppression_writer_boot.go); it runs
+	// before the code-flow reader, whose joint check sums its
+	// demand.
+	suppressionWriters := newSupplyChainSuppressionWriterRuntime(b, srv, os.Getenv, s.log)
+	b.supplyChainSuppressionWriter = suppressionWriters
+	if err := applySupplyChainSuppressionCompute(srv, os.Getenv, s.apiKey, suppressionWriters.source, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
 	// The code-flow cfg-summary lane (#383) rides dark behind its

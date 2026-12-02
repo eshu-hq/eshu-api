@@ -607,11 +607,12 @@ jobs:
           done
 
   live-postgres-supplychain:
-    # Refs eshu-hq/eshu-api#295-#299, #304-#309, #310: the advisory,
-    # container-image, SBOM, and security-alert proofs of the #540
-    # ESHU_TEST_PG_DSN supply-chain family (cmd/eshu-api
+    # Refs eshu-hq/eshu-api#295-#299, #304-#309, #310, #443: the advisory,
+    # container-image, SBOM, security-alert, and suppressions proofs
+    # of the #540 ESHU_TEST_PG_DSN supply-chain family (cmd/eshu-api
     # TestSupplyChainAdvisoryLive, TestSupplyChainContainerImagesLive,
-    # TestSupplyChainSBOMLive, and TestSupplyChainSecurityAlertsLive,
+    # TestSupplyChainSBOMLive, TestSupplyChainSecurityAlertsLive, and
+    # TestSupplyChainSuppressionsLive,
     # the container-image proof carrying the
     # container column-necessity sweep inline) create scratch databases
     # and roles on a throwaway PostgreSQL. They run beside live-postgres,
@@ -664,13 +665,13 @@ jobs:
           pkgs=(./cmd/eshu-api/)
           # Capture the listing first so a compile failure fails the step
           # with its own error; list under -race so the run reuses the build.
-          listing="$(go test -race "${pkgs[@]}" -list '^TestSupplyChain(Advisory|ContainerImages|SBOM|SecurityAlerts)Live$')"
+          listing="$(go test -race "${pkgs[@]}" -list '^TestSupplyChain(Advisory|ContainerImages|SBOM|SecurityAlerts|Suppressions)Live$')"
           mapfile -t proofs < <(grep '^Test' <<<"$listing")
           if [ "${#proofs[@]}" -lt 1 ]; then
             echo "::error::no supply-chain live proof listed"
             exit 1
           fi
-          go test -race "${pkgs[@]}" -run '^TestSupplyChain(Advisory|ContainerImages|SBOM|SecurityAlerts)Live$' -count=1 -timeout 5m -v 2>&1 | tee live-postgres-supplychain.log
+          go test -race "${pkgs[@]}" -run '^TestSupplyChain(Advisory|ContainerImages|SBOM|SecurityAlerts|Suppressions)Live$' -count=1 -timeout 5m -v 2>&1 | tee live-postgres-supplychain.log
           if grep -E -- '--- SKIP' live-postgres-supplychain.log; then
             echo "::error::a supply-chain live proof skipped: the PostgreSQL proof did not run"
             exit 1

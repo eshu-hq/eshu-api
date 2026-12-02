@@ -76,6 +76,39 @@ gates the pilot with the no-core-import proof (`go list -deps` over the
 runtime packages must show no `eshu-hq/eshu` import) alongside the
 403/503 wire-shape excerpt.
 
+## Local compute (L-SUPPRESS, `eshu-hq/eshu-api#443`, P6)
+
+Since L-SUPPRESS the dispatch above is the flag-OFF default, not
+the only state. Behind the dedicated flag
+`ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE` (never the read
+flag), the same native route terminates locally: a second,
+suppression-only pinned coreserve library mux over eshu-api's
+own primary-pinned writer pool and least-privilege login role
+(`internal/supplywrite`; census in
+`docs/decisions/supplychain-read-census.md`) runs core's own
+handler and `UpsertVulnerabilitySuppression` through this same
+admission port — the frozen method set and
+`SuppressionAdmissionContractVersion` are unchanged, and dest
+still takes no direct table handle and writes no SQL: the
+library owns the store, the transaction, and every judgment
+(201/200, the 400 validation set, the AllScopes/browser-session
+403, the fixed-body store-error 500). The request reaches the
+library with its credential intact and dest pre-forges no
+authorizer verdict on this lane; the pilot authorizer above is
+the flag-OFF write-through's. Flag ON without a probed writer
+pool answers the local 503 and never forwards (the mux is built
+only over a probed pool); invalid writer configuration or a
+primary-line budget overflow refuses the boot (the writer pool
+is the seventh primary-line term: 41 at full sibling defaults
+vs the 33 share). Audit parity is unchanged: the handler emits
+no audit event on either dispatch, and dest emits none. P6
+proof — idempotency, single-transaction atomicity,
+scope-row-lock contention, least-privilege, zero core calls —
+is `TestSupplyChainSuppressionsLive` in `cmd/eshu-api`.
+Rollback is the suppression flag alone, restoring the pilot
+write-through byte-for-byte with no data migration (both
+dispatches write through the same core store).
+
 ## Native spec, D0 backfill (satellite-design Decision 5(c))
 
 The suppression OpenAPI fragment
@@ -92,8 +125,10 @@ every payload line against the pinned core sha256, and the served-spec
 lossless-assembly test pins the served path object equal to the
 fragment. This closes the Decision 5(c) gap the C-b ruling left open for
 the pilot family. No route moves in this lane: the upsert stays on its
-existing tier-C write-through dispatch, and the served-spec change is
-documentation of the already-dispatched shape.
+existing tier-C write-through dispatch (the L-SUPPRESS local-compute
+flag above landed later, over the same route and served shape), and
+the served-spec change is documentation of the already-dispatched
+shape.
 
 Rollback: delete the fragment file, its `doc.go` package, the
 `familyPaths`/`specPrefix` entries, and the `check-parity.sh` stanza;

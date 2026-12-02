@@ -107,10 +107,11 @@ func (rt *codeFlowReaderRuntime) source() (http.Handler, []string, error) {
 //  2. Validate the joint primary-line demand of every primary-line
 //     pool the boot opened — auth library, admin mutation writers,
 //     delta-union reader, collector-failure reader, supply-chain
-//     reader — plus this one, in one SaturatingAdd sum against
-//     PrimaryLine().Validate(). Overflow refuses the boot. This
-//     lane opens last, so it validates the full sum; every earlier
-//     opener validated its prefix.
+//     reader, supply-chain suppression writer — plus this one, in
+//     one SaturatingAdd sum against PrimaryLine().Validate().
+//     Overflow refuses the boot. This lane opens last, so it
+//     validates the full seven-term sum; every earlier opener
+//     validated its prefix.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned
 //     providers whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector (inside
@@ -141,12 +142,13 @@ func (rt *codeFlowReaderRuntime) build() (http.Handler, []string, error) {
 	delta := rt.b.deltaUnionPerReplicaConns
 	collector := collectorReaderPerReplicaConns(rt.b)
 	supply := supplyChainReaderPerReplicaConns(rt.b)
+	suppression := supplyChainSuppressionWriterPerReplicaConns(rt.b)
 	total := poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
 		poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
-			poolbudget.SaturatingAdd(auth, writers), delta), collector), supply), cfg.MaxConns())
+			poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(auth, writers), delta), collector), supply), suppression), cfg.MaxConns())
 	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return nil, nil, fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d + delta-union reader %d + collector-failure reader %d + supply-chain reader %d + code-flow reader %d per replica, share %d): %w",
-			auth, writers, delta, collector, supply, cfg.MaxConns(), poolbudget.PrimaryPerReplicaShare(), err)
+		return nil, nil, fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d + delta-union reader %d + collector-failure reader %d + supply-chain reader %d + supply-chain suppression writer %d + code-flow reader %d per replica, share %d): %w",
+			auth, writers, delta, collector, supply, suppression, cfg.MaxConns(), poolbudget.PrimaryPerReplicaShare(), err)
 	}
 	rt.log.Info("code-flow reader pool configured",
 		"per_replica_conns", cfg.MaxConns(),
@@ -199,8 +201,9 @@ func (rt *codeFlowReaderRuntime) build() (http.Handler, []string, error) {
 
 // laneTelemetry reuses the auth library's providers, else the
 // mutation runtime's, else the collector-failure reader's, else
-// the supply-chain reader's, and otherwise builds lane-owned
-// providers whose closer it records. owned reports the last case.
+// the supply-chain reader's, else the supply-chain suppression
+// writer's, and otherwise builds lane-owned providers whose
+// closer it records. owned reports the last case.
 func (rt *codeFlowReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
 	if lib := rt.b.libraryAuth; lib != nil && lib.telemetry != nil {
 		return lib.telemetry, false, nil
@@ -214,12 +217,27 @@ func (rt *codeFlowReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
 	if s := rt.b.supplyChainReader; s != nil && s.tel != nil {
 		return s.tel, false, nil
 	}
+	if w := rt.b.supplyChainSuppressionWriter; w != nil && w.tel != nil {
+		return w.tel, false, nil
+	}
 	tel, err := rt.buildTelemetry(rt.getenv, rt.log)
 	if err != nil {
 		return nil, false, fmt.Errorf("otel providers: %w", err)
 	}
 	rt.b.opened(otelProvidersCloser, tel.shutdown)
 	return tel, true, nil
+}
+
+// supplyChainSuppressionWriterPerReplicaConns is the per-replica
+// demand of the supply-chain suppression writer pool the boot
+// opened, read from the pool's own ceiling; zero when that lane
+// opened nothing. The writer runtime publishes it this way for
+// this lane's full-sum check, exactly as the reader does below.
+func supplyChainSuppressionWriterPerReplicaConns(b *boot) int {
+	if b == nil || b.supplyChainSuppressionWriter == nil || b.supplyChainSuppressionWriter.db == nil {
+		return 0
+	}
+	return b.supplyChainSuppressionWriter.db.Stats().MaxOpenConnections
 }
 
 // supplyChainReaderPerReplicaConns is the per-replica demand of

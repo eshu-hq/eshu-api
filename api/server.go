@@ -182,6 +182,23 @@ type Server struct {
 	// (see api/supplychain_compute.go). Zero is the
 	// SupplyChainRequestBudget default; tests shorten it.
 	supplyChainBudget time.Duration
+	// supplyChainSuppressionCompute is the suppression compute flag
+	// (see api/supplychain_suppression_compute.go). Default off: the
+	// upsert keeps its core write-through. The binary wires it from
+	// ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE at boot; tests toggle
+	// it directly. It is deliberately not the read lane's flag.
+	supplyChainSuppressionCompute bool
+	// supplyChainSuppressionLibrary is the second, suppression-only
+	// coreserve library mux behind the flag-ON lane, built over the
+	// writer pool. Nil is the unconfigured lane: flag-ON calls
+	// answer the local 503 and never forward.
+	supplyChainSuppressionLibrary http.Handler
+	// supplyChainSuppressionWriteReady reports whether the attached
+	// writer mux was built over a probed writer pool, so the upsert
+	// may be handed to it (see
+	// api/supplychain_suppression_compute.go). False keeps the route
+	// on the local 503 before the library is touched. Default false.
+	supplyChainSuppressionWriteReady bool
 	// codeFlowCfgSummaryCompute is the cfg-summary compute flag
 	// (see api/code_flow_cfg_summary_compute.go). Default off: the
 	// route keeps its core forward. The binary wires it from
