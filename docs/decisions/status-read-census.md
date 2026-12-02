@@ -558,7 +558,7 @@ these numbers.
 ## PR3 operations leaves: #291, #292
 
 Derived before wiring from the pinned handler and store SQL
-(coreserve v0.6.2, parent `internal/query/status_operations.go`,
+(coreserve v0.7.0, parent `internal/query/status_operations.go`,
 `internal/storage/postgres/status_operations.go`,
 `internal/query/operator_control_plane.go`,
 `internal/query/status_mappers.go`); the live sweeps in this

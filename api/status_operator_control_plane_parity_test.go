@@ -7,8 +7,8 @@ package api
 // flag-ON store-ready vs the pinned library mux standalone, and
 // vs the flag-OFF forward from a core origin that IS that mux.
 // Both muxes are DB nil here, so the store legs answer the
-// library's operator-control-plane 500 identically on both sides (the
-// library's DB-nil read-failed 500 must never surface here.
+// library's operator-control-plane 500 identically on both sides
+// — this suite proves the seam adds no byte; data parity
 // over the least-privilege reader role is the live proof in
 // cmd/eshu-api/status_operator_control_plane_live_test.go.
 

@@ -96,8 +96,7 @@ func TestStatusOperatorControlPlaneOnRoutingAndZeroCore(t *testing.T) {
 
 // TestStatusOperatorControlPlaneOnNoStoreAnswersLocal503 pins the
 // store gate: ON with no reader pool answers the dest local 503
-// in both Accept shapes — never the handler's dead-under-the-mux
-// never 500, never a relay, zero library
+// in both Accept shapes — never 500, never a relay, zero library
 // contact — while the static list keeps serving locally.
 func TestStatusOperatorControlPlaneOnNoStoreAnswersLocal503(t *testing.T) {
 	t.Parallel()
@@ -247,8 +246,8 @@ func TestStatusOperatorControlPlaneOnDenyBranchShapePinned(t *testing.T) {
 
 // TestStatusOperatorControlPlaneOnRealLibraryNoStoreNever500s
 // proves the store gate against the real pinned library: a
-// DB-nil mux answers this route with its own operator-control-plane 500 (the
-// library's DB-nil read-failed 500 must never surface here.
+// DB-nil mux answers this route with its own operator-control-plane 500,
+// so with the store not ready the seam must answer its
 // local 503 first.
 func TestStatusOperatorControlPlaneOnRealLibraryNoStoreNever500s(t *testing.T) {
 	t.Parallel()
