@@ -203,7 +203,8 @@ the boot chain, and this census — never parallel PRs):
   decision content is the arbiter ruling: borrow-or-nil now,
   `impactread` at the first PG leaf, never permanent
   supply-riding and never widened `supplyread` grants.
-- L6: #426 (PG anchor).
+- L6: #426 (PG anchor); closes the trace-exposure-path
+  scanner-corpus debt (see Proof).
 - L7: dual-pin pair #419+#425 together, last (Entity-pin closure
   + live/ECS grants, widest surface).
 - L8: combined live PG+Neo4j lane and live proof (see Proof).
@@ -301,6 +302,23 @@ proof. Multi-replica safety is by construction while leaves stay
 stateless read-queries with `GovernanceAudit` unwired; any leaf
 that gains shared state re-opens this census.
 
+REQUIRED (scanner-corpus debt): the corpus
+(`api/impact_corpus_test.go`) records zero statements for
+trace-exposure-path (#426) — its PG content anchor resolves
+before any graph read over the dead test DB, so the
+`buildExposurePathCypher` traversal is unscanned. The zero is
+asserted there as a named exception (`pgGatedZero`), not
+tolerated silently. L6 closure: once the impactread/content
+leg exists, record that traversal's output from the real
+handler in the corpus and flip the route to per-leg minimums
+before #426 flips.
+
+DEFER (telemetry signal): no dest-side consumer yet
+distinguishes the bridged graph verdicts in dest logs
+(`GraphReason`/`GraphStatusCode` — overflow vs connectivity
+vs deadline); that signal is required before any flag-ON live
+claim (L8) and is deliberately not built in the pilot.
+
 DEFER (live proof): data-plane correctness — real Neo4j rows,
 live Postgres content/K8s/ECS loads, byte parity against live
 core — is not probed by the P1 settlement. No CI lane today
@@ -310,7 +328,7 @@ live-proof registration guards extended, DSN-set count 4→5).
 Leaves merge dark (flag OFF) and the epic #69 checklist lines
 stay unticked until flag-on live shared-key proof exists
 (zero core-origin calls plus eshu-api store spans, ADR-0002:61)
-and the pool re-census clears 43/33; the exact blocker and
+and the pool re-census clears 41/33; the exact blocker and
 merged-dark state ride each issue as an arbiter `DEFER:` ruling
 rather than a completion claim.
 
