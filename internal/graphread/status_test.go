@@ -6,6 +6,7 @@ package graphread
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -157,6 +158,59 @@ func TestStatusVerdictBridge(t *testing.T) {
 	}
 	if !errors.Is(err, ErrGraphReadFailed) {
 		t.Errorf("unclassified failure = %v, want ErrGraphReadFailed face", err)
+	}
+}
+
+// TestStatusVerdictBridgeDeadline: the deadline verdict bridges
+// the same way, and the wrapped error keeps the closed reason/code
+// accessors the log line reads.
+func TestStatusVerdictBridgeDeadlineAndAccessors(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := statusDeadlineCtx(t)
+	defer cancel()
+
+	deadline := &fakeFactory{runErr: &ReadError{Sentinel: apilibadmin.ErrGraphReadDeadline, Reason: reasonDeadline, Code: "Neo.ClientError.Transaction.TransactionTimedOut"}}
+	_, err := newStatusTestRunner(t, deadline).Run(ctx, statusCountByStateCypher, nil)
+	if err == nil {
+		t.Fatal("deadline Run returned nil error")
+	}
+	if !errors.Is(err, apilibadmin.ErrGraphReadDeadline) || !errors.Is(err, coreDeadlineTextSentinel) {
+		t.Errorf("deadline bridge misses a sentinel side: %v", err)
+	}
+	if errors.Is(err, coreUnavailableTextSentinel) {
+		t.Errorf("deadline verdict also matches the unavailable text: %v", err)
+	}
+	if err.Error() == "" || !strings.Contains(err.Error(), "graph query exceeded its deadline") {
+		t.Errorf("bridged Error() = %q, want the wrapped verdict text only", err.Error())
+	}
+	reasoned, ok := err.(interface {
+		GraphReason() string
+		GraphStatusCode() string
+	})
+	if !ok || reasoned.GraphReason() != reasonDeadline || reasoned.GraphStatusCode() != "Neo.ClientError.Transaction.TransactionTimedOut" {
+		t.Errorf("bridged accessors = %v (ok %v), want deadline reason and the Neo.* code", reasoned, ok)
+	}
+
+	overflow := &statusVerdictError{inner: &OverflowError{Cap: 4}, text: apilibadmin.ErrGraphUnavailable.Error()}
+	if overflow.GraphReason() != reasonOverflow || overflow.GraphStatusCode() != "" {
+		t.Errorf("overflow accessors = (%q, %q), want overflow/empty", overflow.GraphReason(), overflow.GraphStatusCode())
+	}
+	plain := &statusVerdictError{inner: errors.New("plain"), text: "x"}
+	if plain.GraphReason() != "" || plain.GraphStatusCode() != "" {
+		t.Errorf("plain accessors = (%q, %q), want empty", plain.GraphReason(), plain.GraphStatusCode())
+	}
+	if _, err := NewStatusRunner(nil, testConfig(t)); err == nil {
+		t.Error("NewStatusRunner with no sessions returned nil error")
+	}
+	if _, err := OpenStatus(Config{}); err == nil {
+		t.Error("OpenStatus with invalid config returned nil error")
+	}
+	if statusParamOK(statusParamKind(99), "x") {
+		t.Error("unknown param kind accepted")
+	}
+	if err := checkStatusRequest(statusCandidatePageCypher, map[string]any{"after": "", "limit": int32(7)}, false); err != nil {
+		t.Errorf("int32 limit refused: %v", err)
 	}
 }
 

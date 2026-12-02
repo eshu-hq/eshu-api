@@ -159,6 +159,12 @@ func TestStatusGraphRuntimeOwnPoolProbesAndJoinsDrain(t *testing.T) {
 	if _, _, runs := fake.counts(); runs != 1 {
 		t.Errorf("probe runs after memoized call = %d, want 1", runs)
 	}
+	for _, pool := range b.pools {
+		pool.close(context.Background())
+	}
+	if _, closed, _ := fake.counts(); closed != 1 {
+		t.Errorf("factory closes after drain closer = %d, want the pool close (1)", closed)
+	}
 }
 
 // TestStatusGraphRuntimeProbeFailureClosesOwnPool: a probe that
@@ -221,6 +227,36 @@ func TestStatusGraphRuntimeSharesDeltaPool(t *testing.T) {
 	}
 	if _, _, runs := fake.counts(); runs != 1 {
 		t.Errorf("shared-factory probe runs = %d, want 1", runs)
+	}
+}
+
+// TestStatusGraphRuntimeEdges pins the remaining boot seams: a
+// nil logger discards, an open failure refuses, a deadline probe
+// failure names the deadline reason, and a source that returns
+// nothing at all degrades to a missing piece.
+func TestStatusGraphRuntimeEdges(t *testing.T) {
+	t.Parallel()
+
+	rt := newStatusGraphRuntime(&boot{}, func(string) string { return "" }, nil, nil)
+	if rt.log == nil {
+		t.Fatal("nil log was not replaced with a discard logger")
+	}
+	boom := errors.New("open refused")
+	rt.load = func(func(string) string, string) (graphread.Config, bool, error) {
+		return fakeStatusGraphConfig(t), true, nil
+	}
+	rt.open = func(graphread.Config) (*graphread.StatusRunner, error) { return nil, boom }
+	if _, _, err := rt.source(); !errors.Is(err, boom) {
+		t.Fatalf("open failure = %v, want the refusal", err)
+	}
+	if got := statusGraphProbeReason(context.DeadlineExceeded); got != "deadline" {
+		t.Errorf("deadline probe reason = %q, want deadline", got)
+	}
+	if _, missing, err := statusLaneGraph(func() (coreserve.GraphQuery, []string, error) { return nil, nil, nil }); err != nil || len(missing) != 1 {
+		t.Errorf("empty source = (%v, %v), want one synthesized missing piece", missing, err)
+	}
+	if _, missing, err := statusLaneGraph(nil); err != nil || len(missing) != 1 {
+		t.Errorf("nil source = (%v, %v), want one missing piece", missing, err)
 	}
 }
 
