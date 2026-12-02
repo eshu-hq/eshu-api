@@ -63,7 +63,7 @@ const (
 
 // CoreGraphError is the bridged core sentinel face. Core's impact
 // handlers classify by errors.Is(err, querycontract.ErrGraphUnavailable
-// / ErrGraphReadDeadline); coreserve v0.6.2 exports no such
+// / ErrGraphReadDeadline); the pinned coreserve exports no such
 // sentinel and dest's apilib sentinels are distinct errors.New
 // values despite identical text (pin neo4j_read_policy.go
 // documents exactly this identity trap), so reusing the delta
