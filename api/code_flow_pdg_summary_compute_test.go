@@ -165,6 +165,11 @@ func TestCodeFlowPdgSummaryOnServesLocally(t *testing.T) {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
 	counter.AssertZero(t, "pdg-summary ON success")
+
+	slash := serveCodeFlowCfg(production, codeFlowPdgSummaryPath+"/", codeFlowCfgCanonicalBody, "")
+	if slash.Code != http.StatusNotFound {
+		t.Errorf("slash twin = %d %q, want the library 404", slash.Code, slash.Body.String())
+	}
 }
 
 // TestCodeFlowPdgSummaryOffRollbackRelaysByteForByte pins the OFF
@@ -261,4 +266,22 @@ func TestCodeFlowPdgSummaryProofRead(t *testing.T) {
 			WantStatuses: []int{http.StatusUnauthorized},
 		},
 	})
+}
+
+// TestCodeFlowPdgSummaryDenyBranch pins the family authorizer
+// deny on the pdg lane: the documented 403 with zero statements
+// (reached only through the As seam today, as on cfg).
+func TestCodeFlowPdgSummaryDenyBranch(t *testing.T) {
+	t.Parallel()
+
+	handler, db := codeFlowPdgScriptedHandler(t, nil)
+	srv, _, core, _ := codeFlowPdgServer(t, handler, nil)
+	rec := httptest.NewRecorder()
+	srv.serveCodeFlowPdgSummaryLocalAs(rec, codeFlowCfgRequest(codeFlowPdgSummaryPath, codeFlowCfgCanonicalBody, ""), false)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeFlowFamilyDenyMessage) {
+		t.Errorf("deny = %d %q, want the family 403", rec.Code, rec.Body.String())
+	}
+	if db.queries.Load() != 0 || core.hits != 0 {
+		t.Errorf("deny: statements %d core hits %d, want 0 and 0", db.queries.Load(), core.hits)
+	}
 }

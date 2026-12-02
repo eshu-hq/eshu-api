@@ -10,8 +10,8 @@ pin, same 1-method admission, same grant manifest, same reader
 pool, same primary-only rule; its classification row below is
 updated in that change, and live enablement stays blocked on the
 same gates. This record observes
-the four Code-flow read routes and authorizes exactly one pilot lane
-(#383) to proceed dark (flag default OFF). It changes no behavior,
+the four Code-flow read routes and authorizes the pilot lanes
+(#383 first, #384 on the same terms) to proceed dark (flag default OFF). It changes no behavior,
 grants no credential, enables nothing live, and migrates nothing until
 the proof checklist below is green. Any lane move after this census
 must diff against this table and update it in the same change.

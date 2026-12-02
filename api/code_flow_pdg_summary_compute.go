@@ -97,7 +97,14 @@ func (s *Server) serveCodeFlowPdgSummaryRouted(w http.ResponseWriter, r *http.Re
 // serveCodeFlowPdgSummaryLocal terminates one shared-key
 // pdg-summary POST locally with zero core contact.
 func (s *Server) serveCodeFlowPdgSummaryLocal(w http.ResponseWriter, r *http.Request) {
-	s.serveCodeFlowLocalAs(w, r, true, s.codeFlowPdgSummaryHandler,
+	s.serveCodeFlowPdgSummaryLocalAs(w, r, true)
+}
+
+// serveCodeFlowPdgSummaryLocalAs is the pdg-summary spelling of
+// the shared code-flow local core (api/code_flow_local.go),
+// kept as the test seam the deny branch drives.
+func (s *Server) serveCodeFlowPdgSummaryLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+	s.serveCodeFlowLocalAs(w, r, allScopes, s.codeFlowPdgSummaryHandler,
 		codeFlowPdgSummaryBudgetMessage,
 		"eshu-api: code-flow pdg-summary compute is not configured")
 }
