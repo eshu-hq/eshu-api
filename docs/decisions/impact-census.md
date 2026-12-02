@@ -338,3 +338,42 @@ term joins at L5); the exact blocker and
 merged-dark state ride each issue as an arbiter `DEFER:` ruling
 rather than a completion claim.
 
+## L4 outcome
+
+LANDED (dark, flag `ESHU_API_IMPACT_COMPUTE`, stacked on the
+pilot): #421 entity-map, #418 contracts (non-http families
+keep the deferred empty 200), #422 explain-dependency-path,
+and #427 trace-resource-to-code each take a selector entry in
+`impactWaveTerminal` on the pilot's two-branch shape
+(`api/impact_compute_l4.go`), with per-route
+`RouteClaim{Credential:"shared-key"}` `AssertNoCorePath`,
+runtime counter + DefaultTransport tripwire at zero with the
+impact store span as local evidence, the dual differential
+(ON vs standalone mux, ON vs OFF-forward) byte-equal over the
+census valid bodies, handler-invalid bodies, both Accept
+shapes, trailing slash, and the v1 alias
+(`api/impact_l4_parity_test.go`,
+`api/impact_l4_path_parity_test.go`,
+`api/impact_l4_zero_test.go`), flag-ON relay preservation for
+foreign classes, and flag-OFF byte-identity via the untouched
+forward branch. Scoped denial shapes are proven by ON-relay
+vs OFF-relay equality (core judges empty-grant and ungranted-
+endpoint verdicts in both states); #421 claims no scoped
+support, per the scoped-negative above.
+
+REQUIRED (#424 resource-investigation, not flipped): the
+arbiter-conditioned shared-pool re-census ran before any flip
+(`api/impact_resource_pool_test.go`, paired bench in
+`api/impact_resource_bench_test.go` and docs/w5-latency.md).
+A lone request peaks at 4 in-flight statements — the entire
+4-slot shared semaphore — and at concurrency 2 and 4 zero
+requests served: every request needs all four selector legs,
+so any overlap with another graph consumer refuses a leg and
+fails the whole request with the retryable verdict, where the
+relay serves from core's own pool. The route keeps
+forwarding; it flips only after the graph-pool split/sizing
+decision the arbiter deferred to this evidence (no second
+pool or raised cap is taken in L4: the fleet ceiling in
+`internal/graphread/budget.go` is arbiter-ruled and
+unmeasured against the server).
+
