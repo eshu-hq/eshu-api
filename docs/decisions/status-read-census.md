@@ -398,3 +398,126 @@ alias) vs relay 75,092; ingester-detail local 4,949/4,820 vs
 relay 73,722; pipeline local 28,266 vs relay 75,149. The repo
 read-latency family gate (`.github/workflows/read-latency.yml`,
 D6 terminated-vs-relay legs) runs in CI on this head.
+
+## PR2 projection leaves: #283, #285, #294
+
+Derived before wiring from the pinned handler and store SQL
+(coreserve v0.6.2, parent `internal/query/status.go` Mount,
+`status_collector_readiness.go`, `status_freshness_causality.go`,
+`status_semantic_extraction.go`, `status_mappers.go`,
+`internal/storage/postgres/status.go`); the live sweeps in this
+PR validate or correct every row below, and the proofs
+paragraph at the end of this section records the executed
+outcome. All three are PostgreSQL reads only, read-only, and
+wire `needsStore` true: flag ON with no probed reader pool
+answers the dest local 503 before the library, never the
+library's DB-nil 500. The shared-key class serves locally;
+foreign classes keep the D6 relay, and flag OFF is the
+byte-identical forward, as on the pilot and PR1.
+
+Headline grant verdict: this PR adds **zero** grant rows. The
+only census delta these leaves carry over PR0 — the collector
+fact-evidence read behind `operatorStatusSelection()` — landed
+with #284 in PR1 (`collector_evidence_summary` 9 columns,
+`ingestion_scopes.collector_kind`), and #285/#294 execute only
+statements PR0 already censused. No grant is widened here, and
+`fact_records` is explicitly not part of #283: the readiness
+payload projects the same collector evidence #284 reads, whose
+aggregate the resweep maintains in the summary table.
+
+### #283 collector-readiness
+
+`GET /api/v0/status/collector-readiness` plus alias
+`GET /api/v0/collector-readiness` (`getCollectorReadiness`,
+status_collector_readiness.go). The handler runs
+`operatorStatusSelection()` with `DefaultOptions()` — the
+identical selection #284 collectors runs — and projects the
+report's collector evidence into per-family promotion proofs
+(`collector.PromotionProofs`, staleness judged against the
+snapshot `AsOf` with the 24 h `DefaultPromotionStaleAfter`), so
+its grant delta over the landed PR1 manifest is **zero**. The
+handler caches the computed payload for 30 s in two slots
+(unscoped and scoped — the scoped payload redacts instance
+IDs). The cache lives on the `StatusHandler`, so each
+library-mux instance carries its own: the live proof boots a
+fresh mux per seed group and never compares across a warmed
+cache. Failure shape: the library 500 `collector readiness
+status read failed` (a fenced reader maps to the retryable 503
+naming `operations.collector_readiness_status` — library
+behavior, rides unchanged); a nil reader 503s in the handler
+but is unreachable under the mux. Gate verdict: `needsStore`
+true.
+
+### #285 freshness-causality
+
+`GET /api/v0/status/freshness-causality`
+(`getFreshnessCausality`, status_freshness_causality.go). The
+handler runs `causalityStatusSelection()`
+(status_mappers.go:75-79): the zero selection with only
+`SkipTerraformStateEvidence` set — byte-identical to the
+pilot's `ingesterStatusSelection()` (`SnapshotSelection{}` plus
+`WithoutTerraformStateEvidence()`, which sets exactly that
+bit) — and projects raw+report in memory (generations,
+transitions, causes, pending projection; scope/generation IDs
+withheld from scoped callers). Grant delta: **zero**, the same
+selection PR0's #289/#290 oracle already proved. Standard-mode
+snapshot, so the live proof runs both summary gate states as
+PR0 did. Failure shape: the library 500 `freshness causality
+status read failed`. Gate verdict: `needsStore` true.
+
+### #294 semantic-extraction
+
+`GET /api/v0/status/semantic-extraction`
+(`getSemanticExtractionStatus`,
+status_semantic_extraction.go:32) → `LoadSemanticExtractionStatus`
+→ `SemanticOnlySnapshotSelection()`. The store short-circuits
+the semantic-only mode before every other section and before
+the summary gates (status.go:149-157): exactly one statement,
+`SemanticExtractionObservabilityQuery` over
+`semantic_extraction_jobs`, reading exactly the 14 columns PR0
+granted (`status`, `source_class`, `provider_kind`,
+`provider_profile_id`, `provider_profile_class`, `policy_state`,
+`policy_reason`, `guard_state`, `guard_reason`, `actor_class`,
+`acl_state`, `failure_class`, `budget_metadata`, `updated_at`).
+Grant delta: **zero**. DB-nil nuance: the handler's nil-reader
+branch answers a zero-shape 200, but under the mux the reader
+is a non-nil guard, so a DB-nil mux answers the library 500
+`semantic extraction status read failed` — the degrade is dead
+under the mux and this leaf must never wire `needsStore` false
+on its account. Gate verdict: `needsStore` true; the live
+proof has no summary-gate leg because the semantic-only read
+never reaches the gates.
+
+### PR2 proofs (executed)
+
+Recorded after the wiring below landed; see the PR body for
+the commands. Unit/parity: per-leaf compute, parity, and bench
+suites under `api/status_collector_readiness_*`,
+`api/status_freshness_causality_*`, and
+`api/status_semantic_extraction_*` (OFF rollback byte-identical
+on every spelling, ON `local_ok` with zero core hits by stub
+counter, `CoreCallCounter`, default-transport tripwire, and
+AST `RouteClaims` per spelling, ON-no-store local 503
+never-500 in both Accept shapes against the real DB-nil
+library, the D6 gate matrix, and differential parity against
+the standalone library mux and the OFF forward over that mux;
+the DB-nil spot-check gains the four new spellings' own
+read-failed 500s). Live (PostgreSQL 18):
+`TestStatusCollectorReadinessLive`,
+`TestStatusFreshnessCausalityLive`, and
+`TestStatusSemanticExtractionLive` in `cmd/eshu-api/` serve
+each leaf through the real boot as a role holding only the
+(unchanged) manifest, byte-identical to the owner-backed mux
+over seeded rows — a collector-evidence summary row that
+carries the readiness payload's git entry, lifecycle
+generations plus a dead-letter work item that carry the
+causality counts, and semantic jobs whose queue and budget
+sections surface — with least-privilege SQLState sweeps (the
+readiness sweep pins that `fact_records` stays at its #293
+six columns, never wider), column-necessity drops on the
+columns each leaf executes, grant-revoked-after-boot legs,
+dead-DSN 503 legs, both summary gate states for #283/#285
+(none for #294, above), a fresh boot per seed group for #283's
+30 s cache, and the OFF pool-never-opened rollback. Measured
+numbers land in the PR body, not here, so this record cannot
+go stale against a re-run.
