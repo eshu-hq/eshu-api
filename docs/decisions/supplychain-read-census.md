@@ -427,7 +427,16 @@ derived branch the read-mode substitution closes with a literal
 false and in the static branch its literal true short-circuits,
 so the planner eliminates them before the privilege check —
 every one of their columns served byte-identically revoked in
-the necessity sweep (settled live on PG18). The
+the necessity sweep (settled live on PG18). The two
+`scanner_static_impact_*` tables the static branch's outer
+EXISTS names sit behind the same literal-true short-circuit
+at this pin; they stay granted for the protected statement
+text the library ships alongside the executed one, and the
+sweep exempts their 16 columns by exact name rather than
+claiming a serve degrade no executed statement produces. The
+sweep also pins the winners watermark ahead of the run: its
+2-minute freshness flip otherwise degrades winners targets
+mid-sweep for reasons unrelated to any revoke. The
 `scanner_image_target_sources` manifest-evidence columns are
 excluded on the same evidence (only the eliminated `binding.*`
 lateral named them). If a later pin opens the protected-reads
@@ -462,7 +471,9 @@ suppression-state outcome legs, found/no-evidence/ambiguous
 explain shapes, both not-ready 503 shapes, a keyset second
 page, least-privilege over the accumulated union, a
 revoke-one-column necessity sweep over this leaf's 235 new
-census columns, negative-grant, grant-revoked-after-boot,
+census columns (219 serve-proven; the 16
+`scanner_static_impact_*` columns exempted by exact name per
+the exclusion above), negative-grant, grant-revoked-after-boot,
 store-down, and OFF-rollback legs
 (`cmd/eshu-api/supplychain_impact_live_test.go` and siblings;
 the sweep runs as its own top-level live test over its own

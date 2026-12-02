@@ -32,13 +32,18 @@ var impactGateInputs = []struct {
 	{"explain ambiguous", "/api/v0/supply-chain/impact/explain?cve_id=CVE-2024-0001&package_id=npm:lodash", http.StatusOK},
 }
 
-// requireImpactGateMatrix boots dest under gates and requires
-// byte parity with the same-gates reference on the subset.
-func requireImpactGateMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, gates map[string]string) {
+// requireImpactGateMatrix boots dest under gates in plan mode
+// and requires byte parity with the same-gates reference on the
+// subset. The mode is a leg axis, not a constant: the winners
+// supports derivation's planner-elimination claim (the dead
+// advisory-vector branch) only holds if it also holds under
+// generic plans, so the gate combinations run under
+// force_generic_plan as well as auto.
+func requireImpactGateMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, gates map[string]string, mode string) {
 	t.Helper()
 	core := screamingCore(t)
 	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
+	b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, mode), gates))
 	if !strings.Contains(logs.String(), `"store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}

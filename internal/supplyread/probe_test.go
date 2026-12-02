@@ -315,6 +315,27 @@ func TestProbeSecuritySchemaVerdicts(t *testing.T) {
 	})
 }
 
+// TestProbeQueryGuardsAbsentSchema pins the existence guards
+// around the privilege functions: on PostgreSQL 18
+// has_schema_privilege raises when the schema does not exist
+// (and has_column_privilege when the column does not), which
+// would file a failed probe instead of the closed-vocabulary
+// "schema eshu_security" / "<table>.<column>" missing rows the
+// Report contract names. The fake driver cannot evaluate SQL,
+// so this pins the statement text; the guarded CASE semantics
+// (absent names file granted=false, never raise) were settled
+// against a live PostgreSQL 18 catalog.
+func TestProbeQueryGuardsAbsentSchema(t *testing.T) {
+	for _, want := range []string{
+		"CASE WHEN EXISTS (\n           SELECT 1\n           FROM pg_catalog.pg_namespace AS n\n           WHERE n.nspname = want.schema_name\n       ) THEN has_schema_privilege(want.schema_name, 'USAGE')\n            ELSE FALSE\n       END",
+		"WHEN NOT EXISTS (\n           SELECT 1\n           FROM pg_catalog.pg_attribute AS a",
+	} {
+		if !strings.Contains(probeQuery, want) {
+			t.Fatalf("probeQuery lacks the existence guard %q: an absent schema or column must file missing, never raise", want)
+		}
+	}
+}
+
 func TestProbeShortReadFails(t *testing.T) {
 	if _, err := Probe(context.Background(), probeDB(t, fullCensusRows()[:3], nil)); err == nil {
 		t.Fatal("a short probe read must fail, never read compatible")

@@ -300,11 +300,13 @@ func TestSupplyChainImpactLive(t *testing.T) {
 			requireImpactMatrix(t, db, reader, reference, mode, nil)
 		})
 	}
-	for _, combo := range supplyGateCombos() {
-		t.Run("gates/"+combo.name, func(t *testing.T) {
-			ref := supplyReferenceMux(t, ownerDB, combo.gates)
-			requireImpactGateMatrix(t, db, reader, ref, combo.gates)
-		})
+	for _, mode := range []string{"auto", "force_generic_plan"} {
+		for _, combo := range supplyGateCombos() {
+			t.Run("gates/"+mode+"/"+combo.name, func(t *testing.T) {
+				ref := supplyReferenceMux(t, ownerDB, combo.gates)
+				requireImpactGateMatrix(t, db, reader, ref, combo.gates, mode)
+			})
+		}
 	}
 	t.Run("gates/cross-gate inequality", func(t *testing.T) {
 		requireImpactGateInequalities(t, db, reader)

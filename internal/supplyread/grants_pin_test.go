@@ -13,10 +13,10 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 103 core files the Grants
+// pinnedCensusSources pins, by sha256, the 104 core files the Grants
 // census and the lane's execution rest on (one map entry per file:
 // 21 L-ADV files, the 12 L-CIMG files under their own comment
-// below, and the 70 L-IMPACT files under theirs) at the linked
+// below, and the 71 L-IMPACT files under theirs) at the linked
 // parent module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261201152459-294076df39ba, coreserve v0.6.0): the store
 // SQL the census was taken from, plus the execution-deciding files
@@ -78,8 +78,9 @@ var pinnedCensusSources = map[string]string{
 	// included), the read-route gate decision, the four route
 	// handlers with the cloud/kubernetes/runtime-context probes and
 	// repository selector they run, the cloud owner-ledger store,
-	// and the migrations defining the supports, winners, and
-	// watermark tables. impact/findings.go and the serve wiring are
+	// and the migrations defining the supports (the key_presence
+	// bitmask included), winners, and watermark tables.
+	// impact/findings.go and the serve wiring are
 	// already pinned in the L-ADV block above.
 	"internal/query/supply/chain/impact/aggregates.go":                                                  "2d23c8598e7d1088a6a321b51306ae559374ece28e3f3d72de61a7270042aeab",
 	"internal/query/supply/chain/impact/aggregates_queries.go":                                          "f0ce01281aca8745644bb263124d5b08e7be2fcd5a07b94da1197acfe59187e5",
@@ -151,6 +152,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/331_supply_chain_impact_winners_payload.sql":                  "c3179cbcf63f56d81c7fc9eef4872148d4fe4a8671b66c5b10d076c979cea5bb",
 	"internal/storage/postgres/migrations/338_supply_chain_impact_finding_supports.sql":                 "9355b094248c1efc43b060e499f5931ae9bdd3932fcbba20fbac996faf79f5e6",
 	"internal/storage/postgres/migrations/350_supply_chain_impact_finding_supports_stable_fact_key.sql": "ccc38b897b2e04bfed6fc0df1401d55e43a8e765da3cd1f4945a8030d83d62a1",
+	"internal/storage/postgres/migrations/362_supply_chain_impact_supports_key_presence.sql":            "401269fc49a983b3837dc5f7b0af63771596b888254bf9902babc9d441793da3",
 }
 
 // TestPinnedCensusSource fails when the linked core module's advisory

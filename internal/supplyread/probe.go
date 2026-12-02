@@ -96,10 +96,21 @@ type Report struct {
 // view exception stays named to its one public object: a
 // same-named object in another schema can only pass the table
 // branch, exactly as a same-named public table cannot pass the
-// view branch.
+// view branch. The privilege functions sit behind existence
+// guards: has_schema_privilege raises (does not return false)
+// when the schema is absent, and has_column_privilege likewise
+// for an absent column, so unguarded calls would file a failed
+// probe where the Report contract names a missing schema or
+// column (settled against PostgreSQL 18).
 const probeQuery = `
 SELECT DISTINCT 'schema', want.schema_name, TRUE,
-       has_schema_privilege(want.schema_name, 'USAGE'), TRUE
+       CASE WHEN EXISTS (
+           SELECT 1
+           FROM pg_catalog.pg_namespace AS n
+           WHERE n.nspname = want.schema_name
+       ) THEN has_schema_privilege(want.schema_name, 'USAGE')
+            ELSE FALSE
+       END, TRUE
 FROM unnest($1::text[], $2::text[], $3::text[]) AS want(schema_name, table_name, column_name)
 UNION ALL
 SELECT DISTINCT 'table',
@@ -141,6 +152,16 @@ SELECT 'column',
              AND NOT a.attisdropped
        ),
        CASE WHEN to_regclass(want.schema_name || '.' || want.table_name) IS NULL THEN FALSE
+            WHEN NOT EXISTS (
+           SELECT 1
+           FROM pg_catalog.pg_attribute AS a
+           JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
+           JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+           WHERE n.nspname = want.schema_name
+             AND c.relname = want.table_name
+             AND a.attname = want.column_name
+             AND NOT a.attisdropped
+       ) THEN FALSE
             ELSE has_column_privilege(want.schema_name || '.' || want.table_name, want.column_name, 'SELECT')
        END,
        CASE WHEN want.column_name NOT IN ('payload', 'winning_row') THEN TRUE

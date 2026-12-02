@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -70,11 +71,14 @@ func requireImpactLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 	}
 }
 
+// impactNecessityColumn is one census column under sweep.
+type impactNecessityColumn struct{ schema, table, column string }
+
 // impactNecessityColumns enumerates every census column this leaf
 // added: the new objects' columns plus the widened rows'
 // additions, read back out of the manifest so a widened census
 // sweeps its own additions.
-func impactNecessityColumns(t *testing.T) []struct{ schema, table, column string } {
+func impactNecessityColumns(t *testing.T) []impactNecessityColumn {
 	t.Helper()
 	newObjects := map[string]bool{
 		"graph_node_owner": true, "package_manifest_consumption_key_backfill_markers": true,
@@ -105,19 +109,19 @@ func impactNecessityColumns(t *testing.T) []struct{ schema, table, column string
 			"stable_fact_key", "subject_digest", "suppression_state",
 		},
 	}
-	var out []struct{ schema, table, column string }
+	var out []impactNecessityColumn
 	for _, g := range supplyread.Grants() {
 		switch {
 		case newObjects[g.Table]:
 			for _, c := range g.Columns {
-				out = append(out, struct{ schema, table, column string }{g.Schema, g.Table, c})
+				out = append(out, impactNecessityColumn{g.Schema, g.Table, c})
 			}
 		case widened[g.Table] != nil:
 			for _, c := range widened[g.Table] {
 				if !slices.Contains(g.Columns, c) {
 					t.Fatalf("manifest %s row lacks this leaf's column %q", g.Table, c)
 				}
-				out = append(out, struct{ schema, table, column string }{g.Schema, g.Table, c})
+				out = append(out, impactNecessityColumn{g.Schema, g.Table, c})
 			}
 		}
 	}
@@ -137,9 +141,16 @@ func TestSupplyChainImpactColumnNecessityLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset: the supply-chain impact necessity proof needs a live database")
 	}
 	db := newRetireLiveDB(t, base)
-	reader := db.createLoginRole(t, "sin", slices.Concat(supplyread.Grants(), coreserve.AdminMutationSchemaProbeGrants()))
-	seedImpactLive(t, db)
-	requireImpactColumnNecessity(t, db, reader)
+	requireImpactColumnNecessity(t, db)
+}
+
+// impactNecessityShardCount bounds the sweep's parallelism:
+// one shard per independent reader role (see
+// requireImpactColumnNecessity), sized to the cores the test
+// process may use and capped where more shards would spend
+// their gain re-serving baselines.
+func impactNecessityShardCount() int {
+	return min(12, max(1, runtime.GOMAXPROCS(0)))
 }
 
 // requireImpactColumnNecessity proves every column this leaf
@@ -148,9 +159,137 @@ func TestSupplyChainImpactColumnNecessityLive(t *testing.T) {
 // differently. Targets span both gate muxes over the reader's own
 // pool so legacy, winners, supplement, image, aggregate, grouped,
 // explain, readiness, and cloud-probe statements all parse-check.
-func requireImpactColumnNecessity(t *testing.T, db *retireLiveDB, reader liveRole) {
+//
+// The proof is per column and unchanged by the sharding: each
+// shard owns a reader role holding the full census, a role pool,
+// and both gate muxes, and sweeps its columns sequentially
+// (revoke, serve until a target degrades, regrant). Shards run
+// in parallel only because a revoke on one role cannot move a
+// serve on another. Sequentially this sweep
+// measured past the fixture's 4-minute deadline (and left no
+// headroom in the live-postgres lane's 5-minute binary budget);
+// sharded it pays the same per-column serves concurrently over
+// independent backends.
+func requireImpactColumnNecessity(t *testing.T, db *retireLiveDB) {
 	t.Helper()
-	roleDB, err := sql.Open("pgx", db.roleDSN(reader, "auto"))
+	seedImpactLive(t, db)
+	// Pin the winners watermark an hour ahead: the aggregate
+	// guard refuses winners routes once it ages past the
+	// 2-minute freshness window, so a sweep that crosses the
+	// window mid-run flips those targets for reasons unrelated
+	// to any revoke and counterfeits a degrade for every column
+	// swept after the flip (observed: the sequential sweep
+	// crossed it, which masked the planner-eliminated columns
+	// exempted below).
+	db.exec(t, `UPDATE supply_chain_impact_winners_materialization SET materialized_at = now() + interval '1 hour'`)
+	columns := impactNecessityColumns(t)
+	exempt := requireImpactNecessityExemptionsCurrent(t, columns)
+	grants := slices.Concat(supplyread.Grants(), coreserve.AdminMutationSchemaProbeGrants())
+	shards := impactNecessityShards(columns, impactNecessityShardCount())
+	t.Logf("column necessity sweep: %d census columns in %d shards (%d planner-eliminated exemptions)", len(columns), len(shards), exempt)
+	for i, shard := range shards {
+		reader := db.createLoginRole(t, fmt.Sprintf("sin%d", i), grants)
+		t.Run(fmt.Sprintf("shard-%d", i), func(t *testing.T) {
+			t.Parallel()
+			requireImpactColumnNecessityShard(t, db, reader, shard)
+		})
+	}
+}
+
+// impactNecessityExempt names, column by column, the only
+// census columns this sweep does not serve-prove: the two
+// scanner_static_impact_* tables the static-authority EXISTS
+// names. At the pin every executed statement substitutes the
+// protected-reads marker closed, so that EXISTS sits behind a
+// literal-true OR and the planner eliminates it before the
+// privilege check (settled live on PG18, minimal analog and
+// full sweep): no serve degrades when these grants are
+// revoked, and claiming one would counterfeit the proof. They
+// stay granted for the protected statement text the library
+// ships alongside the executed one; if a later pin executes
+// it, the digest pin forces a re-census and this exemption is
+// revisited. The set is exact: a census widening of either
+// table fails requireImpactNecessityExemptionsCurrent instead
+// of sweeping (or silently exempting) the new column.
+var impactNecessityExempt = map[string][]string{
+	"scanner_static_impact_finding_authority_revisions": {
+		"advisory_dependency_count", "finding_fact_id", "finding_payload_sha256",
+		"impact_fencing_token", "impact_generation_id", "impact_scope_id",
+		"pinned_database_identity", "pinned_role_policy_revision",
+	},
+	"scanner_static_impact_public_advisory_evidence": {
+		"activation_epoch", "evidence_fact_id", "evidence_payload_sha256",
+		"finding_fact_id", "generation_receipt_id", "impact_fencing_token",
+		"registration_epoch", "registration_id",
+	},
+}
+
+// requireImpactNecessityExemptionsCurrent fails unless the
+// exempt set is exactly the swept columns of its tables, and
+// returns the exemption count.
+func requireImpactNecessityExemptionsCurrent(t *testing.T, columns []impactNecessityColumn) int {
+	t.Helper()
+	n := 0
+	for table, cols := range impactNecessityExempt {
+		var swept []string
+		for _, cc := range columns {
+			if cc.table == table {
+				swept = append(swept, cc.column)
+			}
+		}
+		slices.Sort(swept)
+		want := slices.Sorted(slices.Values(cols))
+		if !slices.Equal(swept, want) {
+			t.Fatalf("%s: swept columns %v, exempt set %v: a census change to an exempt table needs a conscious exemption edit", table, swept, want)
+		}
+		n += len(cols)
+	}
+	return n
+}
+
+// impactNecessityShards partitions columns into at most n
+// shards round-robin in manifest order. Per-column cost is
+// dominated by which target first degrades, which clusters by
+// table, so dealing columns across shards spreads the heavy
+// tables evenly instead of stranding one shard with a whole
+// expensive table group; a table split across shards only
+// costs each extra shard one un-hinted first column.
+func impactNecessityShards(columns []impactNecessityColumn, n int) [][]impactNecessityColumn {
+	shards := make([][]impactNecessityColumn, n)
+	for i, cc := range columns {
+		shards[i%n] = append(shards[i%n], cc)
+	}
+	out := shards[:0]
+	for _, shard := range shards {
+		if len(shard) > 0 {
+			out = append(out, shard)
+		}
+	}
+	return out
+}
+
+// requireImpactColumnNecessityShard sweeps one shard's columns
+// over its own role. The pool pins force_generic_plan:
+// branches whose elimination depends on parameter values
+// privilege-check only under a generic plan, so under auto a
+// column's necessity would depend on how often this pool
+// happened to execute the statement before the revoke (the
+// plan-cache switch) — history, not proof. Target order per
+// column is an adaptive hint only: targets that degraded an
+// earlier column of the
+// same table go first (they read that table, so they are the
+// cheapest probe of the next one), then every remaining target
+// in baseline order — a column is judged unnecessary only after
+// every target served byte-identically, exactly as the fixed
+// order judged. Restore after the regrant is proven by
+// has_column_privilege as the role (the regrant itself is the
+// only fact the next column's baseline needs; PostgreSQL
+// rechecks column privileges per execution), and the shard
+// closes by re-serving every target against its baseline, so a
+// silently lost grant still fails the sweep.
+func requireImpactColumnNecessityShard(t *testing.T, db *retireLiveDB, reader liveRole, columns []impactNecessityColumn) {
+	t.Helper()
+	roleDB, err := sql.Open("pgx", db.roleDSN(reader, "force_generic_plan"))
 	if err != nil {
 		t.Fatalf("open role pool: %v", err)
 	}
@@ -196,25 +335,56 @@ func requireImpactColumnNecessity(t *testing.T, db *retireLiveDB, reader liveRol
 		t.Fatalf("baseline winners findings = %d %q, want the winners-only row", baseline[1].code, baseline[1].body)
 	}
 
-	columns := impactNecessityColumns(t)
+	priority := map[string][]int{}
+	order := func(cc impactNecessityColumn) []int {
+		seen := map[int]bool{}
+		var out []int
+		for _, i := range priority[cc.schema+"."+cc.table] {
+			if !seen[i] {
+				seen[i] = true
+				out = append(out, i)
+			}
+		}
+		for i := range targets {
+			if !seen[i] {
+				out = append(out, i)
+			}
+		}
+		return out
+	}
+	swept := 0
 	for _, cc := range columns {
+		if slices.Contains(impactNecessityExempt[cc.table], cc.column) {
+			continue
+		}
+		swept++
 		db.exec(t, fmt.Sprintf(`REVOKE SELECT (%q) ON TABLE "%s"."%s" FROM "%s"`, cc.column, cc.schema, cc.table, reader.name))
-		degraded := false
-		for i, tg := range targets {
-			if got := serve(tg); got != baseline[i] {
-				degraded = true
+		degradedAt := -1
+		for _, i := range order(cc) {
+			if got := serve(targets[i]); got != baseline[i] {
+				degradedAt = i
 				break
 			}
 		}
 		db.exec(t, fmt.Sprintf(`GRANT SELECT (%q) ON TABLE "%s"."%s" TO "%s"`, cc.column, cc.schema, cc.table, reader.name))
-		if !degraded {
+		var restored bool
+		if err := roleDB.QueryRowContext(db.ctx, `SELECT has_column_privilege($1, $2, 'SELECT')`, cc.schema+"."+cc.table, cc.column).Scan(&restored); err != nil || !restored {
+			t.Fatalf("%s.%s.%s: re-grant not in force (restored=%v, err=%v)", cc.schema, cc.table, cc.column, restored, err)
+		}
+		if degradedAt < 0 {
 			t.Errorf("%s.%s.%s: every sweep target served byte-identically without the grant; the census grants a column nothing on the serve path reads",
 				cc.schema, cc.table, cc.column)
 			continue
 		}
-		if got := serve(targets[0]); got != baseline[0] {
-			t.Fatalf("%s.%s.%s: baseline not restored after re-grant: %d %q", cc.schema, cc.table, cc.column, got.code, got.body)
+		key := cc.schema + "." + cc.table
+		if !slices.Contains(priority[key], degradedAt) {
+			priority[key] = append([]int{degradedAt}, priority[key]...)
 		}
 	}
-	t.Logf("column necessity sweep: swept %d census columns", len(columns))
+	for i, tg := range targets {
+		if got := serve(tg); got != baseline[i] {
+			t.Errorf("target %d not restored to baseline after the sweep: %d %q, want %d", i, got.code, got.body, baseline[i].code)
+		}
+	}
+	t.Logf("column necessity sweep shard: swept %d of %d census columns", swept, len(columns))
 }
