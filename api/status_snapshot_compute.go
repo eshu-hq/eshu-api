@@ -13,9 +13,17 @@ import (
 // ESHU_API_STATUS_COMPUTE flag and the untouched D6 wave gate,
 // their terminals picked per wave entry by d6WaveTerminal
 // (api/supplychain_compute.go). The census is
-// docs/decisions/status-read-census.md (PR1 section).
+// docs/decisions/status-read-census.md (PR1 section). PR2 adds
+// the projection leaves on the same terms: #283
+// collector-readiness (both spellings; the handler's 30 s
+// readiness cache lives inside the library mux instance, so
+// nothing dest-side caches), #285 freshness-causality, and #294
+// semantic-extraction (its handler's nil-reader zero-shape 200
+// is dead under the mux — a DB-nil mux 500s it — so it wires
+// needsStore true like every other leaf here; census PR2
+// section).
 //
-// All three are PostgreSQL snapshot reads with no static shape:
+// All six are PostgreSQL snapshot reads with no static shape:
 // a DB-nil library mux answers each with its own read-failed 500
 // (executed in api/status_ingesters_parity_test.go), so every
 // wrapper below wires needsStore true — flag ON with no probed
@@ -39,6 +47,14 @@ const (
 	statusIngesterDetailPath      = "/api/v0/status/ingesters/{ingester}"
 	statusIngesterDetailAliasPath = "/api/v0/ingesters/{ingester}"
 	statusPipelinePath            = "/api/v0/status/pipeline"
+)
+
+// Projection route paths the D6 wave carries for PR2.
+const (
+	statusCollectorReadinessPath      = "/api/v0/status/collector-readiness"
+	statusCollectorReadinessAliasPath = "/api/v0/collector-readiness"
+	statusFreshnessCausalityPath      = "/api/v0/status/freshness-causality"
+	statusSemanticExtractionPath      = "/api/v0/status/semantic-extraction"
 )
 
 // serveStatusCollectorsRouted is the flag switch for the
@@ -109,5 +125,82 @@ func (s *Server) serveStatusPipelineLocal(w http.ResponseWriter, r *http.Request
 // serveStatusPipelineLocalAs is the pipeline lane's testable core:
 // the shared local serve behind the store-ready gate.
 func (s *Server) serveStatusPipelineLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+	s.serveStatusLocalAs(w, r, allScopes, true)
+}
+
+// serveStatusCollectorReadinessRouted is the flag switch for the
+// collector-readiness spellings: OFF serves the core forward
+// untouched; ON serves the local lane. The two branches stay
+// textually separate so the census can certify the ON lane
+// core-free while the OFF lane keeps its documented forward.
+func (s *Server) serveStatusCollectorReadinessRouted(w http.ResponseWriter, r *http.Request) {
+	if s.statusCompute {
+		s.serveStatusCollectorReadinessLocal(w, r)
+		return
+	}
+	s.serveD6Terminated(w, r)
+}
+
+// serveStatusCollectorReadinessLocal terminates one shared-key
+// collector-readiness GET locally with zero core contact.
+func (s *Server) serveStatusCollectorReadinessLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveStatusCollectorReadinessLocalAs(w, r, true)
+}
+
+// serveStatusCollectorReadinessLocalAs is the readiness lane's
+// testable core: the shared local serve behind the store-ready
+// gate.
+func (s *Server) serveStatusCollectorReadinessLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+	s.serveStatusLocalAs(w, r, allScopes, true)
+}
+
+// serveStatusFreshnessCausalityRouted is the flag switch for the
+// freshness-causality spelling: OFF serves the core forward
+// untouched; ON serves the local lane.
+func (s *Server) serveStatusFreshnessCausalityRouted(w http.ResponseWriter, r *http.Request) {
+	if s.statusCompute {
+		s.serveStatusFreshnessCausalityLocal(w, r)
+		return
+	}
+	s.serveD6Terminated(w, r)
+}
+
+// serveStatusFreshnessCausalityLocal terminates one shared-key
+// freshness-causality GET locally with zero core contact.
+func (s *Server) serveStatusFreshnessCausalityLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveStatusFreshnessCausalityLocalAs(w, r, true)
+}
+
+// serveStatusFreshnessCausalityLocalAs is the causality lane's
+// testable core: the shared local serve behind the store-ready
+// gate.
+func (s *Server) serveStatusFreshnessCausalityLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+	s.serveStatusLocalAs(w, r, allScopes, true)
+}
+
+// serveStatusSemanticExtractionRouted is the flag switch for the
+// semantic-extraction spelling: OFF serves the core forward
+// untouched; ON serves the local lane.
+func (s *Server) serveStatusSemanticExtractionRouted(w http.ResponseWriter, r *http.Request) {
+	if s.statusCompute {
+		s.serveStatusSemanticExtractionLocal(w, r)
+		return
+	}
+	s.serveD6Terminated(w, r)
+}
+
+// serveStatusSemanticExtractionLocal terminates one shared-key
+// semantic-extraction GET locally with zero core contact.
+func (s *Server) serveStatusSemanticExtractionLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveStatusSemanticExtractionLocalAs(w, r, true)
+}
+
+// serveStatusSemanticExtractionLocalAs is the semantic lane's
+// testable core: the shared local serve behind the store-ready
+// gate. needsStore stays true: the handler's nil-reader
+// zero-shape 200 is dead under the library mux (its DB-nil
+// answer is the read-failed 500), so a store-less boot answers
+// the lane's local 503 here instead.
+func (s *Server) serveStatusSemanticExtractionLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	s.serveStatusLocalAs(w, r, allScopes, true)
 }
