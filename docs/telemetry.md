@@ -145,6 +145,11 @@ The collector-failure reader pool (`eshu-hq/eshu-api#322`, either read
 flag on) registers as `collector_failure_read`, adds 2 at the default
 ceiling to the same joint primary-line check, and reuses the auth
 library's or the mutation lanes' providers before building its own.
+The code-flow reader pool (`eshu-hq/eshu-api#383`, cfg-summary flag
+on) registers as `code_flow_read`, adds 2 at the default ceiling to
+the same joint primary-line check (it opens last, so its check
+validates the full sum), and reuses an earlier lane's providers
+before building its own.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity
@@ -572,6 +577,21 @@ logs `delta-union reader pool configured` with `per_replica_conns` and
 compute lane wired`; no `eshu_api_db_pool_*` series and no
 connect-failure counter exist for `delta_union_read` (pgxpool exposes
 no `sql.DB` for `RegisterDBStats` and no connector hook).
+The flag-on cfg-summary lane (`eshu-hq/eshu-api#383`) adds no log
+line of its own per query: the request line files its dispatch
+outcome on the native lane (`local_ok` for every library answer
+except a `503`, `local_503`, or `local_retryable_503` when the
+503 carries `Retry-After`) with `core_latency_ms` 0, and its store
+span is one `postgresql/read` per statement core's reader runs
+(`code-flow read`, emitted at the pool connector). Core's bounded
+connector on the reader pool also writes its own
+`postgres.store.error` record for a failed statement, as on the
+sibling reader lanes. The code-flow reader pool logs
+`code-flow reader pool configured` with `per_replica_conns` and
+`primary_line_total` at boot, and its schema probe logs the admin
+mutation probe lines with `role` `code-flow reader`. Its gauges
+and `eshu_api_db_pool_connect_failures_total` register under
+`pool="code_flow_read"`.
 Shutdown drain (`eshu-hq/eshu-api#499`) logs at most four kinds of
 line, all closed vocabularies or integers (no DSN, key, or error
 text). `eshu-api drain started` (info) carries `signal` (`SIGTERM`,
@@ -589,7 +609,7 @@ three, since no request was forced.
 began), `abandoned_requests` (still running after the 5 s settle), and
 `drain_budget_ms`; the process then exits `1`. `eshu-api pool close
 timed out` (error) carries `pool` (`otel_providers`, `auth_library_pools`,
-`admin_mutation_pools`, `collector_failure_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
+`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
 within the 5 s bound. `auth_library_pools` is the auth library session,
 audit, admin read, session write, identity login, identity write, admin write, provider write, provider read, provider probe, SAML login, and OAuth login pools, opened only with `ESHU_API_AUTH_COMPUTE` on
 and one of their DSNs set; it closes last, because pools close in reverse open order and
@@ -600,7 +620,10 @@ only when a collector-failure read flag is on and
 `ESHU_API_COLLECTOR_FAILURE_READ_DSN` is set. `delta_union_read_pool`
 is the delta-union reader pool, opened only when
 `ESHU_API_DELTA_UNION_COMPUTE` is on and
-`ESHU_API_DELTA_UNION_READ_DSN` is set. When the reader builds its own
+`ESHU_API_DELTA_UNION_READ_DSN` is set. `code_flow_read_pool` is
+the code-flow reader pool, opened only when
+`ESHU_API_CODE_FLOW_CFG_SUMMARY_COMPUTE` is on and
+`ESHU_API_CODE_FLOW_READ_DSN` is set. When the reader builds its own
 OTEL providers (no auth library and no mutation runtime), `otel_providers` is
 opened first and closes after this pool, which closes in reverse open order.
 With the compute flag on, `otel_providers` closes first: it

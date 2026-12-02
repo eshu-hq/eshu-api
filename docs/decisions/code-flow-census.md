@@ -1,6 +1,10 @@
 # Code-flow census — P0 record for pilot #383 (`POST /api/v0/code/flow/cfg-summary`)
 
-**Status** — P0 census + decision record, docs-only. This record observes
+**Status** — P0 census + decision record. The dark pilot lane it
+authorizes has landed on this branch behind
+`ESHU_API_CODE_FLOW_CFG_SUMMARY_COMPUTE` (default OFF; live
+enablement remains BLOCKED on the re-census and selector parity
+below). This record observes
 the four Code-flow read routes and authorizes exactly one pilot lane
 (#383) to proceed dark (flag default OFF). It changes no behavior,
 grants no credential, enables nothing live, and migrates nothing until
@@ -226,11 +230,11 @@ evidence showing zero core-origin calls plus store-query spans
 
 | ADR leg | Pilot proof | Status in this census |
 | --- | --- | --- |
-| Census: no reachable `forwardToCore` on the ON lane | `AssertNoCorePath` RouteClaim per (pattern, handler, credential class) for cfg-summary ON; pdg/reaching/taint still forward | REQUIRED before pilot PR merges; not claimed by this record |
-| Runtime: zero core-origin calls | counting-transport / `InstallCoreCallCounter` delta 0 on the P-READ proof (`coreCalls=0`) | REQUIRED; not claimed by this record |
-| Runtime: store-query spans | >= 1 `postgresql/read` span through the real reader path (coreserve reader over the least-privilege pool) | REQUIRED; not claimed by this record |
-| Differential parity | body + status + selected-headers equal vs core for the corpus outcomes (200 bounded evidence, 400 repo-required/malformed, 403 grant-denied, 501 unsupported profile, fixed-message 500, store-unavailable 503, graph-deadline 504, retryable 503 with `Retry-After`, unfollowed redirect) in both negotiated shapes, cfg-summary only — plus the non-canonical-selector divergence case above. Header parity is body/status/selected-headers only: the dispatch layer sets correlation headers and drops `Content-Length` by design, so "bytes unmodified" never meant all headers | REQUIRED; not claimed by this record |
-| Latency | gate + authorizer overhead bound (`BenchmarkCodeFlowTerminatedPOST` vs `BenchmarkCodeFlowRelayPOST` pattern, `contracts/code-flow-termination.md:62-67`) plus the pilot's store-leg baseline at production scale | REQUIRED; not claimed by this record |
+| Census: no reachable `forwardToCore` on the ON lane | `AssertNoCorePath` RouteClaim per (pattern, handler, credential class) for cfg-summary ON; pdg/reaching/taint still forward | LANDED dark with the pilot lane: `TestCodeFlowCfgSummaryCensus` + `TestCodeFlowCfgSummaryWaveTerminalSelector` |
+| Runtime: zero core-origin calls | counting-transport / `InstallCoreCallCounter` delta 0 on the P-READ proof (`coreCalls=0`) | LANDED: `TestCodeFlowCfgSummaryProofRead` (positive control `TestZeroCore_PositiveControlRelayCountsOne` retained) |
+| Runtime: store-query spans | >= 1 `postgresql/read` span through the real reader path (coreserve reader over the least-privilege pool) | LANDED: one span per real query at the `internal/codeflowread` connector, proven over the real coreserve reader on a scripted database |
+| Differential parity | body + status + selected-headers equal vs core for the corpus outcomes (200 bounded evidence, 400 repo-required/malformed, 403 grant-denied, 501 unsupported profile, fixed-message 500, store-unavailable 503, graph-deadline 504, retryable 503 with `Retry-After`, unfollowed redirect) in both negotiated shapes, cfg-summary only — plus the non-canonical-selector divergence case above. Header parity is body/status/selected-headers only: the dispatch layer sets correlation headers and drops `Content-Length` by design, so "bytes unmodified" never meant all headers | LANDED as byte parity against the directly mounted coreserve handler (same core code) for 200, 400 repo-required/malformed, fixed-message 500, store-unavailable 503, and the unsupported-language 200, in both negotiated shapes, plus the divergence 400 (`TestCodeFlowCfgSummaryOnServesLocally`, `TestCodeFlowCfgSummaryOnCoreOrder`). The OFF lane keeps `TestCodeFlowTerminatedMatchesRelayByteForByte` for the full relay corpus |
+| Latency | gate + authorizer overhead bound (`BenchmarkCodeFlowTerminatedPOST` vs `BenchmarkCodeFlowRelayPOST` pattern, `contracts/code-flow-termination.md:62-67`) plus the pilot's store-leg baseline at production scale | REQUIRED before any live enablement; not claimed by the dark lane |
 
 Also required with the proofs: route-table / spec-snapshot re-pin only
 if a pattern or the spec changes (zero diff expected on the dark
