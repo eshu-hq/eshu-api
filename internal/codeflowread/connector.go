@@ -6,7 +6,6 @@ package codeflowread
 import (
 	"context"
 	"database/sql/driver"
-	"errors"
 
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
@@ -139,6 +138,9 @@ func (c *spanConn) ExecContext(ctx context.Context, query string, args []driver.
 	if execer, ok := c.inner.(driver.ExecerContext); ok {
 		return execer.ExecContext(ctx, query, args)
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	stmt, err := c.inner.Prepare(query)
 	if err != nil {
 		return nil, err
@@ -201,13 +203,15 @@ func (s *spanStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (d
 	if execer, ok := s.inner.(driver.StmtExecContext); ok {
 		return execer.ExecContext(ctx, args)
 	}
-	return nil, errors.New("codeflowread: statement has no context exec")
+	// ErrSkip asks database/sql to fall back to the legacy Exec;
+	// any other error here would block a statement it could run.
+	return nil, driver.ErrSkip
 }
 
 func (s *spanStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
 	querier, ok := s.inner.(driver.StmtQueryContext)
 	if !ok {
-		return nil, errors.New("codeflowread: statement has no context query")
+		return nil, driver.ErrSkip
 	}
 	rows, err := querier.QueryContext(ctx, args)
 	if err != nil {
