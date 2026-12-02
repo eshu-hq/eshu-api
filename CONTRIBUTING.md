@@ -22,8 +22,9 @@ security-alert, and suppressions proofs of that family on their own
 binary clock; same fail-on-skip),
 `live-postgres-supplychain-impact` (the impact serve matrix alone on
 its own clock; same fail-on-skip), `live-postgres-status` (the status
-ingesters proof of that family on its own binary clock; same
-fail-on-skip), `live-postgres-supplychain-sweeps`
+ingesters, collectors, ingester-detail, and pipeline proofs of that
+family on their own binary clock; same fail-on-skip),
+`live-postgres-supplychain-sweeps`
 (the impact column-necessity sweep alone on its own clock; same
 fail-on-skip), `auth-g2-fixtures` (the `cmd/eshu-api`
 `TestFixture_AuthG2*` differential suites against their own throwaway

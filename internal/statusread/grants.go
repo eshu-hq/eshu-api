@@ -22,9 +22,10 @@ import (
 // The list handler (internal/query/status.go listIngesters) is a
 // static payload enriched, when a reader is wired, from
 // ReadStatusSnapshotFiltered with ingesterStatusSelection() — the
-// zero SnapshotSelection plus SkipTerraformStateEvidence, so the
-// collector fact-evidence and registry-collector fact_records
-// aggregates never run and no fact_records column is granted. The
+// zero SnapshotSelection plus SkipTerraformStateEvidence, so on
+// this selection the collector fact-evidence and registry-
+// collector aggregates never run (the wider PR1 selections that
+// do run them are censused below). The
 // census unions both stored-summary gate states (the stored model
 // row in status_summary_snapshots and the live statements), as the
 // supply-chain census unions its gate states; the detail sibling
@@ -110,6 +111,31 @@ import (
 //     pass_duration_ms, row_count, rows, schema_version,
 //     source_sha256). The upsert is the writer's, never this role's.
 //
+// PR1 (#284 collectors, #290 ingester detail, #293 pipeline) adds
+// only the columns the wider snapshot selections execute beyond
+// the pilot's (see docs/decisions/status-read-census.md):
+//
+//   - #290 runs the pilot's identical selection: no delta.
+//   - #284 (operatorStatusSelection) adds the collector
+//     fact-evidence read (status_collector_evidence.go over
+//     collector_evidence_summary.go's activeCollectorScopesCTE):
+//     ingestion_scopes gains collector_kind, and
+//     collector_evidence_summary (collector_instance_id,
+//     collector_kind, evidence_source, generation_id,
+//     last_ingested_at, last_observed_at, observation_count,
+//     scope_id, source_system — never materialized_at) joins the
+//     manifest. The read never touches fact_records; the resweep
+//     maintains the summary table.
+//   - #293 (pipelineStatusSelection) adds the Terraform-state
+//     evidence read (terraform/state/status.go live statements,
+//     unioned with the stored terraform_state model row on
+//     status_summary_snapshots above): ingestion_scopes gains
+//     payload and scope_kind, and fact_records (fact_id,
+//     fact_kind, generation_id, observed_at, payload, scope_id)
+//     joins the manifest. Both payload columns are whole JSONB
+//     widenings, disclosed in the census like
+//     collector_instances.configuration.
+//
 // The role also holds the schema probe's own rows
 // (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on
 // eshu_schema_migrations), granted by the live fixture exactly as
@@ -130,6 +156,10 @@ var grants = []coreserve.AdminMutationGrant{
 		Columns: []string{"account_id", "api_call_count", "budget_exhausted", "collector_instance_id", "commit_status", "credential_failed", "failure_class", "failure_message", "last_completed_at", "last_observed_at", "last_started_at", "last_successful_at", "region", "relationship_count", "resource_count", "service_kind", "status", "tag_observation_count", "throttle_count", "updated_at", "warning_count"},
 	},
 	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "collector_evidence_summary", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"collector_instance_id", "collector_kind", "evidence_source", "generation_id", "last_ingested_at", "last_observed_at", "observation_count", "scope_id", "source_system"},
+	},
+	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "collector_generation_dead_letters", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"collector_kind", "failure_class", "last_dead_lettered_at", "replay_count", "source_system", "status"},
 	},
@@ -144,6 +174,10 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "cross_scope_completion_upgrade_markers", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"marker_name"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"fact_id", "fact_kind", "generation_id", "observed_at", "payload", "scope_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_work_items", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -163,7 +197,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"active_generation_id", "scope_id", "source_system", "status"},
+		Columns: []string{"active_generation_id", "collector_kind", "payload", "scope_id", "scope_kind", "source_system", "status"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "reducer_waiting_items", Privilege: coreserve.AdminMutationPrivilegeSelect,

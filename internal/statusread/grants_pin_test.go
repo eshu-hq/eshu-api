@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 40 core files the Grants
+// pinnedCensusSources pins, by sha256, the 48 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261202023614-8b87ff529ab3, coreserve v0.6.2): the route
@@ -24,8 +24,12 @@ import (
 // work with its blockage and readiness fragments, coordinator with
 // its backpressure/pacing/terminal-failure legs, degraded
 // drilldown, AWS, infra fence, vulnerability, semantic, and the
-// stored-summary read), plus the migrations defining
-// fact_work_items' full column set (the SELECT * work input).
+// stored-summary read), the PR1 wider selections' extra SQL
+// (the collector fact-evidence read and its active-scopes CTE,
+// the Terraform-state live statements and their stored-model
+// encoding), plus the migrations defining fact_work_items' full
+// column set (the SELECT * work input) and the ingestion_scopes,
+// fact_records, and collector_evidence_summary columns PR1 adds.
 // coreserve exports no status-read manifest, so the dest manifest
 // rests on having read exactly this code; any edit to a pinned
 // file, a comment included, needs a reviewed re-census of grants.go
@@ -73,6 +77,14 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/333_projector_source_paced_waits.sql":              "a515c9de888c429b2d5f855d710d80c972929573f383d5548dab74aa30b3a9bb",
 	"internal/storage/postgres/migrations/334_fact_work_items_replay_attempt_baseline.sql":   "01b34d1e47815656588a5e6aa5159a53cf7c0ec526ba3135c85d1174cf5ad735",
 	"internal/storage/postgres/migrations/382_cross_scope_completion_semantic_targeting.sql": "2d8fca4ea4dbc137cf0eba5d3ead364de78fa200b848e4dfcee1da003efd51fe",
+	"internal/storage/postgres/status_collector_evidence.go":                                 "42f771e102d133b2451b0f413a80823b766303ab74a11c26ab57c98c6f633b5f",
+	"internal/storage/postgres/collector_evidence_summary.go":                                "b02c72e72f03bf5ccae9471173edaca9b8d880129eadd530228b41876782a037",
+	"internal/storage/postgres/terraform/state/status.go":                                    "e369480104e5d6eade7f9d06c90b1767a6db6dd7567f1c7f17915c64dc6fe61d",
+	"internal/storage/postgres/terraform/state/summary.go":                                   "ec3f65348ab89bf40720fddcfb7e08c7380da1b44055fd5b024a91a3f5305bfc",
+	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                          "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
+	"internal/storage/postgres/migrations/003_fact_records.sql":                              "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
+	"internal/storage/postgres/migrations/036_collector_evidence_summary.sql":                "172929c082e1acb8b8516ed14598fd47ba94702537a95b8fc1e4ce04f6d09ad0",
+	"internal/storage/postgres/migrations/296_collector_evidence_summary_instance_id.sql":    "c73898391b889bf378000a241cbf1aa8f692eb521f898586dc5a80a578600e88",
 }
 
 // TestPinnedCensusSource fails when the linked core module's status

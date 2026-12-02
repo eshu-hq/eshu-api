@@ -100,6 +100,8 @@ func TestStatusDBNilMuxSpotCheckNeedsStore500s(t *testing.T) {
 	for _, tc := range []struct{ target, detail string }{
 		{"/api/v0/status/pipeline", "pipeline status read failed"},
 		{"/api/v0/status/ingesters/repository", "ingester status read failed"},
+		{"/api/v0/status/collectors", "collector status read failed"},
+		{"/api/v0/collectors", "collector status read failed"},
 	} {
 		rec := serveScannerIdentical(library, tc.target, "")
 		if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), tc.detail) {

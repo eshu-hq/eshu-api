@@ -231,12 +231,13 @@ func TestApplyStatusComputeInvalidSummaryConfigRefusesBoot(t *testing.T) {
 	}
 }
 
-// TestApplyStatusComputeOnNoStoreListLocalAndDetailForwards pins
+// TestApplyStatusComputeOnNoStoreListLocalAndSnapshot503 pins
 // the mixed lane at boot: ON with a missing reader serves the
-// static list locally with zero core calls, the unwired detail
-// keeps its core forward, and one error line names the missing
-// piece without logging a value.
-func TestApplyStatusComputeOnNoStoreListLocalAndDetailForwards(t *testing.T) {
+// static list locally with zero core calls, the store-backed
+// detail (wired since PR1, #290) answers the local 503 before the
+// library instead of keeping its PR0 core forward, and one error
+// line names the missing piece without logging a value.
+func TestApplyStatusComputeOnNoStoreListLocalAndSnapshot503(t *testing.T) {
 	t.Parallel()
 
 	core, hits := countingCore(t)
@@ -257,8 +258,10 @@ func TestApplyStatusComputeOnNoStoreListLocalAndDetailForwards(t *testing.T) {
 	if rec := bootServeSupply(srv, "key", "/api/v0/status/ingesters"); rec.Code != http.StatusOK || hits.Load() != 0 {
 		t.Errorf("list ON no store = %d with %d core hits, want the local 200", rec.Code, hits.Load())
 	}
-	if rec := bootServeSupply(srv, "key", "/api/v0/status/ingesters/repository"); rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits.Load() != 1 {
-		t.Errorf("detail ON = %d %q with %d core hits, want the untouched forward", rec.Code, rec.Body.String(), hits.Load())
+	for _, target := range []string{"/api/v0/status/ingesters/repository", "/api/v0/status/collectors", "/api/v0/status/pipeline"} {
+		if rec := bootServeSupply(srv, "key", target); rec.Code != http.StatusServiceUnavailable || hits.Load() != 0 {
+			t.Errorf("%s ON no store = %d %q with %d core hits, want the local 503 and no forward", target, rec.Code, rec.Body.String(), hits.Load())
+		}
 	}
 }
 
