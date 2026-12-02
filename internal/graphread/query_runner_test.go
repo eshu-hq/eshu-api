@@ -372,6 +372,36 @@ func TestQueryRunner_RecordsImpactSpan(t *testing.T) {
 	}
 }
 
+// TestQueryRunner_RecordsSpanPerAttempt pins the ruling's
+// one-span-per-driver-statement granularity (Q1.5): a Run
+// that retries on unavailability records one span per
+// attempt, each on its own fresh session, not one per Run.
+func TestQueryRunner_RecordsSpanPerAttempt(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeFactory{
+		rows:    []map[string]any{{"n": int64(1)}},
+		runErrs: []error{&ReadError{Sentinel: apilibadmin.ErrGraphUnavailable, Reason: reasonConnectivity}},
+	}
+	q := newTestQueryRunner(t, fake)
+	ctx, rec := withRecorder(context.Background())
+	if _, err := q.Run(ctx, "MATCH (n) RETURN n.name", nil); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := fake.sessionsOpened(); got != 2 {
+		t.Fatalf("sessions opened = %d, want 2 (one per attempt)", got)
+	}
+	spans := rec.Snapshot()
+	if len(spans) != 2 {
+		t.Fatalf("spans = %v, want one per attempt (2)", spans)
+	}
+	for _, span := range spans {
+		if span.Name != ImpactSpanName {
+			t.Fatalf("span = %+v, want the fixed impact span", span)
+		}
+	}
+}
+
 // TestSource_SharesOneSemaphore proves the delta Runner and the
 // QueryRunner contend for the same slots: a delta statement
 // holding the only slot makes the impact call overflow.

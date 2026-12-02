@@ -37,9 +37,10 @@ import (
 // unavailability only, fail-fast overflow on the shared slots
 // semaphore (never queue-and-serialize).
 
-// ImpactSpanName is the store span name emitted once per call that
-// reaches the graph on the impact lane. It is fixed text: no
-// statement, host, or credential.
+// ImpactSpanName is the store span name emitted once per driver
+// statement attempt on the impact lane (one per attempt, retry
+// included; ruling Q1.5). It is fixed text: no statement, host,
+// or credential.
 const ImpactSpanName = "graphread.impact_graph_query"
 
 // Core public graph-read texts (pin querycontract/graphreaderr.go).
@@ -178,11 +179,6 @@ func (q *QueryRunner) Run(ctx context.Context, cypher string, params map[string]
 		return nil, &CoreGraphError{text: coreTextUnavailable, Reason: reasonOverflow}
 	}
 
-	storespans.RecordStoreSpan(ctx, storespans.StoreSpan{
-		System:    storespans.StoreSystemNeo4j,
-		Operation: storespans.StoreOpRead,
-		Name:      ImpactSpanName,
-	})
 	readCtx, cancel := context.WithTimeout(ctx, q.readTimeout)
 	defer cancel()
 
@@ -235,7 +231,10 @@ func checkImpactStatement(cypher string) error {
 	return nil
 }
 
-// attempt runs the statement once on a fresh read session.
+// attempt runs the statement once on a fresh read session,
+// recording the store span here so it lands once per driver
+// statement, retry attempts included (ruling Q1.5) — and
+// only once the driver is actually about to be asked.
 func (q *QueryRunner) attempt(readCtx context.Context, cypher string, params map[string]any) ([]map[string]any, error) {
 	session := q.sessions.NewReadSession(readCtx)
 	if session == nil {
@@ -253,6 +252,11 @@ func (q *QueryRunner) attempt(readCtx context.Context, cypher string, params map
 	if txTimeout <= 0 {
 		return nil, context.DeadlineExceeded
 	}
+	storespans.RecordStoreSpan(readCtx, storespans.StoreSpan{
+		System:    storespans.StoreSystemNeo4j,
+		Operation: storespans.StoreOpRead,
+		Name:      ImpactSpanName,
+	})
 	return session.Run(readCtx, cypher, params, txTimeout)
 }
 
