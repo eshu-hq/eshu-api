@@ -451,7 +451,12 @@ func requireSupplyLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		`SELECT cursor_scope_id FROM supply_chain_impact_finding_supports_backfill`,
 		`SELECT dirty_version FROM supply_chain_impact_finding_supports_dirty`,
 		`SELECT source_count FROM supply_chain_impact_canonical_winners`,
-		`SELECT count(*) FROM workflow_work_items`,
+		// workflow_work_items joined the union census with
+		// L-SECALERT (the classifier reads it), so the denied
+		// probe rides container_image_identity_support_sets:
+		// never granted across the whole union, never read by
+		// any landed leaf.
+		`SELECT count(*) FROM container_image_identity_support_sets`,
 	}
 	for _, table := range []string{"fact_records", "ingestion_scopes", "advisory_catalog_rollup"} {
 		denied = append(denied,

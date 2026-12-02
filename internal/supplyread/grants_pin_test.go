@@ -13,11 +13,11 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 112 core files the Grants
+// pinnedCensusSources pins, by sha256, the 136 core files the Grants
 // census and the lane's execution rest on (one map entry per file:
 // 21 L-ADV files, the 12 L-CIMG files under their own comment
-// below, the 71 L-IMPACT files under theirs, and the 8 L-SBOM
-// files under theirs) at the linked
+// below, the 71 L-IMPACT files under theirs, the 8 L-SBOM files
+// under theirs, and the 24 L-SECALERT files under theirs) at the linked
 // parent module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261201152459-294076df39ba, coreserve v0.6.0): the store
 // SQL the census was taken from, plus the execution-deciding files
@@ -168,6 +168,44 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/sbom_attestation_attachment_aggregates_handler.go": "1aaa427625ad94c871cfc839a537937e96c4cb33b95ffab8027104297862f752",
 	"internal/query/supply/chain/sbom_attestation_attachment_scope.go":              "5498acd2de2ef614e4799f19c6ba9d2c5c38566951b641d701a944b1269d0ff4",
 	"internal/query/supply/chain/store_sbom_attestation.go":                         "164ba20490ad583ff3e84c5a6943126d53f44ccd6559ad257a3e4ceb083829cb",
+	// L-SECALERT (#307/#308/#309): the alerts list and aggregate
+	// stores with their SQL and shard grant disjuncts, the three
+	// route handlers with scope enforcement, the empty-answer
+	// classifier (verdict, grant-slug, queue, unread legs) with
+	// its Postgres store, the store ports, the execution-deciding
+	// scope files (the target-set payload key and the shard
+	// partition/retirement/scope-id code the pinned SQL and the
+	// verdict interpolate), and the migrations defining
+	// scope_generations, fact_work_items, workflow_work_items
+	// (+failure classification), and the security-alert
+	// read-state tables. handler.go, repository_selector.go, and
+	// the serve wiring are already pinned above. Primary paths
+	// add zero columns; the classifier adds the rows grants.go
+	// records.
+	"internal/scope/security_alert_target_set.go":                                             "8e3547b3627d076c39f0d8844e05c13b6d54cc9d6e895e0da5625d2a6247f0aa",
+	"internal/scope/org/shard/partition.go":                                                   "d5b4977a048cd77fa29ee86f0ae89bd130dfe4818c9ba031352c4dccb537bd09",
+	"internal/scope/org/shard/retirement.go":                                                  "59622cf1dbdd94bee8034db9d8ecab51a85a44fab294212329b47f7682fd1d0c",
+	"internal/scope/org/shard/scope_id.go":                                                    "d183d20b03d59c630806dc1686d23065cc433bc921983015a2785a8c48138058",
+	"internal/query/supply/chain/alerts/store.go":                                             "62491d0a0f573646b38cc8398ffb3480eea4911e8c906d0f34f421a859c578df",
+	"internal/query/supply/chain/alerts/queries.go":                                           "e548517dda23dd39380a96052e6370f61c0f8b8f2e079f084dac0c1d1723d79e",
+	"internal/query/supply/chain/alerts/aggregates.go":                                        "3b1d56cc1df78711d435b409f03f54dc46420d88e39c87e80f1cec7096e9a319",
+	"internal/query/supply/chain/alerts/aggregate_queries.go":                                 "f1147b6c5587a7db141536505d508b2dea40416a7e3b6fb8ac62c57539d9a0b7",
+	"internal/query/supply/chain/alerts/grant_scope.go":                                       "4f55e8e9f436f95bef460186ee3ee218b2fc2bc95480c2299982a7d0f0fd53fd",
+	"internal/query/supply/chain/security_alerts.go":                                          "40926fd2cd86ee88dd811a01dc1520834d3a28051ad62a37eca7110c432ab3da",
+	"internal/query/supply/chain/security_alert_reconciliation_aggregates_handler.go":         "6a704746a4f627092744df474b9bf605e9a10b04202db78356101dacf8627d2e",
+	"internal/query/supply/chain/security_alert_reconciliation_scope.go":                      "d34c2f7f7bee0c1eaf82fb0947058a3cb4ed9117bff6d8c02ceb60256997a752",
+	"internal/query/supply/chain/security_alert_collection_state.go":                          "a9abe94bf343c3037bfb93fb66d1d345a4a998c199ee28a1d4fdb704fff35d10",
+	"internal/query/supply/chain/security_alert_coverage_truth.go":                            "fb3d0f035f33926e3895e7a847c5fbac860c84624b09fd0ea3d8fc161035e346",
+	"internal/query/supply/chain/security_alert_grant_scope.go":                               "7b2106d89a065524774a0a3f33d51df475b5a484bbfb39fcac57183837bea35f",
+	"internal/query/supply/chain/security_alert_reconciliation_queue.go":                      "39680eba1088ed8d426f6da7690f08173fc9c0ba8f32e0567ef8f3d1fea8d895",
+	"internal/query/supply/chain/security_alert_unread_reason.go":                             "40fb288eb74ea48919306c2a59b33acda29865a20941f8afc05365e00185ec86",
+	"internal/query/supply/chain/store_security_alert.go":                                     "061858e55af53cf49f552ef4a55f48424faffd02c1656c4f07c2792632601ada",
+	"internal/query/security_alert_collection_state_postgres.go":                              "145289e776ef6b6ea5b2cf33ec8a15645a32e6d401cdc34ecbee2f965817dc5e",
+	"internal/storage/postgres/migrations/002_scope_generations.sql":                          "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
+	"internal/storage/postgres/migrations/005_fact_work_items.sql":                            "1ec8e11fcab1e34bc5655e2a0e72f7d30181d3f3a81e737a85e22adf416b61df",
+	"internal/storage/postgres/migrations/014_workflow_control_plane.sql":                     "9be1e2752e027d9638c40edadc2c66be610b57b78a51fddfa31cb049c82a791a",
+	"internal/storage/postgres/migrations/185_workflow_work_items_failure_classification.sql": "7e1e00a2ea37f2d6c05617a1056ccd256d99c877ec24d108fa96896c8a020922",
+	"internal/storage/postgres/migrations/230_security_alert_target_read_states.sql":          "6d848dedd4024f28d4848de632e263383a2358826d085b60eb3d8971dd690a77",
 }
 
 // TestPinnedCensusSource fails when the linked core module's advisory
