@@ -71,13 +71,19 @@ func (c *spanConn) PrepareContext(ctx context.Context, query string) (driver.Stm
 
 func (c *spanConn) Close() error { return c.inner.Close() }
 
-func (c *spanConn) Begin() (driver.Tx, error) { return c.inner.Begin() }
+// Begin is the legacy driver.Conn entry: it routes through
+// BeginTx, which database/sql prefers whenever both exist.
+func (c *spanConn) Begin() (driver.Tx, error) {
+	return c.BeginTx(context.Background(), driver.TxOptions{})
+}
 
 func (c *spanConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
 	if beginner, ok := c.inner.(driver.ConnBeginTx); ok {
 		return beginner.BeginTx(ctx, opts)
 	}
-	return c.inner.Begin()
+	// driver.Conn still requires the legacy Begin; forwarding it is
+	// the only path for a connection without ConnBeginTx.
+	return c.inner.Begin() //nolint:staticcheck // SA1019: legacy Begin is the required fallback here.
 }
 
 func (c *spanConn) Ping(ctx context.Context) error {
@@ -142,7 +148,7 @@ func (c *spanConn) ExecContext(ctx context.Context, query string, args []driver.
 	for i, arg := range args {
 		values[i] = arg.Value
 	}
-	return stmt.Exec(values) //nolint:wrapcheck // driver errors pass through database/sql unchanged.
+	return stmt.Exec(values) //nolint:staticcheck,wrapcheck // SA1019: legacy Stmt.Exec is the no-context-exec fallback; driver errors pass through database/sql unchanged.
 }
 
 func (c *spanConn) queryViaStmt(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
@@ -150,7 +156,7 @@ func (c *spanConn) queryViaStmt(ctx context.Context, query string, args []driver
 	if err != nil {
 		return nil, err
 	}
-	rows, err := stmt.Query(namedValues(args))
+	rows, err := stmt.Query(namedValues(args)) //nolint:staticcheck // SA1019: stmt is the span wrapper; its Query carries the prepare context.
 	if err != nil {
 		_ = stmt.Close()
 		return nil, err
@@ -177,11 +183,11 @@ func (s *spanStmt) Close() error  { return s.inner.Close() }
 func (s *spanStmt) NumInput() int { return s.inner.NumInput() }
 
 func (s *spanStmt) Exec(args []driver.Value) (driver.Result, error) {
-	return s.inner.Exec(args) //nolint:wrapcheck // driver errors pass through database/sql unchanged.
+	return s.inner.Exec(args) //nolint:staticcheck,wrapcheck // SA1019: driver.Stmt still requires Exec; driver errors pass through database/sql unchanged.
 }
 
 func (s *spanStmt) Query(args []driver.Value) (driver.Rows, error) {
-	rows, err := s.inner.Query(args)
+	rows, err := s.inner.Query(args) //nolint:staticcheck // SA1019: driver.Stmt still requires Query.
 	if err != nil {
 		return nil, err
 	}
