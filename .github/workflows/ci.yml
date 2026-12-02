@@ -62,9 +62,11 @@
 #   4-vCPU runner, so with any sibling in the binary the 5-minute clock
 #   expires mid-proof. Same gate as run-test; a ci-complete need.
 # - `live-postgres-status` (Refs eshu-hq/eshu-api#289) runs the status
-#   family's live proof (cmd/eshu-api TestStatusIngestersLive) against
-#   its own throwaway postgres:18-alpine service container, under
-#   -race, and fails if it skips, so the status family carries its own
+#   family's live proofs (cmd/eshu-api TestStatusIngestersLive,
+#   TestStatusCollectorsLive, TestStatusIngesterDetailLive, and
+#   TestStatusPipelineLive) against its own throwaway
+#   postgres:18-alpine service container, under -race, and fails if
+#   any of them skips, so the status family carries its own
 #   5-minute binary clock like the supply-chain siblings. live-postgres
 #   excludes the family with -skip. Same gate as run-test; a
 #   ci-complete need.
@@ -822,14 +824,15 @@ jobs:
           done
 
   live-postgres-status:
-    # Refs eshu-hq/eshu-api#289: the status ingesters proof
-    # (cmd/eshu-api TestStatusIngestersLive) of the #540
-    # ESHU_TEST_PG_DSN family, on its own 5-minute binary clock like
-    # the supply-chain siblings. ci_live_postgres_test.go requires
+    # Refs eshu-hq/eshu-api#289: the status live proofs
+    # (cmd/eshu-api TestStatusIngestersLive, TestStatusCollectorsLive,
+    # TestStatusIngesterDetailLive, and TestStatusPipelineLive) of the
+    # #540 ESHU_TEST_PG_DSN family, on their own 5-minute binary clock
+    # like the supply-chain siblings. ci_live_postgres_test.go requires
     # every DSN proof to sit in exactly one of the live-postgres
-    # lanes. It gives the proof a service-container cluster (the DSN
-    # user is its superuser, which it needs to create databases and
-    # roles), runs it under -race, and fails on any SKIP. Same gate
+    # lanes. It gives the proofs a service-container cluster (the DSN
+    # user is its superuser, which they need to create databases and
+    # roles), runs them under -race, and fails on any SKIP. Same gate
     # as run-test.
     needs: [changes]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
