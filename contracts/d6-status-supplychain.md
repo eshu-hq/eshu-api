@@ -262,9 +262,10 @@ library mux over its own primary-pinned writer pool —
 `NewCoreServeMux` builds the suppression mutation store from it
 — with zero core-origin HTTP calls for the request. Eighteen
 wired supply-chain operations total (the seventeen reads plus
-this one write). Flag ON without a probed writer answers the
-lane's local 503 at boot (never the relay, never the library's
-nil-store answer — the mux is built only over a probed pool);
+this one write). Flag ON without a probed writer leaves the
+lane unconfigured at boot, so the route answers the local 503
+at request time (never the relay, never the library's nil-store
+answer — the mux is built only over a probed pool);
 flag OFF is byte-for-byte the tier-C write-through. The auth
 judgment is the library's whole (no dest pre-forge; core's
 handler 403s non-AllScopes and browser-session callers itself).
