@@ -624,6 +624,7 @@ is the delta-union reader pool, opened only when
 the code-flow reader pool, opened only when
 `ESHU_API_CODE_FLOW_CFG_SUMMARY_COMPUTE`,
 `ESHU_API_CODE_FLOW_PDG_SUMMARY_COMPUTE`, or
+`ESHU_API_CODE_FLOW_REACHING_DEF_COMPUTE`, or
 `ESHU_API_CODE_FLOW_TAINT_PATH_COMPUTE` is on and
 `ESHU_API_CODE_FLOW_READ_DSN` is set. When the reader builds its own
 OTEL providers (no auth library and no mutation runtime), `otel_providers` is
