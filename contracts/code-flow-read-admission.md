@@ -6,7 +6,7 @@ Versioned admission-contract port for the Code-flow 4 reads (`POST
 `eshu-hq/eshu-api#98`). Canonical reads persist through explicit
 core-owned admission contracts: `eshu-api` keeps the HTTP shape and
 calls this versioned port, which the core-owned Postgres code-flow
-store satisfies. `eshu-api` never takes a direct store handle.
+store satisfies. `eshu-api` never takes a direct store handle or SQL; it supplies only a least-privilege pool to the coreserve reader constructor.
 
 This is the W6a pin the arbiter W-wave ruling approves
 (APPROVED-WITH-CONDITIONS, `eshu-hq/eshu#10552` at core

@@ -9,11 +9,12 @@
 //
 // PrimaryLine is the single source of the live primary-line inputs
 // (primary.go), and PrimaryPerReplicaShare is the per-replica demand
-// they admit, which five consumers split: the authwrite pool family,
+// they admit, which six consumers split: the authwrite pool family,
 // the adminwrite pool family, the delta-union reader pool
 // (internal/deltaunionread), the collector-failure reader pool
-// (internal/failureread), and the supply-chain reader pool
-// (internal/supplyread). The other reader lanes
+// (internal/failureread), the supply-chain reader pool
+// (internal/supplyread), and the code-flow reader pool
+// (internal/codeflowread). The other reader lanes
 // (internal/adminread, internal/authread) size their replica line
 // with the same Budget and their own inputs.
 //
@@ -27,11 +28,12 @@
 // share: one enabled lane reserves 4 at the defaults (a writer pool of 2
 // plus the shared audit pool of 2, 30 of 33 with the twelve auth pools),
 // and each further lane adds its own MAX_CONNS. The delta-union reader
-// pool (3 at its default), the collector-failure reader pool, and the
-// supply-chain reader pool split the same share too, 2 each at their
-// defaults except delta-union's 3. At full sibling defaults the five
-// consumers therefore demand 26 + 4 + 3 + 2 + 2 = 37 per replica, four
-// over the 33 share: enabling all of them at once requires reducing a
+// pool (3 at its default), the collector-failure reader pool, the
+// supply-chain reader pool, and the code-flow reader pool split the
+// same share too, 2 each at their defaults except delta-union's 3. At
+// full sibling defaults the six consumers therefore demand
+// 26 + 4 + 3 + 2 + 2 + 2 = 39 per replica, six over the 33 share:
+// enabling all of them at once requires reducing a
 // sibling primary-line pool first, or the boot refuses. Next to the twelve auth
 // pools at the defaults the joint check admits at most 7 adminwrite
 // connections per replica (26 + 7 = 33, 26 + 8 refuses); the 19 it

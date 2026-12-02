@@ -182,6 +182,16 @@ type Server struct {
 	// (see api/supplychain_compute.go). Zero is the
 	// SupplyChainRequestBudget default; tests shorten it.
 	supplyChainBudget time.Duration
+	// codeFlowCfgSummaryCompute is the cfg-summary compute flag
+	// (see api/code_flow_cfg_summary_compute.go). Default off: the
+	// route keeps its core forward. The binary wires it from
+	// ESHU_API_CODE_FLOW_CFG_SUMMARY_COMPUTE at boot.
+	codeFlowCfgSummaryCompute bool
+	// codeFlowCfgSummaryHandler is the coreserve cfg-summary mount
+	// behind the flag-ON lane, built by the boot over the
+	// code-flow reader pool. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeFlowCfgSummaryHandler http.Handler
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.
