@@ -145,8 +145,10 @@ var d6Wave = []d6Route{
 // The terminal behind the gate is per-entry (d6WaveTerminal): the
 // supply-chain compute lane (#311 pilot, #295/#296/#310 L-ADV)
 // swaps its wired routes' terminals behind its own flag, and the
-// two ingesters list spellings swap theirs behind
-// ESHU_API_STATUS_COMPUTE (serveStatusIngestersRouted); every
+// status spellings swap theirs behind ESHU_API_STATUS_COMPUTE —
+// the two ingesters list spellings (serveStatusIngestersRouted)
+// plus the PR1 snapshot-core spellings (collectors, ingester
+// detail, pipeline; see api/status_snapshot_compute.go); every
 // other entry keeps serveD6Terminated.
 func (s *Server) registerD6Wave(mux *http.ServeMux) {
 	for _, entry := range d6Wave {

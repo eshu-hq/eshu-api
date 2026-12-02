@@ -95,8 +95,9 @@ var statusIngestersLiveInputs = []struct {
 // the grant oracle — the detail handler runs the identical
 // snapshot selection strictly, so it answers 200 exactly when
 // every statement the list's enrichment runs is granted, and it is
-// compared owner-mux vs role-mux because dest does not wire the
-// detail route in this PR.
+// compared owner-mux vs role-mux here; since PR1 dest wires the
+// detail route itself, and its boot-level proof is
+// TestStatusIngesterDetailLive.
 func TestStatusIngestersLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
@@ -246,8 +247,8 @@ func requireStatusIngestersMatrix(t *testing.T, db *retireLiveDB, reader liveRol
 		}
 		if strings.HasPrefix(in.name, "detail") {
 			// Oracle legs: the role-backed mux must match the
-			// owner-backed mux byte for byte. Dest does not wire
-			// the detail route in this PR.
+			// owner-backed mux byte for byte (the dest-wired
+			// proof is TestStatusIngesterDetailLive).
 			got := bootScannerIdentical(roleRef, "key", in.target, in.accept)
 			assertStatusParity(t, mode+" "+in.name, got, want, skip)
 			continue
@@ -268,6 +269,13 @@ func requireStatusIngestersLeastPrivilege(t *testing.T, db *retireLiveDB, r live
 	granted := []string{
 		`SELECT * FROM fact_work_items`,
 		`SELECT scope_id, active_generation_id, source_system, status FROM ingestion_scopes`,
+		// PR1 (#284/#293) flipped these three PR0 denials to grants:
+		// the collector fact-evidence CTE reads collector_kind, and
+		// the Terraform-state statements read scope_kind, payload,
+		// and the fact_records columns (see the census).
+		`SELECT collector_kind, scope_kind, payload FROM ingestion_scopes`,
+		`SELECT fact_id, fact_kind, payload FROM fact_records`,
+		`SELECT collector_kind, observation_count FROM collector_evidence_summary`,
 		`SELECT instance_id, configuration FROM collector_instances`,
 		`SELECT acknowledged_at, failure_at, failure_class FROM collector_terminal_failure_acknowledgements`,
 		`SELECT model_key, rows FROM status_summary_snapshots`,
@@ -275,11 +283,12 @@ func requireStatusIngestersLeastPrivilege(t *testing.T, db *retireLiveDB, r live
 		`SELECT marker_name FROM cross_scope_completion_upgrade_markers`,
 	}
 	denied := []string{
-		`SELECT payload FROM ingestion_scopes`,
-		`SELECT scope_kind FROM ingestion_scopes`,
+		`SELECT source_key FROM ingestion_scopes`,
+		`SELECT partition_key FROM ingestion_scopes`,
 		`SELECT payload FROM scope_generations`,
 		`SELECT actor_id_hash FROM collector_terminal_failure_acknowledgements`,
-		`SELECT fact_id FROM fact_records`,
+		`SELECT source_system FROM fact_records`,
+		`SELECT materialized_at FROM collector_evidence_summary`,
 		`SELECT * FROM workflow_work_items`,
 		`SELECT last_failure_message FROM workflow_work_items`,
 		`INSERT INTO fact_work_items DEFAULT VALUES`,
@@ -305,7 +314,9 @@ func requireStatusIngestersLeastPrivilege(t *testing.T, db *retireLiveDB, r live
 // health reason that renders a time.Duration — "recent producer
 // activity observed %s ago" in the pinned parent's status health
 // derivation), which differ between any two sequential calls on
-// any backend. The reasons arrays are NOT dropped: only the
+// any backend, plus the durations rendered inside the pipeline
+// flow_summaries backlog/progress strings. The reasons arrays are
+// NOT dropped: only the
 // rendered duration inside each reason string is normalized, so
 // reason templates and their embedded counts still compare and a
 // reason divergence cannot hide behind this scrub. Everything else
@@ -359,13 +370,31 @@ var statusReasonDuration = regexp.MustCompile(`(?:[0-9]+(?:\.[0-9]+)?(?:ns|µs|u
 func scrubStatusValue(v any) {
 	switch node := v.(type) {
 	case map[string]any:
-		for _, key := range []string{"as_of", "age_seconds", "oldest_age", "oldest_outstanding_age", "oldest_outstanding_age_ms", "oldest_pending_age", "oldest_claimable_age"} {
+		for _, key := range []string{"as_of", "age_seconds", "oldest_age", "oldest_outstanding_age", "oldest_outstanding_age_ms", "oldest_pending_age", "oldest_claimable_age", "oldest_dead_letter_age", "oldest_dead_letter_age_ms"} {
 			delete(node, key)
 		}
 		if reasons, ok := node["reasons"].([]any); ok {
 			for i, reason := range reasons {
 				if text, ok := reason.(string); ok {
 					reasons[i] = statusReasonDuration.ReplaceAllString(text, "<dur>")
+				}
+			}
+		}
+		if flows, ok := node["flow_summaries"].([]any); ok {
+			// The pipeline flow summaries render the same measured
+			// oldest age as a duration inside their backlog strings
+			// ("queue outstanding=1 ... oldest=181.541ms ..."), so
+			// normalize the duration there exactly as in reasons;
+			// templates and counts stay compared.
+			for _, flow := range flows {
+				entry, ok := flow.(map[string]any)
+				if !ok {
+					continue
+				}
+				for _, key := range []string{"backlog", "progress"} {
+					if text, ok := entry[key].(string); ok {
+						entry[key] = statusReasonDuration.ReplaceAllString(text, "<dur>")
+					}
 				}
 			}
 		}
@@ -391,6 +420,15 @@ func TestScrubStatusBodyKeepsReasonTemplates(t *testing.T) {
 	sameTemplate := `{"health":{"state":"healthy","reasons":["recent producer activity observed 1m2.5s ago","3 work items are dead-lettered"]},"as_of":"2026-01-01T00:01:00Z"}`
 	if scrubbedStatusBody(t, base) != scrubbedStatusBody(t, sameTemplate) {
 		t.Errorf("duration-only reason difference must scrub equal:\ngot  %s\nwant %s", scrubbedStatusBody(t, base), scrubbedStatusBody(t, sameTemplate))
+	}
+	flowBase := `{"flow_summaries":[{"lane":"projector","backlog":"queue outstanding=1 oldest=181.541ms overdue_claims=0"}]}`
+	flowSame := `{"flow_summaries":[{"lane":"projector","backlog":"queue outstanding=1 oldest=1.2s overdue_claims=0"}]}`
+	if scrubbedStatusBody(t, flowBase) != scrubbedStatusBody(t, flowSame) {
+		t.Errorf("duration-only flow difference must scrub equal:\ngot  %s\nwant %s", scrubbedStatusBody(t, flowBase), scrubbedStatusBody(t, flowSame))
+	}
+	flowDiff := `{"flow_summaries":[{"lane":"projector","backlog":"queue outstanding=2 oldest=181.541ms overdue_claims=0"}]}`
+	if scrubbedStatusBody(t, flowBase) == scrubbedStatusBody(t, flowDiff) {
+		t.Errorf("flow count divergence scrubbed away; bodies must stay different")
 	}
 	for name, other := range map[string]string{
 		"template": `{"health":{"state":"healthy","reasons":["recent producer activity observed 45s ago","queue has dead-letter work"]}}`,

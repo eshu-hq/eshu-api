@@ -10,7 +10,8 @@ import (
 
 // statusDSNLine is the live-postgres-status step env line that sets
 // the live DSN, pointed at that job's own service container. The
-// status ingesters proof (TestStatusIngestersLive) runs in this
+// status proofs (TestStatusIngestersLive, TestStatusCollectorsLive,
+// TestStatusIngesterDetailLive, TestStatusPipelineLive) run in this
 // sibling job so the status family carries its own 5-minute
 // cmd/eshu-api binary clock instead of sharing the live-postgres
 // one, the supply-chain siblings' arrangement.
@@ -65,8 +66,11 @@ func TestLivePostgresStatusJobShape(t *testing.T) {
 func TestLivePostgresStatusFailOnSkip(t *testing.T) {
 	t.Parallel()
 
-	proofs := []string{"TestStatusIngestersLive"}
-	allPass := "=== RUN   TestStatusIngestersLive\n--- PASS: TestStatusIngestersLive (5.80s)\nPASS\nok  \tcmd/eshu-api\t6.1s\n"
+	proofs := []string{"TestStatusIngestersLive", "TestStatusCollectorsLive", "TestStatusIngesterDetailLive", "TestStatusPipelineLive"}
+	allPass := "=== RUN   TestStatusIngestersLive\n--- PASS: TestStatusIngestersLive (5.80s)\n" +
+		"=== RUN   TestStatusCollectorsLive\n--- PASS: TestStatusCollectorsLive (4.10s)\n" +
+		"=== RUN   TestStatusIngesterDetailLive\n--- PASS: TestStatusIngesterDetailLive (3.90s)\n" +
+		"=== RUN   TestStatusPipelineLive\n--- PASS: TestStatusPipelineLive (4.30s)\nPASS\nok  \tcmd/eshu-api\t18.2s\n"
 	runLaneScriptCases(t, "live-postgres-status", []laneScriptCase{
 		{name: "every proof passes", listed: proofs, log: allPass, wantOK: true},
 		{name: "proof skips", listed: proofs, log: strings.Replace(allPass, "--- PASS: TestStatusIngestersLive", "--- SKIP: TestStatusIngestersLive", 1)},
