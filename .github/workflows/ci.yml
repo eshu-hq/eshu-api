@@ -1650,8 +1650,8 @@ jobs:
     # container, runs it under -race, and fails on any SKIP. Same gate as
     # run-race: the proof opens no fixture file, so fixture-only PRs do not
     # start a JVM. A proof that reads a fixture must widen this to the
-    # run-test gate in the same PR. No CGO_CFLAGS pin: the package's test
-    # closure has no cgo files.
+    # run-test gate in the same PR. CGO_CFLAGS pinned since PR5:
+    # the graphread test closure now links coreserve (tree-sitter).
     needs: [changes]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
     runs-on: ubuntu-latest
@@ -1675,7 +1675,13 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Live graph-read proof against throwaway Neo4j (fail on any skip)
+        # Since PR5 the graphread test closure links coreserve's
+        # tree-sitter graph (status.go's GraphQuery proof), whose
+        # vendored BSD bsearch.h collides with glibc's _Generic
+        # bsearch in C23 mode: pin the pre-C23 standard, as the
+        # coreserve-consumer job does.
         env:
+          CGO_CFLAGS: -std=gnu17
           ESHU_TEST_NEO4J_URI: bolt://localhost:7687
           ESHU_TEST_NEO4J_USERNAME: neo4j
           ESHU_TEST_NEO4J_PASSWORD: liveproof

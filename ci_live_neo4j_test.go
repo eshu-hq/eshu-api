@@ -38,6 +38,9 @@ func TestLiveNeo4jJobShape(t *testing.T) {
 	t.Parallel()
 
 	body := block(t, "live-neo4j")
+	if !strings.Contains(body, "\n          CGO_CFLAGS: -std=gnu17\n") {
+		t.Error("live-neo4j step env must pin CGO_CFLAGS: -std=gnu17 like coreserve-consumer (the graphread closure links coreserve since PR5)")
+	}
 	if !strings.Contains(body, "\n    needs: [changes]\n") {
 		t.Error("live-neo4j must need exactly [changes]")
 	}
