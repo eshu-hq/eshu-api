@@ -433,7 +433,7 @@ grants the schema-probe rows, USAGE plus SELECT on
 |---|---|---|
 | `public` (schema) | `USAGE` | — |
 | `public.content_entities` | `SELECT` | `end_line, entity_id, entity_name, entity_type, language, metadata, relative_path, repo_id, source_cache, start_line` |
-| `public.content_files` | `SELECT` | `content, language, line_count, relative_path, repo_id` |
+| `public.content_files` | `SELECT` | `content, language, line_count, relative_path, repo_id` (L7 adds `artifact_type, commit_sha, content_hash` — see L7 outcome) |
 | `public.content_substring_index_state` | `SELECT` | `singleton, state` |
 
 The live least-privilege proof sits in

@@ -45,13 +45,20 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		}
 		rendered = append(rendered, stmt)
 	}
-	// The fact tables are deliberately absent: fact_records,
-	// ingestion_scopes, and scope_generations are L7 legs (#425).
-	// Their censused columns are recorded as REQUIRED-at-L7 in
-	// doc.go and must not be granted here ahead of that leaf.
+	// The L7 rows (fact tables, relationship tables, file-leg
+	// columns) are the exact TraceContext/Entity closure of
+	// grants.go: resolved_relationships carries all twelve
+	// columns because the evidence read model's CTE selects
+	// r.*, and no other table is widened by it.
 	want := []string{
-		`GRANT SELECT ("content", "language", "line_count", "relative_path", "repo_id") ON TABLE "public"."content_files" TO "eshu_api_impact_read"`,
+		`GRANT SELECT ("artifact_type", "commit_sha", "content", "content_hash", "language", "line_count", "relative_path", "repo_id") ON TABLE "public"."content_files" TO "eshu_api_impact_read"`,
 		`GRANT SELECT ("end_line", "entity_id", "entity_name", "entity_type", "language", "metadata", "relative_path", "repo_id", "source_cache", "start_line") ON TABLE "public"."content_entities" TO "eshu_api_impact_read"`,
+		`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "scope_id") ON TABLE "public"."fact_records" TO "eshu_api_impact_read"`,
+		`GRANT SELECT ("active_generation_id", "payload", "scope_id", "scope_kind", "source_key") ON TABLE "public"."ingestion_scopes" TO "eshu_api_impact_read"`,
+		`GRANT SELECT ("confidence", "details", "evidence_count", "generation_id", "rationale", "relationship_type", "resolution_source", "resolved_id", "source_entity_id", "source_repo_id", "target_entity_id", "target_repo_id") ON TABLE "public"."resolved_relationships" TO "eshu_api_impact_read"`,
+		`GRANT SELECT ("generation_id", "scope", "status") ON TABLE "public"."relationship_generations" TO "eshu_api_impact_read"`,
+		`GRANT SELECT ("generation_id", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_impact_read"`,
+		`GRANT SELECT ("reference_kind", "reference_value", "relative_path", "repo_id") ON TABLE "public"."content_file_references" TO "eshu_api_impact_read"`,
 		`GRANT SELECT ("singleton", "state") ON TABLE "public"."content_substring_index_state" TO "eshu_api_impact_read"`,
 		`GRANT USAGE ON SCHEMA "public" TO "eshu_api_impact_read"`,
 	}
