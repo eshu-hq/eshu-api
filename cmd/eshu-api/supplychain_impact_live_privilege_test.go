@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -187,11 +188,19 @@ func requireImpactColumnNecessity(t *testing.T, db *retireLiveDB) {
 	grants := slices.Concat(supplyread.Grants(), coreserve.AdminMutationSchemaProbeGrants())
 	shards := impactNecessityShards(columns, impactNecessityShardCount())
 	t.Logf("column necessity sweep: %d census columns in %d shards (%d planner-eliminated exemptions)", len(columns), len(shards), exempt)
+	// Hints are shared across shards: round-robin dealing splits
+	// every table across all shards, so a per-shard hint map made
+	// each shard pay the un-hinted full target scan for its first
+	// column of every table. The hint only orders probes — a
+	// column is still judged unnecessary only after every target
+	// served byte-identically — so sharing the learned order
+	// cannot change a verdict, only reach it sooner.
+	hints := &impactNecessityHints{byTable: map[string][]int{}}
 	for i, shard := range shards {
 		reader := db.createLoginRole(t, fmt.Sprintf("sin%d", i), grants)
 		t.Run(fmt.Sprintf("shard-%d", i), func(t *testing.T) {
 			t.Parallel()
-			requireImpactColumnNecessityShard(t, db, reader, shard)
+			requireImpactColumnNecessityShard(t, db, reader, shard, hints)
 		})
 	}
 }
@@ -252,8 +261,9 @@ func requireImpactNecessityExemptionsCurrent(t *testing.T, columns []impactNeces
 // dominated by which target first degrades, which clusters by
 // table, so dealing columns across shards spreads the heavy
 // tables evenly instead of stranding one shard with a whole
-// expensive table group; a table split across shards only
-// costs each extra shard one un-hinted first column.
+// expensive table group; a table split across shards stays
+// cheap because the probe-order hints are shared (see
+// impactNecessityHints).
 func impactNecessityShards(columns []impactNecessityColumn, n int) [][]impactNecessityColumn {
 	shards := make([][]impactNecessityColumn, n)
 	for i, cc := range columns {
@@ -268,6 +278,30 @@ func impactNecessityShards(columns []impactNecessityColumn, n int) [][]impactNec
 	return out
 }
 
+// impactNecessityHints is the shards' shared probe-order
+// memory: which targets degraded for a table's earlier columns.
+type impactNecessityHints struct {
+	mu      sync.Mutex
+	byTable map[string][]int
+}
+
+// order returns the hinted target indices for key, in learned
+// order.
+func (h *impactNecessityHints) order(key string) []int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.byTable[key])
+}
+
+// learn records target as the leading probe for key.
+func (h *impactNecessityHints) learn(key string, target int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !slices.Contains(h.byTable[key], target) {
+		h.byTable[key] = append([]int{target}, h.byTable[key]...)
+	}
+}
+
 // requireImpactColumnNecessityShard sweeps one shard's columns
 // over its own role. The pool pins force_generic_plan:
 // branches whose elimination depends on parameter values
@@ -276,9 +310,9 @@ func impactNecessityShards(columns []impactNecessityColumn, n int) [][]impactNec
 // happened to execute the statement before the revoke (the
 // plan-cache switch) — history, not proof. Target order per
 // column is an adaptive hint only: targets that degraded an
-// earlier column of the
-// same table go first (they read that table, so they are the
-// cheapest probe of the next one), then every remaining target
+// earlier column of the same table in any shard go first (they
+// read that table, so they are the cheapest probe of the next
+// one), then every remaining target
 // in baseline order — a column is judged unnecessary only after
 // every target served byte-identically, exactly as the fixed
 // order judged. Restore after the regrant is proven by
@@ -287,12 +321,18 @@ func impactNecessityShards(columns []impactNecessityColumn, n int) [][]impactNec
 // rechecks column privileges per execution), and the shard
 // closes by re-serving every target against its baseline, so a
 // silently lost grant still fails the sweep.
-func requireImpactColumnNecessityShard(t *testing.T, db *retireLiveDB, reader liveRole, columns []impactNecessityColumn) {
+func requireImpactColumnNecessityShard(t *testing.T, db *retireLiveDB, reader liveRole, columns []impactNecessityColumn, hints *impactNecessityHints) {
 	t.Helper()
 	roleDB, err := sql.Open("pgx", db.roleDSN(reader, "force_generic_plan"))
 	if err != nil {
 		t.Fatalf("open role pool: %v", err)
 	}
+	// The baseline/restore rounds serve concurrently (below), and
+	// every shard does so at once: an unbounded pool per shard
+	// outruns the cluster's max_connections and the surplus
+	// serves fail as 500s, counterfeiting degraded baselines.
+	roleDB.SetMaxOpenConns(4)
+	roleDB.SetMaxIdleConns(4)
 	defer func() { _ = roleDB.Close() }()
 	off := supplyReferenceMux(t, roleDB, map[string]string{supplyChainRollupGateEnv: "false", supplyChainWinnersGateEnv: "false"})
 	on := supplyReferenceMux(t, roleDB, map[string]string{supplyChainRollupGateEnv: "false", supplyChainWinnersGateEnv: "true"})
@@ -324,10 +364,21 @@ func requireImpactColumnNecessityShard(t *testing.T, db *retireLiveDB, reader li
 		rec := bootScannerIdentical(tg.mux, "key", tg.path, "")
 		return outcome{rec.Code, rec.Body.String()}
 	}
-	baseline := make([]outcome, len(targets))
-	for i, tg := range targets {
-		baseline[i] = serve(tg)
+	// Baseline and restore rounds serve every target under the
+	// full census, where serves cannot interfere, so they run
+	// concurrently; the revoke probes between them stay
+	// sequential because the role's grants are the swept state.
+	serveAll := func() []outcome {
+		out := make([]outcome, len(targets))
+		var wg sync.WaitGroup
+		for i, tg := range targets {
+			wg.Add(1)
+			go func() { defer wg.Done(); out[i] = serve(tg) }()
+		}
+		wg.Wait()
+		return out
 	}
+	baseline := serveAll()
 	if baseline[0].code != http.StatusOK || !strings.Contains(baseline[0].body, "CVE-2024-0001") {
 		t.Fatalf("baseline legacy findings = %d %q, want the seeded 200", baseline[0].code, baseline[0].body)
 	}
@@ -335,11 +386,10 @@ func requireImpactColumnNecessityShard(t *testing.T, db *retireLiveDB, reader li
 		t.Fatalf("baseline winners findings = %d %q, want the winners-only row", baseline[1].code, baseline[1].body)
 	}
 
-	priority := map[string][]int{}
 	order := func(cc impactNecessityColumn) []int {
 		seen := map[int]bool{}
 		var out []int
-		for _, i := range priority[cc.schema+"."+cc.table] {
+		for _, i := range hints.order(cc.schema + "." + cc.table) {
 			if !seen[i] {
 				seen[i] = true
 				out = append(out, i)
@@ -376,13 +426,10 @@ func requireImpactColumnNecessityShard(t *testing.T, db *retireLiveDB, reader li
 				cc.schema, cc.table, cc.column)
 			continue
 		}
-		key := cc.schema + "." + cc.table
-		if !slices.Contains(priority[key], degradedAt) {
-			priority[key] = append([]int{degradedAt}, priority[key]...)
-		}
+		hints.learn(cc.schema+"."+cc.table, degradedAt)
 	}
-	for i, tg := range targets {
-		if got := serve(tg); got != baseline[i] {
+	for i, got := range serveAll() {
+		if got != baseline[i] {
 			t.Errorf("target %d not restored to baseline after the sweep: %d %q, want %d", i, got.code, got.body, baseline[i].code)
 		}
 	}

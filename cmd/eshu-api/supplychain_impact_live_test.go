@@ -14,6 +14,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -215,40 +216,116 @@ var impactLiveInputs = []struct {
 	{"advisory catalog still local", "/api/v0/supply-chain/advisories?limit=10", "", http.StatusOK},
 }
 
+// impactServeConcurrency bounds the in-flight serves one leg
+// runs. Legs stay sequential — bootRetireLane resolves its
+// environment with t.Setenv, which forbids parallel legs — but a
+// booted handler serves independent inputs concurrently, so the
+// per-serve plan cost under auto/custom plan cache modes
+// overlaps across backends instead of stacking per input.
+const impactServeConcurrency = 8
+
+// impactWidePoolEnv is supplyLiveEnv with a wider reader pool
+// for the parity legs, which serve their inputs concurrently:
+// at the production-default width (2) the pool would serialize
+// the planning those serves exist to overlap. Pool width
+// changes no answer byte (the plan-cache mode under test rides
+// the DSN, applied per connection), and the legs that prove
+// default-pool shapes — read-models-not-ready, grant revoked,
+// negative probe, store down, off rollback — keep the narrow
+// supplyLiveEnv.
+func impactWidePoolEnv(db *retireLiveDB, reader liveRole, mode string, gates map[string]string) map[string]string {
+	env := supplyLiveEnv(db.roleDSN(reader, mode), gates)
+	env[supplyread.MaxConnsEnv] = "8"
+	return env
+}
+
+// serveImpactConcurrent serves each target against handler with
+// bounded concurrency and returns one recorder per target, in
+// order. Assertions stay with the caller, after every serve has
+// finished, so parity outcomes are unchanged.
+func serveImpactConcurrent(handler http.Handler, targets []string, accepts []string) []*httptest.ResponseRecorder {
+	out := make([]*httptest.ResponseRecorder, len(targets))
+	sem := make(chan struct{}, impactServeConcurrency)
+	var wg sync.WaitGroup
+	for i, target := range targets {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			accept := ""
+			if accepts != nil {
+				accept = accepts[i]
+			}
+			out[i] = bootScannerIdentical(handler, "key", target, accept)
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+// impactMatrixReference serves the matrix inputs against the
+// owner-backed reference once. The seed does not change between
+// plan-mode legs and the reference pool's mode never varies, so
+// every leg's reference answers are these bytes; re-serving them
+// per leg only repeated the plan cost the parity compares
+// against. Each leg still checks every status and byte.
+func impactMatrixReference(reference http.Handler) []*httptest.ResponseRecorder {
+	targets := make([]string, len(impactLiveInputs))
+	accepts := make([]string, len(impactLiveInputs))
+	for i, in := range impactLiveInputs {
+		targets[i], accepts[i] = in.target, in.accept
+	}
+	return serveImpactConcurrent(reference, targets, accepts)
+}
+
 // requireImpactMatrix boots the real build() over the reader role
 // in mode under gates and requires byte parity with the
-// owner-backed reference mux on every matrix input.
-func requireImpactMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, mode string, gates map[string]string) {
+// owner-backed reference mux on every matrix input. wants holds
+// the reference answers (impactMatrixReference); reference itself
+// stays for the keyset second page, whose target derives from
+// this leg's own first page.
+func requireImpactMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, wants []*httptest.ResponseRecorder, mode string, gates map[string]string) {
 	t.Helper()
 	core := screamingCore(t)
 	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, mode), gates))
+	b, logs := bootRetireLane(t, core.URL, impactWidePoolEnv(db, reader, mode, gates))
 	if !strings.Contains(logs.String(), `"store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
 	skip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}
-	for _, in := range impactLiveInputs {
-		want := bootScannerIdentical(reference, "key", in.target, in.accept)
+	targets := make([]string, len(impactLiveInputs))
+	accepts := make([]string, len(impactLiveInputs))
+	for i, in := range impactLiveInputs {
+		targets[i], accepts[i] = in.target, in.accept
+	}
+	gots := serveImpactConcurrent(b.handler, targets, accepts)
+	for i, in := range impactLiveInputs {
+		want := wants[i]
 		if want.Code != in.want {
 			t.Errorf("%s: reference status = %d %q, want %d (seed or matrix drift)", in.name, want.Code, want.Body.String(), in.want)
 			continue
 		}
-		got := bootScannerIdentical(b.handler, "key", in.target, in.accept)
-		assertBootScannerParity(t, mode+" "+in.name, got, want, skip)
+		assertBootScannerParity(t, mode+" "+in.name, gots[i], want, skip)
 	}
 	// Non-vacuous data anchors, the explain outcome shapes, and the
 	// keyset second page.
-	rec := bootScannerIdentical(b.handler, "key", "/api/v0/supply-chain/impact/findings?limit=10&repository_id=repo:acme/widgets", "")
-	if !strings.Contains(rec.Body.String(), "CVE-2024-0001") {
+	anchors := serveImpactConcurrent(b.handler, []string{
+		"/api/v0/supply-chain/impact/findings?limit=10&repository_id=repo:acme/widgets",
+		"/api/v0/supply-chain/impact/explain?cve_id=CVE-9999-9999&package_id=npm:nope",
+		"/api/v0/supply-chain/impact/explain?cve_id=CVE-2024-0001&package_id=npm:lodash",
+		"/api/v0/supply-chain/impact/findings?limit=1&profile=comprehensive&include_suppressed=true&repository_id=repo:acme/widgets",
+	}, nil)
+	if rec := anchors[0]; !strings.Contains(rec.Body.String(), "CVE-2024-0001") {
 		t.Errorf("findings body lacks the seeded CVE: %s", rec.Body.String())
 	}
-	if rec := bootScannerIdentical(b.handler, "key", "/api/v0/supply-chain/impact/explain?cve_id=CVE-9999-9999&package_id=npm:nope", ""); !strings.Contains(rec.Body.String(), `"no_finding"`) {
+	if rec := anchors[1]; !strings.Contains(rec.Body.String(), `"no_finding"`) {
 		t.Errorf("explain no-evidence body lacks the no_finding outcome: %s", rec.Body.String())
 	}
-	if rec := bootScannerIdentical(b.handler, "key", "/api/v0/supply-chain/impact/explain?cve_id=CVE-2024-0001&package_id=npm:lodash", ""); !strings.Contains(rec.Body.String(), `"ambiguous_scope"`) {
+	if rec := anchors[2]; !strings.Contains(rec.Body.String(), `"ambiguous_scope"`) {
 		t.Errorf("explain ambiguous body lacks the ambiguous_scope outcome: %s", rec.Body.String())
 	}
-	pageOne := bootScannerIdentical(b.handler, "key", "/api/v0/supply-chain/impact/findings?limit=1&profile=comprehensive&include_suppressed=true&repository_id=repo:acme/widgets", "")
+	pageOne := anchors[3]
 	cursor := impactAfterFindingID(pageOne.Body.String())
 	if cursor == "" {
 		t.Fatalf("findings page one carries no after_finding_id cursor: %s", pageOne.Body.String())
@@ -287,6 +364,11 @@ func TestSupplyChainImpactLive(t *testing.T) {
 	probeRows := coreserve.AdminMutationSchemaProbeGrants()
 	reader := db.createLoginRole(t, "sci", slices.Concat(manifest, probeRows))
 	seedImpactLive(t, db)
+	// Pin the winners watermark an hour ahead, as the necessity
+	// sweep does: the reference answers below are served once for
+	// every leg, so the freshness window must not lapse between
+	// that serve and a later leg's dest serves on a slow runner.
+	db.exec(t, `UPDATE supply_chain_impact_winners_materialization SET materialized_at = now() + interval '1 hour'`)
 
 	ownerDB, err := sql.Open("pgx", db.dsn("", "", nil))
 	if err != nil {
@@ -294,17 +376,24 @@ func TestSupplyChainImpactLive(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = ownerDB.Close() })
 	reference := supplyReferenceMux(t, ownerDB, nil)
+	matrixWants := impactMatrixReference(reference)
+	// The gate reference answers depend on the gates alone (the
+	// owner pool's plan mode never varies), so serve each combo
+	// once for its two plan-mode legs.
+	gateWants := map[string][]*httptest.ResponseRecorder{}
+	for _, combo := range supplyGateCombos() {
+		gateWants[combo.name] = impactGateReference(supplyReferenceMux(t, ownerDB, combo.gates))
+	}
 
 	for _, mode := range []string{"auto", "force_custom_plan", "force_generic_plan"} {
 		t.Run("matrix/"+mode, func(t *testing.T) {
-			requireImpactMatrix(t, db, reader, reference, mode, nil)
+			requireImpactMatrix(t, db, reader, reference, matrixWants, mode, nil)
 		})
 	}
 	for _, mode := range []string{"auto", "force_generic_plan"} {
 		for _, combo := range supplyGateCombos() {
 			t.Run("gates/"+mode+"/"+combo.name, func(t *testing.T) {
-				ref := supplyReferenceMux(t, ownerDB, combo.gates)
-				requireImpactGateMatrix(t, db, reader, ref, combo.gates, mode)
+				requireImpactGateMatrix(t, db, reader, gateWants[combo.name], combo.gates, mode)
 			})
 		}
 	}

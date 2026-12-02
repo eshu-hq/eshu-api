@@ -7,8 +7,10 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -32,35 +34,50 @@ var impactGateInputs = []struct {
 	{"explain ambiguous", "/api/v0/supply-chain/impact/explain?cve_id=CVE-2024-0001&package_id=npm:lodash", http.StatusOK},
 }
 
+// impactGateReference serves the gate inputs against one combo's
+// reference mux once for both plan-mode legs (the reference pool
+// has no plan-mode axis).
+func impactGateReference(reference http.Handler) []*httptest.ResponseRecorder {
+	targets := make([]string, len(impactGateInputs))
+	for i, in := range impactGateInputs {
+		targets[i] = in.target
+	}
+	return serveImpactConcurrent(reference, targets, nil)
+}
+
 // requireImpactGateMatrix boots dest under gates in plan mode
-// and requires byte parity with the same-gates reference on the
-// subset. The mode is a leg axis, not a constant: the winners
-// supports derivation's planner-elimination claim (the dead
-// advisory-vector branch) only holds if it also holds under
-// generic plans, so the gate combinations run under
+// and requires byte parity with the same-gates reference answers
+// in wants on the subset. The mode is a leg axis, not a constant:
+// the winners supports derivation's planner-elimination claim
+// (the dead advisory-vector branch) only holds if it also holds
+// under generic plans, so the gate combinations run under
 // force_generic_plan as well as auto.
-func requireImpactGateMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, gates map[string]string, mode string) {
+func requireImpactGateMatrix(t *testing.T, db *retireLiveDB, reader liveRole, wants []*httptest.ResponseRecorder, gates map[string]string, mode string) {
 	t.Helper()
 	core := screamingCore(t)
 	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, mode), gates))
+	b, logs := bootRetireLane(t, core.URL, impactWidePoolEnv(db, reader, mode, gates))
 	if !strings.Contains(logs.String(), `"store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
 	skip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}
-	for _, in := range impactGateInputs {
+	targets := make([]string, len(impactGateInputs))
+	for i, in := range impactGateInputs {
+		targets[i] = in.target
+	}
+	gots := serveImpactConcurrent(b.handler, targets, nil)
+	for i, in := range impactGateInputs {
 		wantStatus := in.want
 		if strings.Contains(in.name, "grouped") && gates[supplyChainWinnersGateEnv] != "true" {
 			// The grouped store refuses gate-off calls by design.
 			wantStatus = http.StatusServiceUnavailable
 		}
-		want := bootScannerIdentical(reference, "key", in.target, "")
+		want := wants[i]
 		if want.Code != wantStatus {
 			t.Errorf("%s: reference status = %d %q, want %d", in.name, want.Code, want.Body.String(), wantStatus)
 			continue
 		}
-		got := bootScannerIdentical(b.handler, "key", in.target, "")
-		assertBootScannerParity(t, in.name, got, want, skip)
+		assertBootScannerParity(t, in.name, gots[i], want, skip)
 	}
 }
 
@@ -71,27 +88,32 @@ func requireImpactGateMatrix(t *testing.T, db *retireLiveDB, reader liveRole, re
 // which no impact handler reads.
 func requireImpactGateInequalities(t *testing.T, db *retireLiveDB, reader liveRole) {
 	t.Helper()
-	probes := map[string]string{
-		"legacyOnly":  "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0004",
-		"winnersOnly": "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0005&profile=comprehensive",
-		"supportsImg": "/api/v0/supply-chain/impact/findings?limit=10&image_ref=ghcr.io/acme/gadgets:1",
-		"count":       "/api/v0/supply-chain/impact/findings/count?repository_id=repo:acme/widgets",
-		"control":     "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0001&repository_id=repo:acme/widgets",
+	probes := []struct{ name, target string }{
+		{"legacyOnly", "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0004"},
+		{"winnersOnly", "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0005&profile=comprehensive"},
+		{"supportsImg", "/api/v0/supply-chain/impact/findings?limit=10&image_ref=ghcr.io/acme/gadgets:1"},
+		{"count", "/api/v0/supply-chain/impact/findings/count?repository_id=repo:acme/widgets"},
+		{"control", "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0001&repository_id=repo:acme/widgets"},
+	}
+	targets := make([]string, len(probes))
+	for i, p := range probes {
+		targets[i] = p.target
 	}
 	answers := map[string]map[string]string{}
 	for _, combo := range supplyGateCombos() {
 		core := screamingCore(t)
-		b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), combo.gates))
+		b, logs := bootRetireLane(t, core.URL, impactWidePoolEnv(db, reader, "auto", combo.gates))
 		if !strings.Contains(logs.String(), `"store_ready":true`) {
 			t.Fatalf("%s: lane not wired store-ready; logs:\n%s", combo.name, logs.String())
 		}
 		answers[combo.name] = map[string]string{}
-		for name, target := range probes {
-			rec := bootScannerIdentical(b.handler, "key", target, "")
+		// Boots stay sequential (t.Setenv), the probes of one boot
+		// serve concurrently.
+		for i, rec := range serveImpactConcurrent(b.handler, targets, nil) {
 			if rec.Code != http.StatusOK {
-				t.Fatalf("%s %s = %d %q, want 200", combo.name, target, rec.Code, rec.Body.String())
+				t.Fatalf("%s %s = %d %q, want 200", combo.name, probes[i].target, rec.Code, rec.Body.String())
 			}
-			answers[combo.name][name] = rec.Body.String()
+			answers[combo.name][probes[i].name] = rec.Body.String()
 		}
 		core.Close()
 	}
@@ -122,9 +144,9 @@ func requireImpactGateInequalities(t *testing.T, db *retireLiveDB, reader liveRo
 		{"winners on", "rollup_on_winners_on", "rollup_off_winners_on"},
 		{"winners off", "rollup_on_winners_off", "rollup_off_winners_off"},
 	} {
-		for name := range probes {
-			if answers[pair.on][name] != answers[pair.off][name] {
-				t.Errorf("%s: probe %s differs across the rollup flip (no impact handler reads the rollup)", pair.name, name)
+		for _, p := range probes {
+			if answers[pair.on][p.name] != answers[pair.off][p.name] {
+				t.Errorf("%s: probe %s differs across the rollup flip (no impact handler reads the rollup)", pair.name, p.name)
 			}
 		}
 	}
@@ -139,22 +161,25 @@ func requireImpactSuppressionOutcomes(t *testing.T, db *retireLiveDB, reader liv
 	for _, winners := range []string{"false", "true"} {
 		gates := map[string]string{supplyChainRollupGateEnv: "false", supplyChainWinnersGateEnv: winners}
 		core := screamingCore(t)
-		b, _ := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
+		b, _ := bootRetireLane(t, core.URL, impactWidePoolEnv(db, reader, "auto", gates))
 		base := "/api/v0/supply-chain/impact/findings?limit=10&profile=comprehensive&repository_id=repo:acme/widgets"
-		hidden := bootScannerIdentical(b.handler, "key", base, "")
+		served := serveImpactConcurrent(b.handler, []string{
+			base,
+			base + "&include_suppressed=true",
+			base + "&include_suppressed=true&suppression_state=accepted_risk",
+			"/api/v0/supply-chain/impact/findings/count?repository_id=repo:acme/widgets",
+			"/api/v0/supply-chain/impact/findings/count?repository_id=repo:acme/widgets&include_suppressed=true",
+		}, nil)
+		hidden, shown, only, countHidden, countShown := served[0], served[1], served[2], served[3], served[4]
 		if strings.Contains(hidden.Body.String(), "finding:imp-f2") {
 			t.Errorf("winners=%s: suppressed finding visible by default: %s", winners, hidden.Body.String())
 		}
-		shown := bootScannerIdentical(b.handler, "key", base+"&include_suppressed=true", "")
 		if !strings.Contains(shown.Body.String(), "finding:imp-f2") {
 			t.Errorf("winners=%s: suppressed finding missing with include_suppressed: %s", winners, shown.Body.String())
 		}
-		only := bootScannerIdentical(b.handler, "key", base+"&include_suppressed=true&suppression_state=accepted_risk", "")
 		if !strings.Contains(only.Body.String(), "finding:imp-f2") || strings.Contains(only.Body.String(), "finding:imp-f1") {
 			t.Errorf("winners=%s: suppression_state filter did not isolate the suppressed row: %s", winners, only.Body.String())
 		}
-		countHidden := bootScannerIdentical(b.handler, "key", "/api/v0/supply-chain/impact/findings/count?repository_id=repo:acme/widgets", "")
-		countShown := bootScannerIdentical(b.handler, "key", "/api/v0/supply-chain/impact/findings/count?repository_id=repo:acme/widgets&include_suppressed=true", "")
 		if countHidden.Body.String() == countShown.Body.String() {
 			t.Errorf("winners=%s: count identical with and without include_suppressed; suppression proof is vacuous", winners)
 		}
@@ -171,22 +196,42 @@ func requireImpactNotReady(t *testing.T, db *retireLiveDB, reader liveRole, owne
 	t.Helper()
 	gates := map[string]string{supplyChainRollupGateEnv: "false", supplyChainWinnersGateEnv: "true"}
 	skip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}
-	parity := func(label string, b *boot, reference http.Handler, target string, want int) {
-		w := bootScannerIdentical(reference, "key", target, "")
-		if w.Code != want {
-			t.Errorf("%s: reference = %d %q, want %d", label, w.Code, w.Body.String(), want)
-			return
+	// Each phase's mutations stay sequential; the parity serves
+	// within a phase are independent, so they run concurrently and
+	// assert after, in order.
+	type parityCase struct {
+		label, target string
+		want          int
+	}
+	parityAll := func(b *boot, reference http.Handler, cases []parityCase) {
+		targets := make([]string, len(cases))
+		for i, c := range cases {
+			targets[i] = c.target
 		}
-		assertBootScannerParity(t, label, bootScannerIdentical(b.handler, "key", target, ""), w, skip)
+		var wants, gots []*httptest.ResponseRecorder
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); wants = serveImpactConcurrent(reference, targets, nil) }()
+		go func() { defer wg.Done(); gots = serveImpactConcurrent(b.handler, targets, nil) }()
+		wg.Wait()
+		for i, c := range cases {
+			if w := wants[i]; w.Code != c.want {
+				t.Errorf("%s: reference = %d %q, want %d", c.label, w.Code, w.Body.String(), c.want)
+				continue
+			}
+			assertBootScannerParity(t, c.label, gots[i], wants[i], skip)
+		}
 	}
 
 	db.exec(t, `INSERT INTO supply_chain_impact_finding_supports_dirty (scope_id) VALUES ('imp-repo') ON CONFLICT (scope_id) DO NOTHING`)
 	reference := supplyReferenceMux(t, ownerDB, gates)
 	core := screamingCore(t)
 	b, _ := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
-	parity("dirty fence image list", b, reference, "/api/v0/supply-chain/impact/findings?limit=10&image_ref=ghcr.io/acme/gadgets:1", http.StatusServiceUnavailable)
-	parity("dirty fence explain", b, reference, "/api/v0/supply-chain/impact/explain?finding_id="+url.QueryEscape("finding:imp-f1"), http.StatusServiceUnavailable)
-	parity("dirty fence winners list", b, reference, "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0005&profile=comprehensive", http.StatusOK)
+	parityAll(b, reference, []parityCase{
+		{"dirty fence image list", "/api/v0/supply-chain/impact/findings?limit=10&image_ref=ghcr.io/acme/gadgets:1", http.StatusServiceUnavailable},
+		{"dirty fence explain", "/api/v0/supply-chain/impact/explain?finding_id=" + url.QueryEscape("finding:imp-f1"), http.StatusServiceUnavailable},
+		{"dirty fence winners list", "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0005&profile=comprehensive", http.StatusOK},
+	})
 	core.Close()
 	db.exec(t, `DELETE FROM supply_chain_impact_finding_supports_dirty WHERE scope_id = 'imp-repo'`)
 
@@ -195,9 +240,11 @@ func requireImpactNotReady(t *testing.T, db *retireLiveDB, reader liveRole, owne
 	core = screamingCore(t)
 	defer core.Close()
 	b, _ = bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
-	parity("no watermark count", b, reference, "/api/v0/supply-chain/impact/findings/count?cve_id=CVE-2024-0001", http.StatusServiceUnavailable)
-	parity("no watermark inventory", b, reference, "/api/v0/supply-chain/impact/inventory?group_by=severity", http.StatusServiceUnavailable)
-	parity("no watermark findings", b, reference, "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0005&profile=comprehensive", http.StatusOK)
+	parityAll(b, reference, []parityCase{
+		{"no watermark count", "/api/v0/supply-chain/impact/findings/count?cve_id=CVE-2024-0001", http.StatusServiceUnavailable},
+		{"no watermark inventory", "/api/v0/supply-chain/impact/inventory?group_by=severity", http.StatusServiceUnavailable},
+		{"no watermark findings", "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0005&profile=comprehensive", http.StatusOK},
+	})
 }
 
 // requireImpactGrantRevoked pins the post-boot shape over an
