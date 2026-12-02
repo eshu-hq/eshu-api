@@ -9,11 +9,12 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// grants is the L-ADV + L-CIMG grant census of the reader role
-// (satellite eshu-hq/eshu-api#295, #296, #310, #297, #298, #299),
-// taken from the store SQL of advisory.CatalogStore,
-// advisory.EvidenceStore, and the container-image identity stores at the pinned
-// parent (see grants_pin_test.go). coreserve v0.5.0 exports no
+// grants is the L-ADV + L-CIMG + L-IMPACT grant census of the
+// reader role (satellite eshu-hq/eshu-api#295, #296, #310, #297,
+// #298, #299, #300, #301, #302, #303), taken from the store SQL of
+// advisory.CatalogStore, advisory.EvidenceStore, the
+// container-image identity stores, and the impact stores at the pinned
+// parent (see grants_pin_test.go). coreserve v0.6.0 exports no
 // advisory-read manifest, so the rows are dest-authored — but in
 // core's own grant vocabulary: rendering goes through
 // coreserve.AdminMutationGrant.Statement, so no GRANT text is
@@ -72,10 +73,10 @@ import (
 //     on at least one column — settled empirically on PG18 (denied
 //     with none, served with the primary key alone)): scope_id.
 //
-// supply_chain_impact_canonical_winners is never granted: the
-// evidence leg reads the per-support table, and no route this seam
-// wires reads the canonical-winners table (that is the impact
-// findings leg, a different leaf).
+// Through L-ADV, supply_chain_impact_canonical_winners was never
+// granted: the evidence leg reads the per-support table and no
+// route the seam then wired read the winners table. L-IMPACT below
+// is the leaf that reaches it.
 //
 // L-CIMG (#297/#298/#299) extends the same role. All three stores
 // (container_image_identities.go, container_image_identity_
@@ -108,6 +109,67 @@ import (
 //     same content catalog read L-ADV grants
 //     (ingestion_scopes payload, scope_kind).
 //
+// L-IMPACT (#300/#301/#302/#303) extends the same role for the
+// impact FindingStore, AggregateStore, GroupedInventoryStore,
+// ExplanationStore (the FindingStore value again), and
+// ReadinessStore the serve wiring builds from the same reader
+// (serve_adapters_data.go newCoreSupplyChainHandler), plus the
+// handler-level cloud owner-ledger probe. Per-gate reachability
+// (read_route.go routeFor; the census is the union over both gate
+// states, as L-ADV already unions its evidence legs):
+//
+//   - Winners gate OFF (legacy): fact_records through the
+//     canonical-facts CTEs, joined to ingestion_scopes
+//     (adds source_key, status) and scope_generations. The
+//     protected-source predicate SQL text rides every legacy
+//     statement (finding_authority_sql.go, substituted closed).
+//     The branches the planner cannot fold away are
+//     privilege-checked on every legacy call (settled live on
+//     PG18 by the necessity sweep): the
+//     scanner_image_result_* association/classification tables,
+//     the static-authority revisions and evidence tables,
+//     scanner_authority_epochs, the running-image source-vector
+//     tables, tenants/workspaces/tenant_scope_grants, and
+//     eshu_security.role_policy_state (USAGE on that schema plus
+//     its five predicate columns). The advisory-vector chain
+//     (scanner_advisory_* registrations, generations, receipts,
+//     bindings and grants, scanner_image_result_publications and
+//     reuse receipts) sits only in the derived branch the
+//     substitution closes with a literal false and in the static
+//     branch short-circuited by its literal true, so the planner
+//     eliminates those relations before the privilege check and
+//     they are NOT granted — every one of their columns served
+//     byte-identically revoked in the sweep. collector_instances
+//     adds claims_enabled, configuration, instance_id for the
+//     surviving fragments and the readiness scanner
+//     authorization.
+//   - Winners gate ON: supply_chain_impact_canonical_winners IS
+//     reachable through these handlers (findings_queries.go,
+//     aggregates_winners_queries.go, grouped_inventory_sql.go)
+//     and is granted below — the arbiter's evidence-leg exclusion
+//     does not carry to this leaf, whose routes are the ones the
+//     gate was built for. The watermark probe adds
+//     supply_chain_impact_winners_materialization
+//     (materialized_at). Granted (scoped) and image-ref calls and
+//     the precise supplement read the per-support table instead;
+//     its grant arms and image CTE select *, so
+//     supply_chain_impact_finding_supports widens from the
+//     L-ADV five columns to every column. Explain reads supports
+//     under the same readiness predicate whenever the gate is on;
+//     with the gate off it reads the legacy facts.
+//   - Either gate: graph_node_owner (uid, winning_row) is the
+//     cloud runtime probe's owner ledger, reached
+//     before the graph-gated kubernetes probe when a page carries
+//     subject digests; the kubernetes workload store behind that
+//     graph probe never executes in this mux (Graph is nil), and
+//     the runtime-environment evidence read behind it is likewise
+//     unreachable (its candidates need the digests that abort at
+//     the graph probe first), so neither widens the census.
+//     Readiness adds the package-consumption key tables and
+//     markers, vulnerability_source_states (+ packages),
+//     workflow_runs, and the container-image current view columns
+//     L-CIMG already grants.
+//
 // The role also holds the schema probe's own rows
 // (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on
 // eshu_schema_migrations), granted by the live fixture exactly as
@@ -119,6 +181,7 @@ import (
 // presence reads ride pg_catalog).
 var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
+	{Kind: coreserve.AdminMutationObjectSchema, Schema: "eshu_security", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "advisory_catalog_rollup", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"advisory_key", "cve_id", "cvss_score", "ecosystems", "ghsa_id", "kev", "package_ids", "published_at", "severity_label", "sources"},
@@ -133,7 +196,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "collector_instances", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"collector_kind", "deactivated_at", "enabled"},
+		Columns: []string{"claims_enabled", "collector_kind", "configuration", "deactivated_at", "enabled", "instance_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "container_image_identity_current_supports", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -152,16 +215,108 @@ var grants = []coreserve.AdminMutationGrant{
 		Columns: []string{"collector_kind", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_system"},
 	},
 	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "graph_node_owner", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"uid", "winning_row"},
+	},
+	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"active_generation_id", "payload", "scope_id", "scope_kind"},
+		Columns: []string{"active_generation_id", "payload", "scope_id", "scope_kind", "source_key", "status"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "package_manifest_consumption_key_backfill_markers", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"marker_name"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "package_manifest_consumption_key_dirty_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"scope_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "package_manifest_consumption_keys", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"ecosystem", "fact_id", "generation_id", "package_name", "repository_id", "scope_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "package_registry_identity_keys", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"ecosystem", "fact_id", "generation_id", "package_id", "package_name", "scope_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "eshu_security", Table: "role_policy_state", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"active", "database_identity", "database_oid", "policy_revision", "singleton"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_authority_epochs", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"active", "authority_epoch", "authority_key", "authority_kind"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_image_result_advisory_dependencies", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"advisory_generation_id", "advisory_scope_id", "authority_epoch", "authority_id", "authority_kind", "publication_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_image_result_evidence_associations", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"authority_epoch", "authority_id", "authority_kind", "evidence_class", "evidence_fact_id", "finding_fact_id", "publication_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_image_result_fact_associations", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"finding_fact_id", "publication_id", "scan_generation_id", "scan_scope_id", "tenant_id", "workspace_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_image_result_fact_classifications", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"finding_fact_id", "lifecycle", "source_class"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_image_scan_fact_associations", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"fact_id", "fact_kind", "fencing_token", "payload_sha256", "result_receipt_id", "scan_generation_id", "scan_scope_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_image_scan_results", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"binding_id", "claim_fencing_token", "claim_id", "claim_owner_id", "completed_authority_vector", "result_receipt_id", "scan_generation_id", "scan_scope_id", "work_item_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_image_target_attempts", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"binding_id", "claim_fencing_token", "claim_id", "claim_owner_id", "completed_authority_vector", "scan_scope_id", "status", "work_item_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_image_target_sources", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"binding_id", "canonical_observation_id", "pinned_database_identity", "pinned_producer_grant_epoch", "pinned_registry_epoch", "pinned_role_policy_revision", "pinned_scope_grant_epoch", "pinned_source_activation_epoch", "pinned_source_instance_epoch", "pinned_tenant_epoch", "pinned_workspace_epoch", "policy_revision_hash", "registry", "registry_domain_config_sha256", "repository", "runtime_digest", "runtime_digest_kind", "runtime_image_reference", "scan_scope_id", "scanner_collector_instance_id", "source_collector_instance_id", "source_generation_id", "source_scope_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_image_targets", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"authorization_domain", "authorization_namespace", "manifest_digest", "scan_scope_id", "subject_class", "tenant_id", "workspace_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_running_image_active_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"activation_epoch", "active", "producer_instance_id", "published_generation_id", "source_scope_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_running_image_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"observation_class", "principal_oid", "producer_grant_epoch", "producer_instance_id", "publication_epoch", "source_generation_id", "source_scope_id", "status"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_running_image_observations", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"observation_class", "observation_id", "producer_class", "producer_instance_id", "registry", "repository", "runtime_digest", "runtime_digest_kind", "runtime_image_reference", "source_generation_id", "source_scope_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_running_image_producer_grants", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"active", "grant_epoch", "observation_class", "principal_oid", "producer_class", "producer_instance_id", "source_scope_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_static_impact_finding_authority_revisions", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"advisory_dependency_count", "finding_fact_id", "finding_payload_sha256", "impact_fencing_token", "impact_generation_id", "impact_scope_id", "pinned_database_identity", "pinned_role_policy_revision"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scanner_static_impact_public_advisory_evidence", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"activation_epoch", "evidence_fact_id", "evidence_payload_sha256", "finding_fact_id", "generation_receipt_id", "impact_fencing_token", "registration_epoch", "registration_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"generation_id", "scope_id", "status"},
 	},
 	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_canonical_winners", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"advisory_id", "canonical_key", "cve_id", "detection_profile", "ecosystem", "finding_id", "image_ref", "impact_status", "match_reason", "observed_version", "package_id", "payload", "priority_bucket", "priority_score", "repository_id", "severity_bucket", "source_confidence", "subject_digest", "suppression_expires_at", "suppression_state", "winner_fact_id", "winner_scope_id"},
+	},
+	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"fact_id", "generation_id", "payload", "repository_id", "scope_id"},
+		Columns: []string{"advisory_id", "canonical_key", "cve_id", "detection_profile", "ecosystem", "fact_id", "finding_id", "generation_id", "has_payload_finding_id", "image_ref", "impact_status", "key_presence", "match_reason", "observed_version", "package_id", "payload", "priority_bucket", "priority_score", "repository_id", "scope_id", "severity_bucket", "source_confidence", "stable_fact_key", "subject_digest", "suppression_state"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports_backfill", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -171,11 +326,40 @@ var grants = []coreserve.AdminMutationGrant{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports_dirty", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"scope_id"},
 	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_winners_materialization", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"materialized_at"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "tenant_scope_grants", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"effective_at", "expires_at", "policy_revision_hash", "scope_id", "subject_class", "tenant_id", "tombstoned_at", "workspace_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "tenants", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"policy_revision_hash", "status", "tenant_id", "tombstoned_at"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "vulnerability_source_state_packages", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"collector_instance_id", "ecosystem", "package_name", "scope_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "vulnerability_source_states", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"collector_instance_id", "ecosystem", "freshness_state", "last_attempt_at", "last_error_class", "last_success_at", "next_retry_at", "result_count", "scope_id", "source", "terminal_status", "updated_at", "warning_count", "window_end", "window_start"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "workflow_runs", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"requested_collector", "requested_scope_set", "updated_at"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "workspaces", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"policy_revision_hash", "status", "tenant_id", "tombstoned_at", "workspace_id"},
+	},
 }
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
-// public plus one column-level SELECT row per table the supply-chain
-// store SQL reads (both landed leaves, L-ADV and L-CIMG). The boot
+// public and eshu_security plus one column-level SELECT row per
+// table the supply-chain store SQL reads (the landed leaves L-ADV,
+// L-CIMG, and L-IMPACT). The boot
 // probes the role against exactly these rows —
 // Probe checks censusColumns (the table/column pairs flattened from
 // this manifest) and nothing else; the schema-probe rows the fixture

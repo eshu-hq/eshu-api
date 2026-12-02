@@ -207,6 +207,49 @@ table-masquerade probe boots
 other 10 SupplyChain rows stay on the wave forward until their
 leaves land. Rollback is still the one boolean.
 
+Impact leaf (L-IMPACT, `eshu-hq/eshu-api#300`, `#301`, `#302`,
+`#303`): behind the same flag and store-ready gate,
+`GET supply-chain/impact/explain`, `impact/findings`,
+`impact/findings/count`, and `impact/inventory` serve the
+shared-key class through the same in-process library mux over
+the same reader pool — `NewCoreServeMux` builds the impact
+finding, aggregate, grouped-inventory, explanation, and
+readiness stores from it — with zero core-origin HTTP calls for
+the request. Eleven wired routes total (one static plus ten
+store-backed). Flag ON without a probed reader answers these
+routes with the lane's local 503 at boot (never the relay, never
+the library's store-down 500); flag OFF is byte-for-byte the D6
+forward. The winners gate these routes were built for resolves
+through the same filtered getenv: with it on, the findings,
+aggregate, and grouped reads serve from
+`supply_chain_impact_canonical_winners` under its maintainer
+watermark and the per-support table (granted calls, image
+references, the precise supplement, and every accepted
+explain), and both not-ready shapes are the library's own 503
+envelopes; the grouped dimensions refuse gate-off calls with
+that 503 by design. The rollup gate reaches no impact handler.
+Two graph divergences ride this leaf: a findings or explain
+page carrying a subject digest reaches the kubernetes runtime
+probe, which answers its graph-unavailable retryable 503 on
+this graph-less mux where core-with-graph answers 200
+(digest-free pages never plan it), and the `repository_id`
+selector keeps the L-ADV graph-only 404 divergence. The census
+also gains its second schema (`eshu_security.role_policy_state`,
+judged by the same boot probe with schema-qualified verdict
+names outside `public`); the advisory-vector scanner chain is
+deliberately not granted — it sits only in planner-eliminated
+dead branches at this pin, settled by the necessity sweep (see
+the census). Proofs: the seam matrix and RouteClaims
+(`api/supplychain_impact_compute_test.go`), hermetic
+differential parity (`api/supplychain_impact_parity_test.go`),
+and the live least-privilege differential over both gate
+states including suppression outcomes, the explain shapes, and
+the revoke-one-column necessity sweep
+(`cmd/eshu-api/supplychain_impact_live_test.go` and siblings);
+the grant census is `docs/decisions/supplychain-read-census.md`.
+The other 6 SupplyChain rows stay on the wave forward until
+their leaves land. Rollback is still the one boolean.
+
 Cookie rule (D2 follow-up lesson, shared with the D3/D4 gates): only
 session-cookie-shaped credentials relay — a Cookie member named
 `eshu_session` (or `__Host-eshu_session`, the two names the core

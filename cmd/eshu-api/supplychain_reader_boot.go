@@ -112,9 +112,9 @@ func (rt *supplyChainReaderRuntime) source() (*supplyChainReader, []string, erro
 //     probe (supplyread.Probe; the pinned coreserve probe cannot
 //     judge these columns — see internal/supplyread/probe.go). Only
 //     a compatible verdict serves (owner decision 8); any other
-//     outcome is a missing piece, so the advisory routes answer the
-//     local 503 until the next restart while the static scanner
-//     route keeps serving.
+//     outcome is a missing piece, so the store-backed routes
+//     answer the local 503 until the next restart while the
+//     static scanner route keeps serving.
 func (rt *supplyChainReaderRuntime) build() (*supplyChainReader, []string, error) {
 	cfg, err := supplyread.LoadConfig(rt.getenv)
 	if err != nil {
@@ -179,9 +179,9 @@ func (rt *supplyChainReaderRuntime) build() (*supplyChainReader, []string, error
 // probeSupplyChainRole runs one bounded boot probe of the reader
 // role and applies the sibling lane-gate policy: compatible
 // passes; absent, incompatible, or any probe failure returns one
-// missing piece, so the advisory routes answer the local 503 and
-// never run with an unprobed role. It never refuses the boot, so a
-// primary outage at boot leaves the advisory reads unconfigured
+// missing piece, so the store-backed routes answer the local 503
+// and never run with an unprobed role. It never refuses the boot,
+// so a primary outage at boot leaves the store-backed reads unconfigured
 // until the next restart. Every outcome logs one line with a
 // closed reason; the missing list names only census tables and
 // columns, never driver text, a role name, or a DSN.
@@ -206,7 +206,7 @@ func probeSupplyChainRole(ctx context.Context, probe func(context.Context, *sql.
 		log.Info("supply-chain schema probe passed", attrs...)
 		return nil
 	}
-	log.Warn("supply-chain schema probe did not pass; advisory reads left unconfigured", attrs...)
+	log.Warn("supply-chain schema probe did not pass; store-backed reads left unconfigured", attrs...)
 	return []string{fmt.Sprintf("schema probe for the %s role: %s (missing: %s)",
 		supplyChainProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
 }

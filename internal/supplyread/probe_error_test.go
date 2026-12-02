@@ -94,7 +94,7 @@ func TestProbeRowsErrorFails(t *testing.T) {
 // the census vocabulary — no role name, no driver text.
 func TestProbeIncompatibleOnMissingSchemaUsage(t *testing.T) {
 	rows := fullCensusRows()
-	rows[0] = []driver.Value{"schema", "", true, false, true}
+	rows[0] = []driver.Value{"schema", "public", true, false, true}
 	report, err := Probe(context.Background(), probeDB(t, rows, nil))
 	if err != nil || report.Verdict != VerdictIncompatible {
 		t.Fatalf("Probe = (%v, %v), want incompatible for a role without schema USAGE", report, err)

@@ -310,8 +310,8 @@ func TestApplySupplyChainComputeOffNeverAsksSource(t *testing.T) {
 
 // TestApplySupplyChainComputeOnNoStoreScannerLocalAdvisory503 pins
 // the mixed lane at boot: ON with a missing reader serves the
-// static contract locally with zero core calls while the three
-// advisory routes answer the local 503 — never the library's
+// static contract locally with zero core calls while the ten
+// store-backed routes answer the local 503 — never the library's
 // store-down 500, never a forward — and one error line names the
 // missing piece without logging a value.
 func TestApplySupplyChainComputeOnNoStoreScannerLocalAdvisory503(t *testing.T) {
@@ -342,6 +342,10 @@ func TestApplySupplyChainComputeOnNoStoreScannerLocalAdvisory503(t *testing.T) {
 		"/api/v0/supply-chain/container-images/identities?limit=10&digest=sha256:a",
 		"/api/v0/supply-chain/container-images/identities/count",
 		"/api/v0/supply-chain/container-images/identities/inventory",
+		"/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0001",
+		"/api/v0/supply-chain/impact/findings/count",
+		"/api/v0/supply-chain/impact/inventory",
+		"/api/v0/supply-chain/impact/explain?finding_id=f1",
 	} {
 		rec := bootServeSupply(srv, "key", target)
 		if rec.Code != http.StatusServiceUnavailable || strings.Contains(rec.Body.String(), "read failed") {

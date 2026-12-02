@@ -28,12 +28,15 @@ func requireContainerLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) 
 		`SELECT last_set_id FROM container_image_identity_scope_state`,
 		`SELECT last_set_hash FROM container_image_identity_scope_state`,
 		`SELECT updated_at FROM container_image_identity_scope_state`,
-		`SELECT configuration FROM collector_instances`,
-		`SELECT instance_id FROM collector_instances`,
+		// collector_instances.configuration and instance_id and
+		// the canonical-winners table joined the union census with
+		// L-IMPACT (the impact authority and readiness SQL reads
+		// them); collector excess past those columns stays denied.
+		`SELECT mode FROM collector_instances`,
 		`SELECT stable_fact_key FROM fact_records`,
 		// Advisory excess past the union stays denied on the
 		// shared role: grants accumulate per leaf, never widen.
-		`SELECT count(*) FROM supply_chain_impact_canonical_winners`,
+		`SELECT source_count FROM supply_chain_impact_canonical_winners`,
 		`SELECT count(*) FROM advisory_catalog_dirty_scopes`,
 		`SELECT materialized_at FROM advisory_catalog_rollup`,
 		`SELECT count(*) FROM workflow_work_items`,

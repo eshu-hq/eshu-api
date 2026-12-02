@@ -75,16 +75,25 @@ func requireContainerColumnNecessity(t *testing.T, db *retireLiveDB, reader live
 	type censusColumn struct{ table, column string }
 	var columns []censusColumn
 	newObjects := map[string]bool{
-		"collector_instances":                       true,
 		"container_image_identity_current_supports": true,
 		"container_image_identity_scope_state":      true,
 		"container_image_identity_supports":         true,
 	}
+	// collector_instances was new at this leaf with three columns;
+	// L-IMPACT later widened the row, and its sweep owns those.
+	collectorNew := []string{"collector_kind", "deactivated_at", "enabled"}
 	factNew := []string{"collector_kind", "fencing_token", "ingested_at", "source_fact_key", "source_system"}
 	for _, g := range supplyread.Grants() {
 		switch {
 		case newObjects[g.Table]:
 			for _, c := range g.Columns {
+				columns = append(columns, censusColumn{g.Table, c})
+			}
+		case g.Table == "collector_instances":
+			for _, c := range collectorNew {
+				if !slices.Contains(g.Columns, c) {
+					t.Fatalf("manifest collector_instances row lacks this leaf's column %q", c)
+				}
 				columns = append(columns, censusColumn{g.Table, c})
 			}
 		case g.Table == "fact_records":

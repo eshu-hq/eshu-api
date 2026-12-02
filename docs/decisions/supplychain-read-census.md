@@ -138,22 +138,23 @@ find degrades from that 409 to the 404.
 
 Settled empirically against coreserve v0.4.1 before wiring (the
 pinned execution files are byte-identical at the current
-coreserve v0.5.0 pin — see the digest pin below — so the
+coreserve v0.6.0 pin — see the digest pin below — so the
 settlement carries): a DB-nil mux answers all three advisory
 routes with the library's own store-down 500 (`advisory catalog
 read failed` and siblings),
 not the sibling lanes' not-configured 503, because the serve
 wiring always installs a value store over the (nil) reader. So
-the seam splits the seven wired routes by store need over ONE mux
-(one static scanner-contract route plus six store-backed routes:
-the three advisory reads and, since L-CIMG below, the three
-container-image identity reads):
+the seam splits the eleven wired routes by store need over ONE mux
+(one static scanner-contract route plus ten store-backed routes:
+the three advisory reads, since L-CIMG below the three
+container-image identity reads, and since L-IMPACT below the four
+impact reads):
 the boot builds it with `DB` = the probed reader pool when one is
 ready, nil otherwise, and reports it via
 `WithSupplyChainStoreReady`. Flag ON with no DSN (or a failed
-probe): scanner-contract 200 local, the six store-backed routes
+probe): scanner-contract 200 local, the ten store-backed routes
 answer the dest local 503 before the library is touched. Flag ON
-with the reader: all seven local. Flag OFF: byte-for-byte forwards,
+with the reader: all eleven local. Flag OFF: byte-for-byte forwards,
 unchanged. That no-store boot-time split is the whole of the
 never-the-500 claim: a census grant revoked after a ready boot
 answers the library's own store-down 500 at request time, exactly
@@ -167,8 +168,9 @@ read models, and core and dest are set alike during cutover.
 With the winners gate on, anchored evidence reads
 `supply_chain_impact_finding_supports` under its readiness
 predicate, granted and probed below; the canonical-winners
-table that gate also drives on the impact routes is never
-granted here, as no route this seam wires reads it.
+table that gate also drives on the impact routes was not
+granted by this leaf, as no route it wired read it (L-IMPACT
+below grants it, as its routes do).
 
 Reader role (suggested `eshu_api_supply_chain_read`): one
 lazily connecting, primary-pinned pool shared by the later
@@ -203,7 +205,7 @@ through `coreserve.AdminMutationGrant.Statement` to the role:
 | `supply_chain_impact_finding_supports_dirty` | SELECT | scope_id |
 | `eshu_schema_migrations` | SELECT | checksum_sha256, path, variant (the schema probe's own rows, `coreserve.AdminMutationSchemaProbeGrants`; future-proofing only — nothing on this lane reads it) |
 
-coreserve v0.5.0 exports no advisory grants/probe surface: the
+coreserve v0.6.0 exports no advisory grants/probe surface: the
 manifest is dest-authored in core's grant vocabulary
 (`internal/supplyread.Grants`), and the boot probe is dest-owned
 (`internal/supplyread.Probe`, compatible/incompatible/absent)
@@ -332,3 +334,148 @@ excluded by construction). The L-ADV shadow-jsonb-domain leg now
 files `absent` alongside the mis-shaped payload column, because
 its fixture drops this leaf's census view to retype the column;
 the boot still degrades to the local 503.
+
+## Leaf outcome: L-IMPACT (#300/#301/#302/#303)
+
+Behind the same flag and store-ready gate, the four impact reads
+now serve the shared-key class locally through the same library
+mux: `NewCoreServeMux` builds `impact.FindingStore` (findings
+and, as a second value, explanations), `impact.AggregateStore`,
+`impact.GroupedInventoryStore`, and `impact.ReadinessStore` from
+the same reader pool (verified in the pinned module:
+`newCoreSupplyChainHandler` in `serve_adapters_data.go`, gate
+resolved in `serve_router.go`). Eleven wired routes total: one
+static scanner-contract route plus ten store-backed routes (three
+advisory, three container-image, four impact). No new pool, flag,
+or budget term.
+
+Gate verdict (the question this leaf had to settle):
+`supply_chain_impact_canonical_winners` IS reachable through
+these handlers with the winners gate on — the findings list
+(`findings_queries.go`), the aggregates
+(`aggregates_winners_queries.go`), and the grouped inventory
+(`grouped_inventory_sql.go`) all read it, and the freshness and
+aggregate guards probe
+`supply_chain_impact_winners_materialization` — so both are
+granted below, unlike the evidence leg where the arbiter forbade
+the winners table because no wired route read it. Per
+`read_route.go` `routeFor`, the census is the union over both
+gate states: gate off reads the legacy fact CTEs; gate on reads
+winners (unscoped comprehensive), winners plus the per-support
+supplement (unscoped precise, the default profile), or the
+per-support table outright (granted calls, image-reference
+calls, and every accepted explain). The grouped store refuses
+gate-off calls outright (`ErrGroupedInventoryReadModelUnavailable`),
+so grouped dimensions answer the library's 503 with the gate
+off on both sides. The rollup gate reaches no impact handler
+(traced at the pin; the cross-gate proof asserts impact answers
+do not move across it). Supports and winners not-ready shapes
+are the library's own 503 envelopes (dirty supports fence,
+absent watermark), byte-identical on dest.
+
+Two graph divergences ride this leaf, disclosed as the L-ADV
+selector one was. The mux carries no graph, so a findings or
+explain page carrying a subject digest reaches the
+kubernetes runtime probe, which answers its graph-unavailable
+retryable 503 here where core-with-graph promotes the tier and
+answers 200; digest-free pages never plan that probe. The
+runtime-environment evidence read behind it is unreachable for
+the same reason (its candidates need the digests that abort at
+the graph probe first), and the kubernetes workload store
+behind the graph candidates never executes, so neither widens
+the census. The cloud owner-ledger probe runs before the graph
+probe and is Postgres-backed, so `graph_node_owner` is granted.
+The `repository_id` selector keeps the L-ADV graph-only 404
+divergence identically.
+
+New and widened grant rows on the same
+`eshu_api_supply_chain_read` role (render through
+`coreserve.AdminMutationGrant.Statement`; exact column lists are
+the manifest in `internal/supplyread/grants.go`, digest-pinned
+and render-pinned by its tests). Gate reachability is per the
+route function above; "both" rows ride statements that run at
+either gate (the legacy canonical-facts CTEs, the explain
+canonical reads, the readiness snapshot and its scanner
+authorization, the runtime-filter/runtime-context legs, and the
+cloud probe):
+
+| Object | Gate | New columns |
+|---|---|---|
+| schema `eshu_security` | both | USAGE |
+| `eshu_security.role_policy_state` | both | active, database_identity, database_oid, policy_revision, singleton |
+| `supply_chain_impact_canonical_winners` | on | advisory_id, canonical_key, cve_id, detection_profile, ecosystem, finding_id, image_ref, impact_status, match_reason, observed_version, package_id, payload, priority_bucket, priority_score, repository_id, severity_bucket, source_confidence, subject_digest, suppression_expires_at, suppression_state, winner_fact_id, winner_scope_id |
+| `supply_chain_impact_winners_materialization` | on | materialized_at |
+| `supply_chain_impact_finding_supports` (widens L-ADV) | on | every column (25): the grant-arm and image CTEs select `*` |
+| `ingestion_scopes` (widens) | both | adds source_key, status |
+| `collector_instances` (widens) | both | adds claims_enabled, configuration, instance_id |
+| `graph_node_owner` | both | uid, winning_row |
+| `package_manifest_consumption_keys` + `package_registry_identity_keys` | both | all 6 columns each |
+| `package_manifest_consumption_key_backfill_markers` / `..._dirty_scopes` | both | marker_name / scope_id (the readiness predicate pair, the supports-marker shape) |
+| `vulnerability_source_states` + `vulnerability_source_state_packages` | both | all 15 / all 4 columns |
+| `workflow_runs` | both | requested_collector, requested_scope_set, updated_at |
+| `tenants`, `workspaces`, `tenant_scope_grants` | both | predicate columns of the caller-visibility and scanner-authorization joins |
+| scanner authority surface (16 tables: `scanner_authority_epochs`, `scanner_image_result_*`, `scanner_image_scan_*`, `scanner_image_target*`, `scanner_running_image_*`, `scanner_static_impact_*`) | both | the columns the surviving protected-source, static-winner, source-vector, and readiness-scanner-authorization fragments name (manifest lists each table's exact set) |
+
+Two exclusions are load-bearing. The advisory-vector chain
+(`scanner_advisory_*` registrations, generations, receipts,
+bindings and grants, `scanner_image_result_publications`,
+`scanner_image_result_reuse_receipts`, and the
+`scanner_image_result_advisory_dependencies` /
+`scanner_image_result_evidence_associations` columns only that
+vector names) is NOT granted: those relations sit only in the
+derived branch the read-mode substitution closes with a literal
+false and in the static branch its literal true short-circuits,
+so the planner eliminates them before the privilege check —
+every one of their columns served byte-identically revoked in
+the necessity sweep (settled live on PG18). The two
+`scanner_static_impact_*` tables the static branch's outer
+EXISTS names sit behind the same literal-true short-circuit
+at this pin; they stay granted for the protected statement
+text the library ships alongside the executed one, and the
+sweep exempts their 16 columns by exact name rather than
+claiming a serve degrade no executed statement produces. The
+sweep also pins the winners watermark ahead of the run: its
+2-minute freshness flip otherwise degrades winners targets
+mid-sweep for reasons unrelated to any revoke. The
+`scanner_image_target_sources` manifest-evidence columns are
+excluded on the same evidence (only the eliminated `binding.*`
+lateral named them). If a later pin opens the protected-reads
+branch, the digest pin fails first and this exclusion must be
+re-censused. `fact_records` keeps its L-ADV+L-CIMG 14 columns:
+the one `fact.*` statement (runtime-environment evidence) is
+the unreachable-behind-graph read above.
+
+The boot probe judges the second census schema in the same
+statement: schema-qualified display names outside `public`
+(public rows keep their established spellings byte for byte),
+the named-view exception stays exclusive to its one public
+object, and the pg_catalog.jsonb shape check also covers
+`graph_node_owner.winning_row`, which carries the same jsonb
+operators. Deployment order is unchanged and now bites harder:
+grant first (both schemas), deploy second, or every
+store-backed route answers the local 503 until re-grant and
+restart.
+
+Proofs: the seam matrix and RouteClaims
+(`api/supplychain_impact_compute_test.go`), hermetic
+differential parity vs the standalone library and vs the core
+forward over the full validation surface — findings
+filters/profiles/sorts/cursors/bounds, the suppression-state
+vocabulary, the count mirror, all eight inventory dimensions on
+both stores, and the explain bounded-scope legs
+(`api/supplychain_impact_parity_test.go`) — and the live
+least-privilege differential in all three plan-cache modes and
+all four gate combinations with cross-gate inequality over
+legacy-only, winners-only, and supports-only seed rows,
+suppression-state outcome legs, found/no-evidence/ambiguous
+explain shapes, both not-ready 503 shapes, a keyset second
+page, least-privilege over the accumulated union, a
+revoke-one-column necessity sweep over this leaf's 235 new
+census columns (219 serve-proven; the 16
+`scanner_static_impact_*` columns exempted by exact name per
+the exclusion above), negative-grant, grant-revoked-after-boot,
+store-down, and OFF-rollback legs
+(`cmd/eshu-api/supplychain_impact_live_test.go` and siblings;
+the sweep runs as its own top-level live test over its own
+scratch database), and the dest-side overhead benches
+(`api/supplychain_impact_bench_test.go`).

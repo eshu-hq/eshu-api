@@ -168,11 +168,11 @@ func TestQuarantineFixturesFailOnSkip(t *testing.T) {
 }
 
 // postgresLanes are the jobs that start the pinned PostgreSQL service
-// container; the ci.yml header names the same twelve.
-var postgresLanes = []string{"quarantine-fixtures", "live-postgres", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures"}
+// container; the ci.yml header names the same sixteen.
+var postgresLanes = []string{"quarantine-fixtures", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures"}
 
 // TestPostgresLanesShareOnePinnedImage keeps the header's claim true: every
-// PostgreSQL lane has exactly one service image, all twelve on the same
+// PostgreSQL lane has exactly one service image, all sixteen on the same
 // digest pin, and the header records that reference verbatim. A partial
 // bump would leave the lanes on different PostgreSQL minors
 // (eshu-hq/eshu-api#545).

@@ -24,8 +24,8 @@ const supplyChainBuildTimeout = 30 * time.Second
 
 // applySupplyChainCompute reads the supply-chain compute flag once
 // at boot (L-SCAN pilot eshu-hq/eshu-api#311; L-ADV
-// eshu-hq/eshu-api#295, #296, #310; L-CIMG #297, #298, #299) and
-// wires the lane.
+// eshu-hq/eshu-api#295, #296, #310; L-CIMG #297, #298, #299;
+// L-IMPACT #300, #301, #302, #303) and wires the lane.
 //
 //   - OFF (default): only the flag is read; no library mux is built,
 //     source is never called, and the family keeps its core
@@ -47,13 +47,13 @@ const supplyChainBuildTimeout = 30 * time.Second
 //     piece (no reader DSN, a probe that did not pass) one
 //     error-level line names it and the mux builds with no store:
 //     the static scanner-contract route serves locally while the
-//     store-backed advisory and container-image routes answer the
-//     local 503 at boot, never
-//     the library's store-down 500 and never a forward (a grant
-//     revoked after a ready boot is the library's store-down 500
-//     at request time, exactly as core answers it). With the
-//     reader, the mux builds over its pool and all seven wired
-//     routes serve locally. Values are never logged.
+//     store-backed advisory, container-image, and impact routes
+//     answer the local 503 at boot, never the library's
+//     store-down 500 and never a forward (a grant revoked after a
+//     ready boot is the library's store-down 500 at request time,
+//     exactly as core answers it). With the reader, the mux
+//     builds over its pool and all eleven wired routes serve
+//     locally. Values are never logged.
 func applySupplyChainCompute(srv *api.Server, getenv func(string) string, apiKey string, source supplyChainReaderSource, log *slog.Logger) error {
 	on := api.SupplyChainComputeEnabled(getenv)
 	srv.WithSupplyChainCompute(on)
@@ -152,9 +152,9 @@ func supplyChainGateGetenv(getenv func(string) string) func(string) string {
 // buildAuthLibraryMux: Graph stays nil, so every unmounted handler
 // in the mux fails closed and only the wired supply-chain routes
 // are ever handed a request by the seam. A nil db builds the
-// pilot's static-only mux; the seam then keeps the six store-backed
-// routes (the three advisory and three container-image identity
-// reads) on its local 503 (store not ready). Getenv is the filtered-gate
+// pilot's static-only mux; the seam then keeps the ten store-backed
+// routes (the three advisory, three container-image identity, and
+// four impact reads) on its local 503 (store not ready). Getenv is the filtered-gate
 // getenv above, so the mux mirrors the operator's two gate
 // settings from dest's own environment and nothing else.
 func buildSupplyChainMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
