@@ -527,3 +527,14 @@ with a container support but no attachment (visible only via
 per dimension. Census pins extended by eight SBOM execution
 files (112 total) in `internal/supplyread/grants_pin_test.go`;
 benches in `api/supplychain_sbom_bench_test.go`.
+
+## Leaf in flight: L-SECALERT (#307/#308/#309)
+
+Stacked on L-SBOM. The pre-census (recorded on #307) derived
+zero new columns on the primary paths, with one conditional
+addition to settle in this leaf: the empty-answer classifier
+(`SecurityAlertCollectionState`, invoked only on empty
+page/count) reads state in
+`internal/query/security_alert_collection_state_postgres.go` at
+the pin — its exact tables/columns are censused and granted
+below only as far as that SQL reaches from these handlers.
