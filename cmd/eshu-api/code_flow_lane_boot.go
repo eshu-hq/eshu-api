@@ -36,7 +36,7 @@ import (
 // pool, probe, and handler mux the runtime builds once.
 type codeFlowLaneBoot struct {
 	// name is the lane's human name for log and error lines
-	// ("code-flow cfg-summary", "code-flow pdg-summary").
+	// ("code-flow cfg-summary", "code-flow pdg-summary", "code-flow reaching-def").
 	name string
 	// envVar is the lane's compute flag.
 	envVar string
