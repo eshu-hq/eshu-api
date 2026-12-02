@@ -121,6 +121,25 @@ func shape(cypher string, single bool, params map[string]any) []map[string]any {
 			"id": "payments", "name": "payments",
 			"repo_id": "repo_corpus_1", "defining": []any{},
 		}}
+	// Deployment pair, service-context leg: the workload
+	// context id lookup (RunSingle on workload_id). The row's
+	// id must echo the anchored selector or the pinned anchor
+	// guard discards it; repo_id unlocks the context legs
+	// (DEFINES repository resolve, deployment topology,
+	// repository dependencies/infrastructure) and the
+	// enrichment graph legs that precede the first PG facet.
+	case single && has("workload_id") && str("workload_id") == "payments":
+		return []map[string]any{{
+			"id": "payments", "name": "payments", "kind": "service",
+			"repo_id": "repo_corpus_1",
+		}}
+	// The DEFINES repository resolve behind the context lookup
+	// binds workload_id with its candidate bound; one granted
+	// repository row lets the context assemble.
+	case !single && has("workload_id") && has("repository_limit"):
+		return []map[string]any{{
+			"repo_id": "repo_corpus_1", "repo_name": "payments",
+		}}
 	// Change-surface family: resolver probes bind target.
 	// Only the Repository probe resolves, so the traversal
 	// anchors a repository and renders the consumers leg too;

@@ -37,9 +37,12 @@ package api
 // resolves and classifies, and the real handler's
 // buildExposurePathCypher traversal records here at per-leg
 // minimums (L6 closure of the census scanner-corpus debt).
-// Deployment-trace legs behind the service-context read model
-// render only as far as the shaped selector reaches. Live
-// data parity stays L8.
+// Deployment-trace legs render through the shaped workload
+// context to the first PG facet boundary (workloadContextLegs);
+// legs behind that facet (consumer search, provisioning
+// chains, deployment-evidence content fallback) are SQL, not
+// Cypher, and their following graph legs need content success
+// the dead DB never grants. Live data parity stays L8.
 
 import (
 	"io"
@@ -130,6 +133,25 @@ var workloadSelectorLegs = []corpusLeg{
 	{name: "workload selector name lookup", call: "run", has: []string{"service_name"}},
 }
 
+// workloadContextLegs are the deployment pair's
+// service-context legs behind a resolved selector (L7): the
+// workload context lookup and its DEFINES repository resolve,
+// the deployment topology reads (instances and provisioned
+// platforms), and the repository-keyed context/enrichment
+// reads (dependencies, the infrastructure graph fallback, and
+// the graph API surface). Legs past the graph deployment-
+// evidence stage ride PG facets and file legs, so over the
+// dead DB the enrichment stops there; that boundary is the
+// recorded minimum, not a silent truncation.
+var workloadContextLegs = []corpusLeg{
+	{name: "workload context lookup", call: "single", has: []string{"workload_id"}},
+	{name: "context repository resolve", call: "run", has: []string{"workload_id", "repository_limit"}},
+	{name: "deployment topology instances", call: "run", has: []string{"workload_id", "instance_limit"}},
+	{name: "deployment topology platforms", call: "run", has: []string{"repo_id", "provisioned_platform_limit"}},
+	{name: "repository context reads", call: "run", has: []string{"repo_id"}, absent: []string{"workload_id", "limit", "provisioned_platform_limit"}, count: 2},
+	{name: "infrastructure graph fallback", call: "run", has: []string{"repo_id", "limit"}},
+}
+
 var corpusRoutes = []corpusRoute{
 	{path: "/api/v0/impact/blast-radius", graphOnly: true, probes: []corpusProbe{
 		{body: `{"target":"payments","target_type":"repository"}`, min: 2, legs: []corpusLeg{
@@ -168,13 +190,10 @@ var corpusRoutes = []corpusRoute{
 		}},
 	}},
 	{path: "/api/v0/impact/deployment-config-influence", probes: []corpusProbe{
-		// Shaped selector resolves, so the service-context
-		// workload lookup renders; legs past it ride the entity
-		// read model and PG content (L7 pair), not shaped here.
-		{body: `{"service_name":"payments"}`, min: 2, legs: []corpusLeg{
-			workloadSelectorLegs[0],
-			{name: "workload context lookup", call: "single", has: []string{"workload_id"}},
-		}},
+		// Shaped selector + workload context resolve, so the
+		// deployment context legs render to the first PG facet
+		// boundary (workloadContextLegs).
+		{body: `{"service_name":"payments"}`, min: 8, legs: append([]corpusLeg{workloadSelectorLegs[0]}, workloadContextLegs...)},
 		{body: `{"service_name":"corpus-unresolved"}`, min: 2, legs: workloadSelectorLegs},
 	}},
 	{path: "/api/v0/impact/developer-change-plan", probes: []corpusProbe{
@@ -230,10 +249,7 @@ var corpusRoutes = []corpusRoute{
 		}},
 	}},
 	{path: "/api/v0/impact/trace-deployment-chain", probes: []corpusProbe{
-		{body: `{"service_name":"payments"}`, min: 2, legs: []corpusLeg{
-			workloadSelectorLegs[0],
-			{name: "workload context lookup", call: "single", has: []string{"workload_id"}},
-		}},
+		{body: `{"service_name":"payments"}`, min: 8, legs: append([]corpusLeg{workloadSelectorLegs[0]}, workloadContextLegs...)},
 		{body: `{"service_name":"corpus-unresolved"}`, min: 2, legs: workloadSelectorLegs},
 	}},
 	{path: "/api/v0/impact/trace-exposure-path", contentDB: true, probes: []corpusProbe{
