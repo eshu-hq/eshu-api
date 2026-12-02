@@ -9,7 +9,7 @@
 // eshu-api half of the #603 and #609 arbiter rulings' fail-closed
 // two-layer SSRF guard: the upstream injectable HTTP client seams (core
 // auth wiring Deps.ProbeHTTPClient, eshu-hq/eshu#11862, and
-// Deps.LoginHTTPClient, pinned go/coreserve v0.6.0) carry these clients,
+// Deps.LoginHTTPClient, pinned go/coreserve v0.6.1) carry these clients,
 // and the merged eshu-hq/eshu-api#619 egress gate is the second layer.
 // Neither layer alone passes. The probe and login clients share one
 // guarded builder but keep separate timeouts, redirect caps, and error

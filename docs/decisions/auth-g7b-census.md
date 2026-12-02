@@ -11,11 +11,12 @@ against this table and update it in the same change.
 
 **Baseline identity** — the unmounted leaf landed on branch
 `drive/609-g7b-l1-oauth-login`; the mountable flip lands in this series
-on top of it. Pinned library `go/coreserve v0.6.0` (re-pinned from
-v0.5.0 in this series), whose `go.mod` pins the core module
-`github.com/eshu-hq/eshu/go v0.0.0-20261201152459-294076df39ba`. Every
+on top of it. Pinned library `go/coreserve v0.6.1` (re-pinned from
+v0.6.0 for the parent migration re-pin to `daa8cadef078`), whose
+`go.mod` pins the core module
+`github.com/eshu-hq/eshu/go v0.0.0-20261201231856-daa8cadef078`. Every
 `core:` reference below is a path inside that pinned module. The login
-SQL below is byte-identical between the v0.5.0 and v0.6.0 parents
+SQL below is byte-identical between the v0.5.0 and v0.6.1 parents
 (measured), so the 122-grant census carries over unchanged.
 
 **Ruling** — the auth-G6/G7 arbiter ruling (on top of the G3, G4 and G5
@@ -103,7 +104,7 @@ trigger pod egress to the stored OIDC issuer and GitHub endpoints
 repeatedly (oracle plus amplification), so the guard bar is higher, not
 lower, than #603's. Upstream `eshu#11862` threaded an injectable HTTP
 client through the three testers only, which was insufficient for login.
-That gap is now closed: pinned `go/coreserve v0.6.0` carries the
+That gap is now closed: pinned `go/coreserve v0.6.1` carries the
 login-path injectable HTTP client (`Deps.LoginHTTPClient` threaded to the
 oidclogin connector — `oidc.ClientContext` for discovery, exchange, and
 the lazy JWKS key set — and the githublogin connector; nil builds no
@@ -253,7 +254,7 @@ registers. The request log never carries the callback query (`code`,
 Landed: the login-path injectable HTTP client in `core/auth` `Deps`
 threaded to the oidclogin connector (discovery, exchange, JWKS remote key
 set) and the githublogin connector, nil failing closed, carried by pinned
-`go/coreserve v0.6.0` (`AuthWiringDeps.LoginHTTPClient`). eshu#11862
+`go/coreserve v0.6.1` (`AuthWiringDeps.LoginHTTPClient`). eshu#11862
 alone was insufficient (testers only). No upstream ask remains open for
 this leaf.
 

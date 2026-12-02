@@ -16,7 +16,7 @@ package api
 // and its fixtures, and never edits the shared seam, server, or boot
 // files. The mountable form (a fetch-capable mux over the oauth_login
 // pool) feeds the upstream login-path injectable HTTP client seam
-// (pinned go/coreserve v0.6.0) with the strict internal/idpegress login
+// (pinned go/coreserve v0.6.1) with the strict internal/idpegress login
 // client; while the library is nil the flag-ON lane answers the G1 local
 // 503 (never the relay).
 

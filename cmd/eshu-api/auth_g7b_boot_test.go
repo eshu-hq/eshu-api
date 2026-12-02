@@ -21,7 +21,7 @@ import (
 // coreserve NewCoreServeMux over the oauth_login pool and hands it to the
 // G7 seam (auth_g7b_boot_flip_test.go pins the mount matrix). The guarded
 // login-path egress client (internal/idpegress.NewLoginClient into the
-// pinned LoginHTTPClient seam, go/coreserve v0.6.0) is a mount
+// pinned LoginHTTPClient seam, go/coreserve v0.6.1) is a mount
 // precondition like the pools. This file pins the unmounted states: a
 // live IdP configuration with any precondition absent fails the boot
 // fast, anything else absent leaves G7b unmounted with one WARN, and the

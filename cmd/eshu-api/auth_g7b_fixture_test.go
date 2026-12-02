@@ -44,8 +44,8 @@ const authG7bOAuthLoginRole = "eshu_api_authlib_oauth_login"
 
 // authG7bOAuthLoginGrants is the oauth_login role's grant set, derived
 // column for column from the pinned library SQL the login start and
-// callback run at coreserve v0.6.0's core pin
-// (v0.0.0-20261201152459-294076df39ba; the login SQL is byte-identical
+// callback run at coreserve v0.6.1's core pin
+// (v0.0.0-20261201231856-daa8cadef078; the login SQL is byte-identical
 // to the v0.3.0-era pin the census was first derived at):
 //
 //   - the state create upserts (core storage/postgres/oidc_login_schema.go

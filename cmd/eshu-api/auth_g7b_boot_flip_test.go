@@ -25,7 +25,7 @@ import (
 // Auth-G7b mountable flip (eshu-hq/eshu-api#609): with the compute flag
 // on, the G2 chain built, the oauth_login pool configured, and the
 // guarded login egress client built (internal/idpegress.NewLoginClient
-// into the pinned LoginHTTPClient seam, go/coreserve v0.6.0), the boot
+// into the pinned LoginHTTPClient seam, go/coreserve v0.6.1), the boot
 // builds a coreserve NewCoreServeMux over the oauth_login pool and hands
 // it to the G7 seam, regardless of IdP environment. A live IdP
 // configuration with any precondition absent refuses the boot; anything

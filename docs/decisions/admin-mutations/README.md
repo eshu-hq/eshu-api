@@ -109,7 +109,7 @@ instruments wiring, the coreserve consume and the boot schema probe
 (eshu-hq/eshu-api#497's remaining item). Library work waited on eshu-hq/eshu#11709
 (closed; it delivered coreserve v0.2.0) and then on eshu-hq/eshu#11666,
 whose title now names coreserve per-operation admin mutation mounts. That
-issue is still open; its coreserve v0.6.0 tag is pinned at `go.mod:8`. A re-scope comment of 2026-11-29 changed the vehicle from
+issue is still open; its coreserve v0.6.1 tag is pinned at `go.mod:8`. A re-scope comment of 2026-11-29 changed the vehicle from
 apilib ports to coreserve.
 
 ## Library vehicle
@@ -117,14 +117,14 @@ apilib ports to coreserve.
 - apilib exports reads only and forbids widening: "Do not add handlers,
   routes, or store methods beyond the proof reads"
   (`go/apilib/AGENTS.md:17`). The satellite pins apilib v0.5.0
-  (`go.mod:7`) and coreserve v0.6.0 (`go.mod:8`).
+  (`go.mod:7`) and coreserve v0.6.1 (`go.mod:8`).
 - At the core pin, core registers every admin route at once
   (`go/internal/query/admin/handler.go:291-317`) and coreserve exports the
   auth family only (`go/coreserve/handlers.go:15-46`). The mutation wiring
   is private today (`go/internal/query/serve_adapters_data.go:270-326`,
   `go/internal/query/serve_router.go:450-460`).
 - The needed packages are in the pinned closure
-  (`scripts/coreserve-v0.6.0-closure.txt:179-185`, `:291`, `:440`); v0.3.0
+  (`scripts/coreserve-v0.6.1-closure.txt:180-186`, `:292`, `:441`); v0.3.0
   adds `go/internal/core/admin/mutation` (`:40`).
 - ADR-0002 forbids a second hand-maintained copy (`0002:65-72`). The
   satellite therefore does not author mutation SQL or stores.
