@@ -13,14 +13,14 @@ import (
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 )
 
-// coreUnavailableTextSentinel stands in for the parent module's
+// errCoreUnavailableText stands in for the parent module's
 // internal querycontract.ErrGraphUnavailable: a distinct error value
 // carrying the same pinned text. The bridge must make the library's
 // errors.Is claim it.
-var coreUnavailableTextSentinel = errors.New("graph temporarily unavailable; retry after graph health is restored")
+var errCoreUnavailableText = errors.New("graph temporarily unavailable; retry after graph health is restored")
 
-// coreDeadlineTextSentinel stands in for querycontract.ErrGraphReadDeadline.
-var coreDeadlineTextSentinel = errors.New("graph query exceeded its deadline")
+// errCoreDeadlineText stands in for querycontract.ErrGraphReadDeadline.
+var errCoreDeadlineText = errors.New("graph query exceeded its deadline")
 
 func newStatusTestRunner(t *testing.T, fake *fakeFactory) *StatusRunner {
 	t.Helper()
@@ -141,10 +141,10 @@ func TestStatusVerdictBridge(t *testing.T) {
 	if !errors.Is(err, apilibadmin.ErrGraphUnavailable) {
 		t.Errorf("errors.Is(err, apilib unavailable) = false: %v", err)
 	}
-	if !errors.Is(err, coreUnavailableTextSentinel) {
+	if !errors.Is(err, errCoreUnavailableText) {
 		t.Errorf("errors.Is(err, core-text unavailable) = false: the library would answer 500, not 503: %v", err)
 	}
-	if errors.Is(err, coreDeadlineTextSentinel) {
+	if errors.Is(err, errCoreDeadlineText) {
 		t.Errorf("unavailable verdict also matches the deadline text: %v", err)
 	}
 
@@ -153,7 +153,7 @@ func TestStatusVerdictBridge(t *testing.T) {
 	if err == nil {
 		t.Fatal("unclassified Run returned nil error")
 	}
-	if errors.Is(err, coreUnavailableTextSentinel) || errors.Is(err, coreDeadlineTextSentinel) {
+	if errors.Is(err, errCoreUnavailableText) || errors.Is(err, errCoreDeadlineText) {
 		t.Errorf("unclassified failure claimed by a core verdict: %v", err)
 	}
 	if !errors.Is(err, ErrGraphReadFailed) {
@@ -175,10 +175,10 @@ func TestStatusVerdictBridgeDeadlineAndAccessors(t *testing.T) {
 	if err == nil {
 		t.Fatal("deadline Run returned nil error")
 	}
-	if !errors.Is(err, apilibadmin.ErrGraphReadDeadline) || !errors.Is(err, coreDeadlineTextSentinel) {
+	if !errors.Is(err, apilibadmin.ErrGraphReadDeadline) || !errors.Is(err, errCoreDeadlineText) {
 		t.Errorf("deadline bridge misses a sentinel side: %v", err)
 	}
-	if errors.Is(err, coreUnavailableTextSentinel) {
+	if errors.Is(err, errCoreUnavailableText) {
 		t.Errorf("deadline verdict also matches the unavailable text: %v", err)
 	}
 	if err.Error() == "" || !strings.Contains(err.Error(), "graph query exceeded its deadline") {

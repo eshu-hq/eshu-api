@@ -287,11 +287,11 @@ func requireStatusRecordedCensus(t *testing.T, graph *statusRecordingGraph) {
 var statusReviewedLiveStatements = map[string]bool{
 	"MATCH (r:Repository) RETURN count(r) as count": true,
 	"MATCH (w:Workload)\nWHERE 'workload:' + w.name = w.id AND w.generation_id IS NULL AND w.id > $after\nRETURN w.id AS id, w.name AS name, w.repo_id AS repo_id\nORDER BY w.id\nLIMIT $limit": false,
-	"MATCH (i:WorkloadInstance)-[r:INSTANCE_OF]->(w:Workload)\nWHERE w.id IN $ids\nRETURN DISTINCT w.id AS id":                                                                                false,
+	"MATCH (i:WorkloadInstance)-[r:INSTANCE_OF]->(w:Workload)\nWHERE w.id IN $ids\nRETURN DISTINCT w.id AS id":                                                                                  false,
 	"MATCH (i:WorkloadInstance)\nWHERE i.workload_id IN $ids\nRETURN DISTINCT i.workload_id AS id":                                                                                              false,
-	"MATCH (rp:Repository)-[d:DEFINES]->(t:Workload)\nWHERE t.id IN $twin_ids AND t.generation_id IS NOT NULL\nRETURN t.id AS id, rp.id AS repo_id":                                              false,
-	"MATCH (w:Workload)-[r]-(o)\nWHERE w.id IN $ids\nRETURN w.id AS id, type(r) AS type, startNode(r) = w AS outgoing, o.id AS other_id, labels(o) AS other_labels":                              false,
-	"MATCH (r:Repository)\nRETURN r.evidence_source AS src, count(*) AS count": false,
+	"MATCH (rp:Repository)-[d:DEFINES]->(t:Workload)\nWHERE t.id IN $twin_ids AND t.generation_id IS NOT NULL\nRETURN t.id AS id, rp.id AS repo_id":                                             false,
+	"MATCH (w:Workload)-[r]-(o)\nWHERE w.id IN $ids\nRETURN w.id AS id, type(r) AS type, startNode(r) = w AS outgoing, o.id AS other_id, labels(o) AS other_labels":                             false,
+	"MATCH (r:Repository)\nRETURN r.evidence_source AS src, count(*) AS count":                                                                                                                  false,
 }
 
 // requireStatusGraphDown boots over the live reader role with the
