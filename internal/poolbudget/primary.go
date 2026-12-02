@@ -8,10 +8,11 @@ package poolbudget
 // (the authwrite library pools, the adminwrite writer pools, the
 // delta-union reader pool, the collector-failure reader pool, the
 // supply-chain reader pool, the supply-chain suppression writer
-// pool, and the code-flow reader pool) sizes against PrimaryLine,
-// and the boot validates their summed per-replica demand. At the
-// sibling defaults that sum is 26 + 4 + 3 + 2 + 2 + 2 + 2 = 41 per
-// replica, eight over the 33 share below.
+// pool, the code-flow reader pool, and the status reader pool)
+// sizes against PrimaryLine, and the boot validates their summed
+// per-replica demand. At the sibling defaults that sum is
+// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 = 43 per replica, ten over the 33
+// share below.
 //
 // Provenance, recorded so the next census can replace the numbers:
 //   - 1000 is the QA primary's max_connections after the eshu#11301
@@ -47,12 +48,12 @@ const (
 // PrimaryPerReplicaShare is the largest summed per-replica demand the
 // live primary line admits: (PrimaryServerMaxConnections -
 // PrimaryStandingFleet - PrimaryHeadroom) / (PrimaryMaxReplicas +
-// PrimarySurgeReplicas), 33 today. All seven primary-line consumers
+// PrimarySurgeReplicas), 33 today. All eight primary-line consumers
 // (authwrite, adminwrite, the delta-union reader, the collector-failure
 // reader, the supply-chain reader, the supply-chain suppression
-// writer, and the code-flow reader — 26 + 4 + 3 + 2 + 2 + 2 + 2 = 41
-// at their defaults) split it, so the full set at defaults does not
-// fit.
+// writer, the code-flow reader, and the status reader —
+// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 = 43 at their defaults) split it, so
+// the full set at defaults does not fit.
 func PrimaryPerReplicaShare() int {
 	return (PrimaryServerMaxConnections - PrimaryStandingFleet - PrimaryHeadroom) /
 		(PrimaryMaxReplicas + PrimarySurgeReplicas)

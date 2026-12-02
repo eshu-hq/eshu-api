@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package statusread
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// pinnedCensusSources pins, by sha256, the 40 core files the Grants
+// census and the lane's execution rest on at the linked parent
+// module (github.com/eshu-hq/eshu/go
+// v0.0.0-20261202023614-8b87ff529ab3, coreserve v0.6.2): the route
+// handler and its snapshot selection, the serve wiring that builds
+// the status reader (and loads the summary config), the guarded
+// snapshot reader, the snapshot store and every SQL file its
+// ingester-selection read executes (counts, transitions, active
+// work with its blockage and readiness fragments, coordinator with
+// its backpressure/pacing/terminal-failure legs, degraded
+// drilldown, AWS, infra fence, vulnerability, semantic, and the
+// stored-summary read), plus the migrations defining
+// fact_work_items' full column set (the SELECT * work input).
+// coreserve exports no status-read manifest, so the dest manifest
+// rests on having read exactly this code; any edit to a pinned
+// file, a comment included, needs a reviewed re-census of grants.go
+// and a re-pin of this file — the supplyread approach. The live
+// proof (cmd/eshu-api/status_ingesters_live_test.go) is the second
+// guard: it serves the route as a role holding only Grants.
+var pinnedCensusSources = map[string]string{
+	"internal/query/status.go":                                                               "6b2977e26ffa6ba520b27decfdab559b46578e5a4bc46096e1cefdfab05454f9",
+	"internal/query/status_mappers.go":                                                       "5e52438157c19554cd4f86a50a2d8bef8084b327b9dbc96f8d47935fbd2e608f",
+	"internal/query/serve_adapters_core.go":                                                  "3594b13d3cbd0aa0c398fdda294c012b00db5e2d6f6dc73cd79dffb1eecdeb52",
+	"internal/query/serve_router.go":                                                         "fbeac7dcfe65edddc9a35e5f7c61e1f6a56aeb3df3abafd1094b941769b2147c",
+	"internal/status/report.go":                                                              "cd11b563b2894b0c3da6e1336911d398a39956a2a1cf3eab80832c795df403ba",
+	"internal/runtime/postgres/status_reader.go":                                             "706fe848e8e2eb1e960e570349859a60a1966c647b8887a8ee633d5a1b2b55b2",
+	"internal/storage/postgres/status.go":                                                    "92e4a1ace96d89a9188f07ab49f7079c2d9fe02ed920def1815591bcbdbd7735",
+	"internal/storage/postgres/status_queries.go":                                            "c443e94423777ed9d129d02b73c63dc3c973a43d1d0493637c980c036ab51d39",
+	"internal/storage/postgres/status_active_work_summary.go":                                "5795b5e5c8e36609011319c27d34cc7c8381a31bb817a560007fed7a834c7640",
+	"internal/storage/postgres/status_blockage.go":                                           "4adb9ec4d73fb2ac9e9efe2390b0853675395d74f46c6975c374368c6e7dc1b3",
+	"internal/storage/postgres/status_read_telemetry.go":                                     "a8afddd7bd075f76bc748b44e1d7ff5c1f7d80165075bfd7870cc027dd6da819",
+	"internal/storage/postgres/reducer_generation_filter_sql.go":                             "b4ddfa019e1566b565f583fd5d813f628a3e7e5c7616b9db0017295dd580ebfb",
+	"internal/storage/postgres/reducer_queue_readiness_sql.go":                               "a098ec0430bdf786188e299c051c9eb9e01f96591ae41af4f6a01016991c7405",
+	"internal/storage/postgres/workflow_status.go":                                           "6fc979627853952b53d8ea25529c5dd5348e53de7eb17ebf4bc0eb711d31ef49",
+	"internal/storage/postgres/workflow_backpressure_status.go":                              "0cc33739d2f3b8aa3dd385b19a1ed8973477cf2df164f161f95164dfddb5255c",
+	"internal/storage/postgres/workflow_terminal_failure_status.go":                          "e01ef1ccefcc6e1c6857b80c8fb8e6fd0138793545601c5f185c2be3b93043f7",
+	"internal/storage/postgres/source_pacing_status.go":                                      "463ce336963983fb072d629e73358637a4b6d10222d2b0f185b3d2bb5ee99586",
+	"internal/storage/postgres/source_backpressure.go":                                       "198a1d8b805f9e124d930263499fa80b6247e26375c7f55b7c604cfb9152087f",
+	"internal/storage/postgres/source_backpressure_probe.go":                                 "42fd0366b40f565c3f963df1415eca920ced087537dfdf5cbfa9e47a99432c87",
+	"internal/storage/postgres/collector_generation_dead_letter_status.go":                   "737134f357966af3e5ae111982dccbad9778273123b2b5f23aca16d8bad86928",
+	"internal/storage/postgres/supply_chain_impact_stuck_partial_status.go":                  "1afb7ba64eda13adf6bb997c95b03db068a333c0317e2304205ee70361d1355e",
+	"internal/storage/postgres/status_aws_cloud.go":                                          "91d86e246fadd5f7d6b047a4d77d0bc62ca453af79ba153f05ca484b0588855d",
+	"internal/storage/postgres/status_aws_freshness.go":                                      "a7725e422947ae36d95a5ceff5c379843c2a1a49088610555247e5f80a9a5e24",
+	"internal/storage/postgres/infra/inventory/fence_state.go":                               "267427b8266928f2e24b3fc63a5542177c9bf1ec6add4b26057765c3e504e971",
+	"internal/storage/postgres/vulnerability/source_state.go":                                "71148aa7e9db40bfbc365050b29826f5015e1c3df30767178b359f5976e480d0",
+	"internal/storage/postgres/semantic/extraction_queue_observability.go":                   "8327072dbc5469350ef98287e93feb5e763183a246410308ae73a6578161d5c7",
+	"internal/storage/postgres/status/summary/sql.go":                                        "80ca7cc240bdcc0593f9549d0d0bc21a22da981a84b7f08a4d8331dfdfe408c1",
+	"internal/storage/postgres/status/summary/config.go":                                     "c7ca326a0cb982296fc7f36e711f59e41e3125f9847dcdcc608811fe00b9ac10",
+	"internal/storage/postgres/status/summary/select.go":                                     "d27878305892e5ab253ba1af89b55ae142db76d07959b590a4fffc3d1ed35539",
+	"internal/storage/postgres/migrations/005_fact_work_items.sql":                           "1ec8e11fcab1e34bc5655e2a0e72f7d30181d3f3a81e737a85e22adf416b61df",
+	"internal/storage/postgres/migrations/088_reducer_work_item_reopened_at.sql":             "21b0de129aeea5b901c164417011b271ede77af02068c5a9ec6e2a68edd0614a",
+	"internal/storage/postgres/migrations/096_provenance_edge_identity_upgrade_seed.sql":     "0a0923fc11d61ab76a8e107615877b1541f69aa7a3a5fb487bc967bbcdef1230",
+	"internal/storage/postgres/migrations/364_fact_work_items_last_requeue_reason.sql":       "b1a4d7481a435ff6978056c784313876c99fb1bc98d7456c080d2f1800bad365",
+	"internal/storage/postgres/migrations/088_container_image_identity_cutover_guard.sql":    "5e880031afdbdc9c3111cb07ca4c79cb40268835bcda55a476d7490349017770",
+	"internal/storage/postgres/migrations/092_container_image_identity_support_store.sql":    "51087593ff2ef2636a9296b74b4975fafd3f982233abcd5cee37cb1a407ed7e5",
+	"internal/storage/postgres/migrations/093_cross_scope_completion_queue.sql":              "c95cae2762bd4d0d42da4720eb0ad5545d2d032914bded15a65ab01acb92ce42",
+	"internal/storage/postgres/migrations/325_projector_admission_wait_attempts.sql":         "3a344dcf8104515b5da51370e8d8f673b2a9f234a10127198bd4ccfae2587bd4",
+	"internal/storage/postgres/migrations/333_projector_source_paced_waits.sql":              "a515c9de888c429b2d5f855d710d80c972929573f383d5548dab74aa30b3a9bb",
+	"internal/storage/postgres/migrations/334_fact_work_items_replay_attempt_baseline.sql":   "01b34d1e47815656588a5e6aa5159a53cf7c0ec526ba3135c85d1174cf5ad735",
+	"internal/storage/postgres/migrations/382_cross_scope_completion_semantic_targeting.sql": "2d8fca4ea4dbc137cf0eba5d3ead364de78fa200b848e4dfcee1da003efd51fe",
+}
+
+// TestPinnedCensusSource fails when the linked core module's status
+// SQL differs from the source the grant census was taken against.
+func TestPinnedCensusSource(t *testing.T) {
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}} {{.Version}}", "github.com/eshu-hq/eshu/go").Output()
+	if err != nil {
+		t.Fatalf("locate the linked core module: %v", err)
+	}
+	dir, version, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+	for rel, want := range pinnedCensusSources {
+		src, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatalf("read %s: %v", rel, err)
+		}
+		sum := sha256.Sum256(src)
+		if got := hex.EncodeToString(sum[:]); got != want {
+			t.Errorf("%s at %s = %s, pinned %s: re-census grants.go against the new SQL", rel, version, got, want)
+		}
+	}
+}

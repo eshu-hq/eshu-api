@@ -235,12 +235,22 @@ headline shapes:
 
 ### DB-nil behavior (executed, not assumed)
 
-Recorded from the live run of this PR (see the live test and the
-PR evidence): the real mux built with DB nil answers
-`GET /api/v0/status/ingesters` and `GET /api/v0/ingesters` with the
-static 200, and the store-backed spot-check route answers the
-library's own failure shape DB-nil — which is why every later leaf
-wires `needsStore` true and stops at the dest local 503 before the
-library. The exact spot-check outcome is stated in the PR evidence
-and pinned by `api/status_ingesters_compute_test.go`'s real-library
-leg.
+Executed against the real pinned mux built with DB nil (pinned by
+`TestStatusDBNilMuxSpotCheckNeedsStore500s` in
+`api/status_ingesters_parity_test.go`): `GET
+/api/v0/status/ingesters` answers the static 200
+(`{"count":1,"ingesters":[{"name":"repository",...}]}`), while the
+store-backed spot-checks answer the library's own 500 —
+`GET /api/v0/status/pipeline` → `pipeline status read failed` and
+`GET /api/v0/status/ingesters/repository` → `ingester status read
+failed`. That 500 is why every later leaf wires `needsStore` true
+and stops at the dest local 503 before the library.
+
+The live sweep (`TestStatusIngestersLive`, PostgreSQL 18) also
+corrected this census twice against the first derivation:
+`fact_work_items` carries 39 columns at the pin (the later
+reopen/pacing/cross-scope migrations), all required by the
+statement's `SELECT *` work input, and
+`collector_generation_dead_letters.failure_class` is read by the
+coordinator's per-class failure counts. Both were caught by the
+detail-oracle 500, not by inspection.

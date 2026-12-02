@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"database/sql"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+
+	"github.com/eshu-hq/eshu-api/api"
+)
+
+// applyStatusCompute reads the status compute flag once at boot
+// (#289 pilot, epic #69) and wires the lane.
+//
+//   - OFF (default): only the flag is read; no library mux is built,
+//     source is never called, and the family keeps its core
+//     forwards.
+//   - ON: the scoped-token chain builds first (the supply-chain
+//     chain builder, refusing under this lane's flag). A broken
+//     scoped-token registry refuses the boot. With no enforcement
+//     source (an empty shared key and no scoped-token file) the
+//     lane stays unmounted — an unenforced library mux would
+//     answer anonymously (dev mode) while the flag-off gate fails
+//     closed — one error-level line names the missing source, and
+//     no reader pool opens; with an empty key callers get the
+//     gate's standing 401 before any terminal runs, so the
+//     unconfigured local 503 is a defense-in-depth terminal state
+//     pinned by unit test, never a forward and never a production
+//     path.
+//   - ON with an enforcement source asks source for the reader
+//     (status_reader_boot.go). Invalid reader configuration or a
+//     primary-line overflow refuses the boot. With a missing piece
+//     (no reader DSN, a probe that did not pass) one error-level
+//     line names it and the mux builds with no store: the static
+//     ingesters list serves locally while store-backed routes
+//     (later leaves) answer the local 503 at boot, never the
+//     library's read-failed 500 and never a forward (a grant
+//     revoked after a ready boot degrades the list's enrichment
+//     silently to the static shape, exactly as core answers it).
+//     With the reader, the mux builds over its pool and the list
+//     serves enriched. An invalid stored-summary configuration
+//     while ON refuses the boot inside the mux build (the
+//     library's own startup contract). Values are never logged.
+func applyStatusCompute(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, log *slog.Logger) error {
+	on := api.StatusComputeEnabled(getenv)
+	srv.WithStatusCompute(on)
+	if !on {
+		return nil
+	}
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	scoped, err := buildSupplyChainChainForFlag(getenv, apiKey, log, api.StatusComputeEnvVar)
+	if err != nil {
+		return err
+	}
+	if scoped == nil {
+		log.Error("status compute is on but the lane is unconfigured",
+			"flag", api.StatusComputeEnvVar,
+			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
+		return nil
+	}
+	reader, missing, err := statusLaneReader(source)
+	if err != nil {
+		return fmt.Errorf("eshu-api: status compute (%s): %w", api.StatusComputeEnvVar, err)
+	}
+	var db *sql.DB
+	var instruments *coreserve.Instruments
+	if len(missing) > 0 {
+		log.Error("status compute is on but the store-backed reads are unconfigured; the ingesters list still serves locally",
+			"flag", api.StatusComputeEnvVar,
+			"missing", strings.Join(missing, ", "))
+	} else {
+		db, instruments = reader.DB, reader.Instruments
+	}
+	mux, err := buildStatusMux(scoped, getenv, apiKey, db, instruments, log)
+	if err != nil {
+		return err
+	}
+	srv.WithStatusLibrary(mux).WithStatusStoreReady(len(missing) == 0)
+	log.Info("status compute lane wired",
+		"flag", api.StatusComputeEnvVar,
+		"store_ready", len(missing) == 0,
+		"request_budget_ms", api.StatusRequestBudget.Milliseconds())
+	return nil
+}
+
+// The two stored-summary gates the dest mux mirrors from its own
+// environment: core and dest are set alike during cutover, so the
+// library resolves the same summary read model core-as-configured
+// resolves. Every other key stays blank — dest never forwards its
+// whole environment, and the supply-chain two-gate getenv is a
+// different lane's filter, not reused here.
+const (
+	statusSummaryReadEnv  = "ESHU_STATUS_SUMMARY_READ_ENABLED"
+	statusSummaryStaleEnv = "ESHU_STATUS_SUMMARY_STALE_AFTER"
+)
+
+// statusGateGetenv filters getenv down to the two summary gates
+// above, returning "" for every other key. A nil source yields the
+// blank getenv. Disclosed consequence: the library's
+// source-backpressure thresholds load from the same getenv and
+// read empty here, so the coordinator's source-pacing stuck
+// verdict stays unevaluated on this lane (the census records it).
+func statusGateGetenv(getenv func(string) string) func(string) string {
+	return func(key string) string {
+		if getenv == nil {
+			return ""
+		}
+		switch key {
+		case statusSummaryReadEnv, statusSummaryStaleEnv:
+			return getenv(key)
+		default:
+			return ""
+		}
+	}
+}
+
+// buildStatusMux builds the status coreserve mux over the chain
+// and, when db is non-nil, the reader pool: Graph stays nil (and
+// GraphVerify/GraphDriven stay at their zero values), so every
+// unmounted handler in the mux fails closed and only the wired
+// status routes are ever handed a request by the seam. A nil db
+// builds the pilot's static-only mux; the seam then keeps
+// store-backed routes on its local 503 (store not ready). Getenv
+// is the filtered summary-gate getenv above, so the mux mirrors
+// the operator's two gate settings from dest's own environment and
+// nothing else; an invalid summary value while the reader is
+// enabled fails this build and refuses the boot.
+func buildStatusMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+		DB:                        db,
+		Graph:                     nil,
+		Getenv:                    statusGateGetenv(getenv),
+		APIKey:                    apiKey,
+		ScopedTokenResolver:       scoped.Resolver,
+		AuthEnforcementConfigured: scoped.EnforcementConfigured,
+		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		Instruments:               instruments,
+		Logger:                    log,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("eshu-api: %s on: status library mux: %w", api.StatusComputeEnvVar, err)
+	}
+	return mux, nil
+}
+
+// buildStatusLibrary is the chain build plus buildStatusMux over
+// one call, kept for the boot parity suite; a nil mux with no
+// error is the no-enforcement-source outcome.
+func buildStatusLibrary(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	scoped, err := buildSupplyChainChainForFlag(getenv, apiKey, log, api.StatusComputeEnvVar)
+	if err != nil || scoped == nil {
+		return nil, err
+	}
+	return buildStatusMux(scoped, getenv, apiKey, db, instruments, log)
+}

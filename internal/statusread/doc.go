@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package statusread owns the status reader pool and the
+// least-privilege grant manifest of its role (satellite
+// eshu-hq/eshu-api#289; epic #69 status drive PR0): one pool for the
+// whole status read family, opened by
+// cmd/eshu-api/status_reader_boot.go and handed to the pinned
+// coreserve library mux as CoreServeDeps.DB, which builds the
+// status snapshot reader from it. Later leaves (#290 first) widen
+// Grants with their own store SQL; no grant is widened ahead of its
+// leaf.
+//
+// The reads themselves are core's: the library mux runs core's
+// status handlers over the guarded snapshot reader and StatusStore
+// (core module internal/storage/postgres at the pinned parent), so
+// this package keeps no copy of any query. What the host owns here:
+//
+//   - The pool. One lazily connecting, primary-pinned *sql.DB opened
+//     through adminwrite.OpenPinnedWith, so the superuser, standby,
+//     and read-only refusals and the forced search_path=public have
+//     one implementation, exactly as internal/supplyread. The reads
+//     are read-replica eligible under ADR-0002 section 3, but every
+//     sibling reader lane pins the primary at this pin and the boot
+//     schema probe must judge the primary's migration state, so
+//     this lane pins too; replica routing is a later routing
+//     change, recorded in docs/decisions/status-read-census.md.
+//     Unlike failureread there is no per-request standby check: the
+//     library runs the queries (inside its own guarded snapshot
+//     transaction), so the host has no statement boundary to check
+//     at; the connect-time pin is the guard, as on the supply-chain
+//     lane. Connect errors are a ConnectError with fixed text and a
+//     closed reason.
+//   - The grant manifest (Grants) and boot probe (Probe).
+//     coreserve v0.6.2 exports no status-read manifest, so the rows
+//     are dest-authored from the opened snapshot SQL at the pinned
+//     parent — but in core's own grant vocabulary
+//     (coreserve.AdminMutationGrant), never hand-written GRANT
+//     text: Grant.Statement renders each row. The pinned
+//     coreserve.ProbeAdminMutationSchema cannot judge them (its
+//     expected-shape catalog covers none of these columns; see
+//     probe.go), so Probe is the dest-owned presence, privilege,
+//     and minimal-shape probe (table relkind, payload
+//     pg_catalog.jsonb) with compatible, incompatible, and absent
+//     verdicts. grants_pin_test.go pins the pinned parent the
+//     census was taken against, so a coreserve bump fails a test
+//     here until the SQL is re-censused — the supplyread approach.
+package statusread

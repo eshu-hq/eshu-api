@@ -105,11 +105,10 @@ func (rt *supplyChainSuppressionWriterRuntime) source() (*supplyChainSuppression
 //     pools, the admin mutation pools, the delta-union reader pool,
 //     the collector-failure reader pool, the supply-chain reader
 //     pool, and the suppression writer pool. Overflow refuses the
-//     boot. This lane opens sixth of the seven primary-line
+//     boot. This lane opens sixth of the eight primary-line
 //     consumers, so it validates its six-term prefix and publishes
-//     its demand (through rt.db's ceiling) for the code-flow
-//     reader's full seven-term sum; every earlier opener validates
-//     its own prefix.
+//     its demand (through rt.db's ceiling) for the later openers'
+//     sums; every earlier opener validates its own prefix.
 //  3. Acquire telemetry: the auth library's, else the mutation
 //     runtime's, else the collector-failure reader's, else the
 //     supply-chain reader's, else lane-owned providers whose

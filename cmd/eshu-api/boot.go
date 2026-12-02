@@ -63,6 +63,10 @@ type boot struct {
 	// (eshu-hq/eshu-api#383); its pool is nil unless the ON
 	// cfg-summary lane opened it.
 	codeFlowReader *codeFlowReaderRuntime
+	// statusReader is the status reader runtime
+	// (eshu-hq/eshu-api#289); its pool is nil unless the ON status
+	// lane opened it.
+	statusReader *statusReaderRuntime
 }
 
 // opened records one pool the boot opened. Prepending keeps pools in
@@ -234,11 +238,24 @@ func (s *server) build() (*boot, error) {
 	// The code-flow cfg-summary lane (#383) rides dark behind its
 	// own flag. ON serves through core's cfg-summary mount on its
 	// own primary-pinned reader pool (cmd/eshu-api/code_flow_reader_boot.go).
-	// It runs last among the reader lanes, whose pools it budgets
-	// with in one joint primary-line check.
+	// It runs after the supply-chain lanes, whose pools it budgets
+	// with, and before the status reader, which sums its demand.
 	codeFlowReaders := newCodeFlowReaderRuntime(b, srv, os.Getenv, s.log)
 	b.codeFlowReader = codeFlowReaders
 	if err := applyCodeFlowCfgSummaryCompute(srv, os.Getenv, codeFlowReaders.source, s.log); err != nil {
+		return fail(err)
+	}
+	// The status lane (#289 pilot) rides dark behind its own flag.
+	// ON builds the coreserve library mux once — over the status
+	// reader pool when its runtime probed one ready, store-free
+	// otherwise — and the shared-key class serves locally
+	// (cmd/eshu-api/status_boot.go,
+	// cmd/eshu-api/status_reader_boot.go). It runs last among the
+	// reader lanes, so its joint primary-line check is the final
+	// full-sum validation.
+	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
+	b.statusReader = statusReaders
+	if err := applyStatusCompute(srv, os.Getenv, s.apiKey, statusReaders.source, s.log); err != nil {
 		return fail(err)
 	}
 	if localAuthEnabled(os.Getenv) {
