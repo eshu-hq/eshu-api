@@ -13,15 +13,16 @@ import (
 // advisory, container-image, SBOM, security-alert, and
 // suppressions proofs (TestSupplyChainAdvisoryLive,
 // TestSupplyChainContainerImagesLive, TestSupplyChainSBOMLive,
-// TestSupplyChainSecurityAlertsLive,
-// TestSupplyChainSuppressionsLive) run in this sibling job so they
+// TestSupplyChainSecurityAlertsLive, TestSupplyChainSuppressionsLive,
+// and TestSupplyChainSuppressionsArbiterProbeLive) run in this sibling
+// job so they
 // carry their own 5-minute cmd/eshu-api binary clock instead of sharing
 // the live-postgres one, where the combined binary had grown to the
 // timeout's edge on a 4-vCPU runner. The impact serve matrix and the
 // impact column-necessity sweep carry clocks of their own again
 // (live-postgres-supplychain-impact, live-postgres-supplychain-sweeps):
 // measured against a 4-core-pinned PostgreSQL and scaled by the
-// necessity sweep's observed CI shard wall, any pairing of the five
+// necessity sweep's observed CI shard wall, any pairing of the six
 // proofs leaves one binary inside 60s of the clock once a cold
 // corebootstrap compile lands in it.
 const supplyDSNLine = "          " + liveDSNEnv + ": postgres://postgres:supplylive@localhost:5432/postgres?sslmode=disable\n"
@@ -61,8 +62,8 @@ func TestLivePostgresSupplyChainJobShape(t *testing.T) {
 	for _, want := range []string{
 		"set -euo pipefail",
 		"pkgs=(./cmd/eshu-api/)",
-		`listing="$(go test -race "${pkgs[@]}" -list '^TestSupplyChain(Advisory|ContainerImages|SBOM|SecurityAlerts|Suppressions)Live$')"`,
-		`go test -race "${pkgs[@]}" -run '^TestSupplyChain(Advisory|ContainerImages|SBOM|SecurityAlerts|Suppressions)Live$' -count=1 -timeout 5m -v`,
+		`listing="$(go test -race "${pkgs[@]}" -list '^TestSupplyChain(Advisory|ContainerImages|SBOM|SecurityAlerts|Suppressions.*)Live$')"`,
+		`go test -race "${pkgs[@]}" -run '^TestSupplyChain(Advisory|ContainerImages|SBOM|SecurityAlerts|Suppressions.*)Live$' -count=1 -timeout 5m -v`,
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("live-postgres-supplychain run lacks %q", want)
@@ -76,9 +77,9 @@ func TestLivePostgresSupplyChainJobShape(t *testing.T) {
 func TestLivePostgresSupplyChainFailOnSkip(t *testing.T) {
 	t.Parallel()
 
-	proofs := []string{"TestSupplyChainContainerImagesLive", "TestSupplyChainAdvisoryLive", "TestSupplyChainSBOMLive", "TestSupplyChainSecurityAlertsLive", "TestSupplyChainSuppressionsLive"}
+	proofs := []string{"TestSupplyChainContainerImagesLive", "TestSupplyChainAdvisoryLive", "TestSupplyChainSBOMLive", "TestSupplyChainSecurityAlertsLive", "TestSupplyChainSuppressionsLive", "TestSupplyChainSuppressionsArbiterProbeLive"}
 	allPass := "=== RUN   TestSupplyChainContainerImagesLive\n--- PASS: TestSupplyChainContainerImagesLive (0.20s)\n" +
-		"--- PASS: TestSupplyChainAdvisoryLive (0.20s)\n--- PASS: TestSupplyChainSBOMLive (0.20s)\n--- PASS: TestSupplyChainSecurityAlertsLive (0.20s)\n--- PASS: TestSupplyChainSuppressionsLive (0.20s)\nPASS\nok  \tcmd/eshu-api\t1.2s\n"
+		"--- PASS: TestSupplyChainAdvisoryLive (0.20s)\n--- PASS: TestSupplyChainSBOMLive (0.20s)\n--- PASS: TestSupplyChainSecurityAlertsLive (0.20s)\n--- PASS: TestSupplyChainSuppressionsLive (0.20s)\n--- PASS: TestSupplyChainSuppressionsArbiterProbeLive (0.20s)\nPASS\nok  \tcmd/eshu-api\t1.2s\n"
 	runLaneScriptCases(t, "live-postgres-supplychain", []laneScriptCase{
 		{name: "every proof passes", listed: proofs, log: allPass, wantOK: true},
 		{name: "proof skips", listed: proofs, log: strings.Replace(allPass, "--- PASS: TestSupplyChainAdvisoryLive", "--- SKIP: TestSupplyChainAdvisoryLive", 1)},

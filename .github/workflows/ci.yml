@@ -611,8 +611,9 @@ jobs:
     # container-image, SBOM, security-alert, and suppressions proofs
     # of the #540 ESHU_TEST_PG_DSN supply-chain family (cmd/eshu-api
     # TestSupplyChainAdvisoryLive, TestSupplyChainContainerImagesLive,
-    # TestSupplyChainSBOMLive, TestSupplyChainSecurityAlertsLive, and
-    # TestSupplyChainSuppressionsLive,
+    # TestSupplyChainSBOMLive, TestSupplyChainSecurityAlertsLive,
+    # TestSupplyChainSuppressionsLive, and
+    # TestSupplyChainSuppressionsArbiterProbeLive,
     # the container-image proof carrying the
     # container column-necessity sweep inline) create scratch databases
     # and roles on a throwaway PostgreSQL. They run beside live-postgres,
@@ -622,7 +623,7 @@ jobs:
     # with -skip. The impact serve matrix and the impact necessity sweep
     # carry clocks of their own again in the two siblings below: on a
     # 4-vCPU runner PostgreSQL shares the cores, the sweep's shards each
-    # took 136-144s there, and any pairing of the family's five proofs
+    # took 136-144s there, and any pairing of the family's six proofs
     # leaves one binary inside 60s of the clock once a cold corebootstrap
     # compile (each proof boots its schema with an in-binary `go run`)
     # lands in it. ci_live_postgres_test.go requires every DSN proof to
@@ -665,13 +666,13 @@ jobs:
           pkgs=(./cmd/eshu-api/)
           # Capture the listing first so a compile failure fails the step
           # with its own error; list under -race so the run reuses the build.
-          listing="$(go test -race "${pkgs[@]}" -list '^TestSupplyChain(Advisory|ContainerImages|SBOM|SecurityAlerts|Suppressions)Live$')"
+          listing="$(go test -race "${pkgs[@]}" -list '^TestSupplyChain(Advisory|ContainerImages|SBOM|SecurityAlerts|Suppressions.*)Live$')"
           mapfile -t proofs < <(grep '^Test' <<<"$listing")
           if [ "${#proofs[@]}" -lt 1 ]; then
             echo "::error::no supply-chain live proof listed"
             exit 1
           fi
-          go test -race "${pkgs[@]}" -run '^TestSupplyChain(Advisory|ContainerImages|SBOM|SecurityAlerts|Suppressions)Live$' -count=1 -timeout 5m -v 2>&1 | tee live-postgres-supplychain.log
+          go test -race "${pkgs[@]}" -run '^TestSupplyChain(Advisory|ContainerImages|SBOM|SecurityAlerts|Suppressions.*)Live$' -count=1 -timeout 5m -v 2>&1 | tee live-postgres-supplychain.log
           if grep -E -- '--- SKIP' live-postgres-supplychain.log; then
             echo "::error::a supply-chain live proof skipped: the PostgreSQL proof did not run"
             exit 1
