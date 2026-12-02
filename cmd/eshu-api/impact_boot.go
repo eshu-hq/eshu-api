@@ -38,8 +38,8 @@ const (
 )
 
 // applyImpactCompute reads the impact compute flag once at boot
-// and wires the lane. It runs after the code-flow reader, before
-// localAuth, as the new last reader step; it opens no PG pool
+// and wires the lane. It runs after the status reader, before
+// localAuth; it opens no PG pool
 // (no poolbudget term joins in this PR — Bolt demand is not on
 // the primary line, and the borrowed handle opens nothing).
 //

@@ -167,9 +167,10 @@ wiring and one adapter, not handlers.
   the mandatory read-only re-census (`primary.go:25-26`) must
   clear it before any live enablement. Dark merge is unblocked:
   flag OFF opens no pool.
-- Boot inserts as the new last reader step (after code-flow,
-  `cmd/eshu-api/boot.go:239-243`, before localAuth) so the joint
-  check validates the full sum.
+- Boot inserts after the last reader lane (the status reader,
+  whose joint check is the final full-sum validation) and before
+  localAuth; impact adds no term to that sum in this PR, so the
+  status lane's check stays the full-sum validator.
 
 Leaf train (serialized on `api/impact_wave.go`, `api/server.go`,
 the boot chain, and this census — never parallel PRs):
