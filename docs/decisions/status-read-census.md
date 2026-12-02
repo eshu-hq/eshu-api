@@ -879,3 +879,348 @@ scale, and no production wall-time claim rides these numbers.
 The dest-side bench numbers are not recorded anywhere; the
 enforced scaled medians above are this lane's numbers, and
 the rest of this record cannot go stale against a re-run.
+
+## PR5 graph leaves: #287 hosted-readiness (W8a), #288 index (D6)
+
+Derived before wiring from the pinned handler, legacy-workload,
+and store source (coreserve v0.6.2, parent
+`internal/query/status.go`, `status_scoped.go`,
+`status_hosted_readiness.go`,
+`status_hosted_readiness_leftovers.go`,
+`status_index_retirement.go`, `serve_router.go`,
+`internal/graph/legacy/workload/{cypher,detect}.go`,
+`internal/query/querycontract/repository_authz{,_context}.go`,
+`internal/storage/postgres/repository_retirement_reads.go`);
+the live proofs in this PR validate or correct every row
+below, and the proofs paragraph at the end of this section
+records the executed outcome. These are the final two leaves:
+#287 keeps its frozen `w8aWave` entry and swaps through
+`w8aWaveTerminal` behind the same flag; #288's two spellings
+keep their frozen `d6Wave` entries and swap through
+`d6WaveTerminal`. The shared-key class serves locally;
+foreign classes keep each lane's explicit relay, and flag OFF
+is the byte-identical forward.
+
+Pre-edit gate (recorded): the entry point is
+`cmd/eshu-api` `server.build()` (`boot.go`), which runs the
+status lane last among the reader lanes
+(`applyStatusComputeChained`, `status_boot.go`) after the
+delta-union graph lane (`applyDeltaUnionCompute`); requests
+reach `d6WaveTerminal`/`w8aWaveTerminal` behind the untouched
+wave gates. The status reader probe
+(`statusReaderRuntime.source`) and, in this PR, the graph
+probe both complete before `buildStatusMux`, so the mux's
+`DB`, `Graph`, and `GraphBackend` and the seam's
+store/graph-ready reports all reflect probed state. Data
+dependencies are the probed statusread pool (snapshot and
+retirement legs) and a probed Neo4j graph (count and Detect
+legs). The lane is read-only and produces no data other
+consumers re-read, so there is no re-trigger; readiness is a
+boot-time verdict until the next restart, the sibling lanes'
+shape.
+
+### Arbiter rulings for this leaf (binding)
+
+- **Graph-not-ready is the dest local 503, before the
+  library.** A graph-less library answers these routes with
+  forbidden degraded 200s (below), so both leaves wire
+  `needsStore` **and** `needsGraph`: flag ON with no probed
+  reader pool or no probed graph answers
+  `eshu-api: status compute is not configured` (503) in
+  `serveStatusLocalAsAuth` before the library is touched,
+  while the graph-free leaves on the same mux keep serving.
+- **The adapter is its own reviewed surface.**
+  `graphread.Runner`'s owner-signed single statement
+  (`internal/graphread/statement.go`) is not widened. The
+  status adapter (`internal/graphread/status_statement.go`,
+  `status.go`) mirrors its discipline — byte-exact statement
+  keys, per-statement parameter shapes checked before any
+  session opens, `RunSingle`, repinned guard tests — as a
+  separate multi-statement allowlist.
+- **Graph config rides the existing `ESHU_API_GRAPH_READ_*`
+  discipline** (`graphread.LoadConfig`, honored only when
+  `ESHU_GRAPH_BACKEND` is `neo4j`); `CoreServeDeps.GraphBackend`
+  takes the config value `neo4j` only when the probe passes,
+  Detect stays library-internal, and `GraphVerify` /
+  `GraphDriven` stay nil/false (the mux's own `/readyz` is
+  never handed a request by the seam).
+- **Scoped-branch reachability under the shared key is
+  proven by test, not assumed** (below).
+- **A non-nil `Graph` on the shared status mux is proven
+  behavior-neutral for the already-flipped routes** by the
+  standing parity suites plus a dedicated graph-on/off
+  differential (PR5 proofs).
+
+### Route legs
+
+`#287 GET /api/v0/status/hosted-readiness`
+(`getHostedReadiness`, status_hosted_readiness.go): the
+operator-selection snapshot (PostgreSQL, the landed manifest,
+zero delta), then the graph repository count (H1), then —
+only when the count read succeeded and `GraphBackend` is
+`neo4j` — the library-internal legacy-workload Detect
+(`MaxExamined` 5000, `PageSize` 500, no IDs; H2–H6). A nil
+graph fails the count in-handler (`graph query is not
+configured`) and the payload still answers 200 `not_ready`
+with `repository_count: 0` — forbidden on this lane, hence
+`needsGraph`. `?format=text` renders the same report as
+text; it adds no read.
+
+`#288 GET /api/v0/status/index` + `GET /api/v0/index-status`
+(`serveIndexStatus`, status_scoped.go): under the shared key
+(see Scoped reachability) the handler runs `getIndexStatus`
+(status.go): the filtered snapshot with the zero
+`SnapshotSelection` (collector fact-evidence and registry
+collectors excluded; Terraform-state evidence **not**
+skipped, so the #293 live Terraform statements and stored
+model row execute — already granted in PR1), then the graph
+count (I1), then the retirement legs. Under the mux,
+`StatusHandler.Retirements` is auto-built from the same pool
+(`pgstatus.NewRetirementStore(reader)`, serve_router.go), so
+`extraAdmission().IndexRetirementReader` is non-nil whenever
+the snapshot reader is: the by-state graph count (I2) and
+the PostgreSQL tombstone aggregate
+(`ReadRetirementSummary`, repository_retirement_reads.go)
+execute on every store-ready call. A nil graph keeps the
+historical 200 with `repository_count: 0` (I1) and a
+zero-filled by-state split (I2) — forbidden on this lane,
+hence `needsGraph`.
+
+Failure shapes (library behavior, ride unchanged once the
+probe has passed): a failed I1/I2 count answers through
+`WriteGraphReadError` under capability
+`operations.index_status` when the adapter's verdict is
+claimed (503 unavailable, 504 deadline — see the sentinel
+bridge below), else the fixed 500 `index status repository
+count failed`; a failed H1 fails the `query_readback` check
+inside the 200 `not_ready` payload, and a failed Detect
+fails `workload_identity_leftovers` the same way. Those
+post-boot failure shapes are core's own answers; the
+`needsGraph` gate governs the not-ready boot states only,
+exactly as `needsStore` governs the store states on every
+earlier leaf.
+
+### Complete AllScopes Cypher census (byte-exact)
+
+Statement keys below are compared byte for byte — no
+parsing, no normalization, no interpolation — and the
+`Run`/`RunSingle` column is part of the allowlist: a
+statement arriving through the other method is refused
+before any session opens. Seven distinct texts:
+
+| # | Statement (byte-exact) | Params | Call | When |
+|---|---|---|---|---|
+| H1/I1 | `MATCH (r:Repository) RETURN count(r) as count` | nil | `RunSingle` | hosted-readiness always; index when graph non-nil. One shared text, two call sites. |
+| H2 | ``MATCH (w:Workload)\nWHERE 'workload:' + w.name = w.id AND w.generation_id IS NULL AND w.id > $after\nRETURN w.id AS id, w.name AS name, w.repo_id AS repo_id\nORDER BY w.id\nLIMIT $limit`` (`candidatePageCypher`) | `{after: string, limit: int}` | `Run` | Detect paging, ≤10 pages + probe rows |
+| H3 | ``MATCH (i:WorkloadInstance)-[r:INSTANCE_OF]->(w:Workload)\nWHERE w.id IN $ids\nRETURN DISTINCT w.id AS id`` (`instanceEdgeCypher`) | `{ids: []string}` | `Run` | per non-empty Detect page |
+| H4 | ``MATCH (i:WorkloadInstance)\nWHERE i.workload_id IN $ids\nRETURN DISTINCT i.workload_id AS id`` (`instancePropertyCypher`) | `{ids: []string}` | `Run` | per non-empty Detect page |
+| H5 | ``MATCH (rp:Repository)-[d:DEFINES]->(t:Workload)\nWHERE t.id IN $twin_ids AND t.generation_id IS NOT NULL\nRETURN t.id AS id, rp.id AS repo_id`` (`twinCypher`) | `{twin_ids: []string}` | `Run` | per page with ≥1 twin id (Detect skips an empty twin set) |
+| H6 | ``MATCH (w:Workload)-[r]-(o)\nWHERE w.id IN $ids\nRETURN w.id AS id, type(r) AS type, startNode(r) = w AS outgoing, o.id AS other_id, labels(o) AS other_labels`` (`relationshipsCypher`) | `{ids: []string}` | `Run` | per non-empty Detect page |
+| I2 | ``MATCH (r:Repository)\nRETURN r.evidence_source AS src, count(*) AS count`` (`indexStatusRepositoryCountByStateCypher`) | nil | `Run` | index only, behind the auto-built retirements reader |
+
+(`\n` above is a literal newline in the raw-string
+constants; the guard test pins the Go literals themselves,
+not this table's rendering.)
+
+Parameter shapes, from `detect.go` at the pin: H1/I1 and I2
+bind no parameters (nil, accepted as nil-or-empty only). H2
+binds exactly `{after, limit}`: `after` is a string (empty
+on the first page, then the last id of the previous page)
+and `limit` is `want + 1` with `want` in 1..500 (page size
+capped at `MaxBatch*5` = 500), so the adapter admits 1..501.
+H3/H4/H6 bind exactly `{ids}` and H5 exactly `{twin_ids}`:
+a `[]string` built from one page of at most 500 candidates,
+never empty (`evaluatePage` returns before any read on an
+empty page, and the twin read is skipped when no candidate
+names a twin; an empty `IN $ids` binds null and silently
+matches nothing in the pinned note). The adapter therefore
+admits a slice of 1..500 strings and refuses nil, empty,
+over-long, and non-string shapes. Elements may be empty
+strings only as data (a candidate row with an empty id
+cannot arise from H2's own keyset, and core binds ids as
+given); the shape check does not second-guess element
+content beyond type.
+
+Explicitly **not** allowlisted, from the same package:
+`candidatesByIDsCypher` (reachable only through
+`Detect` with `Options.IDs` non-empty — the retirement
+dry-run path, never the readiness call, which passes no
+IDs) and `DeleteNeo4jCypher` (a write). The guard suite
+pins both byte strings as refused, and the write-token scan
+over the allowlist stays green.
+
+Scoped reachability: `serveIndexStatus` dispatches on
+`RepositoryAccessFilterFromContext(...).Scoped()`. The
+shared key resolves to `AuthModeShared`, and
+`RepositoryAccessFilterFromContext` returns
+`{AllScopes: true}` for that mode (and for an absent auth
+context, which the enforced mux never produces), so
+`Scoped()` is false and `getScopedIndexStatus` — with its
+dynamically built `MATCH (r:Repository) WHERE (r.id IN
+$allowed_repository_ids OR r.id IN $allowed_scope_ids)
+RETURN count(r) AS count` (note the capital `AS`, a
+different byte string from H1) and its
+`allowed_repository_ids` / `allowed_scope_ids` /
+`scope_grant_N` parameters — is unreachable on this lane.
+Foreign credential classes never reach the local terminal
+at all: the D6 gate relays them to core. This is proven,
+not assumed: the adapter refuses the scoped byte string and
+its parameter shapes in unit tests, and the live proof wraps
+the reference mux's graph with a recorder and asserts every
+statement the shared-key class actually emits is one of the
+seven above. A scoped caller that ever did reach the mux
+would fail closed at the adapter (the library's 500 for the
+scoped count), never a widened allowlist. Hosted-readiness
+has no scoped graph branch: `scopedAuthContext` only
+redacts the coordinator section of the payload.
+
+### Adapter design (`internal/graphread`)
+
+`StatusRunner` (status.go) is the `coreserve.GraphQuery`
+(`Run` + `RunSingle`) over the same session, slot, timeout,
+and one-retry discipline as `Runner` (10 s per statement,
+deadline-required store-facing ctx supplied by
+`serveStatusLocalAsAuth`'s request budget, concurrency cap
+equal to pool size). Both methods run
+`checkStatusRequest` (status_statement.go) before any
+session opens: byte-exact statement key, method match, and
+the parameter shapes above; refusal is the closed sentinel
+pair `ErrStatusStatementNotAllowed` /
+`ErrStatusParamsNotAllowed`, carrying no driver or statement
+text. `RunSingle` is `Run` plus the core reader's
+first-row-or-nil contract (no rows → `nil, nil`, which each
+handler already judges: hosted-readiness reads it as 0,
+index answers its no-row 500). The delta-union `checkRequest`
+and its single statement are untouched.
+
+Pool and budget: the graph pool is a Bolt pool, budgeted by
+`graphread.Budget` (`PoolSize × (1 + 1) ≤ 8` fleet ceiling),
+never a PostgreSQL primary-line term — the status lane's
+primary-line demand is unchanged (its one reader pool).
+When the delta-union lane is also on, it opens the graph
+pool first (boot order) and the status adapter is derived
+from that same runner — one driver, one pool, one slot set,
+no second Bolt demand and no second drain closer. When it
+is off, the status lane opens its own runner from the same
+`ESHU_API_GRAPH_READ_*` config and registers it with the
+drain as `status_graph_read`. Either way the fleet Bolt
+demand stays `PoolSize × 2 ≤ 8` at the default 4, disclosed
+here rather than silently doubled.
+
+Error verdicts and the sentinel bridge: driver failures map
+through the existing `mapDriverError` + `classify` onto
+`ReadError` with the apilib verdict sentinels. The library's
+`WriteGraphReadError`, however, claims errors by identity
+(`errors.Is`) against the parent module's internal
+`querycontract` sentinels, which no dest-importable package
+re-exports at this pin — the apilib sentinels are distinct
+`errors.New` values with identical text. Left unbridged, a
+post-boot graph outage on the index route would answer the
+fixed 500 where core answers the retryable 503 (and a
+deadline the 500 where core answers 504). The status
+adapter therefore wraps its unavailable/deadline verdicts in
+a `statusVerdictError` whose `Is` also matches a target
+whose text equals the pinned verdict text it already
+carries, so the library claims the same 503/504 it claims
+for core's own reader. The bridge matches exactly those two
+closed texts, adds no text of its own, and is pinned by an
+executed test against the real mux (a connectivity failure
+through the adapter must surface as 503
+`backend_unavailable`, never the 500) — if a later pin
+rewords either sentinel, that test goes red instead of the
+lane silently diverging. Unclassified failures keep the
+fixed 500 face, as in core.
+
+### Boot wiring and the probe
+
+While `ESHU_API_STATUS_COMPUTE` is on (and only then), the
+boot loads the graph config with
+`graphread.LoadConfig(getenv, getenv("ESHU_GRAPH_BACKEND"))`:
+a config error refuses the boot (the delta-union precedent —
+a half-written graph credential set is an operator error,
+not a degradation); no graph variables at all is the
+graph-missing outcome. With a config, the boot opens (or
+derives, above) the status runner and probes it once with
+the allowlisted H1 count under a bounded context: any probe
+failure — unreachable graph, refused credential, unusable
+database — is a missing piece, logged once with a closed
+reason, never a boot refusal, so a graph outage at boot
+leaves the two graph leaves on the local 503 until the next
+restart while every graph-free leaf serves (the PG probe's
+policy). Graph-ready is reported to the seam via
+`WithStatusGraphReady`, and only a ready graph is set on
+the mux: `CoreServeDeps.Graph` is the adapter and
+`GraphBackend` is `neo4j`; otherwise both keep today's zero
+values, so the not-ready arm is byte-identical to the
+landed mux for every already-flipped route. The log line
+gains a `graph_ready` field. The pool the status lane opens
+itself joins the drain; a derived adapter closes with the
+delta-union runner's existing closer.
+
+Mux neutrality in the ready arm: setting `Graph` fans the
+adapter out to every graph-backed handler the library
+builds, but the seam only ever hands the status mux the
+flipped status routes, and none of the landed leaves
+(`#283`–`#286`, `#289`–`#294`) reads the graph — their
+handlers execute snapshot, summary, live-activity,
+governance-audit, and env legs only. Any other handler
+reached in error would fail closed at the allowlist, never
+serve widened Cypher. The PR5 proofs pin both halves: the
+standing parity suites run against a graph-carrying mux,
+and a dedicated differential serves every flipped spelling
+through graph-nil and graph-ready muxes over the same fake
+store and requires byte-identical answers.
+
+### PostgreSQL grant verdict
+
+Exactly one new table row: `repository_retirements`
+(`requested_at`, `readmitted_at`, `retired_at`, `state`) —
+the tombstone aggregate's full column set (counts by state
+among un-readmitted rows, oldest pending `requested_at`,
+last completed `retired_at`). Counts and ages only, never
+`repo_id`: the aggregate names no repository, and the
+per-repository retirement state the repository handlers
+serve rides a different lane. The snapshot legs add
+nothing: #287 runs the operator selection PR1 censused, and
+#288's zero selection executes only statements already in
+the manifest (its Terraform-state read is #293's, granted
+in PR1; it runs neither the collector fact-evidence read
+nor registry collectors).
+
+### PR5 proofs (executed)
+
+Recorded after the wiring below landed; see the PR body for
+the commands. Adapter: `internal/graphread/status_*_test.go`
+(byte-exact census of the seven texts with method and
+parameter-shape pins, refusal of the scoped count bytes,
+`candidatesByIDsCypher`, and the delete statement, RunSingle
+first-row/nil semantics, deadline/slot/retry reuse, and the
+sentinel-bridge mux execution) plus the standing guard
+suite unmodified. Unit/parity: `api/status_hosted_readiness_*`,
+`api/status_index_*`, and bench suites (OFF rollback
+byte-identical on all three spellings, ON `local_ok` with
+zero core hits, the store/graph ready matrix — store-down,
+graph-down, both-down all answer the local 503 before a
+counting fake library, never the degraded 200s — W8a and D6
+gate matrices, differential parity against the standalone
+graph-carrying library mux and the OFF forward over it,
+the graph-neutrality differential over every flipped
+spelling, and the scoped-refusal pins). Live (PostgreSQL 18
++ Neo4j Community): `TestStatusHostedReadinessLive` and
+`TestStatusIndexLive` in `cmd/eshu-api/` serve the leaves
+through the real boot as a role holding only the extended
+manifest, byte-identical to the owner-backed reference mux
+over seeded graph state — repository counts and by-state
+splits that change with the seed, a name-only Workload with
+a scoped twin that flips the leftovers check, tombstone
+rows that carry the retirements block — with the recorded
+statement census asserted equal to the seven allowlisted
+texts, least-privilege and column-necessity sweeps over the
+new table, dead-DSN and dead/wrong-credential graph legs
+answering the local 503, and the OFF rollback;
+`TestLiveStatusGraphProof` in `internal/graphread/` runs
+every allowlisted statement through the real driver and the
+READ-mode write rejection. The live-postgres-status CI job
+gains the Neo4j service so the dual-store proofs run there;
+the graphread proof stays in live-neo4j. Measured numbers
+land in the PR body, not here.
