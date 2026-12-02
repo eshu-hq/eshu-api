@@ -152,6 +152,7 @@ import (
 //     ListCICDRunCorrelations is not called by the artifact
 //     loader chain; the remaining Entity-pin reads
 //     (SearchEntitiesByNameAnyRepo, SearchEntityNames,
+//     SearchEntitiesReferencingComponent (wide-ten, fallback-only),
 //     ListRepoEntitiesByKeys, MatchRepositories/ListRepositories
 //     beyond ResolveRepository's own call, and the supply-chain
 //     story reads) belong to entity routes this lane does not

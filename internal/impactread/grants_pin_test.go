@@ -41,8 +41,10 @@ import (
 // file, a comment included, needs a reviewed re-census of
 // grants.go and a re-pin of this file — the supplyread
 // vocabulary-pin approach. The live proof (the L5-head
-// integration's live lane) is the second guard: it serves every
-// PG-legged route as a role holding only Grants.
+// integration's live lane) is the second guard: it proves columns
+// now (probe + per-column reads/writes denied as a role holding only
+// Grants); serving every PG-legged route over shaped rows is the
+// census L8 DEFER.
 var pinnedCensusSources = map[string]string{
 	"internal/query/content_reader.go":                       "ba470147f8ba3a15e2470afebfc998bc1dfc3ccb907f7f9d648c876dd8e67d87",
 	"internal/query/content_reader_by_type.go":               "7eab2154975a0ae6e5ee6df868ad04d6bd97d6473c2eaf0f23d0faba0c6e0626",
@@ -133,8 +135,8 @@ var pinnedCensusSources = map[string]string{
 // set is re-censused. What this proves is exactly that — byte
 // identity of the dispatch code against the censused parent. It
 // does not prove the census complete for dispatch code outside
-// this list; the live proof (every PG-legged route served as a
-// role holding only Grants) is the guard for that.
+// this list; the live proof (column proof now; every
+// PG-legged route served over shaped rows at L8) is the guard for that.
 var legDispatchSources = []string{
 	"internal/query/family_impact_change_surface_code.go",
 	"internal/query/family_impact_trace_deployment.go",

@@ -654,7 +654,8 @@ Consumer-search fan-out census (arbiter-424 ruling note 6):
 the pin's consumer search fans out one goroutine per search
 with no semaphore — one service-name search plus at most
 `IndirectEvidenceHostnameLimit` (4) hostname searches, so
-width ≤ 5 statements per request — against the impactread
+concurrent width ≤ 5 statements per request (total statements
+reach ~10-15 through sequential EXISTS/JOIN/fallback per search) — against the impactread
 pool (2 connections by default and at minimum). Measured
 (`api/impact_trace_pgfanout_test.go`, stub driver at 10 ms
 per statement, pool 2): a lone 5-wide request peaks at
