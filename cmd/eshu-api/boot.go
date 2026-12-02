@@ -267,6 +267,17 @@ func (s *server) build() (*boot, error) {
 	if err := applyStatusComputeChained(srv, os.Getenv, s.apiKey, statusReaders.source, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
+	// The impact lane (L3 vehicle + #415 pilot) rides dark behind
+	// its own flag. ON builds the impact-specific library mux
+	// over the shared graph source and the borrowed-or-nil
+	// probed supply reader handle; it opens no PG pool, so no
+	// poolbudget term joins here (cmd/eshu-api/impact_boot.go).
+	// It runs after the status reader (the last full-sum
+	// validator; impact adds no term to that sum) and before
+	// localAuth.
+	if err := applyImpactCompute(srv, os.Getenv, s.apiKey, graph, b, supplyChains, s.log); err != nil {
+		return fail(err)
+	}
 	if localAuthEnabled(os.Getenv) {
 		// The session store is genuinely absent in this lane: no
 		// session-pool construction has landed yet, so no

@@ -238,6 +238,25 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowPdgSummaryHandler http.Handler
+	// impactCompute is the impact compute flag (see
+	// api/impact_compute.go). Default off: the family keeps its
+	// core forwards. The binary wires it from
+	// ESHU_API_IMPACT_COMPUTE at boot; tests toggle it directly.
+	impactCompute bool
+	// impactLibrary is the coreserve library mux behind the
+	// flag-ON impact lane, built impact-specifically over the
+	// graph QueryRunner. Nil is the unconfigured lane: flag-ON
+	// flipped-route calls answer the local 503 and never forward.
+	impactLibrary http.Handler
+	// impactGraphReady reports whether the attached library mux
+	// was built over an opened graph source, so the graph-only
+	// pilot route may be handed to it (see api/impact_compute.go).
+	// False keeps it on the local 503. Default false.
+	impactGraphReady bool
+	// impactBudget bounds one flag-ON impact library call (see
+	// api/impact_compute.go). Zero is the ImpactRequestBudget
+	// default; tests shorten it.
+	impactBudget time.Duration
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.

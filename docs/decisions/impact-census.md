@@ -124,32 +124,41 @@ wiring and one adapter, not handlers.
   `impactReadGate` (pattern: `api/supplychain_compute.go:209-226`).
   The arbiter rejected a single all-13 switch: each leaf flips
   only its named routes to local.
-- `CoreServeDeps` the impact boot sets: `DB` non-nil (drives the
-  content, K8s, and ECS stores), `Graph`, `APIKey` with
-  `AuthEnforcementConfigured=true`, `Governance` from env,
-  `GovernanceAudit=nil`, an exactly-N filtered `Getenv`
-  (pattern: `supplychain_boot.go:175-200`; the key set is
-  censused per handler at its leaf — never the whole env),
-  `Profile` and `GraphBackend` set explicitly (no dest precedent
-  sets them today; pin deployment values are production/neo4j).
+- `CoreServeDeps` the impact boot sets: `DB` borrowed-or-nil
+  for the pilot (the probed supply reader's handle iff already
+  built in this boot; arbiter ruling Q2.1 — construction is
+  nil-tolerant, and the graph-only pilot never touches it),
+  `Graph`, `APIKey` with `AuthEnforcementConfigured=true`,
+  `Governance` from env, `GovernanceAudit=nil`, an exactly-N
+  filtered `Getenv` (pattern: `supplychain_boot.go:175-200`; the
+  pilot set is empty, later key sets are censused per handler
+  at their leaf — never the whole env), `Profile` and
+  `GraphBackend` set explicitly (no dest precedent sets them
+  today; pin deployment values are production/neo4j).
 - Graph adapter (the one local gap): coreserve v0.6.2 exports
   the `GraphQuery` alias (`Run`+`RunSingle`) but no Neo4j graph
-  builder (`serve.go:46-48`: built by the binary).
-  `internal/graphread.Runner` implements `Run` only, for exactly
-  one byte-exact statement (`statement.go:12-44`). The leaf owes
-  a `RunSingle` matching core semantics exactly (pin
+  builder (`serve.go:46-48`: built by the binary), and no
+  graph-read sentinel — the identity trap the bridged face
+  exists for. Settled by the arbiter ruling (Q1): a general
+  `graphread.QueryRunner` on the existing session seam, every
+  statement passed through the production write-token scanner
+  before any session opens (exact allowlisting rejected: the
+  rendered byte set is not finite), failures re-faced as
+  text-bridged core sentinels so handlers keep answering
+  503/504, `RunSingle` matching core semantics exactly (pin
   `neo4j.go:178-192`: `nil,nil` on zero rows, else `rows[0]`;
   driver values passed through unnormalized — handlers
-  type-switch on driver node values), living in
-  `internal/graphread/driver.go`, with the driver-import guards
-  redesigned by review, never bypassed.
-- PG reader: `internal/impactread` mirroring `internal/supplyread`
+  type-switch on driver node values). The delta `Runner`, its
+  byte-exact allowlist, and every driver-import guard count
+  survive unchanged; both runners share one driver and one
+  slots semaphore via `graphread.Source`.
+- PG reader: borrow-or-nil now; `internal/impactread` at the
+  first PG leaf (L5 head), mirroring `internal/supplyread`
   (config, redacted DSN, `[]AdminMutationGrant` rendered via
   `Grant.Statement` — never hand-written `GRANT` — dest probe,
-  digest-pinned grant test, lazy primary-pinned pool), unless a
-  leaf rides the supplyread pool/role as L-IMPACT did; the
-  decision is recorded at the first PG leaf. No grant is widened
-  ahead of its leaf; grant first, deploy second.
+  digest-pinned grant test, lazy primary-pinned pool). No grant
+  is widened ahead of its leaf and `supplyread` grants never
+  gain content columns; grant first, deploy second.
 - Pool budget: the seven current primary consumers sum to
   41/replica against `PrimaryPerReplicaShare` 33
   (`internal/poolbudget/primary.go:6-59`) — already 8 over
@@ -166,16 +175,34 @@ Leaf train (serialized on `api/impact_wave.go`, `api/server.go`,
 the boot chain, and this census — never parallel PRs):
 
 - L0: this census (no behavior change, no credential).
-- L1: Graph `RunSingle` adapter + guard redesign.
-- L2: `internal/impactread` (or ride-supplyread decision) +
-  poolbudget term.
-- L3: vehicle — flag, own mux builder, per-route selector, boot
-  — dark, OFF byte-identical.
-- L4: graph-only leaves #415 (pilot, proves GraphQuery typing,
-  zero-core census + runtime, differential harness, bench),
-  then #421, #418, #424, #427, #422.
-- L5: change-surface quartet #416/#417/#423/#420 as one closure
-  (see Grouping), adding the PG content grants.
+- L1+L3+pilot: ONE dark PR, internally sequenced in commits
+  (arbiter ruling Q3, superseding the separate L1/L3/L4-pilot
+  split): (i) the general `graphread.QueryRunner` — runtime
+  write-token scanner, bridged core sentinels, `RunSingle` —
+  plus the shared graph boot source and the doc.go boundary
+  restatement, guard counts unchanged; (ii) the L3 vehicle dark
+  — flag `ESHU_API_IMPACT_COMPUTE`, impact-specific mux builder,
+  per-route selector behind the untouched gate, boot step after
+  code-flow with the borrowed-or-nil supply DB and graph-only
+  readiness — all 13 routes still forwarding; (iii) the #415
+  pilot flip (selector entry for blast-radius only,
+  `RouteClaim{Credential:"shared-key"}`, dual differential,
+  paired bench). A separate dark seam merge was rejected: the
+  bridged-sentinel and scanner-corpus proofs only exist through
+  a real mux route, #415 needs the vehicle wiring regardless,
+  and OFF-byte-identical gives the same runtime rollback either
+  way.
+- L4: remaining graph-only leaves #421, #418, #424, #427, #422,
+  each adding selector entries + corpus; #424 re-censuses the
+  shared graph pool under its paired bench before flipping.
+- L5 (headed by the former L2): `internal/impactread` — own
+  DSN, role, probe, digest-pinned grants, 8th poolbudget term
+  as the last `SaturatingAdd` in impact boot as last opener —
+  then the change-surface quartet #416/#417/#423/#420 as one
+  closure (see Grouping), adding the PG content grants. L2's
+  decision content is the arbiter ruling: borrow-or-nil now,
+  `impactread` at the first PG leaf, never permanent
+  supply-riding and never widened `supplyread` grants.
 - L6: #426 (PG anchor).
 - L7: dual-pin pair #419+#425 together, last (Entity-pin closure
   + live/ECS grants, widest surface).
