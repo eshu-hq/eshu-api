@@ -110,9 +110,17 @@ Why each column (SQL line anchors in the parent file above):
   the JSONB value, not separate columns (`:272-288`).
 
 No other table, no column more, no write. A role missing any one
-column must fail the read; the pilot's live integration test proves
-both directions (serves with exactly this grant, fails with one
-column withheld).
+column must fail the read. Both directions are proven upstream, not
+in this repo: core's live consumer test
+`TestCodeFlowConsumerLive` (eshu `go/coreserve/code_postgres_test.go`,
+in the pinned coreserve v0.6.0) mounts the cfg-summary seam over
+exactly this grant and serves, fails the same read with one manifest
+column withheld, and refuses a write through the reader pool with
+42501; it ran green in PR-1. eshu-api carries no local live-Postgres
+test of this grant: a local live-PG least-privilege proof (serves
+with exactly `CodeFlowReadGrants`, fails with one column withheld)
+remains REQUIRED before any live enablement, like the Latency row
+below, and is not claimed by the dark lane.
 
 ## Pool budget (per-lane manifest + budget block)
 
@@ -129,11 +137,14 @@ column withheld).
   line (`internal/poolbudget/primary.go:56-64`), and the per-replica
   share admitted today is 33
   (`internal/poolbudget/primary.go:43-51`: `(1000 - 873 - 60) / (1 + 1)`).
-  The worst-case standing demand next to the pilot is auth 26 plus one
-  admin-mutation lane 4 = 30 of 33 (`internal/poolbudget/doc.go:22-31`;
+  The worst-case standing demand at full sibling defaults is auth 26
+  + one admin-mutation lane 4 + delta-union reader 3 + collector-failure
+  reader 2 + supply-chain reader 2 + code-flow reader 2 = 39 of 33,
+  six over the share (`internal/poolbudget/doc.go:22-31`;
   pinned in `internal/poolbudget/budget_test.go:246-256`, share pinned
   at `:283-287`). The boot MUST run one joint `SaturatingAdd` check
-  summing auth + adminwrite + collector-reader + code-flow demand
+  summing auth + adminwrite + delta-union reader + collector-failure
+  reader + supply-chain reader + code-flow reader demand
   against `PrimaryLine().Validate()` — two independent 32/33 and 33/33
   checks masking a true 34/33 is the named trap.
 - **Dark merge vs live enablement** — dark merge is unblocked: with
@@ -235,6 +246,7 @@ evidence showing zero core-origin calls plus store-query spans
 | Runtime: store-query spans | >= 1 `postgresql/read` span through the real reader path (coreserve reader over the least-privilege pool) | LANDED: one span per real query at the `internal/codeflowread` connector, proven over the real coreserve reader on a scripted database |
 | Differential parity | body + status + selected-headers equal vs core for the corpus outcomes (200 bounded evidence, 400 repo-required/malformed, 403 grant-denied, 501 unsupported profile, fixed-message 500, store-unavailable 503, graph-deadline 504, retryable 503 with `Retry-After`, unfollowed redirect) in both negotiated shapes, cfg-summary only — plus the non-canonical-selector divergence case above. Header parity is body/status/selected-headers only: the dispatch layer sets correlation headers and drops `Content-Length` by design, so "bytes unmodified" never meant all headers | LANDED as byte parity against the directly mounted coreserve handler (same core code) for 200, 400 repo-required/malformed, fixed-message 500, store-unavailable 503, and the unsupported-language 200, in both negotiated shapes, plus the divergence 400 (`TestCodeFlowCfgSummaryOnServesLocally`, `TestCodeFlowCfgSummaryOnCoreOrder`). The OFF lane keeps `TestCodeFlowTerminatedMatchesRelayByteForByte` for the full relay corpus |
 | Latency | gate + authorizer overhead bound (`BenchmarkCodeFlowTerminatedPOST` vs `BenchmarkCodeFlowRelayPOST` pattern, `contracts/code-flow-termination.md:62-67`) plus the pilot's store-leg baseline at production scale | REQUIRED before any live enablement; not claimed by the dark lane |
+| Live Postgres least-privilege | local live-PG proof that a role holding exactly `coreserve.CodeFlowReadGrants` serves `ListCodeFlow` and fails with one manifest column withheld | REQUIRED before any live enablement; not claimed by the dark lane and no such local test exists in eshu-api today. Upstream evidence only: core's `TestCodeFlowConsumerLive` (eshu `go/coreserve/code_postgres_test.go`, pinned coreserve v0.6.0) proves both directions plus write refusal (42501) and ran green in PR-1 |
 
 Also required with the proofs: route-table / spec-snapshot re-pin only
 if a pattern or the spec changes (zero diff expected on the dark
