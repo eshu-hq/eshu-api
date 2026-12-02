@@ -65,7 +65,8 @@
 #   family's live proofs (cmd/eshu-api TestStatusIngestersLive,
 #   TestStatusCollectorsLive, TestStatusIngesterDetailLive,
 #   TestStatusPipelineLive, TestStatusCollectorReadinessLive,
-#   TestStatusFreshnessCausalityLive, and TestStatusSemanticExtractionLive)
+#   TestStatusFreshnessCausalityLive, TestStatusSemanticExtractionLive,
+#   TestStatusOperationsLive, and TestStatusOperatorControlPlaneLive)
 #   against its own throwaway
 #   postgres:18-alpine service container, under -race, and fails if
 #   any of them skips, so the status family carries its own
@@ -830,7 +831,8 @@ jobs:
     # (cmd/eshu-api TestStatusIngestersLive, TestStatusCollectorsLive,
     # TestStatusIngesterDetailLive, TestStatusPipelineLive,
     # TestStatusCollectorReadinessLive, TestStatusFreshnessCausalityLive,
-    # and TestStatusSemanticExtractionLive) of the
+    # TestStatusSemanticExtractionLive, TestStatusOperationsLive, and
+    # TestStatusOperatorControlPlaneLive) of the
     # #540 ESHU_TEST_PG_DSN family, on their own 5-minute binary clock
     # like the supply-chain siblings. ci_live_postgres_test.go requires
     # every DSN proof to sit in exactly one of the live-postgres
