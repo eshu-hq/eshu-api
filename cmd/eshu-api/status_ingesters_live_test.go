@@ -310,7 +310,8 @@ func requireStatusIngestersLeastPrivilege(t *testing.T, db *retireLiveDB, r live
 // assertStatusParity is assertBootScannerParity with the status
 // payloads' volatile fields scrubbed before the body comparison:
 // the snapshot embeds the serving instant (as_of, generated_at on
-// the readiness payload, age_seconds) and
+// the readiness payload, the truth freshness observed_at,
+// age_seconds) and
 // durations measured from it (the oldest_* age fields, and the one
 // health reason that renders a time.Duration — "recent producer
 // activity observed %s ago" in the pinned parent's status health
@@ -371,7 +372,7 @@ var statusReasonDuration = regexp.MustCompile(`(?:[0-9]+(?:\.[0-9]+)?(?:ns|µs|u
 func scrubStatusValue(v any) {
 	switch node := v.(type) {
 	case map[string]any:
-		for _, key := range []string{"as_of", "generated_at", "age_seconds", "oldest_age", "oldest_outstanding_age", "oldest_outstanding_age_ms", "oldest_pending_age", "oldest_claimable_age", "oldest_dead_letter_age", "oldest_dead_letter_age_ms"} {
+		for _, key := range []string{"as_of", "generated_at", "observed_at", "age_seconds", "oldest_age", "oldest_outstanding_age", "oldest_outstanding_age_ms", "oldest_pending_age", "oldest_claimable_age", "oldest_dead_letter_age", "oldest_dead_letter_age_ms"} {
 			delete(node, key)
 		}
 		if reasons, ok := node["reasons"].([]any); ok {
