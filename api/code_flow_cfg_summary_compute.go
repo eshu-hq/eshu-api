@@ -11,9 +11,9 @@ import "net/http"
 // W6a wave entry (api/code_flow_wave.go) and the registerCodeFlowWave
 // loop; only the terminal behind the untouched wave gate changes,
 // through codeFlowWaveTerminal (api/code_flow_wave_terminal.go).
-// The serving core is shared with the pdg-summary lane (#384) in
-// api/code_flow_local.go; reaching-def and taint-path keep their
-// core forwards.
+// The serving core is shared with the pdg-summary (#384) and
+// taint-path (#386) lanes in api/code_flow_local.go; reaching-def
+// keeps its core forward.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveCodeFlowTerminated, the core forward, and the
