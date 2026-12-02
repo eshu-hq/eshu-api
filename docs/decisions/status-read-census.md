@@ -554,3 +554,158 @@ PR1, the read cost itself is library-owned and identical on
 both arms; the legs prove the dest lane around it adds no
 pathology at scale, and no production wall-time claim rides
 these numbers.
+
+## PR3 operations leaves: #291, #292
+
+Derived before wiring from the pinned handler and store SQL
+(coreserve v0.7.0, parent `internal/query/status_operations.go`,
+`internal/storage/postgres/status_operations.go`,
+`internal/query/operator_control_plane.go`,
+`internal/query/status_mappers.go`); the live sweeps in this
+PR validate or correct every row below, and the proofs
+paragraph at the end of this section records the executed
+outcome. Both are PostgreSQL reads only, read-only, and wire
+`needsStore` true: flag ON with no probed reader pool answers
+the dest local 503 before the library, never the library's
+DB-nil 500. The shared-key class serves locally; foreign
+classes keep the D6 relay, and flag OFF is the byte-identical
+forward, as on the pilot, PR1, and PR2.
+
+Headline grant verdict: this PR adds exactly **one** column,
+`ingestion_scopes.source_key`, for the #291 live-activity leg.
+The leg's census delta over the #283 operator selection is
+three `ingestion_scopes` columns (`scope_kind`, `source_key`,
+`payload`), but `scope_kind` and `payload` already landed
+with #293 in PR1, so only `source_key` is new here; the
+snapshot part of both leaves runs `operatorStatusSelection()`,
+whose collector fact-evidence read (`collector_evidence_summary`
+9 columns, `ingestion_scopes.collector_kind`) landed with
+#284 in PR1. The `fact_work_items` columns the live leg
+projects ride the whole-row grant PR0 censused for the
+statement's `SELECT *` work input, and the `generation_state`
+joins read only already-granted `scope_generations` columns
+(`ingested_at`, `generation_id`, `scope_id`). One prior
+least-privilege denial flips to a grant by this delta and its
+live assertions move with it: `ingestion_scopes.source_key`.
+
+### #291 operations
+
+`GET /api/v0/status/operations` (`getOperations`,
+status_operations.go:83). The handler validates `limit` first
+— the route's sole query parameter: default 100, range
+1..500, anything else (0, 501, non-numeric) answers the
+library 400 `limit must be between 1 and 500` before any
+store read — then runs `operatorStatusSelection()` with
+`DefaultOptions()` (the identical selection #284/#283 run)
+and composes the bounded live-activity leg behind
+`StatusExtraReadAdmission` (`ReadLiveActivity`,
+`status_operations.go` in the store): in-flight
+`fact_work_items` (`claimed`/`running`/`retrying`) joined to
+`ingestion_scopes` on `scope_id`, ordered `updated_at DESC,
+work_item_id` under `LIMIT limit+1` (the extra row is the
+`truncated` signal), then annotated `generation_state`
+(`stale` only for a retrying row whose generation precedes
+the scope's active generation) by two `LEFT JOIN`s on
+`scope_generations (scope_id, generation_id)`. The leg
+projects `scope_kind`, `collector_kind`, `source_system`,
+`source_key`, `active_generation_id`, and
+`source_display` (`payload->>'repo_slug'` falling back through
+`repo_name` to `source_key`); its scoped predicate adds
+`source_key = ANY(...)` equality on the same column, no new
+column. The live leg executes through the library mux over
+the same statusread pool and role as the snapshot (the mux
+builds both from `CoreServeDeps.DB`): no dest-side wiring
+beyond `needsStore` true, and the grants above must cover it
+on that role. The summary gates reach only the snapshot leg,
+never the live leg. Envelope `WriteSuccess` (flat/envelope by
+`Accept`), capability `operations.status`. Failure shapes:
+the library 500s `operations status read failed` (snapshot
+leg, which fails first on a DB-nil mux) and `operations live
+activity read failed` (live leg); the extra-nil 503 `live
+activity reader not configured` is unreachable under the mux.
+Gate verdict: `needsStore` true.
+
+Non-PostgreSQL legs (verified at the pin, not re-litigated):
+the D6 contract's disclosed unpinned legs do not reach this
+route's fields. The narration-posture override is read only
+by the answer-narration handler and `getOperations` has zero
+references to it (dest never sets it); the env-derived
+governance config is read only by the governance handler.
+The only environment that reaches either PR3 leaf is the
+summary-reader config the boot already mirrors
+(`ESHU_STATUS_SUMMARY_READ_ENABLED` /
+`ESHU_STATUS_SUMMARY_STALE_AFTER`, plus the disclosed
+backpressure-threshold divergence from PR0). The live leg has
+no config leg at all.
+
+### #292 operator-control-plane
+
+`GET /api/v0/status/operator-control-plane`
+(`getOperatorControlPlane`, operator_control_plane.go). The
+handler runs `operatorStatusSelection()` with
+`DefaultOptions()` and `DomainLimit 256` — above the default
+top-5 backlog cap so a dead-lettered domain never drops —
+and projects the report in memory (`status.ControlPlane`):
+no extra SQL, no live leg. Grant delta: **zero** over the
+landed manifest (the identical selection #284/#283 run).
+Flat `WriteJSON` always, on any `Accept`: an envelope accept
+still answers the flat body, and the parity suite pins that
+byte-identity explicitly. Failure shape: the library 500
+`operator control plane status read failed`, capability
+`operations.operator_control_plane_status`. Gate verdict:
+`needsStore` true.
+
+### PR3 proofs (executed)
+
+Recorded after the wiring below landed; see the PR body for
+the commands. Unit/parity: per-leaf compute, parity, and bench
+suites under `api/status_operations_*` and
+`api/status_operator_control_plane_*` (OFF rollback
+byte-identical, ON `local_ok` with zero core hits by stub
+counter, `CoreCallCounter`, default-transport tripwire, and
+AST `RouteClaims`, ON-no-store local 503 never-500 in both
+Accept shapes against the real DB-nil library, the D6 gate
+matrix, differential parity against the standalone library
+mux and the OFF forward over that mux — for #291 over the
+full `limit` matrix (absent, 1, 500, 0→400, 501→400,
+non-numeric→400) and for #292 with the envelope-accept-stays-
+flat byte pin; the DB-nil spot-check gains both spellings'
+own read-failed 500s). Live (PostgreSQL 18):
+`TestStatusOperationsLive` and
+`TestStatusOperatorControlPlaneLive` in `cmd/eshu-api/` serve
+each leaf through the real boot as a role holding only the
+extended manifest, byte-identical to the owner-backed mux
+over seeded rows — in-flight claimed/running/retrying work
+items joined to a repository scope (one retrying row on a
+superseded generation carrying `generation_state:"stale"`,
+`limit+1` in-flight rows flipping `truncated`) for #291, and
+dead-letter work items across more than five domains
+surfacing past the default backlog cap for #292 — with
+least-privilege SQLState sweeps (`source_key` granted, its
+denial retired from every prior sweep), a column-necessity
+drop on `ingestion_scopes.source_key`, grant-revoked-after-
+boot legs, dead-DSN 503 legs, both summary gate states, and
+the OFF pool-never-opened rollback. Scaled evidence (executed
+2026-12-02, shared host, `-race` build, throwaway PostgreSQL
+18 container): each leaf's `scaled measurement` leg seeds a
+fleet-shaped state and times the flag-ON local lane through
+the real boot (statusread pool + library mux, zero core
+contact) against the flag-OFF forward to a core serving the
+owner-DB reference mux, 15 alternating A/B rounds after 3
+warmups per arm, both arms first pinned to the reference body,
+ratio asserted inside the D6 1.50 stop threshold on every live
+run. #291 operations (2,000 active scopes + 2,000
+`collector_evidence_summary` rows, 50 instances, 2,000
+in-flight claimed/running/retrying work items — retrying rows
+on superseded generations — timed at `limit=500` so the
+ordered live-activity read truncates on every sample;
+236,252-byte payload): local median 51,940,605 ns/op vs relay
+58,082,881 (ratio 0.894). #292 operator-control-plane (2,000
+scopes + evidence rows, 50 instances, 2,000 work items across
+100 domains and 4 statuses including `dead_letter`, far past
+the top-5 cap under DomainLimit 256; 20,224-byte payload):
+local 25,576,870 vs relay 29,572,806 (ratio 0.865). As on PR1
+and PR2, the read cost itself is library-owned and identical
+on both arms; the legs prove the dest lane around it adds no
+pathology at scale, and no production wall-time claim rides
+these numbers.

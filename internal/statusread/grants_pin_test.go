@@ -91,6 +91,9 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/003_fact_records.sql":                              "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
 	"internal/storage/postgres/migrations/036_collector_evidence_summary.sql":                "172929c082e1acb8b8516ed14598fd47ba94702537a95b8fc1e4ce04f6d09ad0",
 	"internal/storage/postgres/migrations/296_collector_evidence_summary_instance_id.sql":    "c73898391b889bf378000a241cbf1aa8f692eb521f898586dc5a80a578600e88",
+	"internal/query/status_operations.go":                                                    "9c043951f2342eee36620474f9f7430245d5955918fe98b6840e784c2ded7378",
+	"internal/storage/postgres/status_operations.go":                                         "98bb312d3a874a25b7a059169731ee10c2039745af751d2323d4dd1747641399",
+	"internal/query/operator_control_plane.go":                                               "d7f510928c3b29c07938042455e846cf9b7ae734d340b4c86819857f4f355929",
 }
 
 // TestPinnedCensusSource fails when the linked core module's status

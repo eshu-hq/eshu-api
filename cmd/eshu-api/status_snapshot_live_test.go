@@ -113,6 +113,52 @@ VALUES ('st-sem-1', 'st-sem-work-1', 'st-fp-1', 'st-scope', 'st-scope-gen', 'doc
 VALUES ('st-sem-2', 'st-sem-work-2', 'st-fp-2', 'st-scope', 'st-scope-gen', 'code_hint', 'h5', 'h6', 'h7', 'h8', 'v1', 'v1', 'v1', 'v1', 'provider', 'openai_compatible', 'st-profile', 'managed', 'allowed', 'seeded', 'passed', 'seeded', 'operator', 'allowed', 'succeeded', '', '{}'::jsonb, $1, $1)`, now)
 }
 
+// seedStatusOperationsLive plants the collectors seed (the
+// operator selection's evidence row) plus one superseded
+// generation ingested an hour before the active one and five
+// in-flight work items on the repository scope — claimed,
+// running, one retrying on the superseded generation (the
+// generation_state "stale" row), and two more so a limit of 2
+// truncates — making the live-activity leg non-vacuous.
+func seedStatusOperationsLive(t *testing.T, db *retireLiveDB) {
+	t.Helper()
+	seedStatusCollectorsLive(t, db)
+	now := time.Now().UTC()
+	old := now.Add(-time.Hour)
+	db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, superseded_at)
+VALUES ('st-scope-gen-old', 'st-scope', 'scheduled', $1, $1, 'superseded', $1)`, old)
+	for i, row := range []struct{ id, gen, status string }{
+		{"st-live-claimed", "st-scope-gen", "claimed"},
+		{"st-live-running", "st-scope-gen", "running"},
+		{"st-live-stale", "st-scope-gen-old", "retrying"},
+		{"st-live-extra1", "st-scope-gen", "claimed"},
+		{"st-live-extra2", "st-scope-gen", "running"},
+	} {
+		at := now.Add(-time.Duration(i) * time.Minute)
+		// Distinct conflict keys: the live-lease unique index
+		// allows one in-flight reducer row per conflict key.
+		db.exec(t, `INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, payload, attempt_count, conflict_key, created_at, updated_at)
+VALUES ($1, 'st-scope', $2, 'reducer', 'repository_index', $3, '{}', 1, $1, $4, $4)`, row.id, row.gen, row.status, at)
+	}
+	db.exec(t, `ANALYZE fact_work_items`)
+}
+
+// seedStatusControlPlaneLive plants the collectors seed plus
+// one dead-letter work item in each of six domains, so the
+// control plane's DomainLimit 256 projection surfaces a sixth
+// dead-lettered domain the default top-5 backlog cap would
+// drop.
+func seedStatusControlPlaneLive(t *testing.T, db *retireLiveDB) {
+	t.Helper()
+	seedStatusCollectorsLive(t, db)
+	now := time.Now().UTC()
+	for _, d := range []string{"st_dl_a", "st_dl_b", "st_dl_c", "st_dl_d", "st_dl_e", "st_dl_f"} {
+		db.exec(t, `INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, payload, created_at, updated_at)
+VALUES ($1, 'st-scope', 'st-scope-gen', 'reducer', $2, 'dead_letter', '{}', $3, $3)`, "st-dl-"+d, d, now)
+	}
+	db.exec(t, `ANALYZE fact_work_items`)
+}
+
 // requireStatusSnapshotMatrix boots the dest lane over the
 // manifest-only reader role and pins every input byte-identical
 // (after the volatile scrub) to the owner-backed reference mux,

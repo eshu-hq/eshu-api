@@ -199,12 +199,8 @@ func (s *Server) WithSupplyChainStoreReady(ready bool) *Server {
 }
 
 // d6WaveTerminal picks the terminal behind the D6 wave gate for one
-// wave entry: the scanner-contract, advisory, container-image,
-// impact, SBOM-attestation, and security-alert routes take the
-// supply-chain flag switch, the status spellings (the ingesters
-// list in api/status_compute.go, the PR1 snapshot-core and PR2
-// projection spellings in api/status_snapshot_compute.go) take the
-// status flag switch, and any other entry keeps the core forward.
+// wave entry: supply-chain routes take their flag switch, the status
+// spellings take the status flag switch, others keep the forward.
 func (s *Server) d6WaveTerminal(entry d6Route) http.HandlerFunc {
 	switch entry.Path {
 	case statusIngestersPath, statusIngestersAliasPath:
@@ -221,6 +217,10 @@ func (s *Server) d6WaveTerminal(entry d6Route) http.HandlerFunc {
 		return s.serveStatusFreshnessCausalityRouted
 	case statusSemanticExtractionPath:
 		return s.serveStatusSemanticExtractionRouted
+	case statusOperationsPath:
+		return s.serveStatusOperationsRouted
+	case statusOperatorControlPlanePath:
+		return s.serveStatusOperatorControlPlaneRouted
 	case supplyChainScannerContractPath:
 		return s.serveSupplyChainScannerRouted
 	case supplyChainAdvisoriesPath, supplyChainEvidencePath, supplyChainVulnDetailPath:

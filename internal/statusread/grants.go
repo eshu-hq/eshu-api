@@ -136,6 +136,15 @@ import (
 //     widenings, disclosed in the census like
 //     collector_instances.configuration.
 //
+// PR3 (#291 operations, #292 operator-control-plane) adds one
+// column: the live-activity leg (status_operations.go) joins
+// fact_work_items to ingestion_scopes and projects source_key
+// (source_display falls back to it; the scoped predicate matches
+// on it). The leg's scope_kind and payload already landed with
+// #293, its fact_work_items columns ride the whole-row grant,
+// and its generation_state joins read granted scope_generations
+// columns. #292 runs the operator selection: no delta.
+//
 // PR2 (#283 collector-readiness, #285 freshness-causality, #294
 // semantic-extraction) adds no rows: #283 runs #284's identical
 // operatorStatusSelection, #285 runs the pilot's identical
@@ -207,7 +216,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"active_generation_id", "collector_kind", "payload", "scope_id", "scope_kind", "source_system", "status"},
+		Columns: []string{"active_generation_id", "collector_kind", "payload", "scope_id", "scope_kind", "source_key", "source_system", "status"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "reducer_waiting_items", Privilege: coreserve.AdminMutationPrivilegeSelect,

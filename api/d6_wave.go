@@ -148,9 +148,11 @@ var d6Wave = []d6Route{
 // status spellings swap theirs behind ESHU_API_STATUS_COMPUTE —
 // the two ingesters list spellings (serveStatusIngestersRouted)
 // plus the PR1 snapshot-core spellings (collectors, ingester
-// detail, pipeline) and the PR2 projection spellings
+// detail, pipeline), the PR2 projection spellings
 // (collector-readiness, freshness-causality,
-// semantic-extraction; see api/status_snapshot_compute.go);
+// semantic-extraction), and the PR3 operations spellings
+// (operations, operator-control-plane; see
+// api/status_snapshot_compute.go);
 // every other entry keeps serveD6Terminated.
 func (s *Server) registerD6Wave(mux *http.ServeMux) {
 	for _, entry := range d6Wave {
