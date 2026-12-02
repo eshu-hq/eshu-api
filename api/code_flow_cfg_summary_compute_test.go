@@ -12,11 +12,13 @@ package api
 // api/code_flow_cfg_summary_proof_test.go.
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestCodeFlowCfgSummaryComputeFlagParses pins the flag forms: "1"
@@ -338,6 +340,60 @@ func TestCodeFlowCfgSummaryWaveTerminalSelector(t *testing.T) {
 	}
 	if srv.WithCodeFlowCfgSummaryHandler(nil).codeFlowCfgSummaryHandler != nil {
 		t.Error("a nil handler must leave the lane unconfigured")
+	}
+}
+
+// TestCodeFlowCfgSummaryBudgetExpiryAnswersRetryable503 pins the
+// 30 s budget divergence: a library that returns without writing
+// after the request budget expired gets the lane's retryable 503
+// (503 + Retry-After + the fixed budget message with reason
+// timeout), never an implicit empty 200, and the answer files
+// local_retryable_503. An already-expired parent context makes
+// the lane's WithTimeout budget expire deterministically without
+// waiting out the real 30 s.
+func TestCodeFlowCfgSummaryBudgetExpiryAnswersRetryable503(t *testing.T) {
+	t.Parallel()
+
+	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	tel := NewTelemetry(nil)
+	srv, _, core, _ := codeFlowCfgServer(t, silent, tel)
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	req := codeFlowCfgRequest(codeFlowCfgSummaryPath, codeFlowCfgCanonicalBody, "").WithContext(ctx)
+	rec := httptest.NewRecorder()
+	srv.serveCodeFlowCfgSummaryLocalAs(rec, req, true)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expiry = %d %q, want the lane retryable 503", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Retry-After"); got != codeFlowCfgSummaryBudgetRetryAfter {
+		t.Errorf("Retry-After = %q, want %q", got, codeFlowCfgSummaryBudgetRetryAfter)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, backendUnavailableCode) ||
+		!strings.Contains(body, codeFlowCfgSummaryBudgetMessage) ||
+		!strings.Contains(body, `"reason":"`+reasonTimeout+`"`) {
+		t.Errorf("expiry body = %q, want backend_unavailable with the budget message and reason timeout", body)
+	}
+	snap := tel.snapshot()
+	if got := snap.dispatches["code_flow"][viaNative][outcomeLocalRetryable]; got != 1 {
+		t.Errorf("code_flow native local_retryable_503 = %d, want 1", got)
+	}
+	if got := snap.dispatches["code_flow"][viaNative][outcomeLocalOK]; got != 0 {
+		t.Errorf("code_flow native local_ok = %d, want 0 (no filing on an implicit 200)", got)
+	}
+	if core.hits != 0 {
+		t.Errorf("core hits = %d, want 0", core.hits)
+	}
+
+	// A silent library whose budget has NOT expired keeps the
+	// implicit empty 200 and files local_ok: the 503 above comes
+	// from expiry, not from silence alone.
+	rec = httptest.NewRecorder()
+	srv.serveCodeFlowCfgSummaryLocalAs(rec, codeFlowCfgRequest(codeFlowCfgSummaryPath, codeFlowCfgCanonicalBody, ""), true)
+	if rec.Code != http.StatusOK || rec.Header().Get("Retry-After") != "" {
+		t.Fatalf("silent in-budget = %d Retry-After %q, want the implicit 200", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	if got := tel.snapshot().dispatches["code_flow"][viaNative][outcomeLocalOK]; got != 1 {
+		t.Errorf("code_flow native local_ok after in-budget silence = %d, want 1", got)
 	}
 }
 
