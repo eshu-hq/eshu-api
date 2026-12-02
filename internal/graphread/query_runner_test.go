@@ -318,13 +318,15 @@ func TestQueryRunner_BridgedVerdicts(t *testing.T) {
 	})
 }
 
-// TestQueryRunner_OverflowIsUnavailable fills the one shared slot
-// and proves the next call fails fast on the unavailable face
-// with no new session.
-func TestQueryRunner_OverflowIsUnavailable(t *testing.T) {
+// TestQueryRunner_FullCapWaitsAndServes fills the one slot and
+// proves the next call waits inside its statement budget (the
+// #424 bounded wait, arbiter ruling (c): the L1 fail-fast
+// overflow face is superseded for QueryRunner only) and serves
+// once the holder releases — opening its session only then.
+func TestQueryRunner_FullCapWaitsAndServes(t *testing.T) {
 	t.Parallel()
 
-	fake := &fakeFactory{block: make(chan struct{}), entered: make(chan struct{}, 1)}
+	fake := &fakeFactory{block: make(chan struct{}), entered: make(chan struct{}, 2)}
 	q, err := NewQueryRunner(fake, smallConfig(t))
 	if err != nil {
 		t.Fatalf("NewQueryRunner: %v", err)
@@ -336,16 +338,29 @@ func TestQueryRunner_OverflowIsUnavailable(t *testing.T) {
 		done <- runErr
 	}()
 	<-fake.entered
-	_, err = q.Run(context.Background(), "MATCH (n) RETURN n", nil)
-	if err == nil || err.Error() != coreTextUnavailable {
-		t.Fatalf("overflow error = %v, want the bridged unavailable face", err)
+	waited := make(chan error, 1)
+	go func() {
+		_, runErr := q.Run(context.Background(), "MATCH (n) RETURN n", nil)
+		waited <- runErr
+	}()
+	time.Sleep(40 * time.Millisecond)
+	select {
+	case runErr := <-waited:
+		t.Fatalf("full-cap call returned %v before release, want it waiting on the slot", runErr)
+	default:
 	}
-	if !isCoreUnavailable(err) {
-		t.Fatal("overflow is not the retryable unavailable verdict")
+	if got := fake.sessionsOpened(); got != 1 {
+		t.Fatalf("sessions opened = %d, want 1 while the second call waits", got)
 	}
 	close(fake.block)
 	if runErr := <-done; runErr != nil {
 		t.Fatalf("blocked run: %v", runErr)
+	}
+	if runErr := <-waited; runErr != nil {
+		t.Fatalf("waited run after release: %v, want served", runErr)
+	}
+	if got := fake.sessionsOpened(); got != 2 {
+		t.Fatalf("sessions opened = %d, want 2 (holder, then the waited call)", got)
 	}
 }
 
@@ -404,11 +419,12 @@ func TestQueryRunner_RecordsSpanPerAttempt(t *testing.T) {
 
 // TestSource_SharesOneSemaphore proves the delta Runner and the
 // QueryRunner contend for the same slots: a delta statement
-// holding the only slot makes the impact call overflow.
+// holding the only slot makes the impact call wait on that same
+// semaphore (bounded wait), and it serves after the release.
 func TestSource_SharesOneSemaphore(t *testing.T) {
 	t.Parallel()
 
-	fake := &fakeFactory{block: make(chan struct{}), entered: make(chan struct{}, 1)}
+	fake := &fakeFactory{block: make(chan struct{}), entered: make(chan struct{}, 2)}
 	src, err := NewSource(fake, smallConfig(t))
 	if err != nil {
 		t.Fatalf("NewSource: %v", err)
@@ -425,13 +441,23 @@ func TestSource_SharesOneSemaphore(t *testing.T) {
 		done <- runErr
 	}()
 	<-fake.entered
-	_, err = src.QueryRunner().Run(context.Background(), "MATCH (n) RETURN n", nil)
-	if err == nil || err.Error() != coreTextUnavailable {
-		t.Fatalf("impact overflow error = %v, want the shared-semaphore unavailable face", err)
+	waited := make(chan error, 1)
+	go func() {
+		_, runErr := src.QueryRunner().Run(context.Background(), "MATCH (n) RETURN n", nil)
+		waited <- runErr
+	}()
+	time.Sleep(40 * time.Millisecond)
+	select {
+	case runErr := <-waited:
+		t.Fatalf("impact call returned %v while the delta run holds the shared slot, want it waiting", runErr)
+	default:
 	}
 	close(fake.block)
 	if runErr := <-done; runErr != nil {
 		t.Fatalf("delta run: %v", runErr)
+	}
+	if runErr := <-waited; runErr != nil {
+		t.Fatalf("impact run after release: %v, want served on the shared slot", runErr)
 	}
 	if err := src.Close(context.Background()); err != nil {
 		t.Fatalf("Close: %v", err)
