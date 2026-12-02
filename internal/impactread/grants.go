@@ -18,7 +18,7 @@ import (
 // The fact-table legs the dual-pin pair (#419/#425) reaches through
 // the Postgres K8s pod-template and ECS task stores are L7 legs:
 // censused below, recorded as REQUIRED-at-L7 in doc.go, and
-// deliberately not granted here. coreserve v0.6.2 exports no
+// deliberately not granted here. coreserve v0.7.0 exports no
 // impact-read manifest, so the rows are dest-authored — but in
 // core's own grant vocabulary: rendering goes through
 // coreserve.AdminMutationGrant.Statement, so no GRANT text is
