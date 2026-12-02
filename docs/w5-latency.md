@@ -33,3 +33,14 @@ inside the 1.50 budget (`scripts/measure-w5-latency.sh`, wired into
 The terminated legs ride at the relay cost on the same single-fetch
 shape: no latency regression from the gate plus authorizer. Absolute
 deployment numbers ride the pinned-core-image leg at flip prep.
+
+## #415 local-compute pilot (paired bench, dest-side only)
+
+`BenchmarkImpactBlastRadiusLocalRead` vs
+`BenchmarkImpactBlastRadiusRelayRead` (`api/impact_blast_bench_test.go`)
+pair the flag-ON local lane (fixed-body fake library) against the
+flag-OFF forward (in-process stub core) through the same production
+chain, so the numbers isolate the seam's dest-side cost — graph,
+core, and network time are excluded and no production wall-time
+claim rides them. Local ran below the relay bound at pilot time;
+absolute numbers ride the escrowed live proof (census L8).

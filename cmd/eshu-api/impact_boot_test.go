@@ -15,6 +15,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
@@ -162,6 +163,128 @@ func TestApplyImpactComputeBorrowsProbedSupplyDB(t *testing.T) {
 	if !strings.Contains(logs.String(), `"db_borrowed":true`) {
 		t.Errorf("logs = %s, want db_borrowed=true", logs.String())
 	}
+}
+
+// graphReadClosers counts the graph_read closers registered on b.
+func graphReadClosers(b *boot) int {
+	n := 0
+	for _, pool := range b.pools {
+		if pool.name == graphReadPoolCloser {
+			n++
+		}
+	}
+	return n
+}
+
+// TestImpactBootMatrixSharedGraph is Required proof 5, composed
+// at the apply-step level: impact ON x {delta ON, OFF} x {graph
+// configured, absent, invalid}. The supply ready/not axis is
+// pinned by TestApplyImpactComputeBorrowsProbedSupplyDB and
+// TestApplyImpactComputeWiresGraphReady (db_borrowed true/false,
+// pilot readiness unaffected). Invariants: an invalid graph
+// config refuses under the first ON lane to ask; absent config
+// boots both lanes unconfigured; configured opens exactly one
+// shared source with exactly one graph_read closer whichever
+// lane asked first.
+func TestImpactBootMatrixSharedGraph(t *testing.T) {
+	t.Parallel()
+
+	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
+	deltaReady := func() deltaUnionReadSource {
+		return fakeDeltaSource(nil, adminread.NewStoreFromPool(emptyDeltaPool{}), 3, nil, nil)
+	}
+	deltaMissing := func() deltaUnionReadSource {
+		return fakeDeltaSource(nil, nil, 0, []string{"reader pool (ESHU_API_DELTA_UNION_READ_DSN)"}, nil)
+	}
+
+	run := func(t *testing.T, vars map[string]string, deltaOn bool, deltaSource deltaUnionReadSource) (*boot, *graphReadRuntime, error, error) {
+		t.Helper()
+		b := &boot{}
+		get := bootEnv(vars)
+		graph := newGraphReadRuntime(b, get)
+		srv := api.NewServer("http://core.invalid", "key")
+		var deltaErr error
+		if deltaOn {
+			deltaErr = applyDeltaUnionCompute(srv, get, deltaSource, graph, discard)
+			if deltaErr != nil {
+				return b, graph, deltaErr, nil
+			}
+		}
+		impactErr := applyImpactCompute(srv, get, "key", graph, b, nil, discard)
+		return b, graph, deltaErr, impactErr
+	}
+	bothOn := func(extra map[string]string) map[string]string {
+		vars := graphEnv(extra)
+		vars[api.ImpactComputeEnvVar] = "true"
+		return vars
+	}
+
+	t.Run("both on, configured: one source, one closer", func(t *testing.T) {
+		t.Parallel()
+		b, graph, deltaErr, impactErr := run(t, bothOn(nil), true, deltaReady())
+		if deltaErr != nil || impactErr != nil {
+			t.Fatalf("delta=%v impact=%v", deltaErr, impactErr)
+		}
+		t.Cleanup(func() { _ = graph.source.Close(context.Background()) })
+		if graph.source == nil || graphReadClosers(b) != 1 {
+			t.Fatalf("source=%v closers=%d, want one shared source and closer", graph.source, graphReadClosers(b))
+		}
+	})
+
+	t.Run("impact only, configured: impact opens the source", func(t *testing.T) {
+		t.Parallel()
+		b, graph, _, impactErr := run(t, impactEnv(nil), false, nil)
+		if impactErr != nil {
+			t.Fatalf("impact=%v", impactErr)
+		}
+		t.Cleanup(func() { _ = graph.source.Close(context.Background()) })
+		if graph.source == nil || graphReadClosers(b) != 1 {
+			t.Fatalf("source=%v closers=%d, want one shared source and closer", graph.source, graphReadClosers(b))
+		}
+	})
+
+	t.Run("both on, delta reader missing: impact still graph-ready", func(t *testing.T) {
+		t.Parallel()
+		// Delta stays unconfigured (its reader missing) without
+		// opening the graph; the impact ask then opens the same
+		// shared source — a delta gap never darkens the pilot.
+		b, graph, deltaErr, impactErr := run(t, bothOn(nil), true, deltaMissing())
+		if deltaErr != nil || impactErr != nil {
+			t.Fatalf("delta=%v impact=%v", deltaErr, impactErr)
+		}
+		t.Cleanup(func() { _ = graph.source.Close(context.Background()) })
+		if graph.source == nil || graphReadClosers(b) != 1 {
+			t.Fatalf("source=%v closers=%d, want the impact-asked open", graph.source, graphReadClosers(b))
+		}
+	})
+
+	t.Run("both on, graph absent: both boot unconfigured", func(t *testing.T) {
+		t.Parallel()
+		vars := map[string]string{api.DeltaUnionComputeEnvVar: "1", api.ImpactComputeEnvVar: "1"}
+		b, graph, deltaErr, impactErr := run(t, vars, true, deltaReady())
+		if deltaErr != nil || impactErr != nil {
+			t.Fatalf("delta=%v impact=%v, want both lanes booted dark", deltaErr, impactErr)
+		}
+		if graph.source != nil || graphReadClosers(b) != 0 {
+			t.Fatalf("source=%v closers=%d, want nothing opened", graph.source, graphReadClosers(b))
+		}
+	})
+
+	t.Run("delta on, graph invalid: refusal under the delta flag", func(t *testing.T) {
+		t.Parallel()
+		_, _, deltaErr, _ := run(t, bothOn(map[string]string{graphread.EnvDatabase: "system"}), true, deltaReady())
+		if deltaErr == nil || !strings.Contains(deltaErr.Error(), "delta-union compute") {
+			t.Fatalf("delta err = %v, want the first-lane refusal", deltaErr)
+		}
+	})
+
+	t.Run("delta off, graph invalid: refusal under the impact flag", func(t *testing.T) {
+		t.Parallel()
+		_, _, _, impactErr := run(t, impactEnv(map[string]string{graphread.EnvDatabase: "system"}), false, nil)
+		if impactErr == nil || !strings.Contains(impactErr.Error(), api.ImpactComputeEnvVar) {
+			t.Fatalf("impact err = %v, want the impact-flag refusal", impactErr)
+		}
+	})
 }
 
 // TestImpactBorrowedReader pins the nil-safe borrow accessor.

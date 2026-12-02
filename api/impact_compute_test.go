@@ -94,7 +94,7 @@ func TestImpactVehicleFlagOnStillForwardsUnflipped(t *testing.T) {
 	// flippedPaths names the selector entries serving locally at
 	// this commit; each leaf adds its paths here as it flips them,
 	// and the flipped routes are proven in their parity suites.
-	flippedPaths := map[string]bool{}
+	flippedPaths := map[string]bool{impactBlastRadiusPath: true}
 	for _, entry := range impactWave {
 		if flippedPaths[entry.Path] {
 			continue
