@@ -66,7 +66,8 @@
 #   TestStatusCollectorsLive, TestStatusIngesterDetailLive,
 #   TestStatusPipelineLive, TestStatusCollectorReadinessLive,
 #   TestStatusFreshnessCausalityLive, TestStatusSemanticExtractionLive,
-#   TestStatusOperationsLive, and TestStatusOperatorControlPlaneLive)
+#   TestStatusOperationsLive, TestStatusOperatorControlPlaneLive, and
+#   TestStatusGovernanceLive)
 #   against its own throwaway
 #   postgres:18-alpine service container, under -race, and fails if
 #   any of them skips, so the status family carries its own

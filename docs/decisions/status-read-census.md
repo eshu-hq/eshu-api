@@ -876,5 +876,6 @@ vs relay 31,886,898 (ratio 0.871). As on PR1–PR3, the read
 cost itself is library-owned and identical on both arms; the
 leg proves the dest lane around it adds no pathology at
 scale, and no production wall-time claim rides these numbers.
-Per-leg spot numbers land in the PR body, not here, so the
-rest of this record cannot go stale against a re-run.
+The dest-side bench numbers are not recorded anywhere; the
+enforced scaled medians above are this lane's numbers, and
+the rest of this record cannot go stale against a re-run.
