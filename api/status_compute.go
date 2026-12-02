@@ -21,9 +21,10 @@ import (
 // behind the untouched D6 wave gate — the supply-chain shape
 // (api/supplychain_compute.go). The W8a status routes pick theirs
 // through w8aWaveTerminal below: #286 governance flips there
-// (api/status_governance_compute.go), judged by the W8a
-// authorizer through the generalized core below, while #282
-// (deferred) and #287 (PR5) keep their W8a forwards.
+// (api/status_governance_compute.go) and #287 hosted-readiness
+// flips there in PR5 (api/status_graph_compute.go), judged by
+// the W8a authorizer through the generalized core below, while
+// #282 (deferred) keeps its W8a forward.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the terminal
 // is serveD6Terminated, the core forward, and the library is never
@@ -141,17 +142,34 @@ func (s *Server) WithStatusStoreReady(ready bool) *Server {
 	return s
 }
 
+// WithStatusGraphReady reports whether the attached library mux was
+// built over a probed graph adapter (CoreServeDeps.Graph, PR5), so
+// graph-backed routes may be handed to it, and returns the server
+// for chaining. Default (zero value) is not ready: flag-ON
+// graph-backed calls answer the local 503 before the library is
+// touched — a graph-less mux would answer them with degraded 200s
+// (index repository_count 0, hosted-readiness not_ready; see
+// api/status_graph_compute.go) — while the graph-free leaves keep
+// serving from the same mux.
+func (s *Server) WithStatusGraphReady(ready bool) *Server {
+	s.statusGraphReady = ready
+	return s
+}
+
 // w8aWaveTerminal picks the terminal behind the W8a wave gate for
 // one wave entry, the d6WaveTerminal shape: the #286 governance
 // spelling takes its status flag switch
-// (api/status_governance_compute.go); every other entry — #282
-// answer-narration (deferred on the NarrationPosture export) and
-// #287 hosted-readiness (PR5) included — keeps the W8a core
-// forward.
+// (api/status_governance_compute.go) and the #287
+// hosted-readiness spelling takes the PR5 graph switch
+// (api/status_graph_compute.go); every other entry — #282
+// answer-narration (deferred on the NarrationPosture export)
+// included — keeps the W8a core forward.
 func (s *Server) w8aWaveTerminal(entry w8aRoute) http.HandlerFunc {
 	switch entry.Path {
 	case statusGovernancePath:
 		return s.serveStatusGovernanceRouted
+	case statusHostedReadinessPath:
+		return s.serveStatusHostedReadinessRouted
 	default:
 		return s.serveW8aTerminated
 	}
@@ -188,6 +206,15 @@ func (s *Server) serveStatusLocalAs(w http.ResponseWriter, r *http.Request, allS
 	s.serveStatusLocalAsAuth(w, r, allScopes, needsStore, authorizeD6SharedKey, d6FamilyDenyMessage)
 }
 
+// serveStatusLocalAsGraph is the graph-backed leaves' entry to the
+// shared local core (PR5): needsStore and needsGraph both reported
+// per leaf, behind the calling lane's authorizer pair. The
+// graph-free leaves never route here, so their terminals are
+// untouched by the graph-ready report.
+func (s *Server) serveStatusLocalAsGraph(w http.ResponseWriter, r *http.Request, allScopes bool, needsStore bool, needsGraph bool, authorize func(bool) bool, denyMessage string) {
+	s.serveStatusLocalAsAuthNeeds(w, r, allScopes, needsStore, needsGraph, authorize, denyMessage)
+}
+
 // serveStatusLocalAsAuth is the testable core of the local lane;
 // allScopes is the resolved caller scope (always true behind the
 // wave gates today), needsStore splits the store-backed routes
@@ -203,6 +230,15 @@ func (s *Server) serveStatusLocalAs(w http.ResponseWriter, r *http.Request, allS
 // the boot reported the reader store ready. The dispatch outcome
 // is filed from the answer actually written.
 func (s *Server) serveStatusLocalAsAuth(w http.ResponseWriter, r *http.Request, allScopes bool, needsStore bool, authorize func(bool) bool, denyMessage string) {
+	s.serveStatusLocalAsAuthNeeds(w, r, allScopes, needsStore, false, authorize, denyMessage)
+}
+
+// serveStatusLocalAsAuthNeeds is serveStatusLocalAsAuth with the
+// PR5 graph need: a graph-backed route (needsGraph) is handed to
+// the library only when the boot also reported the graph ready,
+// and otherwise answers the same local 503 before the library is
+// touched — a graph-less mux would answer it with a degraded 200.
+func (s *Server) serveStatusLocalAsAuthNeeds(w http.ResponseWriter, r *http.Request, allScopes bool, needsStore bool, needsGraph bool, authorize func(bool) bool, denyMessage string) {
 	start := time.Now()
 	if s.core == nil {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
@@ -224,7 +260,7 @@ func (s *Server) serveStatusLocalAsAuth(w http.ResponseWriter, r *http.Request, 
 		tel.observeAuthorizer(family, decisionAllow)
 	}
 	library := s.statusLibrary
-	if library == nil || (needsStore && !s.statusStoreReady) {
+	if library == nil || (needsStore && !s.statusStoreReady) || (needsGraph && !s.statusGraphReady) {
 		// Store-backed routes stop here when the boot built the mux
 		// without a probed reader pool: handing the request to a
 		// DB-nil mux would leak the library's read-failed 500 where

@@ -10,8 +10,8 @@ package api
 // the dest local 503, never the library's governance 500 from
 // a DB-nil mux and never a relay), the W8a gate matrix, the
 // W8a deny-branch pin, and the zero-core census claim. The
-// other two W8a status routes (#282, #287) stay on their core
-// forwards. Differential byte parity against the pinned
+// other unflipped W8a status route (#282) stays on its core
+// forward. Differential byte parity against the pinned
 // coreserve library mux lives in
 // api/status_governance_parity_test.go; live reader-role
 // parity in cmd/eshu-api/status_governance_live_test.go.
@@ -280,17 +280,18 @@ func TestStatusGovernanceOnRealLibraryNoStoreNever500s(t *testing.T) {
 }
 
 // TestStatusGovernanceOnLeavesOtherW8aStatusRoutesForwarded
-// pins the held-out scope: with the flag ON, the other two
-// W8a status routes (#282 answer-narration, deferred; #287
-// hosted-readiness, PR5) keep their core forwards byte for
-// byte and file core_ok, never local_ok.
+// pins the held-out scope: with the flag ON, the remaining
+// unflipped W8a status route (#282 answer-narration,
+// deferred; #287 flipped in PR5, proven in its own suite)
+// keeps its core forward byte for byte and files core_ok,
+// never local_ok.
 func TestStatusGovernanceOnLeavesOtherW8aStatusRoutesForwarded(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
 	library := &countingLibrary{body: `{"local":true}`}
 	_, handler, core, _ := statusServer(t, library, true, tel)
-	for _, target := range []string{"/api/v0/status/answer-narration", "/api/v0/status/hosted-readiness"} {
+	for _, target := range []string{"/api/v0/status/answer-narration"} {
 		before := core.hits
 		rec := serveScanner(handler, target, "")
 		if rec.Code != http.StatusOK || rec.Body.String() != core.body || core.hits != before+1 {
@@ -301,8 +302,8 @@ func TestStatusGovernanceOnLeavesOtherW8aStatusRoutesForwarded(t *testing.T) {
 		t.Errorf("library calls = %d, want 0", library.callCount())
 	}
 	snap := tel.snapshot()
-	if snap.dispatches["status"][viaNative][outcomeCoreOK] != 2 || snap.dispatches["status"][viaNative][outcomeLocalOK] != 0 {
-		t.Errorf("dispatches = %v, want 2 native core_ok rows and no local_ok", snap.dispatches["status"])
+	if snap.dispatches["status"][viaNative][outcomeCoreOK] != 1 || snap.dispatches["status"][viaNative][outcomeLocalOK] != 0 {
+		t.Errorf("dispatches = %v, want 1 native core_ok row and no local_ok", snap.dispatches["status"])
 	}
 }
 

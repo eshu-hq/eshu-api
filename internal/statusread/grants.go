@@ -167,6 +167,18 @@ import (
 // selection PR1 censused: no other delta, and that selection's
 // fact-evidence read never touches fact_records.
 //
+// PR5 (#287 hosted-readiness, #288 index) adds one table: the
+// index route's tombstone aggregate
+// (repository_retirement_reads.go ReadRetirementSummary,
+// auto-built by the mux from the same pool) reads
+// repository_retirements (readmitted_at, requested_at,
+// retired_at, state) — counts and ages only, never repo_id: the
+// aggregate names no repository. The leaves' snapshot legs add
+// nothing (#287 runs the operator selection; #288's zero
+// selection executes only statements above, its Terraform-state
+// read being #293's), and their graph legs ride the separate
+// graphread status adapter, never this role.
+//
 // The role also holds the schema probe's own rows
 // (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on
 // eshu_schema_migrations), granted by the live fixture exactly as
@@ -237,6 +249,10 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "reducer_waiting_items", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"work_item_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "repository_retirements", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"readmitted_at", "requested_at", "retired_at", "state"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "repository_selection_observations", Privilege: coreserve.AdminMutationPrivilegeSelect,

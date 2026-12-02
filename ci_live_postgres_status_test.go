@@ -15,7 +15,8 @@ import (
 // TestStatusCollectorReadinessLive,
 // TestStatusFreshnessCausalityLive,
 // TestStatusSemanticExtractionLive, TestStatusOperationsLive,
-// TestStatusOperatorControlPlaneLive, TestStatusGovernanceLive)
+// TestStatusOperatorControlPlaneLive, TestStatusGovernanceLive,
+// TestStatusHostedReadinessLive, TestStatusIndexLive)
 // run in this sibling job so the
 // status family carries its own 5-minute cmd/eshu-api binary clock
 // instead of sharing the live-postgres one, the supply-chain
@@ -27,7 +28,11 @@ const statusDSNLine = "          " + liveDSNEnv + ": postgres://postgres:statusl
 // run-test gate, gets the same digest-pinned throwaway PostgreSQL as
 // quarantine-fixtures, points the DSN only at that container, and
 // runs only the status live proofs under -race with the C standard
-// pin. TestLivePostgresRegistersEveryProof
+// pin. Since PR5 the job is dual-store: the hosted-readiness and
+// index proofs also read a live graph, so the job carries the
+// live-neo4j job's pinned Community service and sets
+// ESHU_TEST_NEO4J_URI exactly once (ci_live_neo4j_test.go
+// registers those proofs here). TestLivePostgresRegistersEveryProof
 // (ci_live_postgres_test.go) requires every DSN proof to sit in
 // exactly one of the live-postgres lanes.
 func TestLivePostgresStatusJobShape(t *testing.T) {
@@ -47,6 +52,14 @@ func TestLivePostgresStatusJobShape(t *testing.T) {
 	}
 	if strings.Count(body, statusDSNLine) != 1 {
 		t.Errorf("live-postgres-status must set the DSN exactly once, to the service container:\n%s", statusDSNLine)
+	}
+	for _, line := range []string{
+		liveNeo4jImageLine, liveNeo4jAuthLine, liveNeo4jPortLine, liveNeo4jHealth,
+		liveNeo4jURILine, liveNeo4jUserLine, liveNeo4jPassLine,
+	} {
+		if n := strings.Count(body, line); n != 1 {
+			t.Errorf("live-postgres-status carries %q %d times, want once (the dual-store Neo4j service)", strings.TrimSpace(line), n)
+		}
 	}
 	if !strings.Contains(body, "\n          CGO_CFLAGS: -std=gnu17\n") {
 		t.Error("live-postgres-status step env must pin CGO_CFLAGS: -std=gnu17 like coreserve-consumer")
@@ -71,7 +84,7 @@ func TestLivePostgresStatusJobShape(t *testing.T) {
 func TestLivePostgresStatusFailOnSkip(t *testing.T) {
 	t.Parallel()
 
-	proofs := []string{"TestStatusIngestersLive", "TestStatusCollectorsLive", "TestStatusIngesterDetailLive", "TestStatusPipelineLive", "TestStatusCollectorReadinessLive", "TestStatusFreshnessCausalityLive", "TestStatusSemanticExtractionLive", "TestStatusOperationsLive", "TestStatusOperatorControlPlaneLive", "TestStatusGovernanceLive"}
+	proofs := []string{"TestStatusIngestersLive", "TestStatusCollectorsLive", "TestStatusIngesterDetailLive", "TestStatusPipelineLive", "TestStatusCollectorReadinessLive", "TestStatusFreshnessCausalityLive", "TestStatusSemanticExtractionLive", "TestStatusOperationsLive", "TestStatusOperatorControlPlaneLive", "TestStatusGovernanceLive", "TestStatusHostedReadinessLive", "TestStatusIndexLive"}
 	allPass := "=== RUN   TestStatusIngestersLive\n--- PASS: TestStatusIngestersLive (5.80s)\n" +
 		"=== RUN   TestStatusCollectorsLive\n--- PASS: TestStatusCollectorsLive (4.10s)\n" +
 		"=== RUN   TestStatusIngesterDetailLive\n--- PASS: TestStatusIngesterDetailLive (3.90s)\n" +
@@ -81,7 +94,9 @@ func TestLivePostgresStatusFailOnSkip(t *testing.T) {
 		"=== RUN   TestStatusSemanticExtractionLive\n--- PASS: TestStatusSemanticExtractionLive (3.80s)\n" +
 		"=== RUN   TestStatusOperationsLive\n--- PASS: TestStatusOperationsLive (4.00s)\n" +
 		"=== RUN   TestStatusOperatorControlPlaneLive\n--- PASS: TestStatusOperatorControlPlaneLive (3.90s)\n" +
-		"=== RUN   TestStatusGovernanceLive\n--- PASS: TestStatusGovernanceLive (4.10s)\nPASS\nok  \tcmd/eshu-api\t30.1s\n"
+		"=== RUN   TestStatusGovernanceLive\n--- PASS: TestStatusGovernanceLive (4.10s)\n" +
+		"=== RUN   TestStatusHostedReadinessLive\n--- PASS: TestStatusHostedReadinessLive (4.30s)\n" +
+		"=== RUN   TestStatusIndexLive\n--- PASS: TestStatusIndexLive (4.50s)\nPASS\nok  \tcmd/eshu-api\t38.9s\n"
 	runLaneScriptCases(t, "live-postgres-status", []laneScriptCase{
 		{name: "every proof passes", listed: proofs, log: allPass, wantOK: true},
 		{name: "proof skips", listed: proofs, log: strings.Replace(allPass, "--- PASS: TestStatusIngestersLive", "--- SKIP: TestStatusIngestersLive", 1)},

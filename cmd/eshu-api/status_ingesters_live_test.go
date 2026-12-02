@@ -317,7 +317,9 @@ func requireStatusIngestersLeastPrivilege(t *testing.T, db *retireLiveDB, r live
 // durations measured from it (the oldest_* age fields, and the one
 // health reason that renders a time.Duration — "recent producer
 // activity observed %s ago" in the pinned parent's status health
-// derivation), which differ between any two sequential calls on
+// derivation; the index retirements block's
+// oldest_pending_age_seconds, measured from the same instant,
+// joined the scrub in PR5), which differ between any two sequential calls on
 // any backend, plus the durations rendered inside the pipeline
 // flow_summaries backlog/progress strings. The reasons arrays are
 // NOT dropped: only the
@@ -374,7 +376,7 @@ var statusReasonDuration = regexp.MustCompile(`(?:[0-9]+(?:\.[0-9]+)?(?:ns|µs|u
 func scrubStatusValue(v any) {
 	switch node := v.(type) {
 	case map[string]any:
-		for _, key := range []string{"as_of", "generated_at", "observed_at", "age_seconds", "oldest_age", "oldest_outstanding_age", "oldest_outstanding_age_ms", "oldest_pending_age", "oldest_claimable_age", "oldest_dead_letter_age", "oldest_dead_letter_age_ms"} {
+		for _, key := range []string{"as_of", "generated_at", "observed_at", "age_seconds", "oldest_age", "oldest_outstanding_age", "oldest_outstanding_age_ms", "oldest_pending_age", "oldest_pending_age_seconds", "oldest_claimable_age", "oldest_dead_letter_age", "oldest_dead_letter_age_ms"} {
 			delete(node, key)
 		}
 		if reasons, ok := node["reasons"].([]any); ok {

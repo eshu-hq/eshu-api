@@ -338,19 +338,19 @@ func TestStatusIngestersOnGateMatrix(t *testing.T) {
 }
 
 // TestStatusOnWiresLandedLeavesOnly pins the wired scope after
-// PR4: the ingesters list plus the snapshot-core (#284, #290,
+// PR5: the ingesters list plus the snapshot-core (#284, #290,
 // #293), projection (#283, #285, #294), operations (#291,
-// #292), and governance (#286, on the W8a wave) leaves — their
-// local lanes proven in their own suites — serve locally with
-// the flag ON, and every other D6/W8a status route keeps its
-// core forward.
+// #292), governance (#286, on the W8a wave), and graph (#287
+// on the W8a wave, #288 on this wave) leaves — their local
+// lanes proven in their own suites — serve locally with the
+// flag ON, and every other D6/W8a status route (only the
+// deferred #282 now) keeps its core forward.
 func TestStatusOnWiresLandedLeavesOnly(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
 	_, handler, core, _ := statusServer(t, library, true, nil)
 	for _, target := range []string{
-		"/api/v0/status/hosted-readiness",
 		"/api/v0/status/answer-narration",
 	} {
 		before := core.hits

@@ -413,7 +413,7 @@ func TestStatusComputeSharesSupplyChainSourceBuild(t *testing.T) {
 		api.StatusComputeEnvVar: "true",
 		scopedTokensFileEnv:     "/nonexistent/scoped-tokens.json",
 	})
-	if err := applyStatusComputeChained(srv, brokenEnv, "key", missingStatusSource(t), chains, discardLog()); err != nil {
+	if err := applyStatusComputeChained(srv, brokenEnv, "key", missingStatusSource(t), chains, nil, discardLog()); err != nil {
 		t.Fatalf("status chained apply rebuilt the chain: err = %v, want reuse of the first build", err)
 	}
 	if chains.scoped != first {

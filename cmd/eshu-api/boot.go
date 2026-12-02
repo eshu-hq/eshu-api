@@ -72,6 +72,10 @@ type boot struct {
 	// impact) first asks, and registers the one graph_read
 	// closer then.
 	graphRead *graphReadRuntime
+	// statusGraph is the status graph runtime (PR5, #287/#288);
+	// its own pool is nil unless the ON status lane opened it
+	// (an adapter derived from the shared source owns none).
+	statusGraph *statusGraphRuntime
 }
 
 // opened records one pool the boot opened. Prepending keeps pools in
@@ -270,7 +274,12 @@ func (s *server) build() (*boot, error) {
 	// full-sum validation.
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders
-	if err := applyStatusComputeChained(srv, os.Getenv, s.apiKey, statusReaders.source, supplyChains, s.log); err != nil {
+	// The status graph adapter (PR5) shares the already-open
+	// graph pool when the delta-union lane opened it above, and
+	// opens its own otherwise (cmd/eshu-api/status_graph_boot.go).
+	statusGraphs := newStatusGraphRuntime(b, os.Getenv, graph.peek(), s.log)
+	b.statusGraph = statusGraphs
+	if err := applyStatusComputeChained(srv, os.Getenv, s.apiKey, statusReaders.source, supplyChains, statusGraphs.source, s.log); err != nil {
 		return fail(err)
 	}
 	// The impact lane (L3 vehicle + #415 pilot) rides dark behind
