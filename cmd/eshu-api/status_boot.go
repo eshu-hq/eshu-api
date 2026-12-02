@@ -13,6 +13,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
 // applyStatusCompute reads the status compute flag once at boot
@@ -49,7 +50,7 @@ import (
 //     while ON refuses the boot inside the mux build (the
 //     library's own startup contract). Values are never logged.
 func applyStatusCompute(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, log *slog.Logger) error {
-	return applyStatusComputeChained(srv, getenv, apiKey, source, nil, log)
+	return applyStatusComputeChained(srv, getenv, apiKey, source, nil, nil, log)
 }
 
 // applyStatusComputeChained is applyStatusCompute with the boot's
@@ -63,7 +64,7 @@ func applyStatusCompute(srv *api.Server, getenv func(string) string, apiKey stri
 // lane builds it and refuses under its own flag, exactly as a
 // direct build would. A nil chains builds the chain directly, the
 // shape the boot unit suites pin.
-func applyStatusComputeChained(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
+func applyStatusComputeChained(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, chains *supplyChainChainSource, graphSource statusGraphSource, log *slog.Logger) error {
 	on := api.StatusComputeEnabled(getenv)
 	srv.WithStatusCompute(on)
 	if !on {
@@ -95,14 +96,31 @@ func applyStatusComputeChained(srv *api.Server, getenv func(string) string, apiK
 	} else {
 		db, instruments = reader.DB, reader.Instruments
 	}
-	mux, err := buildStatusMux(scoped, getenv, apiKey, db, instruments, log)
+	// The graph half (PR5, status_graph_boot.go): an invalid
+	// graph configuration refuses the boot; with a missing piece
+	// (no graph DSN, a probe that did not pass) the mux builds
+	// graph-less and the two graph leaves answer the local 503,
+	// never the library's degraded 200s, while the graph-free
+	// leaves serve.
+	graph, graphMissing, err := statusLaneGraph(graphSource)
+	if err != nil {
+		return fmt.Errorf("eshu-api: status compute (%s): %w", api.StatusComputeEnvVar, err)
+	}
+	if len(graphMissing) > 0 {
+		log.Error("status compute is on but the graph-backed reads are unconfigured; the graph-free reads still serve locally",
+			"flag", api.StatusComputeEnvVar,
+			"missing", strings.Join(graphMissing, ", "))
+		graph = nil
+	}
+	mux, err := buildStatusMuxGraph(scoped, getenv, apiKey, db, graph, instruments, log)
 	if err != nil {
 		return err
 	}
-	srv.WithStatusLibrary(mux).WithStatusStoreReady(len(missing) == 0)
+	srv.WithStatusLibrary(mux).WithStatusStoreReady(len(missing) == 0).WithStatusGraphReady(len(graphMissing) == 0)
 	log.Info("status compute lane wired",
 		"flag", api.StatusComputeEnvVar,
 		"store_ready", len(missing) == 0,
+		"graph_ready", len(graphMissing) == 0,
 		"request_budget_ms", api.StatusRequestBudget.Milliseconds())
 	return nil
 }
@@ -139,20 +157,38 @@ func statusGateGetenv(getenv func(string) string) func(string) string {
 }
 
 // buildStatusMux builds the status coreserve mux over the chain
-// and, when db is non-nil, the reader pool: Graph stays nil (and
-// GraphVerify/GraphDriven stay at their zero values), so every
-// unmounted handler in the mux fails closed and only the wired
-// status routes are ever handed a request by the seam. A nil db
-// builds the pilot's static-only mux; the seam then keeps
-// store-backed routes on its local 503 (store not ready). Getenv
-// is the filtered summary-gate getenv above, so the mux mirrors
-// the operator's two gate settings from dest's own environment and
-// nothing else; an invalid summary value while the reader is
-// enabled fails this build and refuses the boot.
+// and, when db is non-nil, the reader pool, with no graph: the
+// shape the boot parity suite pins. Production builds through
+// buildStatusMuxGraph.
 func buildStatusMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	return buildStatusMuxGraph(scoped, getenv, apiKey, db, nil, instruments, log)
+}
+
+// buildStatusMuxGraph is buildStatusMux with the PR5 graph half:
+// a non-nil graph (the probed status adapter) is set as the
+// mux's Graph with GraphBackend the neo4j config value, while
+// GraphVerify/GraphDriven stay at their zero values (the mux's
+// own readiness surface is never handed a request by the seam).
+// A nil graph keeps today's graph-less mux byte for byte: every
+// unmounted handler in the mux fails closed and only the wired
+// status routes are ever handed a request by the seam; with a
+// graph, any other handler reached in error fails closed at the
+// adapter's allowlist. A nil db builds the pilot's static-only
+// mux; the seam then keeps store-backed routes on its local 503
+// (store not ready). Getenv is the filtered summary-gate getenv
+// above, so the mux mirrors the operator's two gate settings
+// from dest's own environment and nothing else; an invalid
+// summary value while the reader is enabled fails this build
+// and refuses the boot.
+func buildStatusMuxGraph(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	var backend coreserve.GraphBackend
+	if graph != nil {
+		backend = coreserve.GraphBackend(graphread.RequiredBackend)
+	}
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        db,
-		Graph:                     nil,
+		Graph:                     graph,
+		GraphBackend:              backend,
 		Getenv:                    statusGateGetenv(getenv),
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,

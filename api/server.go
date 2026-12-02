@@ -224,6 +224,12 @@ type Server struct {
 	// on the local 503 while the static ingesters list keeps
 	// serving. Default false.
 	statusStoreReady bool
+	// statusGraphReady reports whether the attached library mux was
+	// built over a probed graph adapter, so graph-backed routes
+	// (#287/#288, see api/status_graph_compute.go) may be handed to
+	// it. False keeps them on the local 503 while the graph-free
+	// status leaves keep serving. Default false.
+	statusGraphReady bool
 	// statusBudget bounds one flag-ON status library call (see
 	// api/status_compute.go). Zero is the StatusRequestBudget
 	// default; tests shorten it.

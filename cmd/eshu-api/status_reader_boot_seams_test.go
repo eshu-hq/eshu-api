@@ -444,7 +444,7 @@ func TestApplyStatusComputeChainedSeamLegs(t *testing.T) {
 		core, hits := countingCore(t)
 		srv := api.NewServer(core.URL, "key")
 		env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
-		if err := applyStatusComputeChained(srv, env, "key", missingStatusSource(t), nil, nil); err != nil {
+		if err := applyStatusComputeChained(srv, env, "key", missingStatusSource(t), nil, nil, nil); err != nil {
 			t.Fatalf("ON nil log: err = %v, want nil", err)
 		}
 		if rec := bootServeSupply(srv, "key", "/api/v0/status/ingesters"); rec.Code != http.StatusOK || hits.Load() != 0 {
@@ -458,7 +458,7 @@ func TestApplyStatusComputeChainedSeamLegs(t *testing.T) {
 		env := bootEnv(map[string]string{
 			api.StatusComputeEnvVar: "1", scopedTokensFileEnv: "/nonexistent/scoped-tokens.json",
 		})
-		err := applyStatusComputeChained(srv, env, "key", missingStatusSource(t), nil, discardLog())
+		err := applyStatusComputeChained(srv, env, "key", missingStatusSource(t), nil, nil, discardLog())
 		if err == nil || !strings.Contains(err.Error(), "scoped-token chain") {
 			t.Fatalf("err = %v, want a refusal naming the scoped-token chain", err)
 		}
@@ -478,7 +478,7 @@ func TestApplyStatusComputeChainedSeamLegs(t *testing.T) {
 			log := slog.New(slog.NewTextHandler(&logBuf, nil))
 			srv := api.NewServer(core.URL, "key")
 			env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
-			if err := applyStatusComputeChained(srv, env, "key", tc.source, nil, log); err != nil {
+			if err := applyStatusComputeChained(srv, env, "key", tc.source, nil, nil, log); err != nil {
 				t.Fatalf("ON degenerate source: err = %v, want nil", err)
 			}
 			if !strings.Contains(logBuf.String(), tc.want) {

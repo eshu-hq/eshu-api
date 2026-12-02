@@ -1079,9 +1079,16 @@ redacts the coordinator section of the payload.
 `StatusRunner` (status.go) is the `coreserve.GraphQuery`
 (`Run` + `RunSingle`) over the same session, slot, timeout,
 and one-retry discipline as `Runner` (10 s per statement,
-deadline-required store-facing ctx supplied by
-`serveStatusLocalAsAuth`'s request budget, concurrency cap
-equal to pool size). Both methods run
+concurrency cap equal to pool size). The dest seam bounds
+the request context (30 s), but the handlers pass that
+context straight through, so the adapter also bounds a
+deadline-less context itself with the same 10 s read timeout
+— the core reader's contract — rather than refusing it the
+way the delta-union port (whose checker guarantees a
+deadline) does; an unbounded read still never runs. This
+was settled by execution: the first live matrix failed with
+the handlers' count reads refused on a deadline-less
+standalone-mux request context. Both methods run
 `checkStatusRequest` (status_statement.go) before any
 session opens: byte-exact statement key, method match, and
 the parameter shapes above; refusal is the closed sentinel

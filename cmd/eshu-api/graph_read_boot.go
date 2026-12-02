@@ -78,6 +78,17 @@ func (rt *graphReadRuntime) load() (graphread.Config, bool, error) {
 	return rt.cfg, rt.enabled, rt.loadErr
 }
 
+// peek returns the shared source if an earlier lane already opened
+// it, nil otherwise. It never opens the source itself: the status
+// lane peeks to decide between deriving its adapter over the shared
+// pool and opening its own.
+func (rt *graphReadRuntime) peek() *graphread.Source {
+	if rt == nil || !rt.openBuilt || rt.openErr != nil {
+		return nil
+	}
+	return rt.source
+}
+
 // open returns the shared source, opening it on first ask. It
 // returns (nil, nil) when the opt-in is absent: the caller has
 // already filed that as its missing piece through load. The

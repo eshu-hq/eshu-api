@@ -221,6 +221,8 @@ func (s *Server) d6WaveTerminal(entry d6Route) http.HandlerFunc {
 		return s.serveStatusOperationsRouted
 	case statusOperatorControlPlanePath:
 		return s.serveStatusOperatorControlPlaneRouted
+	case statusIndexPath, statusIndexStatusPath:
+		return s.serveStatusIndexRouted
 	case supplyChainScannerContractPath:
 		return s.serveSupplyChainScannerRouted
 	case supplyChainAdvisoriesPath, supplyChainEvidencePath, supplyChainVulnDetailPath:

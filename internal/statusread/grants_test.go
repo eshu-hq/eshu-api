@@ -44,6 +44,9 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 			if g.Table == "governance_audit_events" && slices.Contains(g.Columns, "actor_id_hash") {
 				t.Errorf("governance audit row grants actor_id_hash; the summary statement never reads it")
 			}
+			if g.Table == "repository_retirements" && slices.Contains(g.Columns, "repo_id") {
+				t.Errorf("retirements row grants repo_id; the tombstone aggregate never reads it")
+			}
 		default:
 			t.Errorf("grant %+v: unknown kind %q", g, g.Kind)
 		}
@@ -72,6 +75,7 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		`GRANT SELECT ("acceptance_unit_id", "generation_id", "keyspace", "phase", "scope_id", "source_run_id") ON TABLE "public"."graph_projection_phase_state" TO "eshu_api_status_read"`,
 		`GRANT SELECT ("actor_class", "decision", "event_type", "occurred_at", "reason_code", "scope_class") ON TABLE "public"."governance_audit_events" TO "eshu_api_status_read"`,
 		`GRANT SELECT ("domain", "engaged", "engaged_at", "signal") ON TABLE "public"."workflow_claim_pacing" TO "eshu_api_status_read"`,
+		`GRANT SELECT ("readmitted_at", "requested_at", "retired_at", "state") ON TABLE "public"."repository_retirements" TO "eshu_api_status_read"`,
 		`GRANT SELECT ("evaluated_at", "liveness_window_seconds", "state", "upstream_classification") ON TABLE "public"."repository_selection_observations" TO "eshu_api_status_read"`,
 		`GRANT SELECT ("lease_expires_at", "lease_owner", "projection_domain") ON TABLE "public"."shared_projection_partition_leases" TO "eshu_api_status_read"`,
 		`GRANT SELECT ("marked_at") ON TABLE "public"."infra_resource_entity_dirty_repos" TO "eshu_api_status_read"`,
