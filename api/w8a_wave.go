@@ -125,6 +125,11 @@ var w8aWave = []w8aRoute{
 // explicitly, credential-less callers keep the standing 401, and
 // each slash twin rides along never-split. Lives here (not in
 // routes()) so the shared router stays under the file-size cap.
+// Terminals come from w8aWaveTerminal (api/status_compute.go):
+// the status governance spelling swaps its terminal behind
+// ESHU_API_STATUS_COMPUTE (serveStatusGovernanceRouted, see
+// api/status_governance_compute.go); every other entry keeps
+// serveW8aTerminated.
 func (s *Server) registerW8aWave(mux *http.ServeMux) {
 	for _, entry := range w8aWave {
 		pattern := entry.Method + " " + entry.Path

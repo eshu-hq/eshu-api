@@ -6,8 +6,9 @@ package main
 // Scaled local-vs-relay measurement legs for the status leaves:
 // #284 collectors (PR1), the PR2 projection leaves (#283
 // collector-readiness, #285 freshness-causality, #294
-// semantic-extraction), and the PR3 operations leaves (#291
-// operations, #292 operator-control-plane). Each leg seeds a fleet-shaped state at
+// semantic-extraction), the PR3 operations leaves (#291
+// operations, #292 operator-control-plane), and the PR4
+// governance leaf (#286 governance). Each leg seeds a fleet-shaped state at
 // the stated cardinality, pins both arms to the owner-backed
 // reference body during warmup, then times the flag-ON local
 // lane (real boot over the statusread pool) against the flag-OFF
@@ -53,6 +54,9 @@ const (
 	// the control-plane leg projects under DomainLimit 256,
 	// far past the default top-5 backlog cap.
 	statusScaledControlPlaneDomains = 100
+	// statusScaledGovernanceAuditRows is the audit-event volume
+	// the governance leg's summary aggregates over.
+	statusScaledGovernanceAuditRows = 10000
 	statusScaledWarmups             = 3
 	statusScaledRounds              = 15
 	// statusScaledRatioBound is the D6 latency-doc stop

@@ -185,6 +185,73 @@ func TestBuildStatusLibraryMatchesMinimalDepsByteForByte(t *testing.T) {
 	}
 }
 
+// TestBuildStatusLibraryGovernanceMatchesEnvOracle pins the
+// #286 boot posture: on the governance route the boot-built
+// mux answers byte-identically to a standalone mux whose
+// Governance is derived from the same env through
+// GovernanceStatusConfigFromEnv — never zero Governance,
+// which loses TokenConfigured and is not the env-empty
+// posture — in both env arms (ESHU_GOVERNANCE_* unset and
+// set), and the dest seam serving the boot-built mux answers
+// those same bytes locally with zero core-origin calls. Both
+// muxes are DB nil here, so the route answers its governance
+// 500; the arms' 200-payload difference is pinned live in
+// TestStatusGovernanceLive.
+func TestBuildStatusLibraryGovernanceMatchesEnvOracle(t *testing.T) {
+	t.Parallel()
+
+	inputs := []struct{ name, target, accept string }{
+		{"governance plain", "/api/v0/status/governance", ""},
+		{"governance envelope", "/api/v0/status/governance", api.EnvelopeMIME},
+		{"governance trailing slash", "/api/v0/status/governance/", ""},
+	}
+	for _, tc := range []struct {
+		name string
+		vars map[string]string
+	}{
+		{"governance unset", nil},
+		{"governance set", map[string]string{
+			"ESHU_GOVERNANCE_MODE":                        "hosted_single_tenant",
+			"ESHU_GOVERNANCE_STATE":                       "enforcing",
+			"ESHU_GOVERNANCE_TENANT_MODE":                 "single_tenant",
+			"ESHU_GOVERNANCE_WORKSPACE_MODE":              "single_workspace",
+			"ESHU_GOVERNANCE_AUDIT_EVENT_COUNT":           "7",
+			"ESHU_GOVERNANCE_AUDIT_DENIED_DECISION_COUNT": "2",
+		}},
+	} {
+		bootMux, err := buildStatusLibrary(bootEnv(tc.vars), "key", nil, nil, discardLog())
+		if err != nil || bootMux == nil {
+			t.Fatalf("%s: buildStatusLibrary() = %v, %v, want a mux", tc.name, bootMux, err)
+		}
+		oracleMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+			APIKey:                    "key",
+			AuthEnforcementConfigured: true,
+			Governance:                coreserve.GovernanceStatusConfigFromEnv(bootEnv(tc.vars), true),
+		})
+		if err != nil {
+			t.Fatalf("%s: env-oracle NewCoreServeMux: %v", tc.name, err)
+		}
+		for _, in := range inputs {
+			got := bootScannerIdentical(bootMux, "key", in.target, in.accept)
+			want := bootScannerIdentical(oracleMux, "key", in.target, in.accept)
+			assertBootScannerParity(t, tc.name+" "+in.name, got, want, nil)
+		}
+
+		core, hits := countingCore(t)
+		srv := api.NewServer(core.URL, "key").WithStatusCompute(true).WithStatusStoreReady(true).WithStatusLibrary(bootMux)
+		handler := srv.Handler(api.V0SunsetFromEnv(bootEnv(nil)))
+		seamSkip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}
+		for _, in := range inputs {
+			got := bootScannerIdentical(handler, "key", in.target, in.accept)
+			want := bootScannerIdentical(bootMux, "key", in.target, in.accept)
+			assertBootScannerParity(t, tc.name+" seam "+in.name, got, want, seamSkip)
+		}
+		if hits.Load() != 0 {
+			t.Errorf("%s: core hits = %d, want 0", tc.name, hits.Load())
+		}
+	}
+}
+
 // TestBuildStatusLibraryRefusesBrokenScopedRegistry pins that a
 // configured-but-broken scoped-token registry refuses the boot
 // instead of silently downgrading enforcement.
@@ -235,8 +302,9 @@ func TestApplyStatusComputeInvalidSummaryConfigRefusesBoot(t *testing.T) {
 // the mixed lane at boot: ON with a missing reader serves the
 // static list locally with zero core calls, the store-backed
 // detail (wired since PR1, #290), the PR2 projection leaves
-// (#283, #285, #294), and the PR3 operations leaves (#291,
-// #292) answer the local 503 before the library
+// (#283, #285, #294), the PR3 operations leaves (#291,
+// #292), and the PR4 governance leaf (#286, W8a lane) answer
+// the local 503 before the library
 // instead of keeping their PR0 core forwards, and one error
 // line names the missing piece without logging a value.
 func TestApplyStatusComputeOnNoStoreListLocalAndSnapshot503(t *testing.T) {
@@ -260,7 +328,7 @@ func TestApplyStatusComputeOnNoStoreListLocalAndSnapshot503(t *testing.T) {
 	if rec := bootServeSupply(srv, "key", "/api/v0/status/ingesters"); rec.Code != http.StatusOK || hits.Load() != 0 {
 		t.Errorf("list ON no store = %d with %d core hits, want the local 200", rec.Code, hits.Load())
 	}
-	for _, target := range []string{"/api/v0/status/ingesters/repository", "/api/v0/status/collectors", "/api/v0/status/pipeline", "/api/v0/status/collector-readiness", "/api/v0/collector-readiness", "/api/v0/status/freshness-causality", "/api/v0/status/semantic-extraction", "/api/v0/status/operations", "/api/v0/status/operator-control-plane"} {
+	for _, target := range []string{"/api/v0/status/ingesters/repository", "/api/v0/status/collectors", "/api/v0/status/pipeline", "/api/v0/status/collector-readiness", "/api/v0/collector-readiness", "/api/v0/status/freshness-causality", "/api/v0/status/semantic-extraction", "/api/v0/status/operations", "/api/v0/status/operator-control-plane", "/api/v0/status/governance"} {
 		if rec := bootServeSupply(srv, "key", target); rec.Code != http.StatusServiceUnavailable || hits.Load() != 0 {
 			t.Errorf("%s ON no store = %d %q with %d core hits, want the local 503 and no forward", target, rec.Code, rec.Body.String(), hits.Load())
 		}

@@ -24,7 +24,7 @@ binary clock; same fail-on-skip),
 its own clock; same fail-on-skip), `live-postgres-status` (the status
 ingesters, collectors, ingester-detail, pipeline,
 collector-readiness, freshness-causality, semantic-extraction,
-operations, and operator-control-plane proofs of that family on their own binary clock; same
+operations, operator-control-plane, and governance proofs of that family on their own binary clock; same
 fail-on-skip),
 `live-postgres-supplychain-sweeps`
 (the impact column-necessity sweep alone on its own clock; same
