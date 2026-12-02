@@ -580,7 +580,7 @@ logs `delta-union reader pool configured` with `per_replica_conns` and
 compute lane wired`; no `eshu_api_db_pool_*` series and no
 connect-failure counter exist for `delta_union_read` (pgxpool exposes
 no `sql.DB` for `RegisterDBStats` and no connector hook).
-The flag-on code-flow lanes (`eshu-hq/eshu-api#383`, `#384`) add no log
+The flag-on code-flow lanes (`eshu-hq/eshu-api#383`, `#384`, `#386`) add no log
 line of its own per query: the request line files its dispatch
 outcome on the native lane (`local_ok` for every library answer
 except a `503`, `local_503`, or `local_retryable_503` when the
@@ -625,8 +625,9 @@ is the delta-union reader pool, opened only when
 `ESHU_API_DELTA_UNION_COMPUTE` is on and
 `ESHU_API_DELTA_UNION_READ_DSN` is set. `code_flow_read_pool` is
 the code-flow reader pool, opened only when
-`ESHU_API_CODE_FLOW_CFG_SUMMARY_COMPUTE` or
-`ESHU_API_CODE_FLOW_PDG_SUMMARY_COMPUTE` is on and
+`ESHU_API_CODE_FLOW_CFG_SUMMARY_COMPUTE`,
+`ESHU_API_CODE_FLOW_PDG_SUMMARY_COMPUTE`, or
+`ESHU_API_CODE_FLOW_TAINT_PATH_COMPUTE` is on and
 `ESHU_API_CODE_FLOW_READ_DSN` is set. When the reader builds its own
 OTEL providers (no auth library and no mutation runtime), `otel_providers` is
 opened first and closes after this pool, which closes in reverse open order.
