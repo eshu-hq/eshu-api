@@ -518,6 +518,36 @@ six columns, never wider), column-necessity drops on the
 columns each leaf executes, grant-revoked-after-boot legs,
 dead-DSN 503 legs, both summary gate states for #283/#285
 (none for #294, above), a fresh boot per seed group for #283's
-30 s cache, and the OFF pool-never-opened rollback. Measured
-numbers land in the PR body, not here, so this record cannot
-go stale against a re-run.
+30 s cache, and the OFF pool-never-opened rollback. Scaled
+evidence (executed 2026-12-02, shared host, `-race` build,
+throwaway PostgreSQL 18 container): each leaf's `scaled
+measurement` leg seeds a fleet-shaped state and times the
+flag-ON local lane through the real boot (statusread pool +
+library mux, zero core contact) against the flag-OFF forward
+to a core serving the owner-DB reference mux, 15 alternating
+A/B rounds after 3 warmups per arm, both arms first pinned to
+the reference body, ratio asserted inside the D6 1.50 stop
+threshold on every live run. #283 collector-readiness (2,000
+active scopes + 2,000 `collector_evidence_summary` rows spread
+over 4 collector kinds, 50 instances, 2,000 work items;
+85,332-byte payload): local median 34,772,512 ns/op vs relay
+33,488,847 (ratio 1.038). The readiness handler caches its
+payload 30 s per mux, so this leg boots a fresh dest — and a
+fresh reference mux on the relay arm — for every sample and
+never measures across a warmed cache; each local boot's pool
+is warmed by an untimed sibling serve first, matching
+production's long-lived pool (timing the first request on a
+cold pool instead measured 1.80 — connection setup charged to
+the lane, not lane cost). #285 freshness-causality (2,000
+scopes, 4,000 generations across lifecycle states, 2,000 work
+items across 4 domains including `dead_letter`; 3,910-byte
+payload): local 17,019,204 vs relay 22,195,609 (ratio 0.767).
+#294 semantic-extraction (10,000 `semantic_extraction_jobs`
+across 5 statuses, 2 source classes, 3 provider profiles;
+2,393-byte payload): local 13,528,190 vs relay 13,634,496
+(ratio 0.992). The PR1 collectors leg re-ran on the same head
+at local 22,383,313 vs relay 26,602,166 (ratio 0.841). As on
+PR1, the read cost itself is library-owned and identical on
+both arms; the legs prove the dest lane around it adds no
+pathology at scale, and no production wall-time claim rides
+these numbers.

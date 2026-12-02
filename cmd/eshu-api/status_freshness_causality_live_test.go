@@ -99,4 +99,6 @@ func TestStatusFreshnessCausalityLive(t *testing.T) {
 	})
 	t.Run("store down", func(t *testing.T) { requireStatusSnapshotDeadDSN(t, targets) })
 	t.Run("off rollback", func(t *testing.T) { requireStatusSnapshotOffRollback(t, db, reader, targets) })
+	// Last: the scaled seed must not disturb the legs above.
+	t.Run("scaled measurement", func(t *testing.T) { requireStatusFreshnessScaled(t, db, reader, reference) })
 }
