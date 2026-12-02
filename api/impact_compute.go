@@ -151,8 +151,10 @@ func (s *Server) WithImpactDBReady(ready bool) *Server {
 // gate for one wave entry: blast-radius (#415, the pilot), the
 // flipped L4 graph-only leaves (#421, #418, #422, #427, and
 // #424 in the bounded-wait followup; see
-// api/impact_compute_l4.go), and the flipped L5 quartet routes
-// (see api/impact_compute_l5.go) take the impact flag switch; every
+// api/impact_compute_l4.go), the flipped L5 quartet routes
+// (see api/impact_compute_l5.go), and the flipped L6
+// trace-exposure-path route (see api/impact_compute_l6.go)
+// take the impact flag switch; every
 // other entry keeps the core forward until its leaf flips it
 // here (the arbiter rejected a single all-13 switch). The
 // selector is the only place a route can reach the local lane,
@@ -180,6 +182,8 @@ func (s *Server) impactWaveTerminal(entry impactRoute) http.HandlerFunc {
 		return s.serveImpactPreChangeRouted
 	case impactDeveloperChangePlanPath:
 		return s.serveImpactDeveloperChangePlanRouted
+	case impactTraceExposurePathPath:
+		return s.serveImpactTraceExposurePathRouted
 	default:
 		return s.serveImpactTerminated
 	}
