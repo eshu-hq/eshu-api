@@ -52,8 +52,13 @@
 //     CALL { subqueries and statement-internal start/stop variables pass.
 //     On Community this scanner is the only in-process write barrier for
 //     the QueryRunner, so it fails closed on scanner doubt, never open.
-//     The recorded-statement corpus in the api package proves every
-//     statement the pinned handlers render scans clean.
+//     The recorded-statement corpus in the api package records
+//     statements from the real handlers for all 13 operations over
+//     shaped rows (shared-key requests), including the
+//     data-conditional legs those rows unlock, and asserts each one
+//     scans clean; statements behind PG-first legs and scoped-caller
+//     variants render nothing there and are not proven (the census
+//     Proof section names the closures).
 //   - One lone driver importer: only this package imports the Neo4j
 //     driver, and only driver.go inside it. Guard tests (guard_test.go)
 //     fail CI if a second package imports it, if non-test code references

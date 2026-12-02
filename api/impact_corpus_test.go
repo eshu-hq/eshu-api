@@ -4,106 +4,267 @@
 package api
 
 // Recorded-statement scanner corpus (arbiter ruling Required
-// proof 3): a P1-style probe with a recording GraphQuery
-// captures every statement the pinned handlers render for all
-// 13 impact operations, and each recorded statement must scan
-// zero-finding under the production scanner — so the scanner is
-// proven against leaves that flip later, not just the pilot.
-// Statements enter this proof only by being recorded from the
-// real handlers; no pin Cypher is hand-copied here. The fake
-// graph answers empty rows (and nil, nil for RunSingle, core's
-// no-row shape), so resolvers that stop at an unresolved anchor
-// record their first legs only; PG-first legs over the dead DB
-// may record none, which the per-route counts disclose.
+// proof 3): a P1-style probe drives all 13 impact operations
+// through the standalone library mux over a recording
+// GraphQuery (impact_corpus_fake_test.go) and asserts every
+// recorded statement scans zero-finding under the production
+// scanner — so the scanner is proven against leaves that flip
+// later, not just the pilot. Statements enter this proof only
+// by being recorded from the real handlers; no pin Cypher is
+// hand-copied here.
+//
+// The fake answers shaped rows where pinned resolvers need
+// them, so data-conditional graph-only legs render and record
+// instead of stopping at an unresolved anchor: blast-radius
+// terraform dependents and the tier lookup, change-surface
+// traversals, the entity-map neighborhood, the
+// explain-dependency-path shortestPath, the
+// trace-resource-to-code repo paths, and the
+// resource-investigation sections. Each probe carries a
+// minimum statement count and named per-leg gates (matched by
+// call kind and bound-parameter signature, never by statement
+// text), so a leg that stops rendering fails this suite
+// instead of silently recording fewer statements. Unresolved
+// probes keep the full resolver ladders rendering.
+//
+// Scope limits, stated plainly: probes are shared-key
+// (unscoped) requests, so scoped-caller statement variants
+// render nothing here; legs behind a PG-first read record
+// nothing over the dead DB (the quartet's topic/changed-paths
+// bodies, and trace-exposure-path in full — see the REQUIRED
+// marker on pgGatedZero). Deployment-trace legs behind the
+// service-context read model render only as far as the shaped
+// selector reaches. Live data parity stays L8.
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
-// recordingGraphQuery is a coreserve.GraphQuery that records
-// every rendered statement and answers empty.
-type recordingGraphQuery struct {
-	mu    sync.Mutex
-	stmts []string
+// corpusLeg is one named data-conditional leg a probe must
+// render, identified by call kind and bound-parameter
+// signature. Legs are matched on parameter keys only: the
+// corpus never keys assertions on statement text, which stays
+// library-controlled and non-finite (ruling Q1.1).
+type corpusLeg struct {
+	name   string
+	call   string   // "run", "single", or "" for either
+	has    []string // parameter keys that must be present
+	absent []string // parameter keys that must be absent
+	count  int      // minimum matching statements; 0 means 1
 }
 
-func (g *recordingGraphQuery) Run(_ context.Context, cypher string, _ map[string]any) ([]map[string]any, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.stmts = append(g.stmts, cypher)
-	return nil, nil
+// corpusProbe is one handler-valid body (census "Valid
+// differential bodies", plus variant probes that render extra
+// statement families) with its floor: it must record at least
+// min statements, including every named leg. A min of 0 marks
+// a PG-first body whose graph legs the dead DB gates; those
+// bodies stay in the table so the gate is visible, not silent.
+type corpusProbe struct {
+	body string
+	min  int
+	legs []corpusLeg
 }
 
-func (g *recordingGraphQuery) RunSingle(_ context.Context, cypher string, _ map[string]any) (map[string]any, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.stmts = append(g.stmts, cypher)
-	return nil, nil
-}
-
-func (g *recordingGraphQuery) recorded() []string {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	out := make([]string, len(g.stmts))
-	copy(out, g.stmts)
-	return out
-}
-
-// corpusRoute is one operation's probe: handler-valid bodies
-// from the census ("Valid differential bodies"), and whether
-// the route is graph-only (must record at least one statement).
+// corpusRoute is one operation's probe set. graphOnly routes
+// have no PG leg that can gate every graph read, so their
+// totals must be non-zero. pgGatedZero is the single named
+// exception: trace-exposure-path resolves its PG content
+// anchor before any graph read, so it records zero here and
+// the suite asserts exactly that, as explicit debt.
+//
+// REQUIRED (L6 closure): when the L6 leaf lands the
+// impactread/content leg, record the real handler's
+// buildExposurePathCypher traversal output here and flip this
+// route from pgGatedZero to per-leg minimums. Census carries
+// the same marker (docs/decisions/impact-census.md, Proof).
 type corpusRoute struct {
-	path      string
-	bodies    []string
-	graphOnly bool
+	path        string
+	probes      []corpusProbe
+	graphOnly   bool
+	pgGatedZero bool
+}
+
+// blastTierLeg is the tier-lookup leg every non-empty
+// blast-radius affected set renders (repo_ids bound, no
+// limit): it exists only when the affected set is non-empty,
+// so it is the canary for the shaped rows reaching enrichment.
+var blastTierLeg = corpusLeg{
+	name: "tier lookup", call: "run",
+	has: []string{"repo_ids"}, absent: []string{"limit", "target_name"},
+}
+
+// changeSurfaceLegs are the resolver-plus-traversal legs the
+// change-surface family renders once the shaped anchor
+// resolves: resolver probes bind target, the outgoing
+// per-depth reads bind target_id+limit, and the repository
+// consumers bind target_id alone. Depth defaults to 4, and
+// empty pages never fill the probe, so each traversal renders
+// one statement per depth.
+var changeSurfaceLegs = []corpusLeg{
+	{name: "target resolver", call: "run", has: []string{"target"}, absent: []string{"target_id"}},
+	{name: "outgoing traversal", call: "run", has: []string{"target_id", "limit"}, count: 4},
+	{name: "repository consumers", call: "run", has: []string{"target_id"}, absent: []string{"limit"}, count: 4},
+}
+
+// workloadSelectorLegs are the deployment pair's selector
+// reads: the id lookup (RunSingle) and, on a miss, the name
+// lookup (Run), both bound on service_name.
+var workloadSelectorLegs = []corpusLeg{
+	{name: "workload selector id lookup", call: "single", has: []string{"service_name"}},
+	{name: "workload selector name lookup", call: "run", has: []string{"service_name"}},
 }
 
 var corpusRoutes = []corpusRoute{
-	{"/api/v0/impact/blast-radius", []string{
-		`{"target":"payments","target_type":"repository"}`,
-		`{"target":"vpc","target_type":"terraform_module"}`,
-		`{"target":"databases","target_type":"crossplane_xrd"}`,
-		`{"target":"orders","target_type":"sql_table"}`,
-	}, true},
-	{"/api/v0/impact/change-surface", []string{`{"target":"payments","kind":"repository"}`}, true},
-	{"/api/v0/impact/change-surface/investigate", []string{
-		`{"repo_id":"repo_1","topic":"auth refresh"}`,
-		`{"target":"payments","kind":"repository"}`,
-	}, false},
-	{"/api/v0/impact/contracts", []string{`{"provider_repo_id":"repo_1"}`}, true},
-	{"/api/v0/impact/deployment-config-influence", []string{`{"service_name":"payments"}`}, false},
-	{"/api/v0/impact/developer-change-plan", []string{
-		`{"repo_id":"repo_1","changed_paths":["src/a.go"],"developer_intent":"refactor"}`,
-		`{"target":"payments","kind":"repository","developer_intent":"refactor"}`,
-	}, false},
-	{"/api/v0/impact/entity-map", []string{`{"from":"payments","from_type":"repository"}`}, true},
-	{"/api/v0/impact/explain-dependency-path", []string{`{"source":"repo_a","target":"repo_b"}`}, true},
-	{"/api/v0/impact/pre-change", []string{
-		`{"repo_id":"repo_1","changed_paths":["src/a.go"]}`,
-		`{"target":"payments","kind":"repository"}`,
-	}, false},
-	{"/api/v0/impact/resource-investigation", []string{`{"resource_id":"res_1"}`}, true},
-	{"/api/v0/impact/trace-deployment-chain", []string{`{"service_name":"payments"}`}, false},
-	{"/api/v0/impact/trace-exposure-path", []string{
-		`{"source_entity_id":"ent_1"}`,
-		`{"source":"payments","repo_id":"repo_1"}`,
-	}, false},
-	{"/api/v0/impact/trace-resource-to-code", []string{`{"start":"res_1"}`}, true},
+	{path: "/api/v0/impact/blast-radius", graphOnly: true, probes: []corpusProbe{
+		{body: `{"target":"payments","target_type":"repository"}`, min: 2, legs: []corpusLeg{
+			{name: "repository affected", call: "run", has: []string{"target_name"}},
+			blastTierLeg,
+		}},
+		{body: `{"target":"vpc","target_type":"terraform_module"}`, min: 3, legs: []corpusLeg{
+			{name: "terraform source repos", call: "run", has: []string{"target_name"}},
+			{name: "terraform dependents", call: "run", has: []string{"repo_ids", "limit"}, absent: []string{"target_name"}},
+			blastTierLeg,
+		}},
+		{body: `{"target":"databases","target_type":"crossplane_xrd"}`, min: 2, legs: []corpusLeg{
+			{name: "crossplane affected", call: "run", has: []string{"target_name"}},
+			blastTierLeg,
+		}},
+		{body: `{"target":"orders","target_type":"sql_table"}`, min: 2, legs: []corpusLeg{
+			{name: "sql table affected", call: "run", has: []string{"target_name"}},
+			blastTierLeg,
+		}},
+	}},
+	{path: "/api/v0/impact/change-surface", graphOnly: true, probes: []corpusProbe{
+		{body: `{"target":"payments","kind":"repository"}`, min: 9, legs: changeSurfaceLegs},
+	}},
+	{path: "/api/v0/impact/change-surface/investigate", probes: []corpusProbe{
+		// PG-first: the topic body reads the content store
+		// before any graph statement can render.
+		{body: `{"repo_id":"repo_1","topic":"auth refresh"}`, min: 0},
+		{body: `{"target":"payments","kind":"repository"}`, min: 10, legs: changeSurfaceLegs},
+		// Unresolved anchor: the full generic resolver ladder
+		// renders, no traversal follows.
+		{body: `{"target":"corpus-unresolved","kind":"repository"}`, min: 10},
+	}},
+	{path: "/api/v0/impact/contracts", graphOnly: true, probes: []corpusProbe{
+		{body: `{"provider_repo_id":"repo_1"}`, min: 1, legs: []corpusLeg{
+			{name: "contract providers", call: "run", has: []string{"provider_repo_id"}},
+		}},
+	}},
+	{path: "/api/v0/impact/deployment-config-influence", probes: []corpusProbe{
+		// Shaped selector resolves, so the service-context
+		// workload lookup renders; legs past it ride the entity
+		// read model and PG content (L7 pair), not shaped here.
+		{body: `{"service_name":"payments"}`, min: 2, legs: []corpusLeg{
+			workloadSelectorLegs[0],
+			{name: "workload context lookup", call: "single", has: []string{"workload_id"}},
+		}},
+		{body: `{"service_name":"corpus-unresolved"}`, min: 2, legs: workloadSelectorLegs},
+	}},
+	{path: "/api/v0/impact/developer-change-plan", probes: []corpusProbe{
+		// PG-first: changed paths read the content store
+		// before any graph statement can render.
+		{body: `{"repo_id":"repo_1","changed_paths":["src/a.go"],"developer_intent":"refactor"}`, min: 0},
+		{body: `{"target":"payments","kind":"repository","developer_intent":"refactor"}`, min: 10, legs: changeSurfaceLegs},
+		{body: `{"target":"corpus-unresolved","kind":"repository","developer_intent":"refactor"}`, min: 10},
+	}},
+	{path: "/api/v0/impact/entity-map", graphOnly: true, probes: []corpusProbe{
+		// Repository anchors render the incoming traversal
+		// only (no default outgoing family).
+		{body: `{"from":"payments","from_type":"repository"}`, min: 2, legs: []corpusLeg{
+			{name: "start resolver", call: "run", has: []string{"from"}, absent: []string{"from_id"}},
+			{name: "neighborhood traversal", call: "run", has: []string{"from_id"}},
+		}},
+		// Workload anchors render both traversal directions.
+		{body: `{"from":"payments","from_type":"service"}`, min: 3, legs: []corpusLeg{
+			{name: "start resolver", call: "run", has: []string{"from"}, absent: []string{"from_id"}},
+			{name: "neighborhood traversal (both directions)", call: "run", has: []string{"from_id"}, count: 2},
+		}},
+		// Depth past 1 adds the variable-length traversal
+		// family beside the direct read.
+		{body: `{"from":"payments","from_type":"repository","depth":2}`, min: 3, legs: []corpusLeg{
+			{name: "start resolver", call: "run", has: []string{"from"}, absent: []string{"from_id"}},
+			{name: "neighborhood traversal (direct + variable)", call: "run", has: []string{"from_id"}, count: 2},
+		}},
+		{body: `{"from":"corpus-unresolved","from_type":"repository"}`, min: 3},
+	}},
+	{path: "/api/v0/impact/explain-dependency-path", graphOnly: true, probes: []corpusProbe{
+		{body: `{"source":"repo_a","target":"repo_b"}`, min: 3, legs: []corpusLeg{
+			{name: "source anchor resolve", call: "single", has: []string{"source_id"}, absent: []string{"target_id"}},
+			{name: "target anchor resolve", call: "single", has: []string{"target_id"}, absent: []string{"source_id"}},
+			{name: "shortestPath", call: "single", has: []string{"source_id", "target_id"}},
+		}},
+	}},
+	{path: "/api/v0/impact/pre-change", probes: []corpusProbe{
+		// PG-first: changed paths read the content store
+		// before any graph statement can render.
+		{body: `{"repo_id":"repo_1","changed_paths":["src/a.go"]}`, min: 0},
+		{body: `{"target":"payments","kind":"repository"}`, min: 10, legs: changeSurfaceLegs},
+		{body: `{"target":"corpus-unresolved","kind":"repository"}`, min: 10},
+	}},
+	{path: "/api/v0/impact/resource-investigation", graphOnly: true, probes: []corpusProbe{
+		{body: `{"resource_id":"res_1"}`, min: 15, legs: []corpusLeg{
+			{name: "selector fanout", call: "run", has: []string{"selector"}},
+			{name: "section workloads", call: "run", has: []string{"resource_id", "environment"}},
+			{name: "instance workloads", call: "run", has: []string{"instance_ids"}},
+			{name: "repo paths (incoming + outgoing)", call: "run", has: []string{"resource_id"},
+				absent: []string{"environment", "selector", "instance_ids"}, count: 2},
+		}},
+	}},
+	{path: "/api/v0/impact/trace-deployment-chain", probes: []corpusProbe{
+		{body: `{"service_name":"payments"}`, min: 2, legs: []corpusLeg{
+			workloadSelectorLegs[0],
+			{name: "workload context lookup", call: "single", has: []string{"workload_id"}},
+		}},
+		{body: `{"service_name":"corpus-unresolved"}`, min: 2, legs: workloadSelectorLegs},
+	}},
+	{path: "/api/v0/impact/trace-exposure-path", pgGatedZero: true, probes: []corpusProbe{
+		{body: `{"source_entity_id":"ent_1"}`, min: 0},
+		{body: `{"source":"payments","repo_id":"repo_1"}`, min: 0},
+	}},
+	{path: "/api/v0/impact/trace-resource-to-code", graphOnly: true, probes: []corpusProbe{
+		{body: `{"start":"res_1"}`, min: 2, legs: []corpusLeg{
+			{name: "start anchor resolve", call: "single", has: []string{"start_id"}},
+			{name: "repo path traversal", call: "run", has: []string{"start_id", "limit"}},
+		}},
+	}},
+}
+
+// legCount returns how many recorded statements match a leg.
+func legMatches(rec recordedStatement, leg corpusLeg) bool {
+	if leg.call == "run" && rec.single {
+		return false
+	}
+	if leg.call == "single" && !rec.single {
+		return false
+	}
+	for _, key := range leg.has {
+		if !slices.Contains(rec.keys, key) {
+			return false
+		}
+	}
+	for _, key := range leg.absent {
+		if slices.Contains(rec.keys, key) {
+			return false
+		}
+	}
+	return true
 }
 
 // TestImpactScannerCorpusAllRoutes drives all 13 operations
 // through the standalone library mux over the recording graph
-// and asserts the production scanner accepts every rendered
-// statement. The wave table and the corpus table must name the
-// same 13 paths.
+// and asserts the production scanner accepts every recorded
+// statement, with per-probe minimums and per-leg gates so a
+// leg that stops rendering fails instead of passing quietly.
+// The wave table and the corpus table must name the same 13
+// paths.
 func TestImpactScannerCorpusAllRoutes(t *testing.T) {
 	t.Parallel()
 
@@ -124,31 +285,64 @@ func TestImpactScannerCorpusAllRoutes(t *testing.T) {
 			t.Errorf("corpus route %s is not on the wave", route.path)
 			continue
 		}
-		start := len(graph.recorded())
-		for _, body := range route.bodies {
+		routeStart := len(graph.recorded())
+		for i, probe := range route.probes {
+			start := len(graph.recorded())
 			req := authedRequest(http.MethodPost, route.path)
-			req.Body = io.NopCloser(strings.NewReader(body))
+			req.Body = io.NopCloser(strings.NewReader(probe.body))
 			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()
 			mux.ServeHTTP(rec, req)
-			// Reachability, not success: the empty-graph and
-			// dead-DB legs answer their handler verdicts. A mux
-			// 404 would mean the route never mounted.
+			// Reachability, not success: shaped, empty-graph,
+			// and dead-DB legs answer their handler verdicts.
+			// A mux 404 would mean the route never mounted.
 			if rec.Code == http.StatusNotFound && strings.Contains(rec.Body.String(), "404 page not found") {
-				t.Errorf("%s: mux 404, route not mounted", route.path)
+				t.Errorf("%s probe %d: mux 404, route not mounted", route.path, i)
+			}
+			recorded := graph.recorded()[start:]
+			total += len(recorded)
+			t.Logf("%s probe %d recorded %d statement(s)", route.path, i, len(recorded))
+			if len(recorded) < probe.min {
+				t.Errorf("%s probe %d recorded %d statement(s), want at least %d: a leg stopped rendering",
+					route.path, i, len(recorded), probe.min)
+			}
+			for _, leg := range probe.legs {
+				want := leg.count
+				if want == 0 {
+					want = 1
+				}
+				got := 0
+				for _, stmt := range recorded {
+					if legMatches(stmt, leg) {
+						got++
+					}
+				}
+				if got < want {
+					t.Errorf("%s probe %d: leg %q rendered %d statement(s), want at least %d",
+						route.path, i, leg.name, got, want)
+				}
+			}
+			for _, stmt := range recorded {
+				if findings := graphread.WriteFindings(stmt.cypher); len(findings) != 0 {
+					t.Errorf("%s probe %d: production scanner refuses a rendered statement (findings %v): %q",
+						route.path, i, findings, stmt.cypher)
+				}
 			}
 		}
-		recorded := graph.recorded()[start:]
-		total += len(recorded)
-		t.Logf("%s recorded %d statement(s)", route.path, len(recorded))
-		if route.graphOnly && len(recorded) == 0 {
+		routeRecorded := graph.recorded()[routeStart:]
+		switch {
+		case route.pgGatedZero:
+			// Named exception (see corpusRoute): the zero is
+			// asserted, not tolerated, so the L6 closure that
+			// un-gates this route must flip it to minimums.
+			if len(routeRecorded) != 0 {
+				t.Errorf("%s recorded %d statement(s), want the PG-gated zero: if the content leg landed, flip this route to per-leg minimums (L6 closure)",
+					route.path, len(routeRecorded))
+			}
+		case route.graphOnly && len(routeRecorded) == 0:
 			t.Errorf("%s: graph-only route recorded no statement", route.path)
 		}
-		for _, stmt := range recorded {
-			if findings := graphread.WriteFindings(stmt); len(findings) != 0 {
-				t.Errorf("%s: production scanner refuses a rendered statement (findings %v): %q", route.path, findings, stmt)
-			}
-		}
+		t.Logf("%s recorded %d statement(s) total", route.path, len(routeRecorded))
 	}
 	if total == 0 {
 		t.Fatal("corpus recorded no statements at all")

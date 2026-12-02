@@ -178,8 +178,12 @@ func nextHeadIs(tokens []scanToken, i int, want string) bool {
 }
 
 // WriteFindings is the exported face of the production scanner: the
-// recorded-statement corpus proofs in the api package assert zero
-// findings for every statement the pinned impact handlers render,
-// so the scanner is proven against leaves that flip later, not just
-// the pilot.
+// recorded-statement corpus in the api package asserts zero
+// findings for every statement it records from the pinned impact
+// handlers across all 13 operations — shaped, shared-key probes
+// including the data-conditional legs the shaped rows unlock — so
+// the scanner is proven against leaves that flip later, not just
+// the pilot. Statements behind PG-first legs and scoped-caller
+// variants render nothing in that corpus and sit outside the
+// proof; the census Proof section names the closures.
 func WriteFindings(stmt string) []string { return cypherWriteFindings(stmt) }
