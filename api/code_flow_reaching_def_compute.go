@@ -98,7 +98,14 @@ func (s *Server) serveCodeFlowReachingDefRouted(w http.ResponseWriter, r *http.R
 // serveCodeFlowReachingDefLocal terminates one shared-key
 // reaching-def POST locally with zero core contact.
 func (s *Server) serveCodeFlowReachingDefLocal(w http.ResponseWriter, r *http.Request) {
-	s.serveCodeFlowLocalAs(w, r, true, s.codeFlowReachingDefHandler,
+	s.serveCodeFlowReachingDefLocalAs(w, r, true)
+}
+
+// serveCodeFlowReachingDefLocalAs is the reaching-def spelling of
+// the shared code-flow local core (api/code_flow_local.go),
+// kept as the test seam the deny branch drives.
+func (s *Server) serveCodeFlowReachingDefLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+	s.serveCodeFlowLocalAs(w, r, allScopes, s.codeFlowReachingDefHandler,
 		codeFlowReachingDefBudgetMessage,
 		"eshu-api: code-flow reaching-def compute is not configured")
 }
