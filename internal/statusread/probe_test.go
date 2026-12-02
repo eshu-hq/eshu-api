@@ -226,3 +226,43 @@ func TestProbeQueryErrorPropagates(t *testing.T) {
 		t.Fatalf("err = %v, want the wrapped query failure", err)
 	}
 }
+
+// TestTextArrayQuotesHostileElements pins the Postgres text[]
+// literal syntax for elements that would corrupt a raw
+// concatenation: comma, double quote, braces, backslash,
+// whitespace, and the empty string. Each element is wrapped in
+// double quotes with backslash and double quote backslash-escaped
+// inside, so a future census identifier carrying any of those
+// characters stays one array element instead of breaking the
+// literal (reviewd P3, PR #652).
+func TestTextArrayQuotesHostileElements(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		in   []string
+		want string
+	}{
+		{name: "empty", in: nil, want: `{}`},
+		{name: "plain", in: []string{"public", "fact_work_items"}, want: `{"public","fact_work_items"}`},
+		{name: "comma", in: []string{"a,b"}, want: `{"a,b"}`},
+		{name: "quote", in: []string{`a"b`}, want: `{"a\"b"}`},
+		{name: "braces", in: []string{"{x}"}, want: `{"{x}"}`},
+		{name: "backslash", in: []string{`a\b`}, want: `{"a\\b"}`},
+		{name: "space", in: []string{"a b"}, want: `{"a b"}`},
+		{name: "empty string", in: []string{""}, want: `{""}`},
+		{
+			name: "hostile combined",
+			in:   []string{"a,b", `a"b`, "{x}", `a\b`, "a b", "", "plain"},
+			want: `{"a,b","a\"b","{x}","a\\b","a b","","plain"}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := textArray(tt.in); got != tt.want {
+				t.Fatalf("textArray(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}

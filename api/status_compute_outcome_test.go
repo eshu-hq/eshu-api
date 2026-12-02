@@ -78,6 +78,44 @@ func TestStatusDirectCallFilesDispatchWithoutNote(t *testing.T) {
 	}
 }
 
+// TestStatusLocalAsNeedsStoreGate pins both sides of the
+// needsStore=true half of the store gate in serveStatusLocalAs
+// (reviewd P3, PR #652): not-ready answers the local 503 without
+// touching the library, ready hands the request to the library and
+// its answer passes through. This branch already behaves this way;
+// the test pins it directly so a later leaf wiring needsStore=true
+// cannot silently reach a DB-nil mux.
+func TestStatusLocalAsNeedsStoreGate(t *testing.T) {
+	t.Parallel()
+
+	library := &countingLibrary{body: `{"local":true}`}
+	srv := NewServer("http://core.invalid", skeletonTestKey).WithStatusCompute(true).WithStatusLibrary(library)
+
+	// Not ready (zero value): local 503, library untouched.
+	rec := httptest.NewRecorder()
+	srv.serveStatusLocalAs(rec, authedRequest(http.MethodGet, "/api/v0/status/ingesters"), true, true)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("not-ready = %d, want the local 503", rec.Code)
+	}
+	if got := library.callCount(); got != 0 {
+		t.Fatalf("not-ready library calls = %d, want 0", got)
+	}
+
+	// Ready: the library answers and its body passes through.
+	srv.WithStatusStoreReady(true)
+	rec = httptest.NewRecorder()
+	srv.serveStatusLocalAs(rec, authedRequest(http.MethodGet, "/api/v0/status/ingesters"), true, true)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ready = %d, want the library 200", rec.Code)
+	}
+	if got := library.callCount(); got != 1 {
+		t.Fatalf("ready library calls = %d, want 1", got)
+	}
+	if got := rec.Body.String(); got != `{"local":true}` {
+		t.Fatalf("ready body = %q, want the library answer verbatim", got)
+	}
+}
+
 // TestStatusStatusWriterUnwrap pins that the status writer exposes
 // the client writer, so http.ResponseController operations
 // (Flush) pass through to the real connection.

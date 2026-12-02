@@ -270,7 +270,12 @@ func censusTableCount() int {
 
 // textArray renders values as a one-dimensional text[] literal for
 // the pgx stdlib driver's parameter encoder. The values are census
-// constants (table and column names), never caller input.
+// constants (table and column names), never caller input, but each
+// element is still quoted per Postgres array-literal syntax —
+// wrapped in double quotes with backslash and double quote
+// backslash-escaped inside — so a future census identifier
+// containing , { } " \ or whitespace stays one element instead of
+// corrupting the literal.
 func textArray(values []string) string {
 	var b strings.Builder
 	b.WriteString("{")
@@ -278,7 +283,14 @@ func textArray(values []string) string {
 		if i > 0 {
 			b.WriteString(",")
 		}
-		b.WriteString(v)
+		b.WriteString(`"`)
+		for _, r := range v {
+			if r == '\\' || r == '"' {
+				b.WriteString(`\`)
+			}
+			b.WriteRune(r)
+		}
+		b.WriteString(`"`)
 	}
 	b.WriteString("}")
 	return b.String()
