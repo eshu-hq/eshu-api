@@ -10,19 +10,27 @@ import (
 
 // supplyDSNLine is the live-postgres-supplychain step env line that sets
 // the live DSN, pointed at that job's own service container. The
-// supply-chain family (TestSupplyChain*Live*) runs in this sibling job
-// so its proofs carry their own 5-minute cmd/eshu-api binary clock
-// instead of sharing the live-postgres one, where the combined binary
-// had grown to the timeout's edge on a 4-vCPU runner.
+// advisory and container-image proofs (TestSupplyChainAdvisoryLive,
+// TestSupplyChainContainerImagesLive) run in this sibling job so they
+// carry their own 5-minute cmd/eshu-api binary clock instead of sharing
+// the live-postgres one, where the combined binary had grown to the
+// timeout's edge on a 4-vCPU runner. The impact serve matrix and the
+// impact column-necessity sweep carry clocks of their own again
+// (live-postgres-supplychain-impact, live-postgres-supplychain-sweeps):
+// measured against a 4-core-pinned PostgreSQL and scaled by the
+// necessity sweep's observed CI shard wall, any pairing of the four
+// proofs leaves one binary inside 60s of the clock once a cold
+// corebootstrap compile lands in it.
 const supplyDSNLine = "          " + liveDSNEnv + ": postgres://postgres:supplylive@localhost:5432/postgres?sslmode=disable\n"
 
 // TestLivePostgresSupplyChainJobShape pins the supply-chain sibling of
 // the #540 live-proof lane: it needs the classifier, runs on the
 // run-test gate, gets the same digest-pinned throwaway PostgreSQL as
 // quarantine-fixtures, points the DSN only at that container, and runs
-// only the TestSupplyChain*Live* proofs under -race with the C standard
-// pin. TestLivePostgresRegistersEveryProof (ci_live_postgres_test.go)
-// requires every DSN proof to sit in exactly one of the two lanes.
+// only the advisory and container-image proofs under -race with the C
+// standard pin. TestLivePostgresRegistersEveryProof
+// (ci_live_postgres_test.go) requires every DSN proof to sit in exactly
+// one of the live-postgres lanes.
 func TestLivePostgresSupplyChainJobShape(t *testing.T) {
 	t.Parallel()
 
@@ -48,8 +56,8 @@ func TestLivePostgresSupplyChainJobShape(t *testing.T) {
 	for _, want := range []string{
 		"set -euo pipefail",
 		"pkgs=(./cmd/eshu-api/)",
-		`listing="$(go test -race "${pkgs[@]}" -list '^TestSupplyChain.*Live')"`,
-		`go test -race "${pkgs[@]}" -run '^TestSupplyChain.*Live' -count=1 -timeout 5m -v`,
+		`listing="$(go test -race "${pkgs[@]}" -list '^TestSupplyChain(Advisory|ContainerImages)Live$')"`,
+		`go test -race "${pkgs[@]}" -run '^TestSupplyChain(Advisory|ContainerImages)Live$' -count=1 -timeout 5m -v`,
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("live-postgres-supplychain run lacks %q", want)
@@ -63,8 +71,8 @@ func TestLivePostgresSupplyChainJobShape(t *testing.T) {
 func TestLivePostgresSupplyChainFailOnSkip(t *testing.T) {
 	t.Parallel()
 
-	proofs := []string{"TestSupplyChainImpactLive", "TestSupplyChainAdvisoryLive"}
-	allPass := "=== RUN   TestSupplyChainImpactLive\n--- PASS: TestSupplyChainImpactLive (0.20s)\n" +
+	proofs := []string{"TestSupplyChainContainerImagesLive", "TestSupplyChainAdvisoryLive"}
+	allPass := "=== RUN   TestSupplyChainContainerImagesLive\n--- PASS: TestSupplyChainContainerImagesLive (0.20s)\n" +
 		"--- PASS: TestSupplyChainAdvisoryLive (0.20s)\nPASS\nok  \tcmd/eshu-api\t1.2s\n"
 	runLaneScriptCases(t, "live-postgres-supplychain", []laneScriptCase{
 		{name: "every proof passes", listed: proofs, log: allPass, wantOK: true},

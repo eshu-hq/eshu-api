@@ -11,9 +11,10 @@ import (
 
 // liveDSNEnv is the env the live PostgreSQL proofs read; liveDSNLine is
 // the live-postgres step env line that sets it, pointed at that job's own
-// service container. Only the two live-postgres* steps may set the env,
+// service container. Only the four live-postgres* steps may set the env,
 // each to its own container (eshu-hq/eshu-api#540; the supply-chain
-// sibling's line is supplyDSNLine, ci_live_postgres_supplychain_test.go).
+// siblings' lines are supplyDSNLine, supplyImpactDSNLine and
+// supplySweepsDSNLine in the ci_live_postgres_supplychain*_test.go files).
 const (
 	liveDSNEnv  = "ESHU_TEST_PG_DSN"
 	liveDSNLine = "          " + liveDSNEnv + ": postgres://postgres:liveproof@localhost:5432/postgres?sslmode=disable\n"
@@ -48,10 +49,10 @@ func TestLivePostgresJobShape(t *testing.T) {
 	for _, workflow := range workflows {
 		want := 0
 		if filepath.Base(workflow) == "ci.yml" {
-			want = 2
+			want = 4
 		}
 		if n := strings.Count(stripComments(readFile(t, workflow)), liveDSNEnv+":"); n != want {
-			t.Errorf("%s sets %s %d times, want %d: only the live-postgres and live-postgres-supplychain steps may set it", workflow, liveDSNEnv, n, want)
+			t.Errorf("%s sets %s %d times, want %d: only the live-postgres and live-postgres-supplychain* steps may set it", workflow, liveDSNEnv, n, want)
 		}
 	}
 	if !strings.Contains(body, "\n          CGO_CFLAGS: -std=gnu17\n") {
@@ -72,14 +73,14 @@ func TestLivePostgresJobShape(t *testing.T) {
 
 // TestLivePostgresRegistersEveryProof walks the test sources: every line
 // that names the live DSN must sit in a Test function exactly one of the
-// two live-postgres lanes lists and runs, in a package that lane names
+// live-postgres lanes lists and runs, in a package that lane names
 // (checkLiveProofRegistration, ci_live_lane_test.go), so a new proof
 // cannot skip unseen and the supply-chain partition cannot lose or
 // double-run a proof.
 func TestLivePostgresRegistersEveryProof(t *testing.T) {
 	t.Parallel()
 
-	checkLiveProofRegistration(t, liveDSNEnv, "live-postgres", "live-postgres-supplychain")
+	checkLiveProofRegistration(t, liveDSNEnv, "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps")
 }
 
 // TestLivePostgresFailOnSkip runs the job's own script against a fake `go`

@@ -135,7 +135,9 @@ func impactNecessityColumns(t *testing.T) []impactNecessityColumn {
 // TestSupplyChainImpactColumnNecessityLive is the necessity
 // sweep over its own scratch database: at this leaf's column
 // count the sweep alone approaches the shared fixture deadline,
-// so it cannot ride TestSupplyChainImpactLive's database.
+// so it cannot ride TestSupplyChainImpactLive's database. The
+// live-postgres-supplychain-sweeps CI job runs it alone and
+// fails on a skip.
 func TestSupplyChainImpactColumnNecessityLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
@@ -168,8 +170,8 @@ func impactNecessityShardCount() int {
 // in parallel only because a revoke on one role cannot move a
 // serve on another. Sequentially this sweep
 // measured past the fixture's 4-minute deadline (and left no
-// headroom in the live-postgres-supplychain lane's 5-minute binary
-// budget); sharded it pays the same per-column serves concurrently over
+// headroom in its lane's 5-minute binary budget); sharded it
+// pays the same per-column serves concurrently over
 // independent backends.
 func requireImpactColumnNecessity(t *testing.T, db *retireLiveDB) {
 	t.Helper()

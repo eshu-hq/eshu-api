@@ -203,7 +203,7 @@ func TestCallerCallsPinnedReusable(t *testing.T) {
 // TestCallerKeepsFrozenJobNames keeps the org contract: the classifier, the
 // api-specific parity lane, the reusable call, the #446 external-consumer
 // proof lane, the #482 quarantine-fixture lane, the #540 live-PostgreSQL
-// proof lanes (live-postgres and its supply-chain sibling), the #514 auth-G2 fixture lane, the #557 auth-G3 fixture lane,
+// proof lanes (live-postgres and its three supply-chain siblings), the #514 auth-G2 fixture lane, the #557 auth-G3 fixture lane,
 // the #569 auth-G4 fixture lane, the #581 auth-G5a and #582 auth-G5b fixture lanes,
 // the #594 auth-G6a, #597 auth-G6b, #600 auth-G6c, #603 auth-G6d, #606 auth-G7a and #609
 // auth-G7b fixture lanes, the #543 live-Neo4j proof lane,
@@ -212,7 +212,7 @@ func TestCallerKeepsFrozenJobNames(t *testing.T) {
 	t.Parallel()
 
 	got, _ := jobBlocks(t)
-	want := []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "live-postgres-supplychain", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j", "ci-complete"}
+	want := []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j", "ci-complete"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("ci.yml jobs = %v, want exactly %v", got, want)
 	}
@@ -330,7 +330,7 @@ func TestCICompleteAggregatesEveryLane(t *testing.T) {
 	for _, name := range strings.Split(m[1], ",") {
 		needed[strings.TrimSpace(name)] = true
 	}
-	for _, name := range []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "live-postgres-supplychain", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j"} {
+	for _, name := range []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j"} {
 		if !needed[name] {
 			t.Errorf("ci-complete needs %q missing: its failure would not fail the required context", name)
 		}

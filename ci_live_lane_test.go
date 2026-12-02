@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// The live-proof lanes (live-postgres and its supply-chain sibling #540,
+// The live-proof lanes (live-postgres and its supply-chain siblings #540,
 // live-neo4j #543) share one script shape: a pkgs=(...) line, a -list
 // census, a -race run (with an optional -skip partition), a fail on any
 // SKIP, and a PASS check per listed proof. These helpers read that shape
