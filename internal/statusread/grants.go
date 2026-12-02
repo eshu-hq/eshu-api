@@ -145,6 +145,16 @@ import (
 // and its generation_state joins read granted scope_generations
 // columns. #292 runs the operator selection: no delta.
 //
+// PR2 (#283 collector-readiness, #285 freshness-causality, #294
+// semantic-extraction) adds no rows: #283 runs #284's identical
+// operatorStatusSelection, #285 runs the pilot's identical
+// selection (causalityStatusSelection is the zero selection plus
+// SkipTerraformStateEvidence), and #294 runs the semantic-only
+// selection's one statement over the 14 semantic_extraction_jobs
+// columns above. In particular the readiness read never touches
+// fact_records; its aggregate is the resweep-maintained summary
+// table PR1 granted.
+//
 // PR4 (#286 governance, W8a lane) adds one table: the audit
 // summary statement (governance/audit/store.go
 // governanceAuditSummarySQL, executed by reader.go Summary
@@ -156,16 +166,6 @@ import (
 // failureread line. The leaf's snapshot leg runs the operator
 // selection PR1 censused: no other delta, and that selection's
 // fact-evidence read never touches fact_records.
-//
-// PR2 (#283 collector-readiness, #285 freshness-causality, #294
-// semantic-extraction) adds no rows: #283 runs #284's identical
-// operatorStatusSelection, #285 runs the pilot's identical
-// selection (causalityStatusSelection is the zero selection plus
-// SkipTerraformStateEvidence), and #294 runs the semantic-only
-// selection's one statement over the 14 semantic_extraction_jobs
-// columns above. In particular the readiness read never touches
-// fact_records; its aggregate is the resweep-maintained summary
-// table PR1 granted.
 //
 // The role also holds the schema probe's own rows
 // (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on

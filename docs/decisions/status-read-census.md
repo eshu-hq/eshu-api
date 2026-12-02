@@ -850,8 +850,9 @@ payload's audit counts, in both summary gate states and
 both governance env arms (the set arm's mode/state surface
 in the payload while the DB summary overrides the env seed
 counts), with least-privilege SQLState sweeps (`actor_id_hash`
-never granted), a column-necessity drop on
-`governance_audit_events.decision`, a grant-revoked-after-
+never granted), column-necessity drops on
+`governance_audit_events.decision` and
+`governance_audit_events.occurred_at`, a grant-revoked-after-
 boot leg surfacing the library's audit-summary 500, a
 dead-DSN 503 leg, and the OFF pool-never-opened rollback.
 Measured numbers land in the PR body, not here, so this
