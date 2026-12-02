@@ -128,7 +128,7 @@ var w8aWave = []w8aRoute{
 func (s *Server) registerW8aWave(mux *http.ServeMux) {
 	for _, entry := range w8aWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.w8aReadGate(http.HandlerFunc(s.serveW8aTerminated)))
+		gated := s.instrumented(viaNative, s.w8aReadGate(http.HandlerFunc(s.w8aWaveTerminal(entry))))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}

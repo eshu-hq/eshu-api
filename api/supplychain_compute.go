@@ -203,11 +203,13 @@ func (s *Server) WithSupplyChainStoreReady(ready bool) *Server {
 // routes, the three container-image identity routes, the four
 // impact routes, the three SBOM-attestation attachment routes,
 // and the three security-alert reconciliation routes take the
-// supply-chain flag switch; any other entry
-// keeps the core forward.
-// The later supply-chain leaves add their entries here.
+// supply-chain flag switch, the two ingesters list spellings take
+// the status flag switch (api/status_compute.go), and any other
+// entry keeps the core forward.
 func (s *Server) d6WaveTerminal(entry d6Route) http.HandlerFunc {
 	switch entry.Path {
+	case statusIngestersPath, statusIngestersAliasPath:
+		return s.serveStatusIngestersRouted
 	case supplyChainScannerContractPath:
 		return s.serveSupplyChainScannerRouted
 	case supplyChainAdvisoriesPath, supplyChainEvidencePath, supplyChainVulnDetailPath:

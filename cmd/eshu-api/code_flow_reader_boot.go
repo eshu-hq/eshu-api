@@ -59,8 +59,9 @@ type codeFlowReaderRuntime struct {
 
 // newCodeFlowReaderRuntime returns a runtime over the production
 // seams. It must be built after the supply-chain reader lane,
-// whose pool it budgets with: it opens last, so its joint check
-// validates the full primary-line sum.
+// whose pool it budgets with, and before the status reader lane,
+// whose joint check sums its demand into the full primary-line
+// sum.
 func newCodeFlowReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *codeFlowReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -109,9 +110,10 @@ func (rt *codeFlowReaderRuntime) source() (http.Handler, []string, error) {
 //     delta-union reader, collector-failure reader, supply-chain
 //     reader, supply-chain suppression writer — plus this one, in
 //     one SaturatingAdd sum against PrimaryLine().Validate().
-//     Overflow refuses the boot. This lane opens last, so it
-//     validates the full seven-term sum; every earlier opener
-//     validated its prefix.
+//     Overflow refuses the boot. The status reader opens after
+//     this lane and validates the full eight-term sum; this check
+//     validates its seven-term prefix, as every earlier opener
+//     validated its own.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned
 //     providers whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector (inside

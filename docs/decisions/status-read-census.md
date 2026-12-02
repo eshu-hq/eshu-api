@@ -1,0 +1,256 @@
+# Status read census (epic #69, P0)
+
+P0 record for the 13 status read GETs in the `status` section of
+eshu-hq/eshu-api#69, taken against `origin/main` c0360a8 (coreserve
+v0.6.2, go.mod:8; parent module
+v0.0.0-20261202023614-8b87ff529ab3). At that pin every operation
+still forwarded to the core origin: the 15 D6 status spellings ride
+`api/d6_wave.go` -> `api/d6_terminate.go` -> `forwardToCore`, and the
+3 W8a status spellings ride `api/w8a_wave.go` ->
+`api/w8a_terminate.go` -> `forwardToCore`. Forwarding behind the
+local gate is not compute ownership (ADR-0002 section 1). The D6/W8a
+parity suites at the pin proved forward fidelity only, with no
+zero-core-call proof for any of these routes; the #289 pilot below
+leaves the other 12 operations on that forward and adds the first
+zero-core-call proof for the ingesters list.
+
+Handler source below is the pinned parent's
+`internal/query/status.go` (`StatusHandler.Mount`), read in the
+module cache at the pin. Every operation admits through
+`status.Reader` (`ReadStatusSnapshotFiltered` over the guarded
+Postgres snapshot reader) unless the row says otherwise; the
+snapshot store is `internal/storage/postgres` `StatusStore`.
+
+## Classification
+
+| Issue | Operation | Store class | Semantics |
+|---|---|---|---|
+| #282 | GET status/answer-narration | PostgreSQL + handler `NarrationPosture` func | read — **DEFER**: coreserve exports no `NarrationPosture` wiring, so a dest-built mux cannot carry the governed posture override; waits on a coreserve export |
+| #283 | GET status/collector-readiness (+ collector-readiness alias) | PostgreSQL | read |
+| #284 | GET status/collectors (+ collectors alias) | PostgreSQL | read |
+| #285 | GET status/freshness-causality | PostgreSQL | read |
+| #286 | GET status/governance | PostgreSQL + env `GovernanceStatusConfig` | read |
+| #287 | GET status/hosted-readiness | PostgreSQL + graph | read — **MIXED, deferred to PR5** behind a new graph adapter |
+| #288 | GET status/index (+ index-status alias) | PostgreSQL + graph (Neo4j repository counts, retirements leg) | read — **MIXED, deferred to PR5** behind a new graph adapter |
+| #289 | GET status/ingesters (+ ingesters alias) | static list + optional PostgreSQL enrichment | read — **pilot, this PR** |
+| #290 | GET status/ingesters/{ingester} (+ alias) | PostgreSQL | read |
+| #291 | GET status/operations | PostgreSQL (snapshot + `LiveActivityReader`) | read |
+| #292 | GET status/operator-control-plane | PostgreSQL | read |
+| #293 | GET status/pipeline | PostgreSQL | read |
+| #294 | GET status/semantic-extraction | PostgreSQL | read |
+
+Route homes today: #283, #284, #285, #289, #290, #291, #292, #293,
+#294 (and the #288 spellings) terminate on the D6 wave; #282, #286,
+#287 terminate on the W8a wave. The seam therefore needs a terminal
+switch on both waves (`d6WaveTerminal` exists for supply-chain;
+`w8aWaveTerminal` is added by this PR with no status route flipped
+on it yet — PR4/PR5 flip #286/#287 there).
+
+Auth classes (all 13, current D6/W8a record): shared-key
+(AllScopes) terminates on the native lane; scoped token, OIDC
+bearer, and browser-session cookie callers relay explicitly and are
+core-judged; credential-less and junk-cookie callers get the dest
+401 with zero core contact. Local compute must preserve the full
+matrix, including denial behavior, per ADR-0002 P5. The compute
+claim covers the shared-key class only, exactly as on the
+supply-chain lane.
+
+Consistency: every status read is an eventual read over
+reducer/coordinator-materialized aggregates with no
+read-your-writes need, so all 13 are read-replica eligible under
+ADR-0002 section 3. The reader pool still pins the primary at this
+pin (every sibling reader lane does, and the boot schema probe must
+judge the primary's migration state); replica routing is a later
+routing change, as recorded for supply-chain.
+
+Read semantics worth naming per leaf:
+
+- The snapshot reads run inside one guarded repeatable-read
+  transaction with a 5 s internal limit
+  (`snapshotStatusReader` in the pinned parent's
+  `internal/runtime/postgres/status_reader.go`); an internal-limit
+  expiry is wrapped to the retryable reader-unavailable verdict
+  core maps to 503 + Retry-After. That mapping is library behavior
+  and rides unchanged.
+- Two snapshot sections (active work, coordinator) may be served
+  from the stored summary read model (`status_summary_snapshots`)
+  instead of the live statements when the operator enables the
+  summary reader — see the getenv ruling under Vehicle. The grant
+  census unions both paths, as the supply-chain census unions its
+  gate states.
+- #290 (ingester detail) is the strict sibling of the pilot: same
+  filtered snapshot selection, but a nil reader 503s and a read
+  failure 500s (`ingester status read failed`) instead of
+  degrading. It is the natural `needsStore` probe for the pilot's
+  grant sweep.
+
+## Vehicle
+
+ADR-0002 section 2: one extracted implementation, no fork. The
+pinned `github.com/eshu-hq/eshu/go/coreserve` library
+(`NewCoreServeMux` over `CoreServeDeps`, v0.6.2) already serves
+these handlers from stores it builds over `CoreServeDeps.DB`
+(`newCoreStatusReader` in the parent's
+`internal/query/serve_adapters_core.go`). The dest shape mirrors
+the supply-chain lane byte for byte in structure: a seam in `api/`,
+a flag-gated boot in `cmd/eshu-api`, and a least-privilege reader
+pool in `internal/statusread`.
+
+Arbiter rulings for this lane (binding, recorded on the drive):
+
+- One flag: `ESHU_API_STATUS_COMPUTE`. OFF (default) is
+  byte-identical `forwardToCore` — the rollback inverse. ON never
+  forwards and never surfaces the library's DB-nil 500: a
+  store-backed route whose store is not ready answers the lane's
+  local 503 before the library is touched.
+- Own reader pool: `internal/statusread`, env
+  `ESHU_API_STATUS_READ_DSN` / `ESHU_API_STATUS_READ_MAX_CONNS`,
+  pool label `status_read`, suggested role `eshu_api_status_read`,
+  default and minimum ceiling 2. The pool joins the drain like
+  every sibling (`b.opened(name, db.Close)`).
+- Own coreserve mux via `NewCoreServeMux` (v0.6.2): `APIKey` +
+  `ScopedTokenResolver` + `AuthEnforcementConfigured` from the
+  shared scoped-token chain build, `Governance` from
+  `GovernanceStatusConfigFromEnv` — never the anonymous dev mux,
+  never zero `Governance`. The mux is attached only with an
+  enforcement source; ON without one stays unmounted (callers get
+  the gate's standing 401 with an empty key, so the unconfigured
+  local 503 is a defense-in-depth terminal state pinned by unit
+  test, as on supply-chain).
+- Filtered mux getenv: an allowlist of exactly
+  `ESHU_STATUS_SUMMARY_READ_ENABLED` and
+  `ESHU_STATUS_SUMMARY_STALE_AFTER` (the stored-summary reader
+  config, `summary.LoadReadConfig` in the pinned parent). The
+  whole process environment is never forwarded, and the
+  supply-chain two-gate getenv is not reused (different keys,
+  different lane). Consequences, disclosed: `NewStatusSummaryReader`
+  also loads source-backpressure thresholds from the same getenv;
+  under the filter those keys read empty, so the coordinator's
+  source-pacing `stuck` verdict stays unevaluated on this lane
+  exactly as the zero-value contract documents — core-as-configured
+  with thresholds set could mark a latch stuck where dest does
+  not. This is the lane's one disclosed env divergence, accepted
+  by the allowlist ruling. The claimable-signal statement behind
+  an engaged latch still executes, so its tables are in the census.
+- Invalid summary config while ON is a boot refusal:
+  `LoadReadConfig` rejects an unparsable or sub-minimum
+  `ESHU_STATUS_SUMMARY_STALE_AFTER` when the reader is enabled,
+  `newCoreStatusReader` propagates it, and `NewCoreServeMux`
+  fails, so the boot refuses — the library's own startup contract,
+  pinned by boot test.
+- `Graph` nil, `GraphVerify`/`GraphDriven` nil/false: every
+  graph-backed handler in the mux fails closed and only the wired
+  status routes are ever handed a request. #287/#288 stay on their
+  forwards until PR5's graph adapter.
+- Per-route ready gates: `needsStore` splits store-backed routes
+  from store-free ones over ONE mux (DB = the probed reader pool
+  when ready, nil otherwise), reported via
+  `WithStatusStoreReady`. In this PR `needsStore` is false ONLY
+  for the ingesters list; every later leaf wires true.
+
+Pool budget disclosure: the primary line admits a summed
+per-replica demand of 33 (`internal/poolbudget/primary.go`). The
+seven existing primary-line consumers already sum to 41 at their
+defaults (26 + 4 + 3 + 2 + 2 + 2 + 2), eight over the share; this
+lane's default 2 makes 43. The status runtime opens last in
+`boot()` (after code-flow), so its joint check validates the full
+eight-term sum and refuses the boot on overflow, as every earlier
+opener validates its prefix. The over-share defaults are a
+standing, previously disclosed condition: a read-only live census
+is still required before any primary-line pool is enabled live
+(`internal/poolbudget/primary.go` provenance), and this lane adds
+its +2 to that disclosure rather than hiding it.
+
+Leaf train on this seam: PR0 (this PR) builds the seam and lands
+the #289 pilot. Later PRs add the PG-only leaves (#290 first — it
+shares the pilot's snapshot selection and grant set), then #286 on
+the W8a switch, then #287/#288 in PR5 behind the graph adapter.
+#282 waits on the coreserve `NarrationPosture` export. Grant rows
+are added per leaf as each leaf's store SQL is opened; no grant is
+widened ahead of its leaf.
+
+## Pilot outcome: #289 ingesters list
+
+Settled from the pinned handler source before wiring
+(`listIngesters`, `internal/query/status.go` at the pin): the list
+is a static one-entry payload (`repository` plus aliases) that the
+handler enriches **only if** a status reader is wired and the
+filtered snapshot read succeeds — the read error is discarded and
+the static 200 stands. So a DB-nil mux answers the route correctly
+(`needsStore` false), and a store-backed mux answers the enriched
+200 (`health`, `queue_outstanding`, `collector_instances` from
+`ingesterStatusSelection()` = zero selection plus
+`SkipTerraformStateEvidence`: collector fact evidence and registry
+collectors excluded, Terraform-state reads skipped). The detail
+sibling (#290) runs the identical selection strictly, which makes
+it the sweep oracle: under a candidate role it answers 200 exactly
+when every statement the list's enrichment runs is granted.
+
+Landed behind `ESHU_API_STATUS_COMPUTE`: seam
+`api/status_compute.go` (terminal swap behind the untouched D6
+gate via `d6WaveTerminal` for `/api/v0/status/ingesters` and
+`/api/v0/ingesters`; `w8aWaveTerminal` added with the default
+terminal for every W8a entry), boot `cmd/eshu-api/status_boot.go` +
+`cmd/eshu-api/status_reader_boot.go`, pool `internal/statusread`.
+Flag OFF is byte-for-byte the D6 forward; flag ON serves the
+shared-key class locally with zero core-origin calls. The lane
+still requires a configured core origin (`s.core==nil` answers the
+local 503, like the sibling lanes): zero core-origin calls for the
+request, not core-independence. Foreign classes keep the D6 relay.
+
+### #289 grant census
+
+Derived from the opened store SQL at the pin (the snapshot
+statement set under `ingesterStatusSelection()`, both summary
+gate states unioned) and validated by the live sweep in
+`cmd/eshu-api/status_ingesters_live_test.go`. The manifest lives in
+`internal/statusread/grants.go` in core's grant vocabulary; the
+headline shapes:
+
+- `fact_work_items`: **every column** — the active-work statement's
+  work input is `SELECT * FROM fact_work_items` (both gate arms),
+  so column grants must cover the whole row, the
+  container-image-supports precedent.
+- `collector_instances` includes `configuration`: the coordinator
+  statement selects `configuration::text` (it renders the scan
+  interval from it). Unlike the collector-failure reader lane,
+  whose projected store never reads it, this lane's parity
+  requires it. Recorded here so the widening is a decision, not a
+  surprise: the column can carry collector configuration, and the
+  role that holds it must be provisioned with that in mind.
+- `collector_terminal_failure_acknowledgements` never includes
+  `actor_id_hash` (the ack-cover predicate reads kind, instance,
+  scope, failure_at, failure_class, acknowledged_at only) — the
+  failureread line holds.
+- Marker/EXISTS tables (`cross_scope_completion_upgrade_markers`,
+  `infra_resource_entity_backfill_markers`) grant their
+  `marker_name` key column: under column grants an EXISTS still
+  needs SELECT on at least one column (settled on PG18 by the
+  supply-chain sweep).
+- The dest boot probe needs only schema USAGE (its presence reads
+  ride `pg_catalog`); the fixture additionally grants
+  `AdminMutationSchemaProbeGrants` as future-proofing, exactly as
+  the supply-chain fixture does. Nothing on this lane reads
+  `eshu_schema_migrations`.
+
+### DB-nil behavior (executed, not assumed)
+
+Executed against the real pinned mux built with DB nil (pinned by
+`TestStatusDBNilMuxSpotCheckNeedsStore500s` in
+`api/status_ingesters_parity_test.go`): `GET
+/api/v0/status/ingesters` answers the static 200
+(`{"count":1,"ingesters":[{"name":"repository",...}]}`), while the
+store-backed spot-checks answer the library's own 500 —
+`GET /api/v0/status/pipeline` → `pipeline status read failed` and
+`GET /api/v0/status/ingesters/repository` → `ingester status read
+failed`. That 500 is why every later leaf wires `needsStore` true
+and stops at the dest local 503 before the library.
+
+The live sweep (`TestStatusIngestersLive`, PostgreSQL 18) also
+corrected this census twice against the first derivation:
+`fact_work_items` carries 39 columns at the pin (the later
+reopen/pacing/cross-scope migrations), all required by the
+statement's `SELECT *` work input, and
+`collector_generation_dead_letters.failure_class` is read by the
+coordinator's per-class failure counts. Both were caught by the
+detail-oracle 500, not by inspection.

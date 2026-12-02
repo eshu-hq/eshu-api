@@ -209,6 +209,25 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowCfgSummaryHandler http.Handler
+	// statusCompute is the status compute flag (see
+	// api/status_compute.go). Default off: the family keeps its core
+	// forwards. The binary wires it from ESHU_API_STATUS_COMPUTE at
+	// boot; tests toggle it directly.
+	statusCompute bool
+	// statusLibrary is the coreserve library mux behind the flag-ON
+	// status lane. Nil is the unconfigured lane: flag-ON calls
+	// answer the local 503 and never forward.
+	statusLibrary http.Handler
+	// statusStoreReady reports whether the attached library mux was
+	// built over a probed reader pool, so store-backed routes may
+	// be handed to it (see api/status_compute.go). False keeps them
+	// on the local 503 while the static ingesters list keeps
+	// serving. Default false.
+	statusStoreReady bool
+	// statusBudget bounds one flag-ON status library call (see
+	// api/status_compute.go). Zero is the StatusRequestBudget
+	// default; tests shorten it.
+	statusBudget time.Duration
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.
