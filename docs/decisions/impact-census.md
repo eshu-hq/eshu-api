@@ -1,0 +1,289 @@
+# Impact read census (epic #69, P0)
+
+P0 record for the 13 `POST /api/v0/impact/*` operations in the
+`impact` section of eshu-hq/eshu-api#69 (#415–#427), taken against
+`origin/main` c0360a8. At that pin every operation still forwards
+to the core origin: `api/impact_wave.go:129-136` mounts all 13 rows
+(plus trailing-slash twins) on one shared terminal,
+`api/impact_terminate.go:94` ends in `forwardToCore(viaNative)`,
+and the gate at `api/impact_terminate.go:116-141` relays foreign
+credential classes explicitly. Forwarding behind the local gate is
+not compute ownership (ADR-0002 section 1). The impact parity and
+conformance tests at the pin prove forward fidelity only
+(`api/impact_conformance_test.go` asserts `core.hits == 1`); no
+zero-core-call proof exists for any of these routes, and no
+`RouteClaim` for impact exists in `api/zerocore_census_test.go`.
+
+Pins: `github.com/eshu-hq/eshu/go/coreserve` v0.6.2 and
+`github.com/eshu-hq/eshu/go` v0.0.0-20261202023614-8b87ff529ab3
+(`go.mod:7-8,36`). The pin's impact mount
+(`internal/query/impact/handler.go:189-201`, 13 POSTs) matches the
+satellite wave table (`api/impact_wave.go:105-119`) exactly. The
+pin surface is `ImpactReadAdmission` v0
+(`contracts/impact-read-admission.md`, 14 re-declared read methods,
+no transport constructor by design). All 13 handlers are
+read-only: no `INSERT`/`UPDATE`/`DELETE`/`CREATE`/`MERGE`/`Exec`,
+no audit append, no work claiming in the pinned impact handler
+files; no handler reads `os.Getenv` directly. Every operation is
+therefore a read-query POST (P3 graph legs, P4 content/code legs
+per ADR-0002:121-124); none is a P6 mutation. All 13 issues were
+verified OPEN with every acceptance box unchecked at c0360a8; none
+is already satisfied.
+
+## Classification
+
+Store class is the pinned handler's actual store use, opened at
+the pin. `Run`/`RunSingle` are the pin's `GraphQuery` methods.
+Phase is the handler's capability/profile gate
+(`RequiredProfile=local_authoritative`; the pin carries no
+migration-phase number for these ops).
+
+| Issue | Operation | Store class | Pin methods exercised | Semantics |
+|---|---|---|---|---|
+| #415 | blast-radius | Graph only | `Run` only: repository 1× `DEPENDS_ON*1..5`, terraform_module 2×, crossplane_xrd 1×, sql_table 1× CALL-UNION, +1 tier `Run` best-effort. No PG, content, K8s/ECS, `RunSingle` | read |
+| #416 | change-surface (legacy) | Graph only | `Run` only: sequential resolver probes, per-depth outgoing traversal (+Repository consumer `Run`s). No content legs | read |
+| #417 | change-surface/investigate | Hybrid PG+Graph, each conditional | Topic-only: `InvestigateCodeTopic` (`content_entities`+`content_files`); changed-paths-only: `ListRepoEntitiesByPaths` (`content_entities`); graph-target-only: resolver + traversal `Run`. No `RunSingle`/K8s/ECS | read |
+| #418 | contracts | Graph only | `Run` only (`Repository-[:EXPOSES_ENDPOINT]->Endpoint`); non-http families return deferred empty 200 with no graph call | read |
+| #419 | deployment-config-influence | Hybrid + Entity dual-pin | `Run` + `RunSingle` (workload selector) + `SearchEntitiesByName`/`ListRepoEntitiesByIDs`/`ListRepoK8sSelectCandidates`/`ListRepoEntities`; `TraceContext` enrichment rides the Entity pin, not the impact pin. No live/ECS | read |
+| #420 | developer-change-plan | Hybrid, identical to #423 | Exactly the #423 subset; the rest is pure shaping (`read_only:true`), `developer_intent` never reaches a store | read |
+| #421 | entity-map | Graph only | `Run` only: resolver + outgoing/incoming traversal. No PG, no PathProbe | read |
+| #422 | explain-dependency-path | Graph only | PathProbe `ResolveAnchor` (`RunSingle`)/candidates (`Run`), `shortestPath` `RunSingle`, `PathNodes`/`PathHasNodes`/`DependencyHops`. No PG | read |
+| #423 | pre-change | Hybrid, same subset as #417 | `FetchCodeSurface` legs as #417 + resolver + traversal `Run`; base/head refs echoed only, no git read | read |
+| #424 | resource-investigation | Graph only | Selector `Run` fan-out + section reads; PathProbe `ResourceInvestigationHops` only. No PG | read |
+| #425 | trace-deployment-chain | Hybrid + Entity dual-pin + live/ECS | `Run` + `RunSingle` (workload selector) + `SearchEntitiesByName`/`ListRepoEntitiesByIDs`/`ListRepoK8sSelectCandidates`/`ListRepoEntities`/`ListRepoEntitiesByType` + `HasLiveIdentityMatch`/`ListLiveIdentityMatches` + `ListRunningTasks`; `TraceContext` rides the Entity pin | read |
+| #426 | trace-exposure-path | Hybrid PG-anchor + Graph | `GetEntityContent` or exact-candidate resolve (`content_entities`), then `Run` only (CALLS traversal). No PathProbe/`RunSingle` | read |
+| #427 | trace-resource-to-code | Graph only | PathProbe `ResolveAnchor` (`RunSingle`)/candidates (`Run`) + repo-path `Run` + `PathNodes`/`TraceHops`. No direct PG | read |
+
+REQUIRED (not closed by this census): the exact
+`TraceContext`/Entity-pin method subset and its secondary Neo4j
+reads for #419/#425, and the individual `ListRepoEntities*` SQL
+bodies (grant columns) — both are settled at the leaf that first
+needs them (L7) with digest pinning, before any flag-ON claim.
+
+Consistency: eventual reads over reducer-materialized graph and
+content; 1–3 separate auto-commit graph reads per request, no
+cross-store transaction, no read-your-writes need. PG legs follow
+the primary-pinned sibling precedent
+(`internal/supplyread/doc.go:20-27`); read-replica eligibility is
+not inherited and is claimed per leaf only with proof. Neo4j
+sessions are `AccessModeRead`.
+
+## Auth matrix and the zero-core carve-out
+
+Scoped-token support core-side covers 12 of 13 operations
+(pin `auth/scoped_routes_impact.go:52-74`); grants are pushed into
+Cypher/SQL before `LIMIT`, an empty grant yields an empty 200
+with no store call, and an explicitly ungranted `repo_id` yields
+404 before any content read (#417/#423/#420; #425/#419 per spec).
+#421 entity-map is the separate row: scoped-token is NOT
+supported core-side (no `x-scoped-token-support`, absent from the
+scoped allowlist, no repository-access filter in the entity-map
+handler files). No scoped support may be claimed for #421.
+
+Arbiter ruling (recorded on this drive's issues and PRs; ADR-0002
+sequences reads P2–P4 before the P5 auth matrix, and the census
+unit is per-credential-class, `api/zerocore_census_test.go:18`):
+
+> Zero-core scope: shared-key class only (RouteClaim
+> Credential=shared-key). Scoped-token, OIDC, and browser-session
+> callers relay explicitly, core-judged including grant filtering,
+> until the P5 auth-matrix move; credential-less 401 with zero
+> core contact. Read-query P3/P4; GovernanceAudit unwired — the
+> local lane appends no read-authz audit rows, relayed classes
+> keep core audit. Epic tick pending flag-on live shared-key
+> proof.
+
+`CoreServeDeps.GovernanceAudit` stays nil in the impact boot
+(mirroring `cmd/eshu-api/supplychain_boot.go:226-235`). Wiring it
+would append zero events on the shared-key class yet
+reclassify every leaf to a P6 audit-writing leaf (writer pool,
+primary budget term, parallel-replica contention proof). The
+boot still wires `Governance: GovernanceStatusConfigFromEnv` for
+mode-dependent denial parity.
+
+## Vehicle
+
+ADR-0002 section 2: one extracted implementation, no fork. The
+pinned coreserve library already serves these handlers:
+`query.BuildCoreRouter` (pin `serve_router.go:217-228`) builds the
+impact handler internally from `deps.Graph`, a content reader
+over `deps.DB`, Postgres K8s/ECS stores, and internal
+CodeSurface/TraceContext/PathProbe adapters. The dest owes boot
+wiring and one adapter, not handlers.
+
+- Flag `ESHU_API_IMPACT_COMPUTE` in the `api` package (pattern:
+  `api/supplychain_compute.go:78,155-159`), read once at boot.
+  Flag OFF is byte-for-byte today's forward — the rollback
+  inverse for the whole family, no data migration. Flag ON
+  without ready stores serves the local 503, never the relay.
+- An impact-specific mux builder in `cmd/eshu-api`. The shared
+  `buildSupplyChainMuxForFlag` hardcodes `Graph:nil` and must not
+  gain a Graph: that would silently change the supply-chain
+  read and suppression mux surfaces.
+- A per-route terminal selector behind the untouched
+  `impactReadGate` (pattern: `api/supplychain_compute.go:209-226`).
+  The arbiter rejected a single all-13 switch: each leaf flips
+  only its named routes to local.
+- `CoreServeDeps` the impact boot sets: `DB` non-nil (drives the
+  content, K8s, and ECS stores), `Graph`, `APIKey` with
+  `AuthEnforcementConfigured=true`, `Governance` from env,
+  `GovernanceAudit=nil`, an exactly-N filtered `Getenv`
+  (pattern: `supplychain_boot.go:175-200`; the key set is
+  censused per handler at its leaf — never the whole env),
+  `Profile` and `GraphBackend` set explicitly (no dest precedent
+  sets them today; pin deployment values are production/neo4j).
+- Graph adapter (the one local gap): coreserve v0.6.2 exports
+  the `GraphQuery` alias (`Run`+`RunSingle`) but no Neo4j graph
+  builder (`serve.go:46-48`: built by the binary).
+  `internal/graphread.Runner` implements `Run` only, for exactly
+  one byte-exact statement (`statement.go:12-44`). The leaf owes
+  a `RunSingle` matching core semantics exactly (pin
+  `neo4j.go:178-192`: `nil,nil` on zero rows, else `rows[0]`;
+  driver values passed through unnormalized — handlers
+  type-switch on driver node values), living in
+  `internal/graphread/driver.go`, with the driver-import guards
+  redesigned by review, never bypassed.
+- PG reader: `internal/impactread` mirroring `internal/supplyread`
+  (config, redacted DSN, `[]AdminMutationGrant` rendered via
+  `Grant.Statement` — never hand-written `GRANT` — dest probe,
+  digest-pinned grant test, lazy primary-pinned pool), unless a
+  leaf rides the supplyread pool/role as L-IMPACT did; the
+  decision is recorded at the first PG leaf. No grant is widened
+  ahead of its leaf; grant first, deploy second.
+- Pool budget: the seven current primary consumers sum to
+  41/replica against `PrimaryPerReplicaShare` 33
+  (`internal/poolbudget/primary.go:6-59`) — already 8 over
+  before impact adds a term (43/33 at the default 2). A new term
+  joins as the last `SaturatingAdd` in the last boot opener, and
+  the mandatory read-only re-census (`primary.go:25-26`) must
+  clear it before any live enablement. Dark merge is unblocked:
+  flag OFF opens no pool.
+- Boot inserts as the new last reader step (after code-flow,
+  `cmd/eshu-api/boot.go:239-243`, before localAuth) so the joint
+  check validates the full sum.
+
+Leaf train (serialized on `api/impact_wave.go`, `api/server.go`,
+the boot chain, and this census — never parallel PRs):
+
+- L0: this census (no behavior change, no credential).
+- L1: Graph `RunSingle` adapter + guard redesign.
+- L2: `internal/impactread` (or ride-supplyread decision) +
+  poolbudget term.
+- L3: vehicle — flag, own mux builder, per-route selector, boot
+  — dark, OFF byte-identical.
+- L4: graph-only leaves #415 (pilot, proves GraphQuery typing,
+  zero-core census + runtime, differential harness, bench),
+  then #421, #418, #424, #427, #422.
+- L5: change-surface quartet #416/#417/#423/#420 as one closure
+  (see Grouping), adding the PG content grants.
+- L6: #426 (PG anchor).
+- L7: dual-pin pair #419+#425 together, last (Entity-pin closure
+  + live/ECS grants, widest surface).
+- L8: combined live PG+Neo4j lane and live proof (see Proof).
+
+## Grouping: the change-surface quartet is one closure
+
+#416, #417, #423, and #420 share one handler family. #416 uses
+resolver + traversal only; #417 adds conditional
+`FetchCodeSurface` before the same resolver +
+`ChangeSurfaceImpactRows`; #423 reuses `FetchCodeSurface` +
+resolve + `ChangeSurfaceImpactRows` verbatim
+(pin `prechange.go:298-333`); #420 is pure shaping over the #423
+payload (pin `developer_change_plan.go:57,71-99`) and cannot land
+without #423. No operation in the quartet adds a store beyond
+graph `Run` plus conditional `InvestigateCodeTopic`/
+`ListRepoEntitiesByPaths`, so splitting would re-pin the
+identical Cypher/PG surface per leaf. Capabilities stay distinct
+per route, so the per-route selector still gates each route
+individually. (Arbiter Amendment B: one PR, or this closure
+justifies the grouping — this section is that justification.)
+
+## P1 empirical settlement
+
+Settled before any wiring, per the supply-chain precedent: a
+throwaway probe built `coreserve.NewCoreServeMux` over a
+dead-but-non-nil DB (nil DB panics) and a fake `GraphQuery`, and
+POSTed a spec-valid body to all 13 routes
+(`go test -run TestP1Probe ./api/`, PASS; probe deleted, tree
+clean). Verdict: v0.6.2 as pinned mounts and reaches handlers
+for all 13 routes standalone — zero panics, zero mux 404s (an
+unknown-route control returned the plain-text mux 404). **No new
+pin and no core PR are owed for mounting or reachability**; the
+owed work is the local `RunSingle` adapter and boot wiring
+above. A core PR would only be owed if the project prefers
+coreserve to export a canonical Neo4j builder — a policy choice,
+not a blocker.
+
+Per-route probe outcomes (fake-graph empty-ok / fake-graph
+error) prove store/graph reachability only: #415 200/500,
+#416 200/500, #417 503/503 (content leg first, graph-independent),
+#418 200/500, #419 500/500, #420 200/500, #421 200/500,
+#422 handler-404/500, #423 200/500, #424 200/500, #425 500/500,
+#426 500/500, #427 200/500. The empty-ok 500s on #419/#425/#426
+are a fake-`RunSingle` artifact (empty map vs core `nil,nil`
+no-row); the #416/#427 200s are unresolved-anchor 200s. REQUIRED:
+the probe's #423/#420 bodies were graph-target bodies, so their
+PG legs were not exercised — L5 re-probes them with the
+spec-canonical PG bodies below before claiming parity.
+
+## Valid differential bodies
+
+`api/impact_conformance_test.go` parity bodies are a
+forward-to-stub corpus and are NOT spec-valid against the real
+handlers; differentials must use handler-valid bodies from
+`openapi/paths/impact/`: #415 `{target,target_type:repository}`,
+#416 `{target,kind:repository}`, #417 `{repo_id,topic}` (or a
+target form), #418 `{provider_repo_id}` (`service_name` alone is
+handler-invalid despite the OpenAPI anyOf), #419
+`{service_name}`, #420 = #423 body + `developer_intent?`,
+#421 `{from,from_type:repository}`, #422 `{source,target}`,
+#423 `{repo_id,changed_paths:[...]}` or `{repo_id,changes:[...]}`
+or a target/topic form (handler accepts more than the OpenAPI
+anyOf — spec/handler drift), #424 `{resource_id}`,
+#425 `{service_name}`, #426 `{source_entity_id}` or
+`{source,repo_id}` (schema lacks `required[]`; handler requires
+one), #427 `{start}`. Differentials copy the suppression parity
+shape (`api/supplychain_suppression_parity_test.go`): dest
+flag-ON vs the same mux standalone, and dest ON vs OFF-forward
+to a core origin running the same mux — byte-equal status,
+headers, and body over both Accept shapes, the v1 alias, and
+trailing slash, including denial cases.
+
+## Proof
+
+LANDED at this census: per-operation classification for all 13
+operations with pinned-handler evidence; the P1 probe verdict;
+the #421 scoped-negative; the arbiter carve-out and
+`GovernanceAudit` rulings; documented spec/handler drifts
+(#418, #423/#420, #426) and the stale spec-absence text (the
+OpenAPI port exists at HEAD: `openapi/paths/impact/*.go` carries
+all 13 operationIds — `contracts/impact-termination.md:84-86`
+and `api/impact_wave.go:18` are superseded by this note).
+
+REQUIRED per leaf before any flag-ON claim: `make ci` green;
+`AssertNoCorePath` `RouteClaim{Credential:"shared-key"}` plus
+runtime zero-core evidence (transport counter, stub-core
+hits==0, DefaultTransport tripwire — patterns in
+`api/zerocore_transport_test.go` and
+`api/supplychain_suppression_compute_test.go`); the dual
+differential above; flag-ON relay preservation for foreign
+credential classes and flag-OFF byte-for-byte; paired bench vs
+the relay bound (`api/impact_latency_test.go`,
+`scripts/measure-w5-latency.sh`); live least-privilege store
+proof. Multi-replica safety is by construction while leaves stay
+stateless read-queries with `GovernanceAudit` unwired; any leaf
+that gains shared state re-opens this census.
+
+DEFER (live proof): data-plane correctness — real Neo4j rows,
+live Postgres content/K8s/ECS loads, byte parity against live
+core — is not probed by the P1 settlement. No CI lane today
+combines Postgres and Neo4j in one job; L8 adds that lane
+(both service containers, fail-on-skip, `ci-complete` membership,
+live-proof registration guards extended, DSN-set count 4→5).
+Leaves merge dark (flag OFF) and the epic #69 checklist lines
+stay unticked until flag-on live shared-key proof exists
+(zero core-origin calls plus eshu-api store spans, ADR-0002:61)
+and the pool re-census clears 43/33; the exact blocker and
+merged-dark state ride each issue as an arbiter `DEFER:` ruling
+rather than a completion claim.
+
