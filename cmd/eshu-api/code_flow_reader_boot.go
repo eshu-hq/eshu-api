@@ -25,8 +25,8 @@ const codeFlowReadPoolCloser = "code_flow_read_pool"
 // codeFlowProbeRole is the probe log role value of the reader.
 const codeFlowProbeRole = "code-flow reader"
 
-// codeFlowReadSource returns the handler the cfg-summary lane
-// serves from, or the missing pieces, or an error that refuses the
+// codeFlowReadSource returns the handler every code-flow lane serves
+// from, or the missing pieces, or an error that refuses the
 // boot. The handler is never nil without a missing piece: a lane
 // with a missing piece gets the mount over a literal-nil reader,
 // so calls answer core's own store-unavailable 503 and never
@@ -35,7 +35,7 @@ type codeFlowReadSource func() (http.Handler, []string, error)
 
 // codeFlowReaderRuntime builds the code-flow reader once per boot:
 // the reader pool, its telemetry, the boot schema probe, and
-// core's cfg-summary mount over core's reader. The function fields
+// core's four flow mounts over core's reader. The function fields
 // are the production seams; tests replace them on their own
 // runtime.
 type codeFlowReaderRuntime struct {
