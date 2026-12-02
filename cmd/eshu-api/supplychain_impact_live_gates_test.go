@@ -236,7 +236,7 @@ func requireImpactNotReady(t *testing.T, db *retireLiveDB, reader liveRole, owne
 	db.exec(t, `DELETE FROM supply_chain_impact_finding_supports_dirty WHERE scope_id = 'imp-repo'`)
 
 	db.exec(t, `DELETE FROM supply_chain_impact_winners_materialization`)
-	defer db.exec(t, `INSERT INTO supply_chain_impact_winners_materialization (singleton, materialized_at) VALUES (1, now()) ON CONFLICT (singleton) DO UPDATE SET materialized_at = now()`)
+	defer db.exec(t, `INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at) VALUES (1, 0, 1, now()) ON CONFLICT (singleton, shard_id) DO UPDATE SET materialized_at = now(), shard_count = 1`)
 	core = screamingCore(t)
 	defer core.Close()
 	b, _ = bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
