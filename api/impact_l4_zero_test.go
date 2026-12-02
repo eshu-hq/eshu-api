@@ -33,6 +33,8 @@ var l4FlippedRoutes = []struct {
 }{
 	{"entity-map", impactEntityMapPath, `{"from":"payments","from_type":"repository"}`},
 	{"contracts", impactContractsPath, `{"provider_repo_id":"repo_1"}`},
+	{"explain-dependency-path", impactExplainDependencyPath, `{"source":"repo_a","target":"repo_b"}`},
+	{"trace-resource-to-code", impactTraceResourceToCodePath, `{"start":"res_1"}`},
 }
 
 // TestImpactL4FlagOnRelayPreservation pins, per flipped route,

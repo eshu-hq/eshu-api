@@ -26,6 +26,12 @@ const (
 	// families answer the deferred empty 200 with no graph
 	// call, library-side).
 	impactContractsPath = "/api/v0/impact/contracts"
+	// impactExplainDependencyPath is #422 (graph only,
+	// PathProbe over the same GraphQuery).
+	impactExplainDependencyPath = "/api/v0/impact/explain-dependency-path"
+	// impactTraceResourceToCodePath is #427 (graph only,
+	// PathProbe over the same GraphQuery).
+	impactTraceResourceToCodePath = "/api/v0/impact/trace-resource-to-code"
 )
 
 // serveImpactEntityMapRouted is the #421 flag switch.
@@ -55,5 +61,36 @@ func (s *Server) serveImpactContractsRouted(w http.ResponseWriter, r *http.Reque
 // serveImpactContractsLocal terminates one shared-key
 // contracts POST locally with zero core contact.
 func (s *Server) serveImpactContractsLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveImpactLocalAs(w, r, true)
+}
+
+// serveImpactExplainDependencyPathRouted is the #422 flag switch.
+func (s *Server) serveImpactExplainDependencyPathRouted(w http.ResponseWriter, r *http.Request) {
+	if s.impactCompute {
+		s.serveImpactExplainDependencyPathLocal(w, r)
+		return
+	}
+	s.serveImpactTerminated(w, r)
+}
+
+// serveImpactExplainDependencyPathLocal terminates one
+// shared-key explain-dependency-path POST locally with zero
+// core contact.
+func (s *Server) serveImpactExplainDependencyPathLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveImpactLocalAs(w, r, true)
+}
+
+// serveImpactTraceResourceToCodeRouted is the #427 flag switch.
+func (s *Server) serveImpactTraceResourceToCodeRouted(w http.ResponseWriter, r *http.Request) {
+	if s.impactCompute {
+		s.serveImpactTraceResourceToCodeLocal(w, r)
+		return
+	}
+	s.serveImpactTerminated(w, r)
+}
+
+// serveImpactTraceResourceToCodeLocal terminates one shared-key
+// trace-resource-to-code POST locally with zero core contact.
+func (s *Server) serveImpactTraceResourceToCodeLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveImpactLocalAs(w, r, true)
 }
