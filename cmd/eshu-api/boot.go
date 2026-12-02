@@ -60,8 +60,8 @@ type boot struct {
 	// suppression lane opened it.
 	supplyChainSuppressionWriter *supplyChainSuppressionWriterRuntime
 	// codeFlowReader is the code-flow reader runtime
-	// (eshu-hq/eshu-api#383); its pool is nil unless the ON
-	// cfg-summary lane opened it.
+	// (eshu-hq/eshu-api#383, #384); its pool is nil unless an ON
+	// code-flow lane opened it.
 	codeFlowReader *codeFlowReaderRuntime
 	// statusReader is the status reader runtime
 	// (eshu-hq/eshu-api#289); its pool is nil unless the ON status
@@ -235,8 +235,8 @@ func (s *server) build() (*boot, error) {
 	if err := applySupplyChainSuppressionCompute(srv, os.Getenv, s.apiKey, suppressionWriters.source, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
-	// The code-flow cfg-summary lane (#383) rides dark behind its
-	// own flag. ON serves through core's flow mounts on their
+	// The code-flow lanes (#383 cfg-summary, #384 pdg-summary) ride
+	// dark behind their own flags. ON serves through core's flow mounts on their
 	// shared primary-pinned reader pool (cmd/eshu-api/code_flow_reader_boot.go).
 	// It runs after the supply-chain lanes, whose pools it budgets
 	// with, and before the status reader, which sums its demand.
