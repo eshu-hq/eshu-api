@@ -159,10 +159,11 @@ wiring and one adapter, not handlers.
   digest-pinned grant test, lazy primary-pinned pool). No grant
   is widened ahead of its leaf and `supplyread` grants never
   gain content columns; grant first, deploy second.
-- Pool budget: the seven current primary consumers sum to
-  41/replica against `PrimaryPerReplicaShare` 33
-  (`internal/poolbudget/primary.go:6-59`) — already 8 over
-  before impact adds a term (43/33 at the default 2). A new term
+- Pool budget: the eight current primary consumers sum to
+  43/replica against `PrimaryPerReplicaShare` 33
+  (`internal/poolbudget/primary.go:6-59`) — already ten over
+  before impact adds a term (45/33 at the default 2; impact
+  adds no term in this PR). A new term
   joins as the last `SaturatingAdd` in the last boot opener, and
   the mandatory read-only re-census (`primary.go:25-26`) must
   clear it before any live enablement. Dark merge is unblocked:
@@ -197,8 +198,9 @@ the boot chain, and this census — never parallel PRs):
   each adding selector entries + corpus; #424 re-censuses the
   shared graph pool under its paired bench before flipping.
 - L5 (headed by the former L2): `internal/impactread` — own
-  DSN, role, probe, digest-pinned grants, 8th poolbudget term
-  as the last `SaturatingAdd` in impact boot as last opener —
+  DSN, role, probe, digest-pinned grants, 9th poolbudget term
+  (the status reader is already the eighth) as the last
+  `SaturatingAdd` in impact boot as last opener —
   then the change-surface quartet #416/#417/#423/#420 as one
   closure (see Grouping), adding the PG content grants. L2's
   decision content is the arbiter ruling: borrow-or-nil now,
@@ -329,7 +331,8 @@ live-proof registration guards extended, DSN-set count 4→5).
 Leaves merge dark (flag OFF) and the epic #69 checklist lines
 stay unticked until flag-on live shared-key proof exists
 (zero core-origin calls plus eshu-api store spans, ADR-0002:61)
-and the pool re-census clears 41/33; the exact blocker and
+and the pool re-census clears 43/33 (45/33 once impactread's
+term joins at L5); the exact blocker and
 merged-dark state ride each issue as an arbiter `DEFER:` ruling
 rather than a completion claim.
 
