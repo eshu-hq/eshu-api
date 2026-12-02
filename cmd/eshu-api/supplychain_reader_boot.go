@@ -58,8 +58,13 @@ type supplyChainReaderRuntime struct {
 	open           func(supplyread.Config, supplyread.OpenOptions) (*sql.DB, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 
-	built   bool
-	db      *sql.DB // the reader pool, once opened
+	built bool
+	db    *sql.DB // the reader pool, once opened
+	// tel is the telemetry this lane publishes on, retained the way
+	// the collector-failure reader retains its own so the
+	// code-flow reader lane (#383) can reuse the same providers
+	// instead of building a second owned set.
+	tel     *telemetry
 	reader  *supplyChainReader
 	missing []string
 	err     error
@@ -147,6 +152,7 @@ func (rt *supplyChainReaderRuntime) build() (*supplyChainReader, []string, error
 	if err != nil {
 		return nil, nil, err
 	}
+	rt.tel = tel
 	countFailure, err := tel.providers.RegisterConnectFailures(supplyread.PoolName, supplyread.ConnectReasons())
 	if err != nil {
 		return nil, nil, err

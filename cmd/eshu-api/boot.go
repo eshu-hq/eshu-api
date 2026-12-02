@@ -55,6 +55,10 @@ type boot struct {
 	// (eshu-hq/eshu-api#295, #296, #310); its pool is nil unless the
 	// ON supply-chain lane opened it.
 	supplyChainReader *supplyChainReaderRuntime
+	// codeFlowReader is the code-flow reader runtime
+	// (eshu-hq/eshu-api#383); its pool is nil unless the ON
+	// cfg-summary lane opened it.
+	codeFlowReader *codeFlowReaderRuntime
 }
 
 // opened records one pool the boot opened. Prepending keeps pools in
@@ -202,6 +206,16 @@ func (s *server) build() (*boot, error) {
 	supplyReaders := newSupplyChainReaderRuntime(b, srv, os.Getenv, s.log)
 	b.supplyChainReader = supplyReaders
 	if err := applySupplyChainCompute(srv, os.Getenv, s.apiKey, supplyReaders.source, s.log); err != nil {
+		return fail(err)
+	}
+	// The code-flow cfg-summary lane (#383) rides dark behind its
+	// own flag. ON serves through core's cfg-summary mount on its
+	// own primary-pinned reader pool (cmd/eshu-api/code_flow_reader_boot.go).
+	// It runs last among the reader lanes, whose pools it budgets
+	// with in one joint primary-line check.
+	codeFlowReaders := newCodeFlowReaderRuntime(b, srv, os.Getenv, s.log)
+	b.codeFlowReader = codeFlowReaders
+	if err := applyCodeFlowCfgSummaryCompute(srv, os.Getenv, codeFlowReaders.source, s.log); err != nil {
 		return fail(err)
 	}
 	if localAuthEnabled(os.Getenv) {
