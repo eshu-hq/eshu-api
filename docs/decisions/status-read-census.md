@@ -254,3 +254,117 @@ statement's `SELECT *` work input, and
 `collector_generation_dead_letters.failure_class` is read by the
 coordinator's per-class failure counts. Both were caught by the
 detail-oracle 500, not by inspection.
+
+## PR1 snapshot-core leaves: #284, #290, #293
+
+Derived before wiring from the pinned handler and store SQL
+(coreserve v0.6.2, parent `internal/query/status.go`,
+`internal/query/status_mappers.go`,
+`internal/storage/postgres/status.go`); the live sweeps in this
+PR validate or correct every row below, and the proofs paragraph
+at the end of this section records the executed outcome. All
+three are PostgreSQL snapshot reads only, read-only, and wire
+`needsStore` true: flag ON with no probed reader pool answers
+the dest local 503 before the library, never the library's
+DB-nil 500. The shared-key class serves locally; foreign
+classes keep the D6 relay, and flag OFF is the byte-identical
+forward (the rollback inverse), as on the pilot.
+
+### #290 ingester detail
+
+`GET /api/v0/status/ingesters/{ingester}` plus alias
+`GET /api/v0/ingesters/{ingester}` (`getIngesterStatus`,
+status.go:215-266). The handler validates the name first — an
+empty name cannot reach it through the wave pattern, an unknown
+name (`repository` is the only known ingester) answers the
+library 404 before any store read — then runs
+`ingesterStatusSelection()` strictly: a nil reader 503s, a read
+failure 500s (`ingester status read failed`, executed DB-nil in
+PR0). The selection is identical to the pilot list's, so the
+grant delta over PR0 is **zero**; PR0's live sweep already used
+this route as its oracle for exactly that reason. Gate verdict:
+`needsStore` true (a DB-nil mux 500s this route, so the seam
+must not hand it one).
+
+### #284 collectors
+
+`GET /api/v0/status/collectors` plus alias
+`GET /api/v0/collectors` (`listCollectors`, status.go:143-172).
+The handler runs `operatorStatusSelection()`
+(status_mappers.go:64-69): `IncludeCollectorFactEvidence` true,
+`SkipTerraformStateEvidence` true, registry collectors excluded.
+Against the PR0 selection that adds exactly one statement, the
+collector fact-evidence read
+(`readCollectorFactEvidence` over
+`collectorFactEvidenceQuery`,
+`status_collector_evidence.go`): the `activeCollectorScopesCTE`
+(`collector_evidence_summary.go`) reads
+`ingestion_scopes.collector_kind` beyond the PR0 columns, and
+the aggregate reads the resweep-maintained
+`collector_evidence_summary` table — `collector_instance_id`,
+`collector_kind`, `evidence_source`, `generation_id`,
+`last_ingested_at`, `last_observed_at`, `observation_count`,
+`scope_id`, `source_system` (never `materialized_at`, which
+only the resweep watermark read touches). Despite the section
+name, the read never touches `fact_records`: the per-scope
+fact aggregate moved into the reducer resweep that maintains
+the summary table. Gate verdict: `needsStore` true; the
+handler's failure shape is the library 500
+`collector status read failed`.
+
+### #293 pipeline
+
+`GET /api/v0/status/pipeline` (`getPipelineStatus`,
+status.go:123-141). The handler runs
+`pipelineStatusSelection()` (status_mappers.go:43-49):
+`IncludeCollectorFactEvidence` true,
+`SkipTerraformStateEvidence` false, registry collectors
+excluded. Against #284 that adds the Terraform-state evidence
+read (`readTerraformState` in `status_read_telemetry.go`,
+unioning both summary gate states as the PR0 census does): the
+stored `terraform_state` model row rides
+`status_summary_snapshots` (already granted), and the live
+statements (`ReadTerraformStateAdminEvidence`,
+`terraform/state/status.go`) read
+`ingestion_scopes` (`collector_kind`, `payload`, `scope_kind`
+beyond PR0 — the serial query extracts `locator_hash` /
+`backend_kind` from `payload`) and `fact_records` (`fact_id`,
+`fact_kind`, `generation_id`, `observed_at`, `payload`,
+`scope_id` — the warning query extracts its fields from
+`payload`). Gate verdict: `needsStore` true (DB-nil 500
+`pipeline status read failed`, executed in PR0).
+
+Disclosed widenings in this delta, recorded as decisions like
+`collector_instances.configuration` in PR0: `ingestion_scopes.payload`
+and `fact_records.payload` are whole JSONB columns — column
+grants cannot narrow below the column, so the reader role can
+read scope and fact payloads beyond the keys these statements
+extract. The role must be provisioned with that in mind. Three
+PR0 least-privilege denials flip to grants by this delta and
+their live assertions move with it: `ingestion_scopes.payload`,
+`ingestion_scopes.scope_kind`, and `fact_records.fact_id`.
+
+### PR1 proofs (executed)
+
+Recorded after the wiring below landed; see the PR body for the
+commands. Unit/parity: per-leaf compute, parity, and bench
+suites under `api/status_collectors_*`,
+`api/status_ingester_detail_*`, and `api/status_pipeline_*`
+(OFF rollback byte-identical on every spelling, ON `local_ok`
+with zero core hits by stub counter, `CoreCallCounter`,
+default-transport tripwire, and AST `RouteClaims` per spelling,
+ON-no-store local 503 never-500 in both Accept shapes against
+the real DB-nil library, the D6 gate matrix, and differential
+parity against the standalone library mux and the OFF forward
+over that mux). Live (PostgreSQL 18):
+`TestStatusCollectorsLive`, `TestStatusIngesterDetailLive`,
+and `TestStatusPipelineLive` in `cmd/eshu-api/` serve each leaf
+through the real boot as a role holding only the extended
+manifest, byte-identical to the owner-backed mux over seeded
+rows, with least-privilege SQLState sweeps over the new grants,
+column-necessity drops for the new columns, grant-revoked-after-
+boot legs (a ready boot whose grant is revoked surfaces the
+library 500 on these strict routes — the boot probe gates only
+at boot), dead-DSN 503 legs, and the OFF pool-never-opened
+rollback. Measured numbers land in the PR body, not here, so
+this record cannot go stale against a re-run.
