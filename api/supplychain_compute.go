@@ -18,7 +18,9 @@ import (
 // this seam with the three advisory reads, and L-CIMG
 // (eshu-hq/eshu-api#297, #298, #299) with the three container-image
 // identity reads, and L-IMPACT (eshu-hq/eshu-api#300, #301, #302,
-// #303) with the four impact reads, on the same store-ready gate.
+// #303) with the four impact reads, and L-SBOM
+// (eshu-hq/eshu-api#304, #305, #306) with the three SBOM-attestation
+// attachment reads, on the same store-ready gate.
 // The routes keep their D6
 // wave entries (api/d6_wave.go) and the registerD6Wave loop picks
 // their terminals through d6WaveTerminal, behind the untouched D6
@@ -42,12 +44,12 @@ import (
 // empirically against coreserve v0.4.1 a DB-nil mux answers the
 // three advisory routes with the library's own store-down 500
 // ("advisory catalog read failed" and its siblings), not the dest
-// lanes' not-configured 503. So the seam splits the eleven wired
+// lanes' not-configured 503. So the seam splits the fourteen wired
 // routes by store need: the boot builds ONE mux (DB = the probed
 // supplyread reader pool when one is configured, nil otherwise) and
 // reports it through WithSupplyChainStoreReady; flag-ON store-backed
-// calls (the three advisory, three container-image, and four impact
-// routes) reach
+// calls (the three advisory, three container-image, four impact,
+// and three SBOM-attestation attachment routes) reach
 // the library only when the store is ready, and otherwise answer
 // the lane's local 503 before the library is touched, while the
 // static route serves from either mux. Empty
@@ -103,6 +105,15 @@ const (
 	supplyChainImpactFindingsPath  = "/api/v0/supply-chain/impact/findings"
 	supplyChainImpactCountPath     = "/api/v0/supply-chain/impact/findings/count"
 	supplyChainImpactInventoryPath = "/api/v0/supply-chain/impact/inventory"
+)
+
+// Store-backed route paths the D6 wave carries for L-SBOM
+// (#304, #305, #306): the SBOM-attestation attachment list, count,
+// and inventory reads, behind the same store-ready gate.
+const (
+	supplyChainSBOMAttachmentsPath = "/api/v0/supply-chain/sbom-attestations/attachments"
+	supplyChainSBOMCountPath       = "/api/v0/supply-chain/sbom-attestations/attachments/count"
+	supplyChainSBOMInventoryPath   = "/api/v0/supply-chain/sbom-attestations/attachments/inventory"
 )
 
 // SupplyChainRequestBudget bounds one local supply-chain library
@@ -161,7 +172,8 @@ func (s *Server) WithSupplyChainLibrary(h http.Handler) *Server {
 // WithSupplyChainStoreReady reports whether the attached library
 // mux was built over a probed reader pool (CoreServeDeps.DB), so
 // the store-backed routes (the three advisory, three
-// container-image identity, and four impact routes) may be handed
+// container-image identity, four impact, and three
+// SBOM-attestation attachment routes) may be handed
 // to it, and returns
 // the server for chaining. Default (zero value) is not ready:
 // flag-ON store-backed calls answer the local 503 before the
@@ -175,8 +187,9 @@ func (s *Server) WithSupplyChainStoreReady(ready bool) *Server {
 
 // d6WaveTerminal picks the terminal behind the D6 wave gate for one
 // wave entry: the scanner-contract route, the three advisory
-// routes, the three container-image identity routes, and the four
-// impact routes take the supply-chain flag switch; any other entry
+// routes, the three container-image identity routes, the four
+// impact routes, and the three SBOM-attestation attachment
+// routes take the supply-chain flag switch; any other entry
 // keeps the core forward.
 // The later supply-chain leaves add their entries here.
 func (s *Server) d6WaveTerminal(entry d6Route) http.HandlerFunc {
@@ -189,6 +202,8 @@ func (s *Server) d6WaveTerminal(entry d6Route) http.HandlerFunc {
 		return s.serveSupplyChainContainerRouted
 	case supplyChainImpactExplainPath, supplyChainImpactFindingsPath, supplyChainImpactCountPath, supplyChainImpactInventoryPath:
 		return s.serveSupplyChainImpactRouted
+	case supplyChainSBOMAttachmentsPath, supplyChainSBOMCountPath, supplyChainSBOMInventoryPath:
+		return s.serveSupplyChainSBOMRouted
 	default:
 		return s.serveD6Terminated
 	}
@@ -262,6 +277,29 @@ func (s *Server) serveSupplyChainImpactRouted(w http.ResponseWriter, r *http.Req
 // locally with zero core contact.
 func (s *Server) serveSupplyChainImpactLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveSupplyChainImpactLocalAs(w, r, true)
+}
+
+// serveSupplyChainSBOMRouted is the flag switch for the three
+// store-backed SBOM-attestation attachment routes: OFF serves the
+// core forward untouched; ON serves the local lane.
+func (s *Server) serveSupplyChainSBOMRouted(w http.ResponseWriter, r *http.Request) {
+	if s.supplyChainCompute {
+		s.serveSupplyChainSBOMLocal(w, r)
+		return
+	}
+	s.serveD6Terminated(w, r)
+}
+
+// serveSupplyChainSBOMLocal terminates one shared-key SBOM GET
+// locally with zero core contact.
+func (s *Server) serveSupplyChainSBOMLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveSupplyChainSBOMLocalAs(w, r, true)
+}
+
+// serveSupplyChainSBOMLocalAs is the SBOM lane's testable core:
+// the shared local serve behind the store-ready gate.
+func (s *Server) serveSupplyChainSBOMLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+	s.serveSupplyChainLocalAs(w, r, allScopes, true)
 }
 
 // serveSupplyChainImpactLocalAs is the impact lane's testable core:

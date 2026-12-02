@@ -13,10 +13,11 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 104 core files the Grants
+// pinnedCensusSources pins, by sha256, the 112 core files the Grants
 // census and the lane's execution rest on (one map entry per file:
 // 21 L-ADV files, the 12 L-CIMG files under their own comment
-// below, and the 71 L-IMPACT files under theirs) at the linked
+// below, the 71 L-IMPACT files under theirs, and the 8 L-SBOM
+// files under theirs) at the linked
 // parent module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261201152459-294076df39ba, coreserve v0.6.0): the store
 // SQL the census was taken from, plus the execution-deciding files
@@ -153,6 +154,20 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/338_supply_chain_impact_finding_supports.sql":                 "9355b094248c1efc43b060e499f5931ae9bdd3932fcbba20fbac996faf79f5e6",
 	"internal/storage/postgres/migrations/350_supply_chain_impact_finding_supports_stable_fact_key.sql": "ccc38b897b2e04bfed6fc0df1401d55e43a8e765da3cd1f4945a8030d83d62a1",
 	"internal/storage/postgres/migrations/362_supply_chain_impact_supports_key_presence.sql":            "401269fc49a983b3837dc5f7b0af63771596b888254bf9902babc9d441793da3",
+	// L-SBOM (#304/#305/#306): the attachment list and aggregate
+	// stores with their missing-evidence leg, row decode, the
+	// three route handlers, scope resolution, and store ports.
+	// collector_readiness.go and repository_selector.go are
+	// already pinned above. Zero new grant columns: every read
+	// lands on already-granted fact/scope/view/collector columns.
+	"internal/query/sbom_attestation_attachments.go":                                "a78715a0966b944f32fef00ca21fd908872a6def6eb2db2d731d470fe84fa2a4",
+	"internal/query/sbom_attestation_attachment_aggregates.go":                      "c6677bd8f745156f39e68cd12e67808c7a1b658ec335ae44e54f6b68c38d7c49",
+	"internal/query/sbom_attestation_attachment_evidence_rows.go":                   "688f01941b3871a9ad653fbe3a7df8ec45f75c1133facf48c1b43ebce2c1abfb",
+	"internal/query/sbom_attestation_attachment_rows.go":                            "91e38eb41c6adf8c61e8c64b741ccdbb848915b1547f4511b3e1d1c71deff447",
+	"internal/query/supply/chain/sbom_attachments.go":                               "cee78ab6bfb4afbf46383e45e42277ee7bd1d9cce400d40581e011ea6757836d",
+	"internal/query/supply/chain/sbom_attestation_attachment_aggregates_handler.go": "1aaa427625ad94c871cfc839a537937e96c4cb33b95ffab8027104297862f752",
+	"internal/query/supply/chain/sbom_attestation_attachment_scope.go":              "5498acd2de2ef614e4799f19c6ba9d2c5c38566951b641d701a944b1269d0ff4",
+	"internal/query/supply/chain/store_sbom_attestation.go":                         "164ba20490ad583ff3e84c5a6943126d53f44ccd6559ad257a3e4ceb083829cb",
 }
 
 // TestPinnedCensusSource fails when the linked core module's advisory

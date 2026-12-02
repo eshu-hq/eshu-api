@@ -11,7 +11,8 @@ import (
 
 // grants is the L-ADV + L-CIMG + L-IMPACT grant census of the
 // reader role (satellite eshu-hq/eshu-api#295, #296, #310, #297,
-// #298, #299, #300, #301, #302, #303), taken from the store SQL of
+// #298, #299, #300, #301, #302, #303; L-SBOM #304, #305, #306 adds
+// zero columns — see below), taken from the store SQL of
 // advisory.CatalogStore, advisory.EvidenceStore, the
 // container-image identity stores, and the impact stores at the pinned
 // parent (see grants_pin_test.go). coreserve v0.6.0 exports no
@@ -169,6 +170,24 @@ import (
 //     markers, vulnerability_source_states (+ packages),
 //     workflow_runs, and the container-image current view columns
 //     L-CIMG already grants.
+//
+// L-SBOM (#304/#305/#306) extends the same role with ZERO new
+// columns, re-verified live against this manifest as-is: the list
+// (sbom_attestation_attachments.go) and the GROUPING SETS count
+// plus inventory (sbom_attestation_attachment_aggregates.go) read
+// fact_records (fact_id, source_confidence, payload, scope_id,
+// generation_id, fact_kind, is_tombstone) joined to
+// ingestion_scopes (scope_id, active_generation_id) and
+// scope_generations (scope_id, generation_id, status) — all
+// granted above; the missing-evidence leg reads the
+// already-granted container_image_identity_current_supports view
+// (digest, canonical_writes, outcome, source_repository_ids,
+// workload_ids, service_ids); empty pages (including the scopeless
+// count) attach collector readiness from collector_instances
+// (collector_kind, enabled, deactivated_at and siblings already
+// granted); a non-canonical repository_id resolves through the
+// already-granted catalog read on ingestion_scopes (payload,
+// scope_kind). No row below changes for this leaf.
 //
 // The role also holds the schema probe's own rows
 // (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on
