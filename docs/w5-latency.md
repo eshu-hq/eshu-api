@@ -58,9 +58,10 @@ a served-work claim under load: the fan-out probe
 (`api/impact_resource_pool_test.go`, 10 ms fake sessions so
 statements overlap) measured a lone request peaking at exactly
 4 in-flight statements — the whole 4-slot shared semaphore —
-and 0 of 2 and 0 of 4 concurrent requests served (every
-request loses a selector leg to fail-fast overflow and answers
-the retryable verdict; deterministic over 3 runs). Verdict:
+and concurrent requests starved (0 of 4 in every run; 0 of 2 in
+most runs, 1 of 2 when scheduling avoided overlap — the probe
+uses no start barrier; whenever legs do overlap, each losing
+request answers the retryable verdict). Verdict:
 the shared pool cannot carry this route's 4-wide fan-out
 alongside any other graph consumer, so #424 keeps forwarding
 (census L4 outcome); the route reopens only with the

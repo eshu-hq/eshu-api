@@ -366,11 +366,14 @@ arbiter-conditioned shared-pool re-census ran before any flip
 (`api/impact_resource_pool_test.go`, paired bench in
 `api/impact_resource_bench_test.go` and docs/w5-latency.md).
 A lone request peaks at 4 in-flight statements — the entire
-4-slot shared semaphore — and at concurrency 2 and 4 zero
-requests served: every request needs all four selector legs,
-so any overlap with another graph consumer refuses a leg and
-fails the whole request with the retryable verdict, where the
-relay serves from core's own pool. The route keeps
+4-slot shared semaphore. Under concurrency the route collapses:
+every request needs all four selector legs, so overlap with
+another graph consumer refuses a leg and fails the whole
+request with the retryable verdict, where the relay serves
+from core's own pool (probe, no start barrier: concurrency 4
+served 0/4 in every run; concurrency 2 is scheduling-dependent,
+0/2 in most runs and 1/2 when the two requests happened not to
+overlap — a served rate no flip can rest on either way). The route keeps
 forwarding; it flips only after the graph-pool split/sizing
 decision the arbiter deferred to this evidence (no second
 pool or raised cap is taken in L4: the fleet ceiling in
