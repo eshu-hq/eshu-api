@@ -496,9 +496,19 @@ coreserve v0.6.0 pin:
 
 | Route | SQL reads (all already granted) |
 |---|---|
-| #304 list | `fact_records(fact_id, source_confidence, payload, scope_id, generation_id, fact_kind, is_tombstone)` ⋈ `ingestion_scopes(scope_id, active_generation_id)` ⋈ `scope_generations(scope_id, generation_id, status)` (`listSBOMAttestationAttachmentsQuery`); missing-evidence leg (anchor only): `container_image_identity_current_supports(digest, canonical_writes, outcome, source_repository_ids, workload_ids, service_ids)` + the same fact/scope join; empty page: `collector_instances` readiness; selector: `ingestion_scopes(payload, scope_kind)` |
-| #305 count | same fact/scope join under `GROUP BY GROUPING SETS` over `payload->>attachment_status/artifact_kind` (scopeless permitted); empty/scopeless answers still carry the `collector_readiness` envelope from `collector_instances` |
+| #304 list | `fact_records(fact_id, source_confidence, payload, scope_id, generation_id, fact_kind, is_tombstone)` ⋈ `ingestion_scopes(scope_id, active_generation_id)` ⋈ `scope_generations(scope_id, generation_id, status)` (`listSBOMAttestationAttachmentsQuery`); missing-evidence leg (anchor only): `container_image_identity_current_supports(digest, canonical_writes, outcome, source_repository_ids, workload_ids, service_ids)` + the same fact/scope join; empty page (list only): `collector_instances` readiness via `attachCollectorListReadiness`; selector: `ingestion_scopes(payload, scope_kind, scope_id)` |
+| #305 count | same fact/scope join under `GROUP BY GROUPING SETS` over `payload->>attachment_status/artifact_kind` (scopeless permitted); no `collector_readiness` envelope on any count answer — only the #304 list attaches it; anchored counts run the same view-backed missing-evidence probe the list runs (`CountSBOMAttestationAttachments` delegates to it), so `count?repository_id=` carries `image_to_sbom_evidence_missing` for a supported digest with no attachment |
 | #306 inventory | same join grouped by `attachment_status` (default) / `artifact_kind` / `subject_digest`, limit ≤500, offset ≤10000 |
+
+View attribution: the missing-evidence leg reads through the
+`security_invoker` view `container_image_identity_current_supports`,
+so it leans on the FULL invoker underlay L-CIMG grants, even
+though this leaf projects only six view columns and adds zero of
+its own. Settled empirically on PG18 per the L-CIMG block: a
+security-invoker view needs SELECT on the view's own columns AND
+on every underlying column its definition touches (either alone
+denies) — revoking any underlying column, even one this leaf never
+projects, 500s the anchored list at request time.
 
 Proofs: hermetic seam matrix + zero-core claims
 (`api/supplychain_sbom_compute_test.go`), differential parity vs

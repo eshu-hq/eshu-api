@@ -182,12 +182,16 @@ import (
 // granted above; the missing-evidence leg reads the
 // already-granted container_image_identity_current_supports view
 // (digest, canonical_writes, outcome, source_repository_ids,
-// workload_ids, service_ids); empty pages (including the scopeless
-// count) attach collector readiness from collector_instances
-// (collector_kind, enabled, deactivated_at and siblings already
-// granted); a non-canonical repository_id resolves through the
-// already-granted catalog read on ingestion_scopes (payload,
-// scope_kind). No row below changes for this leaf.
+// workload_ids, service_ids) on the FULL invoker underlay L-CIMG
+// grants (a security-invoker view needs every underlying column
+// its definition touches, not just the six this leaf projects);
+// only empty list pages attach collector readiness from
+// collector_instances (collector_kind, enabled, deactivated_at
+// and siblings already granted) — the count and inventory empty
+// answers carry no readiness envelope; a non-canonical
+// repository_id resolves through the already-granted catalog read
+// on ingestion_scopes (payload, scope_kind, scope_id). No row
+// below changes for this leaf.
 //
 // The role also holds the schema probe's own rows
 // (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on
@@ -378,7 +382,7 @@ var grants = []coreserve.AdminMutationGrant{
 // Grants returns the reader role's least-privilege manifest: USAGE on
 // public and eshu_security plus one column-level SELECT row per
 // table the supply-chain store SQL reads (the landed leaves L-ADV,
-// L-CIMG, and L-IMPACT). The boot
+// L-CIMG, L-IMPACT, and L-SBOM). The boot
 // probes the role against exactly these rows —
 // Probe checks censusColumns (the table/column pairs flattened from
 // this manifest) and nothing else; the schema-probe rows the fixture

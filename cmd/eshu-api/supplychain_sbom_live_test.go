@@ -141,6 +141,12 @@ func requireSBOMMatrix(t *testing.T, db *retireLiveDB, reader liveRole, referenc
 	if !strings.Contains(byRepo.Body.String(), "image_to_sbom_evidence_missing") {
 		t.Errorf("list by repo missing-evidence = %s, want image_to_sbom_evidence_missing (digest D leg)", byRepo.Body.String())
 	}
+	// The count runs the same view-backed probe, so the anchored
+	// count carries the same gap class.
+	countByRepo := bootScannerIdentical(b.handler, "key", sbomBase+"/count?repository_id=repo:acme/app-src", "")
+	if !strings.Contains(countByRepo.Body.String(), "image_to_sbom_evidence_missing") {
+		t.Errorf("count by repo missing-evidence = %s, want image_to_sbom_evidence_missing (digest D leg)", countByRepo.Body.String())
+	}
 	unknown := bootScannerIdentical(b.handler, "key", sbomBase+"?limit=10&workload_id=deploy/nope", "")
 	if !strings.Contains(unknown.Body.String(), "workload_to_image_evidence_missing") {
 		t.Errorf("unknown workload = %s, want workload_to_image_evidence_missing", unknown.Body.String())
@@ -188,6 +194,7 @@ func sbomTargetsLive() []string {
 	return []string{
 		sbomBase + "?limit=10&subject_digest=" + sbomDigestA,
 		sbomBase + "/count",
+		sbomBase + "/count?repository_id=repo:acme/app-src",
 		sbomBase + "/inventory?group_by=artifact_kind",
 	}
 }
