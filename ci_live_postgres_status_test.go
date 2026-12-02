@@ -15,7 +15,8 @@ import (
 // TestStatusCollectorReadinessLive,
 // TestStatusFreshnessCausalityLive,
 // TestStatusSemanticExtractionLive, TestStatusOperationsLive,
-// TestStatusOperatorControlPlaneLive) run in this sibling job so the
+// TestStatusOperatorControlPlaneLive, TestStatusGovernanceLive)
+// run in this sibling job so the
 // status family carries its own 5-minute cmd/eshu-api binary clock
 // instead of sharing the live-postgres one, the supply-chain
 // siblings' arrangement.
@@ -70,7 +71,7 @@ func TestLivePostgresStatusJobShape(t *testing.T) {
 func TestLivePostgresStatusFailOnSkip(t *testing.T) {
 	t.Parallel()
 
-	proofs := []string{"TestStatusIngestersLive", "TestStatusCollectorsLive", "TestStatusIngesterDetailLive", "TestStatusPipelineLive", "TestStatusCollectorReadinessLive", "TestStatusFreshnessCausalityLive", "TestStatusSemanticExtractionLive", "TestStatusOperationsLive", "TestStatusOperatorControlPlaneLive"}
+	proofs := []string{"TestStatusIngestersLive", "TestStatusCollectorsLive", "TestStatusIngesterDetailLive", "TestStatusPipelineLive", "TestStatusCollectorReadinessLive", "TestStatusFreshnessCausalityLive", "TestStatusSemanticExtractionLive", "TestStatusOperationsLive", "TestStatusOperatorControlPlaneLive", "TestStatusGovernanceLive"}
 	allPass := "=== RUN   TestStatusIngestersLive\n--- PASS: TestStatusIngestersLive (5.80s)\n" +
 		"=== RUN   TestStatusCollectorsLive\n--- PASS: TestStatusCollectorsLive (4.10s)\n" +
 		"=== RUN   TestStatusIngesterDetailLive\n--- PASS: TestStatusIngesterDetailLive (3.90s)\n" +
@@ -79,7 +80,8 @@ func TestLivePostgresStatusFailOnSkip(t *testing.T) {
 		"=== RUN   TestStatusFreshnessCausalityLive\n--- PASS: TestStatusFreshnessCausalityLive (4.00s)\n" +
 		"=== RUN   TestStatusSemanticExtractionLive\n--- PASS: TestStatusSemanticExtractionLive (3.80s)\n" +
 		"=== RUN   TestStatusOperationsLive\n--- PASS: TestStatusOperationsLive (4.00s)\n" +
-		"=== RUN   TestStatusOperatorControlPlaneLive\n--- PASS: TestStatusOperatorControlPlaneLive (3.90s)\nPASS\nok  \tcmd/eshu-api\t30.1s\n"
+		"=== RUN   TestStatusOperatorControlPlaneLive\n--- PASS: TestStatusOperatorControlPlaneLive (3.90s)\n" +
+		"=== RUN   TestStatusGovernanceLive\n--- PASS: TestStatusGovernanceLive (4.10s)\nPASS\nok  \tcmd/eshu-api\t30.1s\n"
 	runLaneScriptCases(t, "live-postgres-status", []laneScriptCase{
 		{name: "every proof passes", listed: proofs, log: allPass, wantOK: true},
 		{name: "proof skips", listed: proofs, log: strings.Replace(allPass, "--- PASS: TestStatusIngestersLive", "--- SKIP: TestStatusIngestersLive", 1)},

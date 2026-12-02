@@ -145,6 +145,18 @@ import (
 // and its generation_state joins read granted scope_generations
 // columns. #292 runs the operator selection: no delta.
 //
+// PR4 (#286 governance, W8a lane) adds one table: the audit
+// summary statement (governance/audit/store.go
+// governanceAuditSummarySQL, executed by reader.go Summary
+// behind StatusHandler.GovernanceAudit, auto-built by the mux
+// from the same pool) reads governance_audit_events
+// (actor_class, decision, event_type, occurred_at,
+// reason_code, scope_class) — aggregate-only, never
+// actor_id_hash or any hash/correlation column, the
+// failureread line. The leaf's snapshot leg runs the operator
+// selection PR1 censused: no other delta, and that selection's
+// fact-evidence read never touches fact_records.
+//
 // PR2 (#283 collector-readiness, #285 freshness-causality, #294
 // semantic-extraction) adds no rows: #283 runs #284's identical
 // operatorStatusSelection, #285 runs the pilot's identical
@@ -201,6 +213,10 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_work_items", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"admission_wait_attempts", "attempt_count", "claim_until", "conflict_domain", "conflict_key", "container_image_identity_claim_epoch", "container_image_identity_v2_authorized_status", "container_image_identity_v2_required", "container_image_identity_v3_authorized_status", "container_image_identity_v3_required", "created_at", "cross_scope_completion_ack_epoch", "cross_scope_interest_ack_epoch", "cross_scope_interest_unbounded", "cross_scope_producer_relevant", "cross_scope_replay_required", "domain", "failure_class", "failure_details", "failure_message", "generation_id", "interested_digests", "interested_image_refs", "interested_repository_ids", "last_attempt_at", "last_requeue_reason", "lease_owner", "next_attempt_at", "payload", "provenance_edge_identity_upgrade_required", "reopened_at", "replay_attempt_baseline", "scope_id", "source_paced_waits", "stage", "status", "updated_at", "visible_at", "work_item_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "governance_audit_events", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"actor_class", "decision", "event_type", "occurred_at", "reason_code", "scope_class"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "graph_projection_phase_state", Privilege: coreserve.AdminMutationPrivilegeSelect,

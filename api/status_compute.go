@@ -19,9 +19,11 @@ import (
 // The routes keep their D6 wave entries (api/d6_wave.go) and the
 // registerD6Wave loop picks their terminals through d6WaveTerminal,
 // behind the untouched D6 wave gate — the supply-chain shape
-// (api/supplychain_compute.go). The W8a status routes (#282, #286,
-// #287) pick theirs through w8aWaveTerminal below; no W8a route
-// flips in this PR.
+// (api/supplychain_compute.go). The W8a status routes pick theirs
+// through w8aWaveTerminal below: #286 governance flips there
+// (api/status_governance_compute.go), judged by the W8a
+// authorizer through the generalized core below, while #282
+// (deferred) and #287 (PR5) keep their W8a forwards.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the terminal
 // is serveD6Terminated, the core forward, and the library is never
@@ -140,12 +142,19 @@ func (s *Server) WithStatusStoreReady(ready bool) *Server {
 }
 
 // w8aWaveTerminal picks the terminal behind the W8a wave gate for
-// one wave entry. No W8a status route flips to local compute in
-// this PR (the #286/#287 leaves land in PR4/PR5), so every entry
-// keeps the core forward today; the switch exists so those leaves
-// add their entries here, the d6WaveTerminal shape.
-func (s *Server) w8aWaveTerminal(_ w8aRoute) http.HandlerFunc {
-	return s.serveW8aTerminated
+// one wave entry, the d6WaveTerminal shape: the #286 governance
+// spelling takes its status flag switch
+// (api/status_governance_compute.go); every other entry — #282
+// answer-narration (deferred on the NarrationPosture export) and
+// #287 hosted-readiness (PR5) included — keeps the W8a core
+// forward.
+func (s *Server) w8aWaveTerminal(entry w8aRoute) http.HandlerFunc {
+	switch entry.Path {
+	case statusGovernancePath:
+		return s.serveStatusGovernanceRouted
+	default:
+		return s.serveW8aTerminated
+	}
 }
 
 // serveStatusIngestersRouted is the flag switch for the ingesters
@@ -173,15 +182,27 @@ func (s *Server) serveStatusIngestersLocalAs(w http.ResponseWriter, r *http.Requ
 	s.serveStatusLocalAs(w, r, allScopes, false)
 }
 
-// serveStatusLocalAs is the testable core of the local lane;
-// allScopes is the resolved caller scope (always true behind the
-// wave gate today) and needsStore splits the store-backed routes
-// from the static-plus-enrichment list. Order mirrors
-// serveD6TerminatedAs: unconfigured origin, family authorizer, then
-// the library under the request budget — reached on a store-backed
-// route only when the boot reported the reader store ready. The
-// dispatch outcome is filed from the answer actually written.
+// serveStatusLocalAs is the D6 lane's entry to the shared local
+// core: the D6 family authorizer and deny message.
 func (s *Server) serveStatusLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, needsStore bool) {
+	s.serveStatusLocalAsAuth(w, r, allScopes, needsStore, authorizeD6SharedKey, d6FamilyDenyMessage)
+}
+
+// serveStatusLocalAsAuth is the testable core of the local lane;
+// allScopes is the resolved caller scope (always true behind the
+// wave gates today), needsStore splits the store-backed routes
+// from the static-plus-enrichment list, and authorize/denyMessage
+// are the calling lane's own family authorizer pair — the D6
+// entries pass authorizeD6SharedKey/d6FamilyDenyMessage, the W8a
+// governance entry passes authorizeW8aSharedKey/
+// w8aFamilyDenyMessage, so each lane names its own authorizer
+// (the pairs are textually identical today; the per-class D8
+// divergence hooks here). Order mirrors serveD6TerminatedAs:
+// unconfigured origin, family authorizer, then the library under
+// the request budget — reached on a store-backed route only when
+// the boot reported the reader store ready. The dispatch outcome
+// is filed from the answer actually written.
+func (s *Server) serveStatusLocalAsAuth(w http.ResponseWriter, r *http.Request, allScopes bool, needsStore bool, authorize func(bool) bool, denyMessage string) {
 	start := time.Now()
 	if s.core == nil {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
@@ -190,13 +211,13 @@ func (s *Server) serveStatusLocalAs(w http.ResponseWriter, r *http.Request, allS
 		return
 	}
 	family := classifyFamily(r.URL.Path)
-	if !authorizeD6SharedKey(allScopes) {
+	if !authorize(allScopes) {
 		if tel := s.telemetry; tel != nil {
 			tel.observeAuthorizer(family, decisionDeny)
 		}
 		s.dispatchOutcome(r, viaNative, outcomeDenied, 0, false)
 		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
-			d6FamilyDenyMessage)
+			denyMessage)
 		return
 	}
 	if tel := s.telemetry; tel != nil {
