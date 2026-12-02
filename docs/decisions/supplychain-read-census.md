@@ -189,9 +189,14 @@ reader lane pins the primary at this pin and the pinned opener
 refuses a standby at connect, so this lane pins too; replica
 routing is a later routing change, not a grant change. Grant
 census from the opened SQL at parent
-`v0.0.0-20261201104524-9673ef548772` (digest-pinned in
+`v0.0.0-20261201231856-daa8cadef078` (digest-pinned in
 `internal/supplyread/grants_pin_test.go`); render every row
-through `coreserve.AdminMutationGrant.Statement` to the role:
+through `coreserve.AdminMutationGrant.Statement` to the role.
+Re-censused at the v0.6.1 parent: 32 of the 33 pinned files are
+byte-identical to the v0.6.0 pin and only `impact/findings.go`
+changed, its delta confined to the now-granted watermark columns
+(`SelectWinnersWatermarkQuery` reads the per-shard watermark rows
+migrations 382-390 add):
 
 | Object | Privilege | Columns |
 |---|---|---|

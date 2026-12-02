@@ -37,7 +37,7 @@ import (
 //     endpoints; the guard bar is therefore at least the G6d probe's
 //     (#603, #606). The upstream login-path injectable HTTP client seam
 //     (core auth wiring Deps.LoginHTTPClient, pinned go/coreserve
-//     v0.6.0 — eshu#11862 covered the testers only) is fed by the strict
+//     v0.6.1 — eshu#11862 covered the testers only) is fed by the strict
 //     internal/idpegress login client this step builds, without which
 //     the mux stays unbuilt; enforced egress is provided by merged
 //     eshu-hq/eshu-api#619. The live roll waits on the egress policy of
