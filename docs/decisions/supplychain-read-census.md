@@ -479,3 +479,14 @@ store-down, and OFF-rollback legs
 the sweep runs as its own top-level live test over its own
 scratch database), and the dest-side overhead benches
 (`api/supplychain_impact_bench_test.go`).
+
+## Leaf in flight: L-SBOM (#304/#305/#306)
+
+Stacked on the L-IMPACT branch. The pre-census (recorded on
+#304) derived zero new grant columns for this leaf at the
+coreserve v0.6.0 pin: list, count, and inventory read only
+already-granted fact/scope columns, the already-granted
+`container_image_identity_current_supports` view (missing-evidence
+leg), and `collector_instances` (readiness). This leaf re-verifies
+that derivation against the live least-privilege differential and
+records the outcome below.
