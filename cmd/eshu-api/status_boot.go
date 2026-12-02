@@ -21,9 +21,10 @@ import (
 //   - OFF (default): only the flag is read; no library mux is built,
 //     source is never called, and the family keeps its core
 //     forwards.
-//   - ON: the scoped-token chain builds first (the supply-chain
-//     chain builder, refusing under this lane's flag). A broken
-//     scoped-token registry refuses the boot. With no enforcement
+//   - ON: the scoped-token chain resolves first — the shared
+//     chain source the supply-chain lanes build through (see
+//     applyStatusComputeChained for which flag a refusal names).
+//     A broken scoped-token registry refuses the boot. With no enforcement
 //     source (an empty shared key and no scoped-token file) the
 //     lane stays unmounted — an unenforced library mux would
 //     answer anonymously (dev mode) while the flag-off gate fails
@@ -48,6 +49,21 @@ import (
 //     while ON refuses the boot inside the mux build (the
 //     library's own startup contract). Values are never logged.
 func applyStatusCompute(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, log *slog.Logger) error {
+	return applyStatusComputeChained(srv, getenv, apiKey, source, nil, log)
+}
+
+// applyStatusComputeChained is applyStatusCompute with the boot's
+// shared chain source: the status mux is built over the ONE
+// scoped-token chain build the supply-chain read and suppression
+// muxes share (the census's "shared scoped-token chain build"), so
+// every library mux judges credentials through the identical
+// chain. The boot runs this lane last, so a co-enabled
+// supply-chain lane builds the chain first and a broken registry
+// refuses under that lane's flag; with only this flag on, this
+// lane builds it and refuses under its own flag, exactly as a
+// direct build would. A nil chains builds the chain directly, the
+// shape the boot unit suites pin.
+func applyStatusComputeChained(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
 	on := api.StatusComputeEnabled(getenv)
 	srv.WithStatusCompute(on)
 	if !on {
@@ -56,7 +72,7 @@ func applyStatusCompute(srv *api.Server, getenv func(string) string, apiKey stri
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	scoped, err := buildSupplyChainChainForFlag(getenv, apiKey, log, api.StatusComputeEnvVar)
+	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.StatusComputeEnvVar)
 	if err != nil {
 		return err
 	}
@@ -155,7 +171,16 @@ func buildStatusMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) strin
 // one call, kept for the boot parity suite; a nil mux with no
 // error is the no-enforcement-source outcome.
 func buildStatusLibrary(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
-	scoped, err := buildSupplyChainChainForFlag(getenv, apiKey, log, api.StatusComputeEnvVar)
+	return buildStatusLibraryChained(getenv, apiKey, db, instruments, nil, log)
+}
+
+// buildStatusLibraryChained is buildStatusLibrary resolving the
+// chain through the boot's shared chain source, the
+// applyStatusComputeChained shape for callers that build the mux
+// without applying the lane. A nil chains builds the chain
+// directly.
+func buildStatusLibraryChained(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, chains *supplyChainChainSource, log *slog.Logger) (http.Handler, error) {
+	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.StatusComputeEnvVar)
 	if err != nil || scoped == nil {
 		return nil, err
 	}

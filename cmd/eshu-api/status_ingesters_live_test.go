@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -300,11 +301,16 @@ func requireStatusIngestersLeastPrivilege(t *testing.T, db *retireLiveDB, r live
 // assertStatusParity is assertBootScannerParity with the status
 // payloads' volatile fields scrubbed before the body comparison:
 // the snapshot embeds the serving instant (as_of, age_seconds) and
-// durations measured from it (oldest ages, the health reason's
-// "observed … ago" text), which differ between any two sequential
-// calls on any backend. Everything else — status, headers, and
-// every non-volatile byte after canonical re-marshal — must match
-// exactly.
+// durations measured from it (the oldest_* age fields, and the one
+// health reason that renders a time.Duration — "recent producer
+// activity observed %s ago" in the pinned parent's status health
+// derivation), which differ between any two sequential calls on
+// any backend. The reasons arrays are NOT dropped: only the
+// rendered duration inside each reason string is normalized, so
+// reason templates and their embedded counts still compare and a
+// reason divergence cannot hide behind this scrub. Everything else
+// — status, headers, and every non-volatile byte after canonical
+// re-marshal — must match exactly.
 func assertStatusParity(t *testing.T, name string, got, want *httptest.ResponseRecorder, skip map[string]bool) {
 	t.Helper()
 	if got.Code != want.Code {
@@ -344,11 +350,24 @@ func scrubbedStatusBody(t *testing.T, body string) string {
 	return string(out)
 }
 
+// statusReasonDuration matches one rendered Go duration (a run of
+// number+unit groups such as "45s" or "1m2.5s") inside a health
+// reason string. Counts ("3 work items") carry no attached unit and
+// never match, so they stay compared.
+var statusReasonDuration = regexp.MustCompile(`(?:[0-9]+(?:\.[0-9]+)?(?:ns|µs|us|ms|s|m|h))+`)
+
 func scrubStatusValue(v any) {
 	switch node := v.(type) {
 	case map[string]any:
-		for _, key := range []string{"as_of", "age_seconds", "oldest_age", "oldest_outstanding_age", "oldest_outstanding_age_ms", "oldest_pending_age", "oldest_claimable_age", "reasons"} {
+		for _, key := range []string{"as_of", "age_seconds", "oldest_age", "oldest_outstanding_age", "oldest_outstanding_age_ms", "oldest_pending_age", "oldest_claimable_age"} {
 			delete(node, key)
+		}
+		if reasons, ok := node["reasons"].([]any); ok {
+			for i, reason := range reasons {
+				if text, ok := reason.(string); ok {
+					reasons[i] = statusReasonDuration.ReplaceAllString(text, "<dur>")
+				}
+			}
 		}
 		for _, child := range node {
 			scrubStatusValue(child)
@@ -356,6 +375,30 @@ func scrubStatusValue(v any) {
 	case []any:
 		for _, child := range node {
 			scrubStatusValue(child)
+		}
+	}
+}
+
+// TestScrubStatusBodyKeepsReasonTemplates pins the narrowed scrub:
+// two bodies whose health reasons differ only in the rendered
+// duration scrub equal, while a different reason template or count
+// still differs after the scrub — a reason divergence cannot hide
+// behind the volatile-fields scrub.
+func TestScrubStatusBodyKeepsReasonTemplates(t *testing.T) {
+	t.Parallel()
+
+	base := `{"health":{"state":"healthy","reasons":["recent producer activity observed 45s ago","3 work items are dead-lettered"]},"as_of":"2026-01-01T00:00:00Z"}`
+	sameTemplate := `{"health":{"state":"healthy","reasons":["recent producer activity observed 1m2.5s ago","3 work items are dead-lettered"]},"as_of":"2026-01-01T00:01:00Z"}`
+	if scrubbedStatusBody(t, base) != scrubbedStatusBody(t, sameTemplate) {
+		t.Errorf("duration-only reason difference must scrub equal:\ngot  %s\nwant %s", scrubbedStatusBody(t, base), scrubbedStatusBody(t, sameTemplate))
+	}
+	for name, other := range map[string]string{
+		"template": `{"health":{"state":"healthy","reasons":["recent producer activity observed 45s ago","queue has dead-letter work"]}}`,
+		"count":    `{"health":{"state":"healthy","reasons":["recent producer activity observed 45s ago","4 work items are dead-lettered"]}}`,
+		"missing":  `{"health":{"state":"healthy","reasons":["recent producer activity observed 45s ago"]}}`,
+	} {
+		if scrubbedStatusBody(t, base) == scrubbedStatusBody(t, other) {
+			t.Errorf("%s: reason divergence scrubbed away; bodies must stay different", name)
 		}
 	}
 }

@@ -314,6 +314,43 @@ func TestApplyStatusComputeOnWithStoreReachesLibraryOverPool(t *testing.T) {
 	}
 }
 
+// TestStatusComputeSharesSupplyChainSourceBuild pins the shared
+// scoped-token chain: with the supply-chain read lane and the
+// status lane co-enabled (the boot order in boot.go), the chain
+// builds once through the boot's source and the status apply
+// reuses that identical result — proven by handing the status
+// apply an environment whose scoped-token registry is broken,
+// which a rebuild would refuse under the status flag. The status
+// mux built over the shared chain still serves the list locally.
+func TestStatusComputeSharesSupplyChainSourceBuild(t *testing.T) {
+	t.Parallel()
+
+	chains := &supplyChainChainSource{}
+	core, hits := countingCore(t)
+	srv := api.NewServer(core.URL, "key")
+	readEnv := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
+	if err := applySupplyChainComputeChained(srv, readEnv, "key", missingSupplySource(t), chains, discardLog()); err != nil {
+		t.Fatalf("read chained apply: err = %v, want nil", err)
+	}
+	if !chains.built || chains.scoped == nil {
+		t.Fatalf("chains = %+v, want one built chain", chains)
+	}
+	first := chains.scoped
+	brokenEnv := bootEnv(map[string]string{
+		api.StatusComputeEnvVar: "true",
+		scopedTokensFileEnv:     "/nonexistent/scoped-tokens.json",
+	})
+	if err := applyStatusComputeChained(srv, brokenEnv, "key", missingStatusSource(t), chains, discardLog()); err != nil {
+		t.Fatalf("status chained apply rebuilt the chain: err = %v, want reuse of the first build", err)
+	}
+	if chains.scoped != first {
+		t.Fatal("the memoized chain result changed across applies")
+	}
+	if rec := bootServeSupply(srv, "key", "/api/v0/status/ingesters"); rec.Code != http.StatusOK || hits.Load() != 0 {
+		t.Errorf("list over the shared chain = %d with %d core hits, want the local 200", rec.Code, hits.Load())
+	}
+}
+
 // TestApplyStatusComputeOnSourceErrorRefusesBoot pins that a reader
 // refusal (invalid configuration, budget overflow) refuses the boot
 // instead of degrading silently.

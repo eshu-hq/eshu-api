@@ -214,10 +214,10 @@ func (s *server) build() (*boot, error) {
 	// before the suppression writer, which sums its demand.
 	supplyReaders := newSupplyChainReaderRuntime(b, srv, os.Getenv, s.log)
 	b.supplyChainReader = supplyReaders
-	// One scoped-token chain serves both supply-chain muxes (the
-	// read mux here and the suppression writer mux below): the
-	// first ON lane builds it, the second reuses the identical
-	// result.
+	// One scoped-token chain serves the supply-chain muxes (the
+	// read mux here and the suppression writer mux below) and the
+	// status mux further down: the first ON lane builds it, the
+	// later lanes reuse the identical result.
 	supplyChains := &supplyChainChainSource{}
 	if err := applySupplyChainComputeChained(srv, os.Getenv, s.apiKey, supplyReaders.source, supplyChains, s.log); err != nil {
 		return fail(err)
@@ -255,7 +255,7 @@ func (s *server) build() (*boot, error) {
 	// full-sum validation.
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders
-	if err := applyStatusCompute(srv, os.Getenv, s.apiKey, statusReaders.source, s.log); err != nil {
+	if err := applyStatusComputeChained(srv, os.Getenv, s.apiKey, statusReaders.source, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
 	if localAuthEnabled(os.Getenv) {

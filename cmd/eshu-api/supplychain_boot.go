@@ -61,12 +61,12 @@ func applySupplyChainCompute(srv *api.Server, getenv func(string) string, apiKey
 }
 
 // applySupplyChainComputeChained is applySupplyChainCompute with
-// the boot's shared chain source: the read mux and the
-// suppression writer mux (L-SUPPRESS #443) are built over ONE
-// buildSupplyChainChain result, so both muxes judge credentials
-// through the identical scoped-token chain (arbiter ruling on
-// #443). A nil chains builds the chain directly, the pre-writer
-// behavior the boot unit suites pin.
+// the boot's shared chain source: the read mux, the suppression
+// writer mux (L-SUPPRESS #443), and the status mux (#289) are
+// built over ONE buildSupplyChainChain result, so every mux judges
+// credentials through the identical scoped-token chain (arbiter
+// ruling on #443). A nil chains builds the chain directly, the
+// pre-writer behavior the boot unit suites pin.
 func applySupplyChainComputeChained(srv *api.Server, getenv func(string) string, apiKey string, source supplyChainReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
 	on := api.SupplyChainComputeEnabled(getenv)
 	srv.WithSupplyChainCompute(on)
@@ -112,9 +112,10 @@ func applySupplyChainComputeChained(srv *api.Server, getenv func(string) string,
 }
 
 // supplyChainChainSource memoizes one buildSupplyChainChain
-// result for the boot, so the read mux and the suppression writer
-// mux share the identical scoped-token chain (arbiter ruling on
-// #443: one shared auth chain across both muxes). Sharing is safe
+// result for the boot, so the read mux, the suppression writer
+// mux, and the status mux share the identical scoped-token chain
+// (arbiter ruling on #443: one shared auth chain across the
+// muxes). Sharing is safe
 // by construction: the chain result is a resolver value plus the
 // enforcement verdict, both read-only after the build — the same
 // resolver already judges concurrent requests on one mux, so a
