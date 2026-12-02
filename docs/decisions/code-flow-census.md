@@ -9,11 +9,14 @@ below). The pdg-summary lane (#384) has since landed dark behind
 pin, same 1-method admission, same grant manifest, same reader
 pool, same primary-only rule; its classification row below is
 updated in that change, and live enablement stays blocked on the
-same gates. The taint-path lane (#386) has since landed dark
-behind `ESHU_API_CODE_FLOW_TAINT_PATH_COMPUTE` on the same terms;
-its classification row below is updated in that change. This record observes
+same gates. The reaching-def lane (#385) and taint-path lane
+(#386) have since landed dark behind
+`ESHU_API_CODE_FLOW_REACHING_DEF_COMPUTE` and
+`ESHU_API_CODE_FLOW_TAINT_PATH_COMPUTE` on the same terms; their
+classification rows below are updated in those changes, and live
+enablement stays blocked on the same gates. This record observes
 the four Code-flow read routes and authorizes the pilot lanes
-(#383 first, then #384/#386 on the same terms) to proceed dark
+(#383 first, then #384/#385/#386 on the same terms) to proceed dark
 (flag default OFF). It changes no behavior,
 grants no credential, enables nothing live, and migrates nothing until
 the proof checklist below is green. Any lane move after this census
@@ -63,7 +66,7 @@ termination, any live flag enablement, and any apilib/code extraction.
 | --- | --- | --- | --- | --- | --- |
 | 383 | `POST /api/v0/code/flow/cfg-summary` (pilot) | Postgres-only, `ListCodeFlow` Kind `cfg_summary` (1-method admission `contracts/code-flow-read-admission.md:21-37`; SQL `ListActiveCodeFlowFactsSQL` verified below) | shared-key terminates natively; scoped tokens, OIDC bearers, browser sessions relay explicitly until D8-grade parity; credential-less dest 401 with zero core contact (`api/code_flow_terminate.go:98-128`, `contracts/code-flow-termination.md:36-49`). Shared-key-only until P5; no widening in the pilot | read-query P2-PG, bounded read, no mutation surface (`contracts/code-flow-read-admission.md:39-44`) | primary-pinned pilot; replica DEFERRED (no per-op lag/causal contract pinned; live enablement needs the re-census plus a written consistency contract) |
 | 384 | `POST /api/v0/code/flow/pdg-summary` | Postgres-only, `ListCodeFlow` Kind `pdg_summary` (same pin, same 1 method, same `ListActiveCodeFlowFactsSQL` — the kind-parameterized read names the same tables and columns, so the pilot grant manifest below covers this lane unchanged) | same as #383 | read-query P2-PG | primary-pinned, same rule as the pilot; dark lane landed behind `ESHU_API_CODE_FLOW_PDG_SUMMARY_COMPUTE` (default OFF) |
-| — | `POST /api/v0/code/flow/reaching-def` | Postgres-only, `ListCodeFlow` Kind `reaching_def` (same pin, same 1 method) | same as #383 | read-query P2-PG | DEFERRED |
+| 385 | `POST /api/v0/code/flow/reaching-def` | Postgres-only, `ListCodeFlow` Kind `reaching_def` (same pin, same 1 method, same `ListActiveCodeFlowFactsSQL` — the kind-parameterized read names the same tables and columns, so the pilot grant manifest below covers this lane unchanged) | same as #383 | read-query P2-PG | primary-pinned, same rule as the pilot; dark lane landed behind `ESHU_API_CODE_FLOW_REACHING_DEF_COMPUTE` (default OFF) |
 | 386 | `POST /api/v0/code/flow/taint-path` | Postgres-only, `ListCodeFlow` Kind `taint_path` (same pin, same 1 method, same `ListActiveCodeFlowFactsSQL` — the kind-parameterized read names the same tables and columns, so the pilot grant manifest below covers this lane unchanged; the taint decode shapes the `code_taint_evidence`/`code_interproc_evidence` fact kinds, not the dataflow rows) | same as #383 | read-query P2-PG | primary-pinned, same rule as the pilot; dark lane landed behind `ESHU_API_CODE_FLOW_TAINT_PATH_COMPUTE` (default OFF) |
 
 Kind-to-fact dispatch is core-owned and verified in the parent source:
@@ -249,8 +252,8 @@ evidence showing zero core-origin calls plus store-query spans
 
 | ADR leg | Pilot proof | Status in this census |
 | --- | --- | --- |
-| Census: no reachable `forwardToCore` on the ON lane | `AssertNoCorePath` RouteClaim per (pattern, handler, credential class) for cfg-summary ON; pdg/reaching/taint still forward | LANDED dark with the pilot lane: `TestCodeFlowCfgSummaryCensus` + `TestCodeFlowCfgSummaryWaveTerminalSelector`; pdg-summary joined with #384: `TestCodeFlowPdgSummaryCensus`; taint-path joined with #386: `TestCodeFlowTaintPathCensus` (reaching-def still forwards) |
-| Runtime: zero core-origin calls | counting-transport / `InstallCoreCallCounter` delta 0 on the P-READ proof (`coreCalls=0`) | LANDED: `TestCodeFlowCfgSummaryProofRead` (positive control `TestZeroCore_PositiveControlRelayCountsOne` retained); pdg-summary: `TestCodeFlowPdgSummaryProofRead`; taint-path: `TestCodeFlowTaintPathProofRead` |
+| Census: no reachable `forwardToCore` on the ON lane | `AssertNoCorePath` RouteClaim per (pattern, handler, credential class) for cfg-summary ON | LANDED dark with the pilot lane: `TestCodeFlowCfgSummaryCensus` + `TestCodeFlowCfgSummaryWaveTerminalSelector`; pdg-summary joined with #384: `TestCodeFlowPdgSummaryCensus`; reaching-def joined with #385: `TestCodeFlowReachingDefCensus`; taint-path joined with #386: `TestCodeFlowTaintPathCensus` (no flow route still forwards when its flag is on) |
+| Runtime: zero core-origin calls | counting-transport / `InstallCoreCallCounter` delta 0 on the P-READ proof (`coreCalls=0`) | LANDED: `TestCodeFlowCfgSummaryProofRead` (positive control `TestZeroCore_PositiveControlRelayCountsOne` retained); pdg-summary: `TestCodeFlowPdgSummaryProofRead`; reaching-def: `TestCodeFlowReachingDefProofRead`; taint-path: `TestCodeFlowTaintPathProofRead` |
 | Runtime: store-query spans | >= 1 `postgresql/read` span through the real reader path (coreserve reader over the least-privilege pool) | LANDED: one span per real query at the `internal/codeflowread` connector, proven over the real coreserve reader on a scripted database |
 | Differential parity | body + status + selected-headers equal vs core for the corpus outcomes (200 bounded evidence, 400 repo-required/malformed, 403 grant-denied, 501 unsupported profile, fixed-message 500, store-unavailable 503, graph-deadline 504, retryable 503 with `Retry-After`, unfollowed redirect) in both negotiated shapes, cfg-summary only — plus the non-canonical-selector divergence case above. Header parity is body/status/selected-headers only: the dispatch layer sets correlation headers and drops `Content-Length` by design, so "bytes unmodified" never meant all headers | LANDED as byte parity against the directly mounted coreserve handler (same core code) for 200, 400 repo-required/malformed, fixed-message 500, store-unavailable 503, and the unsupported-language 200, in both negotiated shapes, plus the divergence 400 (`TestCodeFlowCfgSummaryOnServesLocally`, `TestCodeFlowCfgSummaryOnCoreOrder`). The OFF lane keeps `TestCodeFlowTerminatedMatchesRelayByteForByte` for the full relay corpus |
 | Latency | gate + authorizer overhead bound (`BenchmarkCodeFlowTerminatedPOST` vs `BenchmarkCodeFlowRelayPOST` pattern, `contracts/code-flow-termination.md:62-67`) plus the pilot's store-leg baseline at production scale | REQUIRED before any live enablement; not claimed by the dark lane |
