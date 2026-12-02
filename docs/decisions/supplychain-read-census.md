@@ -144,17 +144,18 @@ routes with the library's own store-down 500 (`advisory catalog
 read failed` and siblings),
 not the sibling lanes' not-configured 503, because the serve
 wiring always installs a value store over the (nil) reader. So
-the seam splits the eleven wired routes by store need over ONE mux
-(one static scanner-contract route plus ten store-backed routes:
+the seam splits the fourteen wired routes by store need over ONE mux
+(one static scanner-contract route plus thirteen store-backed routes:
 the three advisory reads, since L-CIMG below the three
-container-image identity reads, and since L-IMPACT below the four
-impact reads):
+container-image identity reads, since L-IMPACT below the four
+impact reads, and since L-SBOM below the three SBOM-attestation
+attachment reads):
 the boot builds it with `DB` = the probed reader pool when one is
 ready, nil otherwise, and reports it via
 `WithSupplyChainStoreReady`. Flag ON with no DSN (or a failed
-probe): scanner-contract 200 local, the ten store-backed routes
+probe): scanner-contract 200 local, the thirteen store-backed routes
 answer the dest local 503 before the library is touched. Flag ON
-with the reader: all eleven local. Flag OFF: byte-for-byte forwards,
+with the reader: all fourteen local. Flag OFF: byte-for-byte forwards,
 unchanged. That no-store boot-time split is the whole of the
 never-the-500 claim: a census grant revoked after a ready boot
 answers the library's own store-down 500 at request time, exactly
@@ -479,3 +480,50 @@ store-down, and OFF-rollback legs
 the sweep runs as its own top-level live test over its own
 scratch database), and the dest-side overhead benches
 (`api/supplychain_impact_bench_test.go`).
+
+## Leaf outcome: L-SBOM (#304/#305/#306)
+
+Behind the same flag and store-ready gate, the three
+SBOM-attestation attachment reads now serve the shared-key class
+locally through the same library mux. Fourteen wired routes
+total: one static scanner-contract route plus thirteen
+store-backed routes (three advisory, three container-image, four
+impact, three SBOM). No new pool, flag, or budget term.
+
+Grant verdict: **zero new columns**, re-derived and proven live
+with `internal/supplyread/grants.go` unchanged. Per route, at the
+coreserve v0.6.0 pin:
+
+| Route | SQL reads (all already granted) |
+|---|---|
+| #304 list | `fact_records(fact_id, source_confidence, payload, scope_id, generation_id, fact_kind, is_tombstone)` ⋈ `ingestion_scopes(scope_id, active_generation_id)` ⋈ `scope_generations(scope_id, generation_id, status)` (`listSBOMAttestationAttachmentsQuery`); missing-evidence leg (anchor only): `container_image_identity_current_supports(digest, canonical_writes, outcome, source_repository_ids, workload_ids, service_ids)` + the same fact/scope join; empty page (list only): `collector_instances` readiness via `attachCollectorListReadiness`; selector: `ingestion_scopes(payload, scope_kind, scope_id)` |
+| #305 count | same fact/scope join under `GROUP BY GROUPING SETS` over `payload->>attachment_status/artifact_kind` (scopeless permitted); no `collector_readiness` envelope on any count answer — only the #304 list attaches it; anchored counts run the same view-backed missing-evidence probe the list runs (`CountSBOMAttestationAttachments` delegates to it), so `count?repository_id=` carries `image_to_sbom_evidence_missing` for a supported digest with no attachment |
+| #306 inventory | same join grouped by `attachment_status` (default) / `artifact_kind` / `subject_digest`, limit ≤500, offset ≤10000 |
+
+View attribution: the missing-evidence leg reads through the
+`security_invoker` view `container_image_identity_current_supports`,
+so it leans on the FULL invoker underlay L-CIMG grants, even
+though this leaf projects only six view columns and adds zero of
+its own. Settled empirically on PG18 per the L-CIMG block: a
+security-invoker view needs SELECT on the view's own columns AND
+on every underlying column its definition touches (either alone
+denies) — revoking any underlying column, even one this leaf never
+projects, 500s the anchored list at request time.
+
+Proofs: hermetic seam matrix + zero-core claims
+(`api/supplychain_sbom_compute_test.go`), differential parity vs
+standalone and vs OFF forward
+(`api/supplychain_sbom_parity_test.go`), live
+`TestSupplyChainSBOMLive`
+(`cmd/eshu-api/supplychain_sbom_live_test.go`, in the
+live-postgres-supplychain job): matrix in `auto` and
+`force_generic_plan`, least-privilege, necessity (dropping
+`fact_records.payload`, `fact_records.source_confidence`, or the
+view's `digest` from the as-is manifest refuses store-ready and
+the SBOM legs answer the local 503), grant-revoked-after-boot,
+store-down, and OFF rollback. Differentiating seeds: a digest
+with a container support but no attachment (visible only via
+`image_to_sbom_evidence_missing`) and inventory buckets distinct
+per dimension. Census pins extended by eight SBOM execution
+files (112 total) in `internal/supplyread/grants_pin_test.go`;
+benches in `api/supplychain_sbom_bench_test.go`.
