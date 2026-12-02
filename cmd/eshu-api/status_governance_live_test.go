@@ -5,6 +5,7 @@ package main
 
 import (
 	"database/sql"
+	"fmt"
 	"net/http"
 	"os"
 	"slices"
@@ -133,4 +134,47 @@ func TestStatusGovernanceLive(t *testing.T) {
 	})
 	t.Run("store down", func(t *testing.T) { requireStatusSnapshotDeadDSN(t, targets) })
 	t.Run("off rollback", func(t *testing.T) { requireStatusSnapshotOffRollback(t, db, reader, targets) })
+	// Last: the scaled seed must not disturb the legs above.
+	t.Run("scaled measurement", func(t *testing.T) { requireStatusGovernanceScaled(t, db, reader, reference) })
+}
+
+// seedStatusGovernanceScaled plants the scaled governance
+// state: the collectors-shaped fleet spine (one active
+// generation and evidence row per scope, enabled instances,
+// outstanding reducer work items) for the snapshot leg, plus
+// statusScaledGovernanceAuditRows audit events spread across
+// the decisions, event types, actor classes, reason codes,
+// and scope class the audit summary aggregates — so both
+// payload legs read production-like volume.
+func seedStatusGovernanceScaled(t *testing.T, db *retireLiveDB) {
+	t.Helper()
+	seedStatusCollectorsScaled(t, db)
+	now := time.Now().UTC()
+	db.exec(t, fmt.Sprintf(`INSERT INTO governance_audit_events (event_id, event_type, actor_class, scope_class, decision, reason_code, occurred_at, persisted_at)
+SELECT 'st-gov-scale-' || g,
+CASE g %% 2 WHEN 0 THEN 'route_admission' ELSE 'data_export' END,
+CASE g %% 2 WHEN 0 THEN 'operator' ELSE 'service' END,
+'global',
+CASE g %% 3 WHEN 0 THEN 'allowed' WHEN 1 THEN 'denied' ELSE 'unavailable' END,
+CASE g %% 3 WHEN 0 THEN 'policy_allowed' WHEN 1 THEN 'scope_denied' ELSE 'policy_missing' END,
+$1, $1 FROM generate_series(1, %d) AS g`, statusScaledGovernanceAuditRows), now)
+	db.exec(t, `ANALYZE governance_audit_events`)
+}
+
+// requireStatusGovernanceScaled is the scaled before/after
+// measurement for the governance flip (#286). Governance is
+// the W8a leaf, but the lane around the library-owned read is
+// the same shape the D6 leaves measure — one reader-pool hop
+// replacing one core HTTP hop — so this leg reuses
+// measureStatusScaled directly. The timed serve runs over the
+// scaled snapshot spine plus the audit volume at the default
+// env (the matrix legs already pin both governance env arms).
+func requireStatusGovernanceScaled(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler) {
+	t.Helper()
+	seedStatusGovernanceScaled(t, db)
+	measureStatusScaled(t, db, reader, reference, statusScaledLeg{
+		name:   "governance",
+		target: "/api/v0/status/governance",
+		seed:   fmt.Sprintf("scopes=%d summary_rows=%d instances=%d work_items=%d audit_rows=%d decisions=3 event_types=2 actor_classes=2", statusScaledScopes, statusScaledScopes, statusScaledInstances, statusScaledWorkItems, statusScaledGovernanceAuditRows),
+	})
 }

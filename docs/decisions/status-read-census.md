@@ -713,7 +713,7 @@ these numbers.
 ## PR4 governance leaf: #286 (W8a lane)
 
 Derived before wiring from the pinned handler and store SQL
-(coreserve v0.6.2, parent `internal/query/status_governance.go`,
+(coreserve v0.7.0, parent `internal/query/status_governance.go`,
 `internal/query/status_mappers.go`,
 `internal/storage/postgres/governance/audit/{store,reader,helpers}.go`,
 `internal/query/serve_router.go`,
@@ -855,5 +855,26 @@ never granted), column-necessity drops on
 `governance_audit_events.occurred_at`, a grant-revoked-after-
 boot leg surfacing the library's audit-summary 500, a
 dead-DSN 503 leg, and the OFF pool-never-opened rollback.
-Measured numbers land in the PR body, not here, so this
-record cannot go stale against a re-run.
+Scaled evidence (executed 2026-12-02, shared host, `-race`
+build, throwaway PostgreSQL 18 container): the `scaled
+measurement` leg of `TestStatusGovernanceLive` seeds a
+fleet-shaped state (2,000 active `ingestion_scopes` with
+active generations, 2,000 `collector_evidence_summary` rows,
+50 enabled `collector_instances`, 2,000 pending
+`fact_work_items`, plus 10,000 `governance_audit_events`
+rows spread across 3 decisions, 2 event types, 2 actor
+classes, and 3 reason codes — 1,312-byte payload: the
+governance projection carries only the semantic-extraction
+section plus the audit summary and env posture) and times the
+flag-ON local lane through the real boot (statusread pool +
+library mux, zero core contact) against the flag-OFF forward
+to a core serving the owner-DB reference mux, 15 alternating
+A/B rounds after 3 warmups per arm, both arms first pinned to
+the reference body, ratio asserted inside the D6 1.50 stop
+threshold on every live run: local median 27,769,809 ns/op
+vs relay 31,886,898 (ratio 0.871). As on PR1–PR3, the read
+cost itself is library-owned and identical on both arms; the
+leg proves the dest lane around it adds no pathology at
+scale, and no production wall-time claim rides these numbers.
+Per-leg spot numbers land in the PR body, not here, so the
+rest of this record cannot go stale against a re-run.

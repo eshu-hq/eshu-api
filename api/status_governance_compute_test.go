@@ -222,9 +222,10 @@ func TestStatusGovernanceOnGateMatrix(t *testing.T) {
 }
 
 // TestStatusGovernanceOnDenyBranchShapePinned pins the
-// unreachable deny branch: the W8a family 403 (the W8a
-// authorizer and message, not the D6 pair) with zero library
-// contact.
+// unreachable deny branch: the W8a family 403 with zero
+// library contact. The deny message is shared with D6
+// (identical text), so this pin guards the deny shape and
+// telemetry, not pair identity.
 func TestStatusGovernanceOnDenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
