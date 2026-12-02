@@ -11,7 +11,6 @@ import (
 	"time"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
@@ -120,8 +119,13 @@ type QueryRunner struct {
 	retryDelay  time.Duration
 }
 
-// Compile-time proof the runner satisfies the coreserve graph port.
-var _ coreserve.GraphQuery = (*QueryRunner)(nil)
+// QueryRunner structurally satisfies the coreserve GraphQuery
+// port (Run + RunSingle). The compile-time proof lives in
+// cmd/eshu-api/impact_boot.go, beside the only production wiring:
+// importing coreserve here would drag the full library (and its
+// cgo tree-sitter chain) into every graphread test binary,
+// including the live-neo4j lane, which this package must stay
+// light enough to run anywhere the delta runner runs.
 
 // NewQueryRunner builds a QueryRunner over sessions after
 // validating cfg, with its own slots semaphore. Production boot

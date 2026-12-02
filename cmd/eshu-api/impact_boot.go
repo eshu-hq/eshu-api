@@ -25,6 +25,11 @@ import (
 // identically; GovernanceAudit stays nil here, so the local lane
 // appends no read-authz audit rows.
 
+// Compile-time proof the graphread QueryRunner satisfies the
+// coreserve graph port. It lives here, not in internal/graphread,
+// so graphread never imports coreserve (see query_runner.go).
+var _ coreserve.GraphQuery = (*graphread.QueryRunner)(nil)
+
 // Pin deployment values for the impact mux, set explicitly (no
 // dest precedent sets them today; census "Vehicle").
 const (
