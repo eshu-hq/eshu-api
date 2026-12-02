@@ -32,6 +32,7 @@ const (
 	reasonUnclassified = "unclassified"
 	reasonNoSession    = "no_session"
 	reasonOverflow     = "overflow"
+	reasonRefused      = "refused"
 )
 
 // ReadError is a classified graph-read failure. Classification consults the

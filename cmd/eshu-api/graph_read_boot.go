@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"context"
+
+	"github.com/eshu-hq/eshu-api/internal/graphread"
+)
+
+// graphReadPoolCloser is the drain closer name of the shared
+// graph-read driver (eshu-hq/eshu-api#169, #415).
+const graphReadPoolCloser = "graph_read"
+
+// graphReadRuntime is the boot's one memoized graph source
+// (arbiter ruling Q1.7 on the impact L1 adapter; the
+// supplyChainReaderRuntime.source shape). The delta-union lane
+// and the impact lane share one driverFactory and one slots
+// semaphore sized PoolSize == ConcurrencyCap through
+// graphread.Source, preserving the fleet ceiling in
+// internal/graphread/budget.go (4 x (1+1) = 8): two independent
+// pools or semaphores on the same server would queue on driver
+// acquire and break that invariant. Config stays
+// ESHU_API_GRAPH_READ_* via graphread.LoadConfig for both lanes —
+// impact-specific names for the same server/database would invite
+// lanes reading different graphs.
+//
+// The first ON lane to ask loads the config and opens the source;
+// an invalid config refuses the boot under that lane's flag name
+// (each caller wraps the error, the buildSupplyChainMuxForFlag
+// precedent). The closer is registered once, as graph_read, on
+// the first successful open. With both flags off nothing here is
+// read or opened. Not safe for concurrent use; the boot is
+// sequential.
+type graphReadRuntime struct {
+	b      *boot
+	getenv func(string) string
+
+	// Production seams; tests replace them on their own runtime.
+	loadConfig func(func(string) string, string) (graphread.Config, bool, error)
+	openSource func(graphread.Config) (*graphread.Source, error)
+
+	loadBuilt bool
+	cfg       graphread.Config
+	enabled   bool
+	loadErr   error
+
+	openBuilt bool
+	source    *graphread.Source
+	openErr   error
+}
+
+// newGraphReadRuntime returns a runtime over the production
+// seams. It is built before the first lane that can ask (the
+// delta-union lane) and handed to every later graph consumer.
+func newGraphReadRuntime(b *boot, getenv func(string) string) *graphReadRuntime {
+	return &graphReadRuntime{
+		b:          b,
+		getenv:     getenv,
+		loadConfig: graphread.LoadConfig,
+		openSource: graphread.OpenSource,
+	}
+}
+
+// load reads the graph-read configuration once. enabled=false
+// with no error is the absent opt-in (the asking lane's missing
+// piece); a non-nil error is an invalid configuration the asking
+// lane refuses its boot with.
+func (rt *graphReadRuntime) load() (graphread.Config, bool, error) {
+	if rt == nil {
+		return graphread.Config{}, false, nil
+	}
+	if !rt.loadBuilt {
+		rt.loadBuilt = true
+		rt.cfg, rt.enabled, rt.loadErr = rt.loadConfig(rt.getenv, rt.getenv(graphBackendEnvVar))
+	}
+	return rt.cfg, rt.enabled, rt.loadErr
+}
+
+// open returns the shared source, opening it on first ask. It
+// returns (nil, nil) when the opt-in is absent: the caller has
+// already filed that as its missing piece through load. The
+// driver dials lazily, so opening never contacts the server.
+func (rt *graphReadRuntime) open() (*graphread.Source, error) {
+	if rt == nil {
+		return nil, nil
+	}
+	cfg, enabled, err := rt.load()
+	if err != nil || !enabled {
+		return nil, err
+	}
+	if !rt.openBuilt {
+		rt.openBuilt = true
+		rt.source, rt.openErr = rt.openSource(cfg)
+		if rt.openErr == nil {
+			source := rt.source
+			rt.b.opened(graphReadPoolCloser, func(ctx context.Context) { _ = source.Close(ctx) })
+		}
+	}
+	return rt.source, rt.openErr
+}
