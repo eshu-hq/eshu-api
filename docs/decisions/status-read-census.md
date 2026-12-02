@@ -709,3 +709,150 @@ and PR2, the read cost itself is library-owned and identical
 on both arms; the legs prove the dest lane around it adds no
 pathology at scale, and no production wall-time claim rides
 these numbers.
+
+## PR4 governance leaf: #286 (W8a lane)
+
+Derived before wiring from the pinned handler and store SQL
+(coreserve v0.6.2, parent `internal/query/status_governance.go`,
+`internal/query/status_mappers.go`,
+`internal/storage/postgres/governance/audit/{store,reader,helpers}.go`,
+`internal/query/serve_router.go`,
+`internal/query/serve_adapters_core.go`); the live sweep in
+this PR validates or corrects every row below, and the proofs
+paragraph at the end of this section records the executed
+outcome. This is the first status leaf on the W8a wave: the
+route keeps its frozen `w8aWave` entry and the untouched
+`w8aReadGate`, and its terminal swaps through
+`w8aWaveTerminal` behind the same `ESHU_API_STATUS_COMPUTE`
+flag. The shared-key class serves locally; foreign classes
+keep the W8a explicit relay (`w8aRelayExplicit`), credential-
+less and junk-cookie callers keep the dest 401, and flag OFF
+is the byte-identical `serveW8aTerminated` forward. The other
+two W8a status routes do not move: #282 answer-narration stays
+deferred on the `NarrationPosture` export and #287
+hosted-readiness waits for PR5's graph adapter.
+
+### #286 governance
+
+`GET /api/v0/status/governance` (`getGovernanceStatus`,
+status_governance.go:55). Three legs, all already wired by
+the PR0 boot — this PR changes no boot code:
+
+- Snapshot leg: `operatorStatusSelection()` (the identical
+  selection #284/#283/#291/#292 run) through
+  `StatusHandler.StatusReader`, which the mux builds over
+  `CoreServeDeps.DB` (`newCoreStatusReader`,
+  serve_router.go:108). A read failure answers the library
+  500 `governance status read failed`. The payload projects
+  only the report's semantic-extraction section, but the
+  full operator selection executes, so its grant set is the
+  landed PR1 operator set. In particular the collector
+  fact-evidence read behind this selection never touches
+  `fact_records` (its aggregate is the resweep-maintained
+  `collector_evidence_summary` PR1 granted); the
+  `fact_records` columns in the manifest are #293's, not
+  this leaf's.
+- Audit leg: `StatusHandler.GovernanceAudit.Summary`, built
+  by the mux from the same `CoreServeDeps.DB`
+  (`CoreGovernanceAuditStore(writer, …)`,
+  serve_router.go:128; a nil DB yields a nil reader,
+  serve_adapters_core.go:60-62) — no dest-side wiring. One
+  statement (`governanceAuditSummarySQL`, store.go:96-124,
+  executed by reader.go `Summary`) over
+  `governance_audit_events` reading exactly `event_type`,
+  `actor_class`, `scope_class`, `decision`, `reason_code`,
+  `occurred_at`. A read failure answers the library 500
+  `governance audit summary read failed`. A summary with
+  values overrides the env seed counts and promotes an
+  unset/`not_configured` audit state to `observed`
+  (status_governance.go:72-77); an empty table leaves the
+  env posture untouched.
+- Env leg: `GovernanceStatusConfigFromEnv(getenv, apiKey !=
+  "")` over the raw boot getenv (`cmd/eshu-api/status_boot.go:160`
+  — the two-key `statusGateGetenv` allowlist filters only
+  the mux `Getenv`, never this read). Every
+  `ESHU_GOVERNANCE_*` key (mode, state, source kind, policy
+  revision hash, auth/tenant/workspace/egress/retention
+  modes, redaction/audit states, extension mode, the three
+  section/decision counts, reasons, and the three audit
+  seed counts) flows through `normalizeGovernanceConfig`
+  into the payload, and `Mode` additionally derives
+  `all_scope_route_policy`. Zero `Governance` is not the
+  env-empty posture (it loses `TokenConfigured`, flipping
+  the derived auth mode to `none`), so every parity oracle
+  for this route is built with
+  `GovernanceStatusConfigFromEnv` over the same env, never
+  zero deps. Executed nuance: the governance route is not
+  itself refused by a multi-tenant or unrecognized mode —
+  a DB-nil mux in those modes still reaches the handler
+  (the snapshot 500 below); the mode refusals land on the
+  library's grant-bound routes, not this readback.
+
+DB-nil behavior (executed against the real pinned mux
+before wiring, correcting the prep note that predicted a
+200): both handler legs are nil-guarded in
+`getGovernanceStatus`, but under the mux the snapshot
+reader is a non-nil guard, so a DB-nil mux answers the
+library 500 `governance status read failed` — the handler's
+env-only degrade is dead under the mux, exactly like #294's
+zero-shape 200. Gate verdict: `needsStore` true; flag ON
+with no probed reader pool answers the dest local 503
+before the library, never that 500 and never a degraded
+env-only answer where core would show real audit counts.
+
+W8a authorizer: the local lane must judge with
+`authorizeW8aSharedKey` + `w8aFamilyDenyMessage`, not the
+D6 pair `serveStatusLocalAs` hardcodes today. The two
+authorizers and messages are textually identical at this
+pin, so behavior is unchanged, but the shared core is
+generalized (authorizer + deny message as parameters, the
+D6 entry keeping its pair) so the W8a lane names its own
+authorizer — the per-class D8 divergence hook and the
+deny-shape pin depend on it. Outcome filing
+(`fileStatusOutcome`) is lane-neutral and reused as-is.
+
+Grant verdict: exactly one new table row —
+`governance_audit_events` (`event_type`, `actor_class`,
+`scope_class`, `decision`, `reason_code`, `occurred_at`),
+the audit summary statement's full projection. Never
+`actor_id_hash` (or `scope_id_hash`, `correlation_id`): the
+summary is aggregate-only and the failureread line holds.
+No function grants (the SQL is inline). The snapshot leg's
+operator selection adds nothing over the landed manifest.
+
+### PR4 proofs (executed)
+
+Recorded after the wiring below landed; see the PR body for
+the commands. Unit/parity: `api/status_governance_compute_test.go`,
+`api/status_governance_parity_test.go`, and
+`api/status_governance_bench_test.go` (OFF rollback
+byte-identical through `serveW8aTerminated`, ON `local_ok`
+with zero core hits by stub counter, `CoreCallCounter`,
+default-transport tripwire, and AST `RouteClaims`,
+ON-no-store local 503 never-500 in both Accept shapes
+against the real DB-nil library, the W8a gate matrix —
+foreign relay, junk-cookie 401 — the W8a deny-branch pin,
+differential parity against the standalone library mux and
+the OFF forward over that mux in both governance env arms
+— `ESHU_GOVERNANCE_*` unset, and set
+(`hosted_single_tenant`/`enforcing`) — with the oracle
+built through `GovernanceStatusConfigFromEnv` in each arm,
+never zero deps; the DB-nil spot-check gains this route's
+`governance status read failed` 500, and
+`TestStatusOnWiresLandedLeavesOnly` drops governance from
+the untouched forwards, leaving #282/#287 pinned there).
+Live (PostgreSQL 18): `TestStatusGovernanceLive` in
+`cmd/eshu-api/` serves the route through the real boot as a
+role holding only the extended manifest, byte-identical to
+the owner-backed mux over seeded `governance_audit_events`
+rows whose allowed/denied/unavailable decisions carry the
+payload's audit counts, in both summary gate states and
+both governance env arms (the set arm's mode/state surface
+in the payload while the DB summary overrides the env seed
+counts), with least-privilege SQLState sweeps (`actor_id_hash`
+never granted), a column-necessity drop on
+`governance_audit_events.decision`, a grant-revoked-after-
+boot leg surfacing the library's audit-summary 500, a
+dead-DSN 503 leg, and the OFF pool-never-opened rollback.
+Measured numbers land in the PR body, not here, so this
+record cannot go stale against a re-run.
