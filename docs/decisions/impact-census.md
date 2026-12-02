@@ -135,7 +135,9 @@ wiring and one adapter, not handlers.
   at their leaf — never the whole env), `Profile` and
   `GraphBackend` set explicitly (no dest precedent sets them
   today; pin deployment values are production/neo4j).
-- Graph adapter (the one local gap): coreserve v0.6.2 exports
+- Graph adapter (the one local gap): the pinned coreserve
+  (v0.6.2 at census time, v0.7.0 since the #654 pin bump — the
+  pilot suites pass unchanged on v0.7.0) exports
   the `GraphQuery` alias (`Run`+`RunSingle`) but no Neo4j graph
   builder (`serve.go:46-48`: built by the binary), and no
   graph-read sentinel — the identity trap the bridged face

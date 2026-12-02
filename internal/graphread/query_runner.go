@@ -30,7 +30,7 @@ import (
 // the bridged core sentinel face (CoreGraphError), not the apilib
 // delta verdicts, because the pinned impact handlers decide
 // 503/504 by errors.Is against core's querycontract sentinels,
-// which coreserve v0.6.2 does not export. Execution policy
+// which the pinned coreserve does not export. Execution policy
 // otherwise mirrors core and the delta runner, which already
 // agree: 10 s per statement, 2 attempts with a 25 ms pause on
 // unavailability only, fail-fast overflow on the shared slots
@@ -55,7 +55,7 @@ const (
 
 // CoreGraphError is the bridged core sentinel face. Core's impact
 // handlers classify by errors.Is(err, querycontract.ErrGraphUnavailable
-// / ErrGraphReadDeadline); coreserve v0.6.2 exports no such
+// / ErrGraphReadDeadline); the pinned coreserve exports no such
 // sentinel and dest's apilib sentinels are distinct errors.New
 // values despite identical text (pin neo4j_read_policy.go
 // documents exactly this identity trap), so reusing the delta
