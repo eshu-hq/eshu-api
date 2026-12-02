@@ -332,13 +332,12 @@ func TestCodeFlowCfgSummaryWaveTerminalSelector(t *testing.T) {
 	if db.queries.Load() != 1 {
 		t.Errorf("statements = %d, want 1", db.queries.Load())
 	}
-	if srv.WithCodeFlowCfgSummaryHandler(nil).codeFlowCfgSummaryHandler != nil {
-		t.Error("a nil handler must leave the lane unconfigured")
-	}
-
 	slash := serveCodeFlowCfg(production, codeFlowCfgSummaryPath+"/", codeFlowCfgCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
 		t.Errorf("slash twin = %d %q, want the library 404", slash.Code, slash.Body.String())
+	}
+	if srv.WithCodeFlowCfgSummaryHandler(nil).codeFlowCfgSummaryHandler != nil {
+		t.Error("a nil handler must leave the lane unconfigured")
 	}
 }
 
