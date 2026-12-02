@@ -14,11 +14,13 @@ package api
 // is TestCodeFlowPdgSummaryProofRead below.
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -283,5 +285,92 @@ func TestCodeFlowPdgSummaryDenyBranch(t *testing.T) {
 	}
 	if db.queries.Load() != 0 || core.hits != 0 {
 		t.Errorf("deny: statements %d core hits %d, want 0 and 0", db.queries.Load(), core.hits)
+	}
+}
+
+// TestCodeFlowPdgSummaryOnCoreOrder pins core's answer order on
+// the pdg ON lane against the directly mounted handler's bytes:
+// the documented non-canonical-selector 400 and name-selector 400
+// (prod resolves them; the dark lane has no Neo4j/Content).
+func TestCodeFlowPdgSummaryOnCoreOrder(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"non-canonical selector", codeFlowParityBody},
+		{"name selector", `{"repo_id":"my-repo"}`},
+	} {
+		handler, db := codeFlowPdgScriptedHandler(t, nil)
+		_, production, core, counter := codeFlowPdgServer(t, handler, nil)
+		want := codeFlowPdgReferenceAnswer(t, tc.body, "", nil)
+		rec := serveCodeFlowCfg(production, codeFlowPdgSummaryPath, tc.body, "")
+		if rec.Code != http.StatusBadRequest || rec.Body.String() != want.Body.String() {
+			t.Errorf("%s: %d %q, want core's 400 %q", tc.name, rec.Code, rec.Body.String(), want.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `did not match any indexed repository`) {
+			t.Errorf("%s: body = %q, want core's selector 400", tc.name, rec.Body.String())
+		}
+		if db.queries.Load() != 0 || core.hits != 0 {
+			t.Errorf("%s: statements %d core hits %d, want 0 and 0", tc.name, db.queries.Load(), core.hits)
+		}
+		counter.AssertZero(t, tc.name)
+	}
+}
+
+// TestCodeFlowPdgSummaryBudgetExpiryAnswersRetryable503 pins the
+// pdg lane's own budget message: a library that returns without
+// writing after the request budget expired gets the retryable 503
+// carrying the pdg fixed message (not cfg's), and files
+// local_retryable_503. An already-expired parent context makes
+// the budget expire deterministically.
+func TestCodeFlowPdgSummaryBudgetExpiryAnswersRetryable503(t *testing.T) {
+	t.Parallel()
+
+	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	tel := NewTelemetry(nil)
+	srv, _, core, _ := codeFlowPdgServer(t, silent, tel)
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	req := codeFlowCfgRequest(codeFlowPdgSummaryPath, codeFlowCfgCanonicalBody, "").WithContext(ctx)
+	rec := httptest.NewRecorder()
+	srv.serveCodeFlowPdgSummaryLocalAs(rec, req, true)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expiry = %d %q, want the lane retryable 503", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Retry-After"); got != codeFlowLocalBudgetRetryAfter {
+		t.Errorf("Retry-After = %q, want %q", got, codeFlowLocalBudgetRetryAfter)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, codeFlowPdgSummaryBudgetMessage) ||
+		!strings.Contains(body, `"reason":"`+reasonTimeout+`"`) {
+		t.Errorf("expiry body = %q, want the pdg budget message with reason timeout", body)
+	}
+	if strings.Contains(rec.Body.String(), codeFlowCfgSummaryBudgetMessage) {
+		t.Errorf("expiry body carries the cfg budget message: %q", rec.Body.String())
+	}
+	if got := tel.snapshot().dispatches["code_flow"][viaNative][outcomeLocalRetryable]; got != 1 {
+		t.Errorf("code_flow native local_retryable_503 = %d, want 1", got)
+	}
+	if core.hits != 0 {
+		t.Errorf("core hits = %d, want 0", core.hits)
+	}
+}
+
+// TestCodeFlowPdgSummaryUnconfiguredMessageText pins the pdg
+// lane's own unconfigured-503 message text (not cfg's).
+func TestCodeFlowPdgSummaryUnconfiguredMessageText(t *testing.T) {
+	t.Parallel()
+
+	_, production, _, _ := codeFlowPdgServer(t, nil, nil)
+	rec := serveCodeFlowCfg(production, codeFlowPdgSummaryPath, codeFlowCfgCanonicalBody, "")
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "code-flow pdg-summary compute is not configured") {
+		t.Errorf("no handler body = %q, want the pdg unconfigured message", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "cfg-summary compute is not configured") {
+		t.Errorf("no handler body carries the cfg message: %q", rec.Body.String())
 	}
 }
