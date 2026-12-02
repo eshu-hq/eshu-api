@@ -104,8 +104,9 @@ func (rt *supplyChainReaderRuntime) source() (*supplyChainReader, []string, erro
 //     the admin mutation pools, the delta-union reader pool, the
 //     collector-failure reader pool, and the supply-chain reader pool.
 //     Overflow refuses the boot. Later openers (suppression writer,
-//     code-flow reader, status reader) extend this five-term prefix
-//     to the full eight-term sum; every earlier opener validates its
+//     code-flow reader, status reader, impact reader) extend
+//     this five-term prefix to the full nine-term sum; every
+//     earlier opener validates its
 //     own prefix.
 //  3. Acquire telemetry: the auth library's, else the mutation
 //     runtime's, else the collector-failure reader's, else

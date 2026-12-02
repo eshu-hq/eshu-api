@@ -402,3 +402,51 @@ of queued selector waves and any pool split/raise stay L8
 evidence, and the standing flag-ON DEFERs (credential
 consent, sentinel export) still gate any live claim.
 
+## L5-head: impactread integration
+
+LANDED (dark, flag `ESHU_API_IMPACT_COMPUTE`): `internal/impactread`
+is wired at boot (`cmd/eshu-api/impact_reader_boot.go`, mirroring
+`internal/supplyread`): its own `ESHU_API_IMPACT_READ_DSN` /
+`ESHU_API_IMPACT_READ_MAX_CONNS` (default/min 2), role
+`eshu_api_impact_read`, lazy primary-pinned pool, dest-owned
+probe, and store-ready reporting into the impact mux as
+`CoreServeDeps.DB` + `Instruments`. The borrowed supply handle
+of the pilot era is removed (ruling Q2.4): no lane rides
+another lane's role. Readiness splits as the pilot comment
+foreshadowed — graph-only routes require `graphReady`, PG-legged
+routes additionally require `dbReady` (`WithImpactDBReady`,
+`api/impact_compute.go`) — and flag ON without a ready reader
+answers the local 503 on PG legs, never the relay. The reader
+joins the primary line as the ninth and last `SaturatingAdd`
+term in impact boot as last opener (45/33 at sibling defaults;
+the status lane's joint check becomes the eight-term prefix),
+and the boot inserts the impact reader before
+`applyImpactCompute`, after the status reader. The grant census
+was re-verified at the current pin (coreserve v0.7.0 /
+eshu/go 40ea787acb5d, superseding the v0.6.2/8b87ff census the
+package landed with): all 36 digest-pinned source files are
+byte-identical across the bump, so no grant row changed and
+only the module-version assertions moved
+(`internal/impactread/grants_pin_test.go`).
+
+Grant census of the impact reader role (from
+`internal/impactread.Grants`; the live fixture additionally
+grants the schema-probe rows, USAGE plus SELECT on
+`eshu_schema_migrations`, exactly as the sibling reader lanes):
+
+| Object | Privilege | Columns |
+|---|---|---|
+| `public` (schema) | `USAGE` | — |
+| `public.content_entities` | `SELECT` | `end_line, entity_id, entity_name, entity_type, language, metadata, relative_path, repo_id, source_cache, start_line` |
+| `public.content_files` | `SELECT` | `content, language, line_count, relative_path, repo_id` |
+| `public.content_substring_index_state` | `SELECT` | `singleton, state` |
+
+The live least-privilege proof sits in
+`cmd/eshu-api/impact_reader_live_test.go` (`ESHU_TEST_PG_DSN`-gated,
+fail-on-skip): a role holding only `Grants` probes compatible
+and reads the granted columns, while ungranted columns and
+every write are `42501`. It registers in the existing
+`live-postgres` lane (a `TestImpact…Live` name in `cmd/eshu-api`
+is selected by that lane's `-run 'Live'` census and excluded
+from no sibling), so no new CI job is added here; the L8
+combined lane still owes the live PG+Neo4j serve proof.

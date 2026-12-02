@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -15,8 +16,8 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
-// Impact boot (epic #69, L3 vehicle + #415 pilot; census
-// docs/decisions/impact-census.md, arbiter ruling Q2/Q3). This is
+// Impact boot (epic #69, L3 vehicle + #415 pilot, L5-head reader;
+// census docs/decisions/impact-census.md, arbiter ruling Q2/Q3). This is
 // the impact-specific mux builder: buildSupplyChainMuxForFlag
 // stays untouched and still Graph:nil — the supply-chain read
 // and suppression mux surfaces must never silently gain a graph.
@@ -39,9 +40,10 @@ const (
 
 // applyImpactCompute reads the impact compute flag once at boot
 // and wires the lane. It runs after the status reader, before
-// localAuth; it opens no PG pool
-// (no poolbudget term joins in this PR — Bolt demand is not on
-// the primary line, and the borrowed handle opens nothing).
+// localAuth; its reader pool (impact_reader_boot.go) joins the
+// primary line as the ninth and last term, so this lane's joint
+// check is the final full-sum validation (the status lane's
+// eight-term check becomes a prefix).
 //
 //   - OFF (default): only the flag is read; no mux is built, the
 //     graph source is never asked, and the family keeps its core
@@ -51,22 +53,27 @@ const (
 //     enforcement source the lane stays unmounted — an
 //     unenforced library mux would answer anonymously (dev
 //     mode) — one error-level line names the missing source,
-//     and no graph opens.
+//     and no graph or reader pool opens.
 //   - ON with an enforcement source asks the shared graph
 //     runtime: invalid graph config refuses the boot under this
 //     flag (unless an earlier ON lane already refused); absent
 //     graph config logs the missing piece and the mux builds
 //     store-free, so the flipped graph-only route answers the
 //     local 503, never the relay. With the graph open, the mux
-//     builds over its QueryRunner and the pilot serves locally.
-//   - DB is borrowed-or-nil (ruling Q2.1): the supply reader's
-//     DB iff that reader was already built and probed ready in
-//     this boot, else nil. This step never calls the supply
-//     source itself — that would open the supply pool under the
-//     impact flag, past the code-flow joint check. A
-//     supply-probe failure therefore darkens supply routes only,
-//     never the pilot. Values are never logged.
-func applyImpactCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, b *boot, chains *supplyChainChainSource, log *slog.Logger) error {
+//     builds over its QueryRunner.
+//   - DB is the impact reader's own probed pool (ruling Q2.4):
+//     source is asked only here, after the graph check, so an
+//     invalid graph config refuses before any pool opens.
+//     Invalid reader configuration or a primary-line overflow
+//     refuses the boot. With a missing piece (no reader DSN, a
+//     probe that did not pass) one error-level line names it
+//     and the mux builds with no DB: graph-only routes serve
+//     locally while PG-legged routes answer the local 503 at
+//     the seam, never the relay. With the reader, the mux
+//     builds over its pool and PG legs serve. The borrowed
+//     supply handle of the pilot era is gone: no lane rides
+//     another lane's role. Values are never logged.
+func applyImpactCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source impactReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
 	on := api.ImpactComputeEnabled(getenv)
 	srv.WithImpactCompute(on)
 	if !on {
@@ -106,31 +113,30 @@ func applyImpactCompute(srv *api.Server, getenv func(string) string, apiKey stri
 			"flag", api.ImpactComputeEnvVar,
 			"missing", "graph read ("+graphread.EnvURI+")")
 	}
-	db, instruments := impactBorrowedReader(b)
+	reader, missing, err := impactLaneReader(source)
+	if err != nil {
+		return fmt.Errorf("eshu-api: impact compute (%s): %w", api.ImpactComputeEnvVar, err)
+	}
+	var db *sql.DB
+	var instruments *coreserve.Instruments
+	if len(missing) > 0 {
+		log.Error("impact compute is on but the PG-legged reads are unconfigured; graph-only routes still serve locally",
+			"flag", api.ImpactComputeEnvVar,
+			"missing", strings.Join(missing, ", "))
+	} else {
+		db, instruments = reader.DB, reader.Instruments
+	}
 	mux, err := buildImpactMuxForFlag(scoped, getenv, apiKey, db, query, instruments, log, api.ImpactComputeEnvVar)
 	if err != nil {
 		return err
 	}
-	srv.WithImpactLibrary(mux).WithImpactGraphReady(graphReady)
+	srv.WithImpactLibrary(mux).WithImpactGraphReady(graphReady).WithImpactDBReady(len(missing) == 0)
 	log.Info("impact compute lane wired",
 		"flag", api.ImpactComputeEnvVar,
 		"graph_ready", graphReady,
-		"db_borrowed", db != nil,
+		"db_ready", len(missing) == 0,
 		"request_budget_ms", api.ImpactRequestBudget.Milliseconds())
 	return nil
-}
-
-// impactBorrowedReader returns the probed supply reader's DB and
-// instruments when the supply lane already built one in this
-// boot, else nil for both (ruling Q2.1). It reads the memoized
-// reader field only — set exclusively on a compatible probe —
-// and never calls the supply source, so the impact flag can
-// never open the supply pool.
-func impactBorrowedReader(b *boot) (*sql.DB, *coreserve.Instruments) {
-	if b == nil || b.supplyChainReader == nil || b.supplyChainReader.reader == nil {
-		return nil, nil
-	}
-	return b.supplyChainReader.reader.DB, b.supplyChainReader.reader.Instruments
 }
 
 // impactGateGetenv is the getenv the impact mux may mirror
@@ -148,8 +154,10 @@ func impactGateGetenv() func(string) string {
 // buildImpactMuxForFlag builds the impact-specific coreserve mux:
 // Graph is the shared graphread QueryRunner (nil on the
 // missing-graph build, whose flipped routes the seam keeps on
-// the local 503), DB the borrowed-or-nil supply reader handle,
-// Profile and GraphBackend the pin deployment values,
+// the local 503), DB the probed impact reader pool (nil on the
+// missing-reader build, whose PG-legged routes the seam keeps
+// on the local 503), Profile and GraphBackend the pin
+// deployment values,
 // GovernanceAudit explicitly nil. flag names the lane in a
 // build refusal.
 func buildImpactMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {

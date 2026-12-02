@@ -8,9 +8,10 @@
 // as CoreServeDeps.DB, which builds the content reader and the
 // Postgres K8s/ECS stores from it (pin serve_router.go). It mirrors
 // internal/supplyread. No boot wiring lives here: the impact boot
-// step that opens this pool, joins the poolbudget term, and switches
-// the impact mux DB to it lands with the L5-head integration, so
-// this package is dark until then.
+// step that opens this pool, joins the ninth poolbudget term,
+// and hands the handle to the impact mux is
+// cmd/eshu-api/impact_reader_boot.go; this package serves only
+// behind the impact compute flag, dark by default.
 //
 // The reads themselves are core's: the library mux runs core's
 // impact handlers over ContentReader, the Kubernetes pod-template

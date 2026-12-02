@@ -50,7 +50,7 @@ func (s *Server) serveImpactEntityMapRouted(w http.ResponseWriter, r *http.Reque
 // serveImpactEntityMapLocal terminates one shared-key
 // entity-map POST locally with zero core contact.
 func (s *Server) serveImpactEntityMapLocal(w http.ResponseWriter, r *http.Request) {
-	s.serveImpactLocalAs(w, r, true)
+	s.serveImpactLocalAs(w, r, true, false)
 }
 
 // serveImpactContractsRouted is the #418 flag switch.
@@ -65,7 +65,7 @@ func (s *Server) serveImpactContractsRouted(w http.ResponseWriter, r *http.Reque
 // serveImpactContractsLocal terminates one shared-key
 // contracts POST locally with zero core contact.
 func (s *Server) serveImpactContractsLocal(w http.ResponseWriter, r *http.Request) {
-	s.serveImpactLocalAs(w, r, true)
+	s.serveImpactLocalAs(w, r, true, false)
 }
 
 // serveImpactExplainDependencyPathRouted is the #422 flag switch.
@@ -81,7 +81,7 @@ func (s *Server) serveImpactExplainDependencyPathRouted(w http.ResponseWriter, r
 // shared-key explain-dependency-path POST locally with zero
 // core contact.
 func (s *Server) serveImpactExplainDependencyPathLocal(w http.ResponseWriter, r *http.Request) {
-	s.serveImpactLocalAs(w, r, true)
+	s.serveImpactLocalAs(w, r, true, false)
 }
 
 // serveImpactTraceResourceToCodeRouted is the #427 flag switch.
@@ -96,7 +96,7 @@ func (s *Server) serveImpactTraceResourceToCodeRouted(w http.ResponseWriter, r *
 // serveImpactTraceResourceToCodeLocal terminates one shared-key
 // trace-resource-to-code POST locally with zero core contact.
 func (s *Server) serveImpactTraceResourceToCodeLocal(w http.ResponseWriter, r *http.Request) {
-	s.serveImpactLocalAs(w, r, true)
+	s.serveImpactLocalAs(w, r, true, false)
 }
 
 // serveImpactResourceInvestigationRouted is the #424 flag switch.
