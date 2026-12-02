@@ -144,18 +144,19 @@ routes with the library's own store-down 500 (`advisory catalog
 read failed` and siblings),
 not the sibling lanes' not-configured 503, because the serve
 wiring always installs a value store over the (nil) reader. So
-the seam splits the fourteen wired routes by store need over ONE mux
-(one static scanner-contract route plus thirteen store-backed routes:
+the seam splits the seventeen wired routes by store need over ONE mux
+(one static scanner-contract route plus sixteen store-backed routes:
 the three advisory reads, since L-CIMG below the three
 container-image identity reads, since L-IMPACT below the four
-impact reads, and since L-SBOM below the three SBOM-attestation
-attachment reads):
+impact reads, since L-SBOM below the three SBOM-attestation
+attachment reads, and since L-SECALERT below the three
+security-alert reconciliation reads):
 the boot builds it with `DB` = the probed reader pool when one is
 ready, nil otherwise, and reports it via
 `WithSupplyChainStoreReady`. Flag ON with no DSN (or a failed
-probe): scanner-contract 200 local, the thirteen store-backed routes
+probe): scanner-contract 200 local, the sixteen store-backed routes
 answer the dest local 503 before the library is touched. Flag ON
-with the reader: all fourteen local. Flag OFF: byte-for-byte forwards,
+with the reader: all seventeen local. Flag OFF: byte-for-byte forwards,
 unchanged. That no-store boot-time split is the whole of the
 never-the-500 claim: a census grant revoked after a ready boot
 answers the library's own store-down 500 at request time, exactly
@@ -528,13 +529,78 @@ per dimension. Census pins extended by eight SBOM execution
 files (112 total) in `internal/supplyread/grants_pin_test.go`;
 benches in `api/supplychain_sbom_bench_test.go`.
 
-## Leaf in flight: L-SECALERT (#307/#308/#309)
+## Leaf outcome: L-SECALERT (#307/#308/#309)
 
-Stacked on L-SBOM. The pre-census (recorded on #307) derived
-zero new columns on the primary paths, with one conditional
-addition to settle in this leaf: the empty-answer classifier
-(`SecurityAlertCollectionState`, invoked only on empty
-page/count) reads state in
-`internal/query/security_alert_collection_state_postgres.go` at
-the pin — its exact tables/columns are censused and granted
-below only as far as that SQL reaches from these handlers.
+Behind the same flag and store-ready gate, the three
+security-alert reconciliation reads now serve the shared-key
+class locally through the same library mux:
+`newCoreSupplyChainHandler` builds
+`alerts.NewPostgresStoreWithReadStore`,
+`alerts.NewPostgresAggregateStoreWithReadStore`, and
+`NewPostgresSecurityAlertCollectionStateStoreWithReadStore`
+over the same reader (verified in the pinned module,
+`serve_adapters_data.go`). Seventeen wired routes total: one
+static scanner-contract route plus sixteen store-backed routes
+(three advisory, three container-image, four impact, three
+SBOM, three security-alert). No new pool, flag, or budget term.
+
+Gate verdict: no `Getenv`/`os.Getenv` reaches the three
+handlers, the alerts stores, the classifier, or the selector
+at the pin (traced over the pinned files below); the two-gate
+filter is unchanged. The shared-key class carries unscoped
+access, so `AllowedSourceRepositoryIDs` is empty and the SQL
+grant predicate (including the shard disjuncts in
+`alerts/grant_scope.go`) is unrestricted, exactly as core
+serves the shared key; the classifier's grant-slug catalog
+read behind a scoped unanchored verdict never executes for
+this class. The `repository_id` selector keeps the L-ADV
+graph-only 404 divergence identically (catalog match, then —
+only when no catalog slug evidence exists — the
+providerRepositoryScopes lookup over already-granted fact
+columns, then the graph fallback this mux lacks).
+
+Grant verdict: the primary paths add **zero new columns**,
+re-derived from the pinned SQL and proven live. The
+conditional addition is the empty-answer classifier
+(`SecurityAlertCollectionState`, invoked only on an empty
+first page, a zero count, or an empty first inventory page
+via `securityAlertEmptyAnswerVerdict`). Its exact new set,
+from `internal/query/security_alert_collection_state_postgres.go`:
+
+| Object | New columns |
+|---|---|
+| `scope_generations` (widens) | freshness_hint, ingested_at, payload |
+| `workflow_work_items` | collector_kind, last_failure_class, last_failure_terminal, scope_id, status, updated_at, work_item_id |
+| `security_alert_target_read_states` | generation_id, unread_reasons, unread_total |
+| `security_alert_unread_repositories` | generation_id, reason, repository |
+| `fact_work_items` | domain, scope_id, status |
+
+The classifier's configuration read (`collector_instances`)
+and the `ingestion_scopes` join ride already-granted columns.
+Deployment order is unchanged: grant first, deploy second, or
+every store-backed route answers the local 503 until re-grant
+and restart.
+
+Proofs: hermetic seam matrix + zero-core claims
+(`api/supplychain_securityalerts_compute_test.go`),
+differential parity vs standalone and vs OFF forward over the
+full validation surface — anchors, provider-state and
+reconciliation-status filters, cursor, limit bounds, all five
+inventory dimensions, limit/offset bounds
+(`api/supplychain_securityalerts_parity_test.go`) — live
+`TestSupplyChainSecurityAlertsLive`
+(`cmd/eshu-api/supplychain_securityalerts_live_test.go`, in
+the live-postgres-supplychain job): matrix in all three
+plan-cache modes, empty-page classifier legs in both states
+(no enabled `security_alert` instance →
+`collector_not_configured`; instance covering the repository
+with no committed generation → `no_committed_generation`),
+least-privilege, necessity (dropping any of six representative
+new classifier columns refuses store-ready and the legs answer
+the local 503), grant-revoked-after-boot, store-down, and OFF
+rollback. Differentiating seed: a reconciliation fact under a
+superseded generation that only the current-generation join
+excludes (count stays 3). Census pins extended by twenty
+security-alert execution files (132 total) in
+`internal/supplyread/grants_pin_test.go`; benches in
+`api/supplychain_securityalerts_bench_test.go`.

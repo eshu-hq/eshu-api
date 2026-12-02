@@ -428,17 +428,13 @@ func TestSupplyChainOnWiresScannerAndAdvisoryOnly(t *testing.T) {
 		"/api/v0/supply-chain/impact/findings",
 		"/api/v0/supply-chain/impact/inventory",
 		"/api/v0/supply-chain/sbom-attestations/attachments",
+		"/api/v0/supply-chain/security-alerts/reconciliations",
 	} {
 		before := core.hits
 		rec := serveScanner(handler, target, "")
 		if rec.Code != http.StatusServiceUnavailable || core.hits != before {
 			t.Errorf("%s: %d with core hits +%d, want the local 503 and no forward", target, rec.Code, core.hits-before)
 		}
-	}
-	before := core.hits
-	rec := serveScanner(handler, "/api/v0/supply-chain/security-alerts/reconciliations", "")
-	if core.hits != before+1 || rec.Body.String() != core.body {
-		t.Errorf("security-alerts/reconciliations: core hits +%d body %q, want the untouched forward", core.hits-before, rec.Body.String())
 	}
 	if library.callCount() != 0 {
 		t.Errorf("library calls = %d, want 0", library.callCount())

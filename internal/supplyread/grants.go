@@ -9,10 +9,11 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// grants is the L-ADV + L-CIMG + L-IMPACT grant census of the
-// reader role (satellite eshu-hq/eshu-api#295, #296, #310, #297,
-// #298, #299, #300, #301, #302, #303; L-SBOM #304, #305, #306 adds
-// zero columns — see below), taken from the store SQL of
+// grants is the L-ADV + L-CIMG + L-IMPACT + L-SECALERT grant
+// census of the reader role (satellite eshu-hq/eshu-api#295,
+// #296, #310, #297, #298, #299, #300, #301, #302, #303, #307,
+// #308, #309; L-SBOM #304, #305, #306 adds zero columns — see
+// below), taken from the store SQL of
 // advisory.CatalogStore, advisory.EvidenceStore, the
 // container-image identity stores, and the impact stores at the pinned
 // parent (see grants_pin_test.go). coreserve v0.6.0 exports no
@@ -171,6 +172,41 @@ import (
 //     workflow_runs, and the container-image current view columns
 //     L-CIMG already grants.
 //
+// L-SECALERT (#307/#308/#309) extends the same role. The primary
+// paths add ZERO new columns: the list (alerts/queries.go
+// listQuery), the aggregates (alerts/aggregate_queries.go), and
+// the provider-scope lookup (alerts/store.go
+// providerRepositoryScopesQuery) read fact_records (fact_id,
+// source_confidence, payload, observed_at, ingested_at, fact_id,
+// scope_id, fact_kind, is_tombstone) joined to ingestion_scopes
+// (scope_id, active_generation_id) and scope_generations
+// (scope_id, generation_id, status) — all granted above; the
+// shard grant disjuncts (alerts/grant_scope.go) read only
+// fact.scope_id. The conditional addition is the empty-answer
+// classifier (SecurityAlertCollectionState, invoked only on an
+// empty first page / zero count / empty first inventory page via
+// securityAlertEmptyAnswerVerdict), whose store
+// (security_alert_collection_state_postgres.go) reads:
+//   - collector_instances (configuration, collector_kind,
+//     enabled, deactivated_at, instance_id) — already granted.
+//   - workflow_work_items (work_item_id, collector_kind,
+//     scope_id, updated_at, status, last_failure_class,
+//     last_failure_terminal) — the latest-work-item lateral.
+//   - scope_generations adds payload (the committed generation's
+//     target set), ingested_at (its ordering), and
+//     freshness_hint (the retirement probe).
+//   - security_alert_target_read_states (generation_id,
+//     unread_total, unread_reasons) and
+//     security_alert_unread_repositories (generation_id,
+//     repository, reason) — the unread leg.
+//   - fact_work_items (scope_id, domain, status) — the reducer
+//     queue depth, read only for a collection-healthy verdict.
+//
+// The grant-slug catalog read behind a scoped unanchored verdict
+// (security_alert_grant_scope.go) rides the already-granted
+// ingestion_scopes catalog columns and never executes for the
+// shared-key class this lane serves (unscoped access).
+//
 // L-SBOM (#304/#305/#306) extends the same role with ZERO new
 // columns, re-verified live against this manifest as-is: the list
 // (sbom_attestation_attachments.go) and the GROUPING SETS count
@@ -236,6 +272,10 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"collector_kind", "fact_id", "fact_kind", "fencing_token", "generation_id", "ingested_at", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_system"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_work_items", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"domain", "scope_id", "status"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "graph_node_owner", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -331,7 +371,15 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"generation_id", "scope_id", "status"},
+		Columns: []string{"freshness_hint", "generation_id", "ingested_at", "payload", "scope_id", "status"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "security_alert_target_read_states", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"generation_id", "unread_reasons", "unread_total"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "security_alert_unread_repositories", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"generation_id", "reason", "repository"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_canonical_winners", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -374,6 +422,10 @@ var grants = []coreserve.AdminMutationGrant{
 		Columns: []string{"requested_collector", "requested_scope_set", "updated_at"},
 	},
 	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "workflow_work_items", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"collector_kind", "last_failure_class", "last_failure_terminal", "scope_id", "status", "updated_at", "work_item_id"},
+	},
+	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "workspaces", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"policy_revision_hash", "status", "tenant_id", "tombstoned_at", "workspace_id"},
 	},
@@ -382,7 +434,7 @@ var grants = []coreserve.AdminMutationGrant{
 // Grants returns the reader role's least-privilege manifest: USAGE on
 // public and eshu_security plus one column-level SELECT row per
 // table the supply-chain store SQL reads (the landed leaves L-ADV,
-// L-CIMG, L-IMPACT, and L-SBOM). The boot
+// L-CIMG, L-IMPACT, L-SBOM, and L-SECALERT). The boot
 // probes the role against exactly these rows —
 // Probe checks censusColumns (the table/column pairs flattened from
 // this manifest) and nothing else; the schema-probe rows the fixture
