@@ -172,10 +172,11 @@ func TestQuarantineFixturesFailOnSkip(t *testing.T) {
 var postgresLanes = []string{"quarantine-fixtures", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures"}
 
 // TestPostgresLanesShareOnePinnedImage keeps the header's claim true: every
-// PostgreSQL lane has exactly one service image, all seventeen on the same
-// digest pin, and the header records that reference verbatim. A partial
-// bump would leave the lanes on different PostgreSQL minors
-// (eshu-hq/eshu-api#545).
+// PostgreSQL lane carries the same digest pin exactly once, and the header
+// records that reference verbatim. A partial bump would leave the lanes on
+// different PostgreSQL minors (eshu-hq/eshu-api#545). The one dual-store
+// lane (live-postgres-status since PR5) additionally carries the pinned
+// Neo4j service image, and no lane carries any other service image.
 func TestPostgresLanesShareOnePinnedImage(t *testing.T) {
 	t.Parallel()
 
@@ -185,8 +186,15 @@ func TestPostgresLanesShareOnePinnedImage(t *testing.T) {
 	}
 	for _, job := range postgresLanes {
 		body := block(t, job)
-		if n := strings.Count(body, "\n        image: "); n != 1 || !strings.Contains(body, "\n        "+want+"\n") {
-			t.Errorf("%s: %d service image line(s); want exactly one, equal to the %s pin %q", job, n, postgresLanes[0], want)
+		wantImages := 1
+		if job == "live-postgres-status" {
+			wantImages = 2
+			if !strings.Contains(body, "\n"+liveNeo4jImageLine) {
+				t.Errorf("%s: second service image is not the pinned Neo4j image", job)
+			}
+		}
+		if n := strings.Count(body, "\n        image: "); n != wantImages || !strings.Contains(body, "\n        "+want+"\n") {
+			t.Errorf("%s: %d service image line(s); want %d including exactly one equal to the %s pin %q", job, n, wantImages, postgresLanes[0], want)
 		}
 	}
 	ref := strings.TrimPrefix(want, "image: ")

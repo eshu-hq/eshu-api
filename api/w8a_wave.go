@@ -128,7 +128,9 @@ var w8aWave = []w8aRoute{
 // Terminals come from w8aWaveTerminal (api/status_compute.go):
 // the status governance spelling swaps its terminal behind
 // ESHU_API_STATUS_COMPUTE (serveStatusGovernanceRouted, see
-// api/status_governance_compute.go); every other entry keeps
+// api/status_governance_compute.go), as does hosted-readiness
+// since PR5 (serveStatusHostedReadinessRouted, see
+// api/status_graph_compute.go); every other entry keeps
 // serveW8aTerminated.
 func (s *Server) registerW8aWave(mux *http.ServeMux) {
 	for _, entry := range w8aWave {

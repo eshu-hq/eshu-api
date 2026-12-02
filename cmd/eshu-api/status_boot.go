@@ -49,6 +49,15 @@ import (
 //     serves enriched. An invalid stored-summary configuration
 //     while ON refuses the boot inside the mux build (the
 //     library's own startup contract). Values are never logged.
+//   - The PR5 graph half asks the graph source next
+//     (status_graph_boot.go). An invalid graph configuration
+//     refuses the boot; with a missing piece (no graph read
+//     URI, a probe that did not pass) the mux builds graph-less
+//     and the two graph leaves answer the local 503, never the
+//     library's degraded 200s. With a probed graph the mux
+//     carries it (GraphBackend neo4j; GraphVerify/GraphDriven
+//     stay unset). Graph readiness is independent of store
+//     readiness; the graph leaves need both.
 func applyStatusCompute(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, log *slog.Logger) error {
 	return applyStatusComputeChained(srv, getenv, apiKey, source, nil, nil, log)
 }
