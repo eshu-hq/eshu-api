@@ -406,7 +406,7 @@ cloud probe):
 | schema `eshu_security` | both | USAGE |
 | `eshu_security.role_policy_state` | both | active, database_identity, database_oid, policy_revision, singleton |
 | `supply_chain_impact_canonical_winners` | on | advisory_id, canonical_key, cve_id, detection_profile, ecosystem, finding_id, image_ref, impact_status, match_reason, observed_version, package_id, payload, priority_bucket, priority_score, repository_id, severity_bucket, source_confidence, subject_digest, suppression_expires_at, suppression_state, winner_fact_id, winner_scope_id |
-| `supply_chain_impact_winners_materialization` | on | materialized_at |
+| `supply_chain_impact_winners_materialization` | on | materialized_at, shard_count, shard_id, singleton |
 | `supply_chain_impact_finding_supports` (widens L-ADV) | on | every column (25): the grant-arm and image CTEs select `*` |
 | `ingestion_scopes` (widens) | both | adds source_key, status |
 | `collector_instances` (widens) | both | adds claims_enabled, configuration, instance_id |
@@ -417,6 +417,15 @@ cloud probe):
 | `workflow_runs` | both | requested_collector, requested_scope_set, updated_at |
 | `tenants`, `workspaces`, `tenant_scope_grants` | both | predicate columns of the caller-visibility and scanner-authorization joins |
 | scanner authority surface (16 tables: `scanner_authority_epochs`, `scanner_image_result_*`, `scanner_image_scan_*`, `scanner_image_target*`, `scanner_running_image_*`, `scanner_static_impact_*`) | both | the columns the surviving protected-source, static-winner, source-vector, and readiness-scanner-authorization fragments name (manifest lists each table's exact set) |
+
+Correction (arbiter ruling): the earlier premise that the
+sharded watermark statement runs only on an unrouted
+impact-findings leg is retracted. The aggregate winners guard
+executes the same watermark read on routed winners-ON legs,
+whose tables this role holds, so the watermark row carries the
+statement's full four columns (migration 383 pinned with the
+census). `contract_hash` stays denied and `SELECT *` stays
+denied: no table-level bleed beyond the four columns.
 
 Two exclusions are load-bearing. The advisory-vector chain
 (`scanner_advisory_*` registrations, generations, receipts,

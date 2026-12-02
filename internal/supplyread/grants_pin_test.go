@@ -13,10 +13,10 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 136 core files the Grants
+// pinnedCensusSources pins, by sha256, the 137 core files the Grants
 // census and the lane's execution rest on (one map entry per file:
 // 21 L-ADV files, the 12 L-CIMG files under their own comment
-// below, the 71 L-IMPACT files under theirs, the 8 L-SBOM files
+// below, the 72 L-IMPACT files under theirs, the 8 L-SBOM files
 // under theirs, and the 24 L-SECALERT files under theirs) at the linked
 // parent module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261201231856-daa8cadef078, coreserve v0.6.1): the store
@@ -36,9 +36,12 @@ import (
 // Re-censused at the v0.6.1 parent: 32 of the 33 files are
 // byte-identical to the v0.6.0 pin and only impact/findings.go
 // changed (SelectWinnersWatermarkQuery now reads the per-shard
-// watermark rows migrations 382-390 add). That statement runs
-// only on the impact-findings leg, whose tables this role never
-// holds, so the census grants carry over unchanged.
+// watermark rows migrations 382-390 add). Correction: that
+// statement does NOT run only on the impact-findings leg — the
+// aggregate winners guard executes the same watermark read on
+// routed winners-ON legs, whose tables this role holds — so the
+// census widens the watermark row to the statement's four
+// columns and pins migration 383 with it.
 var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/advisory/catalog_sql.go":                "04ceea403819be82b7721df3cf601840dc0df265bbc3aac07b602ae31c671ae0",
 	"internal/query/supply/chain/advisory/catalog_filtered_sql.go":       "124ede1e3cbbef3f7bf1c6b4a85a2caa25c7d7df403aacb92bfc2b9df4ca7aa2",
@@ -156,6 +159,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/cloud_resource_list_store.go":                                                       "0a29740967b212b330f9caa4af65f12faa9b25a6b993ca7c0f0dea31973943ad",
 	"internal/storage/postgres/migrations/033_supply_chain_impact_canonical_winners.sql":                "066ba0e5400bfbcf497b18ba19cfe8e235c838f424d452c6e3e8ca9d3f84154e",
 	"internal/storage/postgres/migrations/034_supply_chain_impact_winners_materialization.sql":          "e2d20c5830e1aeb5470cf121c32cb297b9fc88bb2577aeee4d20b0130b134049",
+	"internal/storage/postgres/migrations/383_supply_chain_impact_winners_sharding.sql":                 "9730d05e6383eead5d28287a4fee5b5f08ef2043808d8fab24984d76a34cb03e",
 	"internal/storage/postgres/migrations/331_supply_chain_impact_winners_payload.sql":                  "c3179cbcf63f56d81c7fc9eef4872148d4fe4a8671b66c5b10d076c979cea5bb",
 	"internal/storage/postgres/migrations/338_supply_chain_impact_finding_supports.sql":                 "9355b094248c1efc43b060e499f5931ae9bdd3932fcbba20fbac996faf79f5e6",
 	"internal/storage/postgres/migrations/350_supply_chain_impact_finding_supports_stable_fact_key.sql": "ccc38b897b2e04bfed6fc0df1401d55e43a8e765da3cd1f4945a8030d83d62a1",
