@@ -30,6 +30,10 @@ const (
 	// FetchCodeSurface legs + resolver + traversal; refs are
 	// echoed only).
 	impactPreChangePath = "/api/v0/impact/pre-change"
+	// impactDeveloperChangePlanPath is #420 (pure shaping
+	// over the #423 payload; developer_intent never reaches a
+	// store, so it rides the same dbReady gate).
+	impactDeveloperChangePlanPath = "/api/v0/impact/developer-change-plan"
 )
 
 // serveImpactChangeSurfaceRouted is the #416 flag switch.
@@ -77,5 +81,21 @@ func (s *Server) serveImpactPreChangeRouted(w http.ResponseWriter, r *http.Reque
 // pre-change POST locally with zero core contact, behind the
 // dbReady gate.
 func (s *Server) serveImpactPreChangeLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveImpactLocalAs(w, r, true, true)
+}
+
+// serveImpactDeveloperChangePlanRouted is the #420 flag switch.
+func (s *Server) serveImpactDeveloperChangePlanRouted(w http.ResponseWriter, r *http.Request) {
+	if s.impactCompute {
+		s.serveImpactDeveloperChangePlanLocal(w, r)
+		return
+	}
+	s.serveImpactTerminated(w, r)
+}
+
+// serveImpactDeveloperChangePlanLocal terminates one shared-key
+// developer-change-plan POST locally with zero core contact,
+// behind the dbReady gate (it reuses the #423 read subset).
+func (s *Server) serveImpactDeveloperChangePlanLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveImpactLocalAs(w, r, true, true)
 }

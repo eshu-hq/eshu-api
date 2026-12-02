@@ -104,6 +104,7 @@ func TestImpactVehicleFlagOnStillForwardsUnflipped(t *testing.T) {
 		impactChangeSurfacePath:            true,
 		impactChangeSurfaceInvestigatePath: true,
 		impactPreChangePath:                true,
+		impactDeveloperChangePlanPath:      true,
 	}
 	for _, entry := range impactWave {
 		if flippedPaths[entry.Path] {

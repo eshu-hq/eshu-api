@@ -218,6 +218,63 @@ func TestZeroCore_ImpactL5PreChangeClaim(t *testing.T) {
 	})
 }
 
+var l5DeveloperChangePlanCase = l4RouteCase{
+	route:  "developer-change-plan",
+	path:   impactDeveloperChangePlanPath,
+	v1Path: "/api/v1/impact/developer-change-plan",
+	// #420 is pure shaping over the #423 payload
+	// (developer_intent never reaches a store), so its
+	// spec-canonical PG bodies are the #423 bodies plus
+	// developer_intent (census REQUIRED re-probe).
+	valid: `{"repo_id":"repo_1","changed_paths":["src/a.go"],"developer_intent":"refactor auth"}`,
+	inputs: l4Inputs(impactDeveloperChangePlanPath, "/api/v1/impact/developer-change-plan",
+		`{"repo_id":"repo_1","changed_paths":["src/a.go"],"developer_intent":"refactor auth"}`, []l4ParityInput{
+			{"changes form (PG)", impactDeveloperChangePlanPath, `{"repo_id":"repo_1","changes":[{"path":"src/a.go","status":"modified"}],"developer_intent":"refactor auth"}`, ""},
+			{"topic form (PG)", impactDeveloperChangePlanPath, `{"repo_id":"repo_1","topic":"auth refresh","developer_intent":"refactor auth"}`, ""},
+			{"no intent (PG)", impactDeveloperChangePlanPath, `{"repo_id":"repo_1","changed_paths":["src/a.go"]}`, ""},
+			{"graph target", impactDeveloperChangePlanPath, `{"target":"payments","kind":"repository","developer_intent":"refactor auth"}`, ""},
+			{"intent only (nothing to assess)", impactDeveloperChangePlanPath, `{"developer_intent":"refactor auth"}`, ""},
+		}),
+}
+
+func TestImpactL5DeveloperChangePlanParity(t *testing.T) {
+	t.Parallel()
+	runQuartetDualDifferential(t, l5DeveloperChangePlanCase, true)
+	// The REQUIRED re-probe: over the dead DB the content leg
+	// fails and the handler maps it to its fixed 503 locally.
+	_, handler, core, counter := impactQuartetServer(t,
+		impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{})))
+	for _, body := range []string{
+		`{"repo_id":"repo_1","changed_paths":["src/a.go"],"developer_intent":"refactor auth"}`,
+		`{"repo_id":"repo_1","changes":[{"path":"src/a.go","status":"modified"}],"developer_intent":"refactor auth"}`,
+		`{"repo_id":"repo_1","topic":"auth refresh","developer_intent":"refactor auth"}`,
+	} {
+		rec := serveBlastIdentical(handler, impactDeveloperChangePlanPath, body, "")
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("PG body %s = %d %q, want the content-leg 503", body, rec.Code, rec.Body.String())
+		}
+	}
+	if core.hits != 0 {
+		t.Errorf("core hits = %d, want 0", core.hits)
+	}
+	counter.AssertZero(t, "impact l5 developer-change-plan dead-DB re-probe")
+}
+
+func TestImpactL5DeveloperChangePlanScopedRelayEquality(t *testing.T) {
+	t.Parallel()
+	runL4ScopedRelayEquality(t, l5DeveloperChangePlanCase)
+}
+
+// TestZeroCore_ImpactL5DeveloperChangePlanClaim is the
+// static zero-core half for #420.
+func TestZeroCore_ImpactL5DeveloperChangePlanClaim(t *testing.T) {
+	t.Parallel()
+
+	AssertNoCorePath(t, []RouteClaim{
+		{Pattern: "POST /api/v0/impact/developer-change-plan", Handler: "Server.serveImpactDeveloperChangePlanLocal", Credential: "shared-key"},
+	})
+}
+
 // TestZeroCore_ImpactL5ChangeSurfaceClaim is the static
 // zero-core half for #416 (graph only).
 func TestZeroCore_ImpactL5ChangeSurfaceClaim(t *testing.T) {
