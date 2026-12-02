@@ -611,3 +611,14 @@ excludes (count stays 3). Census pins extended by twenty-four
 security-alert execution files (136 total) in
 `internal/supplyread/grants_pin_test.go`; benches in
 `api/supplychain_securityalerts_bench_test.go`.
+
+## Leaf in flight: L-SUPPRESS (#443, P6)
+
+Arbiter vehicle ruling (recorded on #443): a second
+suppression-only `NewCoreServeMux` over its own writer pool and
+role, behind the dedicated flag
+`ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE`; census in a new
+`internal/supplywrite` package. The supply reader pool, role,
+probe, and read flag stay byte-unchanged. Writer census rows are
+derived live from the core Upsert transaction in this leaf and
+recorded below; no audit pool (core emits no audit on this path).
