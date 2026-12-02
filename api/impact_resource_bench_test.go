@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -14,16 +15,18 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
-// #424 paired bench (arbiter ruling Q3.3): the would-be local
-// lane (library mux over the shared-pool QueryRunner shape)
-// against the relay the route keeps. The pool probe
-// (impact_resource_pool_test.go) is the verdict evidence; these
-// benches are the dest-side cost record for docs/w5-latency.md.
-// Metric boundary matches the pilot bench: full production
-// chain for the relay leg, fake graph/core, no production
-// wall-time claim. At concurrency 4 the local leg's low numbers
-// are the fail-fast refusal cost, not served work — see the
-// probe's 0-of-4 success count.
+// #424 paired bench (arbiter ruling (c) Required proof 5): the
+// local lane (library mux over the shared-pool QueryRunner)
+// against the relay the route kept before the flip. The pool
+// probe (impact_resource_pool_test.go) is the verdict evidence;
+// these benches are the dest-side cost record for
+// docs/w5-latency.md. Metric boundary matches the pilot bench:
+// full production chain for the relay leg, fake graph/core, no
+// production wall-time claim. Every bench counts 200s on its
+// warmup and measured path and fails on any other status, so
+// the LocalConcurrent4 numbers are served work — under the
+// superseded fail-fast admission they measured the refusal
+// cost while the probe served 0 of 4.
 
 func resourceBenchPost(b *testing.B, handler http.Handler) *httptest.ResponseRecorder {
 	b.Helper()
@@ -55,62 +58,76 @@ func resourceBenchRelayHandler(b *testing.B) http.Handler {
 	return NewServer(coreServer.URL, skeletonTestKey).Handler(DefaultV0Sunset)
 }
 
-// BenchmarkImpactResourceInvestigationRelayRead measures the
-// flag-OFF forward the route keeps after the pool verdict.
-func BenchmarkImpactResourceInvestigationRelayRead(b *testing.B) {
-	handler := resourceBenchRelayHandler(b)
+// benchServed runs the sequential measured loop, failing the
+// bench unless every iteration is served work (200).
+func benchServed(b *testing.B, handler http.Handler, leg string) {
+	b.Helper()
 	if rec := resourceBenchPost(b, handler); rec.Code != http.StatusOK {
-		b.Fatalf("warmup relay = %d, want the forwarded 200", rec.Code)
+		b.Fatalf("warmup %s = %d, want the served 200", leg, rec.Code)
 	}
 	b.ReportAllocs()
+	served := 0
 	for i := 0; i < b.N; i++ {
-		resourceBenchPost(b, handler)
+		if rec := resourceBenchPost(b, handler); rec.Code == http.StatusOK {
+			served++
+		}
 	}
+	if served != b.N {
+		b.Fatalf("%s served %d of %d: bench numbers must be served work, not refusals", leg, served, b.N)
+	}
+}
+
+// BenchmarkImpactResourceInvestigationRelayRead measures the
+// pre-flip forward (the relay bound).
+func BenchmarkImpactResourceInvestigationRelayRead(b *testing.B) {
+	benchServed(b, resourceBenchRelayHandler(b), "relay")
 }
 
 // BenchmarkImpactResourceInvestigationLocalStandalone measures
-// the would-be local lane sequentially (the one shape that
-// fits the pool).
+// the local lane sequentially: concurrency-1 latency must show
+// no regression from the bounded wait.
 func BenchmarkImpactResourceInvestigationLocalStandalone(b *testing.B) {
-	handler := resourceBenchLibrary(b)
-	if rec := resourceBenchPost(b, handler); rec.Code != http.StatusOK {
-		b.Fatalf("warmup local = %d, want the handler 200", rec.Code)
-	}
-	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
-		resourceBenchPost(b, handler)
-	}
+	benchServed(b, resourceBenchLibrary(b), "local")
 }
 
-func benchConcurrent4(b *testing.B, handler http.Handler) {
+func benchConcurrent4(b *testing.B, handler http.Handler, leg string) {
 	b.Helper()
+	if rec := resourceBenchPost(b, handler); rec.Code != http.StatusOK {
+		b.Fatalf("warmup %s = %d, want the served 200", leg, rec.Code)
+	}
 	b.ReportAllocs()
 	per := b.N / 4
 	if per == 0 {
 		per = 1
 	}
+	var served atomic.Int64
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for i := 0; i < per; i++ {
-				resourceBenchPost(b, handler)
+				if rec := resourceBenchPost(b, handler); rec.Code == http.StatusOK {
+					served.Add(1)
+				}
 			}
 		}()
 	}
 	wg.Wait()
+	if want := int64(4 * per); served.Load() != want {
+		b.Fatalf("%s served %d of %d: bench numbers must be served work, not refusals", leg, served.Load(), want)
+	}
 }
 
 // BenchmarkImpactResourceInvestigationRelayConcurrent4 is the
 // relay leg at the re-census concurrency.
 func BenchmarkImpactResourceInvestigationRelayConcurrent4(b *testing.B) {
-	benchConcurrent4(b, resourceBenchRelayHandler(b))
+	benchConcurrent4(b, resourceBenchRelayHandler(b), "relay concurrent4")
 }
 
 // BenchmarkImpactResourceInvestigationLocalConcurrent4 is the
-// would-be local leg at the re-census concurrency: mostly the
-// fail-fast refusal (probe: 0 of 4 served under slow sessions).
+// local leg at the re-census concurrency: served work under
+// bounded wait (the fail-fast era measured refusals here).
 func BenchmarkImpactResourceInvestigationLocalConcurrent4(b *testing.B) {
-	benchConcurrent4(b, resourceBenchLibrary(b))
+	benchConcurrent4(b, resourceBenchLibrary(b), "local concurrent4")
 }

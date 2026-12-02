@@ -48,22 +48,26 @@ absolute numbers ride the escrowed live proof (census L8).
 ## #424 shared-pool re-census (paired bench + fan-out probe)
 
 `BenchmarkImpactResourceInvestigation*`
-(`api/impact_resource_bench_test.go`) pairs the would-be local
-lane (library mux over the shared-pool QueryRunner shape, fast
-fake sessions) against the relay through the production chain.
-Dest-side cost only, 2000 iterations: relay ~260 us/op vs local
-standalone ~167 us/op sequential; at concurrency 4, relay
-~84 us/op vs local ~65 us/op. Those local numbers do not carry
-a served-work claim under load: the fan-out probe
-(`api/impact_resource_pool_test.go`, 10 ms fake sessions so
-statements overlap) measured a lone request peaking at exactly
-4 in-flight statements — the whole 4-slot shared semaphore —
-and concurrent requests starved (0 of 4 in every run; 0 of 2 in
-most runs, 1 of 2 when scheduling avoided overlap — the probe
-uses no start barrier; whenever legs do overlap, each losing
-request answers the retryable verdict). Verdict:
-the shared pool cannot carry this route's 4-wide fan-out
-alongside any other graph consumer, so #424 keeps forwarding
-(census L4 outcome); the route reopens only with the
-graph-pool split/sizing decision the arbiter deferred to this
-evidence.
+(`api/impact_resource_bench_test.go`) pairs the local lane
+(library mux over the shared-pool QueryRunner, fast fake
+sessions) against the relay bound through the production
+chain. History: under fail-fast admission the probe
+(`api/impact_resource_pool_test.go`, 10 ms fake sessions)
+measured a lone request peaking at exactly 4 in-flight
+statements — the whole 4-slot semaphore — and concurrent
+requests starved (0 of 4 in every run, 0 of 2 in most), so the
+concurrency-4 local bench numbers were refusal cost, not
+served work, and #424 kept forwarding (census L4 outcome).
+The arbiter's bounded-wait ruling (c) flipped the route on
+the same pool: the inverted probe now serves every request
+at concurrency 2, 4, and 8 with peak ≤ 4 (peak recorded
+across the 4-wide selector and the shaped 3-wide sections),
+and every bench counts 200s on its warmup and measured path,
+failing on any refusal. Re-run after the flip (dest-side
+cost only, 2000 iterations, all served): relay ~274 us/op vs
+local standalone ~171 us/op sequential (no concurrency-1
+regression from the wait: the pre-flip sequential record was
+~167 us/op); at concurrency 4, relay ~91 us/op vs local
+~78 us/op — now served work under the fan-out, still below
+the relay bound. Live latency of queued selector waves at
+production statement latency stays L8 evidence.

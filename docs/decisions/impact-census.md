@@ -320,9 +320,11 @@ before #426 flips.
 
 DEFER (telemetry signal): no dest-side consumer yet
 distinguishes the bridged graph verdicts in dest logs
-(`GraphReason`/`GraphStatusCode` — overflow vs connectivity
-vs deadline); that signal is required before any flag-ON live
-claim (L8) and is deliberately not built in the pilot.
+(`GraphReason`/`GraphStatusCode` — connectivity vs deadline;
+slot saturation under the bounded wait surfaces as the impact
+504 rate under the existing per-attempt store span); that
+signal is required before any flag-ON live claim (L8) and is
+deliberately not built in the pilot.
 
 DEFER (live proof): data-plane correctness — real Neo4j rows,
 live Postgres content/K8s/ECS loads, byte parity against live
@@ -361,22 +363,42 @@ vs OFF-relay equality (core judges empty-grant and ungranted-
 endpoint verdicts in both states); #421 claims no scoped
 support, per the scoped-negative above.
 
-REQUIRED (#424 resource-investigation, not flipped): the
-arbiter-conditioned shared-pool re-census ran before any flip
-(`api/impact_resource_pool_test.go`, paired bench in
-`api/impact_resource_bench_test.go` and docs/w5-latency.md).
-A lone request peaks at 4 in-flight statements — the entire
-4-slot shared semaphore. Under concurrency the route collapses:
-every request needs all four selector legs, so overlap with
-another graph consumer refuses a leg and fails the whole
-request with the retryable verdict, where the relay serves
-from core's own pool (probe, no start barrier: concurrency 4
-served 0/4 in every run; concurrency 2 is scheduling-dependent,
-0/2 in most runs and 1/2 when the two requests happened not to
-overlap — a served rate no flip can rest on either way). The route keeps
-forwarding; it flips only after the graph-pool split/sizing
-decision the arbiter deferred to this evidence (no second
-pool or raised cap is taken in L4: the fleet ceiling in
-`internal/graphread/budget.go` is arbiter-ruled and
-unmeasured against the server).
+LANDED (#424 resource-investigation, L4-followup dark): the
+re-census above (lone request peaks at 4 in-flight statements —
+the entire 4-slot shared semaphore; concurrency 2 and 4 served
+0 under fail-fast admission, every request losing a leg to the
+retryable verdict while the relay served from core's own pool)
+went to the arbiter, who ruled (c): flip on the existing
+shared 4-slot pool by changing `QueryRunner` slot acquisition
+from fail-fast to a bounded wait under its own 10 s statement
+context — no second pool, raised cap, env name, or fleet term
+(the ceiling in `internal/graphread/budget.go` stands
+unmeasured against the server, so (a)/(b) were rejected for
+moving the collapse threshold, not removing it). This
+supersedes the L1 ruling's "shared semaphore is fail-fast,
+never queue-and-serialize" and its "overflow → unavailable"
+proof item **for `QueryRunner` only**; the delta `Runner`
+stays byte-for-byte fail-fast with its `OverflowError` on the
+same semaphore, and `doc.go` restates the mixed policy. The
+wait-bound proofs (queued leg answers the bridged 504
+byte-equal standalone on the pilot and #421;
+cancel-during-wait opens zero sessions and drains the fan-out
+WaitGroups; a delta statement under impact saturation still
+fails fast) ride the admission commit
+(`internal/graphread/query_runner_wait_test.go`,
+`api/impact_wait_bound_test.go`); the flip commit adds the
+selector entry with `RouteClaim{Credential:"shared-key"}`,
+runtime zero-core, and the dual differential over shaped
+single-candidate rows so the 3-wide sections run, plus the
+fuzzy phase (`api/impact_resource_parity_test.go`). The
+inverted probe serves every request at concurrency 2, 4, and
+8 with peak ≤ 4, peak recorded across selector and sections
+(`api/impact_resource_pool_test.go`), and the paired bench
+now counts served 200s (`api/impact_resource_bench_test.go`,
+docs/w5-latency.md). Fan-out width is now a latency term for
+future leaves, never again a graph-pool correctness gate;
+each leaf still records its measured peak width. Live latency
+of queued selector waves and any pool split/raise stay L8
+evidence, and the standing flag-ON DEFERs (credential
+consent, sentinel export) still gate any live claim.
 

@@ -12,11 +12,12 @@ import "net/http"
 // pilot's two-branch shape — OFF is the untouched core forward,
 // ON is serveImpactLocalAs over the graph-ready library mux —
 // so the census can certify each ON closure core-free per
-// route. #424 resource-investigation is deliberately absent:
-// its 4-wide selector fan-out equals the shared pool's 4 slots
-// and collapses under any overlap (pool re-census in
-// api/impact_resource_pool_test.go); it keeps forwarding until
-// the pool decision reopens.
+// route. #424 resource-investigation joined in the L4-followup
+// once QueryRunner slot acquisition became a bounded wait
+// inside the statement budget (arbiter ruling (c)): its 4-wide
+// selector fan-out no longer collapses on the shared 4-slot
+// pool under overlap (inverted probe in
+// api/impact_resource_pool_test.go).
 
 const (
 	// impactEntityMapPath is #421 (graph only; scoped-token is
@@ -32,6 +33,9 @@ const (
 	// impactTraceResourceToCodePath is #427 (graph only,
 	// PathProbe over the same GraphQuery).
 	impactTraceResourceToCodePath = "/api/v0/impact/trace-resource-to-code"
+	// impactResourceInvestigationPath is #424 (graph only;
+	// 4-wide selector fan-out, then 3-wide sections).
+	impactResourceInvestigationPath = "/api/v0/impact/resource-investigation"
 )
 
 // serveImpactEntityMapRouted is the #421 flag switch.
@@ -92,5 +96,21 @@ func (s *Server) serveImpactTraceResourceToCodeRouted(w http.ResponseWriter, r *
 // serveImpactTraceResourceToCodeLocal terminates one shared-key
 // trace-resource-to-code POST locally with zero core contact.
 func (s *Server) serveImpactTraceResourceToCodeLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveImpactLocalAs(w, r, true)
+}
+
+// serveImpactResourceInvestigationRouted is the #424 flag switch.
+func (s *Server) serveImpactResourceInvestigationRouted(w http.ResponseWriter, r *http.Request) {
+	if s.impactCompute {
+		s.serveImpactResourceInvestigationLocal(w, r)
+		return
+	}
+	s.serveImpactTerminated(w, r)
+}
+
+// serveImpactResourceInvestigationLocal terminates one
+// shared-key resource-investigation POST locally with zero
+// core contact.
+func (s *Server) serveImpactResourceInvestigationLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveImpactLocalAs(w, r, true)
 }

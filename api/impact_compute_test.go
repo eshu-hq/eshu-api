@@ -99,7 +99,8 @@ func TestImpactVehicleFlagOnStillForwardsUnflipped(t *testing.T) {
 		impactEntityMapPath:           true,
 		impactContractsPath:           true,
 		impactExplainDependencyPath:   true,
-		impactTraceResourceToCodePath: true,
+		impactTraceResourceToCodePath:   true,
+		impactResourceInvestigationPath: true,
 	}
 	for _, entry := range impactWave {
 		if flippedPaths[entry.Path] {
