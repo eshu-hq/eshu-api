@@ -13,10 +13,10 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 48 core files the Grants
+// pinnedCensusSources pins, by sha256, the 51 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261202023614-8b87ff529ab3, coreserve v0.6.2): the route
+// v0.0.0-20261202141215-40ea787acb5d, coreserve v0.7.0): the route
 // handler and its snapshot selection, the serve wiring that builds
 // the status reader (and loads the summary config), the guarded
 // snapshot reader, the snapshot store and every SQL file its
@@ -27,7 +27,10 @@ import (
 // stored-summary read), the PR1 wider selections' extra SQL
 // (the collector fact-evidence read and its active-scopes CTE,
 // the Terraform-state live statements and their stored-model
-// encoding), plus the migrations defining fact_work_items' full
+// encoding), the PR2 projection handlers (collector-readiness,
+// freshness-causality, semantic-extraction: their selections and
+// in-memory projections over the already-pinned snapshot reads),
+// plus the migrations defining fact_work_items' full
 // column set (the SELECT * work input) and the ingestion_scopes,
 // fact_records, and collector_evidence_summary columns PR1 adds.
 // coreserve exports no status-read manifest, so the dest manifest
@@ -39,6 +42,9 @@ import (
 var pinnedCensusSources = map[string]string{
 	"internal/query/status.go":                                                               "6b2977e26ffa6ba520b27decfdab559b46578e5a4bc46096e1cefdfab05454f9",
 	"internal/query/status_mappers.go":                                                       "5e52438157c19554cd4f86a50a2d8bef8084b327b9dbc96f8d47935fbd2e608f",
+	"internal/query/status_collector_readiness.go":                                           "41fe64b7151730233925152360b4470b939b391cc3dfcf5fb558afb6879abf3f",
+	"internal/query/status_freshness_causality.go":                                           "5b5e103229cfbb347035921067603d0e0c050ff0d08afe8923b0bf3355658b7f",
+	"internal/query/status_semantic_extraction.go":                                           "6749a1fc88aa856c4daaf08d7addcffd8284bbb3c76e4719eec7aba9192d0558",
 	"internal/query/serve_adapters_core.go":                                                  "3594b13d3cbd0aa0c398fdda294c012b00db5e2d6f6dc73cd79dffb1eecdeb52",
 	"internal/query/serve_router.go":                                                         "fbeac7dcfe65edddc9a35e5f7c61e1f6a56aeb3df3abafd1094b941769b2147c",
 	"internal/status/report.go":                                                              "cd11b563b2894b0c3da6e1336911d398a39956a2a1cf3eab80832c795df403ba",

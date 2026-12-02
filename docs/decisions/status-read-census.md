@@ -402,10 +402,13 @@ D6 terminated-vs-relay legs) runs in CI on this head.
 ## PR2 projection leaves: #283, #285, #294
 
 Derived before wiring from the pinned handler and store SQL
-(coreserve v0.6.2, parent `internal/query/status.go` Mount,
+(coreserve v0.7.0, parent `internal/query/status.go` Mount,
 `status_collector_readiness.go`, `status_freshness_causality.go`,
 `status_semantic_extraction.go`, `status_mappers.go`,
-`internal/storage/postgres/status.go`); the live sweeps in this
+`internal/storage/postgres/status.go` — the three projection
+handlers are rows in `internal/statusread/grants_pin_test.go`,
+so a core edit to any of them trips `TestPinnedCensusSource`);
+the live sweeps in this
 PR validate or correct every row below, and the proofs
 paragraph at the end of this section records the executed
 outcome. All three are PostgreSQL reads only, read-only, and
