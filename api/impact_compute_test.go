@@ -95,17 +95,19 @@ func TestImpactVehicleFlagOnStillForwardsUnflipped(t *testing.T) {
 	// this commit; each leaf adds its paths here as it flips them,
 	// and the flipped routes are proven in their parity suites.
 	flippedPaths := map[string]bool{
-		impactBlastRadiusPath:              true,
-		impactEntityMapPath:                true,
-		impactContractsPath:                true,
-		impactExplainDependencyPath:        true,
-		impactTraceResourceToCodePath:      true,
-		impactResourceInvestigationPath:    true,
-		impactChangeSurfacePath:            true,
-		impactChangeSurfaceInvestigatePath: true,
-		impactPreChangePath:                true,
-		impactDeveloperChangePlanPath:      true,
-		impactTraceExposurePathPath:        true,
+		impactBlastRadiusPath:               true,
+		impactEntityMapPath:                 true,
+		impactContractsPath:                 true,
+		impactExplainDependencyPath:         true,
+		impactTraceResourceToCodePath:       true,
+		impactResourceInvestigationPath:     true,
+		impactChangeSurfacePath:             true,
+		impactChangeSurfaceInvestigatePath:  true,
+		impactPreChangePath:                 true,
+		impactDeveloperChangePlanPath:       true,
+		impactTraceExposurePathPath:         true,
+		impactTraceDeploymentChainPath:      true,
+		impactDeploymentConfigInfluencePath: true,
 	}
 	for _, entry := range impactWave {
 		if flippedPaths[entry.Path] {
