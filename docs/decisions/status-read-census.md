@@ -367,4 +367,4 @@ boot legs (a ready boot whose grant is revoked surfaces the
 library 500 on these strict routes — the boot probe gates only
 at boot), dead-DSN 503 legs, and the OFF pool-never-opened
 rollback. Measured numbers land in the PR body, not here, so
-this record cannot go stale against a re-run.
+this record cannot go stale against a re-run. Scaled-evidence disposition: no production wall-time measurement is owed for these flips because dest adds no per-row work — the snapshot read cost is library-owned and byte-identical to the core-served path it replaces (same coreserve handler + SQL via `NewCoreServeMux`, one reader-pool hop replacing one core HTTP hop). The dest-side bench pairs (local vs relay over the fixed-body fake library in `api/status_collectors_bench_test.go`, `api/status_ingester_detail_bench_test.go`, and `api/status_pipeline_bench_test.go`) bound the added dest cost, with store, core, and network time excluded by their headers. The repo read-latency family gate (`.github/workflows/read-latency.yml`, D6 terminated-vs-relay legs) runs in CI on this head.
