@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package api
+
+// Impact L5 change-surface quartet differential parity (epic
+// #69, census docs/decisions/impact-census.md L5 + Grouping):
+// each flipped route's flag-ON answer must be byte-identical
+// to the pinned coreserve library mux standalone and to the
+// flag-OFF answer relayed from a core origin running that same
+// mux, over the census valid bodies — including the
+// spec-canonical PG bodies ({repo_id,topic},
+// {repo_id,changed_paths}, {repo_id,changes}) the census
+// REQUIRED re-probe names — handler-invalid bodies, both
+// Accept shapes, the trailing-slash spelling, and the v1
+// alias. The muxes run over an empty fake graph and a dead DB,
+// so PG-legged bodies exercise the handlers' content failure
+// shapes (the library's 503 mapping) byte for byte, and
+// graph-target bodies exercise the resolver/traversal legs.
+// Shaped content-row parity is not available hermetically
+// beyond the dead DB and stays L8 live proof. Scoped-class
+// denial shapes are proven by ON-relay vs OFF-relay equality.
+
+import (
+	"net/http"
+	"testing"
+)
+
+// impactQuartetServer builds a dest server with the impact lane
+// ON, graph-ready and db-ready over library.
+func impactQuartetServer(t *testing.T, library http.Handler) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+	t.Helper()
+	srv, handler, core, counter := impactBlastServer(t, library)
+	srv.WithImpactDBReady(true)
+	return srv, handler, core, counter
+}
+
+// runQuartetDualDifferential runs both byte-parity legs for one
+// quartet route case and asserts zero core contact on the local
+// leg. needsDB routes wire dbReady on the dest server.
+func runQuartetDualDifferential(t *testing.T, tc l4RouteCase, needsDB bool) {
+	t.Helper()
+
+	library := impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{}))
+	srv, handler, core, counter := impactBlastServer(t, library)
+	if needsDB {
+		srv.WithImpactDBReady(true)
+	}
+	standalone := deprecationHeadersMiddleware(
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
+	for _, in := range tc.inputs {
+		want := serveBlastIdentical(standalone, in.target, in.body, in.accept)
+		got := serveBlastIdentical(handler, in.target, in.body, in.accept)
+		assertScannerParity(t, tc.route+"/"+in.name, got, want)
+	}
+	if core.hits != 0 {
+		t.Errorf("%s: core hits = %d, want 0", tc.route, core.hits)
+	}
+	counter.AssertZero(t, "impact l5 "+tc.route+" parity")
+
+	coreServer := newLingerServer(t, library)
+	t.Cleanup(coreServer.Close)
+	fwd := NewServer(coreServer.URL, skeletonTestKey).
+		WithImpactLibrary(library).WithImpactGraphReady(true)
+	if needsDB {
+		fwd.WithImpactDBReady(true)
+	}
+	fwdHandler := fwd.Handler(DefaultV0Sunset)
+	for _, in := range tc.inputs {
+		fwd.WithImpactCompute(false)
+		want := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
+		fwd.WithImpactCompute(true)
+		got := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
+		assertScannerParity(t, tc.route+"/off-forward/"+in.name, got, want)
+	}
+}
+
+var l5ChangeSurfaceCase = l4RouteCase{
+	route:  "change-surface",
+	path:   impactChangeSurfacePath,
+	v1Path: "/api/v1/impact/change-surface",
+	valid:  `{"target":"payments","kind":"repository"}`,
+	inputs: l4Inputs(impactChangeSurfacePath, "/api/v1/impact/change-surface",
+		`{"target":"payments","kind":"repository"}`, []l4ParityInput{
+			{"service kind", impactChangeSurfacePath, `{"target":"payments","kind":"service"}`, ""},
+			{"depth limited", impactChangeSurfacePath, `{"target":"payments","kind":"repository","max_depth":2}`, ""},
+			{"missing target", impactChangeSurfacePath, `{"kind":"repository"}`, ""},
+			{"missing kind", impactChangeSurfacePath, `{"target":"payments"}`, ""},
+			{"unsupported kind", impactChangeSurfacePath, `{"target":"payments","kind":"banana"}`, ""},
+		}),
+}
+
+func TestImpactL5ChangeSurfaceParity(t *testing.T) {
+	t.Parallel()
+	runQuartetDualDifferential(t, l5ChangeSurfaceCase, false)
+	rec := serveL4Valid(t, l5ChangeSurfaceCase)
+	if rec.Code != http.StatusOK {
+		t.Errorf("valid change-surface = %d %q, want the handler 200", rec.Code, rec.Body.String())
+	}
+}
+
+func TestImpactL5ChangeSurfaceScopedRelayEquality(t *testing.T) {
+	t.Parallel()
+	runL4ScopedRelayEquality(t, l5ChangeSurfaceCase)
+}
+
+// TestZeroCore_ImpactL5ChangeSurfaceClaim is the static
+// zero-core half for #416 (graph only).
+func TestZeroCore_ImpactL5ChangeSurfaceClaim(t *testing.T) {
+	t.Parallel()
+
+	AssertNoCorePath(t, []RouteClaim{
+		{Pattern: "POST /api/v0/impact/change-surface", Handler: "Server.serveImpactChangeSurfaceLocal", Credential: "shared-key"},
+	})
+}

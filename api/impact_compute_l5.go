@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package api
+
+import "net/http"
+
+// Impact L5 change-surface quartet (epic #69, census
+// docs/decisions/impact-census.md L5 + Grouping): the four
+// routes of one handler family flip to the local lane behind
+// the same flag and selector as the pilot and L4 leaves
+// (api/impact_compute.go). Each route keeps the pilot's
+// two-branch shape — OFF is the untouched core forward, ON is
+// serveImpactLocalAs over the library mux — so the census can
+// certify each ON closure core-free per route. #416 is graph
+// only; the PG-legged siblings (#417, #423, #420) additionally
+// ride the impact reader (dbReady, internal/impactread) and
+// land in this file in that order. #420 is pure shaping over
+// the #423 payload and cannot flip before it.
+
+const (
+	// impactChangeSurfacePath is #416 (graph only: resolver +
+	// per-depth traversal, no content legs).
+	impactChangeSurfacePath = "/api/v0/impact/change-surface"
+)
+
+// serveImpactChangeSurfaceRouted is the #416 flag switch.
+func (s *Server) serveImpactChangeSurfaceRouted(w http.ResponseWriter, r *http.Request) {
+	if s.impactCompute {
+		s.serveImpactChangeSurfaceLocal(w, r)
+		return
+	}
+	s.serveImpactTerminated(w, r)
+}
+
+// serveImpactChangeSurfaceLocal terminates one shared-key
+// change-surface POST locally with zero core contact.
+func (s *Server) serveImpactChangeSurfaceLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveImpactLocalAs(w, r, true, false)
+}
