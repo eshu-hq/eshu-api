@@ -89,7 +89,7 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		`GRANT SELECT ("generation_id", "reason", "repository") ON TABLE "public"."security_alert_unread_repositories" TO "eshu_api_supply_chain_read"`,
 		`GRANT SELECT ("generation_id", "unread_reasons", "unread_total") ON TABLE "public"."security_alert_target_read_states" TO "eshu_api_supply_chain_read"`,
 		`GRANT SELECT ("marker_name") ON TABLE "public"."package_manifest_consumption_key_backfill_markers" TO "eshu_api_supply_chain_read"`,
-		`GRANT SELECT ("materialized_at") ON TABLE "public"."supply_chain_impact_winners_materialization" TO "eshu_api_supply_chain_read"`,
+		`GRANT SELECT ("materialized_at", "shard_count", "shard_id", "singleton") ON TABLE "public"."supply_chain_impact_winners_materialization" TO "eshu_api_supply_chain_read"`,
 		`GRANT SELECT ("observation_class", "observation_id", "producer_class", "producer_instance_id", "registry", "repository", "runtime_digest", "runtime_digest_kind", "runtime_image_reference", "source_generation_id", "source_scope_id") ON TABLE "public"."scanner_running_image_observations" TO "eshu_api_supply_chain_read"`,
 		`GRANT SELECT ("observation_class", "principal_oid", "producer_grant_epoch", "producer_instance_id", "publication_epoch", "source_generation_id", "source_scope_id", "status") ON TABLE "public"."scanner_running_image_generations" TO "eshu_api_supply_chain_read"`,
 		`GRANT SELECT ("policy_revision_hash", "status", "tenant_id", "tombstoned_at") ON TABLE "public"."tenants" TO "eshu_api_supply_chain_read"`,

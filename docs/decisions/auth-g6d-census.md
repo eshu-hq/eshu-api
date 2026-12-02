@@ -12,9 +12,9 @@ of the behavior-neutral G6/G7 seams (`api/auth_g6_seam.go`,
 `api/auth_g7_seam.go`), the six G6/G7 pool kinds of `eshu-hq/eshu-api#592`,
 and the merged G6a (`#594`), G6b (`#597`) and G6c (`#600`) L1 leaves
 (rebased onto `origin/main` 4e3aea1). Pinned library
-`go/coreserve v0.6.0` (re-pinned from v0.5.0 by `eshu-hq/eshu-api#609`),
+`go/coreserve v0.6.2` (re-pinned from v0.6.0 by `eshu-hq/eshu-api#611`),
 whose `go.mod` pins the core module
-`github.com/eshu-hq/eshu/go v0.0.0-20261201152459-294076df39ba`. Every
+`github.com/eshu-hq/eshu/go v0.0.0-20261202023614-8b87ff529ab3`. Every
 `core:` reference below is a path under `internal/` inside that pinned
 module. v0.5.0 carried the #603 arbiter ruling's upstream prerequisite
 (1a): the injectable `Deps.ProbeHTTPClient` threaded through all three
@@ -223,7 +223,7 @@ reuse the G6b helpers (`g6bDo`, `g6bState`, `diffG6b`,
 routes make outbound HTTPS from inside the library to a URL an admin
 stored: the OIDC `issuer`, the SAML `metadata_url`, the GitHub
 `base_url` or `api_base_url`. Write-time validation (core
-`query/admin/provider/config/build.go`, pinned v0.6.0) refuses
+`query/admin/provider/config/build.go`, pinned v0.6.2) refuses
 non-https URLs, URLs without a host, and URLs with userinfo or a
 fragment at create and update time, so only https URLs with hosts reach
 the probe.
@@ -232,7 +232,7 @@ The #603 arbiter ruling answers the remainder with a fail-closed
 two-layer SSRF guard, superseding ruling N1 for G6d only, and neither
 layer alone passes. Layer one is a guarded probe client, and it is
 BUILT: the upstream `Deps.ProbeHTTPClient` seam (eshu-hq/eshu#11862,
-pinned `go/coreserve v0.6.0`) threaded through all three testers, fed by
+pinned `go/coreserve v0.6.2`) threaded through all three testers, fed by
 the strict `internal/idpegress` guarded client this leaf builds at boot
 (https only; every A/AAAA record validated against the deny CIDRs
 `127.0.0.0/8`, `::1/128`, RFC 1918, `169.254.0.0/16`,
@@ -321,7 +321,7 @@ answers `409` on both sides; the next enable activates the new revision.
 
 ## Upstream asks (record only)
 
-- eshu-hq/eshu#11862: LANDED, carried by pinned `go/coreserve v0.6.0` — the
+- eshu-hq/eshu#11862: LANDED, carried by pinned `go/coreserve v0.6.2` — the
   injectable probe HTTP client (`Deps.ProbeHTTPClient`) threaded to OIDC
   discovery, the SAML metadata fetch, and the GitHub API-root probe with
   a nil client failing closed, plus write-time URL validation in

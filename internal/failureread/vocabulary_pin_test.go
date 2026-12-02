@@ -23,8 +23,8 @@ import (
 )
 
 // The pins below are the vocabulary and window core's reader applies at
-// coreserve v0.6.0 (parent github.com/eshu-hq/eshu/go 294076df39ba; the
-// two vocabulary source files are byte-identical to the v0.5.0 parent,
+// coreserve v0.6.2 (parent github.com/eshu-hq/eshu/go 8b87ff529ab3; the
+// two vocabulary source files are byte-identical to the v0.6.0 parent,
 // proven by the digest pins below passing unmodified). They
 // replace the retired differential oracle (the satellite's own copy of
 // the bounding rules): the tests drive Store over core's real reader on

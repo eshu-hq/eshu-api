@@ -1,10 +1,10 @@
-# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned to go/coreserve v0.6.0 by eshu-hq/eshu-api#609 for the auth-G7b mountable flip).
+# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned to go/coreserve v0.6.2 by eshu-hq/eshu-api#611 for the GitHub login CreateState hash fix).
 # Checked by scripts/check-parity.sh: the gate fails on ANY diff
 # between the non-# lines below and the live closure (growth or
 # shrinkage).
 #
 # The pinned runtime closure reaches eshu-hq/eshu ONLY through the
-# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.6.0); every
+# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.6.2); every
 # line below must live under github.com/eshu-hq/eshu/go. Own-module
 # lines (github.com/eshu-hq/eshu-api/...) are filtered out: they are
 # the runtime itself, not upstream closure.
@@ -12,8 +12,9 @@
 # v0.4.0 delta vs v0.3.0: +2 advisory-rollup packages (upstream #11512 source-backpressure perf work, no net/http imports, no dialing surface — reviewed).
 # v0.5.0 delta vs v0.4.1: +0 packages (measured: 484 package lines before and after regen; upstream v0.5.0 adds only the repository-retirements forwarder row, no new packages).
 # v0.6.0 delta vs v0.5.0: +0 packages (measured: 484 package lines before and after regen; upstream v0.6.0 adds the login-path injectable HTTP client seam inside existing packages, no new packages).
+# v0.6.2 delta vs v0.6.0: +0 packages (measured: 484 package lines before and after regen; upstream v0.6.2 carries the GitHub login CreateState hash fix plus migration 404, no new packages).
 # Regenerate from the repo root on a clean tree (then commit the result):
-#   { grep '^#' scripts/coreserve-v0.6.0-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.6.0-closure.txt
+#   { grep '^#' scripts/coreserve-v0.6.2-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.6.2-closure.txt
 #
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin
