@@ -214,8 +214,10 @@ var corpusRoutes = []corpusRoute{
 			{name: "selector fanout", call: "run", has: []string{"selector"}},
 			{name: "section workloads", call: "run", has: []string{"resource_id", "environment"}},
 			{name: "instance workloads", call: "run", has: []string{"instance_ids"}},
-			{name: "repo paths (incoming + outgoing)", call: "run", has: []string{"resource_id"},
-				absent: []string{"environment", "selector", "instance_ids"}, count: 2},
+			{
+				name: "repo paths (incoming + outgoing)", call: "run", has: []string{"resource_id"},
+				absent: []string{"environment", "selector", "instance_ids"}, count: 2,
+			},
 		}},
 	}},
 	{path: "/api/v0/impact/trace-deployment-chain", probes: []corpusProbe{

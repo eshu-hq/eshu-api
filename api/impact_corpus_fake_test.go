@@ -205,11 +205,14 @@ func probeLabel(cypher string) string {
 		return ""
 	}
 	rest := cypher[index+len("(n:"):]
-	end := strings.IndexFunc(rest, func(r rune) bool {
-		return !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_')
-	})
+	end := strings.IndexFunc(rest, func(r rune) bool { return !isLabelRune(r) })
 	if end < 0 {
 		return rest
 	}
 	return rest[:end]
+}
+
+// isLabelRune reports whether r can appear in a graph label.
+func isLabelRune(r rune) bool {
+	return r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_'
 }

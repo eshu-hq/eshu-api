@@ -128,14 +128,15 @@ func impactBorrowedReader(b *boot) (*sql.DB, *coreserve.Instruments) {
 	return b.supplyChainReader.reader.DB, b.supplyChainReader.reader.Instruments
 }
 
-// impactGateGetenv filters getenv to the keys the impact mux may
-// mirror from dest's own environment. The pilot set is empty:
-// the pinned impact handlers read no environment directly
-// (census), and everything else the mux needs is passed
-// explicitly (Governance derives from the unfiltered getenv at
-// the build site, as on the supply lane). Later leaves census
-// their keys here — never the whole environment.
-func impactGateGetenv(getenv func(string) string) func(string) string {
+// impactGateGetenv is the getenv the impact mux may mirror
+// from dest's own environment. The pilot set is empty — it
+// reads no source at all: the pinned impact handlers read no
+// environment directly (census), and everything else the mux
+// needs is passed explicitly (Governance derives from the
+// unfiltered getenv at the build site, as on the supply
+// lane). Later leaves census their keys here — never the
+// whole environment.
+func impactGateGetenv() func(string) string {
 	return func(string) string { return "" }
 }
 
@@ -150,7 +151,7 @@ func buildImpactMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
-		Getenv:                    impactGateGetenv(getenv),
+		Getenv:                    impactGateGetenv(),
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
