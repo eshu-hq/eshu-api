@@ -106,6 +106,8 @@ func TestStatusDBNilMuxSpotCheckNeedsStore500s(t *testing.T) {
 		{"/api/v0/collector-readiness", "collector readiness status read failed"},
 		{"/api/v0/status/freshness-causality", "freshness causality status read failed"},
 		{"/api/v0/status/semantic-extraction", "semantic extraction status read failed"},
+		{"/api/v0/status/operations", "operations status read failed"},
+		{"/api/v0/status/operator-control-plane", "operator control plane status read failed"},
 	} {
 		rec := serveScannerIdentical(library, tc.target, "")
 		if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), tc.detail) {

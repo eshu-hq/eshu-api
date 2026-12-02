@@ -23,8 +23,8 @@ binary clock; same fail-on-skip),
 `live-postgres-supplychain-impact` (the impact serve matrix alone on
 its own clock; same fail-on-skip), `live-postgres-status` (the status
 ingesters, collectors, ingester-detail, pipeline,
-collector-readiness, freshness-causality, and semantic-extraction
-proofs of that family on their own binary clock; same
+collector-readiness, freshness-causality, semantic-extraction,
+operations, and operator-control-plane proofs of that family on their own binary clock; same
 fail-on-skip),
 `live-postgres-supplychain-sweeps`
 (the impact column-necessity sweep alone on its own clock; same
