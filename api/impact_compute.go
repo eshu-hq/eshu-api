@@ -133,18 +133,26 @@ func (s *Server) WithImpactGraphReady(ready bool) *Server {
 }
 
 // impactWaveTerminal picks the terminal behind the impact wave
-// gate for one wave entry: blast-radius (#415, the pilot) takes
-// the impact flag switch; every other entry keeps the core
-// forward until its leaf flips it here (the arbiter rejected a
-// single all-13 switch: flag ON flips only the pilot, the other
-// twelve keep forwarding behind the same flag). The selector is
-// the only place a route can reach the local lane, so a test
-// over the wave table pins that the mux is handed no other
-// route.
+// gate for one wave entry: blast-radius (#415, the pilot) and
+// the flipped L4 graph-only leaves (#421, #418, #422, #427;
+// see api/impact_compute_l4.go) take the impact flag switch; every
+// other entry keeps the core forward until its leaf flips it
+// here (the arbiter rejected a single all-13 switch). The
+// selector is the only place a route can reach the local lane,
+// so a test over the wave table pins that the mux is handed no
+// other route.
 func (s *Server) impactWaveTerminal(entry impactRoute) http.HandlerFunc {
 	switch entry.Path {
 	case impactBlastRadiusPath:
 		return s.serveImpactBlastRadiusRouted
+	case impactEntityMapPath:
+		return s.serveImpactEntityMapRouted
+	case impactContractsPath:
+		return s.serveImpactContractsRouted
+	case impactExplainDependencyPath:
+		return s.serveImpactExplainDependencyPathRouted
+	case impactTraceResourceToCodePath:
+		return s.serveImpactTraceResourceToCodeRouted
 	default:
 		return s.serveImpactTerminated
 	}
