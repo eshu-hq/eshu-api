@@ -75,7 +75,10 @@ import (
 //     security-invoker (migration 057 declares no SECURITY
 //     DEFINER), so the calling role reads its state table:
 //     content_substring_index_state (singleton, state). Function
-//     EXECUTE defaults to PUBLIC and needs no row here.
+//     EXECUTE defaults to PUBLIC and needs no row here; the probe
+//     still judges EXECUTE on both readiness functions
+//     (censusFunctions in probe.go), so a REVOKE from PUBLIC probes
+//     incompatible at boot instead of failing at request time.
 // Censused but NOT granted here (L7 legs, #425; recorded as
 // REQUIRED-at-L7 in doc.go with these exact columns):
 //

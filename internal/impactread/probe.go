@@ -42,46 +42,69 @@ const (
 	VerdictAbsent Verdict = "absent"
 )
 
-// Report is one probe outcome. Missing names only census tables and
-// columns (a closed vocabulary from Grants), never driver text, a
-// role name, or DSN text, so the boot may log and surface it.
+// Report is one probe outcome. Missing names only census tables,
+// columns, and functions (a closed vocabulary from Grants and
+// censusFunctions), never driver text, a role name, or DSN text, so
+// the boot may log and surface it.
 type Report struct {
 	// Verdict is the closed outcome.
 	Verdict Verdict
 	// Missing lists, sorted, "schema <name>" for a missing USAGE
 	// privilege, "table <name>" for an absent table or a mis-shaped
-	// census object (relkind outside 'r'/'p'), and
+	// census object (relkind outside 'r'/'p'),
 	// "<table>.<column>" for an absent column, a missing SELECT, or
-	// a payload/metadata column that is not pg_catalog.jsonb. Names
-	// are unqualified for public objects and schema-qualified
+	// a payload/metadata column that is not pg_catalog.jsonb, and
+	// "function <signature>" for a census function that is absent
+	// or whose EXECUTE the session role does not hold. Names are
+	// unqualified for public objects and schema-qualified
 	// ("table <schema>.<table>", "<schema>.<table>.<column>") for
 	// any other census schema, so the closed vocabulary stays
-	// unambiguous. Per-column rows of an absent or mis-shaped table
-	// are suppressed: the table row already files the verdict.
+	// unambiguous; census functions live only in public, so their
+	// bare signatures are unambiguous. Per-column rows of an absent
+	// or mis-shaped table are suppressed: the table row already
+	// files the verdict.
 	Missing []string
 }
 
+// censusFunctions is the closed set of zero-argument public
+// functions the censused store SQL executes as the reader role: the
+// corpus-wide topic read evaluates
+// eshu_require_content_substring_indexes_ready(), which itself
+// calls eshu_content_substring_indexes_valid() (migration 057,
+// both security-invoker by default, as grants.go records). Their
+// EXECUTE defaults to PUBLIC, so Grants carries no row for them —
+// but a later REVOKE ... FROM PUBLIC would otherwise surface only
+// at request time, so the probe judges EXECUTE on each, the same
+// way it judges schema USAGE.
+var censusFunctions = []string{
+	"eshu_content_substring_indexes_valid()",
+	"eshu_require_content_substring_indexes_ready()",
+}
+
 // probeQuery reads, in one statement over the reader's own session,
-// the schema USAGE verdict and, per census table and column,
-// presence in pg_catalog (world-readable, so a least-privilege role
-// can judge absence), the session role's SELECT privilege, and a
-// minimal shape verdict: a census table must be a table (relkind
-// 'r' or 'p', never a same-named view), and every payload or
-// metadata column must be pg_catalog.jsonb — the namespace is part
-// of the check, because a same-named user domain (public.jsonb over
-// text) would otherwise probe compatible and only fail at request
-// time, where the store SQL's jsonb operators do not exist on the
-// domain. The $1 triples are (schema, table, column) rows from
-// censusColumns; the result carries one row per triple plus
-// sentinel rows for each census schema and each table. Display
-// names stay unqualified in public and qualify with the schema
-// anywhere else, so the public rows keep their established Missing
-// spellings byte for byte. The privilege functions sit behind
-// existence guards: has_schema_privilege raises (does not return
-// false) when the schema is absent, and has_column_privilege
-// likewise for an absent column, so unguarded calls would file a
-// failed probe where the Report contract names a missing schema or
-// column (settled against PostgreSQL 18).
+// the schema USAGE verdict, the session role's EXECUTE on each
+// census function (censusFunctions; constant rows, no parameters),
+// and, per census table and column, presence in pg_catalog
+// (world-readable, so a least-privilege role can judge absence),
+// the session role's SELECT privilege, and a minimal shape verdict:
+// a census table must be a table (relkind 'r' or 'p', never a
+// same-named view), and every payload or metadata column must be
+// pg_catalog.jsonb — the namespace is part of the check, because a
+// same-named user domain (public.jsonb over text) would otherwise
+// probe compatible and only fail at request time, where the store
+// SQL's jsonb operators do not exist on the domain. The $1 triples
+// are (schema, table, column) rows from censusColumns; the result
+// carries one row per triple plus sentinel rows for each census
+// schema, each table, and each census function. Display names stay
+// unqualified in public and qualify with the schema anywhere else,
+// so the public rows keep their established Missing spellings byte
+// for byte. The privilege functions sit behind existence guards:
+// has_schema_privilege raises (does not return false) when the
+// schema is absent, has_column_privilege likewise for an absent
+// column, and has_function_privilege likewise for an absent
+// function signature, so unguarded calls would file a failed probe
+// where the Report contract names a missing schema, column, or
+// function (settled against PostgreSQL 18).
 const probeQuery = `
 SELECT DISTINCT 'schema', want.schema_name, TRUE,
        CASE WHEN EXISTS (
@@ -92,6 +115,18 @@ SELECT DISTINCT 'schema', want.schema_name, TRUE,
             ELSE FALSE
        END, TRUE
 FROM unnest($1::text[], $2::text[], $3::text[]) AS want(schema_name, table_name, column_name)
+UNION ALL
+SELECT 'function', 'eshu_content_substring_indexes_valid()',
+       to_regprocedure('public.eshu_content_substring_indexes_valid()') IS NOT NULL,
+       CASE WHEN to_regprocedure('public.eshu_content_substring_indexes_valid()') IS NULL THEN FALSE
+            ELSE has_function_privilege('public.eshu_content_substring_indexes_valid()', 'EXECUTE')
+       END, TRUE
+UNION ALL
+SELECT 'function', 'eshu_require_content_substring_indexes_ready()',
+       to_regprocedure('public.eshu_require_content_substring_indexes_ready()') IS NOT NULL,
+       CASE WHEN to_regprocedure('public.eshu_require_content_substring_indexes_ready()') IS NULL THEN FALSE
+            ELSE has_function_privilege('public.eshu_require_content_substring_indexes_ready()', 'EXECUTE')
+       END, TRUE
 UNION ALL
 SELECT DISTINCT 'table',
        CASE WHEN want.schema_name = 'public' THEN want.table_name
@@ -196,8 +231,9 @@ func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 		return Report{}, fmt.Errorf("impactread: probe rows: %w", err)
 	}
 	// One row per census schema, one per census column, one per
-	// census table: a short read is a failed probe, never compatible.
-	if want := censusSchemaCount() + len(columns) + censusTableCount(); len(found) != want {
+	// census table, one per census function: a short read is a
+	// failed probe, never compatible.
+	if want := censusSchemaCount() + len(columns) + censusTableCount() + len(censusFunctions); len(found) != want {
 		return Report{}, fmt.Errorf("impactread: probe read %d rows, want %d", len(found), want)
 	}
 	// Tables first, regardless of row order: an absent or mis-shaped
@@ -209,6 +245,13 @@ func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 		switch {
 		case row.kind == "schema" && !row.granted:
 			report.Missing = append(report.Missing, "schema "+row.name)
+		case row.kind == "function" && (!row.present || !row.granted):
+			// An absent function files incompatible, not absent:
+			// VerdictAbsent is reserved for a missing census table
+			// (the wrong database or a schema behind the pinned
+			// migrations wholesale, which the same migration's
+			// state table already files).
+			report.Missing = append(report.Missing, "function "+row.name)
 		case row.kind == "table" && !row.present:
 			report.Missing = append(report.Missing, "table "+row.name)
 			suppressed[row.name] = true

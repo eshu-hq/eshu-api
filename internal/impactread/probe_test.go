@@ -86,6 +86,9 @@ func fullCensusRows() [][]driver.Value {
 		}
 		rows = append(rows, []driver.Value{"column", name + "." + columns[i], true, true, true})
 	}
+	for _, fn := range censusFunctions {
+		rows = append(rows, []driver.Value{"function", fn, true, true, true})
+	}
 	return rows
 }
 
@@ -214,6 +217,71 @@ func TestProbeQueryGuardsAbsentSchema(t *testing.T) {
 	} {
 		if !strings.Contains(probeQuery, want) {
 			t.Fatalf("probeQuery lacks the existence guard %q: an absent schema or column must file missing, never raise", want)
+		}
+	}
+}
+
+// TestProbeIncompatibleOnMissingFunctionExecute pins that a role
+// whose EXECUTE on a substring-readiness function was revoked (the
+// privilege defaults to PUBLIC, so a REVOKE ... FROM PUBLIC is the
+// realistic break) probes incompatible at boot instead of failing
+// the first corpus-wide topic read at request time.
+func TestProbeIncompatibleOnMissingFunctionExecute(t *testing.T) {
+	for _, fn := range censusFunctions {
+		rows := fullCensusRows()
+		for i, row := range rows {
+			if row[0] == "function" && row[1] == fn {
+				rows[i] = []driver.Value{"function", fn, true, false, true}
+			}
+		}
+		report, err := Probe(context.Background(), probeDB(t, rows, nil))
+		if err != nil || report.Verdict != VerdictIncompatible {
+			t.Fatalf("%s: Probe = (%v, %v), want incompatible", fn, report, err)
+		}
+		if !slices.Equal(report.Missing, []string{"function " + fn}) {
+			t.Fatalf("%s: Missing = %v, want only the unexecutable function", fn, report.Missing)
+		}
+	}
+}
+
+// TestProbeIncompatibleOnAbsentFunction pins that a database without
+// a readiness function (behind migration 057 in function terms even
+// if the state table answers) probes incompatible, never a failed
+// probe: has_function_privilege must sit behind an existence guard.
+func TestProbeIncompatibleOnAbsentFunction(t *testing.T) {
+	rows := fullCensusRows()
+	for i, row := range rows {
+		if row[0] == "function" {
+			rows[i] = []driver.Value{"function", row[1], false, false, true}
+		}
+	}
+	report, err := Probe(context.Background(), probeDB(t, rows, nil))
+	if err != nil || report.Verdict != VerdictIncompatible {
+		t.Fatalf("Probe = (%v, %v), want incompatible for absent functions", report, err)
+	}
+	var want []string
+	for _, fn := range censusFunctions {
+		want = append(want, "function "+fn)
+	}
+	slices.Sort(want)
+	if !slices.Equal(report.Missing, want) {
+		t.Fatalf("Missing = %v, want every absent function", report.Missing)
+	}
+}
+
+// TestProbeQueryChecksFunctionExecute pins the function half of the
+// probe statement: both readiness functions are judged by
+// has_function_privilege EXECUTE behind a to_regprocedure existence
+// guard, so an absent function files a missing row instead of
+// raising. The fake driver cannot evaluate SQL, so this pins the
+// statement text.
+func TestProbeQueryChecksFunctionExecute(t *testing.T) {
+	for _, fn := range censusFunctions {
+		if !strings.Contains(probeQuery, "to_regprocedure('public."+fn+"')") {
+			t.Fatalf("probeQuery lacks the existence guard for %s: an absent function must file missing, never raise", fn)
+		}
+		if !strings.Contains(probeQuery, "has_function_privilege('public."+fn+"', 'EXECUTE')") {
+			t.Fatalf("probeQuery does not judge EXECUTE on %s", fn)
 		}
 	}
 }
