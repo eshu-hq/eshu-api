@@ -39,7 +39,13 @@ func requireContainerLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) 
 		`SELECT source_count FROM supply_chain_impact_canonical_winners`,
 		`SELECT count(*) FROM advisory_catalog_dirty_scopes`,
 		`SELECT materialized_at FROM advisory_catalog_rollup`,
-		`SELECT count(*) FROM workflow_work_items`,
+		// workflow_work_items joined the union census with
+		// L-SECALERT (the classifier reads it), and the
+		// support-set table is already denied above, so this
+		// probe rides scanner_advisory_public_registrations:
+		// the planner-eliminated advisory chain grants no
+		// column of it, and no landed leaf reads it.
+		`SELECT count(*) FROM scanner_advisory_public_registrations`,
 		`SELECT * FROM collector_instances`,
 		`SELECT * FROM container_image_identity_scope_state`,
 	}

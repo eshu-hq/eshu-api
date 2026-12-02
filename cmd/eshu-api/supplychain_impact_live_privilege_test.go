@@ -57,7 +57,12 @@ func requireImpactLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		`SELECT system_identifier FROM eshu_security.role_policy_state`,
 		`SELECT count(*) FROM eshu_security.role_contracts`,
 		`SELECT display_handle_hash FROM tenants`,
-		`SELECT count(*) FROM workflow_work_items`,
+		// workflow_work_items joined the union census with
+		// L-SECALERT (the classifier reads it), so the denied
+		// probe rides container_image_identity_support_sets:
+		// never granted across the whole union, never read by
+		// any landed leaf.
+		`SELECT count(*) FROM container_image_identity_support_sets`,
 	}
 	for _, table := range []string{"supply_chain_impact_canonical_winners", "supply_chain_impact_finding_supports"} {
 		denied = append(denied,
