@@ -13,11 +13,11 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 132 core files the Grants
+// pinnedCensusSources pins, by sha256, the 136 core files the Grants
 // census and the lane's execution rest on (one map entry per file:
 // 21 L-ADV files, the 12 L-CIMG files under their own comment
 // below, the 71 L-IMPACT files under theirs, the 8 L-SBOM files
-// under theirs, and the 20 L-SECALERT files under theirs) at the linked
+// under theirs, and the 24 L-SECALERT files under theirs) at the linked
 // parent module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261201152459-294076df39ba, coreserve v0.6.0): the store
 // SQL the census was taken from, plus the execution-deciding files
@@ -172,13 +172,20 @@ var pinnedCensusSources = map[string]string{
 	// stores with their SQL and shard grant disjuncts, the three
 	// route handlers with scope enforcement, the empty-answer
 	// classifier (verdict, grant-slug, queue, unread legs) with
-	// its Postgres store, the store ports, and the migrations
-	// defining scope_generations, fact_work_items,
-	// workflow_work_items (+failure classification), and the
-	// security-alert read-state tables. handler.go,
-	// repository_selector.go, and the serve wiring are already
-	// pinned above. Primary paths add zero columns; the
-	// classifier adds the rows grants.go records.
+	// its Postgres store, the store ports, the execution-deciding
+	// scope files (the target-set payload key and the shard
+	// partition/retirement/scope-id code the pinned SQL and the
+	// verdict interpolate), and the migrations defining
+	// scope_generations, fact_work_items, workflow_work_items
+	// (+failure classification), and the security-alert
+	// read-state tables. handler.go, repository_selector.go, and
+	// the serve wiring are already pinned above. Primary paths
+	// add zero columns; the classifier adds the rows grants.go
+	// records.
+	"internal/scope/security_alert_target_set.go":                                             "8e3547b3627d076c39f0d8844e05c13b6d54cc9d6e895e0da5625d2a6247f0aa",
+	"internal/scope/org/shard/partition.go":                                                   "d5b4977a048cd77fa29ee86f0ae89bd130dfe4818c9ba031352c4dccb537bd09",
+	"internal/scope/org/shard/retirement.go":                                                  "59622cf1dbdd94bee8034db9d8ecab51a85a44fab294212329b47f7682fd1d0c",
+	"internal/scope/org/shard/scope_id.go":                                                    "d183d20b03d59c630806dc1686d23065cc433bc921983015a2785a8c48138058",
 	"internal/query/supply/chain/alerts/store.go":                                             "62491d0a0f573646b38cc8398ffb3480eea4911e8c906d0f34f421a859c578df",
 	"internal/query/supply/chain/alerts/queries.go":                                           "e548517dda23dd39380a96052e6370f61c0f8b8f2e079f084dac0c1d1723d79e",
 	"internal/query/supply/chain/alerts/aggregates.go":                                        "3b1d56cc1df78711d435b409f03f54dc46420d88e39c87e80f1cec7096e9a319",

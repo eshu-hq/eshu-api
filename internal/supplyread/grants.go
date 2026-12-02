@@ -9,14 +9,15 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// grants is the L-ADV + L-CIMG + L-IMPACT + L-SECALERT grant
-// census of the reader role (satellite eshu-hq/eshu-api#295,
-// #296, #310, #297, #298, #299, #300, #301, #302, #303, #307,
-// #308, #309; L-SBOM #304, #305, #306 adds zero columns — see
-// below), taken from the store SQL of
-// advisory.CatalogStore, advisory.EvidenceStore, the
-// container-image identity stores, and the impact stores at the pinned
-// parent (see grants_pin_test.go). coreserve v0.6.0 exports no
+// grants is the L-ADV + L-CIMG + L-IMPACT + L-SBOM + L-SECALERT
+// grant census of the reader role (satellite eshu-hq/eshu-api#295,
+// #296, #310, #297, #298, #299, #300, #301, #302, #303, #304,
+// #305, #306, #307, #308, #309; L-SBOM adds zero columns — see
+// below), taken from the store SQL of advisory.CatalogStore,
+// advisory.EvidenceStore, the container-image identity stores,
+// the impact stores, the SBOM-attestation attachment stores, and
+// the security-alert reconciliation and collection-state stores
+// at the pinned parent (see grants_pin_test.go). coreserve v0.6.0 exports no
 // advisory-read manifest, so the rows are dest-authored — but in
 // core's own grant vocabulary: rendering goes through
 // coreserve.AdminMutationGrant.Statement, so no GRANT text is
@@ -177,12 +178,16 @@ import (
 // listQuery), the aggregates (alerts/aggregate_queries.go), and
 // the provider-scope lookup (alerts/store.go
 // providerRepositoryScopesQuery) read fact_records (fact_id,
-// source_confidence, payload, observed_at, ingested_at, fact_id,
-// scope_id, fact_kind, is_tombstone) joined to ingestion_scopes
-// (scope_id, active_generation_id) and scope_generations
-// (scope_id, generation_id, status) — all granted above; the
-// shard grant disjuncts (alerts/grant_scope.go) read only
-// fact.scope_id. The conditional addition is the empty-answer
+// source_confidence, payload, observed_at, ingested_at,
+// generation_id, scope_id, fact_kind, is_tombstone) joined to
+// ingestion_scopes (scope_id, active_generation_id) and
+// scope_generations (scope_id, generation_id, status) — all
+// granted above. The lookup runs only on the catalog-match==1
+// branch when the matched entry yields no slug-derived scope,
+// never on the 0-match graph-fallback path
+// (repository_selector.go); the shard grant disjuncts
+// (alerts/grant_scope.go) read only fact.scope_id. The
+// conditional addition is the empty-answer
 // classifier (SecurityAlertCollectionState, invoked only on an
 // empty first page / zero count / empty first inventory page via
 // securityAlertEmptyAnswerVerdict), whose store

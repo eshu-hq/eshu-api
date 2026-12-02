@@ -554,10 +554,12 @@ grant predicate (including the shard disjuncts in
 serves the shared key; the classifier's grant-slug catalog
 read behind a scoped unanchored verdict never executes for
 this class. The `repository_id` selector keeps the L-ADV
-graph-only 404 divergence identically (catalog match, then —
-only when no catalog slug evidence exists — the
-providerRepositoryScopes lookup over already-granted fact
-columns, then the graph fallback this mux lacks).
+graph-only 404 divergence identically: on a catalog match of
+exactly one entry, then — only when the matched entry yields
+no slug-derived scope — the providerRepositoryScopes lookup
+over already-granted fact columns; on a catalog 0-match the
+graph fallback this mux lacks runs with no provider lookup
+(`repository_selector.go`).
 
 Grant verdict: the primary paths add **zero new columns**,
 re-derived from the pinned SQL and proven live. The
@@ -591,16 +593,21 @@ inventory dimensions, limit/offset bounds
 `TestSupplyChainSecurityAlertsLive`
 (`cmd/eshu-api/supplychain_securityalerts_live_test.go`, in
 the live-postgres-supplychain job): matrix in all three
-plan-cache modes, empty-page classifier legs in both states
-(no enabled `security_alert` instance →
-`collector_not_configured`; instance covering the repository
-with no committed generation → `no_committed_generation`),
-least-privilege, necessity (dropping any of six representative
-new classifier columns refuses store-ready and the legs answer
-the local 503), grant-revoked-after-boot, store-down, and OFF
-rollback. Differentiating seed: a reconciliation fact under a
+plan-cache modes, empty-page classifier legs in all five
+states (no enabled `security_alert` instance →
+`collector_not_configured`; covering instance with no
+committed generation → `no_committed_generation`; committed
+generation with a drained queue → healthy with the
+`ready_zero_results` envelope; one outstanding
+`security_alert_reconciliation` work item →
+`reducer_backlog`; a dead-lettered one →
+`dead_lettered_domain`), least-privilege, necessity
+(dropping any of six representative new classifier columns
+refuses store-ready and the legs answer the local 503),
+grant-revoked-after-boot, store-down, and OFF rollback.
+Differentiating seed: a reconciliation fact under a
 superseded generation that only the current-generation join
-excludes (count stays 3). Census pins extended by twenty
-security-alert execution files (132 total) in
+excludes (count stays 3). Census pins extended by twenty-four
+security-alert execution files (136 total) in
 `internal/supplyread/grants_pin_test.go`; benches in
 `api/supplychain_securityalerts_bench_test.go`.

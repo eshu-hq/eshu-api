@@ -71,6 +71,40 @@ func seedSecurityAlertsClassifier(t *testing.T, db *retireLiveDB) {
 VALUES ('sec-coll', 'security_alert', 'scheduled', TRUE, FALSE, FALSE, '{"targets":[{"scope":"repository","scope_id":"security-alert:github:acme/widgets","repository":"acme/widgets"}]}'::jsonb, $1, NULL, $1, $1)`, now)
 }
 
+// secAlertsTargetScope is the classifier target scope the sec-coll
+// instance covers. Later seeds commit a generation on it and park
+// reducer work on it; it holds no facts, so pages over it stay
+// empty while the verdict walks healthy, backlog, dead-letter.
+const secAlertsTargetScope = "security-alert:github:acme/widgets"
+
+// seedSecurityAlertsCommittedGeneration commits one generation on
+// the classifier target scope: the ingestion_scopes row the
+// scope_generations foreign key needs plus one completed
+// generation. The active_generation_id stays NULL, so the unread
+// and retirement legs read empty and the verdict turns healthy,
+// which is the only path that executes the reducer-queue query
+// (fact_work_items scope_id, domain, status) under the
+// manifest-only role.
+func seedSecurityAlertsCommittedGeneration(t *testing.T, db *retireLiveDB) {
+	t.Helper()
+	now := time.Now().UTC()
+	db.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload)
+VALUES ($1, 'repository', 'test', $1, 'test', 'p', $2, $2, 'active', '{}')`, secAlertsTargetScope, now)
+	db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+VALUES ('sec-target-gen', $1, 'scheduled', $2, $2, 'completed')`, secAlertsTargetScope, now)
+}
+
+// seedSecurityAlertsReducerBacklog parks one outstanding
+// security_alert_reconciliation work item on the classifier
+// target scope's committed generation, so the collection-healthy
+// empty page downgrades to reducer_backlog through the queue leg.
+func seedSecurityAlertsReducerBacklog(t *testing.T, db *retireLiveDB) {
+	t.Helper()
+	now := time.Now().UTC()
+	db.exec(t, `INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, created_at, updated_at)
+VALUES ('sec-queue-1', $1, 'sec-target-gen', 'reducer', 'security_alert_reconciliation', 'pending', $2, $2)`, secAlertsTargetScope, now)
+}
+
 var secAlertsLiveInputs = []struct {
 	name   string
 	target string
@@ -181,7 +215,8 @@ func secAlertsTargetsLive() []string {
 // proof: a role holding only the supplyread manifest (primary
 // paths add zero columns; the empty-answer classifier adds the
 // rows grants.go records) must answer byte-identically to the
-// owner-backed mux, in both classifier states.
+// owner-backed mux, across the classifier states: unconfigured,
+// collecting, healthy, reducer-backlogged, and dead-lettered.
 func TestSupplyChainSecurityAlertsLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
@@ -213,6 +248,18 @@ func TestSupplyChainSecurityAlertsLive(t *testing.T) {
 	seedSecurityAlertsClassifier(t, db)
 	t.Run("empty page with classifier state", func(t *testing.T) {
 		requireSecurityAlertsEmptyLegs(t, db, reader, reference, "no_committed_generation")
+	})
+	seedSecurityAlertsCommittedGeneration(t, db)
+	t.Run("empty page with committed generation", func(t *testing.T) {
+		requireSecurityAlertsHealthyLegs(t, db, reader, reference)
+	})
+	seedSecurityAlertsReducerBacklog(t, db)
+	t.Run("empty page with reducer backlog", func(t *testing.T) {
+		requireSecurityAlertsEmptyLegs(t, db, reader, reference, "reducer_backlog")
+	})
+	db.exec(t, `UPDATE fact_work_items SET status = 'dead_letter', updated_at = $1 WHERE work_item_id = 'sec-queue-1'`, time.Now().UTC())
+	t.Run("empty page with dead-lettered domain", func(t *testing.T) {
+		requireSecurityAlertsEmptyLegs(t, db, reader, reference, "dead_lettered_domain")
 	})
 	t.Run("least privilege", func(t *testing.T) { requireSecurityAlertsLeastPrivilege(t, db, reader) })
 	t.Run("column necessity", func(t *testing.T) {
@@ -297,6 +344,34 @@ func TestSupplyChainSecurityAlertsLive(t *testing.T) {
 			}
 		}
 	})
+}
+
+// requireSecurityAlertsHealthyLegs proves the collection-healthy
+// state: empty first pages on all three routes match the reference
+// byte for byte and carry the ready_zero_results readiness
+// envelope with no reason token. Reaching this leg executes the
+// reducer queue query (fact_work_items scope_id, domain, status)
+// under the manifest-only role: revoking any of those columns
+// fails the queue read closed to collector_state_unavailable
+// instead of healthy.
+func requireSecurityAlertsHealthyLegs(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler) {
+	t.Helper()
+	core := screamingCore(t)
+	defer core.Close()
+	b, _ := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), nil))
+	skip := map[string]bool{"Deprecation": true, "Sunset": true, "X-Correlation-Id": true}
+	for _, target := range []string{
+		secAlertsBase + "?limit=10&repository_id=repo:acme/widgets&cve_id=CVE-2026-9999",
+		secAlertsBase + "/count?cve_id=CVE-2026-9999",
+		secAlertsBase + "/inventory?repository_id=repo:acme/widgets&cve_id=CVE-2026-9999",
+	} {
+		want := bootScannerIdentical(reference, "key", target, "")
+		got := bootScannerIdentical(b.handler, "key", target, "")
+		assertBootScannerParity(t, "healthy "+target, got, want, skip)
+		if !strings.Contains(got.Body.String(), "ready_zero_results") {
+			t.Errorf("healthy %s = %s, want the ready_zero_results envelope", target, got.Body.String())
+		}
+	}
 }
 
 // requireSecurityAlertsEmptyLegs proves one classifier state:
