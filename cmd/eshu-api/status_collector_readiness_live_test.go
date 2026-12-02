@@ -91,7 +91,6 @@ func TestStatusCollectorReadinessLive(t *testing.T) {
 				`SELECT source_system FROM fact_records`,
 				`SELECT stable_fact_key FROM fact_records`,
 				`SELECT * FROM fact_records`,
-				`SELECT source_key FROM ingestion_scopes`,
 				`INSERT INTO collector_evidence_summary DEFAULT VALUES`,
 				`DELETE FROM collector_evidence_summary`,
 			})

@@ -86,7 +86,6 @@ func TestStatusPipelineLive(t *testing.T) {
 				`SELECT source_system FROM fact_records`,
 				`SELECT stable_fact_key FROM fact_records`,
 				`SELECT * FROM fact_records`,
-				`SELECT source_key FROM ingestion_scopes`,
 				`SELECT materialized_at FROM collector_evidence_summary`,
 				`INSERT INTO fact_records DEFAULT VALUES`,
 				`DELETE FROM fact_records`,

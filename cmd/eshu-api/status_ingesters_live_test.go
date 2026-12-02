@@ -274,6 +274,9 @@ func requireStatusIngestersLeastPrivilege(t *testing.T, db *retireLiveDB, r live
 		// the Terraform-state statements read scope_kind, payload,
 		// and the fact_records columns (see the census).
 		`SELECT collector_kind, scope_kind, payload FROM ingestion_scopes`,
+		// PR3 (#291) flipped this PR0 denial to a grant: the
+		// live-activity leg projects and matches source_key.
+		`SELECT source_key FROM ingestion_scopes`,
 		`SELECT fact_id, fact_kind, payload FROM fact_records`,
 		`SELECT collector_kind, observation_count FROM collector_evidence_summary`,
 		`SELECT instance_id, configuration FROM collector_instances`,
@@ -283,7 +286,6 @@ func requireStatusIngestersLeastPrivilege(t *testing.T, db *retireLiveDB, r live
 		`SELECT marker_name FROM cross_scope_completion_upgrade_markers`,
 	}
 	denied := []string{
-		`SELECT source_key FROM ingestion_scopes`,
 		`SELECT partition_key FROM ingestion_scopes`,
 		`SELECT payload FROM scope_generations`,
 		`SELECT actor_id_hash FROM collector_terminal_failure_acknowledgements`,

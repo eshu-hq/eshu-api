@@ -57,6 +57,12 @@ const (
 	statusSemanticExtractionPath      = "/api/v0/status/semantic-extraction"
 )
 
+// Operations route paths the D6 wave carries for PR3.
+const (
+	statusOperationsPath           = "/api/v0/status/operations"
+	statusOperatorControlPlanePath = "/api/v0/status/operator-control-plane"
+)
+
 // serveStatusCollectorsRouted is the flag switch for the
 // collectors spellings: OFF serves the core forward untouched; ON
 // serves the local lane. The two branches stay textually separate
@@ -202,5 +208,54 @@ func (s *Server) serveStatusSemanticExtractionLocal(w http.ResponseWriter, r *ht
 // answer is the read-failed 500), so a store-less boot answers
 // the lane's local 503 here instead.
 func (s *Server) serveStatusSemanticExtractionLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+	s.serveStatusLocalAs(w, r, allScopes, true)
+}
+
+// serveStatusOperationsRouted is the flag switch for the
+// operations spelling: OFF serves the core forward untouched; ON
+// serves the local lane. The handler's live-activity leg runs
+// inside the library mux over the same statusread pool, so the
+// dest adds no wiring beyond this switch (census PR3 section).
+func (s *Server) serveStatusOperationsRouted(w http.ResponseWriter, r *http.Request) {
+	if s.statusCompute {
+		s.serveStatusOperationsLocal(w, r)
+		return
+	}
+	s.serveD6Terminated(w, r)
+}
+
+// serveStatusOperationsLocal terminates one shared-key
+// operations GET locally with zero core contact.
+func (s *Server) serveStatusOperationsLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveStatusOperationsLocalAs(w, r, true)
+}
+
+// serveStatusOperationsLocalAs is the operations lane's testable
+// core: the shared local serve behind the store-ready gate.
+func (s *Server) serveStatusOperationsLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+	s.serveStatusLocalAs(w, r, allScopes, true)
+}
+
+// serveStatusOperatorControlPlaneRouted is the flag switch for
+// the operator-control-plane spelling: OFF serves the core
+// forward untouched; ON serves the local lane.
+func (s *Server) serveStatusOperatorControlPlaneRouted(w http.ResponseWriter, r *http.Request) {
+	if s.statusCompute {
+		s.serveStatusOperatorControlPlaneLocal(w, r)
+		return
+	}
+	s.serveD6Terminated(w, r)
+}
+
+// serveStatusOperatorControlPlaneLocal terminates one shared-key
+// operator-control-plane GET locally with zero core contact.
+func (s *Server) serveStatusOperatorControlPlaneLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveStatusOperatorControlPlaneLocalAs(w, r, true)
+}
+
+// serveStatusOperatorControlPlaneLocalAs is the control-plane
+// lane's testable core: the shared local serve behind the
+// store-ready gate.
+func (s *Server) serveStatusOperatorControlPlaneLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	s.serveStatusLocalAs(w, r, allScopes, true)
 }

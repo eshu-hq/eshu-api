@@ -80,7 +80,6 @@ func TestStatusCollectorsLive(t *testing.T) {
 			},
 			[]string{
 				`SELECT materialized_at FROM collector_evidence_summary`,
-				`SELECT source_key FROM ingestion_scopes`,
 				`SELECT * FROM collector_evidence_summary`,
 				`INSERT INTO collector_evidence_summary DEFAULT VALUES`,
 				`DELETE FROM collector_evidence_summary`,

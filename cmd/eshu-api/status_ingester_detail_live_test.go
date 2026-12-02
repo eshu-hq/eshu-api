@@ -79,7 +79,6 @@ func TestStatusIngesterDetailLive(t *testing.T) {
 				`SELECT instance_id, configuration FROM collector_instances`,
 			},
 			[]string{
-				`SELECT source_key FROM ingestion_scopes`,
 				`SELECT actor_id_hash FROM collector_terminal_failure_acknowledgements`,
 				`SELECT * FROM workflow_work_items`,
 				`INSERT INTO fact_work_items DEFAULT VALUES`,

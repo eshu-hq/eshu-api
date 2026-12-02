@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package api
+
+// Status #292 operator-control-plane lane matrix
+// (eshu-hq/eshu-api#292, epic #69): the flag matrix on the single
+// spelling, the needsStore=true split (ON with no reader pool
+// answers the dest local 503, never the library's
+// read-failed 500 from a DB-nil mux and never a relay), the untouched D6 gate matrix, and the
+// zero-core census claim. Differential byte parity against the
+// pinned coreserve library mux lives in
+// api/status_operator_control_plane_parity_test.go; live
+// reader-role parity in
+// cmd/eshu-api/status_operator_control_plane_live_test.go.
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+// operatorControlPlaneTargets is the single #292 route spelling.
+var operatorControlPlaneTargets = []string{"/api/v0/status/operator-control-plane"}
+
+// TestStatusOperatorControlPlaneOffRollbackRelaysByteForByte pins
+// the OFF lane and the OFF rollback after ON.
+func TestStatusOperatorControlPlaneOffRollbackRelaysByteForByte(t *testing.T) {
+	t.Parallel()
+
+	library := &countingLibrary{body: `{"local":true}`}
+	srv, handler, core, counter := statusServer(t, library, true, nil)
+	srv.WithStatusCompute(false)
+	for _, target := range operatorControlPlaneTargets {
+		before := core.hits
+		rec := serveScanner(handler, target, "")
+		if rec.Code != http.StatusOK || rec.Body.String() != core.body || core.hits != before+1 {
+			t.Errorf("OFF %s = %d %q (core hits +%d), want the relayed core 200", target, rec.Code, rec.Body.String(), core.hits-before)
+		}
+	}
+	if library.callCount() != 0 || counter.Calls() != len(operatorControlPlaneTargets) {
+		t.Fatalf("OFF: library calls %d, counter %d; want 0 and %d", library.callCount(), counter.Calls(), len(operatorControlPlaneTargets))
+	}
+	srv.WithStatusCompute(true)
+	for _, target := range operatorControlPlaneTargets {
+		before := core.hits
+		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusOK || rec.Body.String() != library.body || core.hits != before {
+			t.Errorf("ON %s = %d %q with core hits +%d, want a local 200 and no core hit", target, rec.Code, rec.Body.String(), core.hits-before)
+		}
+	}
+	srv.WithStatusCompute(false)
+	for _, target := range operatorControlPlaneTargets {
+		before := core.hits
+		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusOK || rec.Body.String() != core.body || core.hits != before+1 {
+			t.Errorf("rollback %s = %d %q (core hits +%d), want the OFF answer again", target, rec.Code, rec.Body.String(), core.hits-before)
+		}
+	}
+}
+
+// TestStatusOperatorControlPlaneOnRoutingAndZeroCore pins ON
+// routing on every spelling the wave gate carries, with zero
+// core contact and the native-lane telemetry rows.
+func TestStatusOperatorControlPlaneOnRoutingAndZeroCore(t *testing.T) {
+	t.Parallel()
+
+	tel := NewTelemetry(nil)
+	library := &countingLibrary{body: `{"local":true}`}
+	_, handler, core, counter := statusServer(t, library, true, tel)
+	targets := []string{
+		"/api/v0/status/operator-control-plane",
+		"/api/v1/status/operator-control-plane",
+		"/api/v0/status/operator-control-plane/",
+		"/api/v0/status/operator-control-plane?ignored=1",
+	}
+	for _, target := range targets {
+		rec := serveScanner(handler, target, "")
+		if rec.Code != http.StatusOK || rec.Body.String() != library.body {
+			t.Errorf("%s: %d %q, want the local 200 %q", target, rec.Code, rec.Body.String(), library.body)
+		}
+	}
+	if core.hits != 0 {
+		t.Errorf("core hits = %d, want 0", core.hits)
+	}
+	counter.AssertZero(t, "status operator-control-plane ON success")
+	if library.callCount() != int64(len(targets)) {
+		t.Errorf("library calls = %d, want %d", library.callCount(), len(targets))
+	}
+	snap := tel.snapshot()
+	if snap.dispatches["status"][viaNative][outcomeLocalOK] != uint64(len(targets)) {
+		t.Errorf("dispatches = %v, want %d native local_ok rows", snap.dispatches["status"], len(targets))
+	}
+}
+
+// TestStatusOperatorControlPlaneOnNoStoreAnswersLocal503 pins the
+// store gate: ON with no reader pool answers the dest local 503
+// in both Accept shapes — never the handler's dead-under-the-mux
+// never 500, never a relay, zero library
+// contact — while the static list keeps serving locally.
+func TestStatusOperatorControlPlaneOnNoStoreAnswersLocal503(t *testing.T) {
+	t.Parallel()
+
+	library := &countingLibrary{body: `{"local":true}`}
+	_, handler, core, counter := statusServer(t, library, false, nil)
+	for _, target := range operatorControlPlaneTargets {
+		for _, accept := range []string{"", EnvelopeMIME} {
+			rec := serveScanner(handler, target, accept)
+			if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
+				t.Errorf("%s Accept %q: status = %d Retry-After %q, want the permanent local 503, never a 500", target, accept, rec.Code, rec.Header().Get("Retry-After"))
+			}
+			if !strings.Contains(rec.Body.String(), "status compute is not configured") {
+				t.Errorf("%s Accept %q: body = %q, want the unconfigured message", target, accept, rec.Body.String())
+			}
+		}
+	}
+	if library.callCount() != 0 {
+		t.Errorf("library calls = %d, want 0 (the seam answers before the library)", library.callCount())
+	}
+	if core.hits != 0 {
+		t.Errorf("core hits = %d, want 0 (never relay)", core.hits)
+	}
+	counter.AssertZero(t, "status operator-control-plane ON no store")
+	rec := serveScanner(handler, "/api/v0/status/ingesters", "")
+	if rec.Code != http.StatusOK || rec.Body.String() != library.body || core.hits != 0 {
+		t.Errorf("ingesters list with no store = %d %q (core hits %d), want the local 200", rec.Code, rec.Body.String(), core.hits)
+	}
+}
+
+// TestStatusOperatorControlPlaneOnUnconfiguredLibrary503 pins the
+// ON lane with no library mux attached: the permanent local 503.
+func TestStatusOperatorControlPlaneOnUnconfiguredLibrary503(t *testing.T) {
+	t.Parallel()
+
+	_, handler, core, counter := statusServer(t, nil, true, nil)
+	for _, target := range operatorControlPlaneTargets {
+		for _, accept := range []string{"", EnvelopeMIME} {
+			rec := serveScanner(handler, target, accept)
+			if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
+				t.Errorf("%s Accept %q: status = %d Retry-After %q, want the permanent local 503", target, accept, rec.Code, rec.Header().Get("Retry-After"))
+			}
+			if !strings.Contains(rec.Body.String(), "status compute is not configured") {
+				t.Errorf("%s Accept %q: body = %q, want the unconfigured message", target, accept, rec.Body.String())
+			}
+		}
+	}
+	if core.hits != 0 {
+		t.Errorf("core hits = %d, want 0 (never relay)", core.hits)
+	}
+	counter.AssertZero(t, "status operator-control-plane ON unconfigured")
+}
+
+// TestStatusOperatorControlPlaneOnBudgetExpiryAnswersRetryable503
+// pins the expired-budget/no-write leg on this leaf's wrapper:
+// the retryable local 503 filed local_retryable_503.
+func TestStatusOperatorControlPlaneOnBudgetExpiryAnswersRetryable503(t *testing.T) {
+	t.Parallel()
+
+	tel := NewTelemetry(nil)
+	srv, _, core, counter := statusServer(t, silentSupplyChainLibrary{}, true, tel)
+	srv.statusBudget = 40 * time.Millisecond
+	rec := serveScanner(srv.Handler(DefaultV0Sunset), "/api/v0/status/operator-control-plane", "")
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != statusBudgetRetryAfter {
+		t.Fatalf("status = %d Retry-After %q, want the retryable lane 503", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	if core.hits != 0 {
+		t.Errorf("core hits = %d, want 0", core.hits)
+	}
+	counter.AssertZero(t, "status operator-control-plane budget expiry")
+	snap := tel.snapshot()
+	if snap.dispatches["status"][viaNative][outcomeLocalRetryable] != 1 {
+		t.Errorf("dispatches = %v, want 1 native local_retryable_503 row", snap.dispatches["status"])
+	}
+}
+
+// TestStatusOperatorControlPlaneOnGateMatrix pins the untouched
+// D6 gate: foreign classes relay explicitly (one core hit
+// each), credential-less and junk-cookie callers get the dest
+// 401 with zero core hits, and neither reaches the library.
+func TestStatusOperatorControlPlaneOnGateMatrix(t *testing.T) {
+	t.Parallel()
+
+	library := &countingLibrary{body: `{"local":true}`}
+	_, handler, core, _ := statusServer(t, library, true, nil)
+	for _, target := range operatorControlPlaneTargets {
+		for _, header := range []map[string]string{
+			{"Authorization": "Bearer [REDACTED]"},
+			{"Cookie": "eshu_session=sess_123"},
+		} {
+			req := httptest.NewRequest(http.MethodGet, target, nil)
+			for k, v := range header {
+				req.Header.Set(k, v)
+			}
+			rec := httptest.NewRecorder()
+			before := core.hits
+			handler.ServeHTTP(rec, req)
+			if core.hits != before+1 || rec.Body.String() != core.body {
+				t.Errorf("%s %v: core hits +%d body %q, want an explicit relay (hits==1)", target, header, core.hits-before, rec.Body.String())
+			}
+		}
+		for _, cookie := range []string{"", "theme=dark"} {
+			req := httptest.NewRequest(http.MethodGet, target, nil)
+			if cookie != "" {
+				req.Header.Set("Cookie", cookie)
+			}
+			rec := httptest.NewRecorder()
+			before := core.hits
+			handler.ServeHTTP(rec, req)
+			if rec.Code != http.StatusUnauthorized || core.hits != before {
+				t.Errorf("%s cookie %q: %d with core hits +%d, want the dest 401 (hits==0)", target, cookie, rec.Code, core.hits-before)
+			}
+		}
+	}
+	if library.callCount() != 0 {
+		t.Errorf("library calls = %d, want 0", library.callCount())
+	}
+}
+
+// TestStatusOperatorControlPlaneOnDenyBranchShapePinned pins the
+// unreachable deny branch: the D6 family 403 with zero library
+// contact.
+func TestStatusOperatorControlPlaneOnDenyBranchShapePinned(t *testing.T) {
+	t.Parallel()
+
+	library := &countingLibrary{body: `{"local":true}`}
+	tel := NewTelemetry(nil)
+	srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel).WithStatusCompute(true).WithStatusStoreReady(true).WithStatusLibrary(library)
+	for _, accept := range []string{EnvelopeMIME, "application/json"} {
+		req := authedRequest(http.MethodGet, "/api/v0/status/operator-control-plane")
+		req.Header.Set("Accept", accept)
+		rec := httptest.NewRecorder()
+		srv.serveStatusOperatorControlPlaneLocalAs(rec, req, false)
+		body, _ := io.ReadAll(rec.Result().Body)
+		if rec.Code != http.StatusForbidden || !strings.Contains(string(body), d6FamilyDenyMessage) {
+			t.Errorf("Accept %q: %d %q, want the family 403", accept, rec.Code, body)
+		}
+	}
+	if library.callCount() != 0 {
+		t.Errorf("library calls = %d, want 0", library.callCount())
+	}
+	snap := tel.snapshot()
+	if snap.authorizer["status"][decisionDeny] != 2 || snap.dispatches["status"][viaNative][outcomeDenied] != 2 {
+		t.Errorf("deny telemetry = %v / %v", snap.authorizer, snap.dispatches)
+	}
+}
+
+// TestStatusOperatorControlPlaneOnRealLibraryNoStoreNever500s
+// proves the store gate against the real pinned library: a
+// DB-nil mux answers this route with its own operator-control-plane 500 (the
+// library's DB-nil read-failed 500 must never surface here.
+// local 503 first.
+func TestStatusOperatorControlPlaneOnRealLibraryNoStoreNever500s(t *testing.T) {
+	t.Parallel()
+
+	library := supplyChainLibraryMux(t)
+	_, handler, core, counter := statusServer(t, library, false, nil)
+	for _, target := range operatorControlPlaneTargets {
+		for _, accept := range []string{"", EnvelopeMIME} {
+			rec := serveScanner(handler, target, accept)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s Accept %q: status = %d %q, want the dest local 503, never the library 500", target, accept, rec.Code, rec.Body.String())
+			}
+			if strings.Contains(rec.Body.String(), "read failed") {
+				t.Errorf("%s Accept %q: body %q is the library's read-failed shape", target, accept, rec.Body.String())
+			}
+		}
+	}
+	if core.hits != 0 {
+		t.Errorf("core hits = %d, want 0", core.hits)
+	}
+	counter.AssertZero(t, "status operator-control-plane real library no store")
+}
+
+// TestZeroCore_StatusOperatorControlPlaneClaim is the static half
+// of the #292 zero-core claim: the single spelling, shared-key
+// class.
+func TestZeroCore_StatusOperatorControlPlaneClaim(t *testing.T) {
+	t.Parallel()
+
+	AssertNoCorePath(t, []RouteClaim{
+		{Pattern: "GET /api/v0/status/operator-control-plane", Handler: "Server.serveStatusOperatorControlPlaneLocal", Credential: "shared-key"},
+	})
+}
