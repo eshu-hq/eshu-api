@@ -41,6 +41,7 @@ walkthrough, see [Auth setup](../guides/auth-setup.md) and
 | `ESHU_API_GRAPH_READ_PASSWORD` (env) | Only with the flag on | empty | Password for that user; env only, never printed in an error, span, or `fmt` rendering |
 | `ESHU_API_GRAPH_READ_DATABASE` (env) | Only with the flag on | empty | The database every session is pinned to. Required once the URI is set; `system` is refused |
 | `ESHU_API_GRAPH_READ_MAX_CONNS` (env) | No | `4` | Pool size and the in-flight statement cap together; may only lower the default (budget `4 x (1 replica + 1 surge) = 8`). Below `2` the flag-on boot refuses: the lane admits `min(2, cap)` checks per replica |
+| `ESHU_API_IMPACT_COMPUTE` (env) | No | off | Impact local compute (`eshu-hq/eshu-api#415` pilot, dark by default). `1` or `true` (any case, trimmed) serves `POST /api/v0/impact/blast-radius` for shared-key callers locally through the pinned coreserve library mux over the graph adapter above (`ESHU_API_GRAPH_READ_*`, shared with the delta-union lane: one driver, one statement cap); the other twelve impact POSTs keep forwarding behind the same flag until their leaves flip. Anything else keeps every impact forward byte for byte. Read once at boot. On without the graph opt-in, the flipped route answers the local 503, never a forward; an invalid graph config refuses the boot under the first on lane's flag. The mux borrows the probed `ESHU_API_SUPPLY_CHAIN_READ_DSN` pool when that lane already built one and otherwise carries no Postgres handle — the pilot route is graph-only. Foreign credential classes keep relaying to core. See [Impact lane](#impact-lane-415-pilot) |
 | `ESHU_API_ADMIN_MUTATION_<OP>_COMPUTE` (env, 11 flags) | No | off | Per-operation admin mutation local compute (`eshu-hq/eshu-api#497`, dark by default). One flag per mutation route, no master flag; see [Admin mutation lanes](#admin-mutation-lanes-s3-host). Only `workflow_retire_unclaimed`, `replay`, `collector_failures_acknowledge`, `reopen`, `dead_letter`, `skip`, `backfill`, `reindex`, `refinalize`, `recover_generations` and `repository_retirements` can serve locally on this build, and only with their writer pool below (and the audit pool for every lane but `refinalize`, which mounts with no audit appender); any other set flag turns its route into a permanent local 503 |
 | `ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `workflow_retire_unclaimed` lane (`eshu-hq/eshu-api#336`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's manifest for the operation plus the schema probe rows. Unset leaves the lane on the local 503 |
 | `ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
@@ -1229,11 +1230,13 @@ within a 2 s bound inside the 5 s pool-close bound.
 
 ## Delta-union completeness lane (R2b)
 
-`ESHU_API_DELTA_UNION_COMPUTE` is the only consent: a mounted graph
-credential never moves the route, and rollback is unsetting that one
-flag. Flag off (the default), `cmd/eshu-api` reads no other variable for
-this lane, never loads or opens `internal/graphread`, and the route
-forwards to core exactly as before. Flag on:
+`ESHU_API_DELTA_UNION_COMPUTE` is the only consent for this route: a
+mounted graph credential never moves it, and rollback is unsetting that
+one flag. Flag off (the default), `cmd/eshu-api` reads no other variable
+for this lane and the route forwards to core exactly as before (the
+shared graph source itself may still open under
+`ESHU_API_IMPACT_COMPUTE`; with both flags off `internal/graphread` is
+never loaded or opened). Flag on:
 
 - A graph config error (backend not `neo4j`, a partial credential set,
   the `system` database, an oversized pool) refuses the boot, as does
@@ -1269,9 +1272,41 @@ The graph adapter's loader rules still hold:
   username is the security boundary. Neo4j Community Edition has no roles
   (`CREATE ROLE` is rejected), so any credential can write there. The
   adapter opens every session in read mode, accepts only the one
-  allowlisted delta-union statement, and confines the driver import to one
+  allowlisted delta-union statement on this lane (the impact runner's
+  scanner gate is described under [Impact lane](#impact-lane-415-pilot)),
+  and confines the driver import to one
   file by CI guard, but read mode alone is not a guarantee that a write is
   rejected, and these in-process controls do not contain a compromised
   pod. The owner sign-off on `eshu-hq/eshu-api#169` allows the shared
   credential for this one route on ops-qa only; ops-prod needs a separate
   Community user first.
+
+## Impact lane (#415 pilot)
+
+`ESHU_API_IMPACT_COMPUTE` is the only consent for the flipped impact
+routes, and rollback is unsetting that one flag (no data migrates).
+Flag off (the default), the boot reads no other variable for this lane
+and all 13 impact POSTs forward exactly as before. Flag on:
+
+- The lane reuses the five `ESHU_API_GRAPH_READ_*` names and the one
+  shared graph source: the first on lane (delta-union or impact) loads
+  the config and opens the driver lazily, an invalid config refuses the
+  boot under that lane's flag, and one `graph_read` closer drains it.
+  No impact-specific graph names exist, so both lanes always read the
+  same graph.
+- The graph opt-in unset leaves the flipped route on the local 503,
+  never a forward, with one error line naming the missing piece.
+- The mux carries the probed supply-chain reader pool only when that
+  lane already built one in the same boot; otherwise no Postgres
+  handle. The pilot route is graph-only, and no new pool-budget term
+  joins until the first Postgres-legged leaf (`internal/impactread`,
+  census L5 head).
+- The adapter's second runner (`graphread.QueryRunner`) serves the
+  pinned handlers' library-controlled statements behind a runtime
+  write-token scanner: write clauses, procedure calls, and
+  `apoc.`/`dbms.` namespaces are refused before any session opens. On
+  Community that scanner is the only in-process write barrier for this
+  runner. The #169 sign-off covers the delta-union route only:
+  reusing the shared credential for impact needs a recorded owner
+  sign-off extending it before any flag-on live claim (dark merge
+  needs none).

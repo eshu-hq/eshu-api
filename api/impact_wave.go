@@ -129,7 +129,7 @@ var impactWave = []impactRoute{
 func (s *Server) registerImpactWave(mux *http.ServeMux) {
 	for _, entry := range impactWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.impactReadGate(http.HandlerFunc(s.serveImpactTerminated)))
+		gated := s.instrumented(viaNative, s.impactReadGate(http.HandlerFunc(s.impactWaveTerminal(entry))))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}

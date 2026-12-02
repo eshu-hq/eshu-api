@@ -79,14 +79,23 @@ func NewRunner(sessions SessionFactory, cfg Config) (*Runner, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	return newRunnerWithSlots(sessions, cfg, make(chan struct{}, cfg.ConcurrencyCap)), nil
+}
+
+// newRunnerWithSlots builds a Runner on an existing slots semaphore.
+// Source uses it so the delta Runner and the impact QueryRunner
+// share one semaphore sized PoolSize == ConcurrencyCap (ruling
+// Q1.7): two independent semaphores on one pool would queue on
+// driver acquire and break the fleet ceiling in budget.go.
+func newRunnerWithSlots(sessions SessionFactory, cfg Config, slots chan struct{}) *Runner {
 	return &Runner{
 		sessions: sessions,
-		slots:    make(chan struct{}, cfg.ConcurrencyCap),
+		slots:    slots,
 		cap:      cfg.ConcurrencyCap,
 
 		readTimeout: ReadTimeout,
 		retryDelay:  readRetryDelay,
-	}, nil
+	}
 }
 
 // Close releases the underlying driver. A nil Runner closes cleanly.

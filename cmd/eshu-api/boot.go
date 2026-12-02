@@ -67,6 +67,11 @@ type boot struct {
 	// (eshu-hq/eshu-api#289); its pool is nil unless the ON status
 	// lane opened it.
 	statusReader *statusReaderRuntime
+	// graphRead is the shared graph-read runtime (#169, #415);
+	// its source opens only when an ON lane (delta-union or
+	// impact) first asks, and registers the one graph_read
+	// closer then.
+	graphRead *graphReadRuntime
 }
 
 // opened records one pool the boot opened. Prepending keeps pools in
@@ -182,12 +187,13 @@ func (s *server) build() (*boot, error) {
 	// demand.
 	delta := newDeltaUnionReaderRuntime(b, srv, os.Getenv, s.log)
 	b.deltaUnionReader = delta
-	runner, err := applyDeltaUnionCompute(srv, os.Getenv, delta.source, s.log)
-	if err != nil {
+	// The shared graph source (graph_read_boot.go) is built once
+	// here, before the first lane that can ask; it opens lazily
+	// on that lane's ask and registers the one graph_read then.
+	graph := newGraphReadRuntime(b, os.Getenv)
+	b.graphRead = graph
+	if err := applyDeltaUnionCompute(srv, os.Getenv, delta.source, graph, s.log); err != nil {
 		return fail(err)
-	}
-	if runner != nil {
-		b.opened("graph_read", func(ctx context.Context) { _ = runner.Close(ctx) })
 	}
 	// The collector-failures (#322) and acknowledgements (#321) query lanes
 	// ride dark behind their own flags. ON lanes serve through core's
@@ -265,6 +271,17 @@ func (s *server) build() (*boot, error) {
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders
 	if err := applyStatusComputeChained(srv, os.Getenv, s.apiKey, statusReaders.source, supplyChains, s.log); err != nil {
+		return fail(err)
+	}
+	// The impact lane (L3 vehicle + #415 pilot) rides dark behind
+	// its own flag. ON builds the impact-specific library mux
+	// over the shared graph source and the borrowed-or-nil
+	// probed supply reader handle; it opens no PG pool, so no
+	// poolbudget term joins here (cmd/eshu-api/impact_boot.go).
+	// It runs after the status reader (the last full-sum
+	// validator; impact adds no term to that sum) and before
+	// localAuth.
+	if err := applyImpactCompute(srv, os.Getenv, s.apiKey, graph, b, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
 	if localAuthEnabled(os.Getenv) {

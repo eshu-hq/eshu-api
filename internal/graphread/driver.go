@@ -47,6 +47,18 @@ const (
 // write and the exact-statement allowlist in statement.go is the only
 // in-process barrier.
 func Open(cfg Config) (*Runner, error) {
+	factory, err := newDriverFactory(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return NewRunner(factory, cfg)
+}
+
+// newDriverFactory is the one driver construction site in the
+// package: Open and OpenSource both build through it, so the guard
+// counts (one NewDriverWithContext site, one SessionConfig literal,
+// one NewSession site) survive the second runner unchanged.
+func newDriverFactory(cfg Config) (*driverFactory, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -61,7 +73,7 @@ func Open(cfg Config) (*Runner, error) {
 		// The driver error can quote the URI; report the class only.
 		return nil, errors.New("graphread: driver construction failed")
 	}
-	return NewRunner(&driverFactory{driver: driver, database: cfg.Database}, cfg)
+	return &driverFactory{driver: driver, database: cfg.Database}, nil
 }
 
 // sessionConfig is the only session configuration the package builds:

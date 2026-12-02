@@ -130,8 +130,8 @@ func TestApplyDeltaUnionComputeOffReadsOnlyTheFlag(t *testing.T) {
 	})}
 	srv := api.NewServer(core.URL, "key")
 	var calls atomic.Int32
-	if runner, err := applyDeltaUnionCompute(srv, env.get, fakeDeltaSource(&calls, nil, 0, nil, nil), slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil || runner != nil {
-		t.Fatalf("OFF: runner = %v, err = %v, want no runner and no error", runner, err)
+	if err := applyDeltaUnionCompute(srv, env.get, fakeDeltaSource(&calls, nil, 0, nil, nil), newGraphReadRuntime(&boot{}, env.get), slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatalf("OFF: err = %v, want no error", err)
 	}
 	for key := range env.keys() {
 		if key != api.DeltaUnionComputeEnvVar {
@@ -155,8 +155,9 @@ func TestApplyDeltaUnionComputeRefusesInvalidGraphConfig(t *testing.T) {
 		"oversized pool": {graphread.EnvMaxConns: "9"},
 	} {
 		srv := api.NewServer("http://core.invalid", "key")
-		runner, err := applyDeltaUnionCompute(srv, bootEnv(graphEnv(extra)), fakeDeltaSource(nil, adminread.NewStoreFromPool(emptyDeltaPool{}), 3, nil, nil), slog.New(slog.NewTextHandler(io.Discard, nil)))
-		if err == nil || runner != nil || strings.Contains(err.Error(), "pw") {
+		get := bootEnv(graphEnv(extra))
+		err := applyDeltaUnionCompute(srv, get, fakeDeltaSource(nil, adminread.NewStoreFromPool(emptyDeltaPool{}), 3, nil, nil), newGraphReadRuntime(&boot{}, get), slog.New(slog.NewTextHandler(io.Discard, nil)))
+		if err == nil || strings.Contains(err.Error(), "pw") {
 			t.Errorf("%s: err = %v, want a refusal without the password", name, err)
 		}
 	}
@@ -188,8 +189,9 @@ func TestApplyDeltaUnionComputeMissingHalfStaysUnconfigured(t *testing.T) {
 		core := screamingCore(t)
 		var logs bytes.Buffer
 		srv := api.NewServer(core.URL, "key")
-		if runner, err := applyDeltaUnionCompute(srv, bootEnv(tc.vars), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil || runner != nil {
-			t.Fatalf("%s: runner = %v, err = %v, want a boot with no runner opened", tc.name, runner, err)
+		get := bootEnv(tc.vars)
+		if err := applyDeltaUnionCompute(srv, get, tc.source, newGraphReadRuntime(&boot{}, get), slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+			t.Fatalf("%s: err = %v, want a boot with no runner opened", tc.name, err)
 		}
 		if !strings.Contains(logs.String(), `"level":"ERROR"`) || !strings.Contains(logs.String(), tc.missing) {
 			t.Errorf("%s: logs = %s, want one error naming %s", tc.name, logs.String(), tc.missing)
@@ -215,8 +217,8 @@ func TestApplyDeltaUnionComputeNeverRepinsTheSharedReader(t *testing.T) {
 	srv := api.NewServer(core.URL, "key")
 	var calls atomic.Int32
 	missing := []string{"reader pool (" + deltaunionread.DSNEnv + ")"}
-	if runner, err := applyDeltaUnionCompute(srv, env.get, fakeDeltaSource(&calls, nil, 0, missing, nil), slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil || runner != nil {
-		t.Fatalf("runner = %v, err = %v, want a boot with no runner opened", runner, err)
+	if err := applyDeltaUnionCompute(srv, env.get, fakeDeltaSource(&calls, nil, 0, missing, nil), newGraphReadRuntime(&boot{}, env.get), slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatalf("err = %v, want a boot with no runner opened", err)
 	}
 	if env.keys()["ESHU_API_ADMIN_READ_DSN"] {
 		t.Error("the shared admin DSN was read; the lane must never re-pin it")
@@ -242,11 +244,12 @@ func TestApplyDeltaUnionComputeWiresTheDedicatedStore(t *testing.T) {
 	env := &recordingEnv{vars: graphEnv(nil)}
 	srv := api.NewServer(core.URL, "key")
 	store := adminread.NewStoreFromPool(emptyDeltaPool{})
-	runner, err := applyDeltaUnionCompute(srv, env.get, fakeDeltaSource(nil, store, 3, nil, nil), slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err != nil || runner == nil {
-		t.Fatalf("runner = %v, err = %v, want the opened runner handed to the boot owner", runner, err)
+	graph := newGraphReadRuntime(&boot{}, env.get)
+	err := applyDeltaUnionCompute(srv, env.get, fakeDeltaSource(nil, store, 3, nil, nil), graph, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil || graph.source == nil {
+		t.Fatalf("source = %v, err = %v, want the opened shared source", graph.source, err)
 	}
-	t.Cleanup(func() { _ = runner.Close(context.Background()) })
+	t.Cleanup(func() { _ = graph.source.Close(context.Background()) })
 	if env.keys()["ESHU_API_ADMIN_READ_DSN"] {
 		t.Error("the shared admin DSN was read; the wired lane must serve only from the dedicated pool")
 	}
@@ -278,7 +281,8 @@ func TestApplyDeltaUnionComputeRefusals(t *testing.T) {
 		},
 	} {
 		srv := api.NewServer("http://core.invalid", "key")
-		_, err := applyDeltaUnionCompute(srv, bootEnv(tc.vars), tc.source, discard)
+		get := bootEnv(tc.vars)
+		err := applyDeltaUnionCompute(srv, get, tc.source, newGraphReadRuntime(&boot{}, get), discard)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want a refusal naming %q", name, err, tc.want)
 		}
@@ -293,8 +297,9 @@ func TestApplyDeltaUnionComputeRefusesWithoutSource(t *testing.T) {
 
 	var logs bytes.Buffer
 	srv := api.NewServer("http://core.invalid", "key")
-	if runner, err := applyDeltaUnionCompute(srv, bootEnv(graphEnv(nil)), nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil || runner != nil {
-		t.Fatalf("runner = %v, err = %v, want a boot with no runner opened", runner, err)
+	get := bootEnv(graphEnv(nil))
+	if err := applyDeltaUnionCompute(srv, get, nil, newGraphReadRuntime(&boot{}, get), slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+		t.Fatalf("err = %v, want a boot with no runner opened", err)
 	}
 	if !strings.Contains(logs.String(), "delta-union reader (no source in this build)") {
 		t.Errorf("logs = %s, want the missing source piece", logs.String())
@@ -305,8 +310,9 @@ func TestApplyDeltaUnionComputeRefusesWithoutSource(t *testing.T) {
 func TestApplyDeltaUnionComputeNilLogger(t *testing.T) {
 	t.Parallel()
 
-	if runner, err := applyDeltaUnionCompute(api.NewServer("http://c", "k"), bootEnv(map[string]string{api.DeltaUnionComputeEnvVar: "1"}), nil, nil); err != nil || runner != nil {
-		t.Errorf("nil logger: runner = %v, err = %v", runner, err)
+	get := bootEnv(map[string]string{api.DeltaUnionComputeEnvVar: "1"})
+	if err := applyDeltaUnionCompute(api.NewServer("http://c", "k"), get, nil, newGraphReadRuntime(&boot{}, get), nil); err != nil {
+		t.Errorf("nil logger: err = %v", err)
 	}
 }
 

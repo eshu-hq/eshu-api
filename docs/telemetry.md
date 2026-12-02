@@ -520,6 +520,9 @@ and `duration_ms`. Its store spans are one `postgresql/read` per
 statement (`admin delta-union primary-check`, `active-generations`,
 `base-generations`, `facts`, `delta-paths`) plus
 `graphread.delta_union_graph_files` per repository read.
+The flag-on impact lane's graph reads file
+`graphread.impact_graph_query` (`neo4j`/`read`) once per
+driver statement attempt.
 A flag-on admin mutation lane adds one `admin mutation lane request`
 line per request, keyed on the same correlation ID. It carries
 `operation`, `result` (the counter label), `status`, `duration_ms`, and

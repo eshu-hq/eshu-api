@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025-2026 eshu-hq
 
-// Package graphread is the satellite's narrow read-only Neo4j adapter for
-// the delta-union completeness lane (eshu-hq/eshu-api#169,
-// GET /api/v0/admin/delta-union/completeness). It satisfies the pinned
-// apilib DeltaUnionGraphRunner port. cmd/eshu-api opens it only when the
-// delta-union compute flag ESHU_API_DELTA_UNION_COMPUTE is on (R2b, dark by
-// default): flag off, this package is never loaded or opened, and it has
-// zero runtime effect. The route that mounts it adds request-level
-// admission and a 30 s deadline around the checker (api/delta_union_store.go).
+// Package graphread is the satellite's narrow read-only Neo4j adapter.
+// It carries two runners over one shared driver pool and one shared
+// slots semaphore (Source, query_runner.go): the delta Runner for the
+// delta-union completeness lane (eshu-hq/eshu-api#169,
+// GET /api/v0/admin/delta-union/completeness, the pinned apilib
+// DeltaUnionGraphRunner port), and the general QueryRunner for the
+// impact read family (eshu-hq/eshu-api#415 pilot, the pinned coreserve
+// GraphQuery port). cmd/eshu-api opens the shared source only when a
+// compute flag that needs it is on (ESHU_API_DELTA_UNION_COMPUTE or
+// ESHU_API_IMPACT_COMPUTE, both dark by default): both flags off, this
+// package is never loaded or opened, and it has zero runtime effect.
+// The delta route that mounts its runner adds request-level admission
+// and a 30 s deadline around the checker (api/delta_union_store.go);
+// the impact seam supplies its own whole-request budget
+// (api/impact_compute.go).
 //
 // # Security boundary
 //
@@ -19,19 +26,39 @@
 // accidental writes only and do not contain a compromised pod. The owner
 // sign-off on eshu-hq/eshu-api#169 allows the shared credential for the
 // delta-union route only, on ops-qa; ops-prod needs a separate Community
-// user first.
+// user first. Reusing the same credential for the impact routes expands
+// that scope: a recorded owner sign-off extending it to the impact read
+// routes is required before any impact flag-ON live claim (dark merge
+// needs no consent: flag OFF opens nothing).
 //
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a
 // write query submitted in read mode will be rejected." What this package
 // adds on top is a closed door in front of the driver:
 //
-//   - Exact-statement allowlist: Runner.Run accepts only the byte-exact
-//     apilib DeltaUnionGraphFilesCypher constant and only its single
-//     repo_id parameter (one non-empty string). Anything else is refused
-//     before the driver is touched (statement.go). A test pins the
-//     reviewed statement text, so an apilib bump that changes it needs a
-//     reviewed re-pin.
+//   - Exact-statement allowlist (delta Runner): Runner.Run accepts only
+//     the byte-exact apilib DeltaUnionGraphFilesCypher constant and only
+//     its single repo_id parameter (one non-empty string). Anything else
+//     is refused before the driver is touched (statement.go). A test pins
+//     the reviewed statement text, so an apilib bump that changes it needs
+//     a reviewed re-pin.
+//   - Runtime write-token scanner (impact QueryRunner): the pinned impact
+//     handlers render library-controlled templates whose byte set is not
+//     finite (closed-set fragments, clamped integers, generated unions),
+//     so no exact allowlist can name them. Every QueryRunner statement is
+//     scanned at runtime before any session opens (cypher_scan.go): data-
+//     write clauses, schema/security/admin heads, LOAD CSV, procedure
+//     CALLs, and apoc./dbms. namespaces refuse with zero driver contact;
+//     CALL { subqueries and statement-internal start/stop variables pass.
+//     On Community this scanner is the only in-process write barrier for
+//     the QueryRunner, so it fails closed on scanner doubt, never open.
+//     The recorded-statement corpus in the api package records
+//     statements from the real handlers for all 13 operations over
+//     shaped rows (shared-key requests), including the
+//     data-conditional legs those rows unlock, and asserts each one
+//     scans clean; statements behind PG-first legs and scoped-caller
+//     variants render nothing there and are not proven (the census
+//     Proof section names the closures).
 //   - One lone driver importer: only this package imports the Neo4j
 //     driver, and only driver.go inside it. Guard tests (guard_test.go)
 //     fail CI if a second package imports it, if non-test code references
@@ -39,15 +66,20 @@
 //     more than one SessionConfig literal or it does not set AccessMode to
 //     AccessModeRead, or if there is more than one NewSession call site.
 //     They also fail if the allowlisted statement ever contains a
-//     write-capable Cypher token (see cypher_scan_test.go).
-//   - Per-attempt READ-mode session. A required caller deadline is further
-//     bounded by ReadTimeout (core's per-statement budget), which also
-//     sets the server transaction timeout (runner.go).
-//   - A dedicated driver pool sized by an explicit budget, with a cap on
-//     in-flight statements per replica equal to the pool, so overload
-//     fails fast instead of queueing on the driver (budget.go, runner.go).
+//     write-capable Cypher token (see cypher_scan_test.go). QueryRunner
+//     needs no new driver surface: one NewDriverWithContext site remains,
+//     in the shared newDriverFactory helper both openers use.
+//   - Per-attempt READ-mode session. The delta Runner's required caller
+//     deadline is further bounded by ReadTimeout (core's per-statement
+//     budget), which also sets the server transaction timeout (runner.go).
+//     QueryRunner derives the same 10 s bound itself, as core's reader
+//     does, because impact handlers pass the bare request context.
+//   - One dedicated driver pool sized by an explicit budget, with one cap
+//     on in-flight statements per replica equal to the pool, shared by
+//     both runners through Source, so overload fails fast instead of
+//     queueing on the driver (budget.go, runner.go, query_runner.go).
 //     The cap is per statement, not per route: the checker reads
-//     repositories serially. A route that mounts the Runner must add
+//     repositories serially. A route that mounts the delta Runner must add
 //     request-level admission around the store call, or a newcomer can
 //     take the slot between two repositories and fail an in-flight walk
 //     part-way.
@@ -63,13 +95,20 @@
 // # Errors
 //
 // Classification consults the read context first: an expired read context
-// is ErrGraphReadDeadline and a canceled one stays a cancel, because the
+// is the deadline verdict and a canceled one stays a cancel, because the
 // driver's connectivity error does not unwrap to the context error. Then
-// connectivity and retryable server failures map to ErrGraphUnavailable
-// and are retried once on a fresh session (deadline, cancel, and failed
-// reads are never retried); Neo.* transaction timeouts map to
-// ErrGraphReadDeadline; everything else is ErrGraphReadFailed. Errors carry
-// only a closed reason label and the Neo.* status code, never driver
-// message text, which can quote hosts or credentials (errors.go,
-// driver.go, runner.go).
+// connectivity and retryable server failures map to the unavailable
+// verdict and are retried once on a fresh session (deadline, cancel, and
+// failed reads are never retried); Neo.* transaction timeouts map to the
+// deadline verdict; everything else is the failed verdict. The session
+// layer classifies into a neutral ReadError (errors.go, driver.go); the
+// delta Runner re-faces it as the apilib verdict sentinels (runner.go)
+// while QueryRunner re-faces the same verdict as the bridged core
+// sentinel text core's handlers classify by (CoreGraphError,
+// query_runner.go — coreserve v0.6.2 exports no core sentinel to compare
+// against, so the bridge matches by exact text until a pin exports one).
+// Errors carry only a closed reason label and the Neo.* status code,
+// never driver message text, which can quote hosts or credentials; the
+// bridged face renders Error() as exactly the core public text because
+// wrapped handler chains can reach the client with it.
 package graphread
