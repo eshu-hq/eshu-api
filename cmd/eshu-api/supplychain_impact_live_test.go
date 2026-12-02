@@ -149,7 +149,7 @@ VALUES ($1, $2, $3, $4, $5, 1, $6, $7, $8, $9, $10, $11, $12, $13, $14, '1.0.0',
 	db.exec(t, `ALTER TABLE fact_records ENABLE TRIGGER fact_records_reject_supply_chain_impact_finding`)
 	db.exec(t, `DELETE FROM supply_chain_impact_finding_supports_dirty`)
 	db.exec(t, `INSERT INTO supply_chain_impact_finding_supports_backfill (marker_name, contract_version, completed_at) VALUES ('supply_chain_impact_finding_supports_v1', 1, now())`)
-	db.exec(t, `INSERT INTO supply_chain_impact_winners_materialization (singleton, materialized_at) VALUES (1, now())`)
+	db.exec(t, `INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at) VALUES (1, 0, 1, now())`)
 	// The readiness snapshot refuses (readiness_unavailable)
 	// until the package-manifest consumption-key backfill marker
 	// is present and its dirty fence is empty.

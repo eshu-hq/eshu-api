@@ -17,7 +17,7 @@ import (
 // advisory.EvidenceStore, the container-image identity stores,
 // the impact stores, the SBOM-attestation attachment stores, and
 // the security-alert reconciliation and collection-state stores
-// at the pinned parent (see grants_pin_test.go). coreserve v0.6.0 exports no
+// at the pinned parent (see grants_pin_test.go). coreserve v0.6.2 exports no
 // advisory-read manifest, so the rows are dest-authored — but in
 // core's own grant vocabulary: rendering goes through
 // coreserve.AdminMutationGrant.Statement, so no GRANT text is
@@ -153,7 +153,9 @@ import (
 //     does not carry to this leaf, whose routes are the ones the
 //     gate was built for. The watermark probe adds
 //     supply_chain_impact_winners_materialization
-//     (materialized_at). Granted (scoped) and image-ref calls and
+//     (materialized_at, shard_count, shard_id, singleton: v0.6.2
+//     shards the watermark per eshu#11940, migration 383).
+//     Granted (scoped) and image-ref calls and
 //     the precise supplement read the per-support table instead;
 //     its grant arms and image CTE select *, so
 //     supply_chain_impact_finding_supports widens from the
@@ -404,7 +406,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_winners_materialization", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"materialized_at"},
+		Columns: []string{"materialized_at", "shard_count", "shard_id", "singleton"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "tenant_scope_grants", Privilege: coreserve.AdminMutationPrivilegeSelect,

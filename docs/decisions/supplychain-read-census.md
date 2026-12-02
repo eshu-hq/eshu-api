@@ -137,9 +137,11 @@ this lane, and only ambiguity the graph fallback alone would
 find degrades from that 409 to the 404.
 
 Settled empirically against coreserve v0.4.1 before wiring (the
-pinned execution files are byte-identical at the current
-coreserve v0.6.0 pin — see the digest pin below — so the
-settlement carries): a DB-nil mux answers all three advisory
+pinned execution files are byte-identical from v0.4.1 through
+the v0.6.0 pin, and at the v0.6.2 pin only `impact/findings.go`
+moves — the sharded watermark read, re-censused in
+`internal/supplyread/grants.go` — so the settlement carries):
+a DB-nil mux answers all three advisory
 routes with the library's own store-down 500 (`advisory catalog
 read failed` and siblings),
 not the sibling lanes' not-configured 503, because the serve
@@ -189,7 +191,7 @@ reader lane pins the primary at this pin and the pinned opener
 refuses a standby at connect, so this lane pins too; replica
 routing is a later routing change, not a grant change. Grant
 census from the opened SQL at parent
-`v0.0.0-20261201104524-9673ef548772` (digest-pinned in
+`v0.0.0-20261202023614-8b87ff529ab3` (digest-pinned in
 `internal/supplyread/grants_pin_test.go`); render every row
 through `coreserve.AdminMutationGrant.Statement` to the role:
 
@@ -207,7 +209,7 @@ through `coreserve.AdminMutationGrant.Statement` to the role:
 | `supply_chain_impact_finding_supports_dirty` | SELECT | scope_id |
 | `eshu_schema_migrations` | SELECT | checksum_sha256, path, variant (the schema probe's own rows, `coreserve.AdminMutationSchemaProbeGrants`; future-proofing only — nothing on this lane reads it) |
 
-coreserve v0.6.0 exports no advisory grants/probe surface: the
+coreserve v0.6.2 exports no advisory grants/probe surface: the
 manifest is dest-authored in core's grant vocabulary
 (`internal/supplyread.Grants`), and the boot probe is dest-owned
 (`internal/supplyread.Probe`, compatible/incompatible/absent)
@@ -406,7 +408,7 @@ cloud probe):
 | schema `eshu_security` | both | USAGE |
 | `eshu_security.role_policy_state` | both | active, database_identity, database_oid, policy_revision, singleton |
 | `supply_chain_impact_canonical_winners` | on | advisory_id, canonical_key, cve_id, detection_profile, ecosystem, finding_id, image_ref, impact_status, match_reason, observed_version, package_id, payload, priority_bucket, priority_score, repository_id, severity_bucket, source_confidence, subject_digest, suppression_expires_at, suppression_state, winner_fact_id, winner_scope_id |
-| `supply_chain_impact_winners_materialization` | on | materialized_at |
+| `supply_chain_impact_winners_materialization` | on | materialized_at, shard_count, shard_id, singleton (v0.6.2 shards the watermark per eshu#11940, migration 383) |
 | `supply_chain_impact_finding_supports` (widens L-ADV) | on | every column (25): the grant-arm and image CTEs select `*` |
 | `ingestion_scopes` (widens) | both | adds source_key, status |
 | `collector_instances` (widens) | both | adds claims_enabled, configuration, instance_id |
@@ -491,9 +493,11 @@ total: one static scanner-contract route plus thirteen
 store-backed routes (three advisory, three container-image, four
 impact, three SBOM). No new pool, flag, or budget term.
 
-Grant verdict: **zero new columns**, re-derived and proven live
-with `internal/supplyread/grants.go` unchanged. Per route, at the
-coreserve v0.6.0 pin:
+Grant verdict: **zero new columns for this leaf**, re-derived and
+proven live; the only `internal/supplyread/grants.go` change at the
+v0.6.2 re-pin is the impact watermark-row widening above. Per route,
+at the coreserve v0.6.2 pin (all SBOM execution files byte-identical
+— see the digest pin):
 
 | Route | SQL reads (all already granted) |
 |---|---|

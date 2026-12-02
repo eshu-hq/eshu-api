@@ -15,7 +15,7 @@ import (
 // the pinned parent (see grants_pin_test.go) — and settled column
 // by column on a disposable PG18 running the real migrated schema
 // (the live proof's necessity sweep re-proves every row: revoke
-// one column privilege and the upsert degrades). coreserve v0.6.0
+// one column privilege and the upsert degrades). coreserve v0.6.2
 // exports no suppression-write manifest, so the rows are
 // dest-authored — but in core's own grant vocabulary: rendering
 // goes through coreserve.AdminMutationGrant.Statement, so no GRANT

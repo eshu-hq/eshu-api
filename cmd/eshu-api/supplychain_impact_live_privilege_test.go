@@ -46,7 +46,9 @@ func requireImpactLeastPrivilege(t *testing.T, db *retireLiveDB, r liveRole) {
 		`SELECT * FROM supply_chain_impact_canonical_winners`,
 		`SELECT * FROM supply_chain_impact_finding_supports_backfill`,
 		`SELECT cursor_scope_id FROM supply_chain_impact_finding_supports_backfill`,
-		`SELECT singleton FROM supply_chain_impact_winners_materialization`,
+		// singleton joined the census at coreserve v0.6.2 (the
+		// sharded watermark read filters on it), so this table's
+		// excess-column denial rides contract_hash alone.
 		`SELECT contract_hash FROM supply_chain_impact_winners_materialization`,
 		`SELECT count(*) FROM supply_chain_impact_winners_dirty_log`,
 		`SELECT count(*) FROM supply_chain_impact_scope_pass_state`,

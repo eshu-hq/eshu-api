@@ -19,7 +19,7 @@ import (
 // below, the 71 L-IMPACT files under theirs, the 8 L-SBOM files
 // under theirs, and the 24 L-SECALERT files under theirs) at the linked
 // parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261201152459-294076df39ba, coreserve v0.6.0): the store
+// v0.0.0-20261202023614-8b87ff529ab3, coreserve v0.6.2): the store
 // SQL the census was taken from, plus the execution-deciding files
 // around it — the two stores and the supports derivation, the
 // winners-gate parse (impact/findings.go), the serve wiring that
@@ -43,7 +43,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/advisory/evidence_store.go":             "06a83c052a9a920b2e225fc60e7b125f7068d3ae89aaa9d97a634e64be73daef",
 	"internal/query/supply/chain/advisory/evidence_supports.go":          "6fcc43a165497eba34f2d3ceef5515a3aa0097e81d6a80d425439be7766944c9",
 	"internal/query/supply/chain/advisory/ghsa_newest_copy_sql.go":       "fc82ed5c8da5605418f701f6f987859444b39f96ddd8eff415fb4e4ee436a4ee",
-	"internal/query/supply/chain/impact/findings.go":                     "05ec85ac52b34810ca4e7b02b2b6f5a2dc940aa27c3fc63ae0870c3c18dc453e",
+	"internal/query/supply/chain/impact/findings.go":                     "fdda60bfbae7d4c067a709b6d7870370913346c0fdfaa2d16689bb2071e5215f",
 	"internal/query/supply/chain/catalog_handler.go":                     "685f3273bc04fc9cd4ed0b4cd068fe3402f32dcfda27cc73be029be8d9436492",
 	"internal/query/supply/chain/evidence_handler.go":                    "1a7025c758a444e10d980e8d57bed2836b58eb94e5e40078d9a5e7fb1d2f97a8",
 	"internal/query/supply/chain/vulnerability_detail_handler.go":        "c64a8cade9d848a4c7c7a69ed2312c4a1173ad2e719fdbb167ad419ad504be11",
