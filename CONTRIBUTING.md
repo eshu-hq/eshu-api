@@ -17,9 +17,9 @@ throwaway PostgreSQL service container; it fails if any of them skips,
 see `internal/sessionstore/migrations/README.md`), `live-postgres` (the
 `ESHU_TEST_PG_DSN` live proofs under `-race` against the same pinned
 PostgreSQL service image; it fails if any of them skips,
-`eshu-hq/eshu-api#540`), `live-postgres-supplychain` (the advisory, container-image, SBOM, and
-security-alert proofs of that family on their own binary clock; same
-fail-on-skip),
+`eshu-hq/eshu-api#540`), `live-postgres-supplychain` (the advisory, container-image, SBOM,
+security-alert, and suppressions proofs of that family on their own
+binary clock; same fail-on-skip),
 `live-postgres-supplychain-impact` (the impact serve matrix alone on
 its own clock; same fail-on-skip), `live-postgres-supplychain-sweeps`
 (the impact column-necessity sweep alone on its own clock; same

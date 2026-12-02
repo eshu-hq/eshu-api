@@ -50,7 +50,9 @@ The minting rule forbids inventing pins beyond these three: Compare
 admits only through the shared graph/content ports and needs a
 deliberate later pin with arbiter review; the suppressions mutation
 row stays the Never-satellite survivor via SuppressionAdmission
-(already pinned, already on its tier-C write-through lane).
+(already pinned, already on its tier-C write-through lane at this
+pin; its dispatch later gained the L-SUPPRESS local-compute flag
+recorded below, under the same admission contract).
 
 ## Status
 
@@ -250,6 +252,39 @@ the grant census is `docs/decisions/supplychain-read-census.md`.
 The other 6 SupplyChain rows stay on the wave forward until
 their leaves land. Rollback is still the one boolean.
 
+Suppression leaf (L-SUPPRESS, `eshu-hq/eshu-api#443`, P6 — not a
+D6 wave entry; recorded here because this contract carried the
+row): behind its own flag
+(`ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE`, never the read
+flag), `POST supply-chain/impact/suppressions` serves the
+shared-key class through a second, suppression-only in-process
+library mux over its own primary-pinned writer pool —
+`NewCoreServeMux` builds the suppression mutation store from it
+— with zero core-origin HTTP calls for the request. Eighteen
+wired supply-chain operations total (the seventeen reads plus
+this one write). Flag ON without a probed writer leaves the
+lane unconfigured at boot, so the route answers the local 503
+at request time (never the relay, never the library's nil-store
+answer — the mux is built only over a probed pool);
+flag OFF is byte-for-byte the tier-C write-through. The auth
+judgment is the library's whole (no dest pre-forge; core's
+handler 403s non-AllScopes and browser-session callers itself).
+Neither read-model gate reaches the upsert — the writer census
+is gate-independent (n/a per gate). The writer pool is the
+seventh primary-line term (41 at full sibling defaults vs the
+33 share, so the boot refuses at defaults). Proofs: the seam
+matrix, only-this-route guard, RouteClaim, and DefaultTransport
+tripwire (`api/supplychain_suppression_compute_test.go`),
+hermetic differential parity
+(`api/supplychain_suppression_parity_test.go`), and the live
+P6 proof — idempotency, single-transaction atomicity,
+scope-row-lock contention, least-privilege, and the
+revoke-one-column necessity sweeps
+(`cmd/eshu-api/supplychain_suppressions_live_test.go` and
+siblings); the grant census is
+`docs/decisions/supplychain-read-census.md`. Rollback is the
+suppression flag alone.
+
 Cookie rule (D2 follow-up lesson, shared with the D3/D4 gates): only
 session-cookie-shaped credentials relay — a Cookie member named
 `eshu_session` (or `__Host-eshu_session`, the two names the core
@@ -298,9 +333,15 @@ Known divergences (disclosed, not hidden):
   lane consumed that pin with byte-parity dispatch/conformance proof.
   The shared-key lane terminates; scoped/OIDC/session classes relay
   explicitly until D8-grade parity.
-- The suppressions mutation row stays on its tier-C write-through
-  lane via SuppressionAdmission (the Decision 2 survivor, not a read
-  port) — never in this read wave.
+- The suppressions mutation row stays out of this read wave (the
+  Decision 2 survivor via SuppressionAdmission, not a read port).
+  Its dispatch is the tier-C write-through by default and, since
+  L-SUPPRESS (`eshu-hq/eshu-api#443`, P6), local compute behind
+  `ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE` — a second
+  suppression-only library mux over the writer pool in
+  `internal/supplywrite`, census in
+  `docs/decisions/supplychain-read-census.md`. The D6 wave entries
+  and this contract's read rows are unchanged by that leaf.
 - Decision 2 proof obligation: parity exercises suppression-state
   filtering (`suppression_state`, `include_suppressed` on the
   findings list/count/inventory legs; `provider_state`,

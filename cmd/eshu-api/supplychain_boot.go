@@ -57,6 +57,17 @@ const supplyChainBuildTimeout = 30 * time.Second
 //     wired routes serve
 //     locally. Values are never logged.
 func applySupplyChainCompute(srv *api.Server, getenv func(string) string, apiKey string, source supplyChainReaderSource, log *slog.Logger) error {
+	return applySupplyChainComputeChained(srv, getenv, apiKey, source, nil, log)
+}
+
+// applySupplyChainComputeChained is applySupplyChainCompute with
+// the boot's shared chain source: the read mux and the
+// suppression writer mux (L-SUPPRESS #443) are built over ONE
+// buildSupplyChainChain result, so both muxes judge credentials
+// through the identical scoped-token chain (arbiter ruling on
+// #443). A nil chains builds the chain directly, the pre-writer
+// behavior the boot unit suites pin.
+func applySupplyChainComputeChained(srv *api.Server, getenv func(string) string, apiKey string, source supplyChainReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
 	on := api.SupplyChainComputeEnabled(getenv)
 	srv.WithSupplyChainCompute(on)
 	if !on {
@@ -65,7 +76,7 @@ func applySupplyChainCompute(srv *api.Server, getenv func(string) string, apiKey
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	scoped, err := buildSupplyChainChain(getenv, apiKey, log)
+	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.SupplyChainComputeEnvVar)
 	if err != nil {
 		return err
 	}
@@ -100,12 +111,51 @@ func applySupplyChainCompute(srv *api.Server, getenv func(string) string, apiKey
 	return nil
 }
 
+// supplyChainChainSource memoizes one buildSupplyChainChain
+// result for the boot, so the read mux and the suppression writer
+// mux share the identical scoped-token chain (arbiter ruling on
+// #443: one shared auth chain across both muxes). Sharing is safe
+// by construction: the chain result is a resolver value plus the
+// enforcement verdict, both read-only after the build — the same
+// resolver already judges concurrent requests on one mux, so a
+// second mux consulting it concurrently adds no new sharing. The
+// first ON lane to ask builds it (a broken registry refuses that
+// lane's boot, as a direct build would); with both flags off it
+// is never built. Not safe for concurrent use; the boot is
+// sequential.
+type supplyChainChainSource struct {
+	built  bool
+	scoped *coreserve.ScopedTokenAuth
+	err    error
+}
+
+// supplyChainChain returns the shared chain through chains when
+// the boot passes one, else a direct build. flag names the asking
+// lane in a build refusal: the first ON lane to ask builds, so a
+// broken registry refuses under that lane's flag.
+func supplyChainChain(chains *supplyChainChainSource, getenv func(string) string, apiKey string, log *slog.Logger, flag string) (*coreserve.ScopedTokenAuth, error) {
+	if chains == nil {
+		return buildSupplyChainChainForFlag(getenv, apiKey, log, flag)
+	}
+	if !chains.built {
+		chains.built = true
+		chains.scoped, chains.err = buildSupplyChainChainForFlag(getenv, apiKey, log, flag)
+	}
+	return chains.scoped, chains.err
+}
+
 // buildSupplyChainChain builds the shared auth-chain judgment (the
 // scoped-token chain over the shared key and any file registry). It
 // returns a nil chain and no error when the chain has no
 // enforcement source, so the caller leaves the lane unmounted and
 // opens no reader pool.
 func buildSupplyChainChain(getenv func(string) string, apiKey string, log *slog.Logger) (*coreserve.ScopedTokenAuth, error) {
+	return buildSupplyChainChainForFlag(getenv, apiKey, log, api.SupplyChainComputeEnvVar)
+}
+
+// buildSupplyChainChainForFlag is buildSupplyChainChain naming
+// flag in its boot refusal.
+func buildSupplyChainChainForFlag(getenv func(string) string, apiKey string, log *slog.Logger, flag string) (*coreserve.ScopedTokenAuth, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), supplyChainBuildTimeout)
 	defer cancel()
 	scoped, err := coreserve.BuildScopedTokenAuth(ctx, coreserve.ScopedTokenDeps{
@@ -114,7 +164,7 @@ func buildSupplyChainChain(getenv func(string) string, apiKey string, log *slog.
 		Logger: log,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: supply-chain scoped-token chain: %w", api.SupplyChainComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: %s on: supply-chain scoped-token chain: %w", flag, err)
 	}
 	if !scoped.EnforcementConfigured {
 		return nil, nil
@@ -162,6 +212,17 @@ func supplyChainGateGetenv(getenv func(string) string) func(string) string {
 // getenv above, so the mux mirrors the operator's two gate
 // settings from dest's own environment and nothing else.
 func buildSupplyChainMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	return buildSupplyChainMuxForFlag(scoped, getenv, apiKey, db, instruments, log, api.SupplyChainComputeEnvVar)
+}
+
+// buildSupplyChainMuxForFlag is buildSupplyChainMux naming flag in
+// its boot refusal: the read lane and the suppression writer lane
+// (L-SUPPRESS #443) build their muxes identically — same chain,
+// Graph nil, the same filtered two-gate getenv — differing only in
+// the pool handed as DB (the probed reader pool for reads, the
+// probed writer pool for the upsert) and in which flag a mux-build
+// failure refuses under.
+func buildSupplyChainMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
@@ -174,7 +235,7 @@ func buildSupplyChainMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) 
 		Logger:                    log,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("eshu-api: %s on: supply-chain library mux: %w", api.SupplyChainComputeEnvVar, err)
+		return nil, fmt.Errorf("eshu-api: %s on: supply-chain library mux: %w", flag, err)
 	}
 	return mux, nil
 }

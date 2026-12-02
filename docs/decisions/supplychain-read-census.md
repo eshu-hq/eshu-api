@@ -611,3 +611,197 @@ excludes (count stays 3). Census pins extended by twenty-four
 security-alert execution files (136 total) in
 `internal/supplyread/grants_pin_test.go`; benches in
 `api/supplychain_securityalerts_bench_test.go`.
+
+## Leaf outcome: L-SUPPRESS (#443, P6)
+
+The family's one mutation now serves the shared-key class
+locally behind its own flag, per the binding arbiter vehicle
+ruling on #443: a second, suppression-only `NewCoreServeMux`
+over its own primary-pinned writer pool and login role, behind
+the dedicated flag `ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE`,
+with the census in the new `internal/supplywrite` package. The
+supply reader pool, role, probe, and read flag are
+byte-unchanged; the two muxes share one `buildSupplyChainChain`
+result (the boot memoizes it once and hands the identical
+scoped-token chain to both — a read-only resolver value plus the
+enforcement verdict, already judged concurrently on one mux).
+**Eighteen wired supply-chain operations total: the seventeen
+reads above plus this one write.** Flag OFF:
+`suppressionWriteThrough` byte-for-byte, writer env unread, no
+pool, no mux. Flag ON with no enforcement source: unmounted with
+the standing dest 401, as the read lane. Flag ON unconfigured or
+probe-failed: write-ready false, the local 503 before the
+library, never the nil-store answer — the writer mux is built
+only over a probed writer pool (settled while writing the parity
+suite: a DB-nil mux panics in the store's `Begin` on a valid
+upsert, so an unprobed build is never handed a request). Invalid
+config, a broken registry, a mux-build failure, or a budget
+overflow refuses the boot. A store failure after a write-ready
+boot is the library's fixed-body 500 verbatim. The seam hands
+the writer mux ONLY `POST /api/v0/supply-chain/impact/suppressions`
+and its trailing-slash twin (`api/native_singles.go`; guard test
+in `api/supplychain_suppression_compute_test.go` — the twin's
+subtree pattern space is the pre-existing registration and the
+library 404s subtree spellings as core does). The auth judgment
+moves whole: the local branch pre-forges no `allScopes` verdict,
+files no authorizer observation, and hands the request to the
+library with its credential intact; core's handler itself 403s
+non-AllScopes and browser-session callers. Dest files only the
+dispatch outcome from the written status, with the read lane's
+retryable/expiry conventions. No audit pool, role, or row: core
+emits no audit on this path (OTEL outcome attribute only). No
+dest-side mutation logic: no SQL, transaction, dedup, or lock in
+dest.
+
+Gate verdict: **n/a per gate — the mutation is
+gate-independent.** The writer mux receives the same filtered
+two-gate getenv as the read mux (one build path,
+`buildSupplyChainMuxForFlag`), but neither read-model gate
+reaches the upsert: at the pin, the handler, the mutation-store
+adapter, and the Postgres store read no `Getenv` at all, and the
+serve wiring resolves the two gates only into read-model
+switches on the read stores. The writer rows below therefore
+hold identically under all four rollup×winners combinations;
+there is no per-gate writer census to record.
+
+Writer role (suggested `eshu_api_supply_chain_suppression_write`):
+one lazily connecting, primary-pinned pool
+(`ESHU_API_SUPPLY_CHAIN_SUPPRESSION_WRITE_DSN`,
+`ESHU_API_SUPPLY_CHAIN_SUPPRESSION_WRITE_MAX_CONNS` default and
+floor 2 per replica, pool name `supply_chain_suppression_write`).
+It is the **seventh** primary-line term: at full sibling defaults
+the seven consumers demand 26 + 4 + 3 + 2 + 2 + 2 + 2 = 41 per
+replica against the 33 share, so the boot refuses at defaults
+and enablement needs conscious ceiling reductions of at least 8
+across sibling primary-line pools (`internal/poolbudget`
+primary.go and doc.go carry the census prose). The writer boot
+validates its six-term prefix (auth + adminwrite + delta-union
+reader + collector-failure reader + supply-chain reader +
+suppression writer) and publishes its demand for the code-flow
+reader's full seven-term sum, the sibling pattern extended
+exactly. Writer runtime telemetry acquisition works with the
+read flag OFF (lane-owned providers as the last leg of the usual
+consult order).
+
+The role is column-scoped, not suppression-scoped: column
+grants cannot express fact_kind or scope bounds, and there is
+no RLS — the credential can read every fact payload and write
+any fact kind. Suppression-only holds one level up: dest hands
+the pool only to core's store (the writer mux builds the
+suppression mutation store from CoreServeDeps.DB and no other),
+so the only statements the role ever serves are the Upsert
+transaction's. The boot probe is at-least: it proves the role
+holds every census grant (sufficiency), so a role carrying
+excess grants still boots compatible; least-privilege exactness
+is the provisioning instruction, not a probe verdict.
+
+Grant census, derived live from the Upsert transaction only
+(`postgres.VulnerabilitySuppressionStore.Upsert` and helpers at
+the pinned parent; digest-pinned in
+`internal/supplywrite/grants_pin_test.go`, 13 execution files)
+and settled column by column on a disposable PG18 running the
+real migrated schema. Render every row through
+`coreserve.AdminMutationGrant.Statement` to the role:
+
+| Object | Privilege | Columns |
+|---|---|---|
+| schema `public` | USAGE | — |
+| `ingestion_scopes` | INSERT | active_generation_id, collector_kind, ingested_at, observed_at, parent_scope_id, partition_key, payload, scope_id, scope_kind, source_key, source_system, status |
+| `ingestion_scopes` | SELECT | active_generation_id, scope_id, status |
+| `ingestion_scopes` | UPDATE | ingested_at, observed_at, status |
+| `scope_generations` | INSERT | activated_at, freshness_hint, generation_id, ingested_at, is_delta, observed_at, payload, scope_id, source_commit_sha, status, superseded_at, trigger_kind |
+| `scope_generations` | SELECT | generation_id, ingested_at, scope_id, status |
+| `fact_records` | INSERT | collector_kind, fact_id, fact_kind, fencing_token, generation_id, ingested_at, is_tombstone, observed_at, payload, schema_version, scope_id, source_confidence, source_fact_key, source_record_id, source_system, source_uri, stable_fact_key |
+| `fact_records` | SELECT | collector_kind, fact_id, fact_kind, fencing_token, generation_id, ingested_at, is_tombstone, observed_at, payload, schema_version, scope_id, source_confidence, source_fact_key, source_record_id, source_system, source_uri, stable_fact_key |
+| `fact_records` | UPDATE | collector_kind, fact_kind, fencing_token, ingested_at, is_tombstone, observed_at, payload, schema_version, source_confidence, source_fact_key, source_record_id, source_system, source_uri, stable_fact_key |
+| `fact_work_items` | INSERT | attempt_count, claim_until, created_at, domain, failure_class, failure_details, failure_message, generation_id, last_attempt_at, lease_owner, next_attempt_at, payload, scope_id, stage, status, updated_at, visible_at, work_item_id |
+| `fact_work_items` | SELECT | work_item_id |
+| `projector_scope_claim_fences` | INSERT | fence, scope_id |
+| `projector_scope_claim_fences` | SELECT | scope_id |
+
+Settled live, not assumed: the `SELECT ... FOR UPDATE` lock read
+has no grantable lock privilege form — SELECT on `scope_id`
+alone is denied and column-level UPDATE on any one table column
+serves, so the touch UPDATE's three columns carry the lock
+capability and the dest probe judges the conjunction per row;
+each `ON CONFLICT` arbiter demands SELECT on its arbiter column
+(the `work_item_id` and fences `scope_id` rows — INSERT alone is
+denied inside the statement and inside the trigger); the fact
+`ON CONFLICT DO UPDATE` demands SELECT on every SET column (the
+two timestamp SET columns the payload reload never reads are
+the proof) and on the twelve `IS DISTINCT FROM` guard columns
+plus the owner legs, and `RETURNING fact_id` demands SELECT on
+`fact_id` — the union is SELECT on all 17 `fact_records`
+columns; the scope touch's `CASE` demands SELECT on
+`active_generation_id` and `status`. The RETURNING-absent
+classifier never executes on this path (fact ids are
+generation-scoped hashes) and its compare set is a subset of the
+SELECT row anyway. Trigger-internal accesses were proven on the
+real migrated schema (every non-internal trigger on the four
+written tables opened): only
+`projector_scope_claim_fences_on_scope_insert` (migration 130,
+invoker rights) reaches a fifth table, hence the fences rows;
+the scanner-authority, winners-capture, and advisory-catalog
+capture functions are SECURITY DEFINER, the container-image
+scope-state reset returns before any access on the only insert
+shape this transaction makes, and every other trigger is
+WHEN-gated away from this transaction. FK RI checks demand no
+grant; no sequence is touched (no `nextval` default on any of
+the five tables).
+
+Probe verdict: dest-owned (`supplywrite.Probe`, compatible /
+incompatible / absent, per-row `has_column_privilege` with each
+row's own privilege, relkind `r`/`p` plus the Upsert
+transaction's `ON CONFLICT` arbiter index on every written
+table but `scope_generations` (which carries no `ON CONFLICT`
+on this path), every census `payload` column
+`pg_catalog.jsonb`). The ruling's condition for using
+`coreserve.ProbeAdminMutationSchema` was run live against the
+full census and failed it: the pinned probe returns
+`ErrAdminMutationSchemaProbeInput` ("no expected shape for
+public.fact_records(collector_kind)") before any SQL, pinned by
+the live proof. Deployment order as the reader: grant first,
+deploy second, or the upsert answers the local 503 until
+re-grant and restart.
+
+Proofs: hermetic seam matrix, flag independence, only-this-route
+guard, no-preforge credential-intact leg, budget expiry, and
+zero-core claim (`api/supplychain_suppression_compute_test.go`;
+census scope stated there as on siblings: the claim covers the
+flag-ON configuration only); differential parity vs standalone
+and vs OFF forward over the validation set with a dead-but-non-nil
+writer DB (`api/supplychain_suppression_parity_test.go`); boot
+legs — OFF reads only the flag, ON unmounted/degenerate/refusal
+shapes, shared-chain single build, writer six-term boundary,
+code-flow seven-term full sum, telemetry reuse incl. the
+read-flag-OFF owned leg, and the four read×suppression flag
+combinations through the real `build()`
+(`cmd/eshu-api/supplychain_suppression_boot_test.go`,
+`cmd/eshu-api/supplychain_suppression_writer_boot_test.go`);
+live `TestSupplyChainSuppressionsLive`
+(`cmd/eshu-api/supplychain_suppressions_live_test.go` and
+siblings, in the live-postgres-supplychain job): idempotency
+(201 then 200 unchanged, single generation and work item;
+mutated payload chains a new generation; full-set rewrite),
+differential parity vs the owner-backed reference from reset
+state (201/200, the 400 validation set, trailing-slash 404,
+envelope), auth legs at the library boundary (limited scoped
+token 403 through dest's own mux builder, byte-identical to the
+reference; cookie-only and credential-less identical; the dest
+gate's 401 full-stack — a true browser-session 403 needs a
+session resolver neither build carries, and the handler's
+browser rejection rests on core's own tests plus the digest
+pin), single-transaction atomicity under an injected enqueue
+failure (no partial generation, facts, or queue visible),
+contention (concurrent identical: exactly one 201, the rest 200
+on the same generation; concurrent distinct: serialized chained
+generations, full set in the newest, zero deadlocks),
+least-privilege in both directions (writer denied the reader's
+advisory rollup; reader denied every write), necessity sweeps
+over all 104 census triples against both the probe and execution
+(revoke-one degrades), the coreserve-probe input-error pin,
+store-down after a write-ready boot (fixed-body 500 verbatim),
+both-flags-on, and OFF rollback (no pool opened, writer env
+unread). Local wall for the live proof at landing: 4.1s
+including its 2.5s corebootstrap, the amount it adds to the
+live-postgres-supplychain binary clock.

@@ -125,7 +125,7 @@ func TestCodeFlowReaderBudgetOverflowRefusesBoot(t *testing.T) {
 	t.Cleanup(func() { _ = supplyDB.Close() })
 	b.supplyChainReader = &supplyChainReaderRuntime{db: supplyDB}
 	_, _, err := rt.source()
-	want := "auth 0 + adminwrite 30 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 2 + code-flow reader 2"
+	want := "auth 0 + adminwrite 30 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 2 + supply-chain suppression writer 0 + code-flow reader 2"
 	if err == nil || !strings.Contains(err.Error(), want) || opens.Load() != 0 {
 		t.Fatalf("source err = %v (opens %d), want the joint budget refusal naming %q before any open", err, opens.Load(), want)
 	}
