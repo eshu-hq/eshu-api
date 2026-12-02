@@ -64,7 +64,7 @@ func TestApplyCodeFlowTaintPathComputeOffReadsOnlyTheFlag(t *testing.T) {
 // TestApplyCodeFlowTaintPathComputeOnServesLocally pins the ON
 // wiring: the boot-built handler (all four flow mounts over the
 // scripted reader) answers taint-path locally with the empty
-// paths page — the scripted row carries no taint evidence — and
+// paths page — the scripted store holds no taint evidence — and
 // zero core hits.
 func TestApplyCodeFlowTaintPathComputeOnServesLocally(t *testing.T) {
 	t.Parallel()
