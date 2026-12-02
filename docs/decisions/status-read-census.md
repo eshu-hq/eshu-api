@@ -366,5 +366,35 @@ column-necessity drops for the new columns, grant-revoked-after-
 boot legs (a ready boot whose grant is revoked surfaces the
 library 500 on these strict routes — the boot probe gates only
 at boot), dead-DSN 503 legs, and the OFF pool-never-opened
-rollback. Measured numbers land in the PR body, not here, so
-this record cannot go stale against a re-run. Scaled-evidence disposition: no production wall-time measurement is owed for these flips because dest adds no per-row work — the snapshot read cost is library-owned and byte-identical to the core-served path it replaces (same coreserve handler + SQL via `NewCoreServeMux`, one reader-pool hop replacing one core HTTP hop). The dest-side bench pairs (local vs relay over the fixed-body fake library in `api/status_collectors_bench_test.go`, `api/status_ingester_detail_bench_test.go`, and `api/status_pipeline_bench_test.go`) bound the added dest cost, with store, core, and network time excluded by their headers. The repo read-latency family gate (`.github/workflows/read-latency.yml`, D6 terminated-vs-relay legs) runs in CI on this head.
+rollback. Scaled evidence (executed 2026-12-02, shared host, `-race`
+build, throwaway PostgreSQL 18 container): the
+`scaled measurement` leg of `TestStatusCollectorsLive` — the
+widest PR1 snapshot read — seeds a fleet-shaped state (2,000
+active `ingestion_scopes` with active generations, 2,000
+`collector_evidence_summary` rows, 50 enabled
+`collector_instances`, 2,000 pending `fact_work_items`; the
+collectors payload is 27,016 bytes at that seed) and times the
+flag-ON local lane through the real boot (statusread pool +
+library mux, zero core contact) against the flag-OFF forward
+to a core serving the owner-DB reference mux, 15 alternating
+A/B rounds after 3 warmups per arm, both arms first pinned to
+the reference body. Two runs: local median 22,067,181 ns/op
+vs relay 26,732,357 ns/op (ratio 0.825), and local 22,067,389
+vs relay 22,052,394 (ratio 1.001) — both inside the D6 1.50
+stop threshold (`docs/d6-latency.md`), which the leg asserts
+on every live run. The snapshot read cost itself is
+library-owned and identical on both arms (same coreserve
+handler + SQL via `NewCoreServeMux`); the leg proves the dest
+lane around it — one reader-pool hop replacing one core HTTP
+hop — adds no pathology at scale. No production wall-time
+claim rides these numbers. The dest-side bench pairs (local vs
+relay over the fixed-body fake library in
+`api/status_collectors_bench_test.go`,
+`api/status_ingester_detail_bench_test.go`, and
+`api/status_pipeline_bench_test.go`; store, core, and network
+time excluded by their headers) measured at `-benchtime=100x`
+on the same host: collectors local 4,752/4,682 ns/op (status/
+alias) vs relay 75,092; ingester-detail local 4,949/4,820 vs
+relay 73,722; pipeline local 28,266 vs relay 75,149. The repo
+read-latency family gate (`.github/workflows/read-latency.yml`,
+D6 terminated-vs-relay legs) runs in CI on this head.

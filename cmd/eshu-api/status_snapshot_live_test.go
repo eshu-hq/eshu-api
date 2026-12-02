@@ -181,6 +181,132 @@ func requireStatusSnapshotDeadDSN(t *testing.T, targets []string) {
 	}
 }
 
+// Scaled-measurement seed cardinality for the collectors leg
+// (the widest PR1 snapshot read): a fleet-shaped state of active
+// scopes, each with an active generation and one
+// collector-evidence summary row, plus enabled collector
+// instances and outstanding reducer work items spread over the
+// scopes. The counts ride the leg's log line and the census
+// record, not a production wall-time claim.
+const (
+	statusScaledScopes    = 2000
+	statusScaledInstances = 50
+	statusScaledWorkItems = 2000
+	statusScaledWarmups   = 3
+	statusScaledRounds    = 15
+	// statusScaledRatioBound is the D6 latency-doc stop
+	// threshold (docs/d6-latency.md): the local lane must not
+	// exceed the forward it replaces by more than 50%.
+	statusScaledRatioBound = 1.50
+)
+
+// seedStatusCollectorsScaled plants the scaled state on top of
+// the collectors seed with single generate_series inserts.
+func seedStatusCollectorsScaled(t *testing.T, db *retireLiveDB) {
+	t.Helper()
+	now := time.Now().UTC()
+	db.exec(t, fmt.Sprintf(`INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, payload)
+SELECT 'st-scale-' || g, 'repository', 'git', 'st-scale-' || g, 'git', 'p', $1, $1, 'active', '{}' FROM generate_series(1, %d) AS g`, statusScaledScopes), now)
+	db.exec(t, fmt.Sprintf(`INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+SELECT 'st-scale-' || g || '-gen', 'st-scale-' || g, 'scheduled', $1, $1, 'active' FROM generate_series(1, %d) AS g`, statusScaledScopes), now)
+	db.exec(t, `UPDATE ingestion_scopes SET active_generation_id = scope_id || '-gen' WHERE scope_id LIKE 'st-scale-%'`)
+	db.exec(t, fmt.Sprintf(`INSERT INTO collector_evidence_summary (scope_id, generation_id, collector_kind, evidence_source, source_system, collector_instance_id, observation_count, last_observed_at, last_ingested_at, materialized_at)
+SELECT 'st-scale-' || g, 'st-scale-' || g || '-gen', 'git', 'source_facts', 'git', 'st-coll', (g %% 97) + 1, $1, $1, $1 FROM generate_series(1, %d) AS g`, statusScaledScopes), now)
+	db.exec(t, fmt.Sprintf(`INSERT INTO collector_instances (instance_id, collector_kind, mode, enabled, bootstrap, claims_enabled, configuration, last_observed_at, deactivated_at, created_at, updated_at)
+SELECT 'st-scale-coll-' || g, 'git', 'scheduled', TRUE, FALSE, FALSE, '{"scan_interval":"15m"}'::jsonb, $1, NULL, $1, $1 FROM generate_series(1, %d) AS g`, statusScaledInstances), now)
+	db.exec(t, fmt.Sprintf(`INSERT INTO fact_work_items (work_item_id, scope_id, generation_id, stage, domain, status, payload, created_at, updated_at)
+SELECT 'st-scale-work-' || g, 'st-scale-' || (((g - 1) %% %d) + 1), 'st-scale-' || (((g - 1) %% %d) + 1) || '-gen', 'reducer', 'repository_index', 'pending', '{}', $1, $1 FROM generate_series(1, %d) AS g`, statusScaledScopes, statusScaledScopes, statusScaledWorkItems), now)
+	db.exec(t, `ANALYZE ingestion_scopes, scope_generations, collector_evidence_summary, collector_instances, fact_work_items`)
+}
+
+// statusScaledMedian returns the median sample (upper middle for
+// an even count).
+func statusScaledMedian(samples []time.Duration) time.Duration {
+	sorted := slices.Clone(samples)
+	slices.Sort(sorted)
+	return sorted[len(sorted)/2]
+}
+
+// requireStatusCollectorsScaled is the owed scaled before/after
+// measurement for the collectors flip (#284): over the scaled
+// seed it times the flag-ON local lane (real boot, real
+// statusread pool + library mux, zero core contact) against the
+// flag-OFF forward to a core serving the owner-DB reference mux.
+// Both arms run the identical snapshot read over the same
+// database; alternating A/B rounds keep host drift shared. The
+// leg logs median ns/op per arm and the ratio, and fails past
+// the D6 1.50 stop threshold. It runs last in its proof: the
+// bulk seed must not disturb the earlier matrix legs.
+func requireStatusCollectorsScaled(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler) {
+	t.Helper()
+	seedStatusCollectorsScaled(t, db)
+	const target = "/api/v0/status/collectors"
+
+	core := screamingCore(t)
+	defer core.Close()
+	local, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
+
+	relayCore := httptest.NewServer(reference)
+	defer relayCore.Close()
+	offEnv := statusLiveEnv(db.roleDSN(reader, "auto"), nil)
+	offEnv[api.StatusComputeEnvVar] = ""
+	relay, _ := bootRetireLane(t, relayCore.URL, offEnv)
+	if relay.statusReader.db != nil {
+		t.Fatal("scaled relay arm opened the reader pool with the flag off")
+	}
+
+	serve := func(h http.Handler) (time.Duration, *httptest.ResponseRecorder) {
+		start := time.Now()
+		rec := bootScannerIdentical(h, "key", target, "")
+		return time.Since(start), rec
+	}
+	// Warmup doubles as the correctness anchor: both arms must
+	// answer the owner-backed reference body (volatile fields
+	// scrubbed) over the scaled seed before anything is timed.
+	want := bootScannerIdentical(reference, "key", target, "")
+	if want.Code != http.StatusOK {
+		t.Fatalf("scaled reference = %d %q, want 200", want.Code, want.Body.String())
+	}
+	for _, arm := range []struct {
+		name string
+		h    http.Handler
+	}{{"local", local.handler}, {"relay", relay.handler}} {
+		for i := 0; i < statusScaledWarmups; i++ {
+			_, rec := serve(arm.h)
+			if rec.Code != http.StatusOK || scrubbedStatusBody(t, rec.Body.String()) != scrubbedStatusBody(t, want.Body.String()) {
+				t.Fatalf("scaled %s warmup = %d, want the reference 200 body", arm.name, rec.Code)
+			}
+		}
+	}
+
+	var localSamples, relaySamples []time.Duration
+	arms := []struct {
+		h       http.Handler
+		samples *[]time.Duration
+	}{{local.handler, &localSamples}, {relay.handler, &relaySamples}}
+	for round := 0; round < statusScaledRounds; round++ {
+		order := []int{0, 1}
+		if round%2 == 1 {
+			order = []int{1, 0}
+		}
+		for _, i := range order {
+			d, rec := serve(arms[i].h)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("scaled round %d = %d %q, want 200", round, rec.Code, rec.Body.String())
+			}
+			*arms[i].samples = append(*arms[i].samples, d)
+		}
+	}
+	localMedian := statusScaledMedian(localSamples)
+	relayMedian := statusScaledMedian(relaySamples)
+	ratio := float64(localMedian) / float64(relayMedian)
+	t.Logf("scaled collectors: seed scopes=%d summary_rows=%d instances=%d work_items=%d payload_bytes=%d rounds=%d local_median_ns=%d relay_median_ns=%d ratio=%.3f bound=%.2f",
+		statusScaledScopes, statusScaledScopes, statusScaledInstances, statusScaledWorkItems, want.Body.Len(), statusScaledRounds, localMedian.Nanoseconds(), relayMedian.Nanoseconds(), ratio, statusScaledRatioBound)
+	if ratio > statusScaledRatioBound {
+		t.Errorf("scaled collectors ratio %.3f exceeds the %.2f stop threshold (local median %d ns/op, relay median %d ns/op)", ratio, statusScaledRatioBound, localMedian.Nanoseconds(), relayMedian.Nanoseconds())
+	}
+}
+
 // requireStatusSnapshotOffRollback boots with the flag off: the
 // reader pool never opens and every target relays to core byte
 // for byte.
