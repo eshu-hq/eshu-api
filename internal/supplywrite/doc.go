@@ -34,10 +34,24 @@
 //     grants.go) and rendered in core's own grant vocabulary
 //     (coreserve.AdminMutationGrant.Statement), never hand-written
 //     GRANT text. Probe is the dest-owned presence, per-row
-//     privilege, and minimal-shape probe (table relkind,
-//     fact_records.payload pg_catalog.jsonb) with compatible,
-//     incompatible, and absent verdicts; grants_pin_test.go pins
-//     the pinned parent the census was taken against, so a
-//     coreserve bump fails a test here until the SQL is
-//     re-censused — the supplyread vocabulary-pin approach.
+//     privilege, and minimal-shape probe (table relkind plus the
+//     Upsert's ON CONFLICT arbiter indexes, every census payload
+//     column pg_catalog.jsonb) with compatible, incompatible,
+//     and absent verdicts; grants_pin_test.go pins the pinned
+//     parent the census was taken against, so a coreserve bump
+//     fails a test here until the SQL is re-censused — the
+//     supplyread vocabulary-pin approach.
+//
+// Column grants are the whole of the role's confinement, and
+// they cannot express fact_kind or scope bounds: there is no
+// RLS, so the credential can read every fact payload and write
+// any fact kind. "Suppression-only" holds one level up — dest
+// hands this pool only to core's store (the writer mux builds
+// the suppression mutation store from CoreServeDeps.DB and no
+// other), so the only statements the role ever serves are the
+// Upsert transaction's (grants.go). The boot probe is at-least:
+// it proves the role holds every census grant, so a role
+// carrying excess grants still boots compatible; least-privilege
+// exactness is the provisioning instruction, not a probe
+// verdict.
 package supplywrite

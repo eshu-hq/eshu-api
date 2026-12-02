@@ -57,9 +57,10 @@ type Report struct {
 	Verdict Verdict
 	// Missing lists, sorted, "schema <name>" for a missing USAGE
 	// privilege, "table <name>" for an absent table or a mis-shaped
-	// census object (relkind outside 'r'/'p'), and
+	// census object (relkind outside 'r'/'p', or the Upsert
+	// transaction's ON CONFLICT arbiter index missing), and
 	// "<table>.<column> <PRIVILEGE>" for an absent column, a missing
-	// privilege of that row, or a fact_records.payload that is not
+	// privilege of that row, or a census payload column that is not
 	// pg_catalog.jsonb. Per-column rows of an absent or mis-shaped
 	// table are suppressed: the table row already files the verdict.
 	Missing []string
@@ -73,20 +74,23 @@ type Report struct {
 // row's own privilege keyword, and a minimal shape verdict: a
 // census table must be a table (relkind 'r' or 'p', never a
 // same-named view — this lane writes, so there is no view
-// exception), and fact_records.payload must be pg_catalog.jsonb —
-// the namespace is part of the check, because a same-named user
-// domain (public.jsonb over text) would otherwise probe compatible
-// and only fail at request time, where the store SQL's jsonb
-// payload handling does not exist on the domain. The $1 quadruples
-// are (schema, table, column, privilege) rows from censusColumns;
-// the result carries one row per triple plus sentinel rows for
-// each census schema and each distinct census table. The
-// privilege functions sit behind existence guards:
-// has_schema_privilege raises (does not return false) when the
-// schema is absent, and has_column_privilege likewise for an
-// absent column, so unguarded calls would file a failed probe
-// where the Report contract names a missing schema or column
-// (settled against PostgreSQL 18 on the reader lane).
+// exception) carrying the Upsert transaction's ON CONFLICT arbiter
+// — a single-column unique index on exactly the arbiter column,
+// which a primary key backs — and every census payload column
+// must be pg_catalog.jsonb. The namespace is part of the payload
+// check, because a same-named user domain (public.jsonb over
+// text) would otherwise probe compatible and only fail at request
+// time, where the store SQL's jsonb payload handling does not
+// exist on the domain. The $1 quadruples are (schema, table,
+// column, privilege) rows from censusColumns; the result carries
+// one row per triple plus sentinel rows for each census schema
+// and each distinct census table. The privilege functions sit
+// behind existence guards: has_schema_privilege raises (does not
+// return false) when the schema is absent, and
+// has_column_privilege likewise for an absent column, so
+// unguarded calls would file a failed probe where the Report
+// contract names a missing schema or column (settled against
+// PostgreSQL 18 on the reader lane).
 const probeQuery = `
 SELECT DISTINCT 'schema', want.schema_name, TRUE,
        CASE WHEN EXISTS (
@@ -107,6 +111,41 @@ SELECT DISTINCT 'table', want.table_name,
            WHERE n.nspname = want.schema_name
              AND c.relname = want.table_name
              AND c.relkind IN ('r', 'p')
+             -- The Upsert transaction's ON CONFLICT clauses need
+             -- their arbiter indexes at request time
+             -- (ensureVulnerabilitySuppressionScopeQuery ON
+             -- CONFLICT (scope_id), upsertFactBatchClassified ON
+             -- CONFLICT (fact_id), enqueueProjectorWorkQuery ON
+             -- CONFLICT (work_item_id), and the scope-insert
+             -- trigger's ON CONFLICT (scope_id) on
+             -- projector_scope_claim_fences): a schema missing an
+             -- arbiter probes compatible on relkind alone and 500s
+             -- at request time. scope_generations carries no
+             -- ON CONFLICT on this path, so only its relkind is
+             -- judged. The arbiter test is exact: one single-column
+             -- unique key on exactly the arbiter column (indnkeyatts
+             -- = 1, so a wider unique containing the column does
+             -- not satisfy inference), which a primary key backs.
+             AND CASE want.table_name
+                 WHEN 'scope_generations' THEN TRUE
+                 ELSE EXISTS (
+                     SELECT 1
+                     FROM pg_catalog.pg_index AS i
+                     WHERE i.indrelid = c.oid
+                       AND i.indisunique
+                       AND i.indnkeyatts = 1
+                       AND i.indkey[0] = (
+                           SELECT a.attnum
+                           FROM pg_catalog.pg_attribute AS a
+                           WHERE a.attrelid = c.oid
+                             AND a.attname = CASE want.table_name
+                                 WHEN 'fact_records' THEN 'fact_id'
+                                 WHEN 'fact_work_items' THEN 'work_item_id'
+                                 ELSE 'scope_id' END
+                             AND NOT a.attisdropped
+                       )
+                 )
+             END
        )
 FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS want(schema_name, table_name, column_name, privilege_name)
 UNION ALL
@@ -134,7 +173,11 @@ SELECT 'column', want.table_name || '.' || want.column_name || ' ' || want.privi
        ) THEN FALSE
             ELSE has_column_privilege(want.schema_name || '.' || want.table_name, want.column_name, want.privilege_name)
        END,
-       CASE WHEN want.table_name <> 'fact_records' OR want.column_name <> 'payload' THEN TRUE
+       -- Every census payload column the transaction writes
+       -- (fact_records, ingestion_scopes, scope_generations, and
+       -- fact_work_items) is pg_catalog.jsonb in the migrated
+       -- schema, and the store SQL's jsonb handling needs it.
+       CASE WHEN want.column_name <> 'payload' THEN TRUE
             ELSE EXISTS (
                 SELECT 1
                 FROM pg_catalog.pg_attribute AS a

@@ -683,6 +683,18 @@ exactly. Writer runtime telemetry acquisition works with the
 read flag OFF (lane-owned providers as the last leg of the usual
 consult order).
 
+The role is column-scoped, not suppression-scoped: column
+grants cannot express fact_kind or scope bounds, and there is
+no RLS — the credential can read every fact payload and write
+any fact kind. Suppression-only holds one level up: dest hands
+the pool only to core's store (the writer mux builds the
+suppression mutation store from CoreServeDeps.DB and no other),
+so the only statements the role ever serves are the Upsert
+transaction's. The boot probe is at-least: it proves the role
+holds every census grant (sufficiency), so a role carrying
+excess grants still boots compatible; least-privilege exactness
+is the provisioning instruction, not a probe verdict.
+
 Grant census, derived live from the Upsert transaction only
 (`postgres.VulnerabilitySuppressionStore.Upsert` and helpers at
 the pinned parent; digest-pinned in
@@ -739,7 +751,10 @@ the five tables).
 
 Probe verdict: dest-owned (`supplywrite.Probe`, compatible /
 incompatible / absent, per-row `has_column_privilege` with each
-row's own privilege, relkind `r`/`p`, `fact_records.payload`
+row's own privilege, relkind `r`/`p` plus the Upsert
+transaction's `ON CONFLICT` arbiter index on every written
+table but `scope_generations` (which carries no `ON CONFLICT`
+on this path), every census `payload` column
 `pg_catalog.jsonb`). The ruling's condition for using
 `coreserve.ProbeAdminMutationSchema` was run live against the
 full census and failed it: the pinned probe returns

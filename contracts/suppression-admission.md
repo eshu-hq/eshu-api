@@ -92,15 +92,20 @@ admission port — the frozen method set and
 still takes no direct table handle and writes no SQL: the
 library owns the store, the transaction, and every judgment
 (201/200, the 400 validation set, the AllScopes/browser-session
-403, the fixed-body store-error 500). The request reaches the
-library with its credential intact and dest pre-forges no
-authorizer verdict on this lane; the pilot authorizer above is
-the flag-OFF write-through's. Flag ON without a probed writer
-pool answers the local 503 and never forwards (the mux is built
-only over a probed pool); invalid writer configuration or a
-primary-line budget overflow refuses the boot (the writer pool
-is the seventh primary-line term: 41 at full sibling defaults
-vs the 33 share). Audit parity is unchanged: the handler emits
+403 at its boundary, the fixed-body store-error 500). The 403 is
+a boundary judgment, not the lane's reachable one full-stack:
+the dest gate admits only the shared-key bearer to the mux, and
+cookie or scoped-token callers get the dest 401 on either flag
+(the census records this). The request reaches the library with
+its credential intact and dest pre-forges no authorizer verdict
+on this lane; the pilot authorizer above is the flag-OFF
+write-through's. Flag ON with no enforcement source stays
+unmounted with the gate's standing 401, as the read lane; flag
+ON unconfigured or probe-failed answers the local 503 and never
+forwards (the mux is built only over a probed pool); invalid
+writer configuration or a primary-line budget overflow refuses
+the boot (the writer pool is the seventh primary-line term: 41
+at full sibling defaults vs the 33 share). Audit parity is unchanged: the handler emits
 no audit event on either dispatch, and dest emits none. P6
 proof — idempotency, single-transaction atomicity,
 scope-row-lock contention, least-privilege, zero core calls —

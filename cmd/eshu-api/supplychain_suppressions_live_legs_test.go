@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +22,7 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/supplywrite"
 )
 
 // requireSuppressionAuthLegs pins the moved auth judgment at the
@@ -211,6 +213,55 @@ func requireSuppressionContention(t *testing.T, db *retireLiveDB, handler http.H
 	}
 	if d := db.deadlocks(t); d != deadBefore {
 		t.Fatalf("deadlocks = %d, want %d (no deadlock under contention)", d, deadBefore)
+	}
+}
+
+// TestSupplyChainSuppressionsArbiterProbeLive proves the probe's
+// ON CONFLICT arbiter half on a live schema. A writer role over
+// the full census probes compatible; dropping the
+// projector_scope_claim_fences primary key — the scope-insert
+// trigger's ON CONFLICT (scope_id) arbiter — keeps the old
+// relkind-only shape passing (the red leg: without the arbiter
+// check the schema probes compatible and only 500s at request
+// time) while the probe files incompatible naming the table. The
+// fences table carries no foreign-key references (migration 130
+// forbids them), so the drop is fixture-safe on this test's own
+// scratch database; nothing is re-granted afterwards.
+func TestSupplyChainSuppressionsArbiterProbeLive(t *testing.T) {
+	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
+	if base == "" {
+		t.Skip("ESHU_TEST_PG_DSN unset: the suppression arbiter probe leg needs a live database")
+	}
+	db := newRetireLiveDB(t, base)
+	manifest := supplywrite.Grants()
+	role := db.createLoginRole(t, "sarb", slices.Concat(manifest, coreserve.AdminMutationSchemaProbeGrants()))
+	roleDB, err := sql.Open("pgx", db.roleDSN(role, "auto"))
+	if err != nil {
+		t.Fatalf("open probe role pool: %v", err)
+	}
+	t.Cleanup(func() { _ = roleDB.Close() })
+	if report, err := supplywrite.Probe(context.Background(), roleDB); err != nil || report.Verdict != supplywrite.VerdictCompatible {
+		t.Fatalf("full-manifest probe = (%v, %v), want compatible before the arbiter drop", report, err)
+	}
+	db.exec(t, `ALTER TABLE projector_scope_claim_fences DROP CONSTRAINT projector_scope_claim_fences_pkey`)
+	const relkindOnly = `SELECT EXISTS (
+	    SELECT 1
+	    FROM pg_catalog.pg_class AS c
+	    JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+	    WHERE n.nspname = 'public'
+	      AND c.relname = 'projector_scope_claim_fences'
+	      AND c.relkind IN ('r', 'p')
+	)`
+	var relkindOK bool
+	if err := roleDB.QueryRow(relkindOnly).Scan(&relkindOK); err != nil || !relkindOK {
+		t.Fatalf("relkind-only shape = (%v, %v), want true: the red leg needs the pre-arbiter check to pass the dropped-arbiter schema", relkindOK, err)
+	}
+	report, err := supplywrite.Probe(context.Background(), roleDB)
+	if err != nil {
+		t.Fatalf("arbiter-dropped probe error = %v, want a verdict", err)
+	}
+	if report.Verdict != supplywrite.VerdictIncompatible || !slices.Equal(report.Missing, []string{"table projector_scope_claim_fences"}) {
+		t.Fatalf("arbiter-dropped probe = (%s, %v), want incompatible naming only the arbiter-less table", report.Verdict, report.Missing)
 	}
 }
 

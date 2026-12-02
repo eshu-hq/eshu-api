@@ -186,13 +186,74 @@ func TestProbeIncompatibleOnPayloadWrongType(t *testing.T) {
 // so this test pins the statement text itself. A user domain
 // public.jsonb over text shares the typname 'jsonb'; only a
 // pg_catalog namespace requirement keeps such a column from
-// probing compatible and then failing at request time.
+// probing compatible and then failing at request time. The check
+// covers every census payload column the transaction writes
+// (fact_records, ingestion_scopes, scope_generations, and
+// fact_work_items payloads are all pg_catalog.jsonb in the
+// migrated schema), not only fact_records.payload.
 func TestProbeQueryPinsPgCatalogJSONB(t *testing.T) {
 	if !strings.Contains(probeQuery, "t.typnamespace = 'pg_catalog'::regnamespace") {
 		t.Fatal("probeQuery judges payload shape by typname alone: a same-named domain outside pg_catalog would probe compatible")
 	}
-	if !strings.Contains(probeQuery, "want.table_name <> 'fact_records' OR want.column_name <> 'payload'") {
-		t.Fatal("probeQuery must scope the jsonb shape check to fact_records.payload")
+	if !strings.Contains(probeQuery, "CASE WHEN want.column_name <> 'payload' THEN TRUE") {
+		t.Fatal("probeQuery must scope the jsonb shape check to every census payload column")
+	}
+	if strings.Contains(probeQuery, "want.table_name <> 'fact_records'") {
+		t.Fatal("probeQuery scopes the jsonb check to fact_records.payload alone: a mis-typed ingestion_scopes, scope_generations, or fact_work_items payload would probe compatible")
+	}
+}
+
+// TestProbeQueryPinsArbiterIndexes pins the ON CONFLICT arbiter
+// half of the table shape check: the fake driver above cannot
+// evaluate SQL, so this test pins the statement text itself. A
+// schema missing an arbiter index probes compatible on relkind
+// alone and 500s at request time, where the Upsert transaction's
+// ON CONFLICT clauses need their inference arbiters. The four
+// arbiters are the exact ON CONFLICT targets the pinned SQL
+// executes: scope_id on ingestion_scopes
+// (ensureVulnerabilitySuppressionScopeQuery) and on
+// projector_scope_claim_fences (the scope-insert trigger),
+// fact_id on fact_records (upsertFactBatchClassified), and
+// work_item_id on fact_work_items (enqueueProjectorWorkQuery);
+// scope_generations carries no ON CONFLICT on this path and is
+// exempted by exact name.
+func TestProbeQueryPinsArbiterIndexes(t *testing.T) {
+	for _, want := range []string{
+		"pg_catalog.pg_index",
+		"i.indisunique",
+		"i.indnkeyatts = 1",
+		"i.indkey[0]",
+		"WHEN 'fact_records' THEN 'fact_id'",
+		"WHEN 'fact_work_items' THEN 'work_item_id'",
+		"ELSE 'scope_id'",
+		"WHEN 'scope_generations' THEN TRUE",
+	} {
+		if !strings.Contains(probeQuery, want) {
+			t.Fatalf("probeQuery lacks the arbiter index check %q: a dropped ON CONFLICT arbiter would probe compatible", want)
+		}
+	}
+}
+
+// TestProbeIncompatibleOnMissingArbiter pins the arbiter verdict:
+// a table whose arbiter index is gone keeps its relkind but
+// loses its shape, so the probe must file incompatible naming
+// the table once (per-column rows suppressed, as with any
+// mis-shaped table). The dropped-arbiter schema this models is
+// proven live: the arbiter leg drops a fence primary key on a
+// scratch schema and requires exactly this verdict.
+func TestProbeIncompatibleOnMissingArbiter(t *testing.T) {
+	rows := fullCensusRows()
+	for i, row := range rows {
+		if row[0] == "table" && row[1] == "projector_scope_claim_fences" {
+			rows[i] = []driver.Value{"table", "projector_scope_claim_fences", true, true, false}
+		}
+	}
+	report, err := Probe(context.Background(), probeDB(t, rows, nil))
+	if err != nil || report.Verdict != VerdictIncompatible {
+		t.Fatalf("Probe = (%v, %v), want incompatible for a missing arbiter index", report, err)
+	}
+	if !slices.Equal(report.Missing, []string{"table projector_scope_claim_fences"}) {
+		t.Fatalf("Missing = %v, want the arbiter-less table named once", report.Missing)
 	}
 }
 
