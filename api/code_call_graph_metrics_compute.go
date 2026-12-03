@@ -53,7 +53,7 @@ import (
 // other value keeps the route on its core forward. "1" or "true"
 // (trimmed, case-insensitive) switches the shared-key class to local
 // computation. Rollback is this one boolean.
-const CodeCallGraphMetricsComputeEnvVar = "ESHU_API_CODE_GRAPH_CALL_GRAPH_METRICS"
+const CodeCallGraphMetricsComputeEnvVar = "ESHU_API_CODE_GRAPH_CALL_GRAPH_METRICS_COMPUTE"
 
 // codeCallGraphMetricsPath is the route path the G-a wave carries
 // for this lane. The api tests spell the same path; the wave table

@@ -326,7 +326,7 @@ type Server struct {
 	// codeCallGraphMetricsCompute is the call-graph-metrics compute
 	// flag (see api/code_call_graph_metrics_compute.go). Default off:
 	// the route keeps its core forward. The binary wires it from
-	// ESHU_API_CODE_GRAPH_CALL_GRAPH_METRICS at boot.
+	// ESHU_API_CODE_GRAPH_CALL_GRAPH_METRICS_COMPUTE at boot.
 	codeCallGraphMetricsCompute bool
 	// codeCallGraphMetricsHandler is the coreserve mount behind the
 	// call-graph-metrics flag-ON lane, built by the boot over the

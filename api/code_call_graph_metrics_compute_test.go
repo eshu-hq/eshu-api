@@ -149,7 +149,7 @@ func codeCallGraphMetricsReferenceAnswer(t *testing.T, body, accept string) *htt
 // graph lanes' flags) enables this lane.
 func TestCodeCallGraphMetricsComputeFlagParses(t *testing.T) {
 	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeCallGraphMetricsComputeEnvVar != "ESHU_API_CODE_GRAPH_CALL_GRAPH_METRICS" {
+	if CodeCallGraphMetricsComputeEnvVar != "ESHU_API_CODE_GRAPH_CALL_GRAPH_METRICS_COMPUTE" {
 		t.Fatalf("flag name = %q", CodeCallGraphMetricsComputeEnvVar)
 	}
 	for value, want := range map[string]bool{
