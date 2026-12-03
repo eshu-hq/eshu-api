@@ -186,4 +186,15 @@ func TestApplyCodeRouteCallersComputeWiresHandler(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("slash twin = %d %q, want the library 404", rec.Code, rec.Body.String())
 	}
+	// The boot-built deps execute, not just mount: the canonical
+	// body serves through the boot-attached handler (the Content
+	// shape the boot wires: NewCodeContentReader over the nil
+	// pool) and stays local with zero core contact and no panic.
+	// The graph handle points at an unreachable Bolt port, so the
+	// lane answers a local 5xx; the screaming core fails the test
+	// on any forward.
+	canonical := bootServeRouteCallers(srv, "/api/v0/code/routes/callers", routeCallersCanonicalBody)
+	if canonical.Code != http.StatusInternalServerError && canonical.Code != http.StatusServiceUnavailable {
+		t.Errorf("canonical = %d %q, want a local 5xx over the unreachable graph (never a forward, never a 2xx)", canonical.Code, canonical.Body.String())
+	}
 }

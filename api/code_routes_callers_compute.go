@@ -4,10 +4,7 @@
 package api
 
 import (
-	"context"
-	"errors"
 	"net/http"
-	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
@@ -136,51 +133,13 @@ func (s *Server) serveCodeRouteCallersLocal(w http.ResponseWriter, r *http.Reque
 }
 
 // serveCodeRouteCallersLocalAs is the routes-callers spelling of
-// the shared local-serve shape (api/code_flow_local.go):
+// the shared local-serve shape (api/code_local.go):
 // unconfigured origin, the code-graph family authorizer, then the
 // mounted library under the request budget on core's shared
-// principal. Kept as the test seam the deny branch drives. It
-// duplicates the family-neutral core with the graph authorizer and
-// deny message swapped in; the flag parse, budget const, status
-// writer, and outcome filing stay shared.
+// principal. Kept as the test seam the deny branch drives. The
+// family-neutral core carries the behavior; this seam only swaps
+// in the graph authorizer, the family deny message, and the lane
+// messages.
 func (s *Server) serveCodeRouteCallersLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	start := time.Now()
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	family := classifyFamily(r.URL.Path)
-	if !authorizeCodeGraphSharedKey(allScopes) {
-		if tel := s.telemetry; tel != nil {
-			tel.observeAuthorizer(family, decisionDeny)
-		}
-		s.dispatchOutcome(r, viaNative, outcomeDenied, 0, false)
-		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
-			codeGraphFamilyDenyMessage)
-		return
-	}
-	if tel := s.telemetry; tel != nil {
-		tel.observeAuthorizer(family, decisionAllow)
-	}
-	if s.codeRouteCallersHandler == nil {
-		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(start))
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			codeRouteCallersUnconfiguredMessage)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), CodeRouteCallersRequestBudget)
-	defer cancel()
-	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
-	s.codeRouteCallersHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
-	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		// The library returned without writing after the request
-		// budget expired: answer the lane's retryable 503 (the
-		// supply-chain shape) instead of filing local_ok on an
-		// implicit empty 200.
-		sw.Header().Set("Retry-After", codeFlowLocalBudgetRetryAfter)
-		writeBackendUnavailable(sw, r, codeRouteCallersBudgetMessage, reasonTimeout)
-	}
-	s.fileCodeFlowLocalOutcome(r, sw, time.Since(start))
+	s.serveCodeStoresLocalAs(w, r, allScopes, s.codeRouteCallersHandler, authorizeCodeGraphSharedKey, codeGraphFamilyDenyMessage, codeRouteCallersBudgetMessage, codeRouteCallersUnconfiguredMessage)
 }
