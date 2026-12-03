@@ -8,7 +8,7 @@ package api
 // zero-core census claim, the ON success path over the REAL
 // coreserve mount+reader on a scripted database, core's answer
 // order, and the unconfigured fail-closed shapes. The ON legs drive
-// ON legs drive the production mux (srv.Handler end to end), so the
+// the production mux (srv.Handler end to end), so the
 // W6c wave terminal hookup is covered: OFF relays core bytes, ON
 // serves locally. The behavioral P-READ proof lives in
 // api/code_structure_inventory_proof_test.go; the span-series half
@@ -211,8 +211,9 @@ func codeStructureInventoryReferenceAnswer(t *testing.T, body, accept string, qu
 }
 
 // TestCodeStructureInventoryComputeFlagParses pins the flag forms
-// and that no sibling flag (including the flow lanes' and the
-// topics leaf's future flag) enables this lane.
+// and that no sibling flag enables this lane: every other entry of
+// the canonical code dark-lane list plus the adjacent flow, auth,
+// and delta-union flags.
 func TestCodeStructureInventoryComputeFlagParses(t *testing.T) {
 	// No t.Parallel: the nil-getenv leg pins the process environment.
 	if CodeStructureInventoryComputeEnvVar != "ESHU_API_CODE_STRUCTURE_INVENTORY_COMPUTE" {
@@ -232,7 +233,14 @@ func TestCodeStructureInventoryComputeFlagParses(t *testing.T) {
 			t.Errorf("value %q: enabled = %v, want %v", value, got, want)
 		}
 	}
-	for _, sibling := range []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar, CodeFlowReachingDefComputeEnvVar, CodeFlowTaintPathComputeEnvVar, AuthComputeEnvVar, DeltaUnionComputeEnvVar} {
+	siblings := []string{CodeFlowCfgSummaryComputeEnvVar, CodeFlowPdgSummaryComputeEnvVar, CodeFlowReachingDefComputeEnvVar, CodeFlowTaintPathComputeEnvVar, AuthComputeEnvVar, DeltaUnionComputeEnvVar}
+	for _, envVar := range codeStoresComputeEnvVars {
+		if envVar == CodeStructureInventoryComputeEnvVar {
+			continue
+		}
+		siblings = append(siblings, envVar)
+	}
+	for _, sibling := range siblings {
 		only := func(key string) string {
 			if key == sibling {
 				return "true"

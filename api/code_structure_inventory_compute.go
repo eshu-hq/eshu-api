@@ -28,7 +28,8 @@ import (
 // coreserve structure-inventory mount
 // (MountCodeStructureInventory over NewCodeContentReader, built by
 // the shared code-stores base over the same least-privilege content
-// pool and union grant manifest as the secrets lane — the read is
+// pool and union grant manifest as the other shared-stores lanes —
+// the read is
 // kind-parameterized, so no new credential class) answers in-process
 // with zero core-origin HTTP calls. Byte parity comes from running
 // core code: this lane owns no SQL and no handler bytes.
