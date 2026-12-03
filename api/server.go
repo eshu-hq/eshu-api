@@ -333,6 +333,38 @@ type Server struct {
 	// readers. Nil is the unconfigured lane: flag-ON calls answer
 	// the local 503 and never forward.
 	codeBundlesHandler http.Handler
+	// deadCodeInvestigateCompute is the dead-code investigate
+	// compute flag (see
+	// api/code_dead_code_investigate_compute.go). Default off: the
+	// route keeps its core forward. The binary wires it from
+	// ESHU_API_CODE_DEAD_CODE_INVESTIGATE_COMPUTE at boot.
+	deadCodeInvestigateCompute bool
+	// deadCodeInvestigateHandler is the coreserve investigate mount
+	// behind the flag-ON lane, built by the boot over the opened
+	// content pool. Nil is the unconfigured lane: flag-ON calls
+	// answer the local 503 and never forward.
+	deadCodeInvestigateHandler http.Handler
+	// codeCallChainCompute is the call-chain compute flag (see
+	// api/code_call_chain_compute.go). Default off: the route keeps
+	// its core forward. The binary wires it from
+	// ESHU_API_CODE_GRAPH_CALL_CHAIN_COMPUTE at boot.
+	codeCallChainCompute bool
+	// codeCallChainHandler is the coreserve mount behind the
+	// call-chain flag-ON lane, built by the boot over the
+	// already-opened graph stores. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeCallChainHandler http.Handler
+	// codeTopicsInvestigateCompute is the topics-investigate
+	// compute flag (see
+	// api/code_topics_investigate_compute.go). Default off: the
+	// route keeps its core forward. The binary wires it from
+	// ESHU_API_CODE_TOPICS_INVESTIGATE_COMPUTE at boot.
+	codeTopicsInvestigateCompute bool
+	// codeTopicsInvestigateHandler is the coreserve mount behind
+	// the topics-investigate flag-ON lane, built by the boot over
+	// the content reader pool. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeTopicsInvestigateHandler http.Handler
 	// codeVisualizeCompute is the visualize compute flag (see
 	// api/code_visualize_compute.go). Default off: the route keeps
 	// its core forward. The binary wires it from
