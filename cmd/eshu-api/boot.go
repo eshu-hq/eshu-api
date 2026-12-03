@@ -288,6 +288,15 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The structure-inventory lane (#395) rides dark behind its own
+	// flag over the shared stores above
+	// (cmd/eshu-api/code_structure_inventory_boot.go): OFF keeps
+	// the core forward; ON serves locally through core mount on
+	// the content pool. It runs right after the stores it mounts
+	// over, and before the status reader.
+	if err := applyCodeStructureInventoryCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The cypher lane (#376) rides dark behind its own flag. ON serves
 	// through core's cypher mount on the shared stores graph opened
 	// above (cmd/eshu-api/code_cypher_boot.go).
