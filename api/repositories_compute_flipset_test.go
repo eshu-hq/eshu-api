@@ -44,6 +44,13 @@ var repositoriesL4FlippedPaths = map[string]bool{
 	repositoriesStatsPath:    true,
 }
 
+// repositoriesL5FlippedPaths are the L5 mixed leg: the flipped
+// context route, skipped by the routed-forward matrix for the
+// same reason (pinned per leaf instead).
+var repositoriesL5FlippedPaths = map[string]bool{
+	repositoriesContextPath: true,
+}
+
 // repositoriesL1LocalSubtreeTwins are the two d4SlashSkip
 // spellings whose slash form rides the parent list-subtree
 // registration (no exact twin is mounted): behind the flag they
