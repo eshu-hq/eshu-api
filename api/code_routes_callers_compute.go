@@ -47,12 +47,11 @@ import (
 // the 30 s budget answers the retryable 503 when the library returns
 // without writing after expiry.
 
-// CodeRouteCallersComputeEnvVar is the routes-callers compute
-// flag. Read once at boot by cmd/eshu-api; unset or any other
-// value keeps the route on its core forward. "1" or "true"
-// (trimmed, case-insensitive) switches the shared-key class to
-// local computation. Rollback is this one boolean.
-const CodeRouteCallersComputeEnvVar = "ESHU_API_CODE_GRAPH_ROUTES_CALLERS_COMPUTE"
+// The routes-callers compute flag is the canonical
+// CodeRoutesCallersComputeEnvVar in api/code_stores_compute.go
+// (shared satellite base), read once at boot by cmd/eshu-api;
+// unset or any other value keeps the route on its core forward.
+// Rollback is this one boolean.
 
 // codeRouteCallersPath is the route path the G-a wave carries for
 // this lane. The api tests spell the same path; the wave table is
@@ -75,7 +74,7 @@ const codeRouteCallersUnconfiguredMessage = "eshu-api: code-graph routes-callers
 // CodeRouteCallersComputeEnabled reports whether the routes-callers
 // compute flag is on for this process. Default off.
 func CodeRouteCallersComputeEnabled(getenv func(string) string) bool {
-	return codeFlowComputeEnabled(getenv, CodeRouteCallersComputeEnvVar)
+	return codeFlowComputeEnabled(getenv, CodeRoutesCallersComputeEnvVar)
 }
 
 // WithCodeRouteCallersCompute switches the routes-callers compute

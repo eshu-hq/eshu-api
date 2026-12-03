@@ -146,15 +146,15 @@ func codeRouteCallersReferenceAnswer(t *testing.T, body, accept string) *httptes
 // lane.
 func TestCodeRouteCallersComputeFlagParses(t *testing.T) {
 	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeRouteCallersComputeEnvVar != "ESHU_API_CODE_GRAPH_ROUTES_CALLERS_COMPUTE" {
-		t.Fatalf("flag name = %q", CodeRouteCallersComputeEnvVar)
+	if CodeRoutesCallersComputeEnvVar != "ESHU_API_CODE_GRAPH_ROUTES_CALLERS_COMPUTE" {
+		t.Fatalf("flag name = %q", CodeRoutesCallersComputeEnvVar)
 	}
 	for value, want := range map[string]bool{
 		"": false, "0": false, "false": false, "yes": false, "on": false,
 		"1": true, "true": true, "TRUE": true, " True ": true, "\t1\n": true,
 	} {
 		got := CodeRouteCallersComputeEnabled(func(key string) string {
-			if key == CodeRouteCallersComputeEnvVar {
+			if key == CodeRoutesCallersComputeEnvVar {
 				return value
 			}
 			return ""
@@ -174,7 +174,7 @@ func TestCodeRouteCallersComputeFlagParses(t *testing.T) {
 			t.Errorf("%s must not enable the routes-callers lane", sibling)
 		}
 	}
-	t.Setenv(CodeRouteCallersComputeEnvVar, "")
+	t.Setenv(CodeRoutesCallersComputeEnvVar, "")
 	if CodeRouteCallersComputeEnabled(nil) {
 		t.Error("nil getenv with the variable unset: want off")
 	}
