@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"io"
+	"log/slog"
+	"testing"
+)
+
+// bootLaneRefusalSeeds drive build() legs that refuse the boot: one
+// lane flag ON over an unparsable pool DSN fails that lane's runtime
+// LoadConfig before any dial, so build returns the refusal with no
+// pool opened and no network touched.
+var bootLaneRefusalSeeds = map[string]map[string]string{
+	"collector failures": {
+		"ESHU_API_COLLECTOR_FAILURES_QUERY_COMPUTE": "1",
+		"ESHU_API_COLLECTOR_FAILURE_READ_DSN":       ":::bogus:::",
+	},
+	"supply chain": {
+		"ESHU_API_SUPPLY_CHAIN_COMPUTE":  "1",
+		"ESHU_API_SUPPLY_CHAIN_READ_DSN": ":::bogus:::",
+		"ESHU_API_STATUS_COMPUTE":        "",
+		"ESHU_API_IMPACT_COMPUTE":        "",
+		"ESHU_API_REPOSITORIES_COMPUTE":  "",
+	},
+	"supply suppression writer": {
+		"ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE":   "1",
+		"ESHU_API_SUPPLY_CHAIN_SUPPRESSION_WRITE_DSN": ":::bogus:::",
+	},
+	"code flow": {
+		"ESHU_API_CODE_FLOW_CFG_SUMMARY_COMPUTE": "1",
+		"ESHU_API_CODE_FLOW_READ_DSN":            ":::bogus:::",
+	},
+	"code stores": {
+		"ESHU_API_CODE_CYPHER_COMPUTE":   "1",
+		"ESHU_API_CODE_CONTENT_READ_DSN": ":::bogus:::",
+	},
+	"status": {
+		"ESHU_API_STATUS_COMPUTE":  "1",
+		"ESHU_API_STATUS_READ_DSN": ":::bogus:::",
+	},
+	"impact": {
+		"ESHU_API_IMPACT_COMPUTE":  "1",
+		"ESHU_API_IMPACT_READ_DSN": ":::bogus:::",
+	},
+	"repositories": {
+		"ESHU_API_REPOSITORIES_COMPUTE":  "1",
+		"ESHU_API_REPOSITORIES_READ_DSN": ":::bogus:::",
+	},
+}
+
+// TestBootLaneRefusals pins the boot unwind per lane: with the lane
+// flag ON and its pool DSN unparsable, build refuses before opening
+// anything. Each leg covers its applicator's fail branch in build().
+func TestBootLaneRefusals(t *testing.T) {
+	for name, seed := range bootLaneRefusalSeeds {
+		t.Run(name, func(t *testing.T) {
+			for k, v := range seed {
+				t.Setenv(k, v)
+			}
+			srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+			if b, err := srv.build(); err == nil {
+				t.Fatalf("build() = %v, want a refusal for the %s lane", b, name)
+			}
+		})
+	}
+}
