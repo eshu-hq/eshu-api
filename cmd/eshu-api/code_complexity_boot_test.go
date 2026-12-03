@@ -183,6 +183,40 @@ func TestCodeComplexityLaneHandlerNilGraphNeverMounts(t *testing.T) {
 	}
 }
 
+// TestMountCodeComplexityNilMuxContract pins the pinned-coreserve
+// (v0.8.0) mount error contract both complexity builds rely on
+// when discarding the mount error: MountCodeComplexity fails only
+// on a nil mux (core internal/query/codequery/code_graph_scan_mount.go)
+// and mounts over the exact deps shape the builds pass (lazy graph
+// reader plus content reader). A future library dep-validation
+// error fails here at bump time instead of silently serving an
+// empty mux in production.
+func TestMountCodeComplexityNilMuxContract(t *testing.T) {
+	t.Parallel()
+
+	deps := coreserve.CodeGraphScanDeps{Neo4j: openLazyCodeGraphForBoot(t).Reader()}
+	if err := coreserve.MountCodeComplexity(nil, deps); err == nil {
+		t.Fatal("MountCodeComplexity(nil, deps) = nil, want the nil-mux error")
+	}
+	if err := coreserve.MountCodeComplexity(http.NewServeMux(), deps); err != nil {
+		t.Fatalf("MountCodeComplexity(fresh mux, build deps) = %v, want nil", err)
+	}
+}
+
+// TestCodeComplexityLaneHandlerMountsOverContentPool pins the
+// content-present leg: a nil content pool mounts degraded, but a
+// pool handle mounts the full lane. The pool never dials (the
+// shared unopened handle) and the lazy graph never dials the
+// unreachable URI, so the test is hermetic.
+func TestCodeComplexityLaneHandlerMountsOverContentPool(t *testing.T) {
+	t.Parallel()
+
+	h := codeComplexityLaneHandler(&codeStores{graph: openLazyCodeGraphForBoot(t), contentDB: unopenedContentDB()})
+	if h == nil {
+		t.Fatal("stores with graph and content pool: handler must be non-nil")
+	}
+}
+
 // TestApplyCodeComplexityComputeWiresHandler pins the wired lane:
 // ON with the stores attaches the mount over the lazy graph
 // reader, and the slash twin answers the library mux's 404

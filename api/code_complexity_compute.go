@@ -110,20 +110,21 @@ func (s *Server) WithCodeComplexityHandler(h http.Handler) *Server {
 // it to production, as the scan pins. A nil Neo4j reader refuses
 // the build and returns nil — upstream MountCodeComplexity carries
 // no nil-Neo4j guard, so a nil reader must never be dispatched
-// into a mount. A mount error likewise returns nil. The boot
-// attaches a non-nil result through WithCodeComplexityHandler and
-// leaves the lane unconfigured otherwise, so flag-ON answers the
-// dest local 503, never a forward and never a panic. Lane code
-// never opens drivers: the graph arrives opened (see the shared
-// code-stores base that boots it).
+// into a mount. The mount itself cannot fail: it reports an error
+// only for a nil mux (pinned coreserve v0.8.0, core
+// internal/query/codequery/code_graph_scan_mount.go), and the mux
+// below is freshly made (TestMountCodeComplexityNilMuxContract pins
+// that contract hermetically). The boot attaches a non-nil result
+// through WithCodeComplexityHandler and leaves the lane unconfigured
+// otherwise, so flag-ON answers the dest local 503, never a forward
+// and never a panic. Lane code never opens drivers: the graph
+// arrives opened (see the shared code-stores base that boots it).
 func buildCodeComplexityHandler(deps coreserve.CodeGraphScanDeps) http.Handler {
 	if deps.Neo4j == nil {
 		return nil
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeComplexity(mux, deps); err != nil {
-		return nil
-	}
+	_ = coreserve.MountCodeComplexity(mux, deps)
 	return mux
 }
 

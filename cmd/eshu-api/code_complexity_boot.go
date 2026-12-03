@@ -71,10 +71,12 @@ func applyCodeComplexityCompute(srv *api.Server, getenv func(string) string, sou
 // canonical "repo-1" list path short-circuits the selector and
 // performs no enrichment, so it answers the full 200 page; a
 // name/slug selector answers core's 400 where prod (with Content)
-// resolves it. A mount failure on the builder-owned mux cannot
-// happen (the mount only fails on a nil mux, which is never
-// passed); it maps to nil like the nil graph, so the lane serves
-// the dest local 503.
+// resolves it. The mount itself cannot fail: it reports an error
+// only for a nil mux (pinned coreserve v0.8.0, core
+// internal/query/codequery/code_graph_scan_mount.go), and the mux
+// below is freshly made (TestMountCodeComplexityNilMuxContract pins
+// that contract hermetically), so the build returns the handler
+// directly.
 func codeComplexityLaneHandler(stores *codeStores) http.Handler {
 	deps := coreserve.CodeGraphScanDeps{}
 	if stores != nil {
@@ -90,8 +92,6 @@ func codeComplexityLaneHandler(stores *codeStores) http.Handler {
 		return nil
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeComplexity(mux, deps); err != nil {
-		return nil
-	}
+	_ = coreserve.MountCodeComplexity(mux, deps)
 	return mux
 }

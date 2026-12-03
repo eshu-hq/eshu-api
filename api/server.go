@@ -334,7 +334,7 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
-	codeComplexityCompute      bool         // complexity lane flag (see api/code_complexity_compute.go).
+	codeComplexityCompute      bool         // complexity lane flag; never mounted over a nil reader (see api/code_complexity_compute.go).
 	codeComplexityHandler      http.Handler // coreserve mount; nil answers the local 503.
 	// codeQualityInspectCompute is the quality-inspect compute flag
 	// (api/code_quality_inspect_compute.go; ESHU_API_CODE_SCAN_QUALITY_INSPECT_COMPUTE).
