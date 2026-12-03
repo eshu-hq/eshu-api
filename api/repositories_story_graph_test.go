@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Repositories L6 story graph fakes plus mux builders (epic
@@ -158,7 +159,146 @@ func repositoriesStoryRowsSeed() *repositoriesPGSeed {
 	seed.fileCount = map[string]int64{}
 	seed.fileLanguages = map[string][][]any{}
 	seed.entityRows = map[string][][]any{}
+	// Read-model-cold world: the story world is attached but
+	// empty, so the warm-only legs fall through to the cold
+	// arms while the brand-new legs claim their empty rows.
+	seed.story = &repositoriesStoryWorld{}
 	return seed
+}
+
+// repositoriesStoryCapSeed is the entity/file sentinel
+// world: one repository with exactly 5000 files and 5000
+// entities (complete, no truncation disclosed) and one with
+// 5001 of each (both sentinel rows land past the bound and
+// clip with the semantic and file-window reasons). Both
+// carry coverage aggregates so only the sentinel windows
+// clip, and both stay read-model-cold so the graph string
+// rows serve the summary.
+func repositoriesStoryCapSeed() *repositoriesPGSeed {
+	seed := repositoriesL1Seed()
+	if seed.files == nil {
+		seed.files = map[string][][]any{}
+	}
+	if seed.fileCount == nil {
+		seed.fileCount = map[string]int64{}
+	}
+	if seed.fileLanguages == nil {
+		seed.fileLanguages = map[string][][]any{}
+	}
+	if seed.fileIndexedAt == nil {
+		seed.fileIndexedAt = map[string]any{}
+	}
+	if seed.entityRows == nil {
+		seed.entityRows = map[string][][]any{}
+	}
+	idx := seed.built.Add(-1 * time.Hour)
+	mkFiles := func(repo string, n int) {
+		rows := make([][]any, 0, n)
+		for i := 0; i < n; i++ {
+			rows = append(rows, []any{
+				repo, fmt.Sprintf("pkg/f%05d.go", i),
+				repositoriesContentCurSHA, "", "hash", int64(10), "go", "",
+			})
+		}
+		seed.files[repo] = rows
+		seed.fileCount[repo] = int64(n)
+		seed.fileLanguages[repo] = [][]any{{"go", int64(n)}}
+		seed.fileIndexedAt[repo] = idx
+		ents := make([][]any, 0, n)
+		for i := 0; i < n; i++ {
+			ents = append(ents, []any{
+				fmt.Sprintf("e-%05d", i), fmt.Sprintf("pkg/f%05d.go", i),
+				"Function", fmt.Sprintf("fn%05d", i),
+				int64(10), int64(20), "go", "", `{"kind":"func"}`,
+			})
+		}
+		if seed.contextEntities == nil {
+			seed.contextEntities = map[string][][]any{}
+		}
+		seed.contextEntities[repo] = ents
+		seed.entityRows[repo] = [][]any{{"function", int64(n), idx}}
+	}
+	mkFiles("repo-capfull", 5000)
+	mkFiles("repo-capover", 5001)
+	// Read-model-cold worlds (see repositoriesStoryRowsSeed).
+	seed.story = &repositoriesStoryWorld{}
+	return seed
+}
+
+// repositoriesStoryBudgetSeed is the candidate-budget bite
+// world: an anchor plus two related repositories whose
+// compose files exceed the 12,000-candidate hydration
+// budget, so the load discloses the budget-reached reason,
+// and the second related repository's list lands past the
+// 5,000-file window, so its candidates past the window stay
+// unknown. All three carry coverage aggregates and stay
+// read-model-cold.
+func repositoriesStoryBudgetSeed(anchorFiles, rel1Files, rel2Files int) *repositoriesPGSeed {
+	seed := repositoriesL1Seed()
+	seed.files = map[string][][]any{}
+	seed.fileCount = map[string]int64{}
+	seed.fileLanguages = map[string][][]any{}
+	seed.entityRows = map[string][][]any{}
+	if seed.fileIndexedAt == nil {
+		seed.fileIndexedAt = map[string]any{}
+	}
+	idx := seed.built.Add(-1 * time.Hour)
+	compose := func(repo string, n int) {
+		rows := make([][]any, 0, n)
+		for i := 0; i < n; i++ {
+			rows = append(rows, []any{
+				// Content-less candidates: the store holds no
+				// content, so every candidate needs hydration
+				// and the request blows past the 12,000
+				// budget. Real content would skip hydration
+				// entirely and never bite.
+				repo, fmt.Sprintf("deploy/svc-%05d/docker-compose.yml", i),
+				repositoriesContentCurSHA, "", "hash", int64(10), "yaml", "",
+			})
+		}
+		seed.files[repo] = rows
+		seed.fileCount[repo] = int64(n)
+		seed.fileLanguages[repo] = [][]any{{"yaml", int64(n)}}
+		seed.fileIndexedAt[repo] = idx
+	}
+	compose("repo-budget", anchorFiles)
+	compose("repo-budget-rel1", rel1Files)
+	compose("repo-budget-rel2", rel2Files)
+	// Read-model-cold worlds (see repositoriesStoryRowsSeed).
+	seed.story = &repositoriesStoryWorld{}
+	return seed
+}
+
+// repositoriesStoryBudgetGraph wires graph rows, one
+// workload each, and the anchor→related edges for the
+// budget world.
+func repositoriesStoryBudgetGraph() ([]map[string]any, [][2]string) {
+	rows := []map[string]any{
+		repositoriesStoryGraphRow("repo-budget", "Budget Svc", "acme/budget"),
+		repositoriesStoryGraphRow("repo-budget-rel1", "Budget Rel1", "acme/budget-rel1"),
+		repositoriesStoryGraphRow("repo-budget-rel2", "Budget Rel2", "acme/budget-rel2"),
+	}
+	return rows, [][2]string{
+		{"repo-budget", "repo-budget-rel1"},
+		{"repo-budget", "repo-budget-rel2"},
+	}
+}
+
+// repositoriesStoryCapGraph wires graph rows and one
+// workload/platform name each for the entity/file cap
+// repos.
+func repositoriesStoryCapGraph() ([]map[string]any, map[string][]string, map[string][]string) {
+	rows := []map[string]any{
+		repositoriesStoryGraphRow("repo-capfull", "Capfull Svc", "acme/capfull"),
+		repositoriesStoryGraphRow("repo-capover", "Capover Svc", "acme/capover"),
+	}
+	return rows, map[string][]string{
+			"repo-capfull": {"capfull"},
+			"repo-capover": {"capover"},
+		}, map[string][]string{
+			"repo-capfull": {"p1"},
+			"repo-capover": {"p1"},
+		}
 }
 
 // repositoriesStoryRowsGraphRow is the graph row for the
