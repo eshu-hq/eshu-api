@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"strings"
-	"time"
 )
 
 // Dead-code flag-gated local compute (satellite
@@ -52,17 +51,21 @@ const DeadCodeComputeEnvVar = CodeDeadCodeComputeEnvVar
 // the wave table is the frozen source.
 const deadCodeComputePath = "/api/v0/code/dead-code"
 
-// deadCodeLocalBudget bounds one local dead-code library call end
-// to end. It equals the relay dispatch timeout and stays under the
-// server write timeout (45 s).
-const deadCodeLocalBudget = 30 * time.Second
+// deadCodeLocalBudget is the dead-code alias of the enforced shared
+// budget (codeFlowLocalBudget, api/code_flow_local.go): the shared
+// code-stores local core (api/code_local.go) enforces the bound, so
+// this alias keeps the logged request budget from diverging. It
+// equals the relay dispatch timeout and stays under the server
+// write timeout (45 s).
+const deadCodeLocalBudget = codeFlowLocalBudget
 
 // deadCodeLocalBudgetRetryAfter is the Retry-After the expiry 503
-// carries.
-const deadCodeLocalBudgetRetryAfter = "1"
+// carries, aliased to the enforced shared value for the same reason.
+const deadCodeLocalBudgetRetryAfter = codeFlowLocalBudgetRetryAfter
 
 // DeadCodeRequestBudget bounds one flag-ON dead-code library call;
-// it is the dead-code local budget above.
+// it is the dead-code local budget above, transitively the enforced
+// shared bound.
 const DeadCodeRequestBudget = deadCodeLocalBudget
 
 // deadCodeBudgetMessage is the fixed expiry message. It names no
