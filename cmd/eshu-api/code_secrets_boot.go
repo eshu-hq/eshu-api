@@ -32,8 +32,8 @@ import (
 //     not pass, a failed graph verify): one error-level line
 //     names the missing pieces. A nil lane handler answers the
 //     dest local 503 (the base degrade posture), never a
-//     forward; a mount over a nil content pool answers the
-//     dest-synthesized local 503, never a forward. The boot
+//     forward; a mount over a nil content pool answers core's
+//     own store-unavailable 503, never a forward. The boot
 //     continues.
 //   - ON with invalid stores configuration or a primary-line
 //     overflow: the boot refuses (from the shared source).
@@ -73,8 +73,8 @@ func applyCodeSecretsCompute(srv *api.Server, getenv func(string) string, source
 // lane handler, or the missing pieces, or the boot refusal. It
 // never returns a nil handler without a missing piece: a nil
 // handler is the base degrade posture (the dest local 503), and
-// a mount over a nil content pool answers the
-// dest-synthesized local 503.
+// a mount over a nil content pool answers core's own
+// store-unavailable 503.
 func codeSecretsLaneHandler(source codeStoresSource) (http.Handler, []string, error) {
 	if source == nil {
 		return nil, []string{"code stores (no source in this build)"}, nil
@@ -102,7 +102,7 @@ func codeSecretsLaneHandler(source codeStoresSource) (http.Handler, []string, er
 // the only v0.8.0 code lane over the content pool and the union
 // grant manifest. A nil stores (or a nil content pool inside it)
 // yields core's literal-nil reader: the route still mounts and
-// answers the dest-synthesized local 503. Neo4j stays nil and
+// answers core's own store-unavailable 503. Neo4j stays nil and
 // Profile zero (the mount defaults it to production), so only
 // canonical repository ids resolve — the census selector
 // restriction.

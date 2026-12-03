@@ -250,7 +250,7 @@ func TestApplyCodeSecretsComputeWithSourcelessStoresServesLocal503(t *testing.T)
 
 // TestApplyCodeSecretsComputeWithMissingPoolServesCore503 pins
 // the half-configured lane: ON with the shared stores holding a
-// nil content pool boots and answers the dest-synthesized local
+// nil content pool boots and answers core's own store-unavailable
 // 503 over the nil-reader mount, without forwarding.
 func TestApplyCodeSecretsComputeWithMissingPoolServesCore503(t *testing.T) {
 	t.Parallel()
