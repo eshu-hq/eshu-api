@@ -109,7 +109,7 @@ var codeInvestigationWave = []codeInvestigationRoute{
 func (s *Server) registerCodeInvestigationWave(mux *http.ServeMux) {
 	for _, entry := range codeInvestigationWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.codeInvestigationReadGate(http.HandlerFunc(s.serveCodeInvestigationTerminated)))
+		gated := s.instrumented(viaNative, s.codeInvestigationReadGate(s.codeInvestigationWaveTerminal(entry)))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}

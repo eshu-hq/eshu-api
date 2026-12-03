@@ -5,6 +5,7 @@ package api
 
 import (
 	"database/sql/driver"
+	"reflect"
 	"strings"
 	"time"
 )
@@ -121,6 +122,21 @@ func fakeArgValue(args []driver.NamedValue, i int) driver.Value {
 		return resolved
 	}
 	return args[i].Value
+}
+
+// fakeNamedInt widens one named integer-kind argument (such
+// as pgx.QueryExecMode, a defined int32) to int64, mirroring
+// the unnamed widening above. Anything else reports false so
+// the caller still fails closed.
+func fakeNamedInt(v driver.Value) (int64, bool) {
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return rv.Int(), true
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return int64(rv.Uint()), true
+	}
+	return 0, false
 }
 
 // fakeArgString reads one positional string argument.
