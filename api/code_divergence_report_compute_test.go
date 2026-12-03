@@ -173,8 +173,14 @@ func TestCodeDivergenceReportOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 	_, production, core, _ = codeDivergenceReportServer(t, nilHandler, nil)
 	rec = serveCodeDivergenceReport(production, codeDivergenceReportPath, codeDivergenceReportCanonicalBody, "")
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "divergence findings content index is unavailable") || rec.Header().Get("Retry-After") != "" {
-		t.Errorf("nil content = %d %q Retry-After %q, want core's staying 503", rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
+	wantDirect := httptest.NewRecorder()
+	wantReq := codeDivergenceAuthedPost(codeDivergenceReportPath, codeDivergenceReportCanonicalBody, "")
+	wantReq.Header.Del("Accept")
+	nilHandler.ServeHTTP(wantDirect, wantReq.WithContext(coreserve.ContextWithSharedAuthContext(wantReq.Context())))
+	if rec.Code != wantDirect.Code || rec.Body.String() != wantDirect.Body.String() || rec.Header().Get("Retry-After") != wantDirect.Header().Get("Retry-After") {
+		t.Errorf("nil content = %d %q Retry-After %q, want core's staying answer %d %q Retry-After %q",
+			rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"),
+			wantDirect.Code, wantDirect.Body.String(), wantDirect.Header().Get("Retry-After"))
 	}
 	if core.hits != 0 {
 		t.Errorf("nil content: core hits = %d, want 0", core.hits)
@@ -206,6 +212,43 @@ func TestCodeDivergenceReportOnCoreOrder(t *testing.T) {
 		}
 		counter.AssertZero(t, tc.name)
 	}
+}
+
+// TestCodeDivergenceReportNonCanonicalSelectorResolvesViaCatalog pins
+// the documented non-canonical selector path: a repo name resolves
+// through the content catalog to the canonical id, so the lane
+// answers byte-for-byte what the directly mounted coreserve
+// handler answers for the same body — which is the canonical-id
+// answer — with one catalog statement ahead of the six canonical
+// reads and zero core contact.
+func TestCodeDivergenceReportNonCanonicalSelectorResolvesViaCatalog(t *testing.T) {
+	t.Parallel()
+
+	handler, db := codeDivergenceReportScriptedHandler(t, nil)
+	_, production, core, counter := codeDivergenceReportServer(t, handler, nil)
+
+	laneBefore := db.queries.Load()
+	rec := serveCodeDivergenceReport(production, codeDivergenceReportPath, codeDivergenceReportNameBody, "")
+	laneDelta := db.queries.Load() - laneBefore
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("name selector = %d %q, want a 200 catalog-resolved report page", rec.Code, rec.Body.String())
+	}
+	want := codeDivergenceReportReferenceAnswer(t, codeDivergenceReportNameBody, "", nil)
+	if rec.Code != want.Code || rec.Body.String() != want.Body.String() {
+		t.Errorf("name selector: %d %q, want core's answer %d %q", rec.Code, rec.Body.String(), want.Code, want.Body.String())
+	}
+	canonical := codeDivergenceReportReferenceAnswer(t, codeDivergenceReportCanonicalBody, "", nil)
+	if rec.Body.String() != canonical.Body.String() {
+		t.Errorf("name selector body %q, want the canonical-id answer %q", rec.Body.String(), canonical.Body.String())
+	}
+	if laneDelta != 7 {
+		t.Errorf("name selector: statements = %d, want 7 (catalog + exact stats + members, renamed stats, drifted stats, wrapper stats + members)", laneDelta)
+	}
+	if core.hits != 0 {
+		t.Errorf("name selector: core hits = %d, want 0", core.hits)
+	}
+	counter.AssertZero(t, "report name selector")
 }
 
 // TestCodeDivergenceReportBudgetExpiryAnswersRetryable503 pins

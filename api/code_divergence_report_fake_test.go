@@ -31,11 +31,18 @@ import (
 )
 
 // codeDivergenceReportCanonicalBody is a valid report request
-// naming a canonical repository id, the only selector class the
-// dark lane resolves without a catalog read (a non-canonical
-// selector would call content.MatchRepositories, which the lane
-// leaves to the boot's real pool).
+// naming a canonical repository id, the selector class the dark
+// lane resolves without a catalog read. A non-canonical selector
+// (repo name/slug) calls content.MatchRepositories, which the
+// scripted database below answers with the one-row catalog mapping
+// my-repo to repository:r1, so the name leg proves the catalog
+// path without the boot's real pool.
 const codeDivergenceReportCanonicalBody = `{"repo_id":"repository:r1"}`
+
+// codeDivergenceReportNameBody is the same report request through
+// the documented non-canonical selector: the repo name the catalog
+// maps to repository:r1.
+const codeDivergenceReportNameBody = `{"repo_id":"my-repo"}`
 
 // codeDivergenceReportDB is a database/sql connector that answers
 // core's divergence report statements: every fp_exact group-stats
@@ -92,6 +99,10 @@ func (c codeDivergenceReportConn) QueryContext(_ context.Context, query string, 
 		return &codeDivergenceReportRows{rows: [][]driver.Value{
 			{"fp-1", "e1", "F", "function", "a/maps.go", "go", int64(210), int64(10), int64(60)},
 			{"fp-1", "e2", "F", "function", "b/maps.go", "go", int64(210), int64(12), int64(62)},
+		}}, nil
+	case strings.Contains(query, "ingestion_scopes"):
+		return &codeDivergenceReportRows{rows: [][]driver.Value{
+			{"repository:r1", "my-repo", "", "", "", "my-repo", false, "repository:r1"},
 		}}, nil
 	default:
 		return nil, errors.New("codeDivergenceReportDB: unexpected statement")

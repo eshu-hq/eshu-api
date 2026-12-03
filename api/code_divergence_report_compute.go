@@ -22,7 +22,8 @@ import (
 // registerCodeDivergenceWave loop; only the terminal behind the
 // untouched wave gate changes, through codeDivergenceWaveTerminal
 // (api/code_divergence_wave_terminal.go), and only for report —
-// findings (#380) and investigate (#381) keep their own terminals.
+// findings (#380) and investigate (#381) keep the terminated
+// forward until their own lanes land.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveCodeDivergenceTerminated, the core forward, and
@@ -39,7 +40,8 @@ import (
 // suppressions, a nil Content answers core's own staying 503, and
 // a zero GraphBackend resolves to GraphBackendNeo4j. Non-canonical
 // selectors resolve through the content catalog on the boot's real
-// pool; the scripted lane tests drive canonical ids only.
+// pool; the scripted lane tests drive canonical ids plus one
+// catalog-resolved name leg proving that path.
 //
 // Named divergences are the flow pilot's, pinned by tests: the
 // slash twin gets the library mux's 404, as core's own mux answers
@@ -66,8 +68,8 @@ const CodeDivergenceReportRequestBudget = codeFlowLocalBudget
 // codeDivergenceReportProfile is the query profile the flag-ON
 // lane serves under: local_lightweight, the bounded
 // content-backed local tier. Production cannot serve divergence
-// at all (its capability ceiling for code_divergence.findings is
-// nil, so the mount would answer the staying 501), and this lane
+// at all (the divergence capability ceiling is nil on production,
+// so the mount would answer the staying 501), and this lane
 // is content-backed with the graph tracks degraded by design —
 // exactly the lightweight tier, never authoritative.
 const codeDivergenceReportProfile = coreserve.QueryProfile("local_lightweight")
@@ -135,10 +137,11 @@ func newCodeDivergenceReportHandler(db *sql.DB, graphBackend coreserve.GraphBack
 }
 
 // serveCodeDivergenceReportRouted is the flag switch: OFF serves
-// the core forward untouched (findings and investigate take their
-// own terminals); ON serves the local lane. The two branches stay
-// textually separate so the census can certify the ON lane
-// core-free while the OFF lane keeps its documented forward.
+// the core forward untouched (findings and investigate always take
+// this branch until their own lanes land); ON serves the local
+// lane. The two branches stay textually separate so the census can
+// certify the ON lane core-free while the OFF lane keeps its
+// documented forward.
 func (s *Server) serveCodeDivergenceReportRouted(w http.ResponseWriter, r *http.Request) {
 	if s.codeDivergenceReportCompute {
 		s.serveCodeDivergenceReportLocal(w, r)
