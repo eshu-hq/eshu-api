@@ -87,7 +87,7 @@ func (c codeSearchBootScriptedConn) QueryContext(_ context.Context, query string
 	c.d.queries.Add(1)
 	switch {
 	case strings.Contains(query, "ingestion_scopes"):
-		return &codeSearchBootScriptedRows{cols: []string{"id", "name", "path", "local_path", "remote_url", "repo_slug", "has_scope", "scope_id"}}, nil
+		return &codeSearchBootScriptedRows{cols: []string{"id", "name", "path", "local_path", "remote_url", "repo_slug", "has_remote", "scope_id"}}, nil
 	case strings.Contains(query, "entity_name ILIKE"):
 		if codeSearchBootQueryMatchesNone(args) {
 			return &codeSearchBootScriptedRows{}, nil
