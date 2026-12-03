@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -59,6 +60,13 @@ type repositoriesReaderRuntime struct {
 	open           func(repositoriesread.Config, repositoriesread.OpenOptions) (*sql.DB, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 
+	// mu serializes source so concurrent callers share one build.
+	// The boot calls source once, sequentially; the mutex pins
+	// that for any future leaf that retains the source. The
+	// sibling reader runtimes keep the older sequential-only
+	// shape — this lane hardens its own copy without touching
+	// theirs.
+	mu    sync.Mutex
 	built bool
 	db    *sql.DB // the reader pool, once opened
 	// tel is the telemetry this lane publishes on, retained the way
@@ -88,6 +96,8 @@ func newRepositoriesReaderRuntime(b *boot, srv *api.Server, getenv func(string) 
 
 // source is the memoized repositoriesReaderSource.
 func (rt *repositoriesReaderRuntime) source() (*repositoriesReader, []string, error) {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
 	if !rt.built {
 		rt.built = true
 		rt.reader, rt.missing, rt.err = rt.build()

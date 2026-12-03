@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -135,6 +136,47 @@ func TestRepositoriesReaderSourceWiresThePool(t *testing.T) {
 		if got := ackMetric(rec.Body.String(), name, label); got != want {
 			t.Fatalf("GET /metrics %s%s = %d, want %d", name, label, got, want)
 		}
+	}
+}
+
+// TestRepositoriesReaderSourceConcurrentSingleFlight pins the
+// memoized source under concurrent calls: 16 concurrent callers
+// share one build — one probe, one open — and every caller gets
+// the same reader. The boot calls source once, sequentially; this
+// pins the memoization for any future leaf that retains the
+// source.
+func TestRepositoriesReaderSourceConcurrentSingleFlight(t *testing.T) {
+	t.Parallel()
+
+	rt, _, _, calls, opens := newTestRepositoriesReaderRuntime(t, repositoriesReaderEnv(nil))
+	const callers = 16
+	type outcome struct {
+		reader  *repositoriesReader
+		missing []string
+		err     error
+	}
+	results := make([]outcome, callers)
+	var wg sync.WaitGroup
+	for i := range results {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			reader, missing, err := rt.source()
+			results[i] = outcome{reader, missing, err}
+		}(i)
+	}
+	wg.Wait()
+	first := results[0].reader
+	if first == nil || first.DB == nil {
+		t.Fatalf("first caller = (%v, %v), want the memoized reader with a pool", first, results[0].missing)
+	}
+	for i, r := range results {
+		if r.err != nil || len(r.missing) != 0 || r.reader != first {
+			t.Fatalf("caller %d = (%v, %v, %v), want the one memoized reader %p", i, r.reader, r.missing, r.err, first)
+		}
+	}
+	if calls.calls.Load() != 1 || opens.Load() != 1 {
+		t.Fatalf("probes %d, opens %d: want one build under %d concurrent callers", calls.calls.Load(), opens.Load(), callers)
 	}
 }
 
