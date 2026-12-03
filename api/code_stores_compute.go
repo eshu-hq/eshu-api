@@ -13,9 +13,7 @@ import "net/http"
 // shared code-stores runtime (cmd/eshu-api/code_stores_boot.go)
 // opens once when ANY flag below is on.
 //
-// Flag names derive from the route path: ESHU_API_CODE_ plus the
-// path segments uppercased with / and - folded to _. The 24 names
-// are canonical per-lane literals pinned by
+// The 24 names are canonical per-lane literals pinned by
 // TestCodeStoresComputeFlagsAreCanonical (route order); only the
 // exact listed value arms a lane. OFF (default)
 // is byte-for-byte today's behavior: the route keeps its core
