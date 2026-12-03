@@ -111,7 +111,7 @@ var codeGraphWave = []codeGraphRoute{
 func (s *Server) registerCodeGraphWave(mux *http.ServeMux) {
 	for _, entry := range codeGraphWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.codeGraphReadGate(http.HandlerFunc(s.serveCodeGraphTerminated)))
+		gated := s.instrumented(viaNative, s.codeGraphReadGate(s.codeGraphWaveTerminal(entry)))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
