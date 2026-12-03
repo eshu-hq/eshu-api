@@ -262,6 +262,11 @@ func (r *spanRows) Close() error {
 	return err
 }
 
+// recordReadSpan emits one postgresql/read store span.
+func recordReadSpan(ctx context.Context) {
+	recordNamedReadSpan(ctx, readSpanName)
+}
+
 // recordNamedReadSpan emits one postgresql/read store span under
 // name: the spanConnector methods call it with their connector's
 // name so WrapConnectorWithName spans carry the caller's label.
