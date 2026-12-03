@@ -288,6 +288,15 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The call-chain lane (#372) rides dark behind its own flag
+	// over the shared stores above: ON mounts core's call-chain
+	// route over the already-opened graph handle plus the guarded
+	// content pool, or answers the dest local 503 when a piece is
+	// missing. It runs before the status reader, whose joint check
+	// sums its demand into the final full-sum validation.
+	if err := applyCodeCallChainCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The status lane (#289 pilot) rides dark behind its own flag.
 	// ON builds the coreserve library mux once — over the status
 	// reader pool when its runtime probed one ready, store-free

@@ -45,12 +45,10 @@ import (
 // the 30 s budget answers the retryable 503 when the library returns
 // without writing after expiry.
 
-// CodeCallChainComputeEnvVar is the call-chain compute flag. Read
+// The call-chain compute flag is the canonical
+// CodeCallChainComputeEnvVar in api/code_stores_compute.go, read
 // once at boot by cmd/eshu-api; unset or any other value keeps the
-// route on its core forward. "1" or "true" (trimmed,
-// case-insensitive) switches the shared-key class to local
-// computation. Rollback is this one boolean.
-const CodeCallChainComputeEnvVar = "ESHU_API_CODE_GRAPH_CALL_CHAIN_COMPUTE"
+// route on its core forward. Rollback is this one boolean.
 
 // codeCallChainPath is the route path the G-a wave carries for this
 // lane. The api tests spell the same path; the wave table is the
