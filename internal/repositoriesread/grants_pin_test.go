@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 70 core files the Grants
+// pinnedCensusSources pins, by sha256, the 73 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261202222436-ee2db95fe2ec, coreserve v0.8.0 — both
@@ -95,6 +95,9 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/repository_read_model_summary.go":                                "4541e2f8081d7759116abd6ac8d9a39a52a61660cad13bd83aec8b5ee11bf56b",
 	"internal/query/repository_deployment_evidence_read_model.go":                    "a8516b536ed96f95320c746b3b734603e6f2cafe0c37a0cfe81581efc95af427",
 	"internal/query/documentation_read_model.go":                                     "c1fc0841156c972dd2c4f31c526cd48a4cfee577a9a71c8e7ff77e6baa63d006",
+	"internal/query/documentation_target_read_model.go":                              "e9fcc33196cdccec5419c7a915c3d255327c143b8c3e83857508b612eff4ce21",
+	"internal/query/documentation_facts.go":                                          "9d0981ca47cb1d4811bf0621021ca08e05f4a621b20cf5db89759e8730a5fef3",
+	"internal/query/documentation_source_only.go":                                    "3858bb0ce4c1c0b9393808d7e7adbf4b9484073f06156855c40dfb7f0cf67eaf",
 	"internal/query/service_story_target_support.go":                                 "81264d29a3c31cd0d6e29608d9c74e6c5ab1ed514d1c511ebf8f0c4572978321",
 	"internal/query/service_story_target_support_source_only.go":                     "f0ef493e9b4ac8d3018bdb8416ade7ca17736681cc6c4dd2ff8b303736b5fc6c",
 	"internal/query/content_reader_by_type.go":                                       "7eab2154975a0ae6e5ee6df868ad04d6bd97d6473c2eaf0f23d0faba0c6e0626",
@@ -159,6 +162,9 @@ var legDispatchSources = []string{
 	"internal/query/repository_read_model_summary.go",
 	"internal/query/repository_deployment_evidence_read_model.go",
 	"internal/query/documentation_read_model.go",
+	"internal/query/documentation_target_read_model.go",
+	"internal/query/documentation_facts.go",
+	"internal/query/documentation_source_only.go",
 	"internal/query/service_story_target_support.go",
 	"internal/query/service_story_target_support_source_only.go",
 	"internal/query/content_reader_by_type.go",
