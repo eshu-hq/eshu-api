@@ -14,7 +14,7 @@ package api
 // ambiguous), annotation labels, and list projections exercise
 // the pin's real handler paths on both legs. Clock fields the
 // handlers stamp per request (freshness as_of) or read per
-// request from PG (the truth generation observed_at) are
+// request from PG (the data generation observed_at) are
 // normalized before the byte compare and asserted live
 // separately; every other byte compares exactly,
 // including both Accept shapes, trailing-slash twins, and the

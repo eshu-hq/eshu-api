@@ -297,7 +297,7 @@ parent list-subtree registration.
   route, and failure-injection attribution proving each read
   stage answers its own fixed message with no backend text in
   any body. The freshness `as_of` stamps the request instant
-  while the truth `observed_at` is the generation observed time
+  while the data `observed_at` is the generation observed time
   read from PG per request, so the byte compare normalizes
   those two fields and a dedicated test proves `as_of` is a
   live request-instant RFC3339 and `observed_at` is a live
