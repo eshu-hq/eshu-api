@@ -205,24 +205,25 @@ func TestDeadCodeOnCoreOrder(t *testing.T) {
 }
 
 // TestDeadCodeBudgetExpiryAnswersRetryable503 pins the lane's own
-// budget message: a library that returns without writing after the
-// request budget expired gets the retryable 503 carrying the
-// dead-code fixed message, and files local_retryable_503. An
-// already-expired parent context makes the budget expire
-// deterministically.
+// budget message through the production wrapper: a library that
+// returns without writing after the request budget expired gets
+// the retryable 503 carrying the dead-code fixed message, and
+// files local_retryable_503. The expired-context request runs
+// through the production mux (wave terminal, flag switch, lane
+// wrapper), so the wrapper — not the test — supplies the handler,
+// authorizer, and fixed messages. An already-expired parent
+// context makes the budget expire deterministically.
 func TestDeadCodeBudgetExpiryAnswersRetryable503(t *testing.T) {
 	t.Parallel()
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := deadCodeComputeServer(t, silent, tel)
+	_, production, core, _ := deadCodeComputeServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := deadCodeComputeRequest(deadCodeScanPath, deadCodeComputeCanonicalBody, "").WithContext(ctx)
 	rec := httptest.NewRecorder()
-	srv.serveCodeStoresLocalAs(rec, req, true, silent,
-		authorizeDeadCodeSharedKey, deadCodeFamilyDenyMessage,
-		deadCodeBudgetMessage, deadCodeUnconfiguredMessage)
+	production.ServeHTTP(rec, req)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expiry = %d %q, want the lane retryable 503", rec.Code, rec.Body.String())
 	}
