@@ -106,6 +106,31 @@ func (s *Server) WithCodeImportsInvestigateHandler(h http.Handler) *Server {
 	return s
 }
 
+// codeImportsInvestigateHandler builds the flag-ON local handler over
+// deps: the pinned coreserve imports-investigate mount over the
+// already-opened graph reader plus the guarded content reader. It
+// opens no drivers, pools, or transports. A nil Neo4j reader never
+// reaches the mount — upstream MountCodeImportsInvestigate
+// dispatches on it with no nil guard — so the builder returns nil
+// and the lane stays unconfigured: flag-ON calls answer the dest
+// local 503, never a forward and never a panic. A nil Content still
+// mounts degraded (selector-only): the canonical "repo-1" list path
+// short-circuits the selector and answers the full 200 page. A
+// mount failure on the builder-owned mux maps to nil the same way.
+// The boot attaches a non-nil result through
+// WithCodeImportsInvestigateHandler and leaves the lane unconfigured
+// otherwise.
+func codeImportsInvestigateHandler(deps coreserve.CodeGraphScanDeps) http.Handler {
+	if deps.Neo4j == nil {
+		return nil
+	}
+	mux := http.NewServeMux()
+	if err := coreserve.MountCodeImportsInvestigate(mux, deps); err != nil {
+		return nil
+	}
+	return mux
+}
+
 // serveCodeImportsInvestigateRouted is the flag switch: OFF serves
 // the core forward untouched; ON serves the local lane. The two
 // branches stay textually separate so the census can certify the

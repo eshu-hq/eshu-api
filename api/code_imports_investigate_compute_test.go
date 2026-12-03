@@ -73,26 +73,25 @@ func importsInvestigateListRows() []map[string]any {
 const importsInvestigateCanonicalBody = `{"repo_id":"repo-1"}`
 
 // importsInvestigateScanHandler mounts the real coreserve
-// imports-investigate handler over graph through core's mount
-// seam: the handler family the boot attaches. A nil graph is the
-// unconfigured reader: upstream MountCodeImportsInvestigate
-// carries no nil-Neo4j guard and would dispatch on a nil reader,
-// so the builder refuses and returns nil instead — never call any
-// Mount on a nil graph. The flag-ON lane then answers the dest
-// local 503 through the handler-nil branch, never a forward and
-// never a panic. Content is nil in this lane (the canonical id
-// short-circuits the selector); a nil mux is a mount error like
-// upstream.
+// imports-investigate handler over graph through the production
+// builder (api/code_imports_investigate_compute.go): the handler
+// family the boot attaches. A nil graph is the unconfigured reader:
+// upstream MountCodeImportsInvestigate carries no nil-Neo4j guard
+// and would dispatch on a nil reader, so the builder refuses and
+// returns nil instead — never call any Mount on a nil graph. The
+// flag-ON lane then answers the dest local 503 through the
+// handler-nil branch, never a forward and never a panic. Content is
+// nil in this lane (the canonical id short-circuits the selector).
 func importsInvestigateScanHandler(t *testing.T, graph *importsInvestigateGraphFake) http.Handler {
 	t.Helper()
 	if graph == nil {
 		return nil
 	}
-	mux := http.NewServeMux()
-	if err := coreserve.MountCodeImportsInvestigate(mux, coreserve.CodeGraphScanDeps{Neo4j: graph}); err != nil {
-		t.Fatalf("MountCodeImportsInvestigate: %v", err)
+	handler := codeImportsInvestigateHandler(coreserve.CodeGraphScanDeps{Neo4j: graph})
+	if handler == nil {
+		t.Fatal("codeImportsInvestigateHandler over a scripted graph returned nil, want the mounted lane")
 	}
-	return mux
+	return handler
 }
 
 // importsInvestigateLaneServer builds a server with the imports
