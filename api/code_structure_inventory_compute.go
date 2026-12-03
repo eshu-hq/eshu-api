@@ -53,13 +53,6 @@ import (
 // over a literal-nil reader answers core's own store-unavailable
 // 503.
 
-// CodeStructureInventoryComputeEnvVar is the structure-inventory
-// compute flag. Read once at boot by the shared code-stores base;
-// unset or any other value keeps the route on its core forward.
-// "1" or "true" (trimmed, case-insensitive) switches the shared-key
-// class to local computation. Rollback is this one boolean.
-const CodeStructureInventoryComputeEnvVar = "ESHU_API_CODE_STRUCTURE_INVENTORY_COMPUTE"
-
 // codeStructureInventoryPath is the route path the W6c wave carries
 // for this lane. The api tests spell the same path; the wave table
 // is the frozen source.

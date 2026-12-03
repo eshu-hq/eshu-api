@@ -288,6 +288,15 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The structure-inventory lane (#395) rides dark behind its own
+	// flag over the shared stores above
+	// (cmd/eshu-api/code_structure_inventory_boot.go): OFF keeps
+	// the core forward; ON serves locally through core mount on
+	// the content pool. It runs right after the stores it mounts
+	// over, and before the status reader.
+	if err := applyCodeStructureInventoryCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The status lane (#289 pilot) rides dark behind its own flag.
 	// ON builds the coreserve library mux once — over the status
 	// reader pool when its runtime probed one ready, store-free
