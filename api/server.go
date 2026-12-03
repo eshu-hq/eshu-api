@@ -334,9 +334,8 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
-	// deadCodeCompute is the dead-code scan compute flag wired
-	// from ESHU_API_CODE_DEAD_CODE_COMPUTE
-	// (api/code_dead_code_compute.go). Default off.
+	// deadCodeCompute is the dead-code scan compute flag
+	// (ESHU_API_CODE_DEAD_CODE_COMPUTE). Default off.
 	deadCodeCompute bool
 	// deadCodeHandler is the flag-ON dead-code scan mount (nil: local 503).
 	deadCodeHandler http.Handler

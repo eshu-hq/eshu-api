@@ -288,9 +288,7 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The dead-code scan lane (#377) rides over the shared stores:
-	// ON serves locally through the scan mount on the content pool
-	// with the shared graph reader; OFF keeps the core forward.
+	// Dead-code scan lane (#377): local serve when ON, core forward when OFF.
 	if err := applyCodeDeadCodeCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -312,10 +310,7 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeSearchCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The dead-code investigate lane (#379) rides over the shared
-	// stores: ON serves locally through the investigate mount on
-	// the content pool with the shared graph reader; OFF keeps
-	// the core forward.
+	// Dead-code investigate lane (#379): local serve when ON, core forward when OFF.
 	if err := applyCodeDeadCodeInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}

@@ -183,10 +183,11 @@ func TestApplyCodeDeadCodeComputeWithNilContentPoolDegradesToLocal503(t *testing
 	}
 }
 
-// TestBuildCodeDeadCodeHandlerRefusesNilContentPool pins the build
-// guard directly: a nil stores handle or a stores handle with no
-// content pool is a build error, never a mount.
-func TestBuildCodeDeadCodeHandlerRefusesNilContentPool(t *testing.T) {
+// TestBuildCodeDeadCodeHandlerReturnsNilWithoutContentPool pins the
+// build guard directly: a nil stores handle or a stores handle
+// with no content pool yields nil, never a mount (core's dead-code
+// handler would dereference the nil pool).
+func TestBuildCodeDeadCodeHandlerReturnsNilWithoutContentPool(t *testing.T) {
 	t.Parallel()
 
 	for name, stores := range map[string]*codeStores{
@@ -195,10 +196,31 @@ func TestBuildCodeDeadCodeHandlerRefusesNilContentPool(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if _, err := buildCodeDeadCodeHandler(stores); err == nil || !strings.Contains(err.Error(), "no content pool") {
-				t.Errorf("err = %v, want the no-content-pool build error", err)
+			if handler := buildCodeDeadCodeHandler(stores); handler != nil {
+				t.Errorf("handler = %v, want nil without a content pool", handler)
 			}
 		})
+	}
+}
+
+// TestMountCodeDeadCodeNilMuxContract pins the pinned-coreserve
+// (v0.8.0) mount error contract the dead-code build relies on when
+// discarding the mount error: MountCodeDeadCode fails only on a nil
+// mux ("A nil mux is an error and registers nothing") and mounts
+// over the exact nil-tolerated deps shape the build passes. A
+// future library dep-validation error fails here at bump time
+// instead of silently serving an empty mux in production.
+func TestMountCodeDeadCodeNilMuxContract(t *testing.T) {
+	t.Parallel()
+
+	deps := coreserve.CodeDeadCodeDeps{
+		Content: coreserve.NewCodeContentReader(nil, nil),
+	}
+	if err := coreserve.MountCodeDeadCode(nil, deps); err == nil {
+		t.Fatal("MountCodeDeadCode(nil, deps) = nil, want the nil-mux error")
+	}
+	if err := coreserve.MountCodeDeadCode(http.NewServeMux(), deps); err != nil {
+		t.Fatalf("MountCodeDeadCode(fresh mux, build deps) = %v, want nil", err)
 	}
 }
 

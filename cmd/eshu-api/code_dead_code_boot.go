@@ -4,7 +4,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -53,11 +52,7 @@ func applyCodeDeadCodeCompute(srv *api.Server, getenv func(string) string, sourc
 			"missing", strings.Join(missing, ", "))
 		return nil
 	}
-	handler, err := buildCodeDeadCodeHandler(stores)
-	if err != nil {
-		return fmt.Errorf("eshu-api: code dead-code compute (%s): %w", api.DeadCodeComputeEnvVar, err)
-	}
-	if handler != nil {
+	if handler := buildCodeDeadCodeHandler(stores); handler != nil {
 		srv.WithDeadCodeHandler(handler)
 	}
 	log.Info("code dead-code compute lane wired",
@@ -71,23 +66,30 @@ func applyCodeDeadCodeCompute(srv *api.Server, getenv func(string) string, sourc
 // the shared graph reader on the Neo4j leg — graph.Reader(), which
 // is nil-safe (a nil handle returns a literal nil interface),
 // instead of the literal nil the lane tests mount with. A nil
-// content pool is a build error, never a mount: core's dead-code
+// content pool yields nil, never a mount: core's dead-code
 // handler dereferences a nil content store instead of failing
-// closed.
-func buildCodeDeadCodeHandler(stores *codeStores) (http.Handler, error) {
+// closed, so the lane serves the dest local 503. The mount itself
+// cannot fail on the builder-owned mux: MountCodeDeadCode fails
+// only on a nil mux (pinned coreserve v0.8.0 contract), which the
+// fresh mux above never is.
+func buildCodeDeadCodeHandler(stores *codeStores) http.Handler {
 	if stores == nil || stores.contentDB == nil {
-		return nil, errors.New("code dead-code stores have no content pool")
+		return nil
 	}
 	var neo4j coreserve.GraphQuery
 	if stores.graph != nil {
 		neo4j = stores.graph.Reader()
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeDeadCode(mux, coreserve.CodeDeadCodeDeps{
+	// MountCodeDeadCode fails only on a nil mux (pinned coreserve
+	// v0.8.0, "A nil mux is an error and registers nothing"); the
+	// mux above is freshly made, so the mount cannot fail and there
+	// is no error leg to false-green on (same posture as the
+	// language-query lane). TestMountCodeDeadCodeNilMuxContract
+	// pins that contract hermetically.
+	_ = coreserve.MountCodeDeadCode(mux, coreserve.CodeDeadCodeDeps{
 		Content: coreserve.NewCodeContentReader(stores.contentDB, nil),
 		Neo4j:   neo4j,
-	}); err != nil {
-		return nil, fmt.Errorf("mount code dead-code: %w", err)
-	}
-	return mux, nil
+	})
+	return mux
 }
