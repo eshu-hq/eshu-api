@@ -16,7 +16,7 @@ import (
 // file, listing, aggregate, coverage, resolve, and path-context
 // methods, the freshness composite, the list-page selection and
 // retirement annotations, and the context manifest section
-// (delta-overlay snapshot included). coreserve v0.7.0 exports no
+// (delta-overlay snapshot included). coreserve v0.8.0 exports no
 // repositories-read manifest, so the rows are dest-authored —
 // but in core's own grant vocabulary: rendering goes through
 // coreserve.AdminMutationGrant.Statement, so no GRANT text is

@@ -418,9 +418,9 @@ term in impact boot as last opener (45/33 at sibling defaults;
 the status lane's joint check becomes the eight-term prefix),
 and the boot inserts the impact reader before
 `applyImpactCompute`, after the status reader. The grant census
-was re-verified at the current pin (coreserve v0.7.0 /
-eshu/go 40ea787acb5d, superseding the v0.6.2/8b87ff census the
-package landed with): all 36 digest-pinned source files are
+was re-verified at the current pin (coreserve v0.8.0 /
+eshu/go ee2db95fe2ec, superseding the v0.7.0/40ea787 census): all
+62 digest-pinned source files are
 byte-identical across the bump, so no grant row changed and
 only the module-version assertions moved
 (`internal/impactread/grants_pin_test.go`).

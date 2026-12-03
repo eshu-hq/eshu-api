@@ -19,8 +19,8 @@ of these routes, and no `RouteClaim` for repositories exists in
 `api/zerocore_census_test.go` — correctly, since all still
 forward.
 
-Pins: `github.com/eshu-hq/eshu/go/coreserve` v0.7.0 and
-`github.com/eshu-hq/eshu/go` v0.0.0-20261202141215-40ea787acb5d
+Pins: `github.com/eshu-hq/eshu/go/coreserve` v0.8.0 and
+`github.com/eshu-hq/eshu/go` v0.0.0-20261202222436-ee2db95fe2ec
 (`go.mod:8,36`). Gate 0 (L0 vehicle proof) shows the pinned full
 `coreserve.NewCoreServeMux` mounts all 12 repository routes
 unconditionally (core `serve_router.go:146`,

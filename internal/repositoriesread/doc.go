@@ -36,7 +36,7 @@
 //     errors are a ConnectError with fixed text and a closed
 //     reason.
 //   - The grant manifest (Grants) and boot probe (Probe).
-//     coreserve v0.7.0 exports no repositories-read manifest,
+//     coreserve v0.8.0 exports no repositories-read manifest,
 //     so the rows are dest-authored from the opened store SQL
 //     at the pinned parent — but in core's own grant
 //     vocabulary (coreserve.AdminMutationGrant), never
