@@ -128,7 +128,7 @@ func (rt *codeFlowReaderRuntime) source() (http.Handler, []string, error) {
 //     one SaturatingAdd sum against PrimaryLine().Validate().
 //     Overflow refuses the boot. The status reader opens after
 //     this lane and the impact reader after it; the impact lane
-//     validates the full nine-term sum. This check validates
+//     validates the full ten-term sum. This check validates
 //     its seven-term prefix, as every earlier opener validated
 //     its own.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned

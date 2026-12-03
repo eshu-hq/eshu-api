@@ -69,8 +69,8 @@ type statusReaderRuntime struct {
 // newStatusReaderRuntime returns a runtime over the production
 // seams. It must be built after the code-flow reader lane, whose
 // pool it budgets with, and before the impact reader lane,
-// whose joint check sums its demand into the full nine-term
-// primary-line sum; this lane validates its eight-term prefix.
+// whose joint check extends toward the full ten-term primary-line
+// sum; this lane validates its eight-term prefix.
 func newStatusReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *statusReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -101,10 +101,10 @@ func (rt *statusReaderRuntime) source() (*statusReader, []string, error) {
 //     pool the boot opened — auth library, admin mutation writers,
 //     delta-union reader, collector-failure reader, supply-chain
 //     reader, supply-chain suppression writer, code-flow reader —
-//     plus this one. Overflow refuses the boot. The impact
-//     reader opens after this lane and validates the full
-//     nine-term sum; this check validates its eight-term
-//     prefix, as every earlier opener validated its own.
+//     plus this one. Overflow refuses the boot. The impact and
+//     repositories readers open after this lane toward the full
+//     ten-term sum; this check validates its eight-term prefix,
+//     as every earlier opener validated its own.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting

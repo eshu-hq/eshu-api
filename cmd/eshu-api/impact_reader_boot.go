@@ -69,9 +69,10 @@ type impactReaderRuntime struct {
 
 // newImpactReaderRuntime returns a runtime over the production
 // seams. It must be built after the status reader lane, whose
-// pool it budgets with: it opens last among the reader lanes, so
-// its joint check validates the full nine-term primary-line sum
-// (the status lane's eight-term check becomes a prefix).
+// pool it budgets with, and before the repositories reader lane,
+// whose joint check validates the full ten-term primary-line sum:
+// this lane validates its nine-term prefix (the status lane's
+// eight-term check becomes a prefix too).
 func newImpactReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *impactReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -103,8 +104,9 @@ func (rt *impactReaderRuntime) source() (*impactReader, []string, error) {
 //     delta-union reader, collector-failure reader, supply-chain
 //     reader, supply-chain suppression writer, code-flow reader,
 //     status reader — plus this one. Overflow refuses the boot.
-//     This lane opens last, so it validates the full nine-term
-//     sum; every earlier opener validates its prefix.
+//     The repositories reader opens after this lane and validates
+//     the full ten-term sum; this check validates its nine-term
+//     prefix, as every earlier opener validated its own.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting

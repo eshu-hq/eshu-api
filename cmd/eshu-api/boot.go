@@ -70,6 +70,10 @@ type boot struct {
 	// impactReader is the impact reader runtime (epic #69 L5
 	// head); its pool is nil unless the ON impact lane opened it.
 	impactReader *impactReaderRuntime
+	// repositoriesReader is the repositories reader runtime
+	// (epic eshu-hq/eshu-api#69 repositories wave L0); its pool
+	// is nil unless the ON repositories lane opened it.
+	repositoriesReader *repositoriesReaderRuntime
 	// graphRead is the shared graph-read runtime (#169, #415);
 	// its source opens only when an ON lane (delta-union or
 	// impact) first asks, and registers the one graph_read
@@ -273,9 +277,10 @@ func (s *server) build() (*boot, error) {
 	// otherwise — and the shared-key class serves locally
 	// (cmd/eshu-api/status_boot.go,
 	// cmd/eshu-api/status_reader_boot.go). It runs before the
-	// impact reader, so its joint primary-line check validates
-	// its eight-term prefix; the impact lane's nine-term check
-	// below is the final full-sum validation.
+	// impact and repositories readers, so its joint primary-line
+	// check validates its eight-term prefix; the repositories
+	// lane's ten-term check below is the final full-sum
+	// validation.
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders
 	// The status graph adapter (PR5) shares the already-open
@@ -293,10 +298,25 @@ func (s *server) build() (*boot, error) {
 	// (cmd/eshu-api/impact_boot.go,
 	// cmd/eshu-api/impact_reader_boot.go). It runs after the
 	// status reader, whose pool it budgets with as the ninth
-	// and last primary-line term, and before localAuth.
+	// primary-line term, and before the repositories reader,
+	// whose ten-term joint check becomes the final full-sum
+	// validation.
 	impactReaders := newImpactReaderRuntime(b, srv, os.Getenv, s.log)
 	b.impactReader = impactReaders
 	if err := applyImpactCompute(srv, os.Getenv, s.apiKey, graph, impactReaders.source, supplyChains, s.log); err != nil {
+		return fail(err)
+	}
+	// The repositories lane (repositories wave L0) rides dark
+	// behind its own flag. ON builds the repositories-specific
+	// library mux over the shared graph source and the
+	// repositories reader pool its runtime probed ready
+	// (cmd/eshu-api/repositories_boot.go,
+	// cmd/eshu-api/repositories_reader_boot.go). It runs after
+	// the impact reader, whose pool it budgets with as the tenth
+	// and last primary-line term, and before localAuth.
+	repositoriesReaders := newRepositoriesReaderRuntime(b, srv, os.Getenv, s.log)
+	b.repositoriesReader = repositoriesReaders
+	if err := applyRepositoriesCompute(srv, os.Getenv, s.apiKey, graph, repositoriesReaders.source, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
 	if localAuthEnabled(os.Getenv) {
