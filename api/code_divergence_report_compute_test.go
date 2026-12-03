@@ -252,11 +252,13 @@ func TestCodeDivergenceReportNonCanonicalSelectorResolvesViaCatalog(t *testing.T
 }
 
 // TestCodeDivergenceReportBudgetExpiryAnswersRetryable503 pins
-// the report lane's own budget message: a library that returns
-// without writing after the request budget expired gets the
-// retryable 503 carrying the report fixed message, and files
-// local_retryable_503. An already-expired parent context makes the
-// budget expire deterministically.
+// the report lane's own budget message through the lane seam: a
+// library that returns without writing after the request budget
+// expired gets the retryable 503 carrying the report fixed
+// message, and files local_retryable_503. The lane seam — not the
+// test — supplies the handler, authorizer, and fixed messages. An
+// already-expired parent context makes the budget expire
+// deterministically.
 func TestCodeDivergenceReportBudgetExpiryAnswersRetryable503(t *testing.T) {
 	t.Parallel()
 
@@ -267,9 +269,7 @@ func TestCodeDivergenceReportBudgetExpiryAnswersRetryable503(t *testing.T) {
 	defer cancel()
 	req := codeDivergenceAuthedPost(codeDivergenceReportPath, codeDivergenceReportCanonicalBody, "").WithContext(ctx)
 	rec := httptest.NewRecorder()
-	srv.serveCodeStoresLocalAs(rec, req, true, silent,
-		authorizeCodeDivergenceSharedKey, codeDivergenceFamilyDenyMessage,
-		codeDivergenceReportBudgetMessage, codeDivergenceReportUnconfiguredMessage)
+	srv.serveCodeDivergenceReportLocalAs(rec, req, true)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expiry = %d %q, want the lane retryable 503", rec.Code, rec.Body.String())
 	}
@@ -314,18 +314,18 @@ func TestCodeDivergenceReportUnconfiguredMessageText(t *testing.T) {
 
 // TestCodeDivergenceReportDenyBranch pins the family authorizer
 // deny on the report lane: the documented 403 with zero
-// statements (reached through the shared-stores As seam, as on the
-// flow lanes).
+// statements (reached through the lane As seam, as on the flow
+// lanes — the wave gate always passes true, so the seam is the
+// only driver of the false leg).
 func TestCodeDivergenceReportDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeDivergenceReportScriptedHandler(t, nil)
 	srv, _, core, _ := codeDivergenceReportServer(t, handler, nil)
 	rec := httptest.NewRecorder()
-	srv.serveCodeStoresLocalAs(rec,
+	srv.serveCodeDivergenceReportLocalAs(rec,
 		codeDivergenceAuthedPost(codeDivergenceReportPath, codeDivergenceReportCanonicalBody, ""),
-		false, handler, authorizeCodeDivergenceSharedKey, codeDivergenceFamilyDenyMessage,
-		codeDivergenceReportBudgetMessage, codeDivergenceReportUnconfiguredMessage)
+		false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeDivergenceFamilyDenyMessage) {
 		t.Errorf("deny = %d %q, want the family 403", rec.Code, rec.Body.String())
 	}

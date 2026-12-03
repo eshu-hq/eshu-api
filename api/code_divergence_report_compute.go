@@ -153,17 +153,26 @@ func (s *Server) serveCodeDivergenceReportRouted(w http.ResponseWriter, r *http.
 }
 
 // serveCodeDivergenceReportLocal terminates one shared-key
-// report POST locally with zero core contact. It is the report
-// spelling of the shared code-stores local core (api/code_local.go):
-// the lane supplies its handler, its family authorizer, its deny
-// message, and its two fixed messages, and the shared core owns
-// origin, budget, principal, and outcome filing. ON never falls
-// back to core (ADR-0002 binary ownership): a missing handler
-// answers the dest local 503 naming the unconfigured message, and
-// a handler mounted over a literal-nil content store answers
-// core's own store-unavailable 503.
+// report POST locally with zero core contact. The wave gate
+// always passes true today, so this is the only production
+// entry; ON never falls back to core (ADR-0002 binary ownership):
+// a missing handler answers the dest local 503 naming the
+// unconfigured message, and a handler mounted over a
+// literal-nil content store answers core's own store-unavailable
+// 503.
 func (s *Server) serveCodeDivergenceReportLocal(w http.ResponseWriter, r *http.Request) {
-	s.serveCodeStoresLocalAs(w, r, true, s.codeDivergenceReportHandler,
+	s.serveCodeDivergenceReportLocalAs(w, r, true)
+}
+
+// serveCodeDivergenceReportLocalAs is the report spelling of the
+// shared code-stores local core (api/code_local.go), kept as the
+// test seam the deny/budget legs drive, as on the flow lanes: the
+// lane supplies its handler, its family authorizer, its deny
+// message, and its two fixed messages, the shared core owns
+// origin, budget, principal, and outcome filing, and the caller
+// supplies only the scope bit.
+func (s *Server) serveCodeDivergenceReportLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+	s.serveCodeStoresLocalAs(w, r, allScopes, s.codeDivergenceReportHandler,
 		authorizeCodeDivergenceSharedKey, codeDivergenceFamilyDenyMessage,
 		codeDivergenceReportBudgetMessage, codeDivergenceReportUnconfiguredMessage)
 }
