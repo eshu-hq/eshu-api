@@ -334,16 +334,16 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
-	// deadCodeCompute is the dead-code scan compute flag
-	// (ESHU_API_CODE_DEAD_CODE_COMPUTE). Default off.
+	// deadCodeCompute is the dead-code scan compute flag (default off).
 	deadCodeCompute bool
 	// deadCodeHandler is the flag-ON dead-code scan mount (nil: local 503).
-	deadCodeHandler http.Handler
-	// codeQualityInspectCompute is the quality-inspect compute flag wired
-	// from ESHU_API_CODE_SCAN_QUALITY_INSPECT_COMPUTE
-	// (api/code_quality_inspect_compute.go). Default off.
+	deadCodeHandler    http.Handler
+	codeBundlesCompute bool         // bundles lane flag (see api/code_bundles_compute.go).
+	codeBundlesHandler http.Handler // coreserve mount; nil answers the local 503.
+	// codeQualityInspectCompute is the quality-inspect compute flag
+	// (api/code_quality_inspect_compute.go; ESHU_API_CODE_SCAN_QUALITY_INSPECT_COMPUTE).
+	// Default off; nil mount answers the local 503.
 	codeQualityInspectCompute bool
-	// codeQualityInspectHandler is the flag-ON quality mount (nil: local 503).
 	codeQualityInspectHandler http.Handler
 	// codeDivergenceInvestigateCompute is the divergence-investigate compute flag wired
 	// from ESHU_API_CODE_DIVERGENCE_INVESTIGATE_COMPUTE
