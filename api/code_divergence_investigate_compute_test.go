@@ -54,10 +54,9 @@ func TestCodeDivergenceInvestigateComputeFlagParses(t *testing.T) {
 		CodeFlowPdgSummaryComputeEnvVar,
 		CodeFlowReachingDefComputeEnvVar,
 		CodeFlowTaintPathComputeEnvVar,
-		// The #380 findings literal has no const on this branch
-		// (its lane is untouched here), so it is pinned by
-		// spelling: findings must not enable investigate.
-		"ESHU_API_CODE_DIVERGENCE_FINDINGS_COMPUTE",
+		// The #380 findings lane is untouched here: findings must
+		// not enable investigate.
+		CodeDivergenceFindingsComputeEnvVar,
 	}
 	for _, sibling := range siblings {
 		only := func(key string) string {
