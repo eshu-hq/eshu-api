@@ -85,8 +85,11 @@ func codeCallChainCompareLaneHandler(t *testing.T, graph *callChainCompareGraph)
 	return handler
 }
 
-// codeCallChainCompareServer builds the wave-faithful test lane (gate
-// + flag switch under the native middleware); nil handler = unconfigured.
+// codeCallChainCompareServer builds a server with the lane ON over handler,
+// a live stub core, and a counting transport, returning the
+// production handler behind the registered code-graph wave (gate
+// plus per-entry terminal). A nil handler leaves the lane
+// unconfigured.
 func codeCallChainCompareServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
@@ -102,11 +105,7 @@ func codeCallChainCompareServer(t *testing.T, handler http.Handler, tel *Telemet
 		srv.WithCodeCallChainCompareHandler(handler)
 	}
 	counter := InstallCoreCallCounter(srv)
-	lane := http.NewServeMux()
-	routed := srv.instrumented(viaNative, srv.codeGraphReadGate(http.HandlerFunc(srv.serveCodeCallChainCompareRouted)))
-	lane.Handle("POST "+codeCallChainComparePath, routed)
-	lane.Handle("POST "+codeCallChainComparePath+"/", routed)
-	return srv, lane, core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core, counter
 }
 
 // codeCallChainCompareReferenceAnswer is what the pinned coreserve
