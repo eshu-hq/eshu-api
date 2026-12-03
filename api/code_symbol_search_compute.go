@@ -19,9 +19,8 @@ import (
 // mirrored. The route keeps its W4 wave entry
 // (api/code_search_wave.go) and the registerCodeSearchWave loop;
 // only the terminal behind the untouched wave gate changes, through
-// codeSearchWaveTerminal, and only for /code/symbols/search —
-// /code/search (#393, a different leaf) stays on
-// serveCodeSearchTerminated.
+// the shared codeSearchWaveTerminal (api/code_search_compute.go),
+// which routes /code/symbols/search to its flag switch.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveCodeSearchTerminated, the core forward, and the
@@ -181,14 +180,5 @@ func (s *Server) serveCodeSymbolSearchLocalAs(w http.ResponseWriter, r *http.Req
 		codeSymbolSearchBudgetMessage, codeSymbolSearchUnconfiguredMessage)
 }
 
-// codeSearchWaveTerminal picks the terminal behind the W4 wave gate
-// for one codeSearchWave entry: /code/symbols/search (#396) takes
-// its flag switch, so the OFF lane keeps its documented forward
-// and the ON lane serves locally; /code/search (#393, a different
-// leaf) stays on serveCodeSearchTerminated unconditionally.
-func (s *Server) codeSearchWaveTerminal(entry codeSearchRoute) http.HandlerFunc {
-	if entry.Path == codeSymbolSearchPath {
-		return s.serveCodeSymbolSearchRouted
-	}
-	return s.serveCodeSearchTerminated
-}
+// The shared codeSearchWaveTerminal lives in api/code_search_compute.go
+// and routes this lane's entry to serveCodeSymbolSearchRouted.
