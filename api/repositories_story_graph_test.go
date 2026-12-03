@@ -42,8 +42,8 @@ var repositoriesStoryFailOrder = []string{
 	"SELECT DISTINCT repo.payload->>'name'",
 	"count(DISTINCT entity_key)",
 	"ORDER BY relative_path, start_line",
-	"AS workload_name",
-	"AS platform_type",
+	"DISTINCT w.name AS workload_name",
+	"DISTINCT p.type AS platform_type",
 }
 
 func init() {
@@ -63,7 +63,7 @@ func init() {
 func (f *repositoriesFakeGraph) queryStoryGraph(cypher string, params map[string]any) ([]map[string]any, bool) {
 	id := stringParam(params, "repo_id")
 	switch {
-	case strings.Contains(cypher, "AS workload_name"):
+	case strings.Contains(cypher, "DISTINCT w.name AS workload_name"):
 		names := append([]string(nil), f.storyWorkloads[id]...)
 		sort.Strings(names)
 		var out []map[string]any
@@ -71,7 +71,7 @@ func (f *repositoriesFakeGraph) queryStoryGraph(cypher string, params map[string
 			out = append(out, map[string]any{"workload_name": name})
 		}
 		return out, true
-	case strings.Contains(cypher, "AS platform_type"):
+	case strings.Contains(cypher, "DISTINCT p.type AS platform_type"):
 		platforms := append([]string(nil), f.storyPlatforms[id]...)
 		sort.Strings(platforms)
 		var out []map[string]any
