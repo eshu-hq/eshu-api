@@ -40,7 +40,8 @@ import (
 // suppressions, a nil Content answers core's own staying 503, and
 // a zero GraphBackend resolves to GraphBackendNeo4j. Non-canonical
 // selectors resolve through the content catalog on the boot's real
-// pool; the scripted lane tests drive canonical ids only.
+// pool; the scripted lane tests drive canonical ids plus one
+// catalog-resolved name leg proving that path.
 //
 // Named divergences are the flow pilot's, pinned by tests: the
 // slash twin gets the library mux's 404, as core's own mux answers

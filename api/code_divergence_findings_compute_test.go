@@ -204,6 +204,43 @@ func TestCodeDivergenceFindingsOnCoreOrder(t *testing.T) {
 	}
 }
 
+// TestCodeDivergenceFindingsNonCanonicalSelectorResolvesViaCatalog
+// pins the documented non-canonical selector path: a repo name
+// resolves through the content catalog to the canonical id, so the
+// lane answers byte-for-byte what the directly mounted coreserve
+// handler answers for the same body — which is the canonical-id
+// answer — with one catalog statement ahead of the two canonical
+// reads and zero core contact.
+func TestCodeDivergenceFindingsNonCanonicalSelectorResolvesViaCatalog(t *testing.T) {
+	t.Parallel()
+
+	handler, db := codeDivergenceFindingsScriptedHandler(t, nil)
+	_, production, core, counter := codeDivergenceFindingsServer(t, handler, nil)
+
+	laneBefore := db.queries.Load()
+	rec := serveCodeDivergenceFindings(production, codeDivergenceFindingsPath, codeDivergenceFindingsNameBody, "")
+	laneDelta := db.queries.Load() - laneBefore
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("name selector = %d %q, want a 200 catalog-resolved findings page", rec.Code, rec.Body.String())
+	}
+	want := codeDivergenceFindingsReferenceAnswer(t, codeDivergenceFindingsNameBody, "", nil)
+	if rec.Code != want.Code || rec.Body.String() != want.Body.String() {
+		t.Errorf("name selector: %d %q, want core's answer %d %q", rec.Code, rec.Body.String(), want.Code, want.Body.String())
+	}
+	canonical := codeDivergenceFindingsReferenceAnswer(t, codeDivergenceFindingsCanonicalBody, "", nil)
+	if rec.Body.String() != canonical.Body.String() {
+		t.Errorf("name selector body %q, want the canonical-id answer %q", rec.Body.String(), canonical.Body.String())
+	}
+	if laneDelta != 3 {
+		t.Errorf("name selector: statements = %d, want 3 (catalog + group stats + members)", laneDelta)
+	}
+	if core.hits != 0 {
+		t.Errorf("name selector: core hits = %d, want 0", core.hits)
+	}
+	counter.AssertZero(t, "findings name selector")
+}
+
 // TestCodeDivergenceFindingsBudgetExpiryAnswersRetryable503 pins
 // the findings lane's own budget message: a library that returns
 // without writing after the request budget expired gets the
