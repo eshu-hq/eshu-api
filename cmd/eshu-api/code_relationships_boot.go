@@ -22,7 +22,7 @@ import (
 // relationships mount built over the stores' guarded graph reader
 // plus the guarded Postgres content reader with the always-non-nil
 // production ContentRelationships builder, or answers core's own
-// store-unavailable 503 over the degraded mount when a piece is
+// unknown-entity 404 over the degraded mount when a piece is
 // missing; invalid stores configuration refuses the boot.
 func applyCodeRelationshipsCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
 	on := api.CodeRelationshipsComputeEnabled(getenv)
@@ -60,7 +60,7 @@ func applyCodeRelationshipsCompute(srv *api.Server, getenv func(string) string, 
 // drivers, pools, or transports. Reader and Backend are nil-safe
 // on a nil graph handle, and the mount dispatches on them without
 // a nil guard of its own, so a nil graph never refuses the mount:
-// the lane mounts and serves core's own store-unavailable 503 at
+// the lane mounts and serves core's own unknown-entity 404 at
 // request time. ContentRelationships is always the non-nil
 // production builder (assigned inside the lane builder), so the
 // content-fallback path never keeps core's fail-closed 503. A

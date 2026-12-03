@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+
 	"github.com/eshu-hq/eshu-api/api"
 )
 
@@ -76,8 +78,7 @@ func TestApplyCodeRelationshipsComputeOffReadsOnlyTheFlag(t *testing.T) {
 // logs one error naming the pieces, and answers locally without
 // forwarding. The lane still mounts over the degraded stores —
 // the mount is nil-safe — so the answer is core's own
-// store-unavailable shape (exact code owned by the api tests),
-// never a forward.
+// unknown-entity 404, never a forward.
 func TestApplyCodeRelationshipsComputeWithMissingStoresServesLocally(t *testing.T) {
 	t.Parallel()
 
@@ -101,8 +102,8 @@ func TestApplyCodeRelationshipsComputeWithMissingStoresServesLocally(t *testing.
 		t.Errorf("ON missing logged %q, want the missing piece named", logs.String())
 	}
 	rec := bootServeRelationships(srv, `{"entity_id":"e1"}`)
-	if hits != 0 || rec.Code == http.StatusOK {
-		t.Errorf("ON missing = %d %q (core hits %d), want a local non-2xx with no forward", rec.Code, rec.Body.String(), hits)
+	if hits != 0 || rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "entity not found") {
+		t.Errorf("ON missing = %d %q (core hits %d), want core's unknown-entity 404 with no forward", rec.Code, rec.Body.String(), hits)
 	}
 }
 
@@ -121,19 +122,26 @@ func TestApplyCodeRelationshipsComputeRefusesInvalidStores(t *testing.T) {
 	}
 }
 
-// TestCodeRelationshipsLaneHandlerNilStoresMounts pins the
+// TestCodeRelationshipsLaneHandlerNilStoresMounts404 pins the
 // always-non-nil builder contract: even over nil stores the lane
 // builds a handler (GraphBackend empty, ContentRelationships the
 // production builder), so flag-ON answers core's own
-// store-unavailable 503, never the dest local 503 and never a
+// unknown-entity 404, never the dest local 503 and never a
 // forward.
-func TestCodeRelationshipsLaneHandlerNilStoresMounts(t *testing.T) {
+func TestCodeRelationshipsLaneHandlerNilStoresMounts404(t *testing.T) {
 	t.Parallel()
 
-	if handler := codeRelationshipsLaneHandler(nil); handler == nil {
-		t.Fatalf("nil stores built no handler, want the store-unavailable mount")
-	}
-	if handler := codeRelationshipsLaneHandler(&codeStores{}); handler == nil {
-		t.Fatalf("empty stores built no handler, want the store-unavailable mount")
+	for name, stores := range map[string]*codeStores{"nil": nil, "empty": {}} {
+		handler := codeRelationshipsLaneHandler(stores)
+		if handler == nil {
+			t.Fatalf("%s stores built no handler, want the unknown-entity mount", name)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v0/code/relationships", strings.NewReader(`{"entity_id":"e1"}`))
+		req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "entity not found") {
+			t.Errorf("%s stores = %d %q, want core's unknown-entity 404", name, rec.Code, rec.Body.String())
+		}
 	}
 }

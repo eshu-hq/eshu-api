@@ -33,7 +33,7 @@ import (
 //
 // ON never falls back to core (ADR-0002 binary ownership): a
 // missing handler answers the dest local 503, and a handler built
-// over literal-nil stores answers core's own store-unavailable 503.
+// over literal-nil stores answers core's own unknown-entity 404.
 // ContentRelationships is always the non-nil production builder:
 // a nil builder would keep core's fail-closed 503 on the
 // content-fallback path, so the builder assigns it unconditionally.

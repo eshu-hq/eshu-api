@@ -295,6 +295,35 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeRelationshipsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The call-chain compare lane (#373) rides dark behind its own
+	// flag. ON serves locally through the pinned coreserve compare
+	// mount over the already-opened graph stores above
+	// (cmd/eshu-api/code_call_chain_compare_boot.go). It runs right
+	// after the shared stores it mounts over, and before the status
+	// reader, whose joint check sums the content pool demand.
+	if err := applyCodeCallChainCompareCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
+	// The imports-investigate lane (#387) rides dark behind its own
+	// flag over the shared stores above: ON mounts core's
+	// imports-investigate route over the already-opened graph handle
+	// plus the guarded content pool, or answers the dest local 503
+	// when a piece is missing. It runs before the status reader,
+	// whose joint check sums its demand into the final full-sum
+	// validation.
+	if err := applyCodeImportsInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
+	// The call-graph-metrics lane (#374) rides dark behind its own
+	// flag over the shared stores above: ON mounts core's
+	// call-graph-metrics route over the already-opened graph handle
+	// plus the guarded content pool, or answers the dest local 503
+	// when a piece is missing. It runs before the status reader,
+	// whose joint check sums its demand into the final full-sum
+	// validation.
+	if err := applyCodeCallGraphMetricsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The status lane (#289 pilot) rides dark behind its own flag.
 	// ON builds the coreserve library mux once — over the status
 	// reader pool when its runtime probed one ready, store-free
