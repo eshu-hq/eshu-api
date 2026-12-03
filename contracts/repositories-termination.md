@@ -1,0 +1,75 @@
+# Repositories termination (repositories satellite record)
+
+Refs eshu-hq/eshu#9669, satellite eshu-hq/eshu-api#69
+(repositories wave L0). This lane will terminate the 10 D4
+repositories legs natively ahead of the generic relay, one leaf
+per the lane plan in `docs/decisions/repositories-census.md`
+(L1–L5); L0 flips nothing and closes no leaf.
+
+## Pin
+
+`RepositoryReadsReadAdmission` v0 (17 re-declared methods),
+recorded satellite-side in
+contracts/repositories-read-admission.md plus the vendored
+upstream copies
+(contracts/upstream/repositories_read_admission.go,
+contracts/upstream/repositories_read_admission_contract_test.go,
+byte-identical at core `d4df251f8d`). Enforcement:
+`scripts/check-parity.sh` (`SRC_SHA_REPOSITORIESREADS` block)
+plus the core-side frozen method-set test, satisfiability
+witness, wire-shapes seal, seeded re-signed rejection, and
+production-store mirror.
+
+## Terminated (L0: none yet — all forward)
+
+| Route | Family | Standing (L0) | Leaf |
+|---|---|---|---|
+| `GET /api/v0/repositories` | repositories | forward (D4 gate) | L1 #257 |
+| `GET /api/v0/repositories/by-language` | repositories | forward (D4 gate) | L3 #258 |
+| `GET /api/v0/repositories/language-inventory` | repositories | forward (D4 gate) | L3 #259 |
+| `GET /api/v0/repositories/{repo_id}/branches` | repositories | forward (D4 gate) | L2 #260 |
+| `GET /api/v0/repositories/{repo_id}/content` | repositories | forward (D4 gate) | L4 #261 |
+| `GET /api/v0/repositories/{repo_id}/context` | repositories | forward (D4 gate) | L5 #262 |
+| `GET /api/v0/repositories/{repo_id}/coverage` | repositories | forward (D4 gate) | L4 #263 |
+| `GET /api/v0/repositories/{repo_id}/freshness` | repositories | forward (D4 gate) | L1 #264 |
+| `GET /api/v0/repositories/{repo_id}/stats` | repositories | forward (D4 gate) | L4 #265 |
+| `GET /api/v0/repositories/{repo_id}/tree` | repositories | forward (D4 gate) | L3 #267 |
+
+The D4 wave gate (`api/d4_wave.go`, served by
+`api/d4_terminate.go`) answers every credential shape per the
+repositories rule: shared-key terminates, foreign classes relay
+explicitly, credential-less 401 with zero core contact. The
+family authorizer (`authorizeD4SharedKey`) allows only the
+shared-key (AllScopes) identity; the only dest-synthesized
+errors are the gate 401, the future-resolver family 403, and the
+permanent local 503 (never Retry-After). The story single and
+the catalog route are not this lane's: story rides its own pin
+and gate, catalog shares this pin's shape but never flips in
+this wave.
+
+## Explicitly OUT
+
+The story read, the catalog read, Profile, capability gates,
+grant-before-limit checks, scoped-token node-by-node filtering,
+and fixed failure messages: not exercised by the 10 D4 paths
+as flippable surface (catalog), or handler behavior proven at
+byte-parity time and never frozen here. No serialization
+anywhere in this lane.
+
+## Proofs (L0)
+
+- Frozen pins: vendored upstream copies byte-identical at the
+  mint SHA (`scripts/check-parity.sh`).
+- Seam inert: the D4 loop routes through
+  `d4RepositoriesTerminal`; the repositories switch names no
+  route, so every terminal is the untouched forward (OFF-leg
+  test).
+- Ahead of relay / byte parity / zero-core / latency-pool:
+  owed per leaf (L1–L5), not claimed here.
+
+## Rollback
+
+Remove the `d4RepositoriesTerminal` call in the D4 loop of
+`routes()` (or this lane's files): all 10 D4 repository GETs
+return to the shared `serveD4Terminated` forward. No data
+migrates and no other family moves.

@@ -42,6 +42,44 @@ func assertClean(t *testing.T, what, text string) {
 	}
 }
 
+// assertCleanSlog scans one slog handler line for sentinels after removing
+// the handler-emitted timestamp, which is clock output rather than a config
+// rendering. The numeric port sentinel (e.g. "54329") otherwise matches the
+// RFC3339Nano fractional seconds about once per 20k lines, failing the test
+// with no leak. Coverage of the rendered value is unchanged: every other
+// member (msg, attrs, nested groups) is still scanned. When the line cannot
+// be parsed the whole line is scanned, so coverage never drops silently.
+func assertCleanSlog(t *testing.T, what, format, line string) {
+	t.Helper()
+	switch format {
+	case "json":
+		var m map[string]any
+		if err := json.Unmarshal([]byte(line), &m); err != nil {
+			assertClean(t, what, line)
+			return
+		}
+		delete(m, "time")
+		raw, err := json.Marshal(m)
+		if err != nil {
+			assertClean(t, what, line)
+			return
+		}
+		assertClean(t, what, string(raw))
+	case "text":
+		// Default text lines start with `time=<RFC3339Nano> `; the stamp
+		// never contains a space, so the first token is exactly the clock.
+		rest := line
+		if strings.HasPrefix(line, "time=") {
+			if _, after, ok := strings.Cut(line, " "); ok {
+				rest = after
+			}
+		}
+		assertClean(t, what, rest)
+	default:
+		t.Fatalf("unknown slog format %q", format)
+	}
+}
+
 func TestLoaderErrorsNeverEchoValues(t *testing.T) {
 	cases := map[string]map[string]string{
 		"bad max":        {Replay.DSNEnv(): sentinelDSN(), Replay.MaxConnsEnv(): sentMax},
@@ -112,7 +150,7 @@ func TestRenderingsNeverEchoDSN(t *testing.T) {
 		for name, mk := range handlers {
 			var buf bytes.Buffer
 			slog.New(mk(&buf)).Info("cfg", "v", v)
-			assertClean(t, "slog "+name, buf.String())
+			assertCleanSlog(t, "slog "+name, name, buf.String())
 			if !strings.Contains(buf.String(), "replay") {
 				t.Errorf("slog %s output lost the operation name: %s", name, buf.String())
 			}
@@ -157,7 +195,7 @@ func TestPoolsRenderingsNeverEchoDSN(t *testing.T) {
 		for name, mk := range handlers {
 			var buf bytes.Buffer
 			slog.New(mk(&buf)).Info("pools", "v", v)
-			assertClean(t, "slog "+name, buf.String())
+			assertCleanSlog(t, "slog "+name, name, buf.String())
 			if !strings.Contains(buf.String(), "replay") || !strings.Contains(buf.String(), "max_conns") {
 				t.Errorf("slog %s output lost operation or ceiling: %s", name, buf.String())
 			}
