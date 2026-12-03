@@ -48,7 +48,7 @@ import (
 //     fixed coverage last_error vocabulary.
 //   - The summary reads the content read model first
 //     (scope id over ingestion_scopes, workload names from
-//     the workload-identity/repostory-fact join, the
+//     the workload-identity/repository-fact join, the
 //     platform materialization count, and the dependency
 //     count over resolved_relationships JOIN
 //     relationship_generations on the active generation);
