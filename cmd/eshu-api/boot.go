@@ -288,6 +288,12 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The code-topics-investigate lane (#397) rides dark behind its
+	// own flag over the shared stores it mounts through
+	// (cmd/eshu-api/code_topics_investigate_boot.go).
+	if err := applyCodeTopicsInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The status lane (#289 pilot) rides dark behind its own flag.
 	// ON builds the coreserve library mux once — over the status
 	// reader pool when its runtime probed one ready, store-free
