@@ -323,6 +323,16 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
+	// codeSearchCompute is the search compute flag (see
+	// api/code_search_compute.go). Default off: the route keeps its
+	// core forward. The binary wires it from
+	// ESHU_API_CODE_SEARCH_COMPUTE at boot.
+	codeSearchCompute bool
+	// codeSearchHandler is the coreserve search mount behind the
+	// flag-ON lane, built by the boot over the content reader
+	// pool. Nil is the unconfigured lane: flag-ON calls answer the
+	// local 503 and never forward.
+	codeSearchHandler http.Handler
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.
