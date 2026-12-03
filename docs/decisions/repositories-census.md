@@ -668,3 +668,432 @@ reader pool already feed `buildRepositoriesMuxForFlag`
   relay bound on all three routes; absolute numbers ride
   the escrowed live proof. See `docs/w5-latency.md`.
 
+## Outcome (L4 content B: #261, #263, #265)
+
+L4 flips `GET /api/v0/repositories/{repo_id}/content`
+(#261), `GET /api/v0/repositories/{repo_id}/coverage`
+(#263), and `GET /api/v0/repositories/{repo_id}/stats`
+(#265) behind `ESHU_API_REPOSITORIES_COMPUTE`, one `case`
+per route in `repositoriesWaveTerminal`
+(`api/repositories_compute_l4.go`), through
+`serveRepositoriesLocalAs` with `needsDB=true`, so the
+readiness split requires graphReady AND dbReady — an
+unready graph OR an unready reader answers the local 503,
+never the relay (`TestRepositoriesL4ReadinessGates`, every
+flipped spelling; the trailing-slash twins ride their
+explicit registrations to the library's 404, each exactly
+as core answers them today).
+
+Gate-0 readiness resolution (recorded, from the pinned
+handler source, not the mux probe): content resolves through
+`selector.ResolveExactForAccess` over `h.Neo4j` AND
+`h.Content` (content `MatchRepositories` first, graph `Run`
++ `RunSingle` fallback — with the proven refinement that a
+canonical `repo-*` selector short-circuits with zero store
+calls), re-reads the repository ref through
+`repositoryStatsRepositoryRef` (graph `RunSingle` base row
+first, content `ResolveRepository` fallback only when the
+graph returns no row — a graph error fails, never falls
+back), then reads the single file through `GetFileContent`
+and validates the requested ref through
+`readmodel.ValidateSelectedRepositoryRef` (404 unknown, 409
+stale or ref-less). Coverage resolves the selector the same
+way, re-resolves through `resolveCoverageRepositoryID`,
+then reads the content store FIRST: when
+`RepositoryCoverage` is available the graph legs never run
+(the response carries "graph coverage stats skipped
+because content store coverage is available"). Only when
+the content store is ABSENT (nil Content) does the local leg
+fall back to the 2 s-bounded graph coverage stats — a
+fallback, never a dual-serve — and a failed graph read
+answers its error status instead of a partial. A failed
+content read answers the error status (`repository
+coverage query failed`), never the fallback: pinned in-tree
+(`TestRepositoriesCoverageReadErrorIssuesNoGraphStatements`
+serves the fixed 500 with graph statement delta 0 on the
+failing serve for each of the four content-store sub-legs —
+file count, max indexed_at, language buckets, entity
+distribution) and in parity. Graph failures on the
+coverage/stats/content graph legs are pinned in-tree too
+(`TestRepositoriesL4GraphErrorShapes`: the content and stats
+base-row reads fail to their fixed 500s, never the content
+fallback; the coverage selector maps through the selector
+contract's fixed 500 and the nil-store graph-stats read
+through the coverage 500 — all with zero core contact).
+Stats resolves through
+`resolveRepositoryStatsPathSelector` (bounded graph-read
+503/504 contract on the selector), reads the identity
+through `repositoryStatsRepositoryRef` (graph base row
+first, content fallback only on a no-row graph answer),
+then reads the content coverage under the 2 s route
+timeout; a failed coverage read degrades to the 200 partial
+(null counts, `missing_evidence`, closed `last_error` set)
+or answers 503/499 through the fence/cancel mapping —
+never the whole-graph traversal the coverage leg keeps.
+Readiness therefore splits `needsDB=true` on all three:
+required, not merely sufficient — and deliberately
+conservative for canonical coverage, which would serve
+content-only with the graph down: the seam 503s first, so
+the lane never routes there unready (the same single-shape
+argument as the two DB-only L3 legs). No boot change: the
+L0 graph wiring and the reader pool already feed
+`buildRepositoriesMuxForFlag`
+(`cmd/eshu-api/repositories_boot.go`).
+
+- Zero-core: `RouteClaim{shared-key}` per route
+  (`Server.serveRepositoriesContentLocal`,
+  `Server.serveRepositoriesCoverageLocal`,
+  `Server.serveRepositoriesStatsLocal`) with
+  `AssertNoCorePath`, plus the runtime proof (flag ON: zero
+  core hits, zero `http.DefaultTransport` calls, non-vacuous
+  served bytes per route; content and stats carry the
+  `graphread.impact_graph_query` neo4j span; coverage emits
+  no graph span by pin design — its content-available path
+  never touches the graph — so its local evidence is the
+  dispatched PG coverage statement on the serve itself,
+  recorded here, not excepted; unready answers the local
+  503 before the library is touched; foreign classes relay
+  explicitly, junk/none take the standing 401 with zero
+  core contact). `GovernanceAudit` stays nil in the
+  repositories boot, so the local lane appends no
+  read-authz audit rows.
+- Differential parity vs flag-OFF forward (status, headers,
+  error shape, denial, v1 alias, trailing-slash twins):
+  ON vs the standalone seeded mux, and OFF-forward vs ON
+  through a core origin running the same mux with per-leg
+  forward counting, so a stuck-ON switch cannot pass.
+  Corpus (over the L4 content-B seed — file bytes with the
+  truncation boundary, coverage aggregates, entity rows,
+  refs; the L3 seed carries no content bytes, so the same
+  corpus over it would compare empty file worlds on both
+  legs, hence the dedicated seed plus non-vacuity
+  assertions on every valid shape): the text file
+  round-trip (indexed bytes, original size), the
+  non-UTF-8 binary (base64, original size), the three
+  truncation boundary files (over-cap truncated to exactly
+  the 1 MiB cap, exact-cap whole, mid-rune straddler cut
+  back one byte under the cap in valid UTF-8), the over-cap
+  binary pair (all-0xFF past the cap serves EMPTY utf-8
+  with truncated=true — the pin's truncateUTF8 strips the
+  invalid suffix run entirely, never base64-at-cap — and
+  the just-under-cap mixed binary serves whole base64 with
+  truncated=false), the stored-blank language rows (the
+  coverage `""` bucket, which stats drops from its language
+  names — the pin's coverage SQL has no NULLIF, unlike the
+  inventory SQL), the content-fallback identity world
+  (repo-fallback absent from the graph resolves through
+  the content catalog to the same content+stats 200
+  shapes), the
+  missing/unknown path shapes (400/404), the ref verdict
+  vocabulary (indexed 200, stale branch/tag 409, unknown
+  404, ref-less 409), the selector reads (unknown 404,
+  ambiguous 409, unknown-canonical 404, catalog-hit,
+  graph), the coverage content-first 200s (covered,
+  small, file-only, and empty worlds — the empty world
+  answers zeros with the same content-first last_error,
+  since the store answered), the stats complete 200s and
+  the null-count partials (`"file_count":null`,
+  `missing_evidence ["content_store_coverage"]`,
+  `"last_error":"content store coverage unavailable"`,
+  never a graph traversal), Accepts, trailing-slash
+  twins, v1 aliases, and the flipped-subtree garbage
+  byte-identical 404==404 on all three legs. Indexed and
+  seed-fixed times compare exactly with no clock
+  normalization; stats carries no request-time fields.
+- Timeout and cancel shapes (genuine context failures,
+  never invented verdicts): the stats 2 s route budget is
+  proven end to end (the fake honors the query context on
+  the armed fragment, so the pin's own budget expires and
+  the route degrades to the 200 partial with
+  `"timeout":true` and the
+  `content_store_coverage_timeout` last_error); the stats
+  selector timeout maps to the 504 lookup shape; client
+  cancel answers 499 with the fixed per-route message on
+  the standalone and flag-ON legs identically (the
+  OFF-forward leg cannot carry a canceled context, so
+  parity there is standalone==ON by design). The
+  reader-fence 503 itself (a stale/unavailable fenced
+  reader verdict) is NOT hermetically reachable: the
+  verdict sentinels live behind the pin module's internal
+  boundary, so no dest fake can produce them — the 503
+  mapping stays covered by the pin's own
+  `server_failure_test.go`, and the lane pins the seam 503
+  (unready stores), the 504 selector timeout, the
+  timeout-degrade partials, and the 499 cancels. No
+  fallback is invented anywhere: the nil-store graph
+  fallback is recorded directly against the library (nil
+  DB, live graph — 200 with the seed-wired graph numbers
+  (`"graph_file_count":14, "graph_entity_count":7` on the
+  content-B seed: the fake's graph-stats arm serves the
+  seed's file/entity counts on their own
+  file_count/entity_count keys, never the base row, which
+  carries neither key and would read as zeros) and
+  `"last_error":"content store not available"`, closing
+  the two-string coverage vocabulary) without a lane
+  claim, since the seam 503s that configuration first.
+- Hermetic graph+PG dispatch: the fakes answer every
+  statement the three flipped serves issue — the
+  single-file content read, the catalog match, the ref
+  validation, the coverage aggregate (file count,
+  max indexed_at, language buckets, entity distribution),
+  and the selector, base-ref, and graph-stats graph legs —
+  with real rows, pinned per statement delta on the serve
+  itself: 1,2,2,2,4,4,4 PG and 1,1,2,1,0,1,1 graph across
+  the 7-serve corpus, 19 PG + 7 graph in total (canonical
+  coverage issues zero graph statements — the
+  content-first decision, counted, not excepted). The
+  base-row and graph-stats cyphers dispatch on separate
+  arms (the stats cypher matches first on REPO_CONTAINS
+  with seed-wired file_count/entity_count keys), and the
+  graph fake carries a fail hook for error injection. Any
+  unknown shape fails closed in both fakes and would 500
+  both parity legs.
+- `d4SlashSkip` picker discipline: the L4 routes are
+  parameterized, so no skip entry changes; the picker
+  grows by exactly three `case`s, and the statement
+  dispatch above counts zero undispatched statements on
+  either store. Validated by exact + slash + v1 alias +
+  garbage subpaths on all three routes, and the
+  L0/L1/L2/L3 suites stay green unchanged in shape
+  (vehicle + routed-forward matrix only widen their
+  flip/skip sets).
+- Read-only statelessness audit: the flipped paths perform
+  no writes, claims, or audit appends —
+  `serveRepositoriesLocalAs` only reads, the pin's
+  re-declared read methods carry no `INSERT`/`UPDATE`/
+  `DELETE`/`CREATE`/`MERGE`/`Exec` surface, the boot probe
+  is read-only, and the hermetic PG fake fails closed on
+  any write. Grants: L4 joins no new table or column —
+  the content, coverage, and stats legs read
+  `content_files` (repo_id, relative_path, commit_sha,
+  content, content_hash, line_count, language,
+  artifact_type), `content_entities` (entity_type,
+  count, indexed_at), `ingestion_scopes` (catalog CTEs),
+  and `repository_refs`, all already granted at L0/L2 and
+  pinned in the census digest (`grants_pin_test.go`). A
+  role holding only the L0 set probes compatible (L2
+  proved the refs addition; no L4 addition exists).
+- Pool/routing: L4 joins no new pool term — the
+  repositories reader pool already joined as the tenth
+  term at L0 (47/33 refusal, spare -14, unchanged) — and
+  claims no read replica; every PG leg reads the probed
+  primary-pinned pool.
+- Rollback: flag OFF is byte-for-byte today's forward,
+  pinned by the OFF leg of the dual differential (per-leg
+  forward counting) and the unchanged OFF vehicle test.
+  The trail after L4: list + freshness + branches +
+  by-language + language-inventory + tree + content +
+  coverage + stats local; context + story still
+  forwarding.
+- Bench (`api/repositories_content_b_bench_test.go`, 2000
+  iterations, dest-side only): local ~5.8–6.6 us/op per
+  route vs relay ~43.9–46.1 us/op — local runs below the
+  relay bound on all three routes; absolute numbers ride
+  the escrowed live proof. See `docs/w5-latency.md`.
+
+## Outcome (L5 mixed: #262)
+
+L5 flips `GET /api/v0/repositories/{repo_id}/context`
+(#262) behind `ESHU_API_REPOSITORIES_COMPUTE`, one `case`
+in `repositoriesWaveTerminal`
+(`api/repositories_compute_l5.go`), through
+`serveRepositoriesLocalAs` with `needsDB=true`, so the
+readiness split requires graphReady AND dbReady — an
+unready graph OR an unready reader answers the local 503,
+never the relay
+(`TestRepositoriesL5ReadinessGates`, every flipped
+spelling; the trailing-slash twin rides its explicit
+registration to the library's 404, each exactly as core
+answers them today).
+
+Gate-0 readiness resolution (re-derived from the CURRENT
+pin source for this leaf, coreserve v0.8.0 with
+`github.com/eshu-hq/eshu/go v0.0.0-20261202222436-ee2db95fe2ec`,
+not the L0 mux probe): the context handler
+(`internal/query/repository/context.go` at the pin)
+consumes the graph, the content store, AND the manifest
+store. The selector resolves through
+`selector.ResolveExactForAccess` over `h.Neo4j` AND
+`h.Content` (content `MatchRepositories` first, graph `Run`
++ `RunSingle` fallback — with the proven refinement that a
+canonical `repo-*` selector short-circuits with zero store
+calls); the identity reads the repository base row first
+(`Neo4j.RunSingle` over `repositoryBaseCypher` — a graph
+error fails to the fixed 500, a no-row answer to the 404,
+never a content fallback); the summary counts read the
+content read model first and the three bounded graph counts
+on a cold read model (a graph-count error fails to the
+fixed 500); entry points and infrastructure prefer the
+content read model with graph fallbacks; relationships,
+relationship overview, and consumers prefer the content
+read model with graph traversals on a cold read model; the
+API surface reads the graph endpoint count (with the paged
+detail past zero); deployment evidence reads the content
+read model first (a read-model error fails to the fixed
+500) then the two bounded graph directions; the file window
+reads `ListRepoFiles` with a 5001-row lookahead and
+truncates at exactly 5000; deployment artifacts hydrate
+and parse the anchor and related files; languages come
+from coverage (graph fallback when coverage is
+unavailable); runtime declarations run two graph reads;
+manifest dependencies run the delta-overlay snapshot over
+`fact_records`. NO `CICDRunCorrelations` call exists on
+this path — the run-correlation store is story-only
+(`handler.go` wires it; only the story handler reads it).
+Verified against the v0.8.0 pin, matching the L0-executor
+correction. Readiness therefore splits `needsDB=true`:
+required, not merely sufficient — and deliberately
+conservative for canonical serves, which would resolve
+without the graph: the seam 503s first, so the lane never
+routes there unready (the same single-shape argument as
+the L3/L4 DB legs). No boot change: the L0 graph wiring
+and the reader pool already feed
+`buildRepositoriesMuxForFlag`
+(`cmd/eshu-api/repositories_boot.go`).
+
+v0.8.0 precision beyond the census row (no contradiction,
+recorded here): the context coverage leg reads the
+ONE-statement narrow port (`RepositoryContextCoverage`:
+grouped language buckets, file count derived — the census
+row never specified the statement count), not the
+four-statement `RepositoryCoverage` aggregate the coverage
+and stats legs use. The deployment-evidence read-model
+fast path never issues in this mux (observed across every
+serve: the pin's graph directions serve instead — the
+same construction serves production, so parity still
+proves the pin's bytes). The context selector has no 504
+branch: a failed catalog match maps through
+`selector.WriteLookupFailure` to the fixed 500 (the 504
+contract is stats-specific). The content entry-points
+read answers Available on an empty table, so its graph
+fallback runs only on a content error. The
+deployable-unit merge never issues on a cold read model
+(it runs only on a live one); the pin's own
+`context_degraded_reads_test.go` covers it.
+
+- Zero-core: `RouteClaim{shared-key}` for
+  (`Server.serveRepositoriesContextLocal`) with
+  `AssertNoCorePath`, plus the runtime proof (flag ON: zero
+  core hits, zero `http.DefaultTransport` calls, non-vacuous
+  served bytes — identity, counts, every panel — with the
+  `graphread.impact_graph_query` neo4j span on the serve;
+  unready answers the local 503 before the library is
+  touched; foreign classes relay explicitly, junk/none take
+  the standing 401 with zero core contact).
+  `GovernanceAudit` stays nil in the repositories boot, so
+  the local lane appends no read-authz audit rows.
+- Differential parity vs flag-OFF forward (status, headers,
+  error shape, denial, v1 alias, trailing-slash twins):
+  ON vs the standalone seeded mux, and OFF-forward vs ON
+  through a core origin running the same mux with per-leg
+  forward counting, so a stuck-ON switch cannot pass.
+  Corpus (over the L5 context seed — mixed-store rows the
+  L4 seed carries none of, hence the dedicated seed plus
+  non-vacuity assertions on every panel): the default and
+  envelope shapes, the `evidence_detail` vocabulary (full,
+  handles, invalid 400), the `include_dev_dependencies`
+  flag (off serves the runtime fact, on adds the dev fact),
+  the selector reads (unknown 404, unknown-canonical 404,
+  ambiguous 409, catalog-hit through `payments`,
+  graph-selector through `billing-svc`), the empty worlds
+  (notselected, retired), Accepts, trailing-slash twins, v1
+  aliases, and the flipped-subtree garbage
+  byte-identical 404==404 on all three legs. Indexed and
+  seed-fixed times compare exactly with no clock
+  normalization (the manifest freshness renders the
+  seed-fixed generation time identically on all legs).
+  Window truncation is pinned on the far-over-cap world in
+  three-leg parity over the dedicated cap seed (50001
+  files): the window clips at exactly 5000 with the
+  `repository_context_file_read_truncated_at_5000` reason
+  while `file_count` keeps the coverage-derived 50001.
+  Exact-threshold behavior (4999/5000/5001 files) is covered
+  implicitly by pin parity.
+  The degradation matrix runs the same three legs over
+  failure-injected seeds: every serving sub-read failing
+  independently answers its exact degraded vocabulary (or
+  its fixed fatal shape) with partial payload bytes ON vs
+  standalone vs OFF-forward — coverage, entry-points
+  content+graph, infrastructure content+graph, file window
+  (with the artifact load skipped and both artifact keys
+  absent), hydration, manifest page/targets/freshness,
+  selector catalog match, the three summary counts, base
+  row, graph selector, relationships, both overview
+  directions, consumers, API surface count+detail, source
+  tool, languages (coupled with coverage, as the pin
+  couples them), runtime declarations, deployment evidence
+  direction, and related sources. The scope lookup, the
+  dependency-count aggregate, and the resolved_relationships
+  legs are excluded by design: they already miss (zero
+  rows) on the happy path, so failing them converges on
+  the same graph fallback with identical bytes — the
+  serving graph-count failure rows carry those legs
+  instead. Dead-DB 500s at the first fatal PG touchpoint
+  (the deployment-evidence read model; the catalog match
+  for a non-canonical selector), the 499 client-cancel
+  mapping, and failure-injection attribution proving each
+  fatal stage answers its own fixed message with no backend
+  text in any body, including the reason-bearing 200s.
+- Hermetic graph+PG dispatch: the fakes answer every
+  statement the flipped serve issues — 15 PG + 16 graph on
+  the canonical serve (coverage buckets, scope lookup,
+  dependency count, the two read-model WITH queries,
+  entry-points, type-filtered entities, the anchor+related
+  file lists, the plural hydration read, the blank check,
+  the manifest page/targets/freshness snapshot, the
+  identity, the three counts, the three relationship
+  traversals, the endpoint count+detail, the two evidence
+  directions, the related sources, and the two runtime
+  reads) with real rows, pinned per statement delta on the
+  serve itself: 58 PG + 65 graph in total across the 4-serve
+  corpus (canonical, catalog-hit, graph-selector with its
+  graph infrastructure fallback, empty world with its
+  graph infrastructure fallback and count-0-skipped API
+  detail). Any unknown shape fails closed in both fakes and
+  would 500 (fatal legs) or add an unexpected partial
+  reason (degrading legs) on both parity legs. The fake
+  gained two pin-faithful emulations: the pgx exec-mode
+  lead argument is consumed, never bound (named-int32-kind
+  args widen like their underlying kind), and the manifest
+  page skips it so $1 is the scope exactly like the pin's
+  SQL numbers it.
+- `d4SlashSkip` picker discipline: the L5 route is
+  parameterized, so no skip entry changes; the picker
+  grows by exactly one `case`, and the statement
+  dispatch above counts zero undispatched statements on
+  either store. Validated by exact + slash + v1 alias +
+  garbage subpaths, and the L0/L1/L2/L3/L4 suites stay green
+  unchanged in shape (vehicle + routed-forward matrix only
+  widen their skip/flip sets).
+- Read-only statelessness audit: the flipped path performs
+  no writes, claims, or audit appends --
+  `serveRepositoriesLocalAs` only reads, the pin's
+  re-declared reads carry no `INSERT`/`UPDATE`/`DELETE`/
+  `CREATE`/`MERGE`/`Exec` surface, the boot probe is
+  read-only, and the hermetic PG fake fails closed on any
+  write. Grants: L5 joins no new table or column — the
+  context legs read `content_files`, `content_entities`,
+  `ingestion_scopes`, `repository_refs`,
+  `resolved_relationships`, `relationship_generations`,
+  and `fact_records` / `scope_generations`, all already
+  granted at L0/L2 and pinned in the census digest
+  (`grants_pin_test.go`). A role holding only the L0 set
+  probes compatible (L2 proved the refs addition; no L5
+  addition exists).
+- Pool/routing: L5 joins no new pool term — the
+  repositories reader pool already joined as the tenth
+  term at L0 (47/33 refusal, spare -14, unchanged) — and
+  claims no read replica; every PG leg reads the probed
+  primary-pinned pool.
+- Rollback: flag OFF is byte-for-byte today's forward,
+  pinned by the OFF leg of the dual differential (per-leg
+  forward counting) and the unchanged OFF vehicle test.
+  The trail after L5: list + freshness + branches +
+  by-language + language-inventory + tree + content +
+  coverage + stats + context local; story still
+  forwarding.
+- Bench (`api/repositories_context_bench_test.go`, 2000
+  iterations, dest-side only): local ~6.6 us/op vs relay
+  ~45.6 us/op — local runs below the relay bound;
+  absolute numbers ride the escrowed live proof. See
+  `docs/w5-latency.md`.
