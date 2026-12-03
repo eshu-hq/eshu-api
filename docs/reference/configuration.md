@@ -1389,3 +1389,22 @@ Flag on:
   legs), so it needs the graph opt-in and the probed reader
   pool, and either missing answers the local 503, never a
   forward.
+- L3 flips `GET /api/v0/repositories/by-language` (#258),
+  `GET /api/v0/repositories/language-inventory` (#259), and
+  `GET /api/v0/repositories/{repo_id}/tree` (#267) behind the
+  same flag: all three are content-store reads needing the
+  graph opt-in and the probed reader pool, and either missing
+  answers the local 503, never a forward. L3 joins no new
+  grant.
+- L4 flips `GET /api/v0/repositories/{repo_id}/content`
+  (#261), `GET /api/v0/repositories/{repo_id}/coverage`
+  (#263), and `GET /api/v0/repositories/{repo_id}/stats`
+  (#265) behind the same flag: content is the indexed file
+  bytes (UTF-8 with base64+truncation, 409 on unindexed
+  ref), coverage is content-store-first with a graph
+  fallback only when the store is absent, and stats is the
+  bounded identity plus content coverage (null counts with
+  missing evidence on a failed read, never whole-graph
+  fallback). All three need the graph opt-in and the probed
+  reader pool, and either missing answers the local 503,
+  never a forward. L4 joins no new grant.
