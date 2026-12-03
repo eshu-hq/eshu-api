@@ -323,6 +323,17 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
+	// codeComplexityCompute is the complexity compute flag (see
+	// api/code_complexity_compute.go). Default off: the route keeps
+	// its core forward. The binary wires it from
+	// ESHU_API_CODE_SCAN_COMPLEXITY at boot.
+	codeComplexityCompute bool
+	// codeComplexityHandler is the coreserve mount behind the
+	// complexity flag-ON lane, built by the boot over the graph
+	// reader (never over a nil reader: nil leaves the lane
+	// unconfigured). Nil is the unconfigured lane: flag-ON calls
+	// answer the local 503 and never forward.
+	codeComplexityHandler http.Handler
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.
