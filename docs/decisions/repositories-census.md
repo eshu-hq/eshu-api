@@ -136,8 +136,14 @@ reader pool, not handlers.
   (pattern: `api/impact_compute.go:61,90-102`), read once at
   boot. Flag OFF is byte-for-byte today's forward — the
   rollback inverse for the whole family, no data migration.
-  Flag ON without ready stores serves the local 503, never the
-  relay.
+  Flag ON serves the local 503, never the relay, on the routes
+  a leaf flips (L1+): a flipped route's shared-key class stops
+  relaying once its leaf names it there. In L0 no leaf names any
+  route, so the routed surface forwards identically OFF==ON
+  (pinned by the L0 OFF==ON routing tests); the
+  unconfigured/unready 503s the vehicle matrix pins are the
+  local lane's answer once a route is flipped, not routed L0
+  behavior.
 - A repositories-specific mux builder in `cmd/eshu-api`. The
   shared `buildImpactMuxForFlag` stays untouched: it is the
   impact lane's builder, and the repositories lane builds its
@@ -174,7 +180,11 @@ reader pool, not handlers.
   redacted DSN, `[]AdminMutationGrant` rendered via
   `Grant.Statement` — never hand-written `GRANT` — dest probe,
   digest-pinned grant test, lazy primary-pinned pool),
-  mirroring `internal/impactread`. The census grants only the
+  mirroring `internal/impactread`. Redaction covers the config
+  renderings and the probe/config errors; the core operator
+  connect log (coreserve's bounded connector, installed the same
+  way on every sibling lane) may carry user/database/host:port
+  from the raw pgx text — never the password. The census grants only the
   10 D4 legs' columns (grants.go); the catalog fact rows the
   same column grants technically also cover (row-level
   distinction is impossible with column grants) stay unserved

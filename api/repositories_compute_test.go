@@ -12,6 +12,7 @@ package api
 // census claims land per leaf (L1–L5); L0 flips nothing.
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -37,6 +38,109 @@ func serveRepositoriesGet(handler http.Handler, target string) *httptest.Respons
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, authedRequest(http.MethodGet, target))
 	return rec
+}
+
+// serveRepositoriesRouted sends one routed D4 request of the given
+// method, target, and credential class through handler. POST legs
+// carry the empty JSON object the parity suites use. The classes
+// mirror the D4 gate contract (api/d4_terminate.go): a non-key
+// Bearer is the foreign class (scoped token, OIDC), an
+// eshu_session cookie the session class, any other cookie junk,
+// and no credential none.
+func serveRepositoriesRouted(t *testing.T, handler http.Handler, method, target, class string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := authedRequest(method, target)
+	if method == http.MethodPost {
+		req.Body = io.NopCloser(strings.NewReader(`{}`))
+		req.ContentLength = 2
+		req.Header.Set("Content-Type", "application/json")
+	}
+	switch class {
+	case "shared-key":
+	case "foreign":
+		req.Header.Set("Authorization", "Bearer scoped-token-value")
+	case "session":
+		req.Header.Del("Authorization")
+		req.Header.Set("Cookie", "eshu_session=abc")
+	case "junk":
+		req.Header.Del("Authorization")
+		req.Header.Set("Cookie", "junk=1")
+	case "none":
+		req.Header.Del("Authorization")
+	default:
+		t.Fatalf("unknown credential class %q", class)
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+// checkRepositoriesRoutedStillForwards pins the L0 routed
+// guarantee both flag states must meet identically (OFF==ON
+// routing, the proportionate form of the 450-case differential):
+// every gated D4 row — GET and POST — still forwards to core on
+// its exact spelling and its trailing-slash twin, and the five
+// credential classes behave exactly as the untouched gate says
+// (shared/foreign/session relay, junk/none dest-401 with zero
+// core contact). No request reaches the library: L0 flips
+// nothing, so the ON-without-ready 503s the vehicle matrix pins
+// below are the local lane's answer once a leaf flips its route,
+// not routed L0 behavior.
+func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, core *stubCore, library *countingLibrary) {
+	t.Helper()
+
+	for _, entry := range d4Wave {
+		if entry.Serve != d4ServeGated {
+			continue
+		}
+		for _, target := range []string{entry.Path, entry.Path + "/"} {
+			before := core.hits
+			rec := serveRepositoriesRouted(t, handler, entry.Method, target, "shared-key")
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
+				t.Errorf("%s %s: %d %s, want the forwarded core answer", entry.Method, target, rec.Code, rec.Body.String())
+			}
+			if core.hits != before+1 {
+				t.Errorf("%s %s: core hits %d -> %d, want one forward", entry.Method, target, before, core.hits)
+			}
+		}
+	}
+
+	// Credential classes on representative rows: the repositories
+	// list, a d4SlashSkip row, a parameterized row, the catalog row
+	// that never flips, one POST row, and one non-repositories row.
+	for _, row := range []string{
+		"GET /api/v0/repositories",
+		"GET /api/v0/repositories/by-language",
+		"GET /api/v0/repositories/{repo_id}/content",
+		"GET /api/v0/catalog",
+		"POST /api/v0/relationships/edges",
+		"GET /api/v0/ci-cd/run-correlations",
+	} {
+		method, path, _ := strings.Cut(row, " ")
+		for _, class := range []string{"shared-key", "foreign", "session", "junk", "none"} {
+			before := core.hits
+			rec := serveRepositoriesRouted(t, handler, method, path, class)
+			switch class {
+			case "shared-key", "foreign", "session":
+				if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
+					t.Errorf("%s %s %s: %d %s, want the relayed core answer", method, path, class, rec.Code, rec.Body.String())
+				}
+				if core.hits != before+1 {
+					t.Errorf("%s %s %s: core hits %d -> %d, want one forward", method, path, class, before, core.hits)
+				}
+			default: // junk, none
+				if rec.Code != http.StatusUnauthorized {
+					t.Errorf("%s %s %s: %d %s, want the standing dest 401", method, path, class, rec.Code, rec.Body.String())
+				}
+				if core.hits != before {
+					t.Errorf("%s %s %s: core hits %d -> %d, want zero core contact", method, path, class, before, core.hits)
+				}
+			}
+		}
+	}
+	if got := library.callCount(); got != 0 {
+		t.Errorf("library calls = %d, want 0 while no route is flipped", got)
+	}
 }
 
 // TestRepositoriesComputeFlagParses pins the flag forms and name.
@@ -71,7 +175,8 @@ func TestRepositoriesComputeFlagParses(t *testing.T) {
 // seam state: with the flag ON, a ready library attached, and both
 // stores ready, every D4 row still forwards to core and never
 // touches the library — the picker names no flipped route yet,
-// and non-repositories families bypass the picker entirely.
+// and non-repositories families bypass the picker entirely. The
+// matrix is the ON half of the OFF==ON routing guarantee.
 func TestRepositoriesVehicleFlagOnStillForwardsEverything(t *testing.T) {
 	t.Parallel()
 
@@ -85,34 +190,14 @@ func TestRepositoriesVehicleFlagOnStillForwardsEverything(t *testing.T) {
 	srv := NewServer(upstream.URL, skeletonTestKey).
 		WithRepositoriesCompute(true).WithRepositoriesLibrary(library).
 		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
-	handler := srv.Handler(DefaultV0Sunset)
-
-	for _, entry := range d4Wave {
-		if entry.Serve != d4ServeGated || entry.Method != http.MethodGet {
-			// The D4 loop registers Method + Path patterns; POST
-			// rows are untouched by construction.
-			continue
-		}
-		// The d4SlashSkip twins ride the parent list-subtree
-		// registration; the exact wave-table spelling still
-		// terminates natively under it.
-		before := core.hits
-		rec := serveRepositoriesGet(handler, entry.Path)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("%s: %d %s, want the forwarded core answer", entry.Path, rec.Code, rec.Body.String())
-		}
-		if core.hits != before+1 {
-			t.Errorf("%s: core hits %d -> %d, want one forward", entry.Path, before, core.hits)
-		}
-	}
-	if got := library.callCount(); got != 0 {
-		t.Errorf("library calls = %d, want 0 while no route is flipped", got)
-	}
+	checkRepositoriesRoutedStillForwards(t, srv.Handler(DefaultV0Sunset), core, library)
 }
 
 // TestRepositoriesVehicleFlagOffIsByteIdentical pins the rollback
 // inverse: with the flag OFF the D4 loop serves every row,
-// repositories or not, through the untouched forward.
+// repositories or not, through the untouched forward. The matrix
+// is the OFF half of the OFF==ON routing guarantee — the same
+// rows, spellings, and credential classes the ON test covers.
 func TestRepositoriesVehicleFlagOffIsByteIdentical(t *testing.T) {
 	t.Parallel()
 
@@ -126,30 +211,15 @@ func TestRepositoriesVehicleFlagOffIsByteIdentical(t *testing.T) {
 	srv := NewServer(upstream.URL, skeletonTestKey).
 		WithRepositoriesCompute(false).WithRepositoriesLibrary(library).
 		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
-	handler := srv.Handler(DefaultV0Sunset)
-
-	for _, entry := range d4Wave {
-		if entry.Serve != d4ServeGated || entry.Method != http.MethodGet {
-			// The D4 loop registers Method + Path patterns; POST
-			// rows are untouched by construction.
-			continue
-		}
-		before := core.hits
-		rec := serveRepositoriesGet(handler, entry.Path)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("%s: %d %s, want the forwarded core answer", entry.Path, rec.Code, rec.Body.String())
-		}
-		if core.hits != before+1 {
-			t.Errorf("%s: core hits %d -> %d, want one forward", entry.Path, before, core.hits)
-		}
-	}
-	if got := library.callCount(); got != 0 {
-		t.Errorf("library calls = %d, want 0 with the flag off", got)
-	}
+	checkRepositoriesRoutedStillForwards(t, srv.Handler(DefaultV0Sunset), core, library)
 }
 
 // TestRepositoriesLocalAsMatrix pins the local lane's order:
 // origin, authorizer, readiness gates, library under budget.
+// Vehicle-level proof only, not routed behavior: these legs call
+// serveRepositoriesLocalAs directly — the handler no route
+// reaches in L0. The L1+ leaves inherit this matrix when they
+// flip their routes.
 func TestRepositoriesLocalAsMatrix(t *testing.T) {
 	t.Parallel()
 

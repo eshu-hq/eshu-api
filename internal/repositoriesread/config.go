@@ -87,8 +87,15 @@ func (c Config) LogValue() slog.Value {
 // boot reports it as the store-backed routes' missing piece. The boot
 // refuses MaxConnsEnv without a DSN, a DSN pgx cannot parse, and a ceiling
 // that is not an integer from MinMaxConns to the primary's
-// max_connections. No error echoes an environment value or wraps pgx parse
-// text, which prints the user, host, and database.
+// max_connections. This guarantee covers the config renderings
+// (String, GoString, MarshalJSON, LogValue) and the LoadConfig
+// errors: they echo no environment value and wrap no pgx parse
+// text, which prints the user, host, and database. It does not
+// cover the core operator connect log the boot installs
+// (coreserve's bounded connector): connect failures log the raw
+// pgx text there, which names the user, database, host, and port
+// — never the password — inherited behavior identical on every
+// sibling lane.
 func LoadConfig(getenv func(string) string) (Config, error) {
 	if getenv == nil {
 		getenv = os.Getenv

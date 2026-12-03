@@ -49,6 +49,10 @@ func ConnectReasons() []string { return adminwrite.ConnectReasons() }
 // fixed and carries a closed reason, never the user, database, host, or
 // port that raw driver text prints. The driver cause stays behind Unwrap,
 // so errors.Is(err, adminwrite.ErrNotPrimary) still classifies a standby.
+// This guarantee covers the returned error only: the core operator
+// connect log the boot's bounded connector emits carries the raw pgx
+// text (user, database, host, port — never the password), inherited
+// behavior identical on every sibling lane.
 type ConnectError struct {
 	reason   string
 	sqlState string

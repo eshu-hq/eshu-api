@@ -28,12 +28,15 @@ import (
 // cmd/eshu-api/repositories_boot.go) answers in-process with zero
 // core-origin HTTP calls — one extracted implementation, no fork
 // of the handlers or their payloads (ADR-0002 section 2). ON
-// never falls back to core: a missing library or an unready
-// store answers the local 503, never the relay (ADR-0002 binary
-// ownership). Each leaf flips only its named routes in the
-// repositories switch; the routes still forwarding behind the
-// same flag are untouched. In L0 the switch names no route, so
-// the whole family still forwards.
+// never falls back to core on a flipped route: a missing library
+// or an unready store answers the local 503, never the relay
+// (ADR-0002 binary ownership). Each leaf flips only its named
+// routes in the repositories switch; the routes still forwarding
+// behind the same flag are untouched. In L0 the switch names no
+// route, so the whole family still forwards — the routed L0
+// guarantee is forward-identical OFF==ON, and the 503s the
+// vehicle matrix pins are the local lane's answer once a route
+// is flipped, not routed L0 behavior.
 //
 // Readiness splits by store class from the first vehicle: a
 // graph-only route is handed to the mux iff the mux built and the
