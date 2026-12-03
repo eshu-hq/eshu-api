@@ -294,6 +294,12 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeDeadCodeCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The visualize lane (#398) rides dark behind its own flag. ON
+	// serves through core's visualize mount on the shared stores
+	// graph opened above (cmd/eshu-api/code_visualize_boot.go).
+	if err := applyCodeVisualizeCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The structure-inventory lane (#395) rides dark behind its own
 	// flag over the shared stores above
 	// (cmd/eshu-api/code_structure_inventory_boot.go): OFF keeps
