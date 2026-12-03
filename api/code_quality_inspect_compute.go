@@ -19,8 +19,8 @@ import (
 // (#375) ported to the scan family. The route keeps its W6b wave
 // entry (api/code_scan_wave.go) and the registerCodeScanWave loop;
 // only the terminal behind the untouched wave gate changes,
-// through the future codeScanWaveTerminal, and only for
-// quality-inspect.
+// through codeScanWaveTerminal (api/code_scan_wave_terminal.go),
+// and only for quality-inspect.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveCodeScanTerminated, the core forward, and the

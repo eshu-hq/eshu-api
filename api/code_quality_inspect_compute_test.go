@@ -149,18 +149,14 @@ func qualityInspectLaneServer(t *testing.T, handler http.Handler, tel *Telemetry
 	return srv, core, counter
 }
 
-// qualityInspectLaneChain wires the lane exactly as the future
-// registerCodeScanWave terminal swap will: the untouched wave gate
-// in front of the flag switch, on the native lane, with the slash
-// twin registered beside the exact path. Proof and parity tests
-// drive this chain; the production registration change itself is
-// boot/wiring scope.
+// qualityInspectLaneChain drives the production mux: srv.Handler
+// wires registerCodeScanWave, whose per-entry terminal
+// (codeScanWaveTerminal) puts quality/inspect behind the flag
+// switch while siblings stay terminated. ON legs drive this chain
+// so the tests prove the production registration, not the routed
+// func in isolation.
 func qualityInspectLaneChain(srv *Server, rec *RecordingStoreSpans) http.Handler {
-	gated := srv.instrumented(viaNative, srv.codeScanReadGate(http.HandlerFunc(srv.serveCodeQualityInspectRouted)))
-	mux := http.NewServeMux()
-	mux.Handle("POST /api/v0/code/quality/inspect", gated)
-	mux.Handle("POST /api/v0/code/quality/inspect/", gated)
-	chain := v1PrefixAliasMiddleware(mux)
+	chain := srv.Handler(DefaultV0Sunset)
 	if rec == nil {
 		return chain
 	}
