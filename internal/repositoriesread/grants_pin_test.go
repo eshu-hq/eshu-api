@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 73 core files the Grants
+// pinnedCensusSources pins, by sha256, the 75 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261202222436-ee2db95fe2ec, coreserve v0.8.0 — both
@@ -26,10 +26,10 @@ import (
 // live/batch reads, the manifest dependency reads with the
 // delta-overlay snapshot and base resolution, and the backfill
 // generation CTE — the serve wiring that builds the stores from
-// CoreServeDeps.DB (serve_router.go), the ten migrations defining
+// CoreServeDeps.DB (serve_router.go), the eleven migrations defining
 // the censused tables (repository_refs rides the already-pinned
-// 004_content_store.sql) plus migration 010 for the L6 story
-// relationship tables, the L6 story store reads (run
+// 004_content_store.sql; migration 010 covers the L6 story
+// relationship tables) plus the L6 story store reads (run
 // correlations, read-model summary, deployment-evidence read
 // model, documentation findings, target support, typed entity
 // reads), and the leg-dispatch files that decide which store
@@ -116,6 +116,8 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/querycontract/cicd_run_correlations.go":                          "8683af098fd2599461ea161674a82e9d77a7f4f7db8310c4d45e914a8e5dffc3",
 	"internal/query/querycontract/documentation_story.go":                            "42f14a2a488439a55e11d220f5f235339e346061b2203c3bba2f8c97bf85ee51",
 	"internal/query/querycontract/story_collection_helpers.go":                       "938701d62d5cf694ab203bb86b0798341be972a5a004607ff0f4fa0acbf700ef",
+	"internal/query/support/routing.go":                                              "c61865708d0af7740cec852f9f2830b18ab05db85cfeb26478ef6cd0c04add82",
+	"internal/query/support/jira_issue_link.go":                                      "4d6ccae3fc6e21806652c5c8a4531b4b3ec2e13ca3eb6532725ec44f04236cff",
 }
 
 // legDispatchSources is the subset of pinnedCensusSources that
@@ -167,6 +169,8 @@ var legDispatchSources = []string{
 	"internal/query/documentation_source_only.go",
 	"internal/query/service_story_target_support.go",
 	"internal/query/service_story_target_support_source_only.go",
+	"internal/query/support/routing.go",
+	"internal/query/support/jira_issue_link.go",
 	"internal/query/content_reader_by_type.go",
 	"internal/query/querycontract/cicd_run_correlations.go",
 	"internal/query/querycontract/documentation_story.go",

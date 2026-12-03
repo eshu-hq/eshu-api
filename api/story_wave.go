@@ -12,8 +12,10 @@ import (
 // table: the W5f story single the versioned story pin admits (GET
 // /api/v0/repositories/{repo_id}/story). Behavior lives in
 // story_terminate.go; proofs in story_conformance_test.go,
-// story_parity_test.go, and story_gate_test.go; spec posture stays
-// disclosed (no openapi port in this lane); the record in
+// story_parity_test.go, and story_gate_test.go; the spec
+// fragment is served (openapi/schema/evidence_boundaries.go,
+// interpolated by openapi/paths/repository/repository_story.go
+// and riding the served document); the record in
 // contracts/repository-story-termination.md.
 //
 // This lane is a NEW wave table, never an extension of d4Wave: the
@@ -22,12 +24,15 @@ import (
 // retroactively widen D4, which stays forbidden). No other family may
 // cite the story pin as coverage.
 //
-// The story GET left the D4 wave (its spec entry waited on the
-// schema.EvidenceBoundaries helper port) and rode the explicit D4
-// relay leg (d4RelayLegs, carried by
-// TestD4StoryRelayLegOnGenericProxy). This lane retires that leg: the
-// route terminates natively behind the story pin, and the relay test
-// is superseded by the native parity corpus here.
+// The story GET left the D4 wave and rode the explicit D4 relay
+// leg (d4RelayLegs, carried by TestD4StoryRelayLegOnGenericProxy)
+// while its spec entry waited on the schema.EvidenceBoundaries
+// helper port; the port has since landed
+// (openapi/schema/evidence_boundaries.go, asserted served by
+// openapi/spec_w5_test.go), so no lane ports a fragment anymore.
+// This lane retires that relay leg: the route terminates natively
+// behind the story pin, and the relay test is superseded by the
+// native parity corpus here.
 //
 // Pre-edit gate (MUST read before editing): entry point is
 // Server.routes in api/router.go, which calls registerStoryWave ahead
@@ -37,7 +42,7 @@ import (
 // contracts/repository-story-read-admission.md plus the vendored
 // upstream copies, v0, exact 15-method set, no transport constructor
 // by design); re-trigger is dispatchNote/telemetry per family plus
-// spec_scope and the disclosed absence that moves with this lane.
+// spec_scope and the served fragment that rides this lane.
 //
 // Production binding (carried from the D0 shim proof through the D2-D6
 // waves and the W4/W5 lanes): dest owns the route (caller gate,
@@ -69,11 +74,10 @@ const storyServeGated = "gated"
 
 // storyRoute is one frozen W5 story entry: the exact surface this
 // lane terminates. Serve tells the router how this lane serves it;
-// Fragment names the core-side Decision 5(c) fragment the follow-up
-// spec-port lane will vendor — this lane ports no fragment (the spec
-// absence stays disclosed, see
-// contracts/repository-story-termination.md), so the field carries the
-// core path, not a satellite one.
+// Fragment names the served core-side Decision 5(c) fragment
+// (openapi/schema/evidence_boundaries.go, interpolated by
+// openapi/paths/repository/repository_story.go — the field carries
+// the core path, not a satellite one).
 type storyRoute struct {
 	Method   string
 	Path     string

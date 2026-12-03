@@ -33,9 +33,9 @@ import (
 //
 // Rollback is revert-to-relay: remove the s.registerStoryWave(mux)
 // call in routes() (or this lane's files) and the story GET returns
-// to the explicit D4 relay leg behind RequireAuth. The spec absence
-// stays disclosed either way. No data migrates and no other family
-// moves.
+// to the explicit D4 relay leg behind RequireAuth. The served spec
+// fragment stays served either way. No data migrates and no other
+// family moves.
 
 // authorizeStorySharedKey reports whether an identity carrying
 // allScopes may terminate the story read natively. The only identity

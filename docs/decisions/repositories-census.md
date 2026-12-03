@@ -1088,13 +1088,22 @@ deployable-unit merge never issues on a cold read model
   read-only, and the hermetic PG fake fails closed on any
   write. Grants: L5 joins no new table or column — the
   context legs read `content_files`, `content_entities`,
-  `ingestion_scopes`, `repository_refs`,
-  `resolved_relationships`, `relationship_generations`,
-  and `fact_records` / `scope_generations`, all already
-  granted at L0/L2 and pinned in the census digest
+  `ingestion_scopes`, `repository_refs`, and
+  `fact_records` / `scope_generations`, all already granted
+  at L0/L2 and pinned in the census digest
   (`grants_pin_test.go`). A role holding only the L0 set
   probes compatible (L2 proved the refs addition; no L5
-  addition exists).
+  addition exists). CORRECTION (L6): the L5 record wrongly
+  listed `resolved_relationships` and
+  `relationship_generations` as already granted — the
+  manifest at L5 held neither table (verified against
+  `grants.go` at the L5 merge). Per the L6 arbiter ruling,
+  the L5 legs error-swallowed those reads to graph fallbacks
+  so nothing visibly broke, while the story's
+  deployment-evidence leg propagates the error to its fixed
+  500 (`deployment_evidence_store.go`) — which is why the
+  grant extension is mandatory in L6, and why granting now
+  also lights up the L5 read-model fast paths live.
 - Pool/routing: L5 joins no new pool term — the
   repositories reader pool already joined as the tenth
   term at L0 (47/33 refusal, spare -14, unchanged) — and
@@ -1112,3 +1121,225 @@ deployable-unit merge never issues on a cold read model
   ~45.6 us/op — local runs below the relay bound;
   absolute numbers ride the escrowed live proof. See
   `docs/w5-latency.md`.
+
+## Outcome (L6 story: #266)
+
+L6 flips `GET /api/v0/repositories/{repo_id}/story`
+(#266) behind `ESHU_API_REPOSITORIES_COMPUTE`, hung off the
+untouched `storyReadGate` (`api/repositories_compute_l6.go`:
+`serveRepositoriesStoryRouted` — flag OFF keeps the
+byte-for-byte terminated forward, flag ON serves the
+shared-key class locally). The route never enters the D4
+picker: the story keeps its own wave and gate, and no second
+flag, mux, or pool is minted.
+
+Separate-flag decision (owed since the census first
+recorded the gate conditions): the boot already builds the
+one repositories mux (story handler included) under
+`ESHU_API_REPOSITORIES_COMPUTE`; a separate flag would
+duplicate boot/pool wiring for no rollback gain. Rollback
+stays one boolean for the family.
+
+Gate-0 readiness resolution (re-derived from the CURRENT
+pin source for this leaf, coreserve v0.8.0 with
+`github.com/eshu-hq/eshu/go v0.0.0-20261202222436-ee2db95fe2ec`,
+not the L0 mux probe): the story handler
+(`internal/query/repository/handler.go getRepositoryStory`)
+consumes the graph, the content store, AND the run
+correlation store. The Capability gate runs first
+(`RequireContextOverview`), then the evidence_detail
+vocabulary (full default, handles, unknown 400) validates
+before any read. The selector resolves through
+`resolveRepositoryPathSelector` over `h.Neo4j` AND
+`h.Content` (content `MatchRepositories` first, graph `Run`
++ `RunSingle` fallback — with the proven refinement that a
+canonical `repo-*` selector short-circuits with zero store
+calls); identity reads the repository base row first
+(`Neo4j.RunSingle` over `repositoryBaseCypher` — a graph
+error fails to the fixed 500, a no-row answer to the 404,
+never a content fallback); coverage reads the wide
+`RepositoryCoverage` aggregate and splits on
+`writeCoverageVerdict`; the summary reads the content read
+model first (scope id, workload names, platform count,
+dependency count over `resolved_relationships` JOIN
+`relationship_generations` on the active generation) and
+the graph summary runs the narrow repo-anchored reads (file
+count, story string rows at the 500+1 limit, dependency
+count); the semantic overview reads `ListRepoEntities` and
+`ListRepoFiles` with the 5000+1 sentinel each and shares
+that one bounded file list with every downstream consumer;
+infrastructure, deployment artifacts (candidate budget
+12000, 50/repo floor, related-file window 5000),
+narrative hydration, and relationships each degrade with
+their named reason; deployment evidence reads the content
+read model first (a read-model error fails to the fixed
+500) then the two bounded graph directions; CI/CD evidence
+joins file-derived static workflows with the live run
+correlations (fact_kind
+`reducer_ci_cd_run_correlation`, 20+1 page); target
+documentation (`DocumentationFindings` with the
+target-facts/source-only/page-state sub-reads) and target
+support (`ServiceStoryTargetSupportEvidence`) each fail to
+their fixed 500. NO `RepositoryContextCoverage` narrow port
+and no manifest legs exist on this path. Readiness
+therefore splits `needsDB=true`: the mux's DB is the probed
+repositories reader pool, so an unready graph OR an unready
+reader answers the local 503, never the relay
+(`TestRepositoriesL6ReadinessGates`, every flipped spelling
+including v1; the trailing-slash twin rides its explicit
+registration to the library's 404, exactly as core answers
+it today). No boot change: the L0 graph wiring and the
+reader pool already feed `buildRepositoriesMuxForFlag`
+(`cmd/eshu-api/repositories_boot.go`). The catalog row never
+flips in this wave.
+
+- Zero-core: `RouteClaim{shared-key}` for
+  (`Server.serveRepositoriesStoryLocal`) with
+  `AssertNoCorePath` (the static walk, in
+  `api/repositories_story_zero_test.go` per the L1–L5
+  convention), plus the runtime proof (flag ON: zero core
+  hits, zero `http.DefaultTransport` calls, non-vacuous
+  served bytes — identity, read-model summary, every panel
+  — with the `graphread.impact_graph_query` neo4j span on
+  the serve; unready answers the local 503 before the
+  library is touched; foreign classes relay explicitly,
+  junk/none take the standing 401 with zero core contact).
+  `GovernanceAudit` stays nil in the repositories boot, so
+  the local lane appends no read-authz audit rows. The deny
+  branch answers with the story's own authorizer and deny
+  text (`authorizeStorySharedKey`,
+  `storyFamilyDenyMessage`), byte-compared against the D4
+  pair in `TestRepositoriesStoryDenyParity` (equal today;
+  any divergence fails the lane).
+- Differential parity vs flag-OFF forward (status, headers,
+  error shape, denial, v1 alias, trailing-slash twins):
+  ON vs the standalone seeded mux, and OFF-forward vs ON
+  through a core origin running the same mux with per-leg
+  forward counting, so a stuck-ON switch cannot pass.
+  Corpus (over the L6 story seed — warm read-model world
+  plus file, entity, documentation, support, and
+  run-correlation rows): the default and envelope shapes,
+  the `evidence_detail` vocabulary (full, handles, invalid
+  400), the selector reads (unknown 404, unknown-canonical
+  404, ambiguous 409, catalog-hit through `payments`,
+  graph-selector through `billing-svc`), the empty worlds
+  (notselected, retired), Accepts, trailing-slash twins, v1
+  aliases, and the flipped-subtree garbage
+  byte-identical 404==404 on all three legs. Indexed and
+  seed-fixed times compare exactly with no clock
+  normalization. The degradation matrix runs the same three
+  legs over failure-injected seeds in
+  `TestRepositoriesStoryDegradationParity`: every serving
+  sub-read failing independently answers its exact
+  degraded vocabulary (or its fixed fatal shape) with
+  partial payload bytes ON vs standalone vs OFF-forward —
+  coverage content-error 200 with the fixed last_error,
+  coverage verdict 504/503 shapes, graph-summary 500/504,
+  semantic/narrative/deployment-evidence/CI-CD/docs/support
+  fixed 500s, infrastructure/relationships/artifacts
+  degraded 200s, cold-read-model graph fallbacks, and the
+  deployment-evidence read-model-empty world serving its
+  graph directions (repo-billing). Dead-DB 500s at the
+  first fatal PG touchpoint per selector class (semantic
+  overview for canonical, selector lookup for
+  non-canonical, 404 for unknown-canonical), the 499
+  client-cancel mapping, and failure-injection attribution
+  proving each fatal stage answers its own fixed message
+  with no backend text in any body, including the
+  reason-bearing 200s.
+- Truncation boundaries, pinned in parity on all three
+  legs: the 500-row story string window (501 workload
+  names cap with `story_rows_truncated`),
+  5,001-entity/file sentinels vs exactly-5,000 complete,
+  the 5,000 infrastructure-entity window
+  (`infrastructure_truncated`), the 12,000 candidate
+  budget bite (15,001 content-less candidates hydrate
+  12,150 and leave 2,850 unhydrated with
+  `deployment_artifacts_candidates_budget_reached`), and
+  the related-list 5,000 window
+  (`deployment_artifacts_related_file_list_truncated_at_5000`).
+  Exact-threshold behavior is covered implicitly by pin
+  parity.
+- Hermetic graph+PG dispatch: the fakes answer every
+  statement the flipped serve issues — 24 PG + 3 graph on
+  the canonical serve (coverage, scope lookup, workload
+  names, platform count, dependency count, entities,
+  files, type-filtered entities, window, non-blank check,
+  hydration, deployment-evidence read model, run
+  correlations, findings, target facts, source-only
+  counts, support links, incident routing, jira links, plus
+  the base row, dependencies, and related sources) with
+  real rows, pinned per statement delta on the serve
+  itself: 308 PG + 69 graph in total across the corpus.
+  Any unknown shape fails closed in both fakes and would
+  500 (fatal legs) or add an unexpected partial reason
+  (degrading legs) on both parity legs. The story string
+  rows, truncation cap, budget, and infra worlds extend
+  the corpus with their own totals.
+- `d4SlashSkip` picker discipline: the story route is not
+  in the D4 picker and gains no `repositoriesWaveTerminal`
+  case — it flips behind its own story gate — so no skip
+  entry changes. Validated by exact + slash + v1 alias +
+  garbage subpaths, and the L0/L1/L2/L3/L4/L5 suites stay
+  green unchanged in shape.
+- Read-only statelessness audit: the flipped path performs
+  no writes, claims, or audit appends —
+  `serveRepositoriesStoryLocalAs` only reads, the pin's 15
+  re-declared read methods (`Run`, `RunSingle`,
+  `MatchRepositories`, `RepositoryCoverage`,
+  `ListRepoEntities`, `ListRepoFiles`,
+  `ListRepoEntitiesByTypes`, `GetFileContent`,
+  `GetFileContents`, `NonBlankRepoFilePaths`,
+  `ListCICDRunCorrelations`,
+  `RepositoryReadModelSummary`,
+  `ServiceStoryTargetSupportEvidence`,
+  `DocumentationFindings`,
+  `RepositoryDeploymentEvidence`) carry no `INSERT`/
+  `UPDATE`/`DELETE`/`CREATE`/`MERGE`/`Exec` surface
+  (audited across the 15 pin files, including the
+  documentation target-facts/source-only/page-state and
+  support routing/jira-link sub-reads — the only match is
+  a comment), the boot probe is read-only, and the hermetic
+  PG fake fails closed on any write. Grants: L6 adds
+  `resolved_relationships` (all 12 migration-010 columns
+  — the deployment-evidence CTE selects `r.*`) and
+  `relationship_generations` (`generation_id`, `scope`,
+  `status`); every other story leg rides already-granted
+  columns (`fact_records` / `ingestion_scopes` /
+  `scope_generations` for the run correlations, summary,
+  documentation, and support reads; `content_files` /
+  `content_entities` for the semantic, file, hydration,
+  and artifact reads), digest-pinned with the 28 story
+  census sources and dispatch files in
+  `grants_pin_test.go` (28 new pins, 75 total). The full
+  per-statement census settled the ruling's Unverified (1):
+  the documentation target-facts/source-only/page-state
+  and artifact-loader sub-reads add columns only within
+  granted tables — no third table, so no STOP. A role
+  holding only the extended set probes compatible.
+- Pool/routing: L6 joins no new pool term — the
+  repositories reader pool already joined as the tenth
+  term at L0 (47/33 refusal, spare -14, unchanged) — and
+  claims no read replica; every PG leg reads the probed
+  primary-pinned pool.
+- Rollback: flag OFF is byte-for-byte today's forward,
+  pinned by the OFF leg of the dual differential (per-leg
+  forward counting) and the unchanged OFF vehicle test.
+  The trail after L6: list + freshness + branches +
+  by-language + language-inventory + tree + content +
+  coverage + stats + context + story local; the family is
+  complete.
+- Bench (`api/repositories_story_bench_test.go`, 2000
+  iterations, dest-side only): local ~6.6 us/op vs relay
+  ~46.0 us/op — local runs below the relay bound;
+  absolute numbers ride the escrowed live proof. See
+  `docs/w5-latency.md`.
+- The ruling's Unverified (2) settles in-lane: the story vs
+  D4 deny texts are byte-equal today
+  (`TestRepositoriesStoryDenyParity` fails on divergence),
+  and `WriteGraphReadError`'s mapping answers the retryable
+  503 with Retry-After (reader fence), the 503
+  backend-unavailable (unavailable verdict), and the 504
+  (deadline verdict), else false — proven through the real
+  pin code by the verdict rows (coverage 503/504, summary
+  504 via the QueryRunner classification).

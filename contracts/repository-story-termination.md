@@ -24,14 +24,17 @@ witness, seeded re-signed rejection, and production-store mirror.
 | `GET /api/v0/repositories/{repo_id}/story` | repositories | storyReadGate |
 
 The supersession: the story GET rode the explicit D4 relay leg
-(d4RelayLegs, carried by TestD4StoryRelayLegOnGenericProxy) because
+(d4RelayLegs, carried by TestD4StoryRelayLegOnGenericProxy) while
 its spec entry waited on the schema.EvidenceBoundaries helper port.
-This lane retires that leg — d4RelayLegs is empty, the relay test is
-replaced by a supersession note pointing here, and the route
-terminates natively behind the story pin. The spec fragment still
-waits on the helper port, so the absence stays disclosed (rewritten
-from relay to terminated-but-disclosed in api/spec_scope_test.go and
-carried by openapi/spec_w5_test.go). Minting a whole-Repositories pin
+That port has since landed — openapi/schema/evidence_boundaries.go
+exists and openapi/paths/repository/repository_story.go
+interpolates schema.EvidenceBoundaries into the served document
+(asserted by openapi/spec_w5_test.go, parity-gated in
+scripts/check-parity.sh, row-7 RepositoryStory fragment) — so this
+lane retires the relay leg with nothing left disclosed:
+d4RelayLegs is empty, the relay test is replaced by a supersession
+note pointing here, and the route terminates natively behind the
+story pin. Minting a whole-Repositories pin
 to cover this route would retroactively widen D4, which stays
 forbidden; the impact packet single rides its own pin and neither
 route may cite the other's pin.
@@ -54,9 +57,9 @@ local 503 (never Retry-After).
   explicit and junk-cookie suites, empty-key fail-closed, nil-core 503.
 - Latency: BenchmarkStoryTerminatedRead, bounded by
   scripts/measure-w5-latency.sh; numbers in docs/w5-latency.md.
-- Spec bijection: the mounted story route has its disclosed absence
-  (no served entry, no missing mount) — the bijection closes at this
-  record time, not in the pin.
+- Spec bijection: the mounted story route has its served entry
+  (fragment served, no missing mount) — the bijection closes at
+  this record time, not in the pin.
 
 ## Rollback
 
