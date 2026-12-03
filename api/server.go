@@ -326,7 +326,7 @@ type Server struct {
 	// codeImportsInvestigateCompute is the imports-investigate
 	// compute flag (see api/code_imports_investigate_compute.go).
 	// Default off: the route keeps its core forward. The binary
-	// wires it from ESHU_API_CODE_SCAN_IMPORTS_INVESTIGATE at
+	// wires it from ESHU_API_CODE_SCAN_IMPORTS_INVESTIGATE_COMPUTE at
 	// boot.
 	codeImportsInvestigateCompute bool
 	// codeImportsInvestigateHandler is the coreserve mount behind

@@ -170,7 +170,7 @@ func importsInvestigateReferenceAnswer(t *testing.T, body, accept string) *httpt
 // forms, and that no sibling compute flag enables this lane.
 func TestCodeScanImportsInvestigateComputeFlagParses(t *testing.T) {
 	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeScanImportsInvestigateComputeEnvVar != "ESHU_API_CODE_SCAN_IMPORTS_INVESTIGATE" {
+	if CodeScanImportsInvestigateComputeEnvVar != "ESHU_API_CODE_SCAN_IMPORTS_INVESTIGATE_COMPUTE" {
 		t.Fatalf("flag name = %q", CodeScanImportsInvestigateComputeEnvVar)
 	}
 	for value, want := range map[string]bool{

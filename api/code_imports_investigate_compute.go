@@ -64,7 +64,7 @@ import (
 // other value keeps the route on its core forward. "1" or "true"
 // (trimmed, case-insensitive) switches the shared-key class to
 // local computation. Rollback is this one boolean.
-const CodeScanImportsInvestigateComputeEnvVar = "ESHU_API_CODE_SCAN_IMPORTS_INVESTIGATE"
+const CodeScanImportsInvestigateComputeEnvVar = "ESHU_API_CODE_SCAN_IMPORTS_INVESTIGATE_COMPUTE"
 
 // codeImportsInvestigatePath is the route path the W6b wave carries
 // for this lane. The api tests spell the same path; the wave table
