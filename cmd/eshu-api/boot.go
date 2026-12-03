@@ -382,19 +382,13 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeRelationshipStoryCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The complexity lane (#375) rides dark behind its own flag. ON
-	// serves through core's complexity mount on the shared stores
-	// graph and content reader opened above
-	// (cmd/eshu-api/code_complexity_boot.go).
+	// #375 complexity lane (dark): ON serves via core's mount over the
+	// shared graph + content reader; OFF keeps the core forward.
 	if err := applyCodeComplexityCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The call-chain compare lane (#373) rides dark behind its own
-	// flag. ON serves locally through the pinned coreserve compare
-	// mount over the already-opened graph stores above
-	// (cmd/eshu-api/code_call_chain_compare_boot.go). It runs right
-	// after the shared stores it mounts over, and before the status
-	// reader, whose joint check sums the content pool demand.
+	// #373 call-chain compare lane (dark): ON serves locally via the
+	// pinned compare mount; runs after shared stores, before status.
 	if err := applyCodeCallChainCompareCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
