@@ -288,6 +288,13 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The dead-code investigate lane (#379) rides over the shared
+	// stores: ON serves locally through the investigate mount on
+	// the content pool with the shared graph reader; OFF keeps
+	// the core forward.
+	if err := applyCodeDeadCodeInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The call-chain lane (#372) rides dark behind its own flag
 	// over the shared stores above: ON mounts core's call-chain
 	// route over the already-opened graph handle plus the guarded
@@ -295,6 +302,12 @@ func (s *server) build() (*boot, error) {
 	// missing. It runs before the status reader, whose joint check
 	// sums its demand into the final full-sum validation.
 	if err := applyCodeCallChainCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
+	// The code-topics-investigate lane (#397) rides dark behind its
+	// own flag over the shared stores it mounts through
+	// (cmd/eshu-api/code_topics_investigate_boot.go).
+	if err := applyCodeTopicsInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
 	// The visualize lane (#398) rides dark behind its own flag. ON
