@@ -76,7 +76,10 @@ func applyCodeLanguageQueryCompute(srv *api.Server, getenv func(string) string, 
 // refusal. It never returns a nil handler without a missing
 // piece: a nil handler is the base degrade posture (the dest
 // local 503), and a mount over a nil content pool answers the
-// dest-synthesized local 503.
+// dest-synthesized local 503. The lane build itself cannot fail or
+// return nil (its mount errors only on a nil mux, which the fresh
+// build mux never is), so only the source refusal and the missing
+// stores legs branch here.
 func codeLanguageQueryLaneHandler(rt *codeStoresRuntime) (http.Handler, []string, error) {
 	if rt == nil {
 		return nil, []string{"code stores (no source in this build)"}, nil
@@ -92,14 +95,7 @@ func codeLanguageQueryLaneHandler(rt *codeStoresRuntime) (http.Handler, []string
 	if rt.tel != nil {
 		instruments = rt.tel.instruments
 	}
-	handler, err := buildCodeLanguageQueryHandler(stores, rt.log, instruments)
-	if err != nil {
-		return nil, nil, err
-	}
-	if handler == nil {
-		return nil, append(missing, "code language-query handler (mount returned none)"), nil
-	}
-	return handler, missing, nil
+	return buildCodeLanguageQueryHandler(stores, rt.log, instruments), missing, nil
 }
 
 // buildCodeLanguageQueryHandler mounts core's language-query route
@@ -113,18 +109,19 @@ func codeLanguageQueryLaneHandler(rt *codeStoresRuntime) (http.Handler, []string
 // Logger is the boot operator logger and instruments the lane
 // telemetry's instruments both retained by the shared stores
 // runtime; both nil-tolerated by core.
-func buildCodeLanguageQueryHandler(stores *codeStores, logger *slog.Logger, instruments *coreserve.Instruments) (http.Handler, error) {
+func buildCodeLanguageQueryHandler(stores *codeStores, logger *slog.Logger, instruments *coreserve.Instruments) http.Handler {
 	var db *sql.DB
 	if stores != nil {
 		db = stores.contentDB
 	}
 	mux := http.NewServeMux()
-	if err := coreserve.MountLanguageQuery(mux, coreserve.LanguageQueryDeps{
+	// MountLanguageQuery fails only on a nil mux; the mux above is
+	// freshly made, so the mount cannot fail and there is no error
+	// leg to false-green on (same posture as the api lane build).
+	_ = coreserve.MountLanguageQuery(mux, coreserve.LanguageQueryDeps{
 		Content:     coreserve.NewCodeContentReader(db, instruments),
 		Logger:      logger,
 		Instruments: instruments,
-	}); err != nil {
-		return nil, fmt.Errorf("mount code language-query: %w", err)
-	}
-	return mux, nil
+	})
+	return mux
 }

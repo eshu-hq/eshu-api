@@ -121,11 +121,7 @@ func (r *codeLanguageQueryRows) Next(dest []driver.Value) error {
 // boot attaches.
 func codeLanguageQueryHandler(t *testing.T, db *sql.DB) http.Handler {
 	t.Helper()
-	handler, err := buildCodeLanguageQueryHandler(db, nil, nil)
-	if err != nil {
-		t.Fatalf("buildCodeLanguageQueryHandler: %v", err)
-	}
-	return handler
+	return buildCodeLanguageQueryHandler(db, nil, nil)
 }
 
 // codeLanguageQueryScriptedHandler is codeLanguageQueryHandler over
@@ -332,10 +328,7 @@ func TestCodeLanguageQueryOnUnconfiguredFailsClosed(t *testing.T) {
 		t.Errorf("no handler: core hits = %d, want 0", core.hits)
 	}
 
-	nilHandler, err := buildCodeLanguageQueryHandler(nil, nil, nil)
-	if err != nil {
-		t.Fatalf("nil-content build: %v", err)
-	}
+	nilHandler := buildCodeLanguageQueryHandler(nil, nil, nil)
 	_, production, core, _ = codeLanguageQueryServer(t, nilHandler, nil)
 	wantReq := codeLanguageQueryRequest(codeLanguageQueryPath, codeLanguageQueryContentBody, "")
 	wantReq = wantReq.WithContext(coreserve.ContextWithSharedAuthContext(wantReq.Context()))

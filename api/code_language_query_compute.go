@@ -103,17 +103,20 @@ func (s *Server) WithCodeLanguageQueryHandler(h http.Handler) *Server {
 // answer core's own unavailable shape and never forward. Boot
 // integration (pool open, probe, telemetry) lands separately via
 // the shared code-stores base.
-func buildCodeLanguageQueryHandler(contentDB *sql.DB, logger *slog.Logger, instruments *coreserve.Instruments) (http.Handler, error) {
+//
+// The mount cannot fail: MountLanguageQuery reports an error only
+// for a nil mux, and the mux above is freshly made. There is no
+// error leg to false-green on (the same documented posture as the
+// flow lane's unreachable mount-error leg), so the build returns
+// the handler directly.
+func buildCodeLanguageQueryHandler(contentDB *sql.DB, logger *slog.Logger, instruments *coreserve.Instruments) http.Handler {
 	mux := http.NewServeMux()
-	err := coreserve.MountLanguageQuery(mux, coreserve.LanguageQueryDeps{
+	_ = coreserve.MountLanguageQuery(mux, coreserve.LanguageQueryDeps{
 		Content:     coreserve.NewCodeContentReader(contentDB, instruments),
 		Logger:      logger,
 		Instruments: instruments,
 	})
-	if err != nil {
-		return nil, err
-	}
-	return mux, nil
+	return mux
 }
 
 // serveCodeLanguageQueryRouted is the flag switch: OFF serves

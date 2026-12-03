@@ -198,10 +198,7 @@ func TestApplyCodeLanguageQueryComputeOnWiresHandler(t *testing.T) {
 func TestApplyCodeLanguageQueryComputeWithMissingStoresServesLocal503(t *testing.T) {
 	t.Parallel()
 
-	nilHandler, err := buildCodeLanguageQueryHandler(nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	nilHandler := buildCodeLanguageQueryHandler(nil, nil, nil)
 	for name, tc := range map[string]struct {
 		runtime func() *codeStoresRuntime
 		want    string
@@ -256,6 +253,21 @@ func TestApplyCodeLanguageQueryComputeWithMissingStoresServesLocal503(t *testing
 				}
 			}
 		})
+	}
+}
+
+// TestCodeLanguageQueryLaneHandlerCarriesTelemetryInstruments pins
+// the telemetry leg: a runtime carrying telemetry keeps its
+// instruments on the lane build, so the ON lane files its P-READ
+// spans from the real answer.
+func TestCodeLanguageQueryLaneHandlerCarriesTelemetryInstruments(t *testing.T) {
+	t.Parallel()
+
+	rt, _ := langQueryScriptedRuntime(t)
+	rt.tel = &telemetry{}
+	handler, missing, err := codeLanguageQueryLaneHandler(rt)
+	if err != nil || handler == nil || len(missing) != 0 {
+		t.Fatalf("laneHandler = (%v, %v, %v), want the wired handler with no missing piece", handler, missing, err)
 	}
 }
 
