@@ -42,7 +42,8 @@ import (
 // suppressions, a nil Content answers core's own staying 503, and
 // a zero GraphBackend resolves to GraphBackendNeo4j. Non-canonical
 // selectors resolve through the content catalog on the boot's real
-// pool; the scripted lane tests drive canonical ids only.
+// pool; the scripted lane tests drive canonical ids plus one
+// catalog-resolved name leg proving that path.
 //
 // Named divergences are the flow pilot's, pinned by tests: the
 // slash twin gets the library mux's 404, as core's own mux answers
@@ -69,8 +70,8 @@ const CodeDivergenceInvestigateRequestBudget = codeFlowLocalBudget
 // codeDivergenceInvestigateProfile is the query profile the
 // flag-ON lane serves under: local_lightweight, the bounded
 // content-backed local tier. Production cannot serve divergence
-// at all (its capability ceiling for code_divergence.findings is
-// nil, so the mount would answer the staying 501), and this lane
+// at all (the divergence capability ceiling is nil on production,
+// so the mount would answer the staying 501), and this lane
 // is content-backed with the graph tracks degraded by design —
 // exactly the lightweight tier, never authoritative.
 const codeDivergenceInvestigateProfile = coreserve.QueryProfile("local_lightweight")

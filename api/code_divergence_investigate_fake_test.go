@@ -29,12 +29,19 @@ import (
 )
 
 // codeDivergenceInvestigateCanonicalBody is a valid investigate
-// request naming a canonical repository id, the only selector
-// class the dark lane resolves without a catalog read (a
-// non-canonical selector would call content.MatchRepositories,
-// which the lane leaves to the boot's real pool), plus the exact
-// kind and fingerprint the scripted store answers.
+// request naming a canonical repository id, the selector class the
+// dark lane resolves without a catalog read, plus the exact kind
+// and fingerprint the scripted store answers. A non-canonical
+// selector (repo name/slug) calls content.MatchRepositories, which
+// the scripted database below answers with the one-row catalog
+// mapping my-repo to repository:r1, so the name leg proves the
+// catalog path without the boot's real pool.
 const codeDivergenceInvestigateCanonicalBody = `{"repo_id":"repository:r1","kind":"exact","fingerprint":"fp-1"}`
+
+// codeDivergenceInvestigateNameBody is the same investigate request
+// through the documented non-canonical selector: the repo name the
+// catalog maps to repository:r1.
+const codeDivergenceInvestigateNameBody = `{"repo_id":"my-repo","kind":"exact","fingerprint":"fp-1"}`
 
 // codeDivergenceInvestigateDB is a database/sql connector that
 // answers core's divergence investigate members statement: the
@@ -84,6 +91,10 @@ func (c codeDivergenceInvestigateConn) QueryContext(_ context.Context, query str
 		return &codeDivergenceInvestigateRows{rows: [][]driver.Value{
 			{"fp-1", "e1", "F", "function", "a/maps.go", "go", int64(210), int64(10), int64(60)},
 			{"fp-1", "e2", "F", "function", "b/maps.go", "go", int64(210), int64(12), int64(62)},
+		}}, nil
+	case strings.Contains(query, "ingestion_scopes"):
+		return &codeDivergenceInvestigateRows{rows: [][]driver.Value{
+			{"repository:r1", "my-repo", "", "", "", "my-repo", false, "repository:r1"},
 		}}, nil
 	default:
 		return nil, errors.New("codeDivergenceInvestigateDB: unexpected statement")
