@@ -19,7 +19,7 @@ import (
 // #386) established. The route keeps its W6b wave entry
 // (api/code_scan_wave.go) and the registerCodeScanWave loop; only
 // the terminal behind the untouched wave gate changes, through
-// the future codeScanWaveTerminal, and only for
+// codeScanWaveTerminal, and only for
 // imports/investigate.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the
