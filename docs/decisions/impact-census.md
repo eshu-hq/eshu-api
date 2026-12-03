@@ -307,16 +307,11 @@ proof. Multi-replica safety is by construction while leaves stay
 stateless read-queries with `GovernanceAudit` unwired; any leaf
 that gains shared state re-opens this census.
 
-REQUIRED (scanner-corpus debt): the corpus
-(`api/impact_corpus_test.go`) records zero statements for
-trace-exposure-path (#426) — its PG content anchor resolves
-before any graph read over the dead test DB, so the
-`buildExposurePathCypher` traversal is unscanned. The zero is
-asserted there as a named exception (`pgGatedZero`), not
-tolerated silently. L6 closure: once the impactread/content
-leg exists, record that traversal's output from the real
-handler in the corpus and flip the route to per-leg minimums
-before #426 flips.
+The scanner-corpus debt for trace-exposure-path (#426) is
+closed at L6 (see the L6 outcome below): the corpus records
+the real handler's `buildExposurePathCypher` traversal at
+per-leg minimums and the `pgGatedZero` asserted-zero
+exception is removed.
 
 DEFER (telemetry signal): no dest-side consumer yet
 distinguishes the bridged graph verdicts in dest logs
@@ -505,3 +500,58 @@ PG+Neo4j lane's proof (L8), with the bridged-verdict
 telemetry signal. Leaves stay merged dark; epic ticks still
 wait on flag-on live shared-key proof and the pool
 re-census clearing 45/33.
+
+## L6 outcome
+
+LANDED (dark, flag `ESHU_API_IMPACT_COMPUTE`, stacked on
+L5): #426 trace-exposure-path flips to the local lane
+(`api/impact_compute_l6.go`) on the pilot's two-branch
+shape, behind the dbReady gate — its PG content anchor
+(`GetEntityContent`, or the exact-name resolve over
+`content_entities`) resolves before any graph read, and its
+columns were already in the impact reader's grant census,
+so no grant row changed. Per the Proof requirements:
+selector entry, `RouteClaim{Credential:"shared-key"}`
+`AssertNoCorePath`, runtime counter + DefaultTransport
+tripwire at zero with the impact store span as local
+evidence, the dual differential (ON vs standalone mux, ON
+vs OFF-forward) byte-equal over both census valid bodies
+(`{source_entity_id}` and `{source,repo_id}`),
+handler-invalid bodies, both Accept shapes, trailing slash,
+and the v1 alias over the empty fake graph and the dead DB,
+flag-ON relay preservation for foreign classes, scoped
+verdicts (including a source outside the grant rendering
+exactly like a missing one) by ON-relay vs OFF-relay
+equality for both body forms, the dbReady gate, and paired
+dest-side benches (`api/impact_exposure_bench_test.go`,
+docs/w5-latency.md: local below the relay bound on both
+body forms).
+
+Scanner-corpus debt CLOSED (the REQUIRED marker at Proof):
+the corpus harness carries no injectable ContentStore — the
+mux builds its content reader over `CoreServeDeps.DB` only
+— so the anchor is shaped hermetically at the
+database/sql driver seam (`api/impact_corpus_fake_db_test.go`):
+a fake content DB answers the pinned `content_entities`
+point read and exact-name search with one classified
+handler row (`dead_code_root_kinds` naming an HTTP-handler
+token), the real handler resolves, classifies, and renders
+`buildExposurePathCypher` into the recording graph. The
+route flips from the `pgGatedZero` asserted zero to per-leg
+minimums (the traversal leg on both body forms plus a
+`max_depth` depth-rendered variant): 3 recorded statements
+for the route, corpus total 118 → 121, all zero-finding
+under the production scanner. The same fake DB carries the
+classified anchor-resolved differential and the runtime
+zero-core span evidence
+(`api/impact_l6_parity_test.go`, `api/impact_l6_zero_test.go`),
+so content success past the anchor is proven hermetically
+for this route; no pin Cypher is hand-copied anywhere.
+
+DEFER (live-PG data parity, L8): byte parity over real
+content rows — the classified-source ranking and any
+materialized code-to-cloud sink paths — remains the
+combined live PG+Neo4j lane's proof (L8), with the
+bridged-verdict telemetry signal. The leaf stays merged
+dark; the epic tick still waits on flag-on live shared-key
+proof and the pool re-census clearing 45/33.

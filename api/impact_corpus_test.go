@@ -31,10 +31,15 @@ package api
 // (unscoped) requests, so scoped-caller statement variants
 // render nothing here; legs behind a PG-first read record
 // nothing over the dead DB (the quartet's topic/changed-paths
-// bodies, and trace-exposure-path in full — see the REQUIRED
-// marker on pgGatedZero). Deployment-trace legs behind the
-// service-context read model render only as far as the shaped
-// selector reaches. Live data parity stays L8.
+// bodies). Trace-exposure-path is PG-anchor-first in full, so
+// its probes run over the hermetic fake content DB
+// (impact_corpus_fake_db_test.go) whose seeded handler row
+// resolves and classifies, and the real handler's
+// buildExposurePathCypher traversal records here at per-leg
+// minimums (L6 closure of the census scanner-corpus debt).
+// Deployment-trace legs behind the service-context read model
+// render only as far as the shaped selector reaches. Live
+// data parity stays L8.
 
 import (
 	"io"
@@ -74,21 +79,14 @@ type corpusProbe struct {
 
 // corpusRoute is one operation's probe set. graphOnly routes
 // have no PG leg that can gate every graph read, so their
-// totals must be non-zero. pgGatedZero is the single named
-// exception: trace-exposure-path resolves its PG content
-// anchor before any graph read, so it records zero here and
-// the suite asserts exactly that, as explicit debt.
-//
-// REQUIRED (L6 closure): when the L6 leaf lands the
-// impactread/content leg, record the real handler's
-// buildExposurePathCypher traversal output here and flip this
-// route from pgGatedZero to per-leg minimums. Census carries
-// the same marker (docs/decisions/impact-census.md, Proof).
+// totals must be non-zero. contentDB routes are PG-anchor
+// first in full: their probes run over the fake-content-DB
+// mux so the anchor resolves and the graph legs record.
 type corpusRoute struct {
-	path        string
-	probes      []corpusProbe
-	graphOnly   bool
-	pgGatedZero bool
+	path      string
+	probes    []corpusProbe
+	graphOnly bool
+	contentDB bool
 }
 
 // blastTierLeg is the tier-lookup leg every non-empty
@@ -111,6 +109,17 @@ var changeSurfaceLegs = []corpusLeg{
 	{name: "target resolver", call: "run", has: []string{"target"}, absent: []string{"target_id"}},
 	{name: "outgoing traversal", call: "run", has: []string{"target_id", "limit"}, count: 4},
 	{name: "repository consumers", call: "run", has: []string{"target_id"}, absent: []string{"limit"}, count: 4},
+}
+
+// exposureTraversalLeg is the bounded CALLS traversal the
+// classified exposure source renders: one Run bound on the
+// resolved entity id, the sink-relationship catalog, and the
+// result limit (depth is interpolated into the statement, so
+// the max_depth probe is a distinct rendered family under
+// the same signature).
+var exposureTraversalLeg = corpusLeg{
+	name: "exposure CALLS traversal", call: "run",
+	has: []string{"source_entity_id", "sink_rels", "limit"},
 }
 
 // workloadSelectorLegs are the deployment pair's selector
@@ -227,9 +236,17 @@ var corpusRoutes = []corpusRoute{
 		}},
 		{body: `{"service_name":"corpus-unresolved"}`, min: 2, legs: workloadSelectorLegs},
 	}},
-	{path: "/api/v0/impact/trace-exposure-path", pgGatedZero: true, probes: []corpusProbe{
-		{body: `{"source_entity_id":"ent_1"}`, min: 0},
-		{body: `{"source":"payments","repo_id":"repo_1"}`, min: 0},
+	{path: "/api/v0/impact/trace-exposure-path", contentDB: true, probes: []corpusProbe{
+		// The fake content DB resolves and classifies the
+		// seeded handler on both census body forms, so the
+		// CALLS traversal renders (default depth), and the
+		// max_depth variant records its own depth-rendered
+		// statement family.
+		{body: `{"source_entity_id":"corpus-exposure-handler"}`, min: 1, legs: []corpusLeg{exposureTraversalLeg}},
+		{body: `{"source":"payments","repo_id":"repo_1"}`, min: 1, legs: []corpusLeg{exposureTraversalLeg}},
+		{body: `{"source_entity_id":"corpus-exposure-handler","max_depth":2}`, min: 1, legs: []corpusLeg{exposureTraversalLeg}},
+		// Unresolved anchor: no traversal follows.
+		{body: `{"source_entity_id":"ent_missing"}`, min: 0},
 	}},
 	{path: "/api/v0/impact/trace-resource-to-code", graphOnly: true, probes: []corpusProbe{
 		{body: `{"start":"res_1"}`, min: 2, legs: []corpusLeg{
@@ -272,6 +289,10 @@ func TestImpactScannerCorpusAllRoutes(t *testing.T) {
 
 	graph := &recordingGraphQuery{}
 	mux := impactBlastMux(t, deadImpactDB(t), graph)
+	// contentDB routes resolve their PG anchor before any
+	// graph read, so they run over the fake content DB; both
+	// muxes share the one recording graph.
+	contentMux := impactBlastMux(t, fakeContentDB(t), graph)
 
 	wavePaths := map[string]bool{}
 	for _, entry := range impactWave {
@@ -288,13 +309,17 @@ func TestImpactScannerCorpusAllRoutes(t *testing.T) {
 			continue
 		}
 		routeStart := len(graph.recorded())
+		routeMux := mux
+		if route.contentDB {
+			routeMux = contentMux
+		}
 		for i, probe := range route.probes {
 			start := len(graph.recorded())
 			req := authedRequest(http.MethodPost, route.path)
 			req.Body = io.NopCloser(strings.NewReader(probe.body))
 			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()
-			mux.ServeHTTP(rec, req)
+			routeMux.ServeHTTP(rec, req)
 			// Reachability, not success: shaped, empty-graph,
 			// and dead-DB legs answer their handler verdicts.
 			// A mux 404 would mean the route never mounted.
@@ -332,16 +357,7 @@ func TestImpactScannerCorpusAllRoutes(t *testing.T) {
 			}
 		}
 		routeRecorded := graph.recorded()[routeStart:]
-		switch {
-		case route.pgGatedZero:
-			// Named exception (see corpusRoute): the zero is
-			// asserted, not tolerated, so the L6 closure that
-			// un-gates this route must flip it to minimums.
-			if len(routeRecorded) != 0 {
-				t.Errorf("%s recorded %d statement(s), want the PG-gated zero: if the content leg landed, flip this route to per-leg minimums (L6 closure)",
-					route.path, len(routeRecorded))
-			}
-		case route.graphOnly && len(routeRecorded) == 0:
+		if route.graphOnly && len(routeRecorded) == 0 {
 			t.Errorf("%s: graph-only route recorded no statement", route.path)
 		}
 		t.Logf("%s recorded %d statement(s) total", route.path, len(routeRecorded))
