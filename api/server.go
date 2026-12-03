@@ -326,20 +326,19 @@ type Server struct {
 	codeFlowTaintPathHandler http.Handler
 	codeSecretsCompute       bool         // Secrets lane flag, wired from ESHU_API_CODE_SECRETS_COMPUTE (default off; see code_secrets_compute.go).
 	codeSecretsHandler       http.Handler // Secrets lane mount over the shared content reader (nil answers the local 503).
-	// codeFlowReachingDefCompute is the reaching-def compute flag
-	// (see api/code_flow_reaching_def_compute.go). Default off: the
-	// route keeps its core forward. The binary wires it from
-	// ESHU_API_CODE_FLOW_REACHING_DEF_COMPUTE at boot.
+	// codeFlowReachingDefCompute is the reaching-def compute flag (default off).
 	codeFlowReachingDefCompute bool
 	// codeFlowReachingDefHandler is the coreserve mount behind the
 	// reaching-def flag-ON lane, built by the boot over the
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
+	codeBundlesCompute         bool         // bundles lane flag (see api/code_bundles_compute.go).
+	codeBundlesHandler         http.Handler // coreserve mount; nil answers the local 503.
 	// codeQualityInspectCompute is the quality-inspect compute flag
-	// (api/code_quality_inspect_compute.go; ESHU_API_CODE_SCAN_QUALITY_INSPECT_COMPUTE). Default off.
+	// (api/code_quality_inspect_compute.go; ESHU_API_CODE_SCAN_QUALITY_INSPECT_COMPUTE).
+	// Default off; nil mount answers the local 503.
 	codeQualityInspectCompute bool
-	// codeQualityInspectHandler is the flag-ON quality mount (nil: local 503).
 	codeQualityInspectHandler http.Handler
 	// codeDivergenceInvestigateCompute is the divergence-investigate compute flag wired
 	// from ESHU_API_CODE_DIVERGENCE_INVESTIGATE_COMPUTE
