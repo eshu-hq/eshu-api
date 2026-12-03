@@ -133,11 +133,15 @@ func TestRepositoriesReaderLive(t *testing.T) {
 		}
 	})
 
-	// Destructive: runs last. Dropping the table on the scratch
-	// database turns the role's probe absent, as the external probe
-	// proved.
+	// Destructive: runs last. Renaming the table away on the
+	// scratch database turns the role's probe absent: the probe
+	// resolves the census name via to_regclass, which is NULL
+	// once the name is gone, while dependent views track the
+	// table by OID and keep working, so (unlike DROP TABLE)
+	// the rename cannot fail on dependents the full core
+	// schema adds after the branch's minimal-schema probe.
 	t.Run("dropped table probes absent", func(t *testing.T) {
-		db.exec(t, `DROP TABLE public.fact_records`)
+		db.exec(t, `ALTER TABLE public.fact_records RENAME TO fact_records_absent_probe`)
 		roleDB, err := sql.Open("pgx", db.roleDSN(role, "auto"))
 		if err != nil {
 			t.Fatalf("open role pool: %v", err)
