@@ -288,23 +288,14 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The code divergence-report lane (#382) rides dark behind its
-	// own flag. ON mounts core's divergence-report route over the
-	// shared stores' graph backend plus the shared content reader
-	// (cmd/eshu-api/code_divergence_report_boot.go).
-	// It runs after the shared stores it mounts through, and
-	// before the status reader, whose joint check sums the shared
-	// content demand into the final full-sum validation.
+	// #382 divergence-report lane (dark): ON mounts core's route over the
+	// shared graph backend + content reader; runs after shared stores.
 	if err := applyCodeDivergenceReportCompute(srv, os.Getenv, codeStores, s.log); err != nil {
 		return fail(err)
 	}
-	// The code quality-inspect lane (#389) rides dark behind its
-	// own flag. ON mounts core's quality-inspect route over the
-	// shared stores' graph reader plus the shared content reader
-	// (cmd/eshu-api/code_quality_inspect_boot.go).
-	// It runs after the shared stores it mounts through, and
-	// before the status reader, whose joint check sums the shared
-	// content demand into the final full-sum validation.
+	// #389 quality-inspect lane (dark): ON mounts core's route over the
+	// shared graph + content readers; runs after shared stores, before
+	// the status reader whose joint check sums content demand.
 	if err := applyCodeQualityInspectCompute(srv, os.Getenv, codeStores, s.log); err != nil {
 		return fail(err)
 	}
