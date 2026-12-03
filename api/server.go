@@ -333,6 +333,16 @@ type Server struct {
 	// graph and content readers. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeQualityInspectHandler http.Handler
+	// codeVisualizeCompute is the visualize compute flag (see
+	// api/code_visualize_compute.go). Default off: the route keeps
+	// its core forward. The binary wires it from
+	// ESHU_API_CODE_VISUALIZE_COMPUTE at boot.
+	codeVisualizeCompute bool
+	// codeVisualizeHandler is the coreserve visualize mount behind
+	// the flag-ON lane, built by buildCodeVisualizeHandler over the
+	// already-opened graph. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeVisualizeHandler http.Handler
 	// codeStructureInventoryCompute is the structure-inventory
 	// compute flag (see
 	// api/code_structure_inventory_compute.go). Default off: the
