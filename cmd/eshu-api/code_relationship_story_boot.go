@@ -59,11 +59,12 @@ func applyCodeRelationshipStoryCompute(srv *api.Server, getenv func(string) stri
 // coreserve story mount over the graph backend from the CodeGraph
 // handle's Backend() plus the guarded graph reader and the guarded
 // content reader the stores runtime opened. It opens no drivers,
-// pools, or transports. Reader and Backend are nil-safe on a nil
-// graph handle, and the mount keeps no nil guard of its own, so a
-// nil graph never refuses the mount: the lane mounts and serves
-// core's own store-unavailable 503 at request time (the lane's
-// pinned no-graph posture, byte-matched against the direct mount).
+// pools, or transports. The lane guards Backend()/Reader() behind
+// `stores.graph != nil` (a failed verify degrades the stores to a
+// nil graph handle), so a nil graph never refuses the mount: the
+// lane mounts over the zero backend and serves core's own
+// store-unavailable 503 at request time (the lane's pinned
+// no-graph posture, byte-matched against the direct mount).
 // ContentRelationships is always the non-nil production builder
 // (assigned inside the lane builder), so the no-graph fallback
 // never keeps core's fail-closed 503. A mount failure on the
@@ -74,8 +75,14 @@ func codeRelationshipStoryLaneHandler(stores *codeStores) http.Handler {
 	deps := coreserve.CodeRelationshipsDeps{}
 	var backend coreserve.GraphBackend
 	if stores != nil {
-		backend = stores.graph.Backend()
-		deps.Neo4j = stores.graph.Reader()
+		// A failed verify degrades the stores to a nil graph
+		// handle (cmd/eshu-api/code_stores_boot.go): guard
+		// before Backend()/Reader() exactly as the sibling lanes
+		// do, instead of relying on nil-receiver safety.
+		if stores.graph != nil {
+			backend = stores.graph.Backend()
+			deps.Neo4j = stores.graph.Reader()
+		}
 		if stores.contentDB != nil {
 			deps.Content = coreserve.NewCodeContentReader(stores.contentDB, nil)
 		}

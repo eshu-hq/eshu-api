@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+
 	"github.com/eshu-hq/eshu-api/api"
 )
 
@@ -103,6 +105,49 @@ func TestApplyCodeRelationshipStoryComputeWithMissingStoresServesLocally(t *test
 	rec := bootServeRelationshipStory(srv, `{"entity_id":"class-a","relationship_type":"INHERITS"}`)
 	if hits != 0 || rec.Code == http.StatusOK {
 		t.Errorf("ON missing = %d %q (core hits %d), want a local non-2xx with no forward", rec.Code, rec.Body.String(), hits)
+	}
+}
+
+// TestApplyCodeRelationshipStoryComputeWithNilGraphServesStoreUnavailable503
+// pins the verify-failure lane through the real applicator: ON
+// over stores with a nil graph (the verify-failure shape, guarded
+// behind `stores.graph != nil` like the sibling lanes) boots,
+// logs one error naming the missing piece, and answers core's own
+// store-unavailable 503 byte-matched against the direct no-stores
+// mount, without forwarding.
+func TestApplyCodeRelationshipStoryComputeWithNilGraphServesStoreUnavailable503(t *testing.T) {
+	t.Parallel()
+
+	hits := 0
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		_, _ = w.Write([]byte(`{"relayed":true}`))
+	}))
+	defer core.Close()
+	var logs bytes.Buffer
+	env := &recordingEnv{vars: map[string]string{api.CodeRelationshipStoryComputeEnvVar: "1"}}
+	src := &relationshipStoryCountingSource{stores: &codeStores{}, missing: []string{"code stores graph (verify)"}}
+	srv := api.NewServer(core.URL, "key")
+	if err := applyCodeRelationshipStoryCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
+		t.Fatalf("ON nil graph = %v", err)
+	}
+	if src.calls.Load() != 1 {
+		t.Fatalf("ON nil graph called source %d times, want 1", src.calls.Load())
+	}
+	if !strings.Contains(logs.String(), "code stores graph (verify)") {
+		t.Errorf("ON nil graph logged %q, want the missing piece named", logs.String())
+	}
+	refHandler, err := api.BuildCodeRelationshipStoryHandler(coreserve.GraphBackend(""), coreserve.CodeRelationshipsDeps{})
+	if err != nil {
+		t.Fatalf("direct no-stores mount = %v", err)
+	}
+	ref := api.NewServer(core.URL, "key").WithCodeRelationshipStoryCompute(true).WithCodeRelationshipStoryHandler(refHandler)
+	const body = `{"entity_id":"class-a","relationship_type":"INHERITS"}`
+	rec := bootServeRelationshipStory(srv, body)
+	want := bootServeRelationshipStory(ref, body)
+	if rec.Code != http.StatusServiceUnavailable || rec.Body.String() != want.Body.String() || hits != 0 {
+		t.Errorf("nil graph = %d %q (want direct-mount %d %q, core hits %d), want core's store-unavailable 503 with no forward",
+			rec.Code, rec.Body.String(), want.Code, want.Body.String(), hits)
 	}
 }
 
