@@ -105,6 +105,22 @@ func TestCodeSymbolSearchOnServesLocally(t *testing.T) {
 			t.Errorf("%s: statements = %d, want 1", tc.target, got)
 		}
 	}
+	// Slash twin: the wave's trailing-slash spelling rides the same
+	// terminal, where the library mux answers its 404 — byte for
+	// byte with the directly mounted handler for the same spelling,
+	// with zero statements and zero core contact.
+	beforeTwin := db.queries.Load()
+	wantTwin := codeSymbolSearchReferenceAnswerAt(t, codeSymbolSearchPath+"/", codeSymbolSearchCanonicalBody, "", nil, nil)
+	if wantTwin.Code != http.StatusNotFound {
+		t.Fatalf("slash twin reference = %d %q, want the library 404", wantTwin.Code, wantTwin.Body.String())
+	}
+	recTwin := serveCodeSymbolSearchLane(production, codeSymbolSearchPath+"/", codeSymbolSearchCanonicalBody, "")
+	if recTwin.Code != wantTwin.Code || recTwin.Body.String() != wantTwin.Body.String() {
+		t.Errorf("slash twin = %d %q\nwant %d %q", recTwin.Code, recTwin.Body.String(), wantTwin.Code, wantTwin.Body.String())
+	}
+	if got := db.queries.Load() - beforeTwin; got != 0 {
+		t.Errorf("slash twin: statements = %d, want 0", got)
+	}
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}

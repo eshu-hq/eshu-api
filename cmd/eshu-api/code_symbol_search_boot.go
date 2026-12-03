@@ -49,11 +49,11 @@ func applyCodeSymbolSearchCompute(srv *api.Server, getenv func(string) string, s
 		log = slog.New(slog.DiscardHandler)
 	}
 	ranker := coreserve.NewCodeHybridRankerFromEnv(getenv)
-	_, stores, missing, err := codeStoresHandler(source)
+	handler, missing, err := codeSymbolSearchStoresHandler(source, ranker)
 	if err != nil {
 		return fmt.Errorf("eshu-api: code symbol-search compute (%s): %w", api.CodeSymbolSearchComputeEnvVar, err)
 	}
-	if handler := codeSymbolSearchLaneHandler(stores, ranker); handler != nil {
+	if handler != nil {
 		srv.WithCodeSymbolSearchHandler(handler)
 	}
 	if len(missing) > 0 {
@@ -66,6 +66,37 @@ func applyCodeSymbolSearchCompute(srv *api.Server, getenv func(string) string, s
 		"flag", api.CodeSymbolSearchComputeEnvVar,
 		"request_budget_ms", api.CodeSymbolSearchRequestBudget.Milliseconds())
 	return nil
+}
+
+// codeSymbolSearchStoresHandler builds the flag-ON symbol-search
+// handler over the shared stores: the pinned coreserve
+// symbol-search mount over the guarded content reader the stores
+// runtime opened, threading the boot-evaluated hybrid ranker. It
+// never returns a nil handler without a missing piece: nil stores
+// or a nil content pool is a missing piece — core's content reader
+// constructor answers a literal nil for a nil pool and the
+// symbol-search handler would dereference it — so the lane serves
+// the dest local 503. A mount failure on the builder-owned mux
+// cannot happen (the mount only fails on a nil mux, which is never
+// passed) and maps to the same unopened-pool piece.
+func codeSymbolSearchStoresHandler(source codeStoresSource, ranker codeSymbolSearchRanker) (http.Handler, []string, error) {
+	_, stores, missing, err := codeStoresHandler(source)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(missing) > 0 {
+		return nil, missing, nil
+	}
+	if stores == nil {
+		return nil, []string{"code stores (source returned none)"}, nil
+	}
+	if stores.contentDB == nil {
+		return nil, []string{"code stores content pool (unopened)"}, nil
+	}
+	if handler := codeSymbolSearchLaneHandler(stores, ranker); handler != nil {
+		return handler, nil, nil
+	}
+	return nil, []string{"code stores content pool (unopened)"}, nil
 }
 
 // codeSymbolSearchLaneHandler builds the flag-ON symbol-search

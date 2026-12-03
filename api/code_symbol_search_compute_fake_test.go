@@ -177,11 +177,19 @@ func serveCodeSymbolSearchLane(handler http.Handler, target, body, accept string
 // codeSymbolSearchReferenceAnswer is what the pinned coreserve
 // symbol-search handler writes for body when mounted directly, with
 // core's shared principal injected the way the local lane injects
-// it.
+// it: the reference bytes the lane must reproduce.
 func codeSymbolSearchReferenceAnswer(t *testing.T, body, accept string, queryErr error, ranker codeSymbolSearchRanker) *httptest.ResponseRecorder {
 	t.Helper()
+	return codeSymbolSearchReferenceAnswerAt(t, codeSymbolSearchPath, body, accept, queryErr, ranker)
+}
+
+// codeSymbolSearchReferenceAnswerAt is codeSymbolSearchReferenceAnswer
+// for an explicit target: the slash twin must reproduce exactly
+// what the directly mounted handler writes for that same spelling.
+func codeSymbolSearchReferenceAnswerAt(t *testing.T, target, body, accept string, queryErr error, ranker codeSymbolSearchRanker) *httptest.ResponseRecorder {
+	t.Helper()
 	handler, _ := codeSymbolSearchScriptedHandler(t, queryErr, ranker)
-	req := codeSearchAuthedPost(codeSymbolSearchPath, body, accept)
+	req := codeSearchAuthedPost(target, body, accept)
 	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)

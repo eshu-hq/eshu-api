@@ -6,10 +6,8 @@ package api
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
@@ -28,8 +26,9 @@ import (
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveCodeSearchTerminated, the core forward, and the
 // handler is never touched. Flag ON serves the shared-key class
-// locally through the shared local-serve mechanics
-// (api/code_flow_local.go): the pinned coreserve symbol-search
+// locally through the shared code-stores core (api/code_local.go),
+// in the symbol-search spelling (serveCodeSymbolSearchLocalAs):
+// the pinned coreserve symbol-search
 // mount (MountCodeSymbolSearch over NewCodeContentReader, built by
 // the shared code-stores base over the same least-privilege content
 // pool and grant manifest as the other code lanes) answers
@@ -81,6 +80,11 @@ const CodeSymbolSearchRequestBudget = codeFlowLocalBudget
 // codeSymbolSearchBudgetMessage is the fixed expiry message. It
 // names no store, driver, or role.
 const codeSymbolSearchBudgetMessage = "eshu-api: the code symbol-search compute library did not answer within the request budget; retry"
+
+// codeSymbolSearchUnconfiguredMessage is the fixed dest local 503
+// body for the unconfigured lane: flag ON with no handler mounted
+// answers it and never forwards.
+const codeSymbolSearchUnconfiguredMessage = "eshu-api: code symbol-search compute is not configured"
 
 // CodeSymbolSearchComputeEnabled reports whether the
 // symbol-search compute flag is on for this process. Default off.
@@ -164,54 +168,17 @@ func (s *Server) serveCodeSymbolSearchLocal(w http.ResponseWriter, r *http.Reque
 }
 
 // serveCodeSymbolSearchLocalAs is the symbol-search spelling of
-// the shared local-serve core (api/code_flow_local.go), kept as
-// the test seam the deny branch drives. Order mirrors
-// serveCodeSearchTerminatedAs: unconfigured origin, the family
-// authorizer, then the library under the request budget on core's
-// shared principal. The dispatch outcome is filed from the answer
-// actually written. ON never falls back to core (ADR-0002 binary
-// ownership): a missing handler answers the dest local 503 naming
-// the symbol-search unconfigured message.
+// the shared local-serve core (api/code_local.go): the lane
+// supplies its handler, the search family authorizer, its deny
+// message, and its two fixed messages, and the shared core owns
+// origin, budget, principal, and outcome filing. It is the test
+// seam the deny branch drives. ON never falls back to core
+// (ADR-0002 binary ownership): a missing handler answers the dest
+// local 503 naming the symbol-search unconfigured message.
 func (s *Server) serveCodeSymbolSearchLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	start := time.Now()
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	family := classifyFamily(r.URL.Path)
-	if !authorizeCodeSearchSharedKey(allScopes) {
-		if tel := s.telemetry; tel != nil {
-			tel.observeAuthorizer(family, decisionDeny)
-		}
-		s.dispatchOutcome(r, viaNative, outcomeDenied, 0, false)
-		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
-			codeSearchFamilyDenyMessage)
-		return
-	}
-	if tel := s.telemetry; tel != nil {
-		tel.observeAuthorizer(family, decisionAllow)
-	}
-	if s.codeSymbolSearchHandler == nil {
-		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(start))
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: code symbol-search compute is not configured")
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), CodeSymbolSearchRequestBudget)
-	defer cancel()
-	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
-	s.codeSymbolSearchHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
-	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		// The library returned without writing after the request
-		// budget expired: answer the lane's retryable 503 (the
-		// supply-chain shape) instead of filing local_ok on an
-		// implicit empty 200.
-		sw.Header().Set("Retry-After", codeFlowLocalBudgetRetryAfter)
-		writeBackendUnavailable(sw, r, codeSymbolSearchBudgetMessage, reasonTimeout)
-	}
-	s.fileCodeFlowLocalOutcome(r, sw, time.Since(start))
+	s.serveCodeStoresLocalAs(w, r, allScopes, s.codeSymbolSearchHandler,
+		authorizeCodeSearchSharedKey, codeSearchFamilyDenyMessage,
+		codeSymbolSearchBudgetMessage, codeSymbolSearchUnconfiguredMessage)
 }
 
 // codeSearchWaveTerminal picks the terminal behind the W4 wave gate
