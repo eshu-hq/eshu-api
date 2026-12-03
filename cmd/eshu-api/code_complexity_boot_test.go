@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -128,5 +131,47 @@ func TestCodeComplexityLaneHandlerNilGraphNeverMounts(t *testing.T) {
 	}
 	if h := codeComplexityLaneHandler(&codeStores{}); h != nil {
 		t.Error("nil graph: handler must be nil")
+	}
+}
+
+// TestApplyCodeComplexityComputeWiresHandler pins the wired lane:
+// ON with the stores attaches the mount over the lazy graph
+// reader, and the slash twin answers the library mux's 404
+// without touching the graph or the core. The graph opens lazy
+// against an unreachable URI, so no backend is dialed; the
+// nil-logger leg pins the discard fallback. Content stays nil,
+// so the mount serves degraded (selector-only).
+func TestApplyCodeComplexityComputeWiresHandler(t *testing.T) {
+	t.Parallel()
+
+	core := screamingCore(t)
+	defer core.Close()
+	graph, err := coreserve.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
+		"ESHU_NEO4J_URI":      "bolt://127.0.0.1:1",
+		"ESHU_NEO4J_USERNAME": "reader",
+		"ESHU_NEO4J_PASSWORD": "pw",
+	}), slog.New(slog.DiscardHandler), nil)
+	if err != nil {
+		t.Fatalf("OpenCodeGraph: %v", err)
+	}
+	t.Cleanup(func() { _ = graph.Close(context.Background()) })
+	if graph.Reader() == nil {
+		t.Fatal("Reader() = nil, want the shared executor")
+	}
+	srv := api.NewServer(core.URL, "key")
+	src := &complexityCountingSource{handler: http.NewServeMux(), stores: &codeStores{graph: graph}}
+	if err := applyCodeComplexityCompute(srv, bootEnv(map[string]string{api.CodeScanComplexityComputeEnvVar: "1"}), src.source, nil); err != nil {
+		t.Fatalf("ON = %v, want a boot", err)
+	}
+	if src.calls.Load() != 1 {
+		t.Fatalf("source calls = %d, want 1", src.calls.Load())
+	}
+	slash := httptest.NewRequest(http.MethodPost, "/api/v0/code/complexity/", nil)
+	slash.Header.Set("Authorization", "Bearer key")
+	slash.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	srv.Handler(api.V0SunsetFromEnv(func(string) string { return "" })).ServeHTTP(rec, slash)
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("slash twin = %d %q, want the library 404 with no graph or core contact", rec.Code, rec.Body.String())
 	}
 }
