@@ -1002,11 +1002,13 @@ deployable-unit merge never issues on a cold read model
   seed-fixed times compare exactly with no clock
   normalization (the manifest freshness renders the
   seed-fixed generation time identically on all legs).
-  The 5000-file window boundary runs over the dedicated
-  cap seed (50001 files) in three-leg parity: the window
-  clips at exactly 5000 with the
+  Window truncation is pinned on the far-over-cap world in
+  three-leg parity over the dedicated cap seed (50001
+  files): the window clips at exactly 5000 with the
   `repository_context_file_read_truncated_at_5000` reason
   while `file_count` keeps the coverage-derived 50001.
+  Exact-threshold behavior (4999/5000/5001 files) is covered
+  implicitly by pin parity.
   The degradation matrix runs the same three legs over
   failure-injected seeds: every serving sub-read failing
   independently answers its exact degraded vocabulary (or
