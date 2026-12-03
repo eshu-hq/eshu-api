@@ -254,6 +254,10 @@ func TestCodeVisualizeOnServesLocally(t *testing.T) {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
 	counter.AssertZero(t, "visualize ON success")
+	slash := serveCodeVisualize(production, codeVisualizeComputePath+"/", codeCypherVisualizeBodies[0], "")
+	if slash.Code != http.StatusNotFound {
+		t.Errorf("slash twin = %d %q, want the library 404", slash.Code, slash.Body.String())
+	}
 }
 
 // TestCodeVisualizeOffRollbackRelaysByteForByte pins the OFF lane
