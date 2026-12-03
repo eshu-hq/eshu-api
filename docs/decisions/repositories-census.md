@@ -292,8 +292,12 @@ parent list-subtree registration.
   verdict vocabulary (`current`, `not_selected` with its
   `rule_excluded` reason, `retiring`/`retired` with the rule-0
   tombstone block, `unknown`, `behind` via `expected_commit`),
-  catalog and graph selector reads, the 404 no-match and 409
-  ambiguous shapes, dead-DB 500s at the first PG touchpoint per
+  the catalog-hit (`payments` resolves through the catalog
+  to repo-current and serves the `current` verdict — the
+  seed row's name matches the selector exactly, which the
+  pin's `CatalogMatches` re-filter requires) and graph
+  selector reads, the 404 no-match and 409 ambiguous
+  shapes, dead-DB 500s at the first PG touchpoint per
   route, and failure-injection attribution proving each read
   stage answers its own fixed message with no backend text in
   any body. The freshness `as_of` stamps the request instant
@@ -411,20 +415,38 @@ reader pool already feed `buildRepositoriesMuxForFlag`
   ON vs the standalone seeded mux, and OFF-forward vs ON
   through a core origin running the same mux with per-leg
   forward counting, so a stuck-ON switch cannot pass.
-  Corpus: default and envelope pages, the limit bound
-  vocabulary (probe, max, zero/over/text 400s), junk and
-  cross-repo cursor 400s, the catalog/graph/unknown/
-  unknown-canonical/ambiguous selector reads (404/409),
-  the commit-fallback row (head SHA plus the coverage
+  Corpus (over the branches seed — L1 seed carries no
+  refs/files rows, so the same corpus over it compares empty
+  worlds on both legs; `runRepositoriesDualDifferentialWithSeed`
+  plus a non-vacuity assertion on the default page pin the
+  seed): default and envelope pages, the limit bound
+  vocabulary (probe, max, zero/over/text 400s), the junk
+  cursor 400, the catalog-hit (`payments` resolves through
+  the catalog to repo-current and serves its ref page —
+  the seed row's name matches the selector exactly, which
+  the pin's `CatalogMatches` re-filter requires; previously
+  the row matched nothing and the selector 404d on both
+  legs), the graph/unknown/unknown-canonical/ambiguous
+  selector reads (404/409 for the misses), the
+  commit-fallback row (head SHA plus the coverage
   `last_indexed_at`), the empty and commit-less-empty
   200s. Ref timestamps come from the fixed seed build on
   both legs (one shared seed instance), so every byte
   compares exactly with no clock normalization. The
   dynamic cursor walk (three limit=2 pages over six seeded
-  refs) pins the exact (kind, name) windows, the
-  per-page truncation envelope, and the deprecated
-  `tags_truncated` derivation from the exact in-memory
-  remainder. Dead-DB 500s at the first PG touchpoint per
+  refs) runs in parity across all three legs, each leg
+  driven by cursors minted on that same leg: the pin's
+  cursor token is deterministic (base64 of the JSON
+  {version, repo, kind, name} sort key — no randomness, no
+  clock), so the test asserts token equality across legs
+  and then full byte parity per page, plus a per-leg
+  statement delta proving every walk page dispatches the
+  refs list query on its own serve. The cross-repo cursor
+  400 (repo-current token replayed at repo-billing) runs
+  in parity the same way. The walk also pins the exact
+  (kind, name) windows, the per-page truncation envelope,
+  and the deprecated `tags_truncated` derivation from the
+  exact in-memory remainder. Dead-DB 500s at the first PG touchpoint per
   selector class (refs read, catalog match), and
   failure-injection attribution proving the refs stage
   answers its own fixed message with no backend text,
@@ -441,10 +463,12 @@ reader pool already feed `buildRepositoriesMuxForFlag`
   repository base row (RunSingle), the catalog match, the
   refs list, and the four fallback coverage legs (file
   window, file count, max indexed_at, language buckets,
-  entity groups) — 7 graph statements + 12 PG queries
-  with real rows over the dispatch corpus, zero
-  undispatched on either store (any unknown shape fails
-  closed in both fakes and would 500 both parity legs).
+  entity groups) — 8 graph statements + 14 PG queries
+  with real rows over the dispatch corpus (the catalog-hit
+  `payments` target included, serving repo-current's ref
+  rows), zero undispatched on either store (any unknown
+  shape fails closed in both fakes and would 500 both
+  parity legs).
   `database/sql` cannot scan a NULL into `*time.Time`,
   so tag rows carry the zero time for the unindexed
   field (the handler omits zero times already).

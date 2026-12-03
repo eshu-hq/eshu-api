@@ -66,6 +66,7 @@ func TestRepositoriesL2BranchesDispatchesEveryStatement(t *testing.T) {
 		rows   []string
 	}{
 		{"/api/v0/repositories/repo-current/branches", []string{`"name":"feature/a"`, `"name":"v2.0"`, `"default_branch":"main"`}},
+		{"/api/v0/repositories/payments/branches", []string{`"name":"feature/a"`, `"name":"v2.0"`, `"default_branch":"main"`}},
 		{"/api/v0/repositories/billing-svc/branches", []string{`"name":"main"`, `"name":"v0.9"`}},
 		{"/api/v0/repositories/repo-unknown/branches", []string{`"head_sha":"deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"`}},
 		{"/api/v0/repositories/repo-notselected/branches", []string{`"branches":[]`}},

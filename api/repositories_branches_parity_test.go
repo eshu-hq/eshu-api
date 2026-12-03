@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -17,16 +18,28 @@ import (
 // L2): the flipped branches route's flag-ON answer must be
 // byte-identical to the pinned coreserve library mux served
 // standalone and to the flag-OFF answer relayed from a core
-// origin running that same mux. The muxes run over the canned
-// PG seed (refs, fallback files, coverage) and the shaped
-// graph, so the ref stream, the commit-fallback row, the
-// empty shapes, and the selector reads exercise the pin's own
-// handler paths on both legs. Ref timestamps come from the
-// fixed seed build on both legs (one shared seed instance),
-// so every byte compares exactly with no clock normalization,
-// including both Accept shapes, trailing-slash twins, and the
-// v1 alias. Limit/cursor paging, cross-repo cursor 400s,
-// dead-DB, failure-injection, and readiness shapes live in the
+// origin running that same mux. The muxes run over the
+// branches seed (L1 world plus refs, fallback files, and
+// coverage) and the shaped graph, so the ref stream, the
+// commit-fallback row, the empty shapes, and the selector
+// reads exercise the pin's own handler paths on both legs.
+// Running this corpus over the L1 seed would compare empty
+// worlds on both legs (no refs/files rows), so the corpus and
+// the cursor walk below take the branches seed through
+// runRepositoriesDualDifferentialWithSeed and pin a
+// non-vacuity assertion on the default page. Ref timestamps
+// come from the fixed seed build on both legs (one shared seed
+// instance), so every byte compares exactly with no clock
+// normalization, including both Accept shapes,
+// trailing-slash twins, and the v1 alias. The pin's cursor
+// encoding is deterministic (base64 of the JSON
+// {version, repo, kind, name} sort key — no randomness, no
+// clock — internal/query/repository/readmodel/refs_page.go at
+// the census pin), so the dynamic cursor walk and the
+// cross-repo cursor 400 also run in parity with full byte
+// comparison, each leg driven by cursors minted on that same
+// leg with token equality asserted across legs.
+// Dead-DB, failure-injection, and readiness shapes live in the
 // zero suite. Scoped-class denial shapes are proven by
 // ON-relay vs OFF-relay equality.
 
@@ -64,7 +77,37 @@ var repositoriesBranchesInputs = []repositoriesParityInput{
 
 func TestRepositoriesBranchesParity(t *testing.T) {
 	t.Parallel()
-	runRepositoriesDualDifferential(t, "repositories-branches", repositoriesBranchesInputs)
+	runRepositoriesDualDifferentialWithSeed(t, "repositories-branches", repositoriesBranchesInputs, repositoriesBranchesSeed())
+
+	// Non-vacuous: the default page carries the seeded ref rows.
+	// Over the L1 seed this page is `{"branches":[]...}` and the
+	// differential above would compare empty worlds on both
+	// legs, so this assertion (and the per-leg refs-dispatch
+	// counts in the cursor-walk parity below) must fail if the
+	// seed is ever swapped back.
+	rec := serveRepositoriesIdentical(mustRepositoriesBranchesHandler(t), "/api/v0/repositories/repo-current/branches", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("branches = %d %q, want the handler 200", rec.Code, rec.Body.String())
+	}
+	for _, want := range []string{`"name":"feature/a"`, `"name":"v2.0"`, `"head_sha":"aaa000"`, `"default_branch":"main"`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("branches default page lacks %s (empty-world parity?): %.500q", want, rec.Body.String())
+		}
+	}
+
+	// Catalog-hit: the corpus "payments" selector resolves
+	// through the catalog to repo-current and serves its ref
+	// page, not the 404 the seed produced before the row's name
+	// matched the selector exactly.
+	rec = serveRepositoriesIdentical(mustRepositoriesBranchesHandler(t), "/api/v0/repositories/payments/branches", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("catalog-hit branches = %d %q, want the handler 200", rec.Code, rec.Body.String())
+	}
+	for _, want := range []string{`"name":"feature/a"`, `"name":"v2.0"`, `"default_branch":"main"`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("catalog-hit branches body lacks %s: %.500q", want, rec.Body.String())
+		}
+	}
 }
 
 // TestRepositoriesBranchesPageShape pins the valid-page wire
@@ -227,4 +270,138 @@ func TestRepositoriesBranchesCrossRepoCursor(t *testing.T) {
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid cursor") {
 		t.Errorf("cross-repo cursor = %d %q, want the 400 invalid cursor", rec.Code, rec.Body.String())
 	}
+}
+
+// repositoriesParityStmtCounts snapshots both fakes' issued
+// statement logs; the cursor-walk parity below diffs against
+// the snapshot to prove each leg dispatched the refs read on
+// its own serve.
+func repositoriesParityStmtCounts(seed *repositoriesPGSeed, fake *repositoriesFakeGraph) (pg, graph int) {
+	seed.mu.Lock()
+	pg = len(seed.stmts)
+	seed.mu.Unlock()
+	fake.mu.Lock()
+	graph = len(fake.stmts)
+	fake.mu.Unlock()
+	return pg, graph
+}
+
+// repositoriesParityNewStmts returns the PG queries and graph
+// statements issued since the snapshot counts.
+func repositoriesParityNewStmts(t *testing.T, seed *repositoriesPGSeed, fake *repositoriesFakeGraph, pgBefore, graphBefore int) (pg, graph []string) {
+	t.Helper()
+	seed.mu.Lock()
+	if pgBefore > len(seed.stmts) {
+		seed.mu.Unlock()
+		t.Fatalf("pg statement log shrank %d -> %d", pgBefore, len(seed.stmts))
+	}
+	pg = append([]string(nil), seed.stmts[pgBefore:]...)
+	seed.mu.Unlock()
+	fake.mu.Lock()
+	if graphBefore > len(fake.stmts) {
+		fake.mu.Unlock()
+		t.Fatalf("graph statement log shrank %d -> %d", graphBefore, len(fake.stmts))
+	}
+	graph = append([]string(nil), fake.stmts[graphBefore:]...)
+	fake.mu.Unlock()
+	return pg, graph
+}
+
+// TestRepositoriesBranchesParityCursorWalk runs the dynamic
+// cursor walk in parity across all three legs (standalone,
+// ON, OFF-forward): three limit=2 pages over the six seeded
+// refs, each leg driven by cursors minted on that same leg.
+// The pin's cursor token is a deterministic function of the
+// (repo, kind, name) sort key (base64 of JSON, no randomness
+// or clock), so the test asserts token equality across legs
+// and then full byte parity per page — identical tokens plus
+// identical bodies. Every page on every leg must dispatch the
+// refs list query on its own serve (per-leg statement delta),
+// which is the positive proof the L1-seed swap would fail:
+// over the L1 seed there are no ref rows and the pages are
+// empty on all legs. The cross-repo cursor 400 (repo-current
+// token replayed at repo-billing) runs in parity the same
+// way.
+func TestRepositoriesBranchesParityCursorWalk(t *testing.T) {
+	t.Parallel()
+	fake := newRepositoriesFakeGraph(repositoriesSeedGraphRepos())
+	fake.edges = repositoriesSeedGraphEdges()
+	seed := repositoriesBranchesSeed()
+	library := repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake)
+	srv, handler, _, _ := repositoriesL1Server(t, library, true)
+	standalone := deprecationHeadersMiddleware(
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
+	coreOrigin := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		library.ServeHTTP(w, r)
+	})
+	coreServer := newLingerServer(t, coreOrigin)
+	t.Cleanup(coreServer.Close)
+	fwd := NewServer(coreServer.URL, skeletonTestKey).
+		WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
+	fwdHandler := fwd.Handler(DefaultV0Sunset)
+	fwd.WithRepositoriesCompute(false)
+
+	const walkBase = "/api/v0/repositories/repo-current/branches?limit=2"
+	legs := []struct {
+		name    string
+		handler http.Handler
+		cursor  string
+		first   string
+	}{
+		{"standalone", standalone, "", ""},
+		{"on", handler, "", ""},
+		{"off-forward", fwdHandler, "", ""},
+	}
+	pageTokens := make([]string, 0, 3)
+	for page := 0; page < 3; page++ {
+		name := "repositories-branches/cursor-walk-page-" + strconv.Itoa(page+1)
+		recs := make([]*httptest.ResponseRecorder, len(legs))
+		tokens := make([]string, len(legs))
+		for i := range legs {
+			target := walkBase
+			if legs[i].cursor != "" {
+				target += "&cursor=" + url.QueryEscape(legs[i].cursor)
+			}
+			pgBefore, graphBefore := repositoriesParityStmtCounts(seed, fake)
+			rec := serveRepositoriesIdentical(legs[i].handler, target, "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s %s = %d %q, want 200", legs[i].name, name, rec.Code, rec.Body.String())
+			}
+			pgNew, _ := repositoriesParityNewStmts(t, seed, fake, pgBefore, graphBefore)
+			if !strings.Contains(strings.Join(pgNew, "\n"), "FROM repository_refs") {
+				t.Errorf("%s %s issued no refs list query; pg since page start:\n%s", legs[i].name, name, strings.Join(pgNew, "\n"))
+			}
+			_, _, _, next := repositoriesBranchesPage(t, rec.Body.String())
+			if page == 0 {
+				legs[i].first = next
+			}
+			legs[i].cursor = next
+			recs[i] = rec
+			tokens[i] = next
+		}
+		for _, tok := range tokens[1:] {
+			if tok != tokens[0] {
+				t.Errorf("%s next_cursor differs across legs %q vs %q: tokens are not deterministic, byte parity is unwarranted", name, tokens[0], tok)
+			}
+		}
+		assertRepositoriesParity(t, name+"/on", recs[1], recs[0])
+		assertRepositoriesParity(t, name+"/off-forward", recs[2], recs[1])
+		pageTokens = append(pageTokens, tokens[0])
+	}
+	t.Logf("parity cursor-walk tokens page1=%q page2=%q page3=%q (empty)", pageTokens[0], pageTokens[1], pageTokens[2])
+
+	// Cross-repo cursor 400 in parity: each leg replays the
+	// cursor its own page 1 minted, scoped to repo-current, at
+	// repo-billing.
+	xrecs := make([]*httptest.ResponseRecorder, len(legs))
+	for i := range legs {
+		target := "/api/v0/repositories/repo-billing/branches?limit=2&cursor=" + url.QueryEscape(legs[i].first)
+		rec := serveRepositoriesIdentical(legs[i].handler, target, "")
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid cursor") {
+			t.Fatalf("%s cross-repo cursor = %d %q, want the 400 invalid cursor", legs[i].name, rec.Code, rec.Body.String())
+		}
+		xrecs[i] = rec
+	}
+	assertRepositoriesParity(t, "repositories-branches/cross-repo-cursor/on", xrecs[1], xrecs[0])
+	assertRepositoriesParity(t, "repositories-branches/cross-repo-cursor/off-forward", xrecs[2], xrecs[1])
 }
