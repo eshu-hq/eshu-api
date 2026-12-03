@@ -187,3 +187,17 @@ Dest-side cost only, 2000 iterations: local ~5.8-6.6 us/op
 per route vs relay ~43.9-46.1 us/op — local ran below the
 relay bound on all three routes; absolute numbers ride the
 escrowed live proof (census L4 outcome).
+
+## Repositories L5 mixed single (paired bench, dest-side only)
+
+`BenchmarkRepositoriesL5LocalRead` vs
+`BenchmarkRepositoriesL5RelayRead`
+(`api/repositories_context_bench_test.go`) pairs the flag-ON
+local lane against the flag-OFF forward for the flipped
+mixed route (`GET
+/api/v0/repositories/{repo_id}/context`) through the same
+production chain and the same fixed-body/stub-core isolation.
+Dest-side cost only, 2000 iterations: local ~6.6 us/op vs
+relay ~45.6 us/op — local ran below the relay bound;
+absolute numbers ride the escrowed live proof (census L5
+outcome).

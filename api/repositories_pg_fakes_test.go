@@ -108,6 +108,24 @@ type repositoriesPGSeed struct {
 	// local_path, remote_url, repo_slug, has_remote). Repos
 	// absent here coalesce to their id, like the SQL LEFT JOIN.
 	langCatalog map[string][6]any
+	// contextEntities lists canned content_entities rows per
+	// repo id for the L5 context serve (entity_id,
+	// relative_path, entity_type, entity_name, start_line,
+	// end_line, language, source_cache, metadata JSON),
+	// backing the entry-points and infrastructure type reads.
+	contextEntities map[string][][]any
+	// manifestFacts lists canned manifest dependency fact
+	// envelope rows per repo id for the L5 context
+	// delta-overlay snapshot (fact_id, generation_id,
+	// fact_kind, stable_key, schema_version, collector_kind,
+	// fencing_token, source_confidence, source_system,
+	// source_fact_key, source_uri, source_record_id,
+	// observed_at, is_tombstone, payload JSON).
+	manifestFacts map[string][][]any
+	// manifestFresh carries the manifest scope freshness per
+	// repo id (active generation, status, observed_at);
+	// repos absent here read as unknown scope.
+	manifestFresh map[string][3]any
 	// stmts records every query text the fake serves, backing
 	// the L2 branches dispatch proof (L1 never consults it).
 	mu    sync.Mutex
@@ -184,7 +202,11 @@ func (c *repositoriesFakeConn) BeginTx(_ context.Context, _ driver.TxOptions) (d
 // driver.Valuer wrappers resolve to their wire literal first
 // (array.Of renders *array.StringArray for the L3 language and
 // grant sets), mirroring what the live pgx driver sends.
-// Anything else fails closed.
+// Named integer kinds (notably pgx.QueryExecMode, an int32 the
+// manifest store passes as its exec-mode lead argument) widen
+// like their underlying kind; the exec-mode slot itself is
+// dropped by the manifest arms, mirroring pgx consuming it
+// instead of binding it. Anything else fails closed.
 func (c *repositoriesFakeConn) CheckNamedValue(nv *driver.NamedValue) error {
 	if _, ok := nv.Value.(time.Time); !ok {
 		if valuer, ok := nv.Value.(driver.Valuer); ok {
@@ -208,6 +230,10 @@ func (c *repositoriesFakeConn) CheckNamedValue(nv *driver.NamedValue) error {
 		nv.Value = repositoriesFakeStringList(v)
 		return nil
 	default:
+		if n, ok := fakeNamedInt(nv.Value); ok {
+			nv.Value = n
+			return nil
+		}
 		return fmt.Errorf("repositories pg fake: unsupported arg type %T", nv.Value)
 	}
 }
@@ -332,14 +358,28 @@ var repositoriesFakeFailOrder = []string{
 	"max(indexed_at)",
 	"EXISTS (",
 	"ORDER BY relative_path",
+	"config_kind' = 'dependency'",
+	"g.scope AS generation_source_scope_id",
+	"WITH scoped_relationships",
+	"count(DISTINCT r.target_repo_id)",
+	"source_key = $1",
+	"entity_type = 'Function'",
+	"entity_type = ANY($2::text[])",
+	"as file_count",
+	"COALESCE(scope.active_generation_id",
+	"delta_union_base_commit_sha",
+	"btrim(content",
+	"relative_path = ANY($2::text[])",
 }
 
 // query dispatches one pin SQL string to its canned rows. An
 // unmatched query fails closed with its leading fragment. The
-// L2 branches legs dispatch through queryBranches and the L3
-// content-A legs through queryContentL3 after the shared
-// failure-injection check, keeping this switch exactly the L1
-// shape.
+// L5 context legs dispatch through queryContext first (its
+// fragments overlap the shared list reads), then the L3
+// content-A legs through queryContentL3, the L4 content-B legs
+// through queryContentB, and the L2 branches legs through
+// queryBranches after the shared failure-injection check,
+// keeping this switch exactly the L1 shape.
 func (s *repositoriesPGSeed) query(query string, args []driver.NamedValue) ([]string, [][]driver.Value, error) {
 	for _, frag := range repositoriesFakeFailOrder {
 		if err, ok := s.fail[frag]; ok && strings.Contains(query, frag) {
@@ -347,6 +387,9 @@ func (s *repositoriesPGSeed) query(query string, args []driver.NamedValue) ([]st
 				return nil, nil, err
 			}
 		}
+	}
+	if cols, vals, ok, err := s.queryContext(query, args); ok {
+		return cols, vals, err
 	}
 	if cols, vals, ok, err := s.queryContentL3(query, args); ok {
 		return cols, vals, err

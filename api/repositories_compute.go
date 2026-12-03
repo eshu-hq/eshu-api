@@ -34,8 +34,8 @@ import (
 // routes in the repositories switch; the routes still forwarding
 // behind the same flag are untouched. L1 names the two PG legs
 // (#257 list, #264 freshness), L2 the branches leg (#260), L3
-// the three content-A legs, L4 the three content-B legs; the
-// 503s the vehicle matrix pins
+// the three content-A legs, L4 the three content-B legs, L5 the
+// mixed context leg (#262); the 503s the vehicle matrix pins
 // are the local lane's answer on a flipped route, not routed
 // behavior.
 //
@@ -178,8 +178,9 @@ func (s *Server) d4RepositoriesTerminal(entry d4Route) http.HandlerFunc {
 // (#257 list, #264 freshness), L2 the branches leg (#260), L3
 // the three content-A legs (#258 by-language, #259
 // language-inventory, #267 tree), L4 the three content-B legs
-// (#261 content, #263 coverage, #265 stats); the catalog row
-// and every other repositories entry keep the core forward.
+// (#261 content, #263 coverage, #265 stats), L5 the mixed
+// context leg (#262 context); the catalog row and every other
+// repositories entry keep the core forward.
 func (s *Server) repositoriesWaveTerminal(entry d4Route) http.HandlerFunc {
 	switch entry.Path {
 	case repositoriesListPath:
@@ -200,6 +201,8 @@ func (s *Server) repositoriesWaveTerminal(entry d4Route) http.HandlerFunc {
 		return s.serveRepositoriesCoverageRouted
 	case repositoriesStatsPath:
 		return s.serveRepositoriesStatsRouted
+	case repositoriesContextPath:
+		return s.serveRepositoriesContextRouted
 	default:
 		return s.serveD4Terminated
 	}

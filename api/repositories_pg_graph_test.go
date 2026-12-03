@@ -55,6 +55,27 @@ type repositoriesFakeGraph struct {
 	// equivalence claim: the pin reads them from the graph,
 	// the fake has no graph rows carrying them.
 	graphCoverage map[string][2]int64
+	// workloadCounts maps a repo id to the DEFINES workload
+	// count the L5 context summary-counts arm serves; absent
+	// repos read 0.
+	workloadCounts map[string]int64
+	// platformCounts maps a repo id to the platform
+	// materialization count the L5 context summary-counts arm
+	// serves; absent repos read 0.
+	platformCounts map[string]int64
+	// runtimeDecls maps a repo id to its runtime declaration
+	// rows (runtime, declaration_count, resolved_count,
+	// lowest_resolved_major) for the L5 context runtime
+	// section arm; absent repos read no rows.
+	runtimeDecls map[string][][]any
+	// endpointCounts maps a repo id to the EXPOSES_ENDPOINT
+	// count the L5 context API surface arm serves; absent
+	// repos read 0, so the detail read never issues for them.
+	endpointCounts map[string]int64
+	// apiEndpoints maps a repo id to its endpoint detail rows
+	// for the L5 context API surface arm; absent repos read
+	// no rows.
+	apiEndpoints map[string][]map[string]any
 }
 
 // setGraphCoverageFromSeed wires the coverage graph-stats arm
@@ -130,6 +151,9 @@ func (s *repositoriesFakeGraphSession) Run(_ context.Context, cypher string, par
 	if err := s.f.failErr(cypher); err != nil {
 		return nil, err
 	}
+	if rows, handled := s.f.queryContextGraph(cypher, params); handled {
+		return rows, nil
+	}
 	switch {
 	case strings.Contains(cypher, "count(r) AS total"):
 		return []map[string]any{{"total": int64(countRepositories(s.f.repos, params))}}, nil
@@ -161,6 +185,12 @@ func (s *repositoriesFakeGraphSession) RunSingle(_ context.Context, cypher strin
 	s.f.stmts = append(s.f.stmts, cypher)
 	if err := s.f.failErr(cypher); err != nil {
 		return nil, err
+	}
+	if rows, handled := s.f.queryContextGraph(cypher, params); handled {
+		if len(rows) == 0 {
+			return nil, nil
+		}
+		return rows[0], nil
 	}
 	switch {
 	case strings.Contains(cypher, "count(r) AS total"):
