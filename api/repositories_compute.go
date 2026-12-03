@@ -173,8 +173,10 @@ func (s *Server) d4RepositoriesTerminal(entry d4Route) http.HandlerFunc {
 // wave entry. Each leaf adds its flipped paths here behind the
 // flag switch, one `case` per route (the arbiter rejected a single
 // all-10 switch for the flip set). L1 flips the two PG legs
-// (#257 list, #264 freshness); the catalog row and every other
-// repositories entry keep the core forward.
+// (#257 list, #264 freshness), L2 the branches leg (#260), L3
+// the three content-A legs (#258 by-language, #259
+// language-inventory, #267 tree); the catalog row and every
+// other repositories entry keep the core forward.
 func (s *Server) repositoriesWaveTerminal(entry d4Route) http.HandlerFunc {
 	switch entry.Path {
 	case repositoriesListPath:
@@ -183,6 +185,12 @@ func (s *Server) repositoriesWaveTerminal(entry d4Route) http.HandlerFunc {
 		return s.serveRepositoriesFreshnessRouted
 	case repositoriesBranchesPath:
 		return s.serveRepositoriesBranchesRouted
+	case repositoriesByLanguagePath:
+		return s.serveRepositoriesByLanguageRouted
+	case repositoriesLanguageInventoryPath:
+		return s.serveRepositoriesLanguageInventoryRouted
+	case repositoriesTreePath:
+		return s.serveRepositoriesTreeRouted
 	default:
 		return s.serveD4Terminated
 	}
