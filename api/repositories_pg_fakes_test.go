@@ -108,6 +108,24 @@ type repositoriesPGSeed struct {
 	// local_path, remote_url, repo_slug, has_remote). Repos
 	// absent here coalesce to their id, like the SQL LEFT JOIN.
 	langCatalog map[string][6]any
+	// contextEntities lists canned content_entities rows per
+	// repo id for the L5 context serve (entity_id,
+	// relative_path, entity_type, entity_name, start_line,
+	// end_line, language, source_cache, metadata JSON),
+	// backing the entry-points and infrastructure type reads.
+	contextEntities map[string][][]any
+	// manifestFacts lists canned manifest dependency fact
+	// envelope rows per repo id for the L5 context
+	// delta-overlay snapshot (fact_id, generation_id,
+	// fact_kind, stable_key, schema_version, collector_kind,
+	// fencing_token, source_confidence, source_system,
+	// source_fact_key, source_uri, source_record_id,
+	// observed_at, is_tombstone, payload JSON).
+	manifestFacts map[string][][]any
+	// manifestFresh carries the manifest scope freshness per
+	// repo id (active generation, status, observed_at);
+	// repos absent here read as unknown scope.
+	manifestFresh map[string][3]any
 	// stmts records every query text the fake serves, backing
 	// the L2 branches dispatch proof (L1 never consults it).
 	mu    sync.Mutex
@@ -178,39 +196,8 @@ func (c *repositoriesFakeConn) BeginTx(_ context.Context, _ driver.TxOptions) (d
 	return &repositoriesFakeTx{seed: c.seed}, nil
 }
 
-// CheckNamedValue is this driver's authority: the standard
-// database/sql scalar set passes through, ints widen to int64,
-// and []string arrives wrapped for the slug and id-list legs.
-// driver.Valuer wrappers resolve to their wire literal first
-// (array.Of renders *array.StringArray for the L3 language and
-// grant sets), mirroring what the live pgx driver sends.
-// Anything else fails closed.
-func (c *repositoriesFakeConn) CheckNamedValue(nv *driver.NamedValue) error {
-	if _, ok := nv.Value.(time.Time); !ok {
-		if valuer, ok := nv.Value.(driver.Valuer); ok {
-			resolved, err := valuer.Value()
-			if err != nil {
-				return fmt.Errorf("repositories pg fake: arg value: %w", err)
-			}
-			nv.Value = resolved
-		}
-	}
-	switch v := nv.Value.(type) {
-	case nil, string, bool, []byte, time.Time, int64, float64:
-		return nil
-	case int:
-		nv.Value = int64(v)
-		return nil
-	case int32:
-		nv.Value = int64(v)
-		return nil
-	case []string:
-		nv.Value = repositoriesFakeStringList(v)
-		return nil
-	default:
-		return fmt.Errorf("repositories pg fake: unsupported arg type %T", nv.Value)
-	}
-}
+// CheckNamedValue lives with the L5 wire-up in
+// api/repositories_context_pg_fakes_test.go (cap split).
 
 func (c *repositoriesFakeConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	c.seed.mu.Lock()
@@ -336,10 +323,12 @@ var repositoriesFakeFailOrder = []string{
 
 // query dispatches one pin SQL string to its canned rows. An
 // unmatched query fails closed with its leading fragment. The
-// L2 branches legs dispatch through queryBranches and the L3
-// content-A legs through queryContentL3 after the shared
-// failure-injection check, keeping this switch exactly the L1
-// shape.
+// L5 context legs dispatch through queryContext first (its
+// fragments overlap the shared list reads), then the L3
+// content-A legs through queryContentL3, the L4 content-B legs
+// through queryContentB, and the L2 branches legs through
+// queryBranches after the shared failure-injection check,
+// keeping this switch exactly the L1 shape.
 func (s *repositoriesPGSeed) query(query string, args []driver.NamedValue) ([]string, [][]driver.Value, error) {
 	for _, frag := range repositoriesFakeFailOrder {
 		if err, ok := s.fail[frag]; ok && strings.Contains(query, frag) {
@@ -347,6 +336,9 @@ func (s *repositoriesPGSeed) query(query string, args []driver.NamedValue) ([]st
 				return nil, nil, err
 			}
 		}
+	}
+	if cols, vals, ok, err := s.queryContext(query, args); ok {
+		return cols, vals, err
 	}
 	if cols, vals, ok, err := s.queryContentL3(query, args); ok {
 		return cols, vals, err
