@@ -31,10 +31,10 @@ func TestCodeTopicsInvestigateProofRead(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeTopicsInvestigateScriptedHandler(t, nil)
-	srv, _, core, counter := codeTopicsInvestigateServer(t, handler, nil)
+	srv, production, core, counter := codeTopicsInvestigateServer(t, handler, nil)
 
 	before := db.queries.Load()
-	rec := serveCodeTopicsInvestigateRouted(srv, codeTopicsInvestigatePath, codeTopicsInvestigateCanonicalBody, "")
+	rec := serveCodeTopicsInvestigate(production, codeTopicsInvestigatePath, codeTopicsInvestigateCanonicalBody, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("local success = %d %q, want 200", rec.Code, rec.Body.String())
 	}
@@ -104,8 +104,8 @@ func TestCodeTopicsInvestigateBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeTopicsInvestigateUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	srv, _, _, _ := codeTopicsInvestigateServer(t, nil, nil)
-	rec := serveCodeTopicsInvestigateRouted(srv, codeTopicsInvestigatePath, codeTopicsInvestigateCanonicalBody, "")
+	_, production, _, _ := codeTopicsInvestigateServer(t, nil, nil)
+	rec := serveCodeTopicsInvestigate(production, codeTopicsInvestigatePath, codeTopicsInvestigateCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
 	}

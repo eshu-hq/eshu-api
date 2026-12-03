@@ -4,10 +4,8 @@
 package api
 
 import (
-	"context"
-	"errors"
+	"fmt"
 	"net/http"
-	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
@@ -20,38 +18,47 @@ import (
 // proved and the structure-inventory lane (#395) extended. The route
 // keeps its W6c wave entry (api/code_investigation_wave.go) and the
 // wave gate; only the terminal behind the untouched gate changes,
-// through the flag switch below, and only for topics/investigate.
-// The structure/inventory route (#395) shares the Deps shape but is
-// a different leaf and keeps its core forward here.
+// through the flag switch below selected per entry by
+// codeInvestigationWaveTerminal
+// (api/code_investigation_wave_terminal.go, the #379 dead-code
+// pattern), and only for topics/investigate. The
+// structure/inventory route (#395) shares the Deps shape but is a
+// different leaf and keeps its core forward here.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveCodeInvestigationTerminated, the core forward,
 // and the handler is never touched. Flag ON serves the shared-key
-// class locally through the investigation spelling of the shared
-// local core (serveCodeTopicsInvestigateLocalAs): the pinned
-// coreserve topic-investigation mount (MountCodeTopicInvestigation
-// over NewCodeContentReader, built by the shared code-stores base
-// over the same least-privilege content pool and union grant
-// manifest as the secrets lane — the read is kind-parameterized,
-// so no new credential class) answers in-process with zero
-// core-origin HTTP calls. Byte parity comes from running core code:
-// this lane owns no SQL and no handler bytes.
+// class locally through the shared code-flow local core
+// (api/code_flow_local.go), the same core every flow lane serves
+// through: the pinned coreserve topic-investigation mount
+// (MountCodeTopicInvestigation over NewCodeContentReader, built by
+// the shared code-stores base over the same least-privilege
+// content pool and union grant manifest as the secrets lane — the
+// read is kind-parameterized, so no new credential class) answers
+// in-process with zero core-origin HTTP calls. Byte parity comes
+// from running core code: this lane owns no SQL and no handler
+// bytes. The shared core's authorizer and deny text are identical
+// to this family's (both pass allScopes through; both deny with
+// the same fixed message), and the family and outcome filing stay
+// path-derived, so the D8 scoped/session hookup point still
+// resolves per family from the request path.
 //
 // Named divergences are the pilot's, pinned by tests: only
-// canonical repository ids resolve (Neo4j is nil in the lane deps,
-// so a name/slug selector answers core's 400 where prod resolves
-// it); the slash twin gets the library mux's 404, as core's own
-// mux answers it; the 30 s budget answers the retryable 503 when
-// the library returns without writing after expiry.
+// canonical repository ids resolve (no graph in the scripted lane
+// deps, so a name/slug selector answers core's 400 where prod
+// resolves it); the slash twin gets the library mux's 404, as
+// core's own mux answers it; the 30 s budget answers the retryable
+// 503 when the library returns without writing after expiry.
 //
 // The lane opens no drivers and no pools: the boot (shared
-// code-stores base, landing separately) builds the handler over its
-// already-opened content store and attaches it with
+// code-stores base, landing separately) builds the handler with
+// buildCodeTopicsInvestigateHandler over its already-opened stores
+// (content, graph, profile) and attaches it with
 // WithCodeTopicsInvestigateHandler. A nil handler is the
 // unconfigured lane: flag-ON calls answer the dest local 503
-// naming unconfiguredMessage and never forward. A handler mounted
-// over a literal-nil reader answers core's own store-unavailable
-// 503.
+// naming the unconfigured message and never forward. A handler
+// mounted over a literal-nil reader answers core's own
+// store-unavailable 503.
 
 // CodeTopicsInvestigateComputeEnvVar is the topics-investigate
 // compute flag. Read once at boot by the shared code-stores base;
@@ -121,53 +128,28 @@ func (s *Server) serveCodeTopicsInvestigateLocal(w http.ResponseWriter, r *http.
 	s.serveCodeTopicsInvestigateLocalAs(w, r, true)
 }
 
+// buildCodeTopicsInvestigateHandler mounts the pinned coreserve
+// topic-investigation route over deps: the exact handler the boot
+// attaches with WithCodeTopicsInvestigateHandler. deps carries the
+// boot's already-opened stores (content, graph, profile); an empty
+// Profile defaults to production inside the mount, and a nil graph
+// keeps only canonical repository ids resolving. A mount over a
+// literal-nil reader still registers and answers core's own
+// store-unavailable 503.
+func buildCodeTopicsInvestigateHandler(deps coreserve.CodeInvestigationDeps) (http.Handler, error) {
+	mux := http.NewServeMux()
+	if err := coreserve.MountCodeTopicInvestigation(mux, deps); err != nil {
+		return nil, fmt.Errorf("mount code-topics investigate: %w", err)
+	}
+	return mux, nil
+}
+
 // serveCodeTopicsInvestigateLocalAs is the topics-investigate
-// spelling of the shared local-serve shape every dark lane uses
-// (origin check → family authorizer → handler under the request
-// budget on core's shared principal → outcome filed from the answer
-// written): unconfigured origin, the investigation authorizer, then
-// the library under the request budget. It is the test seam the
-// deny branch drives. The family authorizer and deny message stay
-// investigation-spelled (not the flow family's) so the D8
-// scoped/session hookup point resolves per family.
+// spelling of the shared code-flow local core
+// (api/code_flow_local.go), kept as the test seam the deny branch
+// drives — the taint-path shape (serveCodeFlowTaintPathLocalAs).
 func (s *Server) serveCodeTopicsInvestigateLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	start := time.Now()
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	family := classifyFamily(r.URL.Path)
-	if !authorizeCodeInvestigationSharedKey(allScopes) {
-		if tel := s.telemetry; tel != nil {
-			tel.observeAuthorizer(family, decisionDeny)
-		}
-		s.dispatchOutcome(r, viaNative, outcomeDenied, 0, false)
-		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
-			codeInvestigationFamilyDenyMessage)
-		return
-	}
-	if tel := s.telemetry; tel != nil {
-		tel.observeAuthorizer(family, decisionAllow)
-	}
-	if s.codeTopicsInvestigateHandler == nil {
-		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(start))
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: code-topics investigate compute is not configured")
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), CodeTopicsInvestigateRequestBudget)
-	defer cancel()
-	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
-	s.codeTopicsInvestigateHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
-	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		// The library returned without writing after the request
-		// budget expired: answer the lane's retryable 503 (the
-		// supply-chain shape) instead of filing local_ok on an
-		// implicit empty 200.
-		sw.Header().Set("Retry-After", codeFlowLocalBudgetRetryAfter)
-		writeBackendUnavailable(sw, r, codeTopicsInvestigateBudgetMessage, reasonTimeout)
-	}
-	s.fileCodeFlowLocalOutcome(r, sw, time.Since(start))
+	s.serveCodeFlowLocalAs(w, r, allScopes, s.codeTopicsInvestigateHandler,
+		codeTopicsInvestigateBudgetMessage,
+		"eshu-api: code-topics investigate compute is not configured")
 }
