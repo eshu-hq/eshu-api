@@ -288,6 +288,12 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The cypher lane (#376) rides dark behind its own flag. ON serves
+	// through core's cypher mount on the shared stores graph opened
+	// above (cmd/eshu-api/code_cypher_boot.go).
+	if err := applyCodeCypherCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The call-chain compare lane (#373) rides dark behind its own
 	// flag. ON serves locally through the pinned coreserve compare
 	// mount over the already-opened graph stores above

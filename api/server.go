@@ -345,6 +345,16 @@ type Server struct {
 	// already-opened graph stores. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeCallGraphMetricsHandler http.Handler
+	// codeCypherCompute is the cypher compute flag (see
+	// api/code_cypher_compute.go). Default off: the route keeps its
+	// core forward. The binary wires it from
+	// ESHU_API_CODE_CYPHER_COMPUTE at boot.
+	codeCypherCompute bool
+	// codeCypherHandler is the coreserve cypher mount behind the
+	// flag-ON lane, built by buildCodeCypherHandler over the
+	// already-opened graph. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeCypherHandler http.Handler
 	// codeCallChainCompareCompute is the call-chain compare compute
 	// flag (see api/code_call_chain_compare_compute.go). Default
 	// off: the route keeps its core forward. The binary wires it
