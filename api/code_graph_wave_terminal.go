@@ -7,14 +7,16 @@ import "net/http"
 
 // codeGraphWaveTerminal picks the terminal behind the code-graph
 // wave gate for one codeGraphWave entry: the call-graph-metrics
-// route (#374) takes its flag switch, while call-chain, compare,
-// and routes/callers stay on the untouched terminated forward
-// until their own lanes land. The gate, the wave table, and the
-// OFF bytes stay frozen.
+// route (#374) and the compare route (#373) each take their flag
+// switch, while call-chain and routes/callers stay on the untouched
+// terminated forward until their own lanes land. The gate, the wave
+// table, and the OFF bytes stay frozen.
 func (s *Server) codeGraphWaveTerminal(entry codeGraphRoute) http.HandlerFunc {
 	switch entry.Path {
 	case codeCallGraphMetricsPath:
 		return s.serveCodeCallGraphMetricsRouted
+	case codeCallChainComparePath:
+		return s.serveCodeCallChainCompareRouted
 	default:
 		return s.serveCodeGraphTerminated
 	}
