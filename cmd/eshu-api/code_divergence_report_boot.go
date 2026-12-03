@@ -111,17 +111,16 @@ func codeDivergenceReportLaneHandler(rt *codeStoresRuntime) (http.Handler, []str
 	return handler, missing, nil
 }
 
-// buildCodeDivergenceReportHandler mounts core's divergence-report
-// route over the shared stores' graph backend plus core's content
-// reader on the shared content pool: the v0.8.0 code lane over the
-// graph and content stores. The backend comes from the shared
-// handle's Backend (zero resolves to GraphBackendNeo4j, as on the
-// direct mount); a nil graph reader degrades the wrapper/outlier
-// tracks to counted suppressions. A nil content pool mounts
-// degraded: the lane answers core's own store-unavailable 503.
-// The profile is local_lightweight (mirroring the lane's
-// codeDivergenceReportProfile, unexported in api): production has
-// no divergence ceiling, so the lane never serves authoritatively.
+// buildCodeDivergenceReportHandler mounts the flag-ON lane over
+// the shared stores through the api builder the parity tests
+// prove (api.NewCodeDivergenceReportHandler), so boot and tests
+// share one mount site and one profile. A nil graph still mounts:
+// the zero GraphBackend resolves to GraphBackendNeo4j and a nil
+// graph reader degrades the wrapper/outlier tracks to counted
+// suppressions (the lane's documented degrade posture,
+// byte-pinned against the direct mount), never a forward and
+// never a panic. A nil content pool mounts degraded: the lane
+// answers core's own store-unavailable 503.
 func buildCodeDivergenceReportHandler(stores *codeStores, instruments *coreserve.Instruments) (http.Handler, error) {
 	var db *sql.DB
 	var backend coreserve.GraphBackend
@@ -133,14 +132,9 @@ func buildCodeDivergenceReportHandler(stores *codeStores, instruments *coreserve
 			query = stores.graph.Reader()
 		}
 	}
-	mux := http.NewServeMux()
-	if err := coreserve.MountCodeDivergenceReport(mux, coreserve.CodeDivergenceDeps{
-		GraphBackend: backend,
-		Content:      coreserve.NewCodeContentReader(db, instruments),
-		Neo4j:        query,
-		Profile:      coreserve.QueryProfile("local_lightweight"),
-	}); err != nil {
+	handler, err := api.NewCodeDivergenceReportHandler(db, backend, query, instruments)
+	if err != nil {
 		return nil, fmt.Errorf("mount code divergence-report: %w", err)
 	}
-	return mux, nil
+	return handler, nil
 }

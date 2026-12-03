@@ -27,7 +27,7 @@ import (
 // the handler is never touched. Flag ON serves the shared-key class
 // locally through the divergence local core below: the pinned
 // coreserve report mount (MountCodeDivergenceReport over the
-// builder's deps, mounted by newCodeDivergenceReportHandler)
+// builder's deps, mounted by NewCodeDivergenceReportHandler)
 // answers in-process with zero core-origin HTTP calls. Byte parity
 // comes from running core code: this lane owns no SQL and no
 // handler bytes.
@@ -109,10 +109,12 @@ func (s *Server) WithCodeDivergenceReportHandler(h http.Handler) *Server {
 	return s
 }
 
-// newCodeDivergenceReportHandler builds the flag-ON report
+// NewCodeDivergenceReportHandler builds the flag-ON report
 // handler over the opened stores: the pinned coreserve report
 // mount over exactly CodeDivergenceDeps{GraphBackend, Content,
-// Neo4j, Profile}. db is the opened Postgres content pool the
+// Neo4j, Profile}. The boot calls this so production mounts the
+// same builder the parity tests prove, with no second mount site
+// to drift. db is the opened Postgres content pool the
 // handler type-asserts to its divergence port through core's own
 // content reader — a nil db keeps the reader nil and the mount
 // answers core's own staying fail-closed 503 (pass a wrapped *sql.DB
@@ -122,20 +124,29 @@ func (s *Server) WithCodeDivergenceReportHandler(h http.Handler) *Server {
 // wrapper Cypher builders branch on (zero resolves to
 // GraphBackendNeo4j, as on the direct mount). neo4j is the graph
 // reader the wrapper/outlier tracks read through — nil degrades
-// those tracks to counted suppressions. Profile is the lane's
+// those tracks to counted suppressions. instruments carries the
+// lane telemetry chain (nil keeps core's staying
+// span-attributes-only behavior). Profile is the lane's
 // local_lightweight tier (production has no divergence ceiling,
 // so a zero Profile would mount the staying 501).
-func newCodeDivergenceReportHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) (http.Handler, error) {
+func NewCodeDivergenceReportHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery, instruments *coreserve.Instruments) (http.Handler, error) {
 	mux := http.NewServeMux()
 	if err := coreserve.MountCodeDivergenceReport(mux, coreserve.CodeDivergenceDeps{
 		GraphBackend: graphBackend,
-		Content:      coreserve.NewCodeContentReader(db, nil),
+		Content:      coreserve.NewCodeContentReader(db, instruments),
 		Neo4j:        neo4j,
 		Profile:      codeDivergenceReportProfile,
 	}); err != nil {
 		return nil, err
 	}
 	return mux, nil
+}
+
+// newCodeDivergenceReportHandler is the package-internal
+// spelling of NewCodeDivergenceReportHandler, kept so the
+// lane tests exercise the same mount through the short name.
+func newCodeDivergenceReportHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) (http.Handler, error) {
+	return NewCodeDivergenceReportHandler(db, graphBackend, neo4j, nil)
 }
 
 // serveCodeDivergenceReportRouted is the flag switch: OFF serves
