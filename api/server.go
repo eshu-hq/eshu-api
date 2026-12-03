@@ -344,9 +344,7 @@ type Server struct {
 	deadCodeCrossRepoHandler http.Handler // flag-ON cross-repo mount (nil: local 503).
 	codeBundlesCompute       bool         // bundles lane flag (see api/code_bundles_compute.go).
 	codeBundlesHandler       http.Handler // coreserve mount; nil answers the local 503.
-	// codeQualityInspectCompute is the quality-inspect compute flag
-	// (api/code_quality_inspect_compute.go; ESHU_API_CODE_SCAN_QUALITY_INSPECT_COMPUTE).
-	// Default off; nil mount answers the local 503.
+	// codeQualityInspectCompute is the quality-inspect compute flag (default off).
 	codeQualityInspectCompute bool
 	codeQualityInspectHandler http.Handler
 	// codeDivergenceInvestigateCompute is the divergence-investigate compute flag wired

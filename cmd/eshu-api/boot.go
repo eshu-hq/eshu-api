@@ -428,8 +428,7 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The divergence-findings lane (#380) rides dark behind its own flag: ON serves findings
-	// locally through core's findings mount, OFF keeps the core forward.
+	// #380 divergence-findings lane (dark): ON serves findings locally; OFF keeps the core forward.
 	if err := applyCodeDivergenceFindingsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
