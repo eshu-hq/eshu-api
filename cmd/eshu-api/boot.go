@@ -312,6 +312,12 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeCallChainCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The code-topics-investigate lane (#397) rides dark behind its
+	// own flag over the shared stores it mounts through
+	// (cmd/eshu-api/code_topics_investigate_boot.go).
+	if err := applyCodeTopicsInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The visualize lane (#398) rides dark behind its own flag. ON
 	// serves through core's visualize mount on the shared stores
 	// graph opened above (cmd/eshu-api/code_visualize_boot.go).
