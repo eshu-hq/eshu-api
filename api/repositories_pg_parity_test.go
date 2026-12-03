@@ -13,9 +13,10 @@ package api
 // unknown), selector reads (catalog, graph, 404 no-match, 409
 // ambiguous), annotation labels, and list projections exercise
 // the pin's real handler paths on both legs. Clock fields the
-// handlers stamp per request (freshness as_of and the truth
-// observed_at) are normalized before the byte compare and
-// asserted live separately; every other byte compares exactly,
+// handlers stamp per request (freshness as_of) or read per
+// request from PG (the truth generation observed_at) are
+// normalized before the byte compare and asserted live
+// separately; every other byte compares exactly,
 // including both Accept shapes, trailing-slash twins, and the
 // v1 alias. Dead-DB, failure-injection, and readiness shapes
 // live in the zero suite. Scoped-class denial shapes are proven
@@ -52,13 +53,16 @@ func serveRepositoriesIdentical(handler http.Handler, target, accept string) *ht
 	return rec
 }
 
-// repositoriesClockNormalize rewrites the two request-clock
-// fields before the byte compare: the freshness data as_of and
-// the truth freshness observed_at. Both stamp the serving
-// instant at second precision, so two legs can straddle a
-// second; the canned snapshot fields stay fixed and compare
-// exactly. TestRepositoriesL1FreshnessClockIsLive proves the
-// normalized fields are real timestamps on the local leg.
+// repositoriesClockNormalize rewrites the two live clock
+// fields before the byte compare: the freshness data as_of,
+// which stamps the serving instant at second precision so two
+// legs can straddle a second, and the truth freshness
+// observed_at, which is the generation observed time read from
+// PG per request (the canned seed holds it an hour back, so
+// only its date prefix is normalized). The remaining snapshot
+// fields stay fixed and compare exactly.
+// TestRepositoriesL1FreshnessClockIsLive proves both
+// normalized fields are live on the local leg.
 var repositoriesAsOfPattern = regexp.MustCompile(`"as_of":"[^"]*"`)
 
 func repositoriesClockNormalize(body string) string {
@@ -308,8 +312,14 @@ func TestRepositoriesL1FreshnessParity(t *testing.T) {
 }
 
 // TestRepositoriesL1FreshnessClockIsLive proves the normalized
-// clock fields are real request timestamps on the local leg,
-// not canned parity constants.
+// clock fields are live on the local leg, not canned parity
+// constants: as_of stamps the serving instant, while
+// observed_at is the generation observed time read from PG per
+// request — the canned seed holds it an hour back, so it
+// parses as RFC3339 but sits outside the request window by
+// construction, and only the follow case below can tell a live
+// PG read from a frozen value the date-prefix normalization
+// would hide from parity.
 func TestRepositoriesL1FreshnessClockIsLive(t *testing.T) {
 	t.Parallel()
 	before := time.Now().UTC().Truncate(time.Second)
@@ -317,23 +327,53 @@ func TestRepositoriesL1FreshnessClockIsLive(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("freshness = %d %q, want 200", rec.Code, rec.Body.String())
 	}
-	body := rec.Body.String()
-	start := strings.Index(body, `"as_of":"`)
-	if start < 0 {
-		t.Fatalf("freshness body lacks as_of: %.200q", body)
-	}
-	rest := body[start+len(`"as_of":"`):]
-	end := strings.Index(rest, `"`)
-	if end < 0 {
-		t.Fatalf("freshness as_of unterminated: %.200q", body)
-	}
-	asOf, err := time.Parse(time.RFC3339, rest[:end])
-	if err != nil {
-		t.Fatalf("as_of %q does not parse as RFC3339: %v", rest[:end], err)
-	}
+	asOf := repositoriesParseClockField(t, rec.Body.String(), "as_of")
 	if asOf.Before(before.Add(-2*time.Minute)) || asOf.After(time.Now().UTC().Add(2*time.Minute)) {
 		t.Errorf("as_of %v is not the request instant (test started %v)", asOf, before)
 	}
+	obs := repositoriesParseClockField(t, rec.Body.String(), "observed_at")
+	if obs.After(time.Now().UTC().Add(2 * time.Minute)) {
+		t.Errorf("observed_at %v is in the future (test started %v)", obs, before)
+	}
+
+	// The follow case: move the PG generation observed_at and
+	// the local leg must move its observed_at with it per
+	// request. A frozen local-leg value fails here even when it
+	// shares today's date prefix and parity normalizes it away.
+	wantObs := before.Add(-42 * time.Minute).Truncate(time.Second)
+	followSeed := repositoriesL1Seed()
+	gen := followSeed.generation["scope-1"]
+	gen[6] = wantObs
+	followSeed.generation["scope-1"] = gen
+	_, followHandler, _, _ := repositoriesL1Server(t, repositoriesSeededMux(t, followSeed), true)
+	followRec := serveRepositoriesIdentical(followHandler, "/api/v0/repositories/repo-current/freshness", "")
+	if followRec.Code != http.StatusOK {
+		t.Fatalf("follow freshness = %d %q, want 200", followRec.Code, followRec.Body.String())
+	}
+	if gotObs := repositoriesParseClockField(t, followRec.Body.String(), "observed_at"); !gotObs.Equal(wantObs) {
+		t.Errorf("follow observed_at = %v, want the moved PG generation time %v", gotObs, wantObs)
+	}
+}
+
+// repositoriesParseClockField extracts one `"name":"value"`
+// clock field from a freshness body and parses it as RFC3339.
+func repositoriesParseClockField(t *testing.T, body, name string) time.Time {
+	t.Helper()
+	key := `"` + name + `":"`
+	start := strings.Index(body, key)
+	if start < 0 {
+		t.Fatalf("freshness body lacks %s: %.200q", name, body)
+	}
+	rest := body[start+len(key):]
+	end := strings.Index(rest, `"`)
+	if end < 0 {
+		t.Fatalf("freshness %s unterminated: %.200q", name, body)
+	}
+	parsed, err := time.Parse(time.RFC3339, rest[:end])
+	if err != nil {
+		t.Fatalf("%s %q does not parse as RFC3339: %v", name, rest[:end], err)
+	}
+	return parsed
 }
 
 // repositoriesCountingMux wraps the dest library and counts
