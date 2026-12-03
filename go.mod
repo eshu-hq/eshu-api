@@ -2,6 +2,13 @@ module github.com/eshu-hq/eshu-api
 
 go 1.26.11
 
+// TEMPORARY: drop at v0.8.0 pin (coreserve v0.8.0 is not tagged yet;
+// PR eshu#12007 merging). The coordinator removes these at pin time.
+replace (
+	github.com/eshu-hq/eshu/go => /home/ubuntu/personal-repos/worktrees/eshu-coreserve-v08/go
+	github.com/eshu-hq/eshu/go/coreserve => /home/ubuntu/personal-repos/worktrees/eshu-coreserve-v08/go/coreserve
+)
+
 require (
 	github.com/beevik/etree v1.8.1
 	github.com/eshu-hq/eshu/go/apilib v0.5.0

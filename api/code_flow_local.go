@@ -4,14 +4,10 @@
 package api
 
 import (
-	"context"
-	"errors"
 	"net/http"
 	"os"
 	"strings"
 	"time"
-
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // Shared local-compute core for the code-flow dark lanes (epic
@@ -55,56 +51,13 @@ const codeFlowLocalBudget = 30 * time.Second
 // carries.
 const codeFlowLocalBudgetRetryAfter = "1"
 
-// serveCodeFlowLocalAs is the shared testable core of every
-// code-flow local lane; allScopes is the resolved caller scope
-// (always true behind the wave gate today). Order mirrors
-// serveCodeFlowTerminatedAs: unconfigured origin, the family
-// authorizer, then the library under the request budget on core's
-// shared principal. The dispatch outcome is filed from the answer
-// actually written. ON never falls back to core (ADR-0002 binary
-// ownership): a missing handler answers the dest local 503 naming
-// unconfiguredMessage, and a handler mounted over a literal-nil
-// reader answers core's own store-unavailable 503.
+// serveCodeFlowLocalAs is the code-flow spelling of the shared
+// code dark-lane local core (api/code_local.go), kept as the test
+// seam the deny branch drives. A handler mounted over a
+// literal-nil reader answers core's own store-unavailable 503.
 func (s *Server) serveCodeFlowLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, handler http.Handler, budgetMessage, unconfiguredMessage string) {
-	start := time.Now()
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	family := classifyFamily(r.URL.Path)
-	if !authorizeCodeFlowSharedKey(allScopes) {
-		if tel := s.telemetry; tel != nil {
-			tel.observeAuthorizer(family, decisionDeny)
-		}
-		s.dispatchOutcome(r, viaNative, outcomeDenied, 0, false)
-		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
-			codeFlowFamilyDenyMessage)
-		return
-	}
-	if tel := s.telemetry; tel != nil {
-		tel.observeAuthorizer(family, decisionAllow)
-	}
-	if handler == nil {
-		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(start))
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			unconfiguredMessage)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), codeFlowLocalBudget)
-	defer cancel()
-	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
-	handler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
-	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		// The library returned without writing after the request
-		// budget expired: answer the lane's retryable 503 (the
-		// supply-chain shape) instead of filing local_ok on an
-		// implicit empty 200.
-		sw.Header().Set("Retry-After", codeFlowLocalBudgetRetryAfter)
-		writeBackendUnavailable(sw, r, budgetMessage, reasonTimeout)
-	}
-	s.fileCodeFlowLocalOutcome(r, sw, time.Since(start))
+	s.serveCodeStoresLocalAs(w, r, allScopes, handler, authorizeCodeFlowSharedKey,
+		codeFlowFamilyDenyMessage, budgetMessage, unconfiguredMessage)
 }
 
 // fileCodeFlowLocalOutcome files the native-lane dispatch outcome

@@ -297,6 +297,12 @@ type Server struct {
 	// call (see api/repositories_compute.go). Zero is the
 	// RepositoriesRequestBudget default; tests shorten it.
 	repositoriesBudget time.Duration
+	// codeStoresHandler is the shared code-stores mux behind the
+	// flag-ON code lanes (see api/code_stores_compute.go). Today it
+	// mounts nothing; the per-lane leaves attach their routes. Nil
+	// is the unconfigured stores: flag-ON lanes answer the local
+	// 503 and never forward.
+	codeStoresHandler http.Handler
 	// codeFlowTaintPathCompute is the taint-path compute flag
 	// (see api/code_flow_taint_path_compute.go). Default off: the
 	// route keeps its core forward. The binary wires it from
