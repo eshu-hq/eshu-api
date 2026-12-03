@@ -80,8 +80,8 @@ type repositoriesReaderRuntime struct {
 // newRepositoriesReaderRuntime returns a runtime over the production
 // seams. It must be built after the impact reader lane, whose pool
 // it budgets with: it opens last among the reader lanes, so its
-// joint check validates the final full ten-term primary-line sum
-// (the impact lane's nine-term check becomes a prefix).
+// joint check validates the final full eleven-term primary-line
+// sum (the impact lane's ten-term check becomes a prefix).
 func newRepositoriesReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *repositoriesReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -114,10 +114,10 @@ func (rt *repositoriesReaderRuntime) source() (*repositoriesReader, []string, er
 //     pool the boot opened — auth library, admin mutation writers,
 //     delta-union reader, collector-failure reader, supply-chain
 //     reader, supply-chain suppression writer, code-flow reader,
-//     status reader, impact reader — plus this one. Overflow
-//     refuses the boot. This lane opens last, so it validates
-//     the full ten-term sum; every earlier opener validates its
-//     prefix.
+//     code-content reader, status reader, impact reader — plus this
+//     one. Overflow refuses the boot. This lane opens last, so it
+//     validates the full eleven-term sum; every earlier opener
+//     validates its prefix.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting
@@ -148,15 +148,17 @@ func (rt *repositoriesReaderRuntime) build() (*repositoriesReader, []string, err
 	supply := supplyChainReaderPerReplicaConns(rt.b)
 	suppression := supplyChainSuppressionWriterPerReplicaConns(rt.b)
 	codeFlow := codeFlowReaderPerReplicaConns(rt.b)
+	codeContent := codeContentReaderPerReplicaConns(rt.b)
 	status := statusReaderPerReplicaConns(rt.b)
 	impact := impactReaderPerReplicaConns(rt.b)
 	total := poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
 		poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
 			poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
-				poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(auth, writers), delta), collector), supply), suppression), codeFlow), status), impact), cfg.MaxConns())
+				poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
+					poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(auth, writers), delta), collector), supply), suppression), codeFlow), codeContent), status), impact), cfg.MaxConns())
 	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return nil, nil, fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d + delta-union reader %d + collector-failure reader %d + supply-chain reader %d + supply-chain suppression writer %d + code-flow reader %d + status reader %d + impact reader %d + repositories reader %d per replica, share %d): %w",
-			auth, writers, delta, collector, supply, suppression, codeFlow, status, impact, cfg.MaxConns(), poolbudget.PrimaryPerReplicaShare(), err)
+		return nil, nil, fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d + delta-union reader %d + collector-failure reader %d + supply-chain reader %d + supply-chain suppression writer %d + code-flow reader %d + code-content reader %d + status reader %d + impact reader %d + repositories reader %d per replica, share %d): %w",
+			auth, writers, delta, collector, supply, suppression, codeFlow, codeContent, status, impact, cfg.MaxConns(), poolbudget.PrimaryPerReplicaShare(), err)
 	}
 	rt.log.Info("repositories reader pool configured",
 		"per_replica_conns", cfg.MaxConns(),
