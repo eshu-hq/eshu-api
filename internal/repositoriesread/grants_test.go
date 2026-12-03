@@ -59,6 +59,8 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		`GRANT SELECT ("active_generation_id", "payload", "scope_id", "scope_kind", "source_key") ON TABLE "public"."ingestion_scopes" TO "eshu_api_repositories_read"`,
 		`GRANT SELECT ("head_sha", "indexed_at", "is_default", "name", "observed_at", "ref_kind", "repo_id") ON TABLE "public"."repository_refs" TO "eshu_api_repositories_read"`,
 		`GRANT SELECT ("phase", "readmitted_at", "repo_id", "retired_at", "retirement_id", "scope_id", "state") ON TABLE "public"."repository_retirements" TO "eshu_api_repositories_read"`,
+		`GRANT SELECT ("generation_id", "scope", "status") ON TABLE "public"."relationship_generations" TO "eshu_api_repositories_read"`,
+		`GRANT SELECT ("confidence", "details", "evidence_count", "generation_id", "rationale", "relationship_type", "resolution_source", "resolved_id", "source_entity_id", "source_repo_id", "target_entity_id", "target_repo_id") ON TABLE "public"."resolved_relationships" TO "eshu_api_repositories_read"`,
 		`GRANT SELECT ("classified_at", "evaluated_at", "last_listed_at", "liveness_window_seconds", "scope_id", "selector_id", "state", "state_cycle_count", "state_since", "successor_slug", "upstream_classification") ON TABLE "public"."repository_selection_observations" TO "eshu_api_repositories_read"`,
 		`GRANT SELECT ("activated_at", "delta_baseline_commit_sha", "delta_union_base_commit_sha", "generation_id", "ingested_at", "is_delta", "observed_at", "scope_id", "source_commit_sha", "status", "trigger_kind") ON TABLE "public"."scope_generations" TO "eshu_api_repositories_read"`,
 		`GRANT SELECT ("completed_at", "generation_id", "projection_domain", "repository_id") ON TABLE "public"."shared_projection_intents" TO "eshu_api_repositories_read"`,
