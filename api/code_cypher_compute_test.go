@@ -144,11 +144,20 @@ func serveCodeCypher(handler http.Handler, target, body, accept string) *httptes
 // reproduce.
 func codeCypherReferenceAnswer(t *testing.T, body, accept string, run func(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error)) *httptest.ResponseRecorder {
 	t.Helper()
+	return codeCypherReferenceAnswerAt(t, codeCypherComputePath, body, accept, run)
+}
+
+// codeCypherReferenceAnswerAt is codeCypherReferenceAnswer for an
+// explicit target: the slash twin and subtree probes must reproduce
+// exactly what the directly mounted handler writes for that same
+// spelling.
+func codeCypherReferenceAnswerAt(t *testing.T, target, body, accept string, run func(ctx context.Context, cypher string, params map[string]any) ([]map[string]any, error)) *httptest.ResponseRecorder {
+	t.Helper()
 	mux := http.NewServeMux()
 	if err := coreserve.MountCodeCypher(mux, coreserve.CodeCypherDeps{Neo4j: &codeCypherFakeGraph{run: run}}); err != nil {
 		t.Fatalf("MountCodeCypher: %v", err)
 	}
-	req := codeCypherAuthedPost(codeCypherComputePath, body, accept)
+	req := codeCypherAuthedPost(target, body, accept)
 	req = req.WithContext(coreserve.ContextWithSharedAuthContext(req.Context()))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
@@ -239,6 +248,25 @@ func TestCodeCypherOnServesLocally(t *testing.T) {
 			t.Errorf("%s: graph calls = %d, want 1", tc.target, got)
 		}
 	}
+	// Slash twin and subtree probe: the wave's trailing-slash
+	// pattern routes both spellings to the lane, where the library
+	// mux answers its 404 — byte for byte with the directly mounted
+	// handler for the same spelling, with zero graph reads and zero
+	// core contact.
+	beforeTwin := graph.calls.Load()
+	for _, target := range []string{codeCypherComputePath + "/", codeCypherComputePath + "/probe"} {
+		want := codeCypherReferenceAnswerAt(t, target, codeCypherQueryBodies[0], "", success)
+		if want.Code != http.StatusNotFound {
+			t.Fatalf("%s: reference answer = %d %q, want the library 404", target, want.Code, want.Body.String())
+		}
+		rec := serveCodeCypher(production, target, codeCypherQueryBodies[0], "")
+		if rec.Code != want.Code || rec.Body.String() != want.Body.String() {
+			t.Errorf("%s: %d %q\nwant %d %q", target, rec.Code, rec.Body.String(), want.Code, want.Body.String())
+		}
+	}
+	if got := graph.calls.Load() - beforeTwin; got != 0 {
+		t.Errorf("slash twin and subtree probe: graph calls = %d, want 0", got)
+	}
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
@@ -275,6 +303,15 @@ func TestCodeCypherOffRollbackRelaysByteForByte(t *testing.T) {
 	back := serveCodeCypher(production, codeCypherComputePath, codeCypherQueryBodies[0], "")
 	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || graph.calls.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, graph calls %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.calls.Load())
+	}
+
+	// Visualize stays on its terminated forward with the flag ON
+	// (its own lane lands in #398): relayed core bytes, one new
+	// core hit, zero graph calls.
+	srv.WithCodeCypherCompute(true)
+	vis := serveCodeCypher(production, codeCypherVisualizePath, codeCypherVisualizeBodies[0], "")
+	if vis.Code != off.Code || vis.Body.String() != core.body || core.hits != 3 || graph.calls.Load() != 1 {
+		t.Errorf("visualize ON = %d %q (core hits %d, graph calls %d), want the relayed core 200", vis.Code, vis.Body.String(), core.hits, graph.calls.Load())
 	}
 }
 
