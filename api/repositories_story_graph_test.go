@@ -301,6 +301,61 @@ func repositoriesStoryCapGraph() ([]map[string]any, map[string][]string, map[str
 		}
 }
 
+// repositoriesStoryInfraSeed is the infrastructure
+// truncation world: a read-model-cold repository with 5,001
+// infrastructure-typed entities, so the infrastructure
+// type read lands past its 5,000 bound and clips with the
+// infrastructure_truncated disclosure (the semantic window
+// clips too, with its own reason).
+func repositoriesStoryInfraSeed() *repositoriesPGSeed {
+	seed := repositoriesL1Seed()
+	seed.files = map[string][][]any{}
+	seed.fileCount = map[string]int64{}
+	seed.fileLanguages = map[string][][]any{}
+	seed.entityRows = map[string][][]any{}
+	if seed.fileIndexedAt == nil {
+		seed.fileIndexedAt = map[string]any{}
+	}
+	if seed.contextEntities == nil {
+		seed.contextEntities = map[string][][]any{}
+	}
+	idx := seed.built.Add(-1 * time.Hour)
+	const repo = "repo-infraover"
+	for i := 0; i < 10; i++ {
+		seed.files[repo] = append(seed.files[repo], []any{
+			repo, fmt.Sprintf("infra/r%02d.tf", i),
+			repositoriesContentCurSHA, "", "hash", int64(10), "terraform", "",
+		})
+	}
+	seed.fileCount[repo] = 10
+	seed.fileLanguages[repo] = [][]any{{"terraform", int64(10)}}
+	seed.fileIndexedAt[repo] = idx
+	ents := make([][]any, 0, 5001)
+	for i := 0; i < 5001; i++ {
+		ents = append(ents, []any{
+			fmt.Sprintf("e-infra-%05d", i), fmt.Sprintf("infra/r%05d.tf", i),
+			"TerraformResource", fmt.Sprintf("aws_instance.w%d", i),
+			int64(1), int64(30), "hcl", "", `{"source":"hashicorp/aws"}`,
+		})
+	}
+	seed.contextEntities[repo] = ents
+	seed.entityRows[repo] = [][]any{{"TerraformResource", int64(5001), idx}}
+	// Read-model-cold world (see repositoriesStoryRowsSeed).
+	seed.story = &repositoriesStoryWorld{}
+	return seed
+}
+
+// repositoriesStoryInfraGraph wires the graph row and one
+// workload/platform name each for the infra truncation
+// repo.
+func repositoriesStoryInfraGraph() ([]map[string]any, map[string][]string, map[string][]string) {
+	rows := []map[string]any{
+		repositoriesStoryGraphRow("repo-infraover", "Infraover Svc", "acme/infraover"),
+	}
+	return rows, map[string][]string{"repo-infraover": {"infra"}},
+		map[string][]string{"repo-infraover": {"p1"}}
+}
+
 // repositoriesStoryRowsGraphRow is the graph row for the
 // story-rows cap repo, plus its 501 workload names: 500
 // zero-padded names sorting first and one last name, so the

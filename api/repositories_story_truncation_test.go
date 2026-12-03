@@ -100,6 +100,40 @@ func TestRepositoriesStorySentinelParity(t *testing.T) {
 	}
 }
 
+// TestRepositoriesStoryInfraTruncationParity pins the
+// infrastructure 5,000 window: over a world with 5,001
+// infrastructure-typed entities the type read clips with
+// infrastructure_truncated (and the semantic window clips
+// with its own reason), still 200 on all three legs.
+func TestRepositoriesStoryInfraTruncationParity(t *testing.T) {
+	t.Parallel()
+	seed := repositoriesStoryInfraSeed()
+	rows, workloads, platforms := repositoriesStoryInfraGraph()
+	fake := repositoriesStoryGraph(t, seed, rows...)
+	fake.storyWorkloads["repo-infraover"] = workloads["repo-infraover"]
+	fake.storyPlatforms["repo-infraover"] = platforms["repo-infraover"]
+	library := repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake)
+	runRepositoriesStoryDifferential(t, "repositories-storyinfra",
+		[]repositoriesParityInput{
+			{"infra clips", "/api/v0/repositories/repo-infraover/story", ""},
+			{"infra clips envelope", "/api/v0/repositories/repo-infraover/story", EnvelopeMIME},
+		}, library)
+
+	rec := serveRepositoriesIdentical(library, "/api/v0/repositories/repo-infraover/story", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("story infraover = %d %q, want the handler 200", rec.Code, rec.Body.String())
+	}
+	for _, want := range []string{
+		`"infrastructure_truncated"`,
+		`"repository_semantic_read_truncated_at_5000"`,
+		`"truncated":true`,
+	} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("story infraover lacks %s (window never clipped?): %.600q", want, rec.Body.String())
+		}
+	}
+}
+
 // TestRepositoriesStoryArtifactBudgetParity pins the
 // deployment-artifact bounds: over a world with 15,001
 // content-less candidates across the anchor and two related
