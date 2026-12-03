@@ -323,6 +323,16 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
+	// codeRelationshipsCompute is the relationships compute flag
+	// (see api/code_relationships_compute.go). Default off: the
+	// route keeps its core forward. The binary wires it from
+	// ESHU_API_CODE_RELATIONSHIPS_COMPUTE at boot.
+	codeRelationshipsCompute bool
+	// codeRelationshipsHandler is the coreserve mount behind the
+	// relationships flag-ON lane, built by the boot over the
+	// already-opened stores. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeRelationshipsHandler http.Handler
 	// codeRelationshipStoryCompute is the relationship-story compute
 	// flag (see api/code_relationship_story_compute.go). Default
 	// off: the route keeps its core forward. The binary wires it
@@ -333,6 +343,16 @@ type Server struct {
 	// already-opened stores. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeRelationshipStoryHandler http.Handler
+	// codeRouteCallersCompute is the routes-callers compute flag
+	// (see api/code_routes_callers_compute.go). Default off: the
+	// route keeps its core forward. The binary wires it from
+	// ESHU_API_CODE_GRAPH_ROUTES_CALLERS_COMPUTE at boot.
+	codeRouteCallersCompute bool
+	// codeRouteCallersHandler is the coreserve mount behind the
+	// routes-callers flag-ON lane, built by the boot over the
+	// already-opened graph stores. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeRouteCallersHandler http.Handler
 	// codeImportsInvestigateCompute is the imports-investigate
 	// compute flag (see api/code_imports_investigate_compute.go).
 	// Default off: the route keeps its core forward. The binary
@@ -355,6 +375,16 @@ type Server struct {
 	// already-opened graph stores. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeCallGraphMetricsHandler http.Handler
+	// codeCypherCompute is the cypher compute flag (see
+	// api/code_cypher_compute.go). Default off: the route keeps its
+	// core forward. The binary wires it from
+	// ESHU_API_CODE_CYPHER_COMPUTE at boot.
+	codeCypherCompute bool
+	// codeCypherHandler is the coreserve cypher mount behind the
+	// flag-ON lane, built by buildCodeCypherHandler over the
+	// already-opened graph. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeCypherHandler http.Handler
 	// codeCallChainCompareCompute is the call-chain compare compute
 	// flag (see api/code_call_chain_compare_compute.go). Default
 	// off: the route keeps its core forward. The binary wires it

@@ -6,12 +6,14 @@ package api
 import "net/http"
 
 // relationshipWaveTerminal picks the terminal behind the G-b wave
-// gate for one relationshipWave entry: /code/relationships/story
-// (#391) takes its flag switch, so the dark lane sits behind the
-// untouched gate, the wave table, and its OFF bytes;
-// /code/relationships (#390) keeps its own leaf on the same gate.
+// gate for one relationshipWave entry: /code/relationships (#390)
+// and /code/relationships/story (#391) each take their flag switch,
+// so each dark lane sits behind the untouched gate, the wave table,
+// and its OFF bytes.
 func (s *Server) relationshipWaveTerminal(entry relationshipRoute) http.HandlerFunc {
 	switch entry.Path {
+	case codeRelationshipsPath:
+		return s.serveCodeRelationshipsRouted
 	case codeRelationshipStoryPath:
 		return s.serveCodeRelationshipStoryRouted
 	default:

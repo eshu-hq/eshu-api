@@ -288,6 +288,19 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The cypher lane (#376) rides dark behind its own flag. ON serves
+	// through core's cypher mount on the shared stores graph opened
+	// above (cmd/eshu-api/code_cypher_boot.go).
+	if err := applyCodeCypherCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
+	// The relationships lane (#390) rides dark behind its own flag. ON
+	// serves locally through core's relationships mount built over the
+	// shared stores above (cmd/eshu-api/code_relationships_boot.go); OFF
+	// keeps the core forward and opens nothing further.
+	if err := applyCodeRelationshipsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The relationship-story lane (#391) rides dark behind its own
 	// flag. ON serves locally through core's relationship-story
 	// mount built over the shared stores above
@@ -323,6 +336,16 @@ func (s *server) build() (*boot, error) {
 	// whose joint check sums its demand into the final full-sum
 	// validation.
 	if err := applyCodeCallGraphMetricsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
+	// The routes-callers lane (#392) rides dark behind its own
+	// flag over the shared stores above: ON mounts core's
+	// routes-callers route over the already-opened graph handle
+	// plus the guarded content pool, or answers the dest local 503
+	// when a piece is missing. It runs before the status reader,
+	// whose joint check sums its demand into the final full-sum
+	// validation.
+	if err := applyCodeRouteCallersCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
 	// The status lane (#289 pilot) rides dark behind its own flag.
