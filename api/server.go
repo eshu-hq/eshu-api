@@ -323,6 +323,18 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
+	// codeDivergenceInvestigateCompute is the
+	// divergence-investigate compute flag (see
+	// api/code_divergence_investigate_compute.go). Default off:
+	// the route keeps its core forward. The binary wires it from
+	// ESHU_API_CODE_DIVERGENCE_INVESTIGATE_COMPUTE at boot.
+	codeDivergenceInvestigateCompute bool
+	// codeDivergenceInvestigateHandler is the coreserve
+	// investigate mount behind the flag-ON lane, built by the
+	// boot over the graph and content pools. Nil is the
+	// unconfigured lane: flag-ON calls answer the local 503 and
+	// never forward.
+	codeDivergenceInvestigateHandler http.Handler
 	// codeSearchCompute is the search compute flag (see
 	// api/code_search_compute.go). Default off: the route keeps its
 	// core forward. The binary wires it from
