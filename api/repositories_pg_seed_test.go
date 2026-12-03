@@ -46,6 +46,19 @@ func repositoriesSeedGraphRepos() []map[string]any {
 	}
 }
 
+// repositoriesSeedGraphEdges is the canned DEPENDS_ON world
+// behind the shaped graph: two edges across three canned
+// repositories, so the list serve's dependency-evidence and
+// group-decoration legs read real rows instead of the empty
+// success. Targets gain the pin's is_dependency marker on both
+// parity legs identically.
+func repositoriesSeedGraphEdges() [][2]string {
+	return [][2]string{
+		{"repo-current", "repo-billing"},
+		{"repo-billing", "repo-retired"},
+	}
+}
+
 // repositoriesL1Seed is the canned PG world behind the shaped
 // graph: catalog selector reads, tombstones, freshness
 // composites, and annotation labels for the corpus.
@@ -126,9 +139,19 @@ func repositoriesTestQueryRunner(t *testing.T, factory graphread.SessionFactory)
 // pool plus the shared graph runner.
 func repositoriesMuxOver(t *testing.T, db *sql.DB) http.Handler {
 	t.Helper()
+	fake := newRepositoriesFakeGraph(repositoriesSeedGraphRepos())
+	fake.edges = repositoriesSeedGraphEdges()
+	return repositoriesMuxOverFake(t, db, fake)
+}
+
+// repositoriesMuxOverFake builds the pinned library mux over db
+// and one caller-held graph fake, so dispatch tests can inspect
+// the statements the serve issued.
+func repositoriesMuxOverFake(t *testing.T, db *sql.DB, fake *repositoriesFakeGraph) http.Handler {
+	t.Helper()
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        db,
-		Graph:                     repositoriesTestQueryRunner(t, newRepositoriesFakeGraph(repositoriesSeedGraphRepos())),
+		Graph:                     repositoriesTestQueryRunner(t, fake),
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
 	})

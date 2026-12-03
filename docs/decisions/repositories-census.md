@@ -300,6 +300,30 @@ parent list-subtree registration.
   the request instant, so the byte compare normalizes those two
   fields and a dedicated test proves they are live RFC3339
   timestamps on the local leg.
+- Hermetic graph dispatch: the graph fake answers every
+  statement the list serve issues — page count, page window,
+  the DEPENDS_ON cardinality probe, and the grouped edge read
+  (4/4 with real rows over a two-edge canned world, pinned by
+  the dispatch test through the `is_dependency` marker) — plus
+  the group-size shape for the capped path; anything still
+  undispatched fails closed in both Run and RunSingle, so
+  gutted coverage would 500 both legs instead of passing
+  empty. No seeded expectation needed updating: rows flow on
+  both legs identically, so ON-vs-standalone and
+  ON-vs-OFF-forward parity still holds byte-for-byte.
+- Flipped-subtree garbage (accept-and-document, D4 slash-twin
+  precedent, no routing change): the corpus pins four garbage
+  spellings under the flipped list subtree (`/repositories/
+  garbage`, `/{id}/bogusleg`, `/by-language/extra/deep`,
+  `/freshness/extra`) byte-identical ON vs OFF-forward — they
+  reach the library's `text/plain` 404 through the parent
+  list-subtree registration, exactly as core answers them
+  today. A future core-only route nested under `/repositories/`
+  that dest never registers would 404 locally with the flag ON
+  for the same reason. Likewise there is no `recover()` anywhere
+  in the lane: a panicking library propagates out of the
+  handler (connection abort, not the lane 503) — unreachable
+  behind the readiness gates, recorded here, no code change.
 - Read-only statelessness audit: the flipped paths perform no
   writes, claims, or audit appends — `serveRepositoriesLocalAs`
   only reads (origin check, family authorizer, request-budgeted

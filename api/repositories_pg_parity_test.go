@@ -175,7 +175,9 @@ func equalStrings(a, b []string) bool {
 // repositoriesL1ListInputs is the #257 corpus: default and
 // explicit projections in both Accepts, the closed-projection
 // and name-bound 400s, paging, trailing-slash and v1 spellings,
-// and the d4SlashSkip twins riding the flipped list subtree.
+// the d4SlashSkip twins riding the flipped list subtree, and
+// the flipped-subtree garbage spellings the local lane 404s
+// exactly as the core forward does.
 var repositoriesL1ListInputs = []repositoriesParityInput{
 	{"default full page", "/api/v0/repositories", ""},
 	{"default envelope", "/api/v0/repositories", EnvelopeMIME},
@@ -196,6 +198,10 @@ var repositoriesL1ListInputs = []repositoriesParityInput{
 	{"v1 trailing slash", "/api/v1/repositories/", ""},
 	{"slash-skip twin by-language", "/api/v0/repositories/by-language/", ""},
 	{"slash-skip twin language-inventory", "/api/v0/repositories/language-inventory/", ""},
+	{"garbage subpath", "/api/v0/repositories/garbage", ""},
+	{"bogus leg", "/api/v0/repositories/repo-current/bogusleg", ""},
+	{"deep by-language", "/api/v0/repositories/by-language/extra/deep", ""},
+	{"deep freshness", "/api/v0/repositories/repo-current/freshness/extra", ""},
 }
 
 // repositoriesL1FreshnessInputs is the #264 corpus: the verdict

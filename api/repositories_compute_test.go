@@ -107,6 +107,11 @@ var repositoriesL1LocalSubtreeTwins = map[string]bool{
 func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, core *stubCore, library *countingLibrary) {
 	t.Helper()
 
+	// Baseline the attached library: callers may have served the
+	// flipped routes through it already (the ON vehicle test
+	// does), so the matrix asserts no new library contact, not
+	// an absolute zero.
+	base := library.callCount()
 	for _, entry := range d4Wave {
 		if entry.Serve != d4ServeGated {
 			continue
@@ -164,8 +169,8 @@ func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, co
 			}
 		}
 	}
-	if got := library.callCount(); got != 0 {
-		t.Errorf("library calls = %d, want 0: only non-flipped rows reach this matrix", got)
+	if got := library.callCount() - base; got != 0 {
+		t.Errorf("library calls = %d new, want 0: only non-flipped rows reach this matrix", got)
 	}
 }
 
@@ -242,7 +247,7 @@ func TestRepositoriesVehicleFlagOnStillForwardsEverything(t *testing.T) {
 		t.Errorf("library calls = %d, want %d (one per flipped spelling)", got, len(flipped))
 	}
 
-	checkRepositoriesRoutedStillForwards(t, handler, core, &countingLibrary{})
+	checkRepositoriesRoutedStillForwards(t, handler, core, library)
 }
 
 // TestRepositoriesVehicleFlagOffIsByteIdentical pins the rollback
