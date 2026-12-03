@@ -267,6 +267,7 @@ func TestStatusReaderReusesBootTelemetry(t *testing.T) {
 			b.supplyChainSuppressionWriter = &supplyChainSuppressionWriterRuntime{tel: tel}
 		},
 		"code-flow reader": func(b *boot, tel *telemetry) { b.codeFlowReader = &codeFlowReaderRuntime{tel: tel} },
+		"code stores":      func(b *boot, tel *telemetry) { b.codeStores = &codeStoresRuntime{tel: tel} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

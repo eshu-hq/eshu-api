@@ -75,32 +75,6 @@ func serveRepositoriesRouted(t *testing.T, handler http.Handler, method, target,
 	return rec
 }
 
-// repositoriesL1FlippedPaths are the L1 PG legs: their
-// shared-key class answers locally behind the flag, so the
-// routed-forward matrix below skips them (their routing is
-// pinned per leaf by the parity and zero suites).
-var repositoriesL1FlippedPaths = map[string]bool{
-	repositoriesListPath:      true,
-	repositoriesFreshnessPath: true,
-}
-
-// repositoriesL2FlippedPaths are the L2 graph legs: the
-// flipped branches route, skipped by the routed-forward
-// matrix for the same reason (pinned per leaf instead).
-var repositoriesL2FlippedPaths = map[string]bool{
-	repositoriesBranchesPath: true,
-}
-
-// repositoriesL1LocalSubtreeTwins are the two d4SlashSkip
-// spellings whose slash form rides the parent list-subtree
-// registration (no exact twin is mounted): behind the flag they
-// reach the flipped list terminal and answer the library, never
-// core. Their equality is pinned per leaf by the parity suite.
-var repositoriesL1LocalSubtreeTwins = map[string]bool{
-	"/api/v0/repositories/by-language/":        true,
-	"/api/v0/repositories/language-inventory/": true,
-}
-
 // checkRepositoriesRoutedStillForwards pins the routed
 // guarantee every non-flipped gated D4 row meets identically in
 // both flag states (OFF==ON routing, the proportionate form of
@@ -108,9 +82,14 @@ var repositoriesL1LocalSubtreeTwins = map[string]bool{
 // still forwards to core on its exact spelling and its
 // trailing-slash twin, and the five credential classes behave
 // exactly as the untouched gate says (shared/foreign/session
-// relay, junk/none dest-401 with zero core contact). The L1+L2
-// flipped routes and their subtree twins are skipped here and
-// pinned per leaf instead.
+// relay, junk/none dest-401 with zero core contact). The
+// L1+L2+L3+L4+L5 flipped routes and their subtree twins are
+// skipped here: their ON bytes are pinned per leaf, and their
+// OFF forward is pinned by the dual differential's per-leg
+// core-origin counting
+// (runRepositoriesDualDifferentialWithSeed asserts exactly one
+// core-origin forward per flipped input on the OFF leg and
+// zero contact on the ON leg).
 func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, core *stubCore, library *countingLibrary) {
 	t.Helper()
 
@@ -123,7 +102,7 @@ func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, co
 		if entry.Serve != d4ServeGated {
 			continue
 		}
-		if repositoriesL1FlippedPaths[entry.Path] || repositoriesL2FlippedPaths[entry.Path] {
+		if repositoriesL1FlippedPaths[entry.Path] || repositoriesL2FlippedPaths[entry.Path] || repositoriesL3FlippedPaths[entry.Path] || repositoriesL4FlippedPaths[entry.Path] || repositoriesL5FlippedPaths[entry.Path] {
 			continue
 		}
 		for _, target := range []string{entry.Path, entry.Path + "/"} {
@@ -141,15 +120,13 @@ func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, co
 		}
 	}
 
-	// Credential classes on representative rows: a still-
-	// forwarding repositories row, a d4SlashSkip row (exact
-	// spelling only — its twin rides the flipped list subtree),
-	// a parameterized row, the catalog row that never flips, one
-	// POST row, and one non-repositories row. The flipped routes'
-	// classes are pinned per leaf (parity and zero suites).
+	// Credential classes on representative rows: the catalog
+	// row that never flips, one POST row, and one
+	// non-repositories row. The flipped routes' classes are
+	// pinned per leaf (parity and zero suites); the two
+	// d4SlashSkip exact spellings flipped in L3 are covered
+	// there too, so no slash-skip row appears here.
 	for _, row := range []string{
-		"GET /api/v0/repositories/by-language",
-		"GET /api/v0/repositories/{repo_id}/content",
 		"GET /api/v0/catalog",
 		"POST /api/v0/relationships/edges",
 		"GET /api/v0/ci-cd/run-correlations",
@@ -210,8 +187,8 @@ func TestRepositoriesComputeFlagParses(t *testing.T) {
 }
 
 // TestRepositoriesVehicleFlagOnStillForwardsEverything pins the
-// L2 seam state: with the flag ON, a ready library attached, and
-// both stores ready, the three flipped routes answer the library
+// L5 seam state: with the flag ON, a ready library attached, and
+// both stores ready, the ten flipped routes answer the library
 // with zero core contact — exact spelling, trailing-slash twin,
 // and the d4SlashSkip twins riding the flipped list subtree —
 // while every other D4 row still forwards to core. The matrix is
@@ -235,12 +212,24 @@ func TestRepositoriesVehicleFlagOnStillForwardsEverything(t *testing.T) {
 	flipped := []string{
 		"/api/v0/repositories",
 		"/api/v0/repositories/",
+		"/api/v0/repositories/by-language",
 		"/api/v0/repositories/by-language/",
+		"/api/v0/repositories/language-inventory",
 		"/api/v0/repositories/language-inventory/",
 		"/api/v0/repositories/{repo_id}/freshness",
 		"/api/v0/repositories/{repo_id}/freshness/",
 		"/api/v0/repositories/{repo_id}/branches",
 		"/api/v0/repositories/{repo_id}/branches/",
+		"/api/v0/repositories/{repo_id}/tree",
+		"/api/v0/repositories/{repo_id}/tree/",
+		"/api/v0/repositories/{repo_id}/content",
+		"/api/v0/repositories/{repo_id}/content/",
+		"/api/v0/repositories/{repo_id}/coverage",
+		"/api/v0/repositories/{repo_id}/coverage/",
+		"/api/v0/repositories/{repo_id}/stats",
+		"/api/v0/repositories/{repo_id}/stats/",
+		"/api/v0/repositories/{repo_id}/context",
+		"/api/v0/repositories/{repo_id}/context/",
 	}
 	for _, target := range flipped {
 		before := core.hits
@@ -260,10 +249,15 @@ func TestRepositoriesVehicleFlagOnStillForwardsEverything(t *testing.T) {
 }
 
 // TestRepositoriesVehicleFlagOffIsByteIdentical pins the rollback
-// inverse: with the flag OFF the D4 loop serves every row,
-// repositories or not, through the untouched forward. The matrix
-// is the OFF half of the OFF==ON routing guarantee — the same
-// rows, spellings, and credential classes the ON test covers.
+// inverse: with the flag OFF the D4 loop serves every
+// non-flipped row, repositories or not, through the untouched
+// forward. The matrix is the OFF half of the OFF==ON routing
+// guarantee for the rows no leaf flipped — the same
+// non-flipped rows, spellings, and credential classes the ON
+// test covers. The flipped routes stay skipped here by design
+// (the ON vehicle test covers them as local); their OFF pin is
+// the dual differential's per-leg core-origin forward counting,
+// which the census rollback bullet cites.
 func TestRepositoriesVehicleFlagOffIsByteIdentical(t *testing.T) {
 	t.Parallel()
 

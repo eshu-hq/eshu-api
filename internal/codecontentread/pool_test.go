@@ -22,6 +22,25 @@ func connectorFor(d *scriptedDB) driver.Connector {
 	return codeflowread.WrapConnectorWithName(d, readSpanName)
 }
 
+// openOnScripted builds the content pool through Open itself, with
+// the Connector hook swapping the pgx stdlib connector for a
+// scripted one. Open's own WrapConnectorWithName call stays in the
+// chain, so the spans below pin the production path.
+func openOnScripted(t *testing.T, d *scriptedDB) *sql.DB {
+	t.Helper()
+	cfg, err := LoadConfig(envOf(map[string]string{DSNEnv: secretDSN, MaxConnsEnv: "3"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(cfg, OpenOptions{
+		Connector: func(driver.Connector) driver.Connector { return d },
+	})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	return db
+}
+
 // scriptedDB is a connector whose statements return one row (or
 // err) and count queries.
 type scriptedDB struct {
@@ -70,14 +89,17 @@ func (r *scriptedRows) Next(dest []driver.Value) error {
 	return nil
 }
 
-// TestOpenEmitsOneReadSpanPerQuery pins the connector label: the
-// content pool reuses codeflowread's span shape, but its spans read
-// "code-content read", never the code-flow label.
+// TestOpenEmitsOneReadSpanPerQuery pins the connector label through
+// the real Open path: the content pool reuses codeflowread's span
+// shape (connectorFor is the exact wrapper Open applies), but its
+// spans read "code-content read", never the code-flow label.
+// Removing Open's WrapConnectorWithName call leaves zero spans, so
+// this test fails without it.
 func TestOpenEmitsOneReadSpanPerQuery(t *testing.T) {
 	t.Parallel()
 
 	d := &scriptedDB{}
-	db := sql.OpenDB(connectorFor(d))
+	db := openOnScripted(t, d)
 	t.Cleanup(func() { _ = db.Close() })
 	var rec storespans.RecordingStoreSpans
 	ctx := storespans.WithStoreSpanRecorder(context.Background(), &rec)

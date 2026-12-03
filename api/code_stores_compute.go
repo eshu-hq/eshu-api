@@ -14,7 +14,10 @@ import "net/http"
 // opens once when ANY flag below is on.
 //
 // Flag names derive from the route path: ESHU_API_CODE_ plus the
-// path segments uppercased with / and - folded to _. OFF (default)
+// path segments uppercased with / and - folded to _. The 24 names
+// are canonical per-lane literals pinned by
+// TestCodeStoresComputeFlagsAreCanonical (route order); only the
+// exact listed value arms a lane. OFF (default)
 // is byte-for-byte today's behavior: the route keeps its core
 // forward. "1" or "true" (trimmed, case-insensitive) switches the
 // shared-key class to local computation. Rollback for every lane

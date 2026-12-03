@@ -4,7 +4,7 @@
 package main
 
 // Repositories reader runtime seams (epic eshu-hq/eshu-api#69
-// repositories wave L0): the memoized source, the ten-term
+// repositories wave L0): the memoized source, the eleven-term
 // primary-line budget (this lane opens last, so it validates the
 // full sum), the probe policy and its closed reasons, the
 // telemetry reuse order, and the boot refusals. Mirrors the
@@ -200,16 +200,19 @@ func TestRepositoriesReaderSourceRefusals(t *testing.T) {
 		env                           map[string]string
 		writer, delta, collector      int
 		supply, suppression, codeFlow int
-		status, impact                int
+		codeContent, status, impact   int
 		want                          string
 	}{
-		"max without dsn":   {map[string]string{repositoriesread.DSNEnv: "", repositoriesread.MaxConnsEnv: "4"}, 0, 0, 0, 0, 0, 0, 0, 0, repositoriesread.MaxConnsEnv},
-		"below floor":       {map[string]string{repositoriesread.MaxConnsEnv: "1"}, 0, 0, 0, 0, 0, 0, 0, 0, repositoriesread.MaxConnsEnv},
-		"reader over share": {map[string]string{repositoriesread.MaxConnsEnv: "34"}, 0, 0, 0, 0, 0, 0, 0, 0, "+ repositories reader 34"},
-		"joint over share":  {map[string]string{repositoriesread.MaxConnsEnv: "8"}, 18, 0, 4, 2, 2, 2, 2, 2, "auth 0 + adminwrite 18 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + status reader 2 + impact reader 2 + repositories reader 8"},
+		"max without dsn":   {map[string]string{repositoriesread.DSNEnv: "", repositoriesread.MaxConnsEnv: "4"}, 0, 0, 0, 0, 0, 0, 0, 0, 0, repositoriesread.MaxConnsEnv},
+		"below floor":       {map[string]string{repositoriesread.MaxConnsEnv: "1"}, 0, 0, 0, 0, 0, 0, 0, 0, 0, repositoriesread.MaxConnsEnv},
+		"reader over share": {map[string]string{repositoriesread.MaxConnsEnv: "34"}, 0, 0, 0, 0, 0, 0, 0, 0, 0, "+ repositories reader 34"},
+		"joint over share":  {map[string]string{repositoriesread.MaxConnsEnv: "8"}, 18, 0, 4, 2, 2, 2, 0, 2, 2, "auth 0 + adminwrite 18 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 2 + impact reader 2 + repositories reader 8"},
 		// Without the impact term this sum is exactly the 33 share;
-		// its 2 connections tip the ten-term sum over.
-		"impact tips the sum": {map[string]string{repositoriesread.MaxConnsEnv: "4"}, 16, 3, 2, 2, 2, 2, 2, 2, "+ impact reader 2 + repositories reader 4"},
+		// its 2 connections tip the eleven-term sum over.
+		"impact tips the sum": {map[string]string{repositoriesread.MaxConnsEnv: "4"}, 16, 3, 2, 2, 2, 2, 0, 2, 2, "+ impact reader 2 + repositories reader 4"},
+		// Without the code-content term this sum is exactly the 33
+		// share; its 2 connections tip the eleven-term sum over.
+		"code-content tips the sum": {map[string]string{repositoriesread.MaxConnsEnv: "4"}, 14, 3, 2, 2, 2, 2, 2, 2, 2, "+ code-flow reader 2 + code-content reader 2 + status reader 2 + impact reader 2 + repositories reader 4"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -231,6 +234,9 @@ func TestRepositoriesReaderSourceRefusals(t *testing.T) {
 			if tc.codeFlow > 0 {
 				b.codeFlowReader = &codeFlowReaderRuntime{db: statusFakePool(t, tc.codeFlow)}
 			}
+			if tc.codeContent > 0 {
+				b.codeStores = &codeStoresRuntime{stores: &codeStores{contentDB: statusFakePool(t, tc.codeContent)}}
+			}
 			if tc.status > 0 {
 				b.statusReader = &statusReaderRuntime{db: statusFakePool(t, tc.status)}
 			}
@@ -245,10 +251,11 @@ func TestRepositoriesReaderSourceRefusals(t *testing.T) {
 	}
 }
 
-// TestRepositoriesReaderTenTermBoundary pins the full primary-line
-// sum at the share: 14 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 4 = 33 still
-// wires the pool.
-func TestRepositoriesReaderTenTermBoundary(t *testing.T) {
+// TestRepositoriesReaderElevenTermBoundary pins the full
+// primary-line sum at the share: 14 + 3 + 2 + 2 + 2 + 2 + 0 + 2 +
+// 2 + 4 = 33 still wires the pool (the code-content lane opened
+// nothing here).
+func TestRepositoriesReaderElevenTermBoundary(t *testing.T) {
 	t.Parallel()
 
 	rt, b, _, _, _ := newTestRepositoriesReaderRuntime(t, repositoriesReaderEnv(map[string]string{repositoriesread.MaxConnsEnv: "4"}))
@@ -261,7 +268,7 @@ func TestRepositoriesReaderTenTermBoundary(t *testing.T) {
 	b.statusReader = &statusReaderRuntime{db: statusFakePool(t, 2)}
 	b.impactReader = &impactReaderRuntime{db: statusFakePool(t, 2)}
 	if reader, missing, err := rt.source(); err != nil || reader == nil || len(missing) != 0 {
-		t.Fatalf("source = (%v, %v, %v), want the ten-term sum of 33 to pass", reader, missing, err)
+		t.Fatalf("source = (%v, %v, %v), want the eleven-term sum of 33 to pass", reader, missing, err)
 	}
 }
 
@@ -316,6 +323,7 @@ func TestRepositoriesReaderReusesBootTelemetry(t *testing.T) {
 			b.supplyChainSuppressionWriter = &supplyChainSuppressionWriterRuntime{tel: tel}
 		},
 		"code-flow reader": func(b *boot, tel *telemetry) { b.codeFlowReader = &codeFlowReaderRuntime{tel: tel} },
+		"code stores":      func(b *boot, tel *telemetry) { b.codeStores = &codeStoresRuntime{tel: tel} },
 		"status reader":    func(b *boot, tel *telemetry) { b.statusReader = &statusReaderRuntime{tel: tel} },
 		"impact reader":    func(b *boot, tel *telemetry) { b.impactReader = &impactReaderRuntime{tel: tel} },
 	} {

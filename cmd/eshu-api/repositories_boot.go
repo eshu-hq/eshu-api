@@ -42,9 +42,9 @@ const (
 // applyRepositoriesCompute reads the repositories compute flag once
 // at boot and wires the lane. It runs after the impact reader,
 // before localAuth; its reader pool (repositories_reader_boot.go)
-// joins the primary line as the tenth and last term, so this
+// joins the primary line as the eleventh and last term, so this
 // lane's joint check is the final full-sum validation (the impact
-// lane's nine-term check becomes a prefix).
+// lane's ten-term check becomes a prefix).
 //
 //   - OFF (default): only the flag is read; no mux is built, the
 //     graph source is never asked, and the family keeps its core
