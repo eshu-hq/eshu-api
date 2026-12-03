@@ -17,6 +17,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+
 	"github.com/eshu-hq/eshu-api/api"
 )
 
@@ -153,6 +155,71 @@ func TestApplyCodeDeadCodeComputeWithMissingStoresServesLocal503(t *testing.T) {
 				t.Errorf("%d %s, want the lane's unconfigured 503, never a forward", rec.Code, rec.Body.String())
 			}
 		})
+	}
+}
+
+// TestApplyCodeDeadCodeComputeWithNilContentPoolDegradesToLocal503
+// pins the nil-pool guard: ON with stores present but no content
+// pool boots, logs one error naming the pool, and answers the
+// lane's unconfigured 503 — never a forward, never a mount over
+// the nil pool (core's dead-code handler would dereference it).
+func TestApplyCodeDeadCodeComputeWithNilContentPoolDegradesToLocal503(t *testing.T) {
+	t.Parallel()
+
+	core := screamingCore(t)
+	defer core.Close()
+	var logs bytes.Buffer
+	srv := api.NewServer(core.URL, "key")
+	src := (&deadCodeCountingSource{handler: http.NewServeMux(), stores: &codeStores{}}).source
+	if err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{api.DeadCodeComputeEnvVar: "true"}), src, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+		t.Fatalf("ON = %v, want a boot", err)
+	}
+	if strings.Count(logs.String(), `"level":"ERROR"`) != 1 || !strings.Contains(logs.String(), "content pool") {
+		t.Errorf("logs = %s, want one error naming the content pool", logs.String())
+	}
+	rec := bootServeDeadCode(srv, `{"language":"go"}`)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "dead-code compute is not configured") {
+		t.Errorf("%d %s, want the lane's unconfigured 503, never a forward", rec.Code, rec.Body.String())
+	}
+}
+
+// TestBuildCodeDeadCodeHandlerRefusesNilContentPool pins the build
+// guard directly: a nil stores handle or a stores handle with no
+// content pool is a build error, never a mount.
+func TestBuildCodeDeadCodeHandlerRefusesNilContentPool(t *testing.T) {
+	t.Parallel()
+
+	for name, stores := range map[string]*codeStores{
+		"nil stores":       nil,
+		"nil content pool": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := buildCodeDeadCodeHandler(stores); err == nil || !strings.Contains(err.Error(), "no content pool") {
+				t.Errorf("err = %v, want the no-content-pool build error", err)
+			}
+		})
+	}
+}
+
+// TestApplyCodeDeadCodeComputeWiresHandlerWithGraph pins the Neo4j
+// leg: ON with the shared graph present wires the lane through
+// graph.Reader() and the canonical corpus-wide scan still answers
+// locally with zero core contact.
+func TestApplyCodeDeadCodeComputeWiresHandlerWithGraph(t *testing.T) {
+	t.Parallel()
+
+	core := screamingCore(t)
+	defer core.Close()
+	stores, db := deadCodeScriptedStores(t)
+	stores.graph = &coreserve.CodeGraph{}
+	srv := api.NewServer(core.URL, "key")
+	if err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{api.DeadCodeComputeEnvVar: "1"}), (&deadCodeCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
+		t.Fatal(err)
+	}
+	rec := bootServeDeadCode(srv, `{"language":"go"}`)
+	if rec.Code != http.StatusOK || db.queries.Load() == 0 {
+		t.Errorf("wired with graph = %d %s (statements %d), want the local answer from the content pool", rec.Code, rec.Body.String(), db.queries.Load())
 	}
 }
 
