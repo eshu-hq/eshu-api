@@ -1347,3 +1347,10 @@ Flag on:
   indexed source text and fact payloads — provision exactly that set,
   grant before deploy, and re-grant before restarting on a census
   that grew.
+- L1 flips `GET /api/v0/repositories` (#257) and
+  `GET /api/v0/repositories/{repo_id}/freshness` (#264) behind
+  the same flag: both are Postgres-legged, so each needs the
+  graph opt-in and the probed reader pool, and either missing
+  answers the local 503, never a forward. The catalog row never
+  flips in this wave and keeps forwarding. Rollback stays one
+  flag.

@@ -75,25 +75,54 @@ func serveRepositoriesRouted(t *testing.T, handler http.Handler, method, target,
 	return rec
 }
 
-// checkRepositoriesRoutedStillForwards pins the L0 routed
-// guarantee both flag states must meet identically (OFF==ON
-// routing, the proportionate form of the 450-case differential):
-// every gated D4 row — GET and POST — still forwards to core on
-// its exact spelling and its trailing-slash twin, and the five
-// credential classes behave exactly as the untouched gate says
-// (shared/foreign/session relay, junk/none dest-401 with zero
-// core contact). No request reaches the library: L0 flips
-// nothing, so the ON-without-ready 503s the vehicle matrix pins
-// below are the local lane's answer once a leaf flips its route,
-// not routed L0 behavior.
+// repositoriesL1FlippedPaths are the L1 PG legs: their
+// shared-key class answers locally behind the flag, so the
+// routed-forward matrix below skips them (their routing is
+// pinned per leaf by the parity and zero suites).
+var repositoriesL1FlippedPaths = map[string]bool{
+	repositoriesListPath:      true,
+	repositoriesFreshnessPath: true,
+}
+
+// repositoriesL1LocalSubtreeTwins are the two d4SlashSkip
+// spellings whose slash form rides the parent list-subtree
+// registration (no exact twin is mounted): behind the flag they
+// reach the flipped list terminal and answer the library, never
+// core. Their equality is pinned per leaf by the parity suite.
+var repositoriesL1LocalSubtreeTwins = map[string]bool{
+	"/api/v0/repositories/by-language/":        true,
+	"/api/v0/repositories/language-inventory/": true,
+}
+
+// checkRepositoriesRoutedStillForwards pins the routed
+// guarantee every non-flipped gated D4 row meets identically in
+// both flag states (OFF==ON routing, the proportionate form of
+// the 450-case differential): each such row — GET and POST —
+// still forwards to core on its exact spelling and its
+// trailing-slash twin, and the five credential classes behave
+// exactly as the untouched gate says (shared/foreign/session
+// relay, junk/none dest-401 with zero core contact). The L1
+// flipped routes and their subtree twins are skipped here and
+// pinned per leaf instead.
 func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, core *stubCore, library *countingLibrary) {
 	t.Helper()
 
+	// Baseline the attached library: callers may have served the
+	// flipped routes through it already (the ON vehicle test
+	// does), so the matrix asserts no new library contact, not
+	// an absolute zero.
+	base := library.callCount()
 	for _, entry := range d4Wave {
 		if entry.Serve != d4ServeGated {
 			continue
 		}
+		if repositoriesL1FlippedPaths[entry.Path] {
+			continue
+		}
 		for _, target := range []string{entry.Path, entry.Path + "/"} {
+			if repositoriesL1LocalSubtreeTwins[target] {
+				continue
+			}
 			before := core.hits
 			rec := serveRepositoriesRouted(t, handler, entry.Method, target, "shared-key")
 			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
@@ -105,11 +134,13 @@ func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, co
 		}
 	}
 
-	// Credential classes on representative rows: the repositories
-	// list, a d4SlashSkip row, a parameterized row, the catalog row
-	// that never flips, one POST row, and one non-repositories row.
+	// Credential classes on representative rows: a still-
+	// forwarding repositories row, a d4SlashSkip row (exact
+	// spelling only — its twin rides the flipped list subtree),
+	// a parameterized row, the catalog row that never flips, one
+	// POST row, and one non-repositories row. The flipped routes'
+	// classes are pinned per leaf (parity and zero suites).
 	for _, row := range []string{
-		"GET /api/v0/repositories",
 		"GET /api/v0/repositories/by-language",
 		"GET /api/v0/repositories/{repo_id}/content",
 		"GET /api/v0/catalog",
@@ -138,8 +169,8 @@ func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, co
 			}
 		}
 	}
-	if got := library.callCount(); got != 0 {
-		t.Errorf("library calls = %d, want 0 while no route is flipped", got)
+	if got := library.callCount() - base; got != 0 {
+		t.Errorf("library calls = %d new, want 0: only non-flipped rows reach this matrix", got)
 	}
 }
 
@@ -171,12 +202,14 @@ func TestRepositoriesComputeFlagParses(t *testing.T) {
 	}
 }
 
-// TestRepositoriesVehicleFlagOnStillForwardsEverything pins the L0
-// seam state: with the flag ON, a ready library attached, and both
-// stores ready, every D4 row still forwards to core and never
-// touches the library — the picker names no flipped route yet,
-// and non-repositories families bypass the picker entirely. The
-// matrix is the ON half of the OFF==ON routing guarantee.
+// TestRepositoriesVehicleFlagOnStillForwardsEverything pins the
+// L1 seam state: with the flag ON, a ready library attached, and
+// both stores ready, the two flipped routes answer the library
+// with zero core contact — exact spelling, trailing-slash twin,
+// and the d4SlashSkip twins riding the flipped list subtree —
+// while every other D4 row still forwards to core. The matrix is
+// the ON half of the OFF==ON routing guarantee for the rows no
+// leaf flipped.
 func TestRepositoriesVehicleFlagOnStillForwardsEverything(t *testing.T) {
 	t.Parallel()
 
@@ -190,7 +223,31 @@ func TestRepositoriesVehicleFlagOnStillForwardsEverything(t *testing.T) {
 	srv := NewServer(upstream.URL, skeletonTestKey).
 		WithRepositoriesCompute(true).WithRepositoriesLibrary(library).
 		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
-	checkRepositoriesRoutedStillForwards(t, srv.Handler(DefaultV0Sunset), core, library)
+	handler := srv.Handler(DefaultV0Sunset)
+
+	flipped := []string{
+		"/api/v0/repositories",
+		"/api/v0/repositories/",
+		"/api/v0/repositories/by-language/",
+		"/api/v0/repositories/language-inventory/",
+		"/api/v0/repositories/{repo_id}/freshness",
+		"/api/v0/repositories/{repo_id}/freshness/",
+	}
+	for _, target := range flipped {
+		before := core.hits
+		rec := serveRepositoriesGet(handler, target)
+		if rec.Code != http.StatusOK || rec.Body.String() != `{"local":true}` {
+			t.Errorf("%s: %d %s, want the local library answer", target, rec.Code, rec.Body.String())
+		}
+		if core.hits != before {
+			t.Errorf("%s: core hits %d -> %d, want zero core contact", target, before, core.hits)
+		}
+	}
+	if got := library.callCount(); got != int64(len(flipped)) {
+		t.Errorf("library calls = %d, want %d (one per flipped spelling)", got, len(flipped))
+	}
+
+	checkRepositoriesRoutedStillForwards(t, handler, core, library)
 }
 
 // TestRepositoriesVehicleFlagOffIsByteIdentical pins the rollback
