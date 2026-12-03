@@ -114,7 +114,7 @@ var codeScanWave = []codeScanRoute{
 func (s *Server) registerCodeScanWave(mux *http.ServeMux) {
 	for _, entry := range codeScanWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.codeScanReadGate(http.HandlerFunc(s.serveCodeScanTerminated)))
+		gated := s.instrumented(viaNative, s.codeScanReadGate(s.codeScanWaveTerminal(entry)))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
