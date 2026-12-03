@@ -46,8 +46,8 @@ import (
 // Named divergences are the pilot's, pinned by tests: only
 // canonical repository ids resolve (no graph in the scripted lane
 // deps, so a name/slug selector answers core's 400 where prod
-// resolves it); the slash twin gets the library mux's 404, as
-// core's own mux answers it; the 30 s budget answers the retryable
+// resolves it); the slash twin gets the library mux's 404
+// (asserted in the lane tests); the 30 s budget answers the retryable
 // 503 when the library returns without writing after expiry.
 //
 // The lane opens no drivers and no pools: the boot (shared
