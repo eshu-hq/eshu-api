@@ -304,9 +304,25 @@ func TestCodeTopicsInvestigateOnServesLocally(t *testing.T) {
 	}
 	counter.AssertZero(t, "topics-investigate ON success")
 
+	// Slash twin probe: the wave's trailing-slash pattern routes the
+	// spelling to the lane, where the library mux answers its 404 —
+	// byte for byte with the directly mounted handler for the same
+	// spelling, with zero statements and zero core contact (the
+	// #677 parity precedent).
+	beforeTwin := db.queries.Load()
+	wantTwin := codeTopicsInvestigateReferenceAnswer(t, codeTopicsInvestigatePath+"/", codeTopicsInvestigateCanonicalBody, "", nil)
+	if wantTwin.Code != http.StatusNotFound {
+		t.Fatalf("slash twin reference answer = %d %q, want the library 404", wantTwin.Code, wantTwin.Body.String())
+	}
 	slash := serveCodeTopicsInvestigate(production, codeTopicsInvestigatePath+"/", codeTopicsInvestigateCanonicalBody, "")
-	if slash.Code != http.StatusNotFound {
-		t.Errorf("slash twin = %d %q, want the library 404", slash.Code, slash.Body.String())
+	if slash.Code != wantTwin.Code || slash.Body.String() != wantTwin.Body.String() {
+		t.Errorf("slash twin = %d %q\nwant %d %q", slash.Code, slash.Body.String(), wantTwin.Code, wantTwin.Body.String())
+	}
+	if got := db.queries.Load() - beforeTwin; got != 0 {
+		t.Errorf("slash twin: statements = %d, want 0", got)
+	}
+	if core.hits != 0 {
+		t.Errorf("slash twin: core hits = %d, want 0", core.hits)
 	}
 }
 
