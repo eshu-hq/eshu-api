@@ -12,15 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
-
-// connectorFor is the exact wrapper Open applies: codeflowread's
-// span shape relabeled with the content span name.
-func connectorFor(d *scriptedDB) driver.Connector {
-	return codeflowread.WrapConnectorWithName(d, readSpanName)
-}
 
 // openOnScripted builds the content pool through Open itself, with
 // the Connector hook swapping the pgx stdlib connector for a
@@ -91,10 +84,9 @@ func (r *scriptedRows) Next(dest []driver.Value) error {
 
 // TestOpenEmitsOneReadSpanPerQuery pins the connector label through
 // the real Open path: the content pool reuses codeflowread's span
-// shape (connectorFor is the exact wrapper Open applies), but its
-// spans read "code-content read", never the code-flow label.
-// Removing Open's WrapConnectorWithName call leaves zero spans, so
-// this test fails without it.
+// shape, but its spans read "code-content read", never the
+// code-flow label. Removing Open's WrapConnectorWithName call leaves
+// zero spans, so this test fails without it.
 func TestOpenEmitsOneReadSpanPerQuery(t *testing.T) {
 	t.Parallel()
 
