@@ -168,8 +168,8 @@ func repositoriesContextMux(t *testing.T, seed *repositoriesPGSeed, extra ...map
 }
 
 // repositoriesContextCapSeed is the 5000-file window boundary
-// world: one repository with 5001 indexed files (5000 go plus
-// one python sorting last), so the context file window
+// world: one repository with 50001 indexed files (50000 go
+// plus one python sorting last), so the context file window
 // truncates at exactly 5000 with the truncated reason. The
 // repository carries no entities, no manifest facts, and no
 // refs: those panels stay empty while the window leg clips.

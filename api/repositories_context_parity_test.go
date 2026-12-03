@@ -289,7 +289,7 @@ func runRepositoriesContextDifferential(t *testing.T, route string, inputs []rep
 }
 
 // TestRepositoriesContextTruncationParity pins the 5000-file
-// window boundary in parity: over a world with 5001 indexed
+// window boundary in parity: over a world with 50001 indexed
 // files the serve clips the file window at exactly 5000 and
 // discloses the truncation reason, still 200 on all three
 // legs.

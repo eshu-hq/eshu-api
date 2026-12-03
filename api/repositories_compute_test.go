@@ -120,9 +120,8 @@ func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, co
 		}
 	}
 
-	// Credential classes on representative rows: a still-
-	// forwarding repositories row, a parameterized row, the
-	// catalog row that never flips, one POST row, and one
+	// Credential classes on representative rows: the catalog
+	// row that never flips, one POST row, and one
 	// non-repositories row. The flipped routes' classes are
 	// pinned per leaf (parity and zero suites); the two
 	// d4SlashSkip exact spellings flipped in L3 are covered
