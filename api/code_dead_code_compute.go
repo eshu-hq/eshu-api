@@ -15,8 +15,9 @@ import (
 // (api/dead_code_wave.go) and the registerDeadCodeWave loop; only
 // the terminal behind the untouched wave gate changes, through
 // deadCodeWaveTerminal (api/dead_code_wave_terminal.go), and only
-// for the scan route — cross-repo (#378) and investigate (#379)
-// stay on the core forward until their own lanes land.
+// for the scan route — cross-repo (#378) stays on the core
+// forward until its own lane lands; investigate (#379) has its
+// own flag switch (serveDeadCodeInvestigateRouted).
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveDeadCodeTerminated, the core forward, and the
