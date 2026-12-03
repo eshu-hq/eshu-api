@@ -100,3 +100,28 @@ production wall-time claim rides them. Dest-side cost only,
 2000 iterations: local ~6.3-6.6 us/op vs relay ~48-50 us/op
 — local ran below the relay bound on both body forms;
 absolute numbers ride the escrowed live proof (census L8).
+## L7 dual-pin pair (paired bench + PG fan-out probe)
+
+`BenchmarkImpactL7LocalRead` vs `BenchmarkImpactL7RelayRead`
+(`api/impact_l7_bench_test.go`) pairs the flag-ON local lane
+(fixed-body fake library, graph- and db-ready) against the
+flag-OFF forward per dual-pin route through the same
+production chain, same dest-side boundary as the quartet.
+Dest-side cost only, 2000 iterations: local ~6.7-6.9 us/op
+per route vs relay ~49 us/op — local ran below the relay
+bound on both routes.
+
+The consumer-search PG fan-out probe
+(`api/impact_trace_pgfanout_test.go`) measures the
+deployment-trace enrichment's 5-wide statement fan-out (one
+service-name search plus at most four hostname searches, no
+semaphore in the pin) against the impactread pool at its
+default 2 connections, using a stub driver at 10 ms per
+statement: a lone request peaks at exactly 2 in flight and
+finishes in 3 waves (~30 ms); 2 and 4 concurrent requests
+all serve with zero refusals. `database/sql` waits where
+the #424 graph semaphore refused, so the fan-out costs a
+bounded latency multiplier, not lost legs
+(`BenchmarkImpactTraceConsumerSearchFanout`: ~3.7 ms/op at
+pool 2 vs ~1.4 ms/op at pool 5 on 1 ms statements). Neither
+route's flip is stopped by it (census L7 outcome).

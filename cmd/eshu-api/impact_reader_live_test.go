@@ -17,13 +17,18 @@ import (
 )
 
 // TestImpactReaderLive is the impact reader lane's least-privilege
-// live proof (epic eshu-hq/eshu-api#69 L5 head): a scratch
-// database bootstrapped by core at the pinned parent and one
-// login role holding only impactread.Grants (plus the schema
-// probe rows every reader fixture grants). The role probes
-// compatible through the real reader runtime and reads exactly
-// its granted columns; every ungranted column, the still-ungranted
-// L7 fact tables, and every write shape is 42501. It needs
+// live proof (epic eshu-hq/eshu-api#69 L5 head, extended at L7
+// for the dual-pin closure): a scratch database bootstrapped by
+// core at the pinned parent and one login role holding only
+// impactread.Grants (plus the schema probe rows every reader
+// fixture grants). The role probes compatible through the real
+// reader runtime and reads exactly its granted columns — at L7
+// including the fact-table, relationship-table, and file-leg
+// rows of the TraceContext/Entity closure (grants.go), and the
+// evidence read model's r.* shape over resolved_relationships
+// (all twelve columns granted, so its SELECT * succeeds while
+// its writes still refuse); every ungranted column and every
+// write shape is 42501. It needs
 // ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster;
 // the live-postgres CI job selects it by name and fails on a
 // skip. Live serve parity over shaped content rows rides the
@@ -72,25 +77,38 @@ func TestImpactReaderLive(t *testing.T) {
 	t.Run("granted columns read and everything else is 42501", func(t *testing.T) {
 		granted := []string{
 			`SELECT entity_id, repo_id, relative_path, entity_type, entity_name, start_line, end_line, language, source_cache, metadata FROM content_entities`,
-			`SELECT repo_id, relative_path, content, language, line_count FROM content_files`,
+			`SELECT repo_id, relative_path, commit_sha, content, content_hash, line_count, language, artifact_type FROM content_files`,
+			`SELECT repo_id, relative_path, reference_kind, reference_value FROM content_file_references`,
 			`SELECT singleton, state FROM content_substring_index_state`,
+			// L7 closure rows (grants.go): fact tables, scope
+			// catalog, and relationship read models.
+			`SELECT fact_id, scope_id, generation_id, fact_kind, is_tombstone, payload FROM fact_records`,
+			`SELECT scope_id, scope_kind, source_key, active_generation_id, payload FROM ingestion_scopes`,
+			`SELECT generation_id, scope_id, status FROM scope_generations`,
+			`SELECT generation_id, scope, status FROM relationship_generations`,
+			// The evidence read model's CTE selects r.*, so the
+			// full twelve-column expansion must succeed.
+			`SELECT * FROM resolved_relationships`,
 		}
 		denied := []string{
 			`SELECT start_byte FROM content_entities`,
 			`SELECT indexed_at FROM content_entities`,
 			`SELECT artifact_type FROM content_entities`,
 			`SELECT entity_id FROM content_entities WHERE indexed_at IS NOT NULL`,
-			`SELECT commit_sha FROM content_files`,
-			`SELECT content_hash FROM content_files`,
-			`SELECT artifact_type FROM content_files`,
-			// L7 legs stay ungranted at L5 head (doc.go
-			// REQUIRED-at-L7): the fact tables refuse here.
-			`SELECT payload FROM fact_records`,
-			`SELECT scope_id FROM ingestion_scopes`,
-			`SELECT generation_id FROM scope_generations`,
+			`SELECT indexed_at FROM content_files`,
+			`SELECT template_dialect FROM content_files`,
+			`SELECT indexed_at FROM content_file_references`,
+			`SELECT stable_fact_key FROM fact_records`,
+			`SELECT source_system FROM ingestion_scopes`,
+			`SELECT status FROM ingestion_scopes`,
+			`SELECT payload FROM scope_generations`,
+			`SELECT run_id FROM relationship_generations`,
 		}
 		for table, column := range map[string]string{
 			"content_entities": "entity_name", "content_files": "relative_path",
+			"content_file_references": "reference_value", "fact_records": "fact_kind",
+			"ingestion_scopes": "scope_kind", "scope_generations": "status",
+			"relationship_generations":      "status",
 			"content_substring_index_state": "state",
 		} {
 			denied = append(denied,
@@ -100,6 +118,13 @@ func TestImpactReaderLive(t *testing.T) {
 				`DELETE FROM `+table,
 				`TRUNCATE `+table)
 		}
+		// resolved_relationships is fully SELECT-granted (the
+		// r.* CTE), so only its writes join the denied set.
+		denied = append(denied,
+			`INSERT INTO resolved_relationships DEFAULT VALUES`,
+			`UPDATE resolved_relationships SET rationale = rationale`,
+			`DELETE FROM resolved_relationships`,
+			`TRUNCATE resolved_relationships`)
 		for _, mode := range readerPlanCacheModes {
 			for _, q := range granted {
 				if got := db.sqlStateAsMode(t, role, mode, q); got != "" {

@@ -54,11 +54,12 @@ migration-phase number for these ops).
 | #426 | trace-exposure-path | Hybrid PG-anchor + Graph | `GetEntityContent` or exact-candidate resolve (`content_entities`), then `Run` only (CALLS traversal). No PathProbe/`RunSingle` | read |
 | #427 | trace-resource-to-code | Graph only | PathProbe `ResolveAnchor` (`RunSingle`)/candidates (`Run`) + repo-path `Run` + `PathNodes`/`TraceHops`. No direct PG | read |
 
-REQUIRED (not closed by this census): the exact
+REQUIRED (closed at L7, see L7 outcome): the exact
 `TraceContext`/Entity-pin method subset and its secondary Neo4j
 reads for #419/#425, and the individual `ListRepoEntities*` SQL
-bodies (grant columns) — both are settled at the leaf that first
-needs them (L7) with digest pinning, before any flag-ON claim.
+bodies (grant columns) — settled at L7 with digest pinning
+(`internal/impactread/grants.go`,
+`internal/impactread/grants_pin_test.go`, 62 pinned files).
 
 Consistency: eventual reads over reducer-materialized graph and
 content; 1–3 separate auto-commit graph reads per request, no
@@ -433,7 +434,7 @@ grants the schema-probe rows, USAGE plus SELECT on
 |---|---|---|
 | `public` (schema) | `USAGE` | — |
 | `public.content_entities` | `SELECT` | `end_line, entity_id, entity_name, entity_type, language, metadata, relative_path, repo_id, source_cache, start_line` |
-| `public.content_files` | `SELECT` | `content, language, line_count, relative_path, repo_id` |
+| `public.content_files` | `SELECT` | `content, language, line_count, relative_path, repo_id` (L7 adds `artifact_type, commit_sha, content_hash` — see L7 outcome) |
 | `public.content_substring_index_state` | `SELECT` | `singleton, state` |
 
 The live least-privilege proof sits in
@@ -554,4 +555,130 @@ materialized code-to-cloud sink paths — remains the
 combined live PG+Neo4j lane's proof (L8), with the
 bridged-verdict telemetry signal. The leaf stays merged
 dark; the epic tick still waits on flag-on live shared-key
+## L7 outcome
+
+LANDED (dark, flag `ESHU_API_IMPACT_COMPUTE`, stacked on
+L5): the dual-pin pair flips together, last
+(`api/impact_compute_l7.go`), each on the pilot's
+two-branch shape behind both gates — graphReady and
+dbReady, since both routes are hybrid. #425
+trace-deployment-chain additionally reads the live
+pod-template and ECS stores; #419
+deployment-config-influence has no live/ECS leg; both ride
+the same `DeploymentTraceContext` backend (pin
+`family_impact_trace_deployment.go`: workload selector, then
+entity workload context, then service enrichment at
+operation `deployment_trace`).
+
+Entity/TraceContext closure (the REQUIRED above, settled
+first, before either flip): the exact ContentStore subset
+the TraceContext backend and its enrichment legs read at
+this pin, each traced to its SQL (full method-by-method
+record in `internal/impactread/grants.go`; 62 digest-pinned
+sources in `grants_pin_test.go`). Beyond the impact legs
+already granted at L5 (the wide-ten entity reads), the
+closure is: `ResolveRepository` (scope catalog),
+the `RepositoryReadModelSummary` facet (scope/workload-name/
+platform reads plus a relationship dependency count),
+`ListRepoEntitiesByTypes`, `ListFrameworkRoutes` (fact
+payload), the file legs `ListRepoFiles`, `GetFileContent`,
+`GetFileContents`, `NonBlankRepoFilePaths` (one shared
+statement set — the `commit_sha`/`content_hash`/
+`artifact_type` columns the L5 census left fail-closed are
+actually read and are now granted), the consumer search
+(`SearchFileReferenceAnyRepo` facet over
+`content_file_references` plus the substring fallback, only
+when consumers are included), sequential `ListRepoEntities`
+provisioning chains, and the `RepositoryDeploymentEvidence`
+facet fast path — whose CTE selects `r.*` from
+`resolved_relationships`, so that one table is granted all
+twelve of its migration-010 columns and no other table is
+widened by it. Checked and excluded at the pin:
+`ServiceStoryTargetSupportEvidence` and
+`DocumentationFindings` are gated to operation
+`service_story` and never run under `deployment_trace`;
+`ListCICDRunCorrelations` is not called by the artifact
+loader chain; the remaining Entity-pin reads belong to
+entity routes this lane does not serve. Secondary Neo4j
+reads are `Run`/`RunSingle` only (selector, workload
+lookup, DEFINES resolve, topology, dependencies,
+provisioning candidates, cloud and ingress legs), already
+the lane's graph surface. The L5-recorded fact rows were
+re-verified byte for byte at this pin and are granted
+unchanged. Grant census of the role at L7 (from
+`internal/impactread.Grants`; the L5-head table above gains
+the marked columns and these rows):
+
+| Object | Privilege | Columns |
+|---|---|---|
+| `public.content_file_references` | `SELECT` | `reference_kind, reference_value, relative_path, repo_id` |
+| `public.fact_records` | `SELECT` | `fact_id, fact_kind, generation_id, is_tombstone, payload, scope_id` |
+| `public.ingestion_scopes` | `SELECT` | `active_generation_id, payload, scope_id, scope_kind, source_key` |
+| `public.relationship_generations` | `SELECT` | `generation_id, scope, status` |
+| `public.resolved_relationships` | `SELECT` | all twelve (the `r.*` CTE): `confidence, details, evidence_count, generation_id, rationale, relationship_type, resolution_source, resolved_id, source_entity_id, source_repo_id, target_entity_id, target_repo_id` |
+| `public.scope_generations` | `SELECT` | `generation_id, scope_id, status` |
+
+The boot probe judges the widened manifest unchanged (it
+flattens `Grants`; its payload jsonb shape check now also
+covers `fact_records.payload` and `ingestion_scopes.payload`).
+The live least-privilege proof
+(`cmd/eshu-api/impact_reader_live_test.go`) extends to the
+new rows in the existing `live-postgres` lane: granted
+columns (including the `r.*` expansion) read, ungranted
+columns and every write are `42501`.
+
+Per route: selector entry, `RouteClaim{Credential:"shared-key"}`
+`AssertNoCorePath`, runtime counter + DefaultTransport
+tripwire at zero with the impact store span as local
+evidence, the dual differential (ON vs standalone mux, ON
+vs OFF-forward) byte-equal over the census valid bodies,
+the #425 selection surface (`evidence_detail`, `sections`,
+`direct_only`, `include_related_module_usage`, `max_depth`)
+and the #419 selector surface (`workload_id`, `environment`,
+`limit`), handler-invalid bodies, both Accept shapes,
+trailing slash, and the v1 alias over an empty fake graph
+and a dead DB (`api/impact_l7_parity_test.go`,
+`api/impact_l7_zero_test.go`), flag-ON relay preservation
+for foreign classes (scoped cross-repo withholding shapes
+stay core-judged on that relay, proven by ON-relay vs
+OFF-relay equality), the dbReady gate on both routes, and
+paired dest-side benches (`api/impact_l7_bench_test.go`,
+docs/w5-latency.md: local below the relay bound on both).
+The scanner corpus now shapes the workload-selector and
+workload-context legs, so both routes record their
+deployment statements to the first PG facet boundary at
+per-leg minimums (8 statements on the resolved probe, was
+2; `api/impact_corpus_test.go` `workloadContextLegs`).
+
+Consumer-search fan-out census (arbiter-424 ruling note 6):
+the pin's consumer search fans out one goroutine per search
+with no semaphore — one service-name search plus at most
+`IndirectEvidenceHostnameLimit` (4) hostname searches, so
+concurrent width ≤ 5 statements per request (total statements
+reach ~10-15 through sequential EXISTS/JOIN/fallback per search) — against the impactread
+pool (2 connections by default and at minimum). Measured
+(`api/impact_trace_pgfanout_test.go`, stub driver at 10 ms
+per statement, pool 2): a lone 5-wide request peaks at
+exactly 2 in flight and completes in 3 waves (~30 ms);
+2 and 4 concurrent requests all serve (~51 ms, ~101 ms)
+with zero refusals. Verdict: not the #424 collapse class —
+`database/sql` waits bounded by the request context where
+the graph slots semaphore refuses fail-fast, so the cost is
+a latency multiplier (paired bench: ~3.7 ms/op at pool 2 vs
+~1.4 ms/op at pool 5 on 1 ms statements), never a lost leg.
+Neither flip is stopped by the fan-out; raising
+`ESHU_API_IMPACT_READ_MAX_CONNS` toward the fan-out width
+is an operator latency lever, still owed to the 45/33 pool
+re-census before any live enablement.
+
+DEFER (live data parity, L8): shaped deployment rows are
+not available hermetically beyond the dead DB, so byte
+parity over real workload-context, live/ECS, and
+enrichment data — and the graph legs behind the PG facets
+— remains the combined live PG+Neo4j lane's proof, with
+the bridged-verdict telemetry signal. With L7 landed, the
+only routes still forwarding behind the flag are #424
+(held on the graph-pool decision, L4 outcome) and #426
+(L6, not yet landed on this stack). Leaves stay merged
+dark; epic ticks still wait on flag-on live shared-key
 proof and the pool re-census clearing 45/33.

@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 36 core files the Grants
+// pinnedCensusSources pins, by sha256, the 62 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261202141215-40ea787acb5d, coreserve v0.7.0 — both
@@ -28,17 +28,23 @@ import (
 // which store methods run at all (legDispatchSources below; a
 // dispatch edit can reach an uncensused leg without touching any
 // censused SQL file). The three fact-table store files
-// (ecs_task_store.go, live_evidence_store*.go) and the fact-table
-// migrations (factTableMigrations) stay pinned as the source of
-// the REQUIRED-at-L7 census in doc.go even though their grants
-// are ungranted until L7: the record must not go stale silently.
+// (ecs_task_store.go, live_evidence_store*.go), the fact-table
+// migrations (factTableMigrations), and, at L7, the
+// TraceContext/Entity closure sources (entity workload context,
+// service enrichment with its operation gates, the read-model
+// facets, the shared file statements, the consumer search, and
+// migration 010) are pinned as the census source of the L7
+// grant rows in grants.go: the record must not go stale
+// silently.
 // coreserve exports no impact-read manifest, so the dest manifest
 // rests on having read exactly this code; any edit to a pinned
 // file, a comment included, needs a reviewed re-census of
 // grants.go and a re-pin of this file — the supplyread
 // vocabulary-pin approach. The live proof (the L5-head
-// integration's live lane) is the second guard: it serves every
-// PG-legged route as a role holding only Grants.
+// integration's live lane) is the second guard: it proves columns
+// now (probe + per-column reads/writes denied as a role holding only
+// Grants); serving every PG-legged route over shaped rows is the
+// census L8 DEFER.
 var pinnedCensusSources = map[string]string{
 	"internal/query/content_reader.go":                       "ba470147f8ba3a15e2470afebfc998bc1dfc3ccb907f7f9d648c876dd8e67d87",
 	"internal/query/content_reader_by_type.go":               "7eab2154975a0ae6e5ee6df868ad04d6bd97d6473c2eaf0f23d0faba0c6e0626",
@@ -52,9 +58,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/codetopicparallel/reader.go":             "0ed9645932e5b1b34e471a47689cd8548652ad04432c09ac080864c9670e644a",
 	"internal/query/elixir_semantic_types.go":                "7b038af68a111410cb2150ff386dfa3a5e4e59c6c55f6b0ec787ff9f60d03ded",
 	// The ECS task store and both live pod-template stores are the
-	// L7 census source: pinned so the REQUIRED-at-L7 columns in
-	// doc.go cannot go stale, though Grants does not grant their
-	// tables until L7 (#425).
+	// L7 census source for the fact-table grant rows (#425).
 	"internal/query/impact/deployment/ecs_task_store.go":               "22da811ae51c0ef977e861296bd565c40a51716e9cbbd87e6724b26e46ae10e8",
 	"internal/query/impact/deployment/live_evidence_store.go":          "f10baaac30cb8e50b6a88e13f08371f102270303cd185ba2e12e2139a6f3685a",
 	"internal/query/impact/deployment/live_evidence_store_declared.go": "dd8a3bc13037118d5346b5046062e243a240399c6246b07bd8a7e58d7ca59bd0",
@@ -82,6 +86,40 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql": "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/003_fact_records.sql":      "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
+	// L7 TraceContext/Entity closure (#419/#425): the workload
+	// context and enrichment dispatch, the operation gates that
+	// exclude the service-story facets, the read-model facet
+	// SQL, the shared file statements, the consumer-search
+	// fan-out and its hostname bound, and migration 010 (the
+	// relationship tables, including the twelve
+	// resolved_relationships columns the evidence CTE's r.*
+	// requires).
+	"internal/content/artifacts/statements.go":                                     "59d10cba54c7873ecd00fbe4d57936844417f309c10619821cc9261de0938d99",
+	"internal/query/content_reader_framework_routes.go":                            "e1d237a58996dba30366950ebf4bd2c5d6670d0826178c369704ecfa7fb493f5",
+	"internal/query/content_reader_language.go":                                    "b0ce3e4d4604159e84c99585eab387274aa5dacb18cce76e79dd71e5da39e862",
+	"internal/query/content_reader_repository_catalog.go":                          "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
+	"internal/query/entity/read_admission.go":                                      "0f7338a5ee62bb257dddaed08e993e00db456973e94e6a9e51dd62b0d3ce6a05",
+	"internal/query/entity/workload_context.go":                                    "7f262b18b00f7c1df891f0d7236d47bf5dc2b12274cd65cbbb58fe567bd08f61",
+	"internal/query/entity/workload_lookup.go":                                     "85cc52ba1b9daa2cd45a1ca03e66be103a0289e403446a7766a5634f4e4561bf",
+	"internal/query/impact/deployment/consumer_enrichment_sources.go":              "bccb9bb48ad48ebe4213e5849b8512b9011353762837e1338244e34a62a46fe8",
+	"internal/query/impact/deployment/consumer_search.go":                          "29b69909d29d281aa127437b3cb0d921a9b86efc81b74883120fba8b1b32a1fa",
+	"internal/query/impact/deployment/enrichment.go":                               "ac4ed82ec0434143ceac898c4e1694f73feeb42f1ac5f0bdbb8acb1d7aa4ce30",
+	"internal/query/impact/deployment/hostnames.go":                                "72e3bb9ade7330c805b4524ed136d07382f7cdec78650e248bc365dc8504f015",
+	"internal/query/impact/deployment/workload_selection.go":                       "52589edfd13a35b4bfad3a41cb545eb038e175317f018d237f81957a0cd511f5",
+	"internal/query/impact/deployment_config_influence.go":                         "66c436c8c1a9b051974fce9b1d0c95e33670137fd60cbf443a24225c236ae1fb",
+	"internal/query/repository/context_helpers.go":                                 "57ab421827584ebfba19ced05b0bd18b6b608dcce01551d2f5955c70a763d15f",
+	"internal/query/repository/deployment_evidence_store.go":                       "6aec4c7d57df82f2de10f0767152490565a82fc7b2081fcbed202bab53b729b5",
+	"internal/query/repository/infrastructure.go":                                  "7ee440201af5c5933451c56538bc8bf62a45b8cccff16e55c8bbf00c0532b882",
+	"internal/query/repository_deployment_evidence_read_model.go":                  "a8516b536ed96f95320c746b3b734603e6f2cafe0c37a0cfe81581efc95af427",
+	"internal/query/repository_read_model_summary.go":                              "4541e2f8081d7759116abd6ac8d9a39a52a61660cad13bd83aec8b5ee11bf56b",
+	"internal/query/repositoryartifacts/repository_config_artifacts_stats.go":      "f5208c3db88dc99656c14fc28d1cf8e9755490f7847cc5ef868803e43bc213a2",
+	"internal/query/repositoryartifacts/repository_deployment_artifacts_loader.go": "842debd8f1766b681ddf614c5c071f77551d0b8e5448eceda2bfa925764be40e",
+	"internal/query/service/deployment_evidence.go":                                "c5ad61a0869393ee63f79733238e3e9be787aa268ecff851ca41ab9fc15673e6",
+	"internal/query/service/query_enrichment.go":                                   "a52e7d8327e0ef9f0020e605123a4c97b1841776dc22069ff125431da66a965f",
+	"internal/query/service/query_evidence.go":                                     "87e0ec064ec285182f4520d01a4bdeaed749d0661357cd867e0d3a1244511f89",
+	"internal/query/service/story_target_support_reads.go":                         "f8ad298facc74a9c7eb4bb29c240f88bd1cae8e355fc6e0bf188abbe818743b8",
+	"internal/query/service_alias.go":                                              "a162760dfc2b8a52d8120e473ae1c3674c5d1305140722d21106f4b40700078b",
+	"internal/storage/postgres/migrations/010_relationship_tables.sql":             "be371c26ed9c8d07d25b528f727b781edd1b3b1c536434b73e636182abe290a3",
 }
 
 // legDispatchSources is the subset of pinnedCensusSources that
@@ -97,8 +135,8 @@ var pinnedCensusSources = map[string]string{
 // set is re-censused. What this proves is exactly that — byte
 // identity of the dispatch code against the censused parent. It
 // does not prove the census complete for dispatch code outside
-// this list; the live proof (every PG-legged route served as a
-// role holding only Grants) is the guard for that.
+// this list; the live proof (column proof now; every
+// PG-legged route served over shaped rows at L8) is the guard for that.
 var legDispatchSources = []string{
 	"internal/query/family_impact_change_surface_code.go",
 	"internal/query/family_impact_trace_deployment.go",
@@ -119,9 +157,7 @@ var legDispatchSources = []string{
 }
 
 // factTableMigrations is the subset of pinnedCensusSources holding
-// the fact-table definitions the REQUIRED-at-L7 census in doc.go
-// rests on. They stay pinned while the grants are ungranted so the
-// recorded census cannot go stale silently.
+// the fact-table definitions the L7 grant rows rest on.
 var factTableMigrations = []string{
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql",
 	"internal/storage/postgres/migrations/002_scope_generations.sql",
