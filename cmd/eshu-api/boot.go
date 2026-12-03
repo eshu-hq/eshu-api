@@ -298,6 +298,16 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeDivergenceReportCompute(srv, os.Getenv, codeStores, s.log); err != nil {
 		return fail(err)
 	}
+	// The code quality-inspect lane (#389) rides dark behind its
+	// own flag. ON mounts core's quality-inspect route over the
+	// shared stores' graph reader plus the shared content reader
+	// (cmd/eshu-api/code_quality_inspect_boot.go).
+	// It runs after the shared stores it mounts through, and
+	// before the status reader, whose joint check sums the shared
+	// content demand into the final full-sum validation.
+	if err := applyCodeQualityInspectCompute(srv, os.Getenv, codeStores, s.log); err != nil {
+		return fail(err)
+	}
 	// The search lane (#393) rides dark behind its own flag. ON
 	// serves locally through core's search mount built over the
 	// shared stores above (cmd/eshu-api/code_search_boot.go),
@@ -341,6 +351,15 @@ func (s *server) build() (*boot, error) {
 	// the content pool. It runs right after the stores it mounts
 	// over, and before the status reader.
 	if err := applyCodeStructureInventoryCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
+	// The symbol-search lane (#396) rides dark behind its own
+	// flag. ON serves locally through core's symbol-search mount
+	// built over the shared stores above
+	// (cmd/eshu-api/code_symbol_search_boot.go), threading the
+	// optional hybrid ranker from the environment; OFF keeps the
+	// core forward and opens nothing further.
+	if err := applyCodeSymbolSearchCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
 	// The cypher lane (#376) rides dark behind its own flag. ON serves

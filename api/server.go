@@ -340,6 +340,12 @@ type Server struct {
 	codeDivergenceReportCompute bool
 	// codeDivergenceReportHandler is the flag-ON report mount (nil: local 503).
 	codeDivergenceReportHandler http.Handler
+	// codeQualityInspectCompute is the quality-inspect compute flag wired
+	// from ESHU_API_CODE_SCAN_QUALITY_INSPECT_COMPUTE
+	// (api/code_quality_inspect_compute.go). Default off.
+	codeQualityInspectCompute bool
+	// codeQualityInspectHandler is the flag-ON quality mount (nil: local 503).
+	codeQualityInspectHandler http.Handler
 	// codeDivergenceInvestigateCompute is the
 	// divergence-investigate compute flag (see
 	// api/code_divergence_investigate_compute.go). Default off:
@@ -430,6 +436,11 @@ type Server struct {
 	// already-opened stores. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeRelationshipStoryHandler http.Handler
+	// codeSymbolSearchCompute is the symbol-search compute flag
+	// (api/code_symbol_search_compute.go; ESHU_API_CODE_SYMBOL_SEARCH_COMPUTE). Default off.
+	codeSymbolSearchCompute bool
+	// codeSymbolSearchHandler is the flag-ON symbol-search mount (nil: local 503).
+	codeSymbolSearchHandler http.Handler
 	// codeRouteCallersCompute is the routes-callers compute flag
 	// (see api/code_routes_callers_compute.go). Default off: the
 	// route keeps its core forward. The binary wires it from
