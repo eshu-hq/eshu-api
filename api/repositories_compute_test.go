@@ -83,7 +83,7 @@ func serveRepositoriesRouted(t *testing.T, handler http.Handler, method, target,
 // trailing-slash twin, and the five credential classes behave
 // exactly as the untouched gate says (shared/foreign/session
 // relay, junk/none dest-401 with zero core contact). The
-// L1+L2+L3+L4 flipped routes and their subtree twins are
+// L1+L2+L3+L4+L5 flipped routes and their subtree twins are
 // skipped here: their ON bytes are pinned per leaf, and their
 // OFF forward is pinned by the dual differential's per-leg
 // core-origin counting
@@ -102,7 +102,7 @@ func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, co
 		if entry.Serve != d4ServeGated {
 			continue
 		}
-		if repositoriesL1FlippedPaths[entry.Path] || repositoriesL2FlippedPaths[entry.Path] || repositoriesL3FlippedPaths[entry.Path] || repositoriesL4FlippedPaths[entry.Path] {
+		if repositoriesL1FlippedPaths[entry.Path] || repositoriesL2FlippedPaths[entry.Path] || repositoriesL3FlippedPaths[entry.Path] || repositoriesL4FlippedPaths[entry.Path] || repositoriesL5FlippedPaths[entry.Path] {
 			continue
 		}
 		for _, target := range []string{entry.Path, entry.Path + "/"} {
@@ -120,15 +120,13 @@ func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, co
 		}
 	}
 
-	// Credential classes on representative rows: a still-
-	// forwarding repositories row, a parameterized row, the
-	// catalog row that never flips, one POST row, and one
+	// Credential classes on representative rows: the catalog
+	// row that never flips, one POST row, and one
 	// non-repositories row. The flipped routes' classes are
 	// pinned per leaf (parity and zero suites); the two
 	// d4SlashSkip exact spellings flipped in L3 are covered
 	// there too, so no slash-skip row appears here.
 	for _, row := range []string{
-		"GET /api/v0/repositories/{repo_id}/context",
 		"GET /api/v0/catalog",
 		"POST /api/v0/relationships/edges",
 		"GET /api/v0/ci-cd/run-correlations",
@@ -189,8 +187,8 @@ func TestRepositoriesComputeFlagParses(t *testing.T) {
 }
 
 // TestRepositoriesVehicleFlagOnStillForwardsEverything pins the
-// L4 seam state: with the flag ON, a ready library attached, and
-// both stores ready, the nine flipped routes answer the library
+// L5 seam state: with the flag ON, a ready library attached, and
+// both stores ready, the ten flipped routes answer the library
 // with zero core contact — exact spelling, trailing-slash twin,
 // and the d4SlashSkip twins riding the flipped list subtree —
 // while every other D4 row still forwards to core. The matrix is
@@ -230,6 +228,8 @@ func TestRepositoriesVehicleFlagOnStillForwardsEverything(t *testing.T) {
 		"/api/v0/repositories/{repo_id}/coverage/",
 		"/api/v0/repositories/{repo_id}/stats",
 		"/api/v0/repositories/{repo_id}/stats/",
+		"/api/v0/repositories/{repo_id}/context",
+		"/api/v0/repositories/{repo_id}/context/",
 	}
 	for _, target := range flipped {
 		before := core.hits
