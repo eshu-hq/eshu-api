@@ -167,9 +167,9 @@ func TestCodeDivergenceReportOnUnconfiguredFailsClosed(t *testing.T) {
 		t.Errorf("no handler: core hits = %d, want 0", core.hits)
 	}
 
-	nilHandler, err := newCodeDivergenceReportHandler(nil, coreserve.GraphBackendNeo4j, nil)
-	if err != nil {
-		t.Fatalf("nil-db builder: %v", err)
+	nilHandler := newCodeDivergenceReportHandler(nil, coreserve.GraphBackendNeo4j, nil)
+	if nilHandler == nil {
+		t.Fatal("nil-db builder = nil, want the mounted lane")
 	}
 	_, production, core, _ = codeDivergenceReportServer(t, nilHandler, nil)
 	rec = serveCodeDivergenceReport(production, codeDivergenceReportPath, codeDivergenceReportCanonicalBody, "")

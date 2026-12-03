@@ -126,26 +126,29 @@ func (s *Server) WithCodeDivergenceReportHandler(h http.Handler) *Server {
 // reader the wrapper/outlier tracks read through — nil degrades
 // those tracks to counted suppressions. instruments carries the
 // lane telemetry chain (nil keeps core's staying
-// span-attributes-only behavior). Profile is the lane's
+// span-attributes-only behavior). The mount cannot fail: it
+// reports an error only for a nil mux (pinned coreserve v0.8.0,
+// core internal/query/codequery/code_divergence_mount.go), and
+// the mux below is freshly made, so the error is discarded
+// (same posture as the language-query lane build).
+// Profile is the lane's
 // local_lightweight tier (production has no divergence ceiling,
 // so a zero Profile would mount the staying 501).
-func NewCodeDivergenceReportHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery, instruments *coreserve.Instruments) (http.Handler, error) {
+func NewCodeDivergenceReportHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery, instruments *coreserve.Instruments) http.Handler {
 	mux := http.NewServeMux()
-	if err := coreserve.MountCodeDivergenceReport(mux, coreserve.CodeDivergenceDeps{
+	_ = coreserve.MountCodeDivergenceReport(mux, coreserve.CodeDivergenceDeps{
 		GraphBackend: graphBackend,
 		Content:      coreserve.NewCodeContentReader(db, instruments),
 		Neo4j:        neo4j,
 		Profile:      codeDivergenceReportProfile,
-	}); err != nil {
-		return nil, err
-	}
-	return mux, nil
+	})
+	return mux
 }
 
 // newCodeDivergenceReportHandler is the package-internal
 // spelling of NewCodeDivergenceReportHandler, kept so the
 // lane tests exercise the same mount through the short name.
-func newCodeDivergenceReportHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) (http.Handler, error) {
+func newCodeDivergenceReportHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) http.Handler {
 	return NewCodeDivergenceReportHandler(db, graphBackend, neo4j, nil)
 }
 

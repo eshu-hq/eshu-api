@@ -144,14 +144,14 @@ func TestBuildCodeDivergenceReportHandlerMatchesApiBuilder(t *testing.T) {
 	t.Parallel()
 
 	stores := &codeStores{}
-	bootHandler, err := buildCodeDivergenceReportHandler(stores, nil)
-	if err != nil || bootHandler == nil {
-		t.Fatalf("boot build = (%v, %v), want the mounted lane", bootHandler, err)
+	bootHandler := buildCodeDivergenceReportHandler(stores, nil)
+	if bootHandler == nil {
+		t.Fatal("boot build = nil, want the mounted lane")
 	}
 	var backend coreserve.GraphBackend
-	apiHandler, err := api.NewCodeDivergenceReportHandler(nil, backend, nil, nil)
-	if err != nil || apiHandler == nil {
-		t.Fatalf("api build = (%v, %v), want the mounted lane", apiHandler, err)
+	apiHandler := api.NewCodeDivergenceReportHandler(nil, backend, nil, nil)
+	if apiHandler == nil {
+		t.Fatal("api build = nil, want the mounted lane")
 	}
 	body := `{"repo_id":"repository:r1","kind":"exact"}`
 	bootRec := httptest.NewRecorder()
@@ -238,9 +238,9 @@ func TestApplyCodeDivergenceReportComputeCarriesLaneTelemetry(t *testing.T) {
 func TestBuildCodeDivergenceReportHandlerZeroGraphMounts(t *testing.T) {
 	t.Parallel()
 
-	handler, err := buildCodeDivergenceReportHandler(&codeStores{graph: &coreserve.CodeGraph{}}, nil)
-	if err != nil || handler == nil {
-		t.Fatalf("zero-graph build = (%v, %v), want the mounted lane", handler, err)
+	handler := buildCodeDivergenceReportHandler(&codeStores{graph: &coreserve.CodeGraph{}}, nil)
+	if handler == nil {
+		t.Fatal("zero-graph build = nil, want the mounted lane")
 	}
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost,
@@ -248,5 +248,26 @@ func TestBuildCodeDivergenceReportHandlerZeroGraphMounts(t *testing.T) {
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unavailable") {
 		t.Errorf("zero-graph = %d %q, want core's staying content-unavailable 503",
 			rec.Code, rec.Body.String())
+	}
+}
+
+// TestMountCodeDivergenceReportNilMuxContract pins the pinned-coreserve
+// (v0.8.0) mount error contract both divergence-report builds rely on
+// when discarding the mount error: MountCodeDivergenceReport fails only
+// on a nil mux (core internal/query/codequery/code_divergence_mount.go)
+// and mounts over the exact nil-tolerated deps shape the builds pass.
+// A future library dep-validation error fails here at bump time
+// instead of silently serving an empty mux in production.
+func TestMountCodeDivergenceReportNilMuxContract(t *testing.T) {
+	t.Parallel()
+
+	deps := coreserve.CodeDivergenceDeps{
+		Content: coreserve.NewCodeContentReader(nil, nil),
+	}
+	if err := coreserve.MountCodeDivergenceReport(nil, deps); err == nil {
+		t.Fatal("MountCodeDivergenceReport(nil, deps) = nil, want the nil-mux error")
+	}
+	if err := coreserve.MountCodeDivergenceReport(http.NewServeMux(), deps); err != nil {
+		t.Fatalf("MountCodeDivergenceReport(fresh mux, build deps) = %v, want nil", err)
 	}
 }

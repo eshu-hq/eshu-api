@@ -195,13 +195,13 @@ func (c *codeDivergenceReportSpanConn) QueryContext(ctx context.Context, query s
 // family the boot attaches.
 func codeDivergenceReportLaneHandler(t *testing.T, db *sql.DB) http.Handler {
 	t.Helper()
-	handler, err := newCodeDivergenceReportHandler(
+	handler := newCodeDivergenceReportHandler(
 		db,
 		coreserve.GraphBackendNeo4j,
 		nil,
 	)
-	if err != nil {
-		t.Fatalf("newCodeDivergenceReportHandler: %v", err)
+	if handler == nil {
+		t.Fatal("newCodeDivergenceReportHandler = nil, want the mounted lane")
 	}
 	return handler
 }

@@ -101,14 +101,7 @@ func codeDivergenceReportLaneHandler(rt *codeStoresRuntime) (http.Handler, []str
 	if rt.tel != nil {
 		instruments = rt.tel.instruments
 	}
-	handler, err := buildCodeDivergenceReportHandler(stores, instruments)
-	if err != nil {
-		return nil, nil, err
-	}
-	if handler == nil {
-		return nil, append(missing, "code divergence-report handler (mount returned none)"), nil
-	}
-	return handler, missing, nil
+	return buildCodeDivergenceReportHandler(stores, instruments), missing, nil
 }
 
 // buildCodeDivergenceReportHandler mounts the flag-ON lane over
@@ -120,8 +113,11 @@ func codeDivergenceReportLaneHandler(rt *codeStoresRuntime) (http.Handler, []str
 // suppressions (the lane's documented degrade posture,
 // byte-pinned against the direct mount), never a forward and
 // never a panic. A nil content pool mounts degraded: the lane
-// answers core's own store-unavailable 503.
-func buildCodeDivergenceReportHandler(stores *codeStores, instruments *coreserve.Instruments) (http.Handler, error) {
+// answers core's own store-unavailable 503. The mount cannot
+// fail (fresh mux; nil-mux contract pinned by
+// TestMountCodeDivergenceReportNilMuxContract), so there is no
+// error leg to false-green on.
+func buildCodeDivergenceReportHandler(stores *codeStores, instruments *coreserve.Instruments) http.Handler {
 	var db *sql.DB
 	var backend coreserve.GraphBackend
 	var query coreserve.GraphQuery
@@ -132,9 +128,5 @@ func buildCodeDivergenceReportHandler(stores *codeStores, instruments *coreserve
 			query = stores.graph.Reader()
 		}
 	}
-	handler, err := api.NewCodeDivergenceReportHandler(db, backend, query, instruments)
-	if err != nil {
-		return nil, fmt.Errorf("mount code divergence-report: %w", err)
-	}
-	return handler, nil
+	return api.NewCodeDivergenceReportHandler(db, backend, query, instruments)
 }
