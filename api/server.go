@@ -323,6 +323,16 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
+	// codeRelationshipStoryCompute is the relationship-story compute
+	// flag (see api/code_relationship_story_compute.go). Default
+	// off: the route keeps its core forward. The binary wires it
+	// from ESHU_API_CODE_RELATIONSHIPS_STORY_COMPUTE at boot.
+	codeRelationshipStoryCompute bool
+	// codeRelationshipStoryHandler is the coreserve story mount
+	// behind the flag-ON lane, built by the boot over the
+	// already-opened stores. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeRelationshipStoryHandler http.Handler
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.
