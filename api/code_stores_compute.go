@@ -21,17 +21,17 @@ import "net/http"
 // is its one boolean.
 const (
 	// CodeBundlesComputeEnvVar gates POST /api/v0/code/bundles.
-	CodeBundlesComputeEnvVar = "ESHU_API_CODE_BUNDLES_COMPUTE"
+	CodeBundlesComputeEnvVar = "ESHU_API_CODE_SCAN_BUNDLES_COMPUTE"
 	// CodeCallChainComputeEnvVar gates POST /api/v0/code/call-chain.
-	CodeCallChainComputeEnvVar = "ESHU_API_CODE_CALL_CHAIN_COMPUTE"
+	CodeCallChainComputeEnvVar = "ESHU_API_CODE_GRAPH_CALL_CHAIN_COMPUTE"
 	// CodeCallChainCompareComputeEnvVar gates POST
 	// /api/v0/code/call-chain/compare.
-	CodeCallChainCompareComputeEnvVar = "ESHU_API_CODE_CALL_CHAIN_COMPARE_COMPUTE"
+	CodeCallChainCompareComputeEnvVar = "ESHU_API_CODE_GRAPH_CALL_CHAIN_COMPARE_COMPUTE"
 	// CodeCallGraphMetricsComputeEnvVar gates POST
 	// /api/v0/code/call-graph/metrics.
-	CodeCallGraphMetricsComputeEnvVar = "ESHU_API_CODE_CALL_GRAPH_METRICS_COMPUTE"
+	CodeCallGraphMetricsComputeEnvVar = "ESHU_API_CODE_GRAPH_CALL_GRAPH_METRICS_COMPUTE"
 	// CodeComplexityComputeEnvVar gates POST /api/v0/code/complexity.
-	CodeComplexityComputeEnvVar = "ESHU_API_CODE_COMPLEXITY_COMPUTE"
+	CodeComplexityComputeEnvVar = "ESHU_API_CODE_SCAN_COMPLEXITY_COMPUTE"
 	// CodeCypherComputeEnvVar gates POST /api/v0/code/cypher.
 	CodeCypherComputeEnvVar = "ESHU_API_CODE_CYPHER_COMPUTE"
 	// CodeDeadCodeComputeEnvVar gates POST /api/v0/code/dead-code.
@@ -53,13 +53,13 @@ const (
 	CodeDivergenceReportComputeEnvVar = "ESHU_API_CODE_DIVERGENCE_REPORT_COMPUTE"
 	// CodeImportsInvestigateComputeEnvVar gates POST
 	// /api/v0/code/imports/investigate.
-	CodeImportsInvestigateComputeEnvVar = "ESHU_API_CODE_IMPORTS_INVESTIGATE_COMPUTE"
+	CodeImportsInvestigateComputeEnvVar = "ESHU_API_CODE_SCAN_IMPORTS_INVESTIGATE_COMPUTE"
 	// CodeLanguageQueryComputeEnvVar gates POST
 	// /api/v0/code/language-query.
 	CodeLanguageQueryComputeEnvVar = "ESHU_API_CODE_LANGUAGE_QUERY_COMPUTE"
 	// CodeQualityInspectComputeEnvVar gates POST
 	// /api/v0/code/quality/inspect.
-	CodeQualityInspectComputeEnvVar = "ESHU_API_CODE_QUALITY_INSPECT_COMPUTE"
+	CodeQualityInspectComputeEnvVar = "ESHU_API_CODE_SCAN_QUALITY_INSPECT_COMPUTE"
 	// CodeRelationshipsComputeEnvVar gates POST
 	// /api/v0/code/relationships.
 	CodeRelationshipsComputeEnvVar = "ESHU_API_CODE_RELATIONSHIPS_COMPUTE"
@@ -68,18 +68,18 @@ const (
 	CodeRelationshipsStoryComputeEnvVar = "ESHU_API_CODE_RELATIONSHIPS_STORY_COMPUTE"
 	// CodeRoutesCallersComputeEnvVar gates POST
 	// /api/v0/code/routes/callers.
-	CodeRoutesCallersComputeEnvVar = "ESHU_API_CODE_ROUTES_CALLERS_COMPUTE"
+	CodeRoutesCallersComputeEnvVar = "ESHU_API_CODE_GRAPH_ROUTES_CALLERS_COMPUTE"
 	// CodeSearchComputeEnvVar gates POST /api/v0/code/search.
 	CodeSearchComputeEnvVar = "ESHU_API_CODE_SEARCH_COMPUTE"
 	// CodeSecuritySecretsInvestigateComputeEnvVar gates POST
 	// /api/v0/code/security/secrets/investigate.
-	CodeSecuritySecretsInvestigateComputeEnvVar = "ESHU_API_CODE_SECURITY_SECRETS_INVESTIGATE_COMPUTE"
+	CodeSecuritySecretsInvestigateComputeEnvVar = "ESHU_API_CODE_SECRETS_COMPUTE"
 	// CodeStructureInventoryComputeEnvVar gates POST
 	// /api/v0/code/structure/inventory.
 	CodeStructureInventoryComputeEnvVar = "ESHU_API_CODE_STRUCTURE_INVENTORY_COMPUTE"
 	// CodeSymbolsSearchComputeEnvVar gates POST
 	// /api/v0/code/symbols/search.
-	CodeSymbolsSearchComputeEnvVar = "ESHU_API_CODE_SYMBOLS_SEARCH_COMPUTE"
+	CodeSymbolsSearchComputeEnvVar = "ESHU_API_CODE_SYMBOL_SEARCH_COMPUTE"
 	// CodeTopicsInvestigateComputeEnvVar gates POST
 	// /api/v0/code/topics/investigate.
 	CodeTopicsInvestigateComputeEnvVar = "ESHU_API_CODE_TOPICS_INVESTIGATE_COMPUTE"
