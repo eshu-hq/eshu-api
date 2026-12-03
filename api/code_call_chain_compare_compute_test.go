@@ -170,6 +170,24 @@ func TestCodeCallChainCompareComputeFlagParses(t *testing.T) {
 	}
 }
 
+// TestCodeCallChainComparePathSingleSpelling pins the two spellings
+// of the compare route path together: the production constant the
+// terminal switch matches (api/code_graph_wave_terminal.go) and the
+// test-suite constant the behavior suites share
+// (api/code_graph_conformance_test.go). The wave table stays the
+// frozen source; the production constant follows the sibling-lane
+// convention (codeFlowCfgSummaryPath and kin own their spellings
+// the same way), so the pin — not a second rename — keeps the two
+// from silently diverging.
+func TestCodeCallChainComparePathSingleSpelling(t *testing.T) {
+	t.Parallel()
+
+	if codeCallChainComparePath != codeGraphComparePath {
+		t.Fatalf("compare path spellings diverged: production %q vs test %q",
+			codeCallChainComparePath, codeGraphComparePath)
+	}
+}
+
 // TestCodeCallChainCompareCensus is the static half of the zero-core
 // claim for the compare ON lane.
 func TestCodeCallChainCompareCensus(t *testing.T) {

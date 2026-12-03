@@ -16,8 +16,8 @@ import (
 // eshu-hq/eshu-api#373): the second lane of the code-graph census.
 // The route keeps its G-a wave entry (api/code_graph_wave.go) and
 // the untouched wave gate; only the terminal behind that gate
-// changes, through a wave-terminal selector the shared graph family
-// file will add, and only for compare.
+// changes, through the wave-terminal selector in
+// api/code_graph_wave_terminal.go, and only for compare.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveCodeGraphTerminated, the core forward, and the
