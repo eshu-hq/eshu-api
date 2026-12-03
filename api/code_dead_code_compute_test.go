@@ -220,7 +220,9 @@ func TestDeadCodeBudgetExpiryAnswersRetryable503(t *testing.T) {
 	defer cancel()
 	req := deadCodeComputeRequest(deadCodeScanPath, deadCodeComputeCanonicalBody, "").WithContext(ctx)
 	rec := httptest.NewRecorder()
-	srv.serveDeadCodeLocalAs(rec, req, true)
+	srv.serveCodeStoresLocalAs(rec, req, true, silent,
+		authorizeDeadCodeSharedKey, deadCodeFamilyDenyMessage,
+		deadCodeBudgetMessage, deadCodeUnconfiguredMessage)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expiry = %d %q, want the lane retryable 503", rec.Code, rec.Body.String())
 	}
@@ -256,14 +258,17 @@ func TestDeadCodeUnconfiguredMessageText(t *testing.T) {
 
 // TestDeadCodeDenyBranch pins the family authorizer deny on the
 // dead-code lane: the documented 403 with zero statements (reached
-// only through the As seam today, as on the flow lanes).
+// through the shared-stores As seam, as on the flow lanes).
 func TestDeadCodeDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := deadCodeComputeScriptedHandler(t, nil)
 	srv, _, core, _ := deadCodeComputeServer(t, handler, nil)
 	rec := httptest.NewRecorder()
-	srv.serveDeadCodeLocalAs(rec, deadCodeComputeRequest(deadCodeScanPath, deadCodeComputeCanonicalBody, ""), false)
+	srv.serveCodeStoresLocalAs(rec,
+		deadCodeComputeRequest(deadCodeScanPath, deadCodeComputeCanonicalBody, ""),
+		false, handler, authorizeDeadCodeSharedKey, deadCodeFamilyDenyMessage,
+		deadCodeBudgetMessage, deadCodeUnconfiguredMessage)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), deadCodeFamilyDenyMessage) {
 		t.Errorf("deny = %d %q, want the family 403", rec.Code, rec.Body.String())
 	}
@@ -294,5 +299,43 @@ func TestDeadCodeFlagOffIdentical(t *testing.T) {
 		if rec.Code != http.StatusOK || rec.Body.String() != core.body {
 			t.Errorf("%s: OFF = %d %q, want the relayed core 200 %q", tc.name, rec.Code, rec.Body.String(), core.body)
 		}
+	}
+}
+
+// TestDeadCodeWaveTerminalSelector pins the selector with the flag
+// ON: the scan entry takes the flag switch and answers locally
+// with no core contact, while cross-repo (#378) and investigate
+// (#379) keep the core forward (core hit, relayed bytes) until
+// their own lanes land.
+func TestDeadCodeWaveTerminalSelector(t *testing.T) {
+	t.Parallel()
+
+	handler, db := deadCodeComputeScriptedHandler(t, nil)
+	srv, _, core, _ := deadCodeComputeServer(t, handler, nil)
+	wantStatements := deadCodeComputeCanonicalStatements(t)
+	found := false
+	for _, entry := range deadCodeWave {
+		rec := httptest.NewRecorder()
+		before := core.hits
+		srv.deadCodeWaveTerminal(entry)(rec,
+			deadCodeComputeRequest(entry.Path, deadCodeComputeCanonicalBody, ""))
+		if entry.Path == deadCodeComputePath {
+			found = true
+			if core.hits != before || rec.Code != http.StatusOK {
+				t.Errorf("%s: %d with core hits +%d, want the local answer",
+					entry.Path, rec.Code, core.hits-before)
+			}
+			continue
+		}
+		if core.hits != before+1 || rec.Body.String() != core.body {
+			t.Errorf("%s %s: %d %q (core hits +%d), want the relayed core answer",
+				entry.Method, entry.Path, rec.Code, rec.Body.String(), core.hits-before)
+		}
+	}
+	if !found {
+		t.Fatal("deadCodeWave no longer carries the scan route")
+	}
+	if got := db.queries.Load(); got != int32(wantStatements) {
+		t.Errorf("statements = %d, want %d", got, wantStatements)
 	}
 }

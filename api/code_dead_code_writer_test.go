@@ -32,7 +32,7 @@ func TestDeadCodeWriterDefaultsImplicit200(t *testing.T) {
 	// The 200 above comes from the recorder, not the writer: pin the
 	// default itself, plus that an explicit status survives a Write.
 	direct := httptest.NewRecorder()
-	bareDefault := &deadCodeLocalStatusWriter{ResponseWriter: direct}
+	bareDefault := &codeFlowLocalStatusWriter{ResponseWriter: direct}
 	if _, err := bareDefault.Write([]byte("x")); err != nil {
 		t.Fatalf("direct write: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestDeadCodeWriterDefaultsImplicit200(t *testing.T) {
 		t.Errorf("default status = %d, want the implicit 200", bareDefault.status)
 	}
 	explicit := httptest.NewRecorder()
-	explicitWriter := &deadCodeLocalStatusWriter{ResponseWriter: explicit}
+	explicitWriter := &codeFlowLocalStatusWriter{ResponseWriter: explicit}
 	explicitWriter.WriteHeader(http.StatusCreated)
 	if _, err := explicitWriter.Write([]byte("x")); err != nil {
 		t.Fatalf("explicit write: %v", err)
@@ -57,14 +57,14 @@ func TestDeadCodeWriterDefaultsImplicit200(t *testing.T) {
 	}
 }
 
-// TestDeadCodeWriterExposesUnderlying pins Unwrap: the writer must
-// expose the underlying writer for http.Hijacker/Flusher/Pusher
-// probes, exactly like the flow lane writer.
+// TestDeadCodeWriterExposesUnderlying pins Unwrap: the shared
+// writer must expose the underlying writer for
+// http.Hijacker/Flusher/Pusher probes.
 func TestDeadCodeWriterExposesUnderlying(t *testing.T) {
 	t.Parallel()
 
 	inner := httptest.NewRecorder()
-	w := &deadCodeLocalStatusWriter{ResponseWriter: inner}
+	w := &codeFlowLocalStatusWriter{ResponseWriter: inner}
 	if w.Unwrap() != http.ResponseWriter(inner) {
 		t.Fatal("Unwrap must expose the client writer")
 	}
