@@ -26,9 +26,10 @@ var errCodeCypherGraphUnopened = errors.New("eshu-api: code-cypher compute needs
 // code-stores runtime (code_stores_boot.go), following the code-flow
 // lane boot shape (code_flow_lane_boot.go): OFF keeps the core forward
 // and never calls source; ON serves locally through core's cypher
-// mount on the already-opened shared graph, or answers core's own
-// store-unavailable 503 over the unconfigured lane when a piece is
-// missing; invalid stores configuration refuses the boot.
+// mount on the already-opened shared graph, or leaves the handler
+// slot empty and the lane answers the dest local 503 naming the
+// unconfigured lane when a piece is missing; invalid stores
+// configuration refuses the boot.
 func applyCodeCypherCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
 	on := api.CodeCypherComputeEnabled(getenv)
 	srv.WithCodeCypherCompute(on)
