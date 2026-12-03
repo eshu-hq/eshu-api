@@ -323,6 +323,17 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
+	// codeDivergenceReportCompute is the divergence-report
+	// compute flag (see
+	// api/code_divergence_report_compute.go). Default off: the
+	// route keeps its core forward. The binary wires it from
+	// ESHU_API_CODE_DIVERGENCE_REPORT_COMPUTE at boot.
+	codeDivergenceReportCompute bool
+	// codeDivergenceReportHandler is the coreserve report mount
+	// behind the flag-ON lane, built by the boot over the graph and
+	// content pools. Nil is the unconfigured lane: flag-ON calls
+	// answer the local 503 and never forward.
+	codeDivergenceReportHandler http.Handler
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.

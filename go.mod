@@ -93,3 +93,7 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
+
+replace github.com/eshu-hq/eshu/go/coreserve => /home/ubuntu/personal-repos/worktrees/eshu-coreserve-v08/go/coreserve
+
+replace github.com/eshu-hq/eshu/go => /home/ubuntu/personal-repos/worktrees/eshu-coreserve-v08/go
