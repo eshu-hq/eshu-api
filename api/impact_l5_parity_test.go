@@ -58,7 +58,17 @@ func runQuartetDualDifferential(t *testing.T, tc l4RouteCase, needsDB bool) {
 	}
 	counter.AssertZero(t, "impact l5 "+tc.route+" parity")
 
-	coreServer := newLingerServer(t, library)
+	// The OFF leg must prove it forwarded, not just match bytes:
+	// the core origin is a second library instance behind a
+	// counting wrapper, so a stuck-ON switch (both legs served
+	// locally by the same mux shape) cannot pass — the OFF leg
+	// increments the core count, the ON leg must not.
+	coreHits := &countingLibrary{body: "unused"}
+	coreOrigin := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		coreHits.calls.Add(1)
+		library.ServeHTTP(w, r)
+	})
+	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
 	fwd := NewServer(coreServer.URL, skeletonTestKey).
 		WithImpactLibrary(library).WithImpactGraphReady(true)
@@ -67,10 +77,17 @@ func runQuartetDualDifferential(t *testing.T, tc l4RouteCase, needsDB bool) {
 	}
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	for _, in := range tc.inputs {
+		before := coreHits.callCount()
 		fwd.WithImpactCompute(false)
 		want := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
+		if got := coreHits.callCount(); got != before+1 {
+			t.Errorf("%s/%s: OFF leg core-origin hits %d -> %d, want exactly one forward", tc.route, in.name, before, got)
+		}
 		fwd.WithImpactCompute(true)
 		got := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
+		if hits := coreHits.callCount(); hits != before+1 {
+			t.Errorf("%s/%s: ON leg core-origin hits %d -> %d, want no core contact", tc.route, in.name, before+1, hits)
+		}
 		assertScannerParity(t, tc.route+"/off-forward/"+in.name, got, want)
 	}
 }
