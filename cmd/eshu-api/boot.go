@@ -298,6 +298,13 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeDivergenceReportCompute(srv, os.Getenv, codeStores, s.log); err != nil {
 		return fail(err)
 	}
+	// The dead-code investigate lane (#379) rides over the shared
+	// stores: ON serves locally through the investigate mount on
+	// the content pool with the shared graph reader; OFF keeps
+	// the core forward.
+	if err := applyCodeDeadCodeInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The call-chain lane (#372) rides dark behind its own flag
 	// over the shared stores above: ON mounts core's call-chain
 	// route over the already-opened graph handle plus the guarded
