@@ -108,7 +108,7 @@ var codeDivergenceWave = []codeDivergenceRoute{
 func (s *Server) registerCodeDivergenceWave(mux *http.ServeMux) {
 	for _, entry := range codeDivergenceWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.codeDivergenceReadGate(http.HandlerFunc(s.serveCodeDivergenceTerminated)))
+		gated := s.instrumented(viaNative, s.codeDivergenceReadGate(s.codeDivergenceWaveTerminal(entry)))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
