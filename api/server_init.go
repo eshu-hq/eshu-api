@@ -3,9 +3,7 @@
 
 package api
 
-import (
-	"io"
-)
+import "io"
 
 // NewServer builds a Server that dispatches to coreBaseURL and gates
 // /api/* behind apiKey. An empty apiKey fails closed: every /api/*
