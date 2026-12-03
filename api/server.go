@@ -324,10 +324,7 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowTaintPathHandler http.Handler
-	// codeFlowReachingDefCompute is the reaching-def compute flag
-	// (see api/code_flow_reaching_def_compute.go). Default off: the
-	// route keeps its core forward. The binary wires it from
-	// ESHU_API_CODE_FLOW_REACHING_DEF_COMPUTE at boot.
+	// codeFlowReachingDefCompute is the reaching-def compute flag (default off).
 	codeFlowReachingDefCompute bool
 	// codeFlowReachingDefHandler is the coreserve mount behind the
 	// reaching-def flag-ON lane, built by the boot over the
@@ -338,21 +335,24 @@ type Server struct {
 	codeDivergenceReportCompute bool
 	// codeDivergenceReportHandler is the flag-ON report mount (nil: local 503).
 	codeDivergenceReportHandler http.Handler
-	// codeQualityInspectCompute is the quality-inspect compute flag wired
-	// from ESHU_API_CODE_SCAN_QUALITY_INSPECT_COMPUTE
-	// (api/code_quality_inspect_compute.go). Default off.
+	codeComplexityCompute       bool         // complexity lane flag; never mounted over a nil reader (see api/code_complexity_compute.go).
+	codeComplexityHandler       http.Handler // coreserve mount; nil answers the local 503.
+	// deadCodeCompute is the dead-code scan compute flag (default off).
+	deadCodeCompute bool
+	// deadCodeHandler is the flag-ON dead-code scan mount (nil: local 503).
+	deadCodeHandler    http.Handler
+	codeBundlesCompute bool         // bundles lane flag (see api/code_bundles_compute.go).
+	codeBundlesHandler http.Handler // coreserve mount; nil answers the local 503.
+	// codeQualityInspectCompute is the quality-inspect compute flag
+	// (api/code_quality_inspect_compute.go; ESHU_API_CODE_SCAN_QUALITY_INSPECT_COMPUTE).
+	// Default off; nil mount answers the local 503.
 	codeQualityInspectCompute bool
-	// codeQualityInspectHandler is the flag-ON quality mount (nil: local 503).
 	codeQualityInspectHandler http.Handler
 	// codeDivergenceInvestigateCompute is the divergence-investigate compute flag wired
 	// from ESHU_API_CODE_DIVERGENCE_INVESTIGATE_COMPUTE
 	// (api/code_divergence_investigate_compute.go). Default off.
 	codeDivergenceInvestigateCompute bool
-	// codeDivergenceInvestigateHandler is the coreserve
-	// investigate mount behind the flag-ON lane, built by the
-	// boot over the graph and content pools. Nil is the
-	// unconfigured lane: flag-ON calls answer the local 503 and
-	// never forward.
+	// codeDivergenceInvestigateHandler is the flag-ON investigate mount (nil: local 503).
 	codeDivergenceInvestigateHandler http.Handler
 	// codeSearchCompute is the search compute flag
 	// (api/code_search_compute.go; ESHU_API_CODE_SEARCH_COMPUTE). Default off.

@@ -288,6 +288,14 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// Dead-code scan lane (#377): local serve when ON, core forward when OFF.
+	if err := applyCodeDeadCodeCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
+	// #371 bundles lane (dark): ON serves locally, OFF keeps the core forward.
+	if err := applyCodeBundlesCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// #382 divergence-report lane (dark): ON mounts core's route over the
 	// shared graph backend + content reader; runs after shared stores.
 	if err := applyCodeDivergenceReportCompute(srv, os.Getenv, codeStores, s.log); err != nil {
@@ -307,28 +315,17 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeSearchCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The dead-code investigate lane (#379) rides over the shared
-	// stores: ON serves locally through the investigate mount on
-	// the content pool with the shared graph reader; OFF keeps
-	// the core forward.
+	// Dead-code investigate lane (#379): local serve when ON, core forward when OFF.
 	if err := applyCodeDeadCodeInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The call-chain lane (#372) rides dark behind its own flag
-	// over the shared stores above: ON mounts core's call-chain
-	// route over the already-opened graph handle plus the guarded
-	// content pool, or answers the dest local 503 when a piece is
-	// missing. It runs before the status reader, whose joint check
-	// sums its demand into the final full-sum validation.
+	// #372 call-chain lane (dark): ON mounts core's route over the
+	// shared graph + content pool; runs before the status reader.
 	if err := applyCodeCallChainCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The code language-query lane (#388) rides dark behind its
-	// own flag. ON mounts core's language-query route over the
-	// shared stores' content reader (cmd/eshu-api/code_language_query_boot.go).
-	// It runs after the shared stores it mounts through, and
-	// before the status reader, whose joint check sums the shared
-	// content demand into the final full-sum validation.
+	// #388 language-query lane (dark): ON mounts core's route over the
+	// shared content reader; runs after shared stores, before status.
 	if err := applyCodeLanguageQueryCompute(srv, os.Getenv, codeStores, s.log); err != nil {
 		return fail(err)
 	}
@@ -383,12 +380,13 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeRelationshipStoryCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The call-chain compare lane (#373) rides dark behind its own
-	// flag. ON serves locally through the pinned coreserve compare
-	// mount over the already-opened graph stores above
-	// (cmd/eshu-api/code_call_chain_compare_boot.go). It runs right
-	// after the shared stores it mounts over, and before the status
-	// reader, whose joint check sums the content pool demand.
+	// #375 complexity lane (dark): ON serves via core's mount over the
+	// shared graph + content reader; OFF keeps the core forward.
+	if err := applyCodeComplexityCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
+	// #373 call-chain compare lane (dark): ON serves locally via the
+	// pinned compare mount; runs after shared stores, before status.
 	if err := applyCodeCallChainCompareCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
