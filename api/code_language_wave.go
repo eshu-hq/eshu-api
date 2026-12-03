@@ -112,7 +112,7 @@ var codeLanguageWave = []codeLanguageRoute{
 func (s *Server) registerCodeLanguageWave(mux *http.ServeMux) {
 	for _, entry := range codeLanguageWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.codeLanguageReadGate(http.HandlerFunc(s.serveCodeLanguageTerminated)))
+		gated := s.instrumented(viaNative, s.codeLanguageReadGate(http.HandlerFunc(s.serveCodeLanguageQueryRouted)))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
