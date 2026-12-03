@@ -323,26 +323,16 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
-	// codeDivergenceReportCompute is the divergence-report
-	// compute flag (see
-	// api/code_divergence_report_compute.go). Default off: the
-	// route keeps its core forward. The binary wires it from
-	// ESHU_API_CODE_DIVERGENCE_REPORT_COMPUTE at boot.
+	// codeDivergenceReportCompute is the divergence-report compute flag wired
+	// from ESHU_API_CODE_DIVERGENCE_REPORT_COMPUTE
+	// (api/code_divergence_report_compute.go). Default off.
 	codeDivergenceReportCompute bool
-	// codeDivergenceReportHandler is the coreserve report mount
-	// behind the flag-ON lane, built by the boot over the graph and
-	// content pools. Nil is the unconfigured lane: flag-ON calls
-	// answer the local 503 and never forward.
+	// codeDivergenceReportHandler is the flag-ON report mount (nil: local 503).
 	codeDivergenceReportHandler http.Handler
-	// codeSearchCompute is the search compute flag (see
-	// api/code_search_compute.go). Default off: the route keeps its
-	// core forward. The binary wires it from
-	// ESHU_API_CODE_SEARCH_COMPUTE at boot.
+	// codeSearchCompute is the search compute flag
+	// (api/code_search_compute.go; ESHU_API_CODE_SEARCH_COMPUTE). Default off.
 	codeSearchCompute bool
-	// codeSearchHandler is the coreserve search mount behind the
-	// flag-ON lane, built by the boot over the content reader
-	// pool. Nil is the unconfigured lane: flag-ON calls answer the
-	// local 503 and never forward.
+	// codeSearchHandler is the flag-ON search mount (nil: local 503).
 	codeSearchHandler http.Handler
 	// deadCodeInvestigateCompute is the dead-code investigate
 	// compute flag (see
