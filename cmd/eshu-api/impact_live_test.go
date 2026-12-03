@@ -90,7 +90,7 @@ func TestImpactCombinedLive(t *testing.T) {
 		{
 			"resource-investigation", "/api/v0/impact/resource-investigation",
 			fmt.Sprintf(`{"resource_id":%q}`, seed.resID),
-			[]string{seed.resID},
+			[]string{seed.resName},
 		},
 		{
 			"change-surface/investigate", "/api/v0/impact/change-surface/investigate",
@@ -105,7 +105,13 @@ func TestImpactCombinedLive(t *testing.T) {
 		{
 			"developer-change-plan", "/api/v0/impact/developer-change-plan",
 			fmt.Sprintf(`{"repo_id":%q,"changed_paths":["src/alpha.go"],"developer_intent":"refactor"}`, seed.repoA),
-			[]string{"src/alpha.go"},
+			// The plan shaping echoes no seeded name/id (the seeded
+			// entity's name renders empty), so this leg pins the
+			// evidence-derived action plus the seeded count: both
+			// exist only when the pre-change content leg read the
+			// seeded PG row. Seed-only name proof for the shared
+			// payload rides the pre-change leg above.
+			[]string{"inspect_changed_symbols", `"changed_file_count":1`},
 		},
 		{
 			"trace-exposure-path", "/api/v0/impact/trace-exposure-path",
