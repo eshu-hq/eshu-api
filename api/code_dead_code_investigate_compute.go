@@ -19,9 +19,10 @@ import (
 // dead-code census. The investigate route keeps its wave entry
 // (api/dead_code_wave.go) and the registerDeadCodeWave loop; only
 // the terminal behind the untouched wave gate changes, through
-// deadCodeWaveTerminal (api/dead_code_wave_terminal.go), and only
-// for investigate — scan (#377) and cross-repo (#378) keep their
-// own lanes and stays untouched here.
+// deadCodeWaveTerminal (api/dead_code_wave_terminal.go): each of
+// scan (#377), cross-repo (#378), and investigate (#379) takes its
+// own flag switch behind the untouched gate, and only the
+// investigate terminal lives in this file.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveDeadCodeTerminated, the core forward, and the

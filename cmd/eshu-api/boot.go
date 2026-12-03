@@ -288,8 +288,11 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// #377 dead-code lane (dark): ON serves locally, OFF keeps the core forward.
+	// Dead-code scan (#377) and cross-repo (#378) lanes: local serve when ON, core forward when OFF.
 	if err := applyCodeDeadCodeCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
+	if err := applyCodeDeadCodeCrossRepoCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
 	// #371 bundles lane (dark): ON serves locally, OFF keeps the core forward.
@@ -325,9 +328,8 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeLanguageQueryCompute(srv, os.Getenv, codeStores, s.log); err != nil {
 		return fail(err)
 	}
-	// The code-topics-investigate lane (#397) rides dark behind its
-	// own flag over the shared stores it mounts through
-	// (cmd/eshu-api/code_topics_investigate_boot.go).
+	// The code-topics-investigate lane (#397) rides dark behind its own flag
+	// over the shared stores (cmd/eshu-api/code_topics_investigate_boot.go).
 	if err := applyCodeTopicsInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -425,9 +427,8 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The divergence-findings lane (#380) rides dark behind its own
-	// flag over the shared stores above: ON serves findings locally
-	// through core's findings mount, OFF keeps the core forward.
+	// The divergence-findings lane (#380) rides dark behind its own flag: ON serves findings
+	// locally through core's findings mount, OFF keeps the core forward.
 	if err := applyCodeDivergenceFindingsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}

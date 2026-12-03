@@ -335,9 +335,11 @@ type Server struct {
 	// deadCodeCompute is the dead-code scan compute flag (default off).
 	deadCodeCompute bool
 	// deadCodeHandler is the flag-ON dead-code scan mount (nil: local 503).
-	deadCodeHandler    http.Handler
-	codeBundlesCompute bool         // bundles lane flag (see api/code_bundles_compute.go).
-	codeBundlesHandler http.Handler // coreserve mount; nil answers the local 503.
+	deadCodeHandler          http.Handler
+	deadCodeCrossRepoCompute bool         // cross-repo compute flag (default off; see code_dead_code_cross_repo_compute.go).
+	deadCodeCrossRepoHandler http.Handler // flag-ON cross-repo mount (nil: local 503).
+	codeBundlesCompute       bool         // bundles lane flag (see api/code_bundles_compute.go).
+	codeBundlesHandler       http.Handler // coreserve mount; nil answers the local 503.
 	// codeQualityInspectCompute is the quality-inspect compute flag
 	// (api/code_quality_inspect_compute.go; ESHU_API_CODE_SCAN_QUALITY_INSPECT_COMPUTE).
 	// Default off; nil mount answers the local 503.

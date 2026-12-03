@@ -304,10 +304,10 @@ func TestDeadCodeFlagOffIdentical(t *testing.T) {
 
 // TestDeadCodeWaveTerminalSelector pins the selector with the flag
 // ON: the scan entry takes the flag switch and answers locally
-// with no core contact, while cross-repo (#378) keeps the core
-// forward (core hit, relayed bytes) until its own lane lands;
-// investigate (#379) forwards here only because its flag is off
-// in this test server (it has its own flag switch).
+// with no core contact, while cross-repo (#378) and investigate
+// (#379) take the terminated forward here only because their flags
+// are off in this test server (each has its own flag switch behind
+// the untouched gate).
 func TestDeadCodeWaveTerminalSelector(t *testing.T) {
 	t.Parallel()
 
