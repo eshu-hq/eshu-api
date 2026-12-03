@@ -323,6 +323,18 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
+	// codeImportsInvestigateCompute is the imports-investigate
+	// compute flag (see api/code_imports_investigate_compute.go).
+	// Default off: the route keeps its core forward. The binary
+	// wires it from ESHU_API_CODE_SCAN_IMPORTS_INVESTIGATE at
+	// boot.
+	codeImportsInvestigateCompute bool
+	// codeImportsInvestigateHandler is the coreserve mount behind
+	// the imports-investigate flag-ON lane, built by the boot
+	// over the graph reader (never over a nil reader: nil leaves
+	// the lane unconfigured). Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeImportsInvestigateHandler http.Handler
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.
