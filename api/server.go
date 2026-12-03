@@ -333,6 +333,37 @@ type Server struct {
 	// already-opened graph. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeVisualizeHandler http.Handler
+	// codeStructureInventoryCompute is the structure-inventory
+	// compute flag (see
+	// api/code_structure_inventory_compute.go). Default off: the
+	// route keeps its core forward. The binary wires it from
+	// ESHU_API_CODE_STRUCTURE_INVENTORY_COMPUTE at boot.
+	codeStructureInventoryCompute bool
+	// codeStructureInventoryHandler is the coreserve mount behind
+	// the structure-inventory flag-ON lane, built by the boot over
+	// the content reader pool. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeStructureInventoryHandler http.Handler
+	// codeRelationshipsCompute is the relationships compute flag
+	// (see api/code_relationships_compute.go). Default off: the
+	// route keeps its core forward. The binary wires it from
+	// ESHU_API_CODE_RELATIONSHIPS_COMPUTE at boot.
+	codeRelationshipsCompute bool
+	// codeRelationshipsHandler is the coreserve mount behind the
+	// relationships flag-ON lane, built by the boot over the
+	// already-opened stores. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeRelationshipsHandler http.Handler
+	// codeRelationshipStoryCompute is the relationship-story compute
+	// flag (see api/code_relationship_story_compute.go). Default
+	// off: the route keeps its core forward. The binary wires it
+	// from ESHU_API_CODE_RELATIONSHIPS_STORY_COMPUTE at boot.
+	codeRelationshipStoryCompute bool
+	// codeRelationshipStoryHandler is the coreserve story mount
+	// behind the flag-ON lane, built by the boot over the
+	// already-opened stores. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeRelationshipStoryHandler http.Handler
 	// codeRouteCallersCompute is the routes-callers compute flag
 	// (see api/code_routes_callers_compute.go). Default off: the
 	// route keeps its core forward. The binary wires it from

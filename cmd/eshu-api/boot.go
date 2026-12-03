@@ -294,10 +294,34 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeVisualizeCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The structure-inventory lane (#395) rides dark behind its own
+	// flag over the shared stores above
+	// (cmd/eshu-api/code_structure_inventory_boot.go): OFF keeps
+	// the core forward; ON serves locally through core mount on
+	// the content pool. It runs right after the stores it mounts
+	// over, and before the status reader.
+	if err := applyCodeStructureInventoryCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The cypher lane (#376) rides dark behind its own flag. ON serves
 	// through core's cypher mount on the shared stores graph opened
 	// above (cmd/eshu-api/code_cypher_boot.go).
 	if err := applyCodeCypherCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
+	// The relationships lane (#390) rides dark behind its own flag. ON
+	// serves locally through core's relationships mount built over the
+	// shared stores above (cmd/eshu-api/code_relationships_boot.go); OFF
+	// keeps the core forward and opens nothing further.
+	if err := applyCodeRelationshipsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
+	// The relationship-story lane (#391) rides dark behind its own
+	// flag. ON serves locally through core's relationship-story
+	// mount built over the shared stores above
+	// (cmd/eshu-api/code_relationship_story_boot.go); OFF keeps the
+	// core forward and opens nothing further.
+	if err := applyCodeRelationshipStoryCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
 	// The call-chain compare lane (#373) rides dark behind its own
