@@ -19,7 +19,7 @@ import (
 // plus, at L7, the fact-table legs the dual-pin pair reaches
 // through the Postgres K8s pod-template and ECS task stores and
 // the exact TraceContext/Entity closure censused below.
-// coreserve v0.7.0 exports no
+// coreserve v0.8.0 exports no
 // impact-read manifest, so the rows are dest-authored — but in
 // core's own grant vocabulary: rendering goes through
 // coreserve.AdminMutationGrant.Statement, so no GRANT text is
