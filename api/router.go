@@ -165,7 +165,12 @@ func (s *Server) routes() *http.ServeMux {
 	// their existing lanes.
 	for _, entry := range d4Wave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.d4ReadGate(http.HandlerFunc(s.serveD4Terminated)))
+		// The repositories picker (api/repositories_compute.go)
+		// returns the untouched forward for every non-repositories
+		// family and for every repositories row no leaf has flipped
+		// yet (L0: all of them), so this loop stays byte-identical
+		// until a leaf names its routes in the repositories switch.
+		gated := s.instrumented(viaNative, s.d4ReadGate(s.d4RepositoriesTerminal(entry)))
 		mux.Handle(pattern, gated)
 		// The four d4SlashSkip literals skip the slash double: their
 		// slash subtree would panic against the wildcard sibling (see

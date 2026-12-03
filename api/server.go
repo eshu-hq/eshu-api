@@ -269,6 +269,34 @@ type Server struct {
 	// api/impact_compute.go). Zero is the ImpactRequestBudget
 	// default; tests shorten it.
 	impactBudget time.Duration
+	// repositoriesCompute is the repositories compute flag (see
+	// api/repositories_compute.go). Default off: the family keeps
+	// its core forwards. The binary wires it from
+	// ESHU_API_REPOSITORIES_COMPUTE at boot; tests toggle it
+	// directly.
+	repositoriesCompute bool
+	// repositoriesLibrary is the coreserve library mux behind the
+	// flag-ON repositories lane, built repositories-specifically
+	// over the graph QueryRunner and the probed repositories
+	// reader pool. Nil is the unconfigured lane: flag-ON
+	// flipped-route calls answer the local 503 and never forward.
+	repositoriesLibrary http.Handler
+	// repositoriesGraphReady reports whether the attached library
+	// mux was built over an opened graph source, so the
+	// graph-legged flipped routes may be handed to it (see
+	// api/repositories_compute.go). False keeps them on the local
+	// 503. Default false.
+	repositoriesGraphReady bool
+	// repositoriesDBReady reports whether the attached library mux
+	// was built over a probed repositories reader pool
+	// (CoreServeDeps.DB), so the PG-legged flipped routes may be
+	// handed to it (see api/repositories_compute.go). Graph-only
+	// routes never wait on it. Default false.
+	repositoriesDBReady bool
+	// repositoriesBudget bounds one flag-ON repositories library
+	// call (see api/repositories_compute.go). Zero is the
+	// RepositoriesRequestBudget default; tests shorten it.
+	repositoriesBudget time.Duration
 	// codeFlowTaintPathCompute is the taint-path compute flag
 	// (see api/code_flow_taint_path_compute.go). Default off: the
 	// route keeps its core forward. The binary wires it from
