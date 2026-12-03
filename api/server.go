@@ -334,17 +334,8 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
-	// codeComplexityCompute is the complexity compute flag (see
-	// api/code_complexity_compute.go). Default off: the route keeps
-	// its core forward. The binary wires it from
-	// ESHU_API_CODE_SCAN_COMPLEXITY_COMPUTE at boot.
-	codeComplexityCompute bool
-	// codeComplexityHandler is the coreserve mount behind the
-	// complexity flag-ON lane, built by the boot over the graph
-	// reader (never over a nil reader: nil leaves the lane
-	// unconfigured). Nil is the unconfigured lane: flag-ON calls
-	// answer the local 503 and never forward.
-	codeComplexityHandler http.Handler
+	codeComplexityCompute      bool         // complexity lane flag (see api/code_complexity_compute.go).
+	codeComplexityHandler      http.Handler // coreserve mount; nil answers the local 503.
 	// codeDivergenceInvestigateCompute is the
 	// divergence-investigate compute flag (see
 	// api/code_divergence_investigate_compute.go). Default off:
