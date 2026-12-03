@@ -18,8 +18,8 @@ import (
 // taint-path lane (#386) extended. The route keeps its W4 wave entry
 // (api/code_search_wave.go) and the registerCodeSearchWave loop;
 // only the terminal behind the untouched wave gate changes, through
-// codeSearchWaveTerminal, and only for /code/search —
-// /code/symbols/search (#396) stays on serveCodeSearchTerminated.
+// codeSearchWaveTerminal, which routes /code/search to its flag
+// switch and /code/symbols/search (#396) to its own.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveCodeSearchTerminated, the core forward, and the
@@ -172,12 +172,14 @@ func (s *Server) serveCodeSearchLocalAs(w http.ResponseWriter, r *http.Request, 
 
 // codeSearchWaveTerminal picks the terminal behind the W4 wave gate
 // for one codeSearchWave entry: /code/search (#393) takes its flag
-// switch, so the OFF lane keeps its documented forward and the ON
-// lane serves locally; /code/symbols/search (#396, a different
-// leaf) stays on serveCodeSearchTerminated unconditionally.
+// switch and /code/symbols/search (#396) takes its own, so each OFF
+// lane keeps its documented forward and each ON lane serves locally.
 func (s *Server) codeSearchWaveTerminal(entry codeSearchRoute) http.HandlerFunc {
 	if entry.Path == codeSearchPath {
 		return s.serveCodeSearchRouted
+	}
+	if entry.Path == codeSymbolSearchPath {
+		return s.serveCodeSymbolSearchRouted
 	}
 	return s.serveCodeSearchTerminated
 }
