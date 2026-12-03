@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package repositoriesread
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// pinnedCensusSources pins, by sha256, the 46 core files the Grants
+// census and the lane's execution rest on (one map entry per file)
+// at the linked parent module (github.com/eshu-hq/eshu/go
+// v0.0.0-20261202141215-40ea787acb5d, coreserve v0.7.0 — both
+// versions asserted in TestPinnedCensusSource): the store SQL the
+// census was taken against — the ContentReader file, listing,
+// aggregate, coverage, resolve, and path-context legs with the
+// shared file statements, the freshness composite, the
+// list-page selection and retirement annotations, the membership
+// live/batch reads, the manifest dependency reads with the
+// delta-overlay snapshot and base resolution, and the backfill
+// generation CTE — the serve wiring that builds the stores from
+// CoreServeDeps.DB (serve_router.go), the ten migrations defining
+// the censused tables, and the leg-dispatch files that decide
+// which store methods run at all (legDispatchSources below; a
+// dispatch edit can reach an uncensused leg without touching any
+// censused SQL file). coreserve exports no repositories-read
+// manifest, so the dest manifest rests on having read exactly
+// this code; any edit to a pinned file, a comment included,
+// needs a reviewed re-census of grants.go and a re-pin of this
+// file — the supplyread vocabulary-pin approach. The live proof
+// (a live lane serving each PG-legged route as a role holding
+// only Grants) is the second guard.
+var pinnedCensusSources = map[string]string{
+	"internal/query/content_reader.go":                                               "ba470147f8ba3a15e2470afebfc998bc1dfc3ccb907f7f9d648c876dd8e67d87",
+	"internal/query/content_reader_language.go":                                      "b0ce3e4d4604159e84c99585eab387274aa5dacb18cce76e79dd71e5da39e862",
+	"internal/query/content_reader_language_inventory.go":                            "7a4e630a4d486eec18908d34fd1f68abe080007ac485d0927a7e5dd87d59c87e",
+	"internal/query/content_reader_coverage.go":                                      "f4ca8797f63af03f5cc6a402a86c0521410cbb20bd386fb73e260ab01d98256f",
+	"internal/query/content_reader_repository_catalog.go":                            "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
+	"internal/content/artifacts/statements.go":                                       "59d10cba54c7873ecd00fbe4d57936844417f309c10619821cc9261de0938d99",
+	"internal/storage/postgres/repository_freshness.go":                              "6c71dc22be3efb8ed38ab711c448cf5ea61a973652e3dca23ecf4167e0ff2ffc",
+	"internal/storage/postgres/repository_freshness_sql.go":                          "0d059bec273b9e956fab86dcd69a07e5095620aed24385d6bdb3e18b7be48b9b",
+	"internal/storage/postgres/repository_selection_batch.go":                        "e51e38e10a20395ccc12bb5004cba400849c911e6b10b1d34244452479a52869",
+	"internal/storage/postgres/repository_retirement_reads.go":                       "6ae3282865b756d5802ac2726015f1ac94de38b3b6f8b6d04b855712654e7744",
+	"internal/storage/postgres/membership/batch_read.go":                             "f1269b5ab172ccb22eea5ec36b14880a76bc64a0bd8d12c8c6434f627a199246",
+	"internal/storage/postgres/membership/live_read.go":                              "49ad619d16ddca0da14190eb899af9bd283d178f150b88d97d1c7dbf46985524",
+	"internal/storage/postgres/manifest_dependency_read_sql.go":                      "07efc18bbd09c29aaa8cea92baf149325b68c2f1986dae65840c21eafa5b5d33",
+	"internal/storage/postgres/active_repository_manifest_dependency.go":             "d628fee0d2bb66897b336355b0804318fb77c992b1d951a6a9bd185f67617629",
+	"internal/storage/postgres/delta_overlay.go":                                     "fd6d3807ed231ff23b1e57ecbb45e6f9f305465395059a059279846d5ca08de3",
+	"internal/storage/postgres/delta_overlay_query.go":                               "9b95de113ecc4e01cbcac272be73a62704c35b63993f1392a1799c48e01ea3e0",
+	"internal/storage/postgres/delta_union_base.go":                                  "1f56aa6219356aa543bd8812004557f8c7f6749da52e8d5bfcd9327e74f95c57",
+	"internal/storage/postgres/backfill/generation_cte.go":                           "90ef91a38e4744f9a992134e2d15a2e7e2f5dd8432a6b25fcfbb99cda0c48848",
+	"internal/query/repository/reads_read_admission.go":                              "2501bf42b796010f010e6e6072f9e6f48177dbbd0223401480081d8b4973ad28",
+	"internal/query/repository/reads_read_admission_contract_test.go":                "413a668893d354e88cbafd5a77d6e1cebb187ff578673201bf173cd4434d0bf1",
+	"internal/query/repository/handler.go":                                           "b032615a52a97b552b4c203248bd7d8f221044361fd7a2b308dbc2f976b23836",
+	"internal/query/repository/content_list.go":                                      "bf71f892d77c1cf1a29d0b8941bc81c9b6fb5517aae072070f9b3ff8383753d4",
+	"internal/query/repository/list_filter.go":                                       "f86da6bcedee4705667445c404f996b85e738348c300112cd829d3b7cc67b313",
+	"internal/query/repository/selection_annotation.go":                              "d48a5c74c01c6be72b02231effbb99b2362cb54faca7c527403ce5bd75aa1036",
+	"internal/query/repository/retirement_state.go":                                  "b62c0177cd57e7bc35bed572a5cd1cefcf164d9b3d131bf7750921458a1483be",
+	"internal/query/repository/branches.go":                                          "48fa21b64a3bc4c1e94cbcd8f1fec5613dd4e6f17eaf3c81242a9d7d360e2a1c",
+	"internal/query/repository/content.go":                                           "028009752ebf0fa9c6b4062eaaf933e3e7a7a96678aeb09cae9d484a056e79ed",
+	"internal/query/repository/tree.go":                                              "03c82c737681c50cfcd3dbf187db6ee6ccc3fd45839834a3a4c716a2b4323ff8",
+	"internal/query/repository/coverage.go":                                          "b98c61e387b846e1dd629572b2e105d3878a0e34290671815f776b626b2a480e",
+	"internal/query/repository/stats.go":                                             "b8b4adb1cd3a65d54f7b38641f85c5ae2931cfc7ca27c5a3386317eabd5e529b",
+	"internal/query/repository/freshness.go":                                         "806c8c1fb967e61c136299f8110bbc3255d0d6290c7958cc5f2bd188f316e84a",
+	"internal/query/repository/language_inventory.go":                                "c621fa954bf1700ec533952b38a08c1e7fc7405343f23f063af3eee67a9e5ef1",
+	"internal/query/repository/context.go":                                           "3254012db3bc3edf8799b09e8d6e96202c2de7c3621ac72a9f200eb6b908b428",
+	"internal/query/repository/context_degrade.go":                                   "2a5aae6011d4adc00847072cbdf6932975f0861e3c2b39ac16a8e1b030f7117e",
+	"internal/query/manifest/store.go":                                               "5bc6519931a5d2e4e6b26250363984b92774db7af2ce11cb062e844b349db9cb",
+	"internal/query/serve_router.go":                                                 "fbeac7dcfe65edddc9a35e5f7c61e1f6a56aeb3df3abafd1094b941769b2147c",
+	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
+	"internal/storage/postgres/migrations/002_scope_generations.sql":                 "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
+	"internal/storage/postgres/migrations/003_fact_records.sql":                      "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
+	"internal/storage/postgres/migrations/004_content_store.sql":                     "236862da7ff45760fad77bd97d7bb82d323f0f3509e52032def81da77476b1cc",
+	"internal/storage/postgres/migrations/005_fact_work_items.sql":                   "1ec8e11fcab1e34bc5655e2a0e72f7d30181d3f3a81e737a85e22adf416b61df",
+	"internal/storage/postgres/migrations/006d_generation_retention_events.sql":      "09019aa15da75c6e14fa5cc37da89d07ff8f16310c065b06163e27a9dac90a15",
+	"internal/storage/postgres/migrations/008_shared_projection_intents.sql":         "5b7357f41bb3756f82ca4a677b64dd16c03b41189fce49c1b3cef5d337bed6d6",
+	"internal/storage/postgres/migrations/017_webhook_refresh_triggers.sql":          "704751513920912dc06ab972528e144456db1ebcaabc49018539b857886f69a1",
+	"internal/storage/postgres/migrations/166_repository_selection_observations.sql": "a54e3077dc6c78c13362c8fcf462d01a6aa6a19483b5f57ec46cd0484088c2c7",
+	"internal/storage/postgres/migrations/207_repository_retirements.sql":            "7776852a103ef9a9c2b5db24beef2065614a1355405d344d35d8a17844eb590f",
+}
+
+// legDispatchSources is the subset of pinnedCensusSources that
+// decides WHICH Postgres legs run, as opposed to the SQL those legs
+// execute: the read-admission port, the per-route handlers that
+// fan out to ContentReader/Freshness/selection/retirement/manifest
+// methods, and the degradation vocabulary that decides whether a
+// failed read fails the route or degrades it. A dispatch edit can
+// route a served handler to an uncensused store method without
+// touching any censused SQL file, so these files are pinned too:
+// any edit, a comment included, fails TestPinnedCensusSource
+// until the leg set is re-censused. What this proves is exactly
+// that — byte identity of the dispatch code against the censused
+// parent. It does not prove the census complete for dispatch code
+// outside this list; the live proof (every PG-legged route served
+// as a role holding only Grants) is the guard for that.
+var legDispatchSources = []string{
+	"internal/query/repository/reads_read_admission.go",
+	"internal/query/repository/handler.go",
+	"internal/query/repository/content_list.go",
+	"internal/query/repository/list_filter.go",
+	"internal/query/repository/branches.go",
+	"internal/query/repository/content.go",
+	"internal/query/repository/tree.go",
+	"internal/query/repository/coverage.go",
+	"internal/query/repository/stats.go",
+	"internal/query/repository/freshness.go",
+	"internal/query/repository/language_inventory.go",
+	"internal/query/repository/context.go",
+	"internal/query/repository/context_degrade.go",
+	"internal/query/serve_router.go",
+}
+
+// factTableMigrations is empty for this lane: unlike the impact
+// lane's L7 fact-table deferral, the repositories census grants
+// every fact table the 10 D4 legs read (fact_records plus the
+// freshness work tables) at L0, so no REQUIRED-at-later-leaf
+// table definition needs pinning while ungranted.
+var factTableMigrations = []string{}
+
+// pinnedParentVersion and pinnedCoreserveVersion are the module
+// versions the census was taken against. The digest loop alone
+// cannot distinguish "same bytes at a new pin" from "the censused
+// pin"; the version assertions make every bump fail here by name,
+// so re-pinning is always a reviewed census act.
+const (
+	pinnedParentVersion    = "v0.0.0-20261202141215-40ea787acb5d"
+	pinnedCoreserveVersion = "v0.7.0"
+)
+
+// TestPinnedDispatchSourcesPresent pins that every leg-dispatch
+// file named above is actually in the digest map
+// TestPinnedCensusSource judges. A file listed here but missing
+// from the map would make the dispatch claim in doc.go false
+// while every digest still passed.
+func TestPinnedDispatchSourcesPresent(t *testing.T) {
+	for _, rel := range append(slices.Clone(legDispatchSources), factTableMigrations...) {
+		if _, ok := pinnedCensusSources[rel]; !ok {
+			t.Errorf("%s is a leg-dispatch or L7-census source but has no digest pin", rel)
+		}
+	}
+}
+
+// TestPinnedCensusSource fails when the linked core module's
+// repositories SQL differs from the source the grant census was
+// taken against.
+func TestPinnedCensusSource(t *testing.T) {
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}} {{.Version}}", "github.com/eshu-hq/eshu/go").Output()
+	if err != nil {
+		t.Fatalf("locate the linked core module: %v", err)
+	}
+	dir, version, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+	if version != pinnedParentVersion {
+		t.Fatalf("parent module = %s, pinned %s: re-census grants.go and re-pin this file", version, pinnedParentVersion)
+	}
+	out, err = exec.Command("go", "list", "-m", "-f", "{{.Version}}", "github.com/eshu-hq/eshu/go/coreserve").Output()
+	if err != nil {
+		t.Fatalf("locate the linked coreserve module: %v", err)
+	}
+	if got := strings.TrimSpace(string(out)); got != pinnedCoreserveVersion {
+		t.Fatalf("coreserve = %s, pinned %s: re-census grants.go and re-pin this file", got, pinnedCoreserveVersion)
+	}
+	for rel, want := range pinnedCensusSources {
+		src, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatalf("read %s: %v", rel, err)
+		}
+		sum := sha256.Sum256(src)
+		if got := hex.EncodeToString(sum[:]); got != want {
+			t.Errorf("%s at %s = %s, pinned %s: re-census grants.go against the new SQL", rel, version, got, want)
+		}
+	}
+}
