@@ -295,6 +295,15 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeDeadCodeInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The call-chain compare lane (#373) rides dark behind its own
+	// flag. ON serves locally through the pinned coreserve compare
+	// mount over the already-opened graph stores above
+	// (cmd/eshu-api/code_call_chain_compare_boot.go). It runs right
+	// after the shared stores it mounts over, and before the status
+	// reader, whose joint check sums the content pool demand.
+	if err := applyCodeCallChainCompareCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The status lane (#289 pilot) rides dark behind its own flag.
 	// ON builds the coreserve library mux once — over the status
 	// reader pool when its runtime probed one ready, store-free
