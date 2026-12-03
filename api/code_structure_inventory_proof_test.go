@@ -31,10 +31,10 @@ func TestCodeStructureInventoryProofRead(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeStructureInventoryScriptedHandler(t, nil)
-	srv, _, core, counter := codeStructureInventoryServer(t, handler, nil)
+	srv, production, core, counter := codeStructureInventoryServer(t, handler, nil)
 
 	before := db.queries.Load()
-	rec := serveCodeStructureInventoryRouted(srv, codeStructureInventoryPath, codeStructureInventoryCanonicalBody, "")
+	rec := serveCodeStructureInventory(production, codeStructureInventoryPath, codeStructureInventoryCanonicalBody, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("local success = %d %q, want 200", rec.Code, rec.Body.String())
 	}
@@ -104,8 +104,8 @@ func TestCodeStructureInventoryBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeStructureInventoryUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	srv, _, _, _ := codeStructureInventoryServer(t, nil, nil)
-	rec := serveCodeStructureInventoryRouted(srv, codeStructureInventoryPath, codeStructureInventoryCanonicalBody, "")
+	_, production, _, _ := codeStructureInventoryServer(t, nil, nil)
+	rec := serveCodeStructureInventory(production, codeStructureInventoryPath, codeStructureInventoryCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
 	}
