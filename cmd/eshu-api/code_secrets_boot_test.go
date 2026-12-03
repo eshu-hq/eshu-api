@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"database/sql/driver"
@@ -177,14 +178,18 @@ func TestApplyCodeSecretsComputeOnServesLocally(t *testing.T) {
 		_, _ = w.Write([]byte(`{"relayed":true}`))
 	}))
 	defer core.Close()
-	src := &secretsCountingSource{stores: secretsScriptedStores(t)}
+	src := &secretsCountingSource{handler: http.NewServeMux(), stores: secretsScriptedStores(t)}
 	env := &recordingEnv{vars: map[string]string{api.CodeSecretsComputeEnvVar: "true"}}
 	srv := api.NewServer(core.URL, "key")
-	if err := applyCodeSecretsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+	var logs bytes.Buffer
+	if err := applyCodeSecretsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v", err)
 	}
 	if src.calls.Load() != 1 {
 		t.Fatalf("source calls = %d, want the one shared-stores ask", src.calls.Load())
+	}
+	if !strings.Contains(logs.String(), "compute lane wired") {
+		t.Errorf("ON logs = %q, want the wired line (fully-configured lane)", logs.String())
 	}
 	rec := bootServeSecrets(srv, `{"repo_id":"repository:r1"}`)
 	if rec.Code != http.StatusOK || hits != 0 {
@@ -192,6 +197,54 @@ func TestApplyCodeSecretsComputeOnServesLocally(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), `"findings"`) || !strings.Contains(rec.Body.String(), "[REDACTED]") {
 		t.Errorf("ON body = %q, want the redacted findings page", rec.Body.String())
+	}
+}
+
+// TestApplyCodeSecretsComputeWithNilLogBoots pins the nil-logger
+// guard: a nil log defaults to the discard handler and the
+// fully-configured lane still wires and serves locally.
+func TestApplyCodeSecretsComputeWithNilLogBoots(t *testing.T) {
+	t.Parallel()
+
+	hits := 0
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		_, _ = w.Write([]byte(`{"relayed":true}`))
+	}))
+	defer core.Close()
+	src := &secretsCountingSource{handler: http.NewServeMux(), stores: secretsScriptedStores(t)}
+	env := &recordingEnv{vars: map[string]string{api.CodeSecretsComputeEnvVar: "true"}}
+	srv := api.NewServer(core.URL, "key")
+	if err := applyCodeSecretsCompute(srv, env.get, src.source, nil); err != nil {
+		t.Fatalf("ON nil-log = %v", err)
+	}
+	rec := bootServeSecrets(srv, `{"repo_id":"repository:r1"}`)
+	if rec.Code != http.StatusOK || hits != 0 {
+		t.Errorf("ON nil-log = %d %q with core hits %d, want a local 200", rec.Code, rec.Body.String(), hits)
+	}
+}
+
+// TestApplyCodeSecretsComputeWithSourcelessStoresServesLocal503
+// pins the stores-nil degrade: ON with a source that returns no
+// stores boots and answers the dest local 503, never a forward.
+func TestApplyCodeSecretsComputeWithSourcelessStoresServesLocal503(t *testing.T) {
+	t.Parallel()
+
+	hits := 0
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		_, _ = w.Write([]byte(`{"relayed":true}`))
+	}))
+	defer core.Close()
+	src := &secretsCountingSource{handler: http.NewServeMux()}
+	env := &recordingEnv{vars: map[string]string{api.CodeSecretsComputeEnvVar: "1"}}
+	srv := api.NewServer(core.URL, "key")
+	if err := applyCodeSecretsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatalf("ON storeless = %v", err)
+	}
+	rec := bootServeSecrets(srv, `{"repo_id":"repository:r1"}`)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "code secrets compute is not configured") || hits != 0 {
+		t.Errorf("storeless = %d %q core hits %d, want the dest local 503 with no forward", rec.Code, rec.Body.String(), hits)
 	}
 }
 

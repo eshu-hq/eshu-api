@@ -181,6 +181,28 @@ func TestCodeSecretsOnFilesLocalOutcome(t *testing.T) {
 	}
 }
 
+// TestCodeSecretsForeignRelayWithoutCoreAnswersLocal503 pins the
+// explicit-relay fail-closed leg: a foreign credential class with
+// no core origin configured answers the dest local 503 (never a
+// forward, never an invented core failure).
+func TestCodeSecretsForeignRelayWithoutCoreAnswersLocal503(t *testing.T) {
+	t.Parallel()
+
+	srv := NewServer("", skeletonTestKey).WithTelemetry(NewTelemetry(nil)).WithCodeSecretsCompute(true)
+	production := srv.Handler(DefaultV0Sunset)
+	req := httptest.NewRequest(http.MethodPost, codeSecretsPath, strings.NewReader(codeSecretsCanonicalBody))
+	req.Header.Set("Authorization", "Bearer scoped-token-123")
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	production.ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("coreless relay = %d %q, want the local 503", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "core origin is not configured") {
+		t.Errorf("coreless relay body = %q, want the no-core message", rec.Body.String())
+	}
+}
+
 // TestCodeSecretsUnconfiguredMessageText pins the lane's own
 // unconfigured-503 message text (not a sibling lane's).
 func TestCodeSecretsUnconfiguredMessageText(t *testing.T) {

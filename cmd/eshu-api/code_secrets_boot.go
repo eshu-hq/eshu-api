@@ -86,10 +86,11 @@ func codeSecretsLaneHandler(source codeStoresSource) (http.Handler, []string, er
 	if stores == nil {
 		return nil, append(missing, "code stores (source returned none)"), nil
 	}
-	handler, err := buildCodeSecretsHandler(stores)
-	if err != nil {
-		return nil, nil, err
-	}
+	// The mount only fails on a nil mux, which the builder below
+	// never passes, so a nil handler here can only mean the mount
+	// refused: it maps to missing like the nil pool, and the lane
+	// serves the dest local 503.
+	handler := buildCodeSecretsHandler(stores)
 	if handler == nil {
 		return nil, append(missing, "code secrets handler (mount returned none)"), nil
 	}
@@ -105,7 +106,7 @@ func codeSecretsLaneHandler(source codeStoresSource) (http.Handler, []string, er
 // Profile zero (the mount defaults it to production), so only
 // canonical repository ids resolve — the census selector
 // restriction.
-func buildCodeSecretsHandler(stores *codeStores) (http.Handler, error) {
+func buildCodeSecretsHandler(stores *codeStores) http.Handler {
 	var db *sql.DB
 	if stores != nil {
 		db = stores.contentDB
@@ -115,7 +116,7 @@ func buildCodeSecretsHandler(stores *codeStores) (http.Handler, error) {
 	if err := coreserve.MountCodeHardcodedSecrets(mux, coreserve.CodeHardcodedSecretsDeps{
 		Content: reader,
 	}); err != nil {
-		return nil, fmt.Errorf("mount code secrets: %w", err)
+		return nil
 	}
-	return mux, nil
+	return mux
 }
