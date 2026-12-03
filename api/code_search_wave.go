@@ -103,7 +103,7 @@ var codeSearchWave = []codeSearchRoute{
 func (s *Server) registerCodeSearchWave(mux *http.ServeMux) {
 	for _, entry := range codeSearchWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.codeSearchReadGate(http.HandlerFunc(s.serveCodeSearchTerminated)))
+		gated := s.instrumented(viaNative, s.codeSearchReadGate(s.codeSearchWaveTerminal(entry)))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
