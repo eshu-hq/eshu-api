@@ -6,15 +6,17 @@ package api
 import "net/http"
 
 // codeDivergenceWaveTerminal picks the terminal behind the wave
-// gate for one codeDivergenceWave entry: report (#382) takes its
-// flag switch, so the report route has a dark lane behind the
-// untouched gate, the wave table, and its OFF bytes. Findings
-// (#380) and investigate (#381) keep the terminated forward until
-// their own lanes land.
+// gate for one codeDivergenceRoute entry: report (#382) and
+// investigate (#381) each take their flag switch, so both routes
+// have a dark lane behind the untouched gate, the wave table,
+// and their OFF bytes. Findings (#380) keeps the terminated
+// forward until its own lane lands.
 func (s *Server) codeDivergenceWaveTerminal(entry codeDivergenceRoute) http.HandlerFunc {
 	switch entry.Path {
 	case codeDivergenceReportLanePath:
 		return s.serveCodeDivergenceReportRouted
+	case codeDivergenceInvestigateLanePath:
+		return s.serveCodeDivergenceInvestigateRouted
 	default:
 		return s.serveCodeDivergenceTerminated
 	}

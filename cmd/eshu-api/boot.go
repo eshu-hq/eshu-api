@@ -393,6 +393,9 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeCallGraphMetricsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	if err := applyCodeDivergenceInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The routes-callers lane (#392) rides dark behind its own
 	// flag over the shared stores above: ON mounts core's
 	// routes-callers route over the already-opened graph handle
