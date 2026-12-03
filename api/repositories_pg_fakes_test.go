@@ -212,10 +212,23 @@ func (c *repositoriesFakeConn) CheckNamedValue(nv *driver.NamedValue) error {
 	}
 }
 
-func (c *repositoriesFakeConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+func (c *repositoriesFakeConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	c.seed.mu.Lock()
 	c.seed.stmts = append(c.seed.stmts, query)
 	c.seed.mu.Unlock()
+	if honorCtxErr(ctx, query, c.seed) {
+		// Failure injection asked for the genuine context
+		// failure (errFakeHonorCtx): block until the
+		// caller's context ends and answer its error. The
+		// backstop fails the test instead of hanging it
+		// when a leg stops honoring its context.
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(30 * time.Second):
+			return nil, fmt.Errorf("repositories pg fake: honor-ctx wait outran the route budget")
+		}
+	}
 	cols, vals, err := c.seed.query(query, args)
 	if os.Getenv("REPOSITORIES_L1_TRACE") != "" {
 		fmt.Fprintf(os.Stderr, "pg-fake q=%.80q nargs=%d nrows=%d err=%v\n", query, len(args), len(vals), err)
@@ -312,6 +325,11 @@ var repositoriesFakeFailOrder = []string{
 	"per_repo AS",
 	"language = ANY($2::text[])",
 	"relative_path LIKE $2 ESCAPE",
+	"AND relative_path = $2",
+	"SELECT count(*) FROM content_files",
+	"FROM content_entities",
+	"coalesce(language, 'unknown') as language",
+	"max(indexed_at)",
 	"EXISTS (",
 	"ORDER BY relative_path",
 }
@@ -331,6 +349,9 @@ func (s *repositoriesPGSeed) query(query string, args []driver.NamedValue) ([]st
 		}
 	}
 	if cols, vals, ok, err := s.queryContentL3(query, args); ok {
+		return cols, vals, err
+	}
+	if cols, vals, ok, err := s.queryContentB(query, args); ok {
 		return cols, vals, err
 	}
 	if cols, vals, ok, err := s.queryBranches(query, args); ok {
