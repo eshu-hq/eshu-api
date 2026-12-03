@@ -48,6 +48,12 @@ func repositoriesContentSeed() *repositoriesPGSeed {
 	seed.files = map[string][][]any{
 		"repo-current": {
 			file("repo-current", "README.md", repositoriesContentCurSHA, "markdown", 10),
+			// Stored blank language: the pin filters the raw
+			// column ('' never equals 'unknown'), while only
+			// the inventory GROUP BY coalesces it into the
+			// unknown bucket. The blank-fidelity test pins
+			// both halves.
+			file("repo-current", "LICENSE", repositoriesContentCurSHA, "", 5),
 			file("repo-current", "cmd/api/main.go", repositoriesContentCurSHA, "go", 120),
 			file("repo-current", "cmd/api/server.go", repositoriesContentCurSHA, "go", 200),
 			file("repo-current", "infra/main.tf", repositoriesContentCurSHA, "terraform", 40),

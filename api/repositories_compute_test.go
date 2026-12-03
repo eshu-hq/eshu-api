@@ -120,7 +120,12 @@ var repositoriesL1LocalSubtreeTwins = map[string]bool{
 // exactly as the untouched gate says (shared/foreign/session
 // relay, junk/none dest-401 with zero core contact). The
 // L1+L2+L3 flipped routes and their subtree twins are skipped
-// here and pinned per leaf instead.
+// here: their ON bytes are pinned per leaf, and their OFF
+// forward is pinned by the dual differential's per-leg
+// core-origin counting
+// (runRepositoriesDualDifferentialWithSeed asserts exactly one
+// core-origin forward per flipped input on the OFF leg and
+// zero contact on the ON leg).
 func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, core *stubCore, library *countingLibrary) {
 	t.Helper()
 
@@ -274,10 +279,15 @@ func TestRepositoriesVehicleFlagOnStillForwardsEverything(t *testing.T) {
 }
 
 // TestRepositoriesVehicleFlagOffIsByteIdentical pins the rollback
-// inverse: with the flag OFF the D4 loop serves every row,
-// repositories or not, through the untouched forward. The matrix
-// is the OFF half of the OFF==ON routing guarantee — the same
-// rows, spellings, and credential classes the ON test covers.
+// inverse: with the flag OFF the D4 loop serves every
+// non-flipped row, repositories or not, through the untouched
+// forward. The matrix is the OFF half of the OFF==ON routing
+// guarantee for the rows no leaf flipped — the same
+// non-flipped rows, spellings, and credential classes the ON
+// test covers. The flipped routes stay skipped here by design
+// (the ON vehicle test covers them as local); their OFF pin is
+// the dual differential's per-leg core-origin forward counting,
+// which the census rollback bullet cites.
 func TestRepositoriesVehicleFlagOffIsByteIdentical(t *testing.T) {
 	t.Parallel()
 

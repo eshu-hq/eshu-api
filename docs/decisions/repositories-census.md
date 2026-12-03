@@ -612,8 +612,8 @@ reader pool already feed `buildRepositoriesMuxForFlag`
   including the tree ref-validation 500.
 - Hermetic graph+PG dispatch: the fakes answer every
   statement the three flipped serves issue — 14 PG + 7 graph
-  statements with real rows over the 8-serve dispatch
-  corpus (logged per statement delta on each serve):
+  statements with real rows over the 9-serve dispatch
+  corpus (asserted per statement delta on each serve):
   the by-language aggregate-plus-page and its count shape,
   the inventory aggregate, the tree fallback list,
   pushed-down language/path reads, path contexts, ref
@@ -656,8 +656,10 @@ reader pool already feed `buildRepositoriesMuxForFlag`
   primary-pinned pool.
 - Rollback: flag OFF is byte-for-byte today's forward,
   pinned by the OFF leg of the dual differential (per-leg
-  forward counting) and the unchanged OFF vehicle test.
-  The trail after L3: list + freshness + branches +
+  forward counting — the OFF pin for the flipped routes,
+  which the shared vehicle matrix skips) and the unchanged
+  OFF vehicle test (the OFF pin for every row no leaf
+  flipped). The trail after L3: list + freshness + branches +
   by-language + language-inventory + tree local; everything
   else still forwarding.
 - Bench (`api/repositories_content_bench_test.go`, 2000

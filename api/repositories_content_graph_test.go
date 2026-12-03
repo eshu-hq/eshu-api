@@ -109,24 +109,34 @@ func TestRepositoriesL3DispatchesEveryStatement(t *testing.T) {
 		status int
 		pg     []string
 		graph  []string
+		// wantPG/wantGraph pin the exact per-serve statement
+		// deltas: 1,1,1,1+1,2+1,2+1,2+1,2+1,2+2 across the
+		// 9-serve corpus, 14 PG + 7 graph in total. A new
+		// store leg on any serve fails here, not as a silent
+		// totals drift.
+		wantPG    int
+		wantGraph int
 	}{
 		{
 			"/api/v0/repositories/by-language?language=go",
 			http.StatusOK,
 			[]string{"language_rows AS MATERIALIZED"},
 			nil,
+			1, 0,
 		},
 		{
 			"/api/v0/repositories/by-language?language=go&limit=0",
 			http.StatusOK,
 			[]string{"COUNT(DISTINCT repo_id)"},
 			nil,
+			1, 0,
 		},
 		{
 			"/api/v0/repositories/language-inventory",
 			http.StatusOK,
 			[]string{"per_repo AS"},
 			nil,
+			1, 0,
 		},
 		// Canonical selectors short-circuit in the pin
 		// (LooksCanonicalRepositoryID: "repo-*" resolves with
@@ -137,24 +147,28 @@ func TestRepositoriesL3DispatchesEveryStatement(t *testing.T) {
 			http.StatusOK,
 			[]string{"ORDER BY relative_path"},
 			[]string{"{id: $repo_id}"},
+			1, 1,
 		},
 		{
 			"/api/v0/repositories/repo-current/tree?language=go",
 			http.StatusOK,
 			[]string{"language = ANY($2::text[])", "EXISTS ("},
 			[]string{"{id: $repo_id}"},
+			2, 1,
 		},
 		{
 			"/api/v0/repositories/repo-current/tree?path=cmd",
 			http.StatusOK,
 			[]string{"relative_path LIKE $2 ESCAPE", "EXISTS ("},
 			[]string{"{id: $repo_id}"},
+			2, 1,
 		},
 		{
 			"/api/v0/repositories/repo-current/tree?ref=" + repositoriesContentStaleName,
 			http.StatusConflict,
 			[]string{"FROM repository_refs"},
 			[]string{"{id: $repo_id}"},
+			2, 1,
 		},
 		// Non-canonical selectors resolve through the
 		// content catalog match (payments) or the graph
@@ -164,12 +178,14 @@ func TestRepositoriesL3DispatchesEveryStatement(t *testing.T) {
 			http.StatusOK,
 			[]string{"local_path' = $1", "ORDER BY relative_path"},
 			[]string{"{id: $repo_id}"},
+			2, 1,
 		},
 		{
 			"/api/v0/repositories/billing-svc/tree",
 			http.StatusOK,
 			[]string{"local_path' = $1", "ORDER BY relative_path"},
 			[]string{"$repo_selector", "{id: $repo_id}"},
+			2, 2,
 		},
 	} {
 		pgBefore, graphBefore := repositoriesParityStmtCounts(seed, fake)
@@ -178,6 +194,11 @@ func TestRepositoriesL3DispatchesEveryStatement(t *testing.T) {
 			t.Fatalf("%s = %d %q, want the handler %d", tc.target, rec.Code, rec.Body.String(), tc.status)
 		}
 		pgNew, graphNew := repositoriesParityNewStmts(t, seed, fake, pgBefore, graphBefore)
+		if len(pgNew) != tc.wantPG || len(graphNew) != tc.wantGraph {
+			t.Errorf("%s issued %d pg + %d graph statements, want %d + %d:\npg:\n%s\ngraph:\n%s",
+				tc.target, len(pgNew), len(graphNew), tc.wantPG, tc.wantGraph,
+				strings.Join(pgNew, "\n"), strings.Join(graphNew, "\n"))
+		}
 		joinedPG, joinedGraph := strings.Join(pgNew, "\n"), strings.Join(graphNew, "\n")
 		for _, shape := range tc.pg {
 			if !strings.Contains(joinedPG, shape) {
@@ -196,7 +217,9 @@ func TestRepositoriesL3DispatchesEveryStatement(t *testing.T) {
 	fake.mu.Lock()
 	graphTotal := len(fake.stmts)
 	fake.mu.Unlock()
-	t.Logf("l3 dispatch corpus issued %d pg + %d graph statements", pgTotal, graphTotal)
+	if pgTotal != 14 || graphTotal != 7 {
+		t.Errorf("l3 dispatch corpus issued %d pg + %d graph statements, want 14 + 7", pgTotal, graphTotal)
+	}
 }
 
 // TestRepositoriesL3FakeDriverValuerArgs pins the Valuer

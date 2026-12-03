@@ -70,15 +70,18 @@ func (s *repositoriesPGSeed) readRepositoriesByLanguage(args []driver.NamedValue
 		if allowed != nil && !allowed[f.repo] {
 			continue
 		}
+		// Group label folds AFTER the raw ANY match, like
+		// the pin's coalesce in the SELECT/GROUP BY.
+		label := contentLanguage(f.lang)
 		langs := byRepoLang[f.repo]
 		if langs == nil {
 			langs = map[string]*bucket{}
 			byRepoLang[f.repo] = langs
 		}
-		b := langs[f.lang]
+		b := langs[label]
 		if b == nil {
 			b = &bucket{}
-			langs[f.lang] = b
+			langs[label] = b
 		}
 		b.count++
 		b.maxAt = maxAt(b.maxAt, f.indexedAt)
@@ -227,10 +230,13 @@ func (s *repositoriesPGSeed) repositoryLanguageInventory(args []driver.NamedValu
 		if allowed != nil && !allowed[f.repo] {
 			continue
 		}
-		b := byLang[f.lang]
+		// No ANY filter on this leg; the pin coalesces in
+		// the GROUP BY, so the blank file lands in unknown.
+		label := contentLanguage(f.lang)
+		b := byLang[label]
 		if b == nil {
 			b = &bucket{repos: map[string]int{}}
-			byLang[f.lang] = b
+			byLang[label] = b
 		}
 		b.repos[f.repo]++
 		b.files++
@@ -279,7 +285,9 @@ func (s *repositoriesPGSeed) repositoryLanguageInventory(args []driver.NamedValu
 
 // listRepoFilesByLanguage emulates the pin's pushed-down
 // language+path file read: repo, language set, directory
-// prefix, path order, and the cap in SQL.
+// prefix, path order, and the cap in SQL. Both the ANY match
+// and the rendered language are the raw column — only the
+// aggregate legs fold into labels.
 func (s *repositoriesPGSeed) listRepoFilesByLanguage(args []driver.NamedValue) ([]string, [][]driver.Value, bool, error) {
 	cols := []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"}
 	repo := fakeArgString(args, 0)

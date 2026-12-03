@@ -64,7 +64,10 @@ type contentFile struct {
 }
 
 // contentLanguage folds the blank label exactly like the pin's
-// coalesce(NULLIF(language, ”), 'unknown').
+// coalesce(NULLIF(language, ”), 'unknown'). It applies ONLY to
+// the inventory/by-language group labelling AFTER the ANY-set
+// match: the pin filters the raw column, where a blank/NULL
+// value never equals 'unknown'.
 func contentLanguage(raw string) string {
 	if raw == "" {
 		return "unknown"
@@ -74,6 +77,9 @@ func contentLanguage(raw string) string {
 
 // allContentFiles flattens the seed file rows with each repo's
 // indexed_at (nil when the seed carries none, like a SQL NULL).
+// Languages stay raw here: the pin's ANY filters compare the
+// raw column, so folding the blank to 'unknown' before the
+// match would serve rows core cannot produce.
 func (s *repositoriesPGSeed) allContentFiles() []contentFile {
 	var out []contentFile
 	for repo, rows := range s.files {
@@ -87,7 +93,7 @@ func (s *repositoriesPGSeed) allContentFiles() []contentFile {
 			path, _ := row[1].(string)
 			out = append(out, contentFile{
 				repo: repo, path: path, sha: sha, hash: hash,
-				lines: lines, lang: contentLanguage(lang),
+				lines: lines, lang: lang,
 				artifact: artifact, indexedAt: at,
 			})
 		}

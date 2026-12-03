@@ -4,6 +4,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -187,5 +188,91 @@ func TestRepositoriesLanguageInventoryParity(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), `"language":"javascript"`) {
 		t.Errorf("inventory limit page carries a third bucket past the limit: %.400q", rec.Body.String())
+	}
+}
+
+// TestRepositoriesL3BlankLanguageFakeFidelity pins the pin's
+// raw-column semantics for the stored blank language in
+// repo-current (LICENSE): the by-language and tree ANY filters
+// compare the raw column, where the blank never equals
+// 'unknown', so both exclude the blank file — while only the
+// inventory GROUP BY coalesces it, so the unknown bucket
+// includes it. A fake that folds the blank to 'unknown' before
+// the ANY match would serve the blank file on both filtered
+// legs, a world core cannot produce.
+func TestRepositoriesL3BlankLanguageFakeFidelity(t *testing.T) {
+	t.Parallel()
+	handler := mustRepositoriesContentHandler(t)
+
+	// The blank row exists in the world: the unfiltered tree
+	// root still lists LICENSE.
+	rec := serveRepositoriesIdentical(handler, "/api/v0/repositories/repo-current/tree", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("tree root = %d %q, want the handler 200", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"name":"LICENSE"`) {
+		t.Fatalf("tree root lacks LICENSE (blank-row world?): %.700q", rec.Body.String())
+	}
+
+	// by-language?language=unknown excludes the blank file:
+	// '' never equals 'unknown' on the raw column.
+	rec = serveRepositoriesIdentical(handler, "/api/v0/repositories/by-language?language=unknown", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("by-language unknown = %d %q, want the handler 200", rec.Code, rec.Body.String())
+	}
+	for _, want := range []string{`"repository_count":0`, `"repositories":[]`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("by-language unknown body lacks %s (blank fold?): %.500q", want, rec.Body.String())
+		}
+	}
+	if strings.Contains(rec.Body.String(), "LICENSE") {
+		t.Errorf("by-language unknown carries the blank-language file: %.500q", rec.Body.String())
+	}
+	rec = serveRepositoriesIdentical(handler, "/api/v0/repositories/by-language?language=unknown&limit=0", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("by-language unknown count = %d %q, want the handler 200", rec.Code, rec.Body.String())
+	}
+	for _, want := range []string{`"repository_count":0`, `"file_count":0`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("by-language unknown count body lacks %s (blank fold?): %.500q", want, rec.Body.String())
+		}
+	}
+
+	// tree?language=unknown is the empty 200, not the blank file.
+	rec = serveRepositoriesIdentical(handler, "/api/v0/repositories/repo-current/tree?language=unknown", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"entries":[]`) {
+		t.Errorf("tree language unknown = %d %q, want the empty 200 (blank fold?)", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "LICENSE") {
+		t.Errorf("tree language unknown carries the blank-language file: %.500q", rec.Body.String())
+	}
+
+	// Inventory coalesces: the unknown bucket holds exactly the
+	// one blank file in its one repo.
+	rec = serveRepositoriesIdentical(handler, "/api/v0/repositories/language-inventory", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("inventory = %d %q, want the handler 200", rec.Code, rec.Body.String())
+	}
+	var decoded struct {
+		Buckets []struct {
+			Language        string `json:"language"`
+			RepositoryCount int    `json:"repository_count"`
+			FileCount       int    `json:"file_count"`
+		} `json:"languages"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &decoded); err != nil {
+		t.Fatalf("inventory body is not JSON: %v: %.500q", err, rec.Body.String())
+	}
+	found := false
+	for _, b := range decoded.Buckets {
+		if b.Language == "unknown" {
+			found = true
+			if b.RepositoryCount != 1 || b.FileCount != 1 {
+				t.Errorf("unknown bucket = %+v, want one repo and one file", b)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("inventory lacks the unknown bucket for the blank file: %.600q", rec.Body.String())
 	}
 }
