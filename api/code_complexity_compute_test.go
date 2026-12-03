@@ -73,26 +73,32 @@ func complexityListRows() []map[string]any {
 // repository id plus a limit that truncates the three-row page.
 const complexityCanonicalBody = `{"repo_id":"repo-1","limit":2}`
 
-// complexityScanHandler mounts the real coreserve complexity handler
-// over graph through core's mount seam: the handler family the boot
-// attaches. A nil graph is the unconfigured reader: upstream
-// MountCodeComplexity carries no nil-Neo4j guard and would dispatch
-// on a nil reader, so the builder refuses and returns nil instead —
-// never call any Mount on a nil graph. The flag-ON lane then answers
-// the dest local 503 through the handler-nil branch, never a
-// forward and never a panic. Content is nil in this lane (selector
-// short-circuits on the canonical id and the list branch performs
-// no enrichment); a nil mux is a mount error like upstream.
+// complexityScanDeps wires the canonical degraded deps for the
+// lane: the scripted graph reader with nil Content (the canonical
+// "repo-1" path needs no enrichment). A nil graph leaves Neo4j a
+// nil interface, so the builder refusal takes the boot path.
+func complexityScanDeps(graph *complexityGraphFake) coreserve.CodeGraphScanDeps {
+	if graph == nil {
+		return coreserve.CodeGraphScanDeps{}
+	}
+	return coreserve.CodeGraphScanDeps{Neo4j: graph}
+}
+
+// complexityScanHandler builds the lane handler exactly the way
+// the boot will: through buildCodeComplexityHandler over the
+// scripted graph. A nil graph is refused (upstream
+// MountCodeComplexity has no nil-Neo4j guard); a nil result over
+// a live graph fails the test.
 func complexityScanHandler(t *testing.T, graph *complexityGraphFake) http.Handler {
 	t.Helper()
-	if graph == nil {
-		return nil
+	handler := buildCodeComplexityHandler(complexityScanDeps(graph))
+	if graph == nil && handler != nil {
+		t.Fatalf("nil graph builder = %#v, want nil (refuse, never mount)", handler)
 	}
-	mux := http.NewServeMux()
-	if err := coreserve.MountCodeComplexity(mux, coreserve.CodeGraphScanDeps{Neo4j: graph}); err != nil {
-		t.Fatalf("MountCodeComplexity: %v", err)
+	if graph != nil && handler == nil {
+		t.Fatal("buildCodeComplexityHandler over a scripted graph returned nil, want the mounted lane")
 	}
-	return mux
+	return handler
 }
 
 // complexityLaneServer builds a server with the complexity lane ON

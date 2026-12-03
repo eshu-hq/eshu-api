@@ -93,13 +93,38 @@ func (s *Server) WithCodeComplexityCompute(on bool) *Server {
 }
 
 // WithCodeComplexityHandler attaches h as the flag-ON local handler
-// (the coreserve mount the boot built over the graph reader) and
-// returns the server for chaining. A nil h is the unconfigured
-// lane: flag-ON calls answer the dest local 503 and never forward.
-// Pass a nil interface, never a typed-nil handler.
+// (the coreserve mount buildCodeComplexityHandler builds over the
+// already-opened graph reader) and returns the server for chaining.
+// A nil h is the unconfigured lane: flag-ON calls answer the dest
+// local 503 and never forward. Pass a nil interface, never a
+// typed-nil handler.
 func (s *Server) WithCodeComplexityHandler(h http.Handler) *Server {
 	s.codeComplexityHandler = h
 	return s
+}
+
+// buildCodeComplexityHandler builds the flag-ON complexity library
+// mux over deps: the pinned coreserve complexity mount over the
+// already-opened graph reader plus the guarded content reader the
+// boot wires. The profile stays zero-valued so the mount defaults
+// it to production, as the scan pins. A nil Neo4j reader refuses
+// the build and returns nil — upstream MountCodeComplexity carries
+// no nil-Neo4j guard, so a nil reader must never be dispatched
+// into a mount. A mount error likewise returns nil. The boot
+// attaches a non-nil result through WithCodeComplexityHandler and
+// leaves the lane unconfigured otherwise, so flag-ON answers the
+// dest local 503, never a forward and never a panic. Lane code
+// never opens drivers: the graph arrives opened (see the shared
+// code-stores base that boots it).
+func buildCodeComplexityHandler(deps coreserve.CodeGraphScanDeps) http.Handler {
+	if deps.Neo4j == nil {
+		return nil
+	}
+	mux := http.NewServeMux()
+	if err := coreserve.MountCodeComplexity(mux, deps); err != nil {
+		return nil
+	}
+	return mux
 }
 
 // serveCodeComplexityRouted is the flag switch: OFF serves the core
