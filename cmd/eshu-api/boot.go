@@ -296,6 +296,8 @@ func (s *server) build() (*boot, error) {
 	// before the status reader, whose joint check sums the shared
 	// content demand into the final full-sum validation.
 	if err := applyCodeDivergenceReportCompute(srv, os.Getenv, codeStores, s.log); err != nil {
+		return fail(err)
+	}
 	// The call-chain compare lane (#373) rides dark behind its own
 	// flag. ON serves locally through the pinned coreserve compare
 	// mount over the already-opened graph stores above
