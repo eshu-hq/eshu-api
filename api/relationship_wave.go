@@ -110,7 +110,7 @@ var relationshipWave = []relationshipRoute{
 func (s *Server) registerRelationshipWave(mux *http.ServeMux) {
 	for _, entry := range relationshipWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.relationshipReadGate(http.HandlerFunc(s.serveRelationshipTerminated)))
+		gated := s.instrumented(viaNative, s.relationshipReadGate(s.relationshipWaveTerminal(entry)))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}

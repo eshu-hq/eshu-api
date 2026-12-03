@@ -323,6 +323,16 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
+	// codeRelationshipsCompute is the relationships compute flag
+	// (see api/code_relationships_compute.go). Default off: the
+	// route keeps its core forward. The binary wires it from
+	// ESHU_API_CODE_RELATIONSHIPS_COMPUTE at boot.
+	codeRelationshipsCompute bool
+	// codeRelationshipsHandler is the coreserve mount behind the
+	// relationships flag-ON lane, built by the boot over the
+	// already-opened stores. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeRelationshipsHandler http.Handler
 	// codeRouteCallersCompute is the routes-callers compute flag
 	// (see api/code_routes_callers_compute.go). Default off: the
 	// route keeps its core forward. The binary wires it from
