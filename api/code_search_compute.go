@@ -53,12 +53,14 @@ import (
 // authoritative-graph truth basis — core's own bytes for these
 // deps, byte-pinned by the lane tests, not a satellite invention.
 
-// CodeSearchComputeEnvVar is the search compute flag. Read once at
-// boot by cmd/eshu-api; unset or any other value keeps the route on
-// its core forward. "1" or "true" (trimmed, case-insensitive)
-// switches the shared-key class to local computation. Rollback is
-// this one boolean.
-const CodeSearchComputeEnvVar = "ESHU_API_CODE_SEARCH_COMPUTE"
+// CodeSearchComputeEnvVar lives with the other 23 code dark-lane
+// flag literals in api/code_stores_compute.go (epic #69 canonical
+// list); this lane references that literal and owns only its
+// setters, handler builder, and terminals below. Read once at boot
+// by cmd/eshu-api; unset or any other value keeps the route on its
+// core forward. "1" or "true" (trimmed, case-insensitive) switches
+// the shared-key class to local computation. Rollback is this one
+// boolean.
 
 // codeSearchPath is the route path the W4 wave carries for this
 // lane. The api tests spell the same path; the wave table is the
