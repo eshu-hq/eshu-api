@@ -4,7 +4,6 @@
 package main
 
 import (
-	"database/sql"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -134,8 +133,7 @@ func buildCodeQualityInspectHandler(stores *codeStores, instruments *coreserve.I
 	if query == nil {
 		return nil, nil
 	}
-	var db *sql.DB
-	db = stores.contentDB
+	db := stores.contentDB
 	mux := http.NewServeMux()
 	if err := coreserve.MountCodeQualityInspect(mux, coreserve.CodeGraphScanDeps{
 		Neo4j:   query,
