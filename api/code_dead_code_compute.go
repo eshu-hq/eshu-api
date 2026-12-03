@@ -123,17 +123,25 @@ func (s *Server) serveDeadCodeRouted(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveDeadCodeLocal terminates one shared-key dead-code scan POST
-// locally with zero core contact. It is the dead-code spelling of
-// the shared code-stores local core (api/code_local.go): the lane
-// supplies its handler, its family authorizer, its deny message,
-// and its two fixed messages, and the shared core owns origin,
-// budget, principal, and outcome filing. allScopes is always true
-// behind the wave gate today. ON never falls back to core
-// (ADR-0002 binary ownership): a missing handler answers the dest
-// local 503 naming the unconfigured message, and a handler mounted
-// over a failing store answers core's own fixed-message error.
+// locally with zero core contact. allScopes is always true behind
+// the wave gate today.
 func (s *Server) serveDeadCodeLocal(w http.ResponseWriter, r *http.Request) {
-	s.serveCodeStoresLocalAs(w, r, true, s.deadCodeHandler,
+	s.serveDeadCodeLocalAs(w, r, true)
+}
+
+// serveDeadCodeLocalAs is the testable core of the scan local lane;
+// allScopes is the resolved caller scope (always true behind the
+// wave gate today), kept as the seam the deny branch drives. It is
+// the dead-code spelling of the shared code-stores local core
+// (api/code_local.go): the lane supplies its handler, its family
+// authorizer, its deny message, and its two fixed messages, and the
+// shared core owns origin, budget, principal, and outcome filing.
+// ON never falls back to core (ADR-0002 binary ownership): a
+// missing handler answers the dest local 503 naming the
+// unconfigured message, and a handler mounted over a failing store
+// answers core's own fixed-message error.
+func (s *Server) serveDeadCodeLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+	s.serveCodeStoresLocalAs(w, r, allScopes, s.deadCodeHandler,
 		authorizeDeadCodeSharedKey, deadCodeFamilyDenyMessage,
 		deadCodeBudgetMessage, deadCodeUnconfiguredMessage)
 }

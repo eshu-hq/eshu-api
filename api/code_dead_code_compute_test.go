@@ -259,17 +259,16 @@ func TestDeadCodeUnconfiguredMessageText(t *testing.T) {
 
 // TestDeadCodeDenyBranch pins the family authorizer deny on the
 // dead-code lane: the documented 403 with zero statements (reached
-// through the shared-stores As seam, as on the flow lanes).
+// through the lane wrapper's As seam, as on the investigate lane).
 func TestDeadCodeDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := deadCodeComputeScriptedHandler(t, nil)
 	srv, _, core, _ := deadCodeComputeServer(t, handler, nil)
 	rec := httptest.NewRecorder()
-	srv.serveCodeStoresLocalAs(rec,
+	srv.serveDeadCodeLocalAs(rec,
 		deadCodeComputeRequest(deadCodeScanPath, deadCodeComputeCanonicalBody, ""),
-		false, handler, authorizeDeadCodeSharedKey, deadCodeFamilyDenyMessage,
-		deadCodeBudgetMessage, deadCodeUnconfiguredMessage)
+		false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), deadCodeFamilyDenyMessage) {
 		t.Errorf("deny = %d %q, want the family 403", rec.Code, rec.Body.String())
 	}

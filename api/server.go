@@ -334,15 +334,11 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
-	// deadCodeCompute is the dead-code scan compute flag (see
-	// api/code_dead_code_compute.go). Default off: the route keeps
-	// its core forward. The binary wires it from
-	// ESHU_API_CODE_DEAD_CODE_COMPUTE at boot.
+	// deadCodeCompute is the dead-code scan compute flag wired
+	// from ESHU_API_CODE_DEAD_CODE_COMPUTE
+	// (api/code_dead_code_compute.go). Default off.
 	deadCodeCompute bool
-	// deadCodeHandler is the coreserve dead-code scan mount behind
-	// the flag-ON lane, built by the boot over the opened content
-	// pool. Nil is the unconfigured lane: flag-ON calls answer the
-	// local 503 and never forward.
+	// deadCodeHandler is the flag-ON dead-code scan mount (nil: local 503).
 	deadCodeHandler http.Handler
 	// codeDivergenceInvestigateCompute is the
 	// divergence-investigate compute flag (see
@@ -439,15 +435,11 @@ type Server struct {
 	// already-opened stores. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeRelationshipStoryHandler http.Handler
-	// codeSymbolSearchCompute is the symbol-search compute flag (see
-	// api/code_symbol_search_compute.go). Default off: the route keeps
-	// its core forward. The binary wires it from
-	// ESHU_API_CODE_SYMBOL_SEARCH_COMPUTE at boot.
+	// codeSymbolSearchCompute is the symbol-search compute flag wired
+	// from ESHU_API_CODE_SYMBOL_SEARCH_COMPUTE
+	// (api/code_symbol_search_compute.go). Default off.
 	codeSymbolSearchCompute bool
-	// codeSymbolSearchHandler is the coreserve symbol-search mount
-	// behind the flag-ON lane, built by the boot over the content
-	// reader pool. Nil is the unconfigured lane: flag-ON calls answer
-	// the local 503 and never forward.
+	// codeSymbolSearchHandler is the flag-ON symbol-search mount (nil: local 503).
 	codeSymbolSearchHandler http.Handler
 	// codeRouteCallersCompute is the routes-callers compute flag
 	// (see api/code_routes_callers_compute.go). Default off: the
