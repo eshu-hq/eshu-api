@@ -156,3 +156,18 @@ Dest-side cost only, 2000 iterations: local ~6.6 us/op vs
 relay ~45.9 us/op — local ran below the relay bound;
 absolute numbers ride the escrowed live proof (census L2
 outcome).
+
+## Repositories L3 content-A trio (paired bench, dest-side only)
+
+`BenchmarkRepositoriesL3LocalRead` vs
+`BenchmarkRepositoriesL3RelayRead`
+(`api/repositories_content_bench_test.go`) pairs the flag-ON
+local lane against the flag-OFF forward for the three flipped
+content-A routes (`GET /api/v0/repositories/by-language`,
+`GET /api/v0/repositories/language-inventory`, `GET
+/api/v0/repositories/{repo_id}/tree`) through the same
+production chain and the same fixed-body/stub-core isolation.
+Dest-side cost only, 2000 iterations: local ~5.9-6.2 us/op
+per route vs relay ~45.4-47.6 us/op — local ran below the
+relay bound on all three routes; absolute numbers ride the
+escrowed live proof (census L3 outcome).
