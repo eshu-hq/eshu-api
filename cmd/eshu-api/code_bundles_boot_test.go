@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -128,5 +131,52 @@ func TestCodeBundlesLaneHandlerNilGraphNeverMounts(t *testing.T) {
 	}
 	if h := codeBundlesLaneHandler(&codeStores{}); h != nil {
 		t.Error("nil graph: handler must be nil")
+	}
+}
+
+// TestApplyCodeBundlesComputeNilLogUsesDiscard pins the nil-logger
+// branch: ON with a nil logger still refuses a broken source with
+// the lane named instead of panicking.
+func TestApplyCodeBundlesComputeNilLogUsesDiscard(t *testing.T) {
+	t.Parallel()
+
+	src := &bundlesCountingSource{err: errors.New("boom")}
+	srv := api.NewServer("http://core.invalid", "key")
+	err := applyCodeBundlesCompute(srv, bootEnv(map[string]string{api.CodeBundlesComputeEnvVar: "1"}), src.source, nil)
+	if err == nil || !strings.Contains(err.Error(), "code bundles compute") {
+		t.Fatalf("ON nil-log error = %v, want the lane-named refusal", err)
+	}
+}
+
+// TestApplyCodeBundlesComputeOnWiresHandlerOverSharedStores pins the
+// fully-configured lane: ON with the shared graph and content pool
+// wires the coreserve mount. An empty-scope POST answers the
+// library 400 before any graph read (never the unconfigured 503
+// and never a forward) and the boot logs the wired line.
+func TestApplyCodeBundlesComputeOnWiresHandlerOverSharedStores(t *testing.T) {
+	t.Parallel()
+
+	core := screamingCore(t)
+	defer core.Close()
+	db := sql.OpenDB(&structureInventoryScriptedDB{})
+	t.Cleanup(func() { _ = db.Close() })
+	var logs bytes.Buffer
+	src := &bundlesCountingSource{
+		handler: http.NewServeMux(),
+		stores:  &codeStores{graph: &coreserve.CodeGraph{}, contentDB: db},
+	}
+	srv := api.NewServer(core.URL, "key")
+	if err := applyCodeBundlesCompute(srv, bootEnv(map[string]string{api.CodeBundlesComputeEnvVar: "1"}), src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
+		t.Fatalf("ON = %v", err)
+	}
+	if src.calls.Load() != 1 {
+		t.Fatalf("ON called source %d times, want 1", src.calls.Load())
+	}
+	if !strings.Contains(logs.String(), "code bundles compute lane wired") {
+		t.Errorf("ON logged %q, want the wired line", logs.String())
+	}
+	rec := bootServeBundles(srv, `{}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("ON wired empty-scope POST = %d %q, want the library 400 (a 503 would mean the lane stayed unconfigured)", rec.Code, rec.Body.String())
 	}
 }
