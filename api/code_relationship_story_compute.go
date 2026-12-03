@@ -4,10 +4,7 @@
 package api
 
 import (
-	"context"
-	"errors"
 	"net/http"
-	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
@@ -25,8 +22,8 @@ import (
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveRelationshipTerminated, the core forward, and
 // the handler is never touched. Flag ON serves the shared-key class
-// locally through the lane core below (serveCodeRelationshipStoryLocalAs,
-// the LocalAs seam the deny branch drives): the pinned coreserve
+// locally through the shared code-stores core (api/code_local.go):
+// the pinned coreserve
 // story mount answers in-process with zero core-origin HTTP calls.
 // Byte parity comes from running core code: this lane owns no SQL
 // and no handler bytes; the boot supplies the already-opened stores
@@ -72,6 +69,11 @@ const CodeRelationshipStoryRequestBudget = codeFlowLocalBudget
 // codeRelationshipStoryBudgetMessage is the fixed expiry message. It
 // names no store, driver, or role.
 const codeRelationshipStoryBudgetMessage = "eshu-api: the code relationship story compute library did not answer within the request budget; retry"
+
+// codeRelationshipStoryUnconfiguredMessage is the fixed dest
+// local 503 body for the unconfigured lane: flag ON with no
+// handler mounted answers it and never forwards.
+const codeRelationshipStoryUnconfiguredMessage = "eshu-api: code relationship story compute is not configured"
 
 // CodeRelationshipStoryComputeEnabled reports whether the story
 // compute flag is on for this process. Default off.
@@ -138,49 +140,13 @@ func (s *Server) serveCodeRelationshipStoryLocal(w http.ResponseWriter, r *http.
 }
 
 // serveCodeRelationshipStoryLocalAs is the story spelling of the
-// shared lane core (api/code_flow_local.go), kept as the test seam
-// the deny branch drives: unconfigured origin, the family
-// authorizer, then the library under the request budget on core's
-// shared principal. The dispatch outcome is filed from the answer
-// actually written. ON never falls back to core.
+// shared local-serve core (api/code_local.go): the lane supplies
+// its handler, the relationship family authorizer, its deny
+// message, and its two fixed messages, and the shared core owns
+// origin, budget, principal, and outcome filing. Kept as the test
+// seam the deny branch drives. ON never falls back to core.
 func (s *Server) serveCodeRelationshipStoryLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	start := time.Now()
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	family := classifyFamily(r.URL.Path)
-	if !authorizeRelationshipSharedKey(allScopes) {
-		if tel := s.telemetry; tel != nil {
-			tel.observeAuthorizer(family, decisionDeny)
-		}
-		s.dispatchOutcome(r, viaNative, outcomeDenied, 0, false)
-		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
-			relationshipFamilyDenyMessage)
-		return
-	}
-	if tel := s.telemetry; tel != nil {
-		tel.observeAuthorizer(family, decisionAllow)
-	}
-	if s.codeRelationshipStoryHandler == nil {
-		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(start))
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: code relationship story compute is not configured")
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), codeFlowLocalBudget)
-	defer cancel()
-	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
-	s.codeRelationshipStoryHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
-	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		// The library returned without writing after the request
-		// budget expired: answer the lane's retryable 503 (the
-		// supply-chain shape) instead of filing local_ok on an
-		// implicit empty 200.
-		sw.Header().Set("Retry-After", codeFlowLocalBudgetRetryAfter)
-		writeBackendUnavailable(sw, r, codeRelationshipStoryBudgetMessage, reasonTimeout)
-	}
-	s.fileCodeFlowLocalOutcome(r, sw, time.Since(start))
+	s.serveCodeStoresLocalAs(w, r, allScopes, s.codeRelationshipStoryHandler,
+		authorizeRelationshipSharedKey, relationshipFamilyDenyMessage,
+		codeRelationshipStoryBudgetMessage, codeRelationshipStoryUnconfiguredMessage)
 }
