@@ -48,12 +48,11 @@ import (
 // the 30 s budget answers the retryable 503 when the library returns
 // without writing after expiry.
 
-// CodeCallGraphMetricsComputeEnvVar is the call-graph-metrics
-// compute flag. Read once at boot by cmd/eshu-api; unset or any
-// other value keeps the route on its core forward. "1" or "true"
-// (trimmed, case-insensitive) switches the shared-key class to local
-// computation. Rollback is this one boolean.
-const CodeCallGraphMetricsComputeEnvVar = "ESHU_API_CODE_GRAPH_CALL_GRAPH_METRICS_COMPUTE"
+// The call-graph-metrics compute flag is the canonical
+// CodeCallGraphMetricsComputeEnvVar in api/code_stores_compute.go
+// (shared satellite base), read once at boot by cmd/eshu-api;
+// unset or any other value keeps the route on its core forward.
+// Rollback is this one boolean.
 
 // codeCallGraphMetricsPath is the route path the G-a wave carries
 // for this lane. The api tests spell the same path; the wave table
