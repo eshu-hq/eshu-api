@@ -48,12 +48,10 @@ import (
 // classes still relay explicitly through relationshipReadGate,
 // exactly as on the terminated path.
 
-// CodeRelationshipsComputeEnvVar is the relationships compute
-// flag. Read once at boot; unset or any other value keeps the route
-// on its core forward. "1" or "true" (trimmed, case-insensitive)
-// switches the shared-key class to local computation. Rollback is
-// this one boolean.
-const CodeRelationshipsComputeEnvVar = "ESHU_API_CODE_RELATIONSHIPS_COMPUTE"
+// CodeRelationshipsComputeEnvVar lives with the other 23 code dark-lane
+// flag literals in api/code_stores_compute.go (epic #69 canonical
+// list); this lane references that literal and owns only its
+// setters, handler builder, and terminals below.
 
 // codeRelationshipsPath is the route path the G-b wave carries for
 // this lane. The api tests spell the same path; the wave table is
