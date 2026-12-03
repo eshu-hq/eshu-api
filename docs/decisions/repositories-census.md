@@ -1,0 +1,244 @@
+# Repositories read census (epic #69, P0)
+
+P0 record for the 11 `GET /api/v0/repositories*` and
+`GET /api/v0/catalog` operations in the `repositories` section of
+eshu-hq/eshu-api#69 (#257–#267), taken against `origin/main`
+71cc808. At that pin all 11 still forward to the core origin:
+`api/d4_wave.go:125-134` mounts the 10 D4 rows (plus
+trailing-slash twins, minus the two `d4SlashSkip` literals whose
+slash spellings ride the parent list-subtree registration) on one
+shared terminal, `api/story_wave.go:89-91` mounts the story single
+under its own pin, `api/d4_terminate.go:94` and
+`api/story_terminate.go:89` end in `forwardToCore`, and the gates
+at `api/d4_terminate.go:105-130` relay foreign credential classes
+explicitly. Forwarding behind the local gate is not compute
+ownership (ADR-0002 section 1). The D4 conformance and parity
+tests at the pin prove forward fidelity only
+(`core.lastPath` asserts); no zero-core-call proof exists for any
+of these routes, and no `RouteClaim` for repositories exists in
+`api/zerocore_census_test.go` — correctly, since all still
+forward.
+
+Pins: `github.com/eshu-hq/eshu/go/coreserve` v0.7.0 and
+`github.com/eshu-hq/eshu/go` v0.0.0-20261202141215-40ea787acb5d
+(`go.mod:8,36`). Gate 0 (L0 vehicle proof) shows the pinned full
+`coreserve.NewCoreServeMux` mounts all 12 repository routes
+unconditionally (core `serve_router.go:146`,
+`repository/handler.go:63-75`), so no leaf is blocked on
+upstream; hand-writing repository query handlers in this repo
+stays prohibited. The pin surface for the 10 D4 rows is
+`RepositoryReadsReadAdmission` v0
+(`contracts/repositories-read-admission.md`, 17 re-declared read
+methods, no transport constructor by design); the story single
+rides the sibling `RepositoryStoryReadAdmission` v0 and never
+this pin. All 17 methods are bounded reads: no `INSERT`/`UPDATE`/
+`DELETE`/`CREATE`/`MERGE`/`Exec`, no audit append, no work
+claiming on the 10 D4 paths; the pin carries no mutation
+surface. Every operation is therefore a read-query GET (P2/P3/P4
+per ADR-0002:121-124); none is a P6 mutation. All 11 issues were
+dispatched OPEN at 71cc808; none is already satisfied.
+
+## Classification
+
+Store class is the pinned handler's actual store use, opened at
+the pin. `Run`/`RunSingle` are the pin's `GraphQuery` methods
+(exercised through the list, context, and stats legs, per the
+pin's own closure note). Read semantics name the per-route
+special cases the L1+ differential suites must pin (409
+unindexed ref, cross-repo cursor 400, coverage `last_error`
+vocabulary, stats fence 503/499, tree cap-after-filter).
+
+| Issue | Operation | Store class | Pin methods exercised | Read semantics |
+|---|---|---|---|---|
+| #257 | `GET /repositories` | PG + Graph | `Run` (bounded count) + `ListRepositories` + `ReadPageSelectionsBySlug` + `ReadPageRetirements` | list page, compact/full projection; retirement-only compact, selection+retirement full |
+| #258 | `GET /repositories/by-language` | PG (content) | `ReadRepositoriesByLanguage` + `CountRepositoriesByLanguage` | language aggregates over `content_files` + `ingestion_scopes` catalog CTE; ts/tsx, tf/hcl alias families |
+| #259 | `GET /repositories/language-inventory` | PG (content) | `RepositoryLanguageInventory` | inventory aggregates, `MAX(indexed_at)` freshness marker per bucket |
+| #260 | `GET /repositories/{repo_id}/branches` | Graph + PG (content) | graph traversal + `RepositoryCoverage` + `ListRepoFiles` (limit 1) | ingestion-captured branches+tags; commit-fallback leg when no ref metadata; 400 on cross-repo cursor |
+| #261 | `GET /repositories/{repo_id}/content` | PG (content) | `GetFileContent` | indexed bytes; UTF-8 with base64+truncation envelope; 409 on unindexed ref |
+| #262 | `GET /repositories/{repo_id}/context` | Graph + PG (content + manifest) | `Run`/`RunSingle` + `ListRepoFiles` (5,000-file window) + manifest `content_entity` facts via delta-overlay snapshot | mixed-store fan-out; partial/degraded reason vocabulary per read |
+| #263 | `GET /repositories/{repo_id}/coverage` | PG (content) primary, Graph fallback | `RepositoryCoverage` + graph `RunSingle` fallback chain | closed `last_error` strings; fallback decision, not dual-serve |
+| #264 | `GET /repositories/{repo_id}/freshness` | PG (freshness composite) | `ReadRepositoryFreshness` | single-scope composite (resolve → generation → stage counts → shared pending → webhook → selection); verdict rules: open tombstone = retiring/retired (rule 0), `not_selected` gating |
+| #265 | `GET /repositories/{repo_id}/stats` | Graph + PG (content) | `RunSingle` (base row) + `ResolveRepository` + `RepositoryCoverage` | 2 s route timeout; null counts + `missing_evidence`, never whole-graph fallback |
+| #267 | `GET /repositories/{repo_id}/tree` | PG (content) | `RepoFilePathContext` + `ListRepoFilesByLanguage`/`ListRepoFilesByPath`/`ListRepoFiles` | 50,000-file cap-after-filter; ref-must-equal-indexed-SHA (409 otherwise) |
+| #266 | `GET /repositories/{repo_id}/story` | Graph + PG + run-correlation + read-model facets — SEPARATE PIN | sibling `RepositoryStoryReadAdmission` (15 methods), never this pin | hardest leg; L6-gated (see Lane plan); 5,000-row caps, 12,000-candidate budget |
+| — | `GET /api/v0/catalog` | Graph + PG (workload identities + service-catalog correlations) | `ListWorkloadIdentities` + `ListServiceCatalogCorrelations` (same pin shape) | OUT OF WAVE: shares the pin's read shape but never flips in this wave; stays forwarding |
+
+Per-route deps (gate-0 proof, coreserve v0.7.0 full mux): only
+`CoreServeDeps.DB` (`*sql.DB` → `pgstatus` reader → content
+reader, freshness, selections, retirements, manifest stores) and
+`CoreServeDeps.Graph` (Neo4j) are consumed; the content store is
+built inside coreserve (`NewContentReaderWithReadStore`), so no
+separate content client is owed. No D4 leg calls the run
+correlation store (the context route's only cross-family reads
+are the manifest `content_entity` facts); the CICD legs the
+gate-0 table listed as optional do not exist in the handler
+source — no `CICDRunCorrelations` call in the repositories
+package. Profile/Logger/Instruments are pass-throughs.
+
+REQUIRED (not closed by this census): the per-leaf parity
+corpora (valid+invalid bodies, both Accepts, trailing-slash
+spellings, dead-DB 503 shapes, and each row's special cases
+above) — settled at the leaf that first flips the route, before
+any flag-ON claim.
+
+Consistency: eventual reads over reducer-materialized PG and
+graph; composite multi-statement reads per request (freshness
+resolve → generation → counts → pending → webhook →
+selection; list page resolve → batch annotation), no cross-store
+transaction, no read-your-writes need. PG legs follow the
+primary-pinned sibling precedent
+(`internal/supplyread/doc.go:20-27`); read-replica eligibility
+is not inherited and is claimed per leaf only with proof. Neo4j
+sessions are `AccessModeRead`.
+
+## Auth matrix and the zero-core carve-out
+
+Scoped-token support core-side is per-route (pin
+`auth/scoped_routes_repository.go`); an empty grant yields an
+empty 200 with no store call, and an explicitly ungranted
+`repo_id` yields 404 before any content read. No scoped support
+beyond the core allowlist may be claimed for any of these
+routes; the P5 auth-matrix move settles per-class judging.
+
+Arbiter ruling (recorded on this drive's issues and PRs; ADR-0002
+sequences reads P2–P4 before the P5 auth matrix, and the census
+unit is per-credential-class, `api/zerocore_census_test.go:18`):
+
+> Zero-core scope: shared-key class only (RouteClaim
+> Credential=shared-key). Scoped-token, OIDC, and browser-session
+> callers relay explicitly, core-judged including grant filtering,
+> until the P5 auth-matrix move; credential-less 401 with zero
+> core contact. Read-query P2/P3/P4; GovernanceAudit unwired —
+> the local lane appends no read-authz audit rows, relayed
+> classes keep core audit. Epic tick pending flag-on live
+> shared-key proof.
+
+`CoreServeDeps.GovernanceAudit` stays nil in the repositories
+boot (mirroring `cmd/eshu-api/impact_boot.go:163-177`). Wiring
+it would append zero events on the shared-key class yet
+reclassify every leaf to a P6 audit-writing leaf (writer pool,
+primary budget term, parallel-replica contention proof). The
+boot still wires `Governance: GovernanceStatusConfigFromEnv` for
+mode-dependent denial parity.
+
+## Vehicle
+
+ADR-0002 section 2: one extracted implementation, no fork. The
+pinned coreserve library already serves these handlers:
+`query.BuildCoreRouter` (pin `serve_router.go:47`) builds the
+`RepositoryHandler` unconditionally from `deps.DB` (content
+reader, run correlations, service-catalog correlations,
+freshness, selections, retirements) and `deps.Graph`
+(`serve_router.go:146-158`). The dest owes boot wiring and the
+reader pool, not handlers.
+
+- Flag `ESHU_API_REPOSITORIES_COMPUTE` in the `api` package
+  (pattern: `api/impact_compute.go:61,90-102`), read once at
+  boot. Flag OFF is byte-for-byte today's forward — the
+  rollback inverse for the whole family, no data migration.
+  Flag ON without ready stores serves the local 503, never the
+  relay.
+- A repositories-specific mux builder in `cmd/eshu-api`. The
+  shared `buildImpactMuxForFlag` stays untouched: it is the
+  impact lane's builder, and the repositories lane builds its
+  own `buildRepositoriesMuxForFlag` over the same
+  `NewCoreServeMux` with the repositories reader pool as DB.
+- A per-route terminal selector behind the untouched
+  `d4ReadGate` (pattern:
+  `api/impact_compute.go:150-186`). The D4 loop calls
+  `d4RepositoriesTerminal`, which returns the repositories
+  switch only for `Family == "repositories"` wave entries and
+  the untouched `serveD4Terminated` for every other D4 row; the
+  repositories switch (`repositoriesWaveTerminal`) flips only
+  the routes its leaf names — in L0 it names none, so the seam
+  is provably inert. The `/catalog` row shares the
+  repositories family but never flips in this wave: no leaf
+  names it, and the L1+ selector tests pin its forward.
+- `CoreServeDeps` the repositories boot sets: `DB` (the probed
+  `internal/repositoriesread` pool when one is configured, nil
+  otherwise), `Graph` (the shared `graphread.QueryRunner`,
+  compile-time asserted `var _ coreserve.GraphQuery`, same as
+  `cmd/eshu-api/impact_boot.go:32`), `APIKey` with
+  `AuthEnforcementConfigured=true`, `Governance` from env,
+  `GovernanceAudit=nil`, an exactly-N filtered `Getenv` (the
+  repositories set is empty — no censused key exists at L0;
+  later leaves census theirs per handler, never the whole
+  env), `Profile=production`, `GraphBackend=neo4j` set
+  explicitly (pin deployment values, no dest precedent sets
+  them today).
+- Graph adapter: no gap — the existing `internal/graphread`
+  `QueryRunner` serves, shared with the delta-union and impact
+  lanes over one driver and one slots semaphore via
+  `graphread.Source`.
+- PG reader: `internal/repositoriesread` at L0 (config,
+  redacted DSN, `[]AdminMutationGrant` rendered via
+  `Grant.Statement` — never hand-written `GRANT` — dest probe,
+  digest-pinned grant test, lazy primary-pinned pool),
+  mirroring `internal/impactread`. The census grants only the
+  10 D4 legs' columns (grants.go); the catalog fact rows the
+  same column grants technically also cover (row-level
+  distinction is impossible with column grants) stay unserved
+  because no leaf flips catalog. Grant first, deploy second.
+- Pool budget: the nine current primary consumers sum to
+  45/replica against `PrimaryPerReplicaShare` 33
+  (`internal/poolbudget/primary.go`) — already twelve over
+  before repositories adds a term (47/33 at the default 2;
+  spare -14). The repositories term joins as the LAST
+  `SaturatingAdd` in the repositories boot as last opener, and
+  the standing formula refuses an over-share boot exactly as it
+  does for the nine-term set: the term fits the formula
+  (refusal, not capacity), so no loosening, no borrowing, no
+  re-formula. Only configured pools count, so L0 (no DSN)
+  adds 0. A fresh primary connection census must still precede
+  any live enablement (`primary.go:25-26`).
+- Boot inserts after the last reader lane (the impact reader,
+  whose joint check is the final full-sum validation) and
+  before localAuth; the repositories lane's ten-term check
+  becomes the final full-sum validator.
+
+Leaf train (serialized on `api/d4_wave.go`, `api/server.go`,
+the boot chain, and this census — author-parallel only where
+new files are disjoint, merges strictly serial with
+rebase-on-main before each push):
+
+- L0: this census + the 10-row admission pin (no behavior
+  change, no credential, closes nothing).
+- L1 PG reads (#257, #264): selector entries for list +
+  freshness, `RouteClaim{Credential:"shared-key"}` per route,
+  dual differential, paired bench. First PG legs over the L0
+  reader.
+- L2 graph (#260): graph adapter wiring already live from L0;
+  branches selector entry + cursor-parity corpus.
+- L3 content A (#258, #259, #267): by-language,
+  language-inventory, tree entries + alias/shadowing corpus
+  (`d4SlashSkip` twins, wildcard-sibling mount trap).
+- L4 content B (#261, #263, #265): content, coverage, stats
+  entries + timeout/fence matrix (2 s stats fence 503/499,
+  coverage `last_error` vocabulary).
+- L5 mixed (#262): context entry + per-read degradation
+  matrix (graph+content+manifest partial vocabulary).
+- L6 story (#266, dispatch-gated): separate pin, separate
+  flag decision recorded here — the story terminal flips only
+  when (a) L5 merged, (b) gate-0-style proof at the story pin
+  for the run-correlation + read-model facet deps, (c) the
+  missing `EvidenceBoundaries` spec fragment is ported or its
+  omission disclosed. Never folded into another lane, never
+  citing the L0 pin.
+
+## Proof (L0)
+
+- Gate 0: pinned full mux mounts all 12 repository routes;
+  per-route DB/Graph needs tabled above (throwaway
+  `/tmp/muxprobe` evidence, coreserve v0.7.0, nil DB/Graph).
+- Pin: `RepositoryReadsReadAdmission` v0 vendored byte-identical
+  (`contracts/upstream/repositories_read_admission*.go`,
+  `scripts/check-parity.sh` `SRC_SHA_REPOSITORIESREADS`
+  block); story pin untouched, never cited, never extended.
+- Seam: D4 loop routes through `d4RepositoriesTerminal`;
+  inert for non-repositories rows and byte-identical with the
+  flag OFF (pinned by the L0 OFF-leg test); the empty
+  repositories switch routes nothing local yet.
+- Budget: 47/33 refusal pinned (`internal/poolbudget`
+  `budget_test.go`), spare -14; configured-only counting
+  keeps L0 at +0.
+

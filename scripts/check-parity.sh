@@ -48,6 +48,7 @@ SRC_SHA_RELATIONSHIPS="8ee32698669a6b83012dc63c1ccb7c4038230c13"
 SRC_SHA_W8BNARROW="76240fda9fb363667faa140597066b0500086464"
 SRC_SHA_W5ENTITYIMPACT="76240fda9fb363667faa140597066b0500086464"
 SRC_SHA_W5ENTITY30="9bf29e5380e51e1c774122bfec22ab58898babd7"
+SRC_SHA_REPOSITORIESREADS="d4df251f8d33de15fa851c4aa54b7a6720b530ed"
 SRC_SHA_W6="dd4a32718aa47fbfb6fd435e4b3e5904580d0f6a"
 SRC_SHA_COMP_EXT="9bf29e5380e51e1c774122bfec22ab58898babd7"
 SRC_SHA_ROW7="901e44977c4ecdd8ce7203d8ac0e2ff299a91a80"
@@ -2124,6 +2125,14 @@ check_file_at "$SRC_SHA_W5ENTITYIMPACT" "go/internal/query/repository/read_admis
 check_file_at "$SRC_SHA_W5ENTITYIMPACT" "go/internal/query/repository/read_admission_contract_test.go" \
   "contracts/upstream/repository_story_read_admission_contract_test.go" \
   "aa8cc714edfa7f1fea939abc0038fa028cd9d60393b2b819e5e16ed412b3d364"
+
+check_file_at "$SRC_SHA_REPOSITORIESREADS" "go/internal/query/repository/reads_read_admission.go" \
+  "contracts/upstream/repositories_read_admission.go" \
+  "2501bf42b796010f010e6e6072f9e6f48177dbbd0223401480081d8b4973ad28"
+
+check_file_at "$SRC_SHA_REPOSITORIESREADS" "go/internal/query/repository/reads_read_admission_contract_test.go" \
+  "contracts/upstream/repositories_read_admission_contract_test.go" \
+  "413a668893d354e88cbafd5a77d6e1cebb187ff578673201bf173cd4434d0bf1"
 
 check_file_at "$SRC_SHA_W5ENTITYIMPACT" "go/internal/query/supply/chain/packet_impact_read_admission.go" \
   "contracts/upstream/supply_chain_impact_packet_read_admission.go" \
