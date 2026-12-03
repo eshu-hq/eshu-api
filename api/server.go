@@ -324,16 +324,8 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowTaintPathHandler http.Handler
-	// codeSecretsCompute is the secrets compute flag (see
-	// api/code_secrets_compute.go). Default off: the route keeps
-	// its core forward. The binary wires it from
-	// ESHU_API_CODE_SECRETS_COMPUTE at boot.
-	codeSecretsCompute bool
-	// codeSecretsHandler is the coreserve mount behind the
-	// secrets flag-ON lane, built by the boot over the shared
-	// code stores' content reader. Nil is the unconfigured lane:
-	// flag-ON calls answer the local 503 and never forward.
-	codeSecretsHandler http.Handler
+	codeSecretsCompute       bool         // Secrets lane flag, wired from ESHU_API_CODE_SECRETS_COMPUTE (default off; see code_secrets_compute.go).
+	codeSecretsHandler       http.Handler // Secrets lane mount over the shared content reader (nil answers the local 503).
 	// codeFlowReachingDefCompute is the reaching-def compute flag
 	// (see api/code_flow_reaching_def_compute.go). Default off: the
 	// route keeps its core forward. The binary wires it from
