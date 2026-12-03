@@ -113,8 +113,22 @@ var codeCypherWave = []codeCypherRoute{
 func (s *Server) registerCodeCypherWave(mux *http.ServeMux) {
 	for _, entry := range codeCypherWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.codeCypherReadGate(http.HandlerFunc(s.serveCodeCypherTerminated)))
+		gated := s.instrumented(viaNative, s.codeCypherReadGate(http.HandlerFunc(s.codeCypherWaveTerminal(entry))))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
+	}
+}
+
+// codeCypherWaveTerminal picks the terminal behind the W6d wave
+// gate for one codeCypherWave entry: visualize (#398) takes its
+// flag switch, so the route gains a dark lane behind the untouched
+// gate, the wave table, and its OFF bytes; cypher keeps the
+// terminated forward until #376 lands its own lane.
+func (s *Server) codeCypherWaveTerminal(entry codeCypherRoute) http.HandlerFunc {
+	switch entry.Path {
+	case codeVisualizeComputePath:
+		return s.serveCodeVisualizeRouted
+	default:
+		return s.serveCodeCypherTerminated
 	}
 }
