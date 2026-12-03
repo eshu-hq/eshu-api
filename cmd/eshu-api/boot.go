@@ -288,6 +288,15 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The symbol-search lane (#396) rides dark behind its own
+	// flag. ON serves locally through core's symbol-search mount
+	// built over the shared stores above
+	// (cmd/eshu-api/code_symbol_search_boot.go), threading the
+	// optional hybrid ranker from the environment; OFF keeps the
+	// core forward and opens nothing further.
+	if err := applyCodeSymbolSearchCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The status lane (#289 pilot) rides dark behind its own flag.
 	// ON builds the coreserve library mux once — over the status
 	// reader pool when its runtime probed one ready, store-free
