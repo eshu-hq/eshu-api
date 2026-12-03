@@ -212,7 +212,7 @@ func TestCallerKeepsFrozenJobNames(t *testing.T) {
 	t.Parallel()
 
 	got, _ := jobBlocks(t)
-	want := []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j", "ci-complete"}
+	want := []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j", "ci-complete"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("ci.yml jobs = %v, want exactly %v", got, want)
 	}
@@ -330,7 +330,7 @@ func TestCICompleteAggregatesEveryLane(t *testing.T) {
 	for _, name := range strings.Split(m[1], ",") {
 		needed[strings.TrimSpace(name)] = true
 	}
-	for _, name := range []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j"} {
+	for _, name := range []string{"changes", "parity", "lanes", "coreserve-consumer", "quarantine-fixtures", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures", "live-neo4j"} {
 		if !needed[name] {
 			t.Errorf("ci-complete needs %q missing: its failure would not fail the required context", name)
 		}

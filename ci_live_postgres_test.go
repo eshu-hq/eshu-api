@@ -11,11 +11,13 @@ import (
 
 // liveDSNEnv is the env the live PostgreSQL proofs read; liveDSNLine is
 // the live-postgres step env line that sets it, pointed at that job's own
-// service container. Only the five live-postgres* steps may set the env,
+// service container. Only the six live-postgres*/live-impact steps may set the env,
 // each to its own container (eshu-hq/eshu-api#540; the supply-chain
 // siblings' lines are supplyDSNLine, supplyImpactDSNLine and
 // supplySweepsDSNLine in the ci_live_postgres_supplychain*_test.go files,
-// the status sibling's is statusDSNLine in ci_live_postgres_status_test.go).
+// the status sibling's is statusDSNLine in ci_live_postgres_status_test.go,
+// the combined impact lane's is impactCombinedDSNLine in
+// ci_live_impact_test.go).
 const (
 	liveDSNEnv  = "ESHU_TEST_PG_DSN"
 	liveDSNLine = "          " + liveDSNEnv + ": postgres://postgres:liveproof@localhost:5432/postgres?sslmode=disable\n"
@@ -50,7 +52,7 @@ func TestLivePostgresJobShape(t *testing.T) {
 	for _, workflow := range workflows {
 		want := 0
 		if filepath.Base(workflow) == "ci.yml" {
-			want = 5
+			want = 6
 		}
 		if n := strings.Count(stripComments(readFile(t, workflow)), liveDSNEnv+":"); n != want {
 			t.Errorf("%s sets %s %d times, want %d: only the live-postgres* steps may set it", workflow, liveDSNEnv, n, want)
@@ -63,8 +65,8 @@ func TestLivePostgresJobShape(t *testing.T) {
 	for _, want := range []string{
 		"set -euo pipefail",
 		`listing="$(go test -race "${pkgs[@]}" -list 'Live')"`,
-		`mapfile -t proofs < <(grep '^Test' <<<"$listing" | grep -v '^TestSupplyChain' | grep -v '^TestStatus')`,
-		`go test -race "${pkgs[@]}" -run 'Live' -skip '^Test(SupplyChain|Status)' -count=1 -timeout 5m -v`,
+		`mapfile -t proofs < <(grep '^Test' <<<"$listing" | grep -v '^TestSupplyChain' | grep -v '^TestStatus' | grep -v '^TestImpactCombinedLive$')`,
+		`go test -race "${pkgs[@]}" -run 'Live' -skip '^Test(SupplyChain|Status|ImpactCombinedLive)' -count=1 -timeout 5m -v`,
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("live-postgres run lacks %q", want)
@@ -81,7 +83,7 @@ func TestLivePostgresJobShape(t *testing.T) {
 func TestLivePostgresRegistersEveryProof(t *testing.T) {
 	t.Parallel()
 
-	checkLiveProofRegistration(t, liveDSNEnv, "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status")
+	checkLiveProofRegistration(t, liveDSNEnv, "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact")
 }
 
 // TestLivePostgresFailOnSkip runs the job's own script against a fake `go`
