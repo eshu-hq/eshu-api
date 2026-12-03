@@ -4,11 +4,8 @@
 package api
 
 import (
-	"context"
 	"database/sql"
-	"errors"
 	"net/http"
-	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
@@ -29,8 +26,8 @@ import (
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveCodeDivergenceTerminated, the core forward,
 // and the handler is never touched. Flag ON serves the
-// shared-key class locally through the divergence local core
-// below: the pinned coreserve investigate mount
+// shared-key class locally through the shared code-stores core
+// (api/code_local.go): the pinned coreserve investigate mount
 // (MountCodeDivergenceInvestigate over the builder's deps,
 // mounted by newCodeDivergenceInvestigateHandler) answers
 // in-process with zero core-origin HTTP calls. Byte parity comes
@@ -76,6 +73,11 @@ const codeDivergenceInvestigateBudgetMessage = "eshu-api: the code-divergence in
 // codeDivergenceInvestigateBudgetRetryAfter is the Retry-After
 // the expiry 503 carries.
 const codeDivergenceInvestigateBudgetRetryAfter = codeFlowLocalBudgetRetryAfter
+
+// codeDivergenceInvestigateUnconfiguredMessage is the fixed dest
+// local 503 body for the unconfigured lane: flag ON with no
+// handler mounted answers it and never forwards.
+const codeDivergenceInvestigateUnconfiguredMessage = "eshu-api: code-divergence investigate compute is not configured"
 
 // CodeDivergenceInvestigateComputeEnabled reports whether the
 // investigate compute flag is on for this process. Default off.
@@ -154,88 +156,17 @@ func (s *Server) serveCodeDivergenceInvestigateLocal(w http.ResponseWriter, r *h
 }
 
 // serveCodeDivergenceInvestigateLocalAs is the investigate
-// spelling of the shared local-compute core
-// (api/code_flow_local.go), kept as the test seam the deny branch
-// drives. Order mirrors serveCodeDivergenceTerminatedAs:
-// unconfigured origin, the family authorizer, then the library
-// under the request budget on core's shared principal. The
-// dispatch outcome is filed from the answer actually written. ON
-// never falls back to core (ADR-0002 binary ownership): a missing
-// handler answers the lane local 503 naming the unconfigured
+// spelling of the shared local-serve core (api/code_local.go):
+// the lane supplies its handler, the code-divergence family
+// authorizer, its deny message, and its two fixed messages, and
+// the shared core owns origin, budget, principal, and outcome
+// filing. Kept as the test seam the deny branch drives. ON never
+// falls back to core (ADR-0002 binary ownership): a missing
+// handler answers the dest local 503 naming the unconfigured
 // message, and a handler mounted over a literal-nil content store
-// answers core's own store-unavailable 503.
+// answers the dest-synthesized local 503.
 func (s *Server) serveCodeDivergenceInvestigateLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	start := time.Now()
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	family := classifyFamily(r.URL.Path)
-	if !authorizeCodeDivergenceSharedKey(allScopes) {
-		if tel := s.telemetry; tel != nil {
-			tel.observeAuthorizer(family, decisionDeny)
-		}
-		s.dispatchOutcome(r, viaNative, outcomeDenied, 0, false)
-		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
-			codeDivergenceFamilyDenyMessage)
-		return
-	}
-	if tel := s.telemetry; tel != nil {
-		tel.observeAuthorizer(family, decisionAllow)
-	}
-	if s.codeDivergenceInvestigateHandler == nil {
-		s.fileCodeDivergenceInvestigateLocalOutcome(r, outcomeLocal503, time.Since(start), false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: code-divergence investigate compute is not configured")
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), CodeDivergenceInvestigateRequestBudget)
-	defer cancel()
-	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
-	s.codeDivergenceInvestigateHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
-	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		// The library returned without writing after the request
-		// budget expired: answer the lane's retryable 503 (the
-		// supply-chain shape) instead of filing local_ok on an
-		// implicit empty 200.
-		sw.Header().Set("Retry-After", codeDivergenceInvestigateBudgetRetryAfter)
-		writeBackendUnavailable(sw, r, codeDivergenceInvestigateBudgetMessage, reasonTimeout)
-	}
-	s.fileCodeDivergenceInvestigateLocalOutcomeFromWriter(r, sw, time.Since(start))
-}
-
-// fileCodeDivergenceInvestigateLocalOutcomeFromWriter files the
-// native-lane dispatch outcome from the answer the lane wrote,
-// with the local latency: a 503 carrying Retry-After is
-// local_retryable_503, any other 503 local_503, and every other
-// answer local_ok. No core answered, so the core latency stays
-// zero. (The flow lanes share one filing helper in
-// api/code_flow_local.go; investigate keeps its own spelling
-// until findings/report land and the three collapse to one, so
-// this lane owns no shared file.)
-func (s *Server) fileCodeDivergenceInvestigateLocalOutcomeFromWriter(r *http.Request, sw *codeFlowLocalStatusWriter, elapsed time.Duration) {
-	outcome, retryAfter := outcomeLocalOK, false
-	if sw.status == http.StatusServiceUnavailable {
-		outcome = outcomeLocal503
-		if sw.retryAfter {
-			outcome, retryAfter = outcomeLocalRetryable, true
-		}
-	}
-	s.fileCodeDivergenceInvestigateLocalOutcome(r, outcome, elapsed, retryAfter)
-}
-
-// fileCodeDivergenceInvestigateLocalOutcome files one native-lane
-// dispatch outcome with the local latency and no core latency.
-func (s *Server) fileCodeDivergenceInvestigateLocalOutcome(r *http.Request, outcome string, elapsed time.Duration, retryAfter bool) {
-	if rec := dispatchNote(r); rec != nil {
-		rec.outcome = outcome
-		rec.localLatency = elapsed
-		rec.retryAfter = retryAfter
-		return
-	}
-	if s.telemetry != nil {
-		s.telemetry.observeDispatch(classifyFamily(r.URL.Path), viaNative, outcome, 0)
-	}
+	s.serveCodeStoresLocalAs(w, r, allScopes, s.codeDivergenceInvestigateHandler,
+		authorizeCodeDivergenceSharedKey, codeDivergenceFamilyDenyMessage,
+		codeDivergenceInvestigateBudgetMessage, codeDivergenceInvestigateUnconfiguredMessage)
 }

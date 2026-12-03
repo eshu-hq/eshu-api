@@ -20,7 +20,7 @@ import (
 // (cmd/eshu-api/code_stores_boot.go): OFF (default) keeps the
 // core forward and never calls source; ON serves locally through
 // core's investigate mount on the stores' graph backend, content
-// pool, and graph reader, or answers core's own store-unavailable
+// pool, and graph reader, or answers the dest-synthesized local
 // 503 over a degraded mount when a piece is missing; invalid
 // stores configuration refuses the boot.
 func applyCodeDivergenceInvestigateCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
@@ -62,8 +62,8 @@ func applyCodeDivergenceInvestigateCompute(srv *api.Server, getenv func(string) 
 // route over the shared stores: the graph backend the handle
 // reports (zero resolves to GraphBackendNeo4j, as on the direct
 // mount), the content reader over the shared content pool (a nil
-// pool keeps the reader nil and the mount answers core's own
-// staying fail-closed 503), and the graph reader the
+// pool keeps the reader nil and the mount answers the
+// dest-synthesized local 503), and the graph reader the
 // wrapper/outlier tracks read through (nil degrades those tracks
 // to counted suppressions). The profile is the lane's
 // local_lightweight tier
