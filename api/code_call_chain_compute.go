@@ -17,7 +17,7 @@ import (
 // The route keeps its G-a wave entry (api/code_graph_wave.go) and
 // the untouched wave gate; only the terminal behind that gate
 // changes, through a wave-terminal selector the shared graph family
-// file will add, and only for call-chain.
+// file adds, and only for call-chain.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveCodeGraphTerminated, the core forward, and the
