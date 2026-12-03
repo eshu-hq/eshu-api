@@ -288,6 +288,16 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The code-secrets lane (#394) rides dark behind its own
+	// flag. ON mounts core's hardcoded-secrets route over the
+	// shared stores' content reader
+	// (cmd/eshu-api/code_secrets_boot.go). It runs after the
+	// shared stores it mounts through, and before the status
+	// reader, whose joint check sums the shared content demand
+	// into the final full-sum validation.
+	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The status lane (#289 pilot) rides dark behind its own flag.
 	// ON builds the coreserve library mux once — over the status
 	// reader pool when its runtime probed one ready, store-free
