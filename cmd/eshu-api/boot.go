@@ -288,6 +288,12 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The cypher lane (#376) rides dark behind its own flag. ON serves
+	// through core's cypher mount on the shared stores graph opened
+	// above (cmd/eshu-api/code_cypher_boot.go).
+	if err := applyCodeCypherCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The status lane (#289 pilot) rides dark behind its own flag.
 	// ON builds the coreserve library mux once — over the status
 	// reader pool when its runtime probed one ready, store-free
