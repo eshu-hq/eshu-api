@@ -4,10 +4,7 @@
 package api
 
 import (
-	"context"
-	"errors"
 	"net/http"
-	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
@@ -49,15 +46,13 @@ import (
 // the retryable 503 when the library returns without writing after
 // expiry.
 //
-// The shared scan local core (one file per family) has not been
-// extracted yet: this lane spells the scan variant of the flow
-// local core inline (same order — unconfigured origin, family
-// authorizer, request budget on core's shared principal, outcome
-// filing from the answer written) with the scan authorizer and
-// deny message. The sibling scan leaves duplicate this shape until
-// the shared extraction; the status writer and outcome filing are
-// already shared (codeFlowLocalStatusWriter,
-// fileCodeFlowLocalOutcome — both family-neutral).
+// The lane serves through the shared code-stores local core
+// (api/code_local.go): the lane supplies its handler, its family
+// authorizer, its deny message, and its two fixed messages, and
+// the shared core owns origin, budget, principal, and outcome
+// filing. The status writer and outcome filing are the shared
+// family-neutral pair (codeFlowLocalStatusWriter,
+// fileCodeFlowLocalOutcome).
 
 // The flag literal lives canonically as
 // CodeQualityInspectComputeEnvVar in api/code_stores_compute.go
@@ -79,6 +74,11 @@ const CodeQualityInspectRequestBudget = codeFlowLocalBudget
 // codeQualityInspectBudgetMessage is the fixed expiry message. It
 // names no store, driver, or role.
 const codeQualityInspectBudgetMessage = "eshu-api: the code quality-inspect compute library did not answer within the request budget; retry"
+
+// codeQualityInspectUnconfiguredMessage is the fixed dest local
+// 503 body for the unconfigured lane: flag ON with no handler
+// mounted answers it and never forwards.
+const codeQualityInspectUnconfiguredMessage = "eshu-api: code quality-inspect compute is not configured"
 
 // CodeQualityInspectComputeEnabled reports whether the
 // quality-inspect compute flag is on for this process. Default off.
@@ -150,53 +150,17 @@ func (s *Server) serveCodeQualityInspectLocal(w http.ResponseWriter, r *http.Req
 }
 
 // serveCodeQualityInspectLocalAs is the quality-inspect spelling
-// of the shared local core (api/code_flow_local.go), kept as the
-// test seam the deny branch drives. Order mirrors
-// serveCodeScanTerminatedAs: unconfigured origin, the scan family
-// authorizer, then the library under the request budget on core's
-// shared principal. The dispatch outcome is filed from the answer
-// actually written. ON never falls back to core (ADR-0002 binary
+// of the shared local core (api/code_local.go), kept as the test
+// seam the deny branch drives. The lane supplies its handler,
+// its family authorizer, its deny message, and its two fixed
+// messages; the shared core owns origin, budget, principal, and
+// outcome filing. ON never falls back to core (ADR-0002 binary
 // ownership): a missing handler answers the dest local 503 naming
-// the lane message, and a handler is never mounted over a nil
-// reader (see the package doc: nil graph refuses at build).
+// the unconfigured message, and a handler is never mounted over
+// a nil reader (see the package doc: nil graph refuses at
+// build).
 func (s *Server) serveCodeQualityInspectLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	start := time.Now()
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	family := classifyFamily(r.URL.Path)
-	if !authorizeCodeScanSharedKey(allScopes) {
-		if tel := s.telemetry; tel != nil {
-			tel.observeAuthorizer(family, decisionDeny)
-		}
-		s.dispatchOutcome(r, viaNative, outcomeDenied, 0, false)
-		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
-			codeScanFamilyDenyMessage)
-		return
-	}
-	if tel := s.telemetry; tel != nil {
-		tel.observeAuthorizer(family, decisionAllow)
-	}
-	if s.codeQualityInspectHandler == nil {
-		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(start))
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: code quality-inspect compute is not configured")
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), CodeQualityInspectRequestBudget)
-	defer cancel()
-	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
-	s.codeQualityInspectHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
-	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		// The library returned without writing after the request
-		// budget expired: answer the lane's retryable 503 (the
-		// supply-chain shape) instead of filing local_ok on an
-		// implicit empty 200.
-		sw.Header().Set("Retry-After", codeFlowLocalBudgetRetryAfter)
-		writeBackendUnavailable(sw, r, codeQualityInspectBudgetMessage, reasonTimeout)
-	}
-	s.fileCodeFlowLocalOutcome(r, sw, time.Since(start))
+	s.serveCodeStoresLocalAs(w, r, allScopes, s.codeQualityInspectHandler,
+		authorizeCodeScanSharedKey, codeScanFamilyDenyMessage,
+		codeQualityInspectBudgetMessage, codeQualityInspectUnconfiguredMessage)
 }
