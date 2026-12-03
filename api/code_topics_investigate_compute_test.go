@@ -104,8 +104,9 @@ func (c codeTopicsInvestigateConn) QueryContext(_ context.Context, query string,
 			},
 		}}, nil
 	default:
-		// Repository-resolution reads: empty answers the
-		// selector's 400, as core's own mux answers it.
+		// Repository-resolution reads: empty rows leave the
+		// selector unresolved, which the lane answers with the
+		// 400 pinned by TestCodeTopicsInvestigateOnCoreOrder.
 		return &codeTopicsInvestigateRows{}, nil
 	}
 }
@@ -329,8 +330,8 @@ func TestCodeTopicsInvestigateOnServesLocally(t *testing.T) {
 // TestCodeTopicsInvestigateWaveTerminalSelector pins the selector:
 // topics/investigate takes the flag switch, and structure/inventory
 // keeps the core forward even with the flag on. The slash twin
-// rides the same terminal and gets the library mux's 404, exactly
-// as core's own mux answers it.
+// rides the same terminal and gets the library mux's 404,
+// asserted here and in TestCodeTopicsInvestigateOnServesLocally.
 func TestCodeTopicsInvestigateWaveTerminalSelector(t *testing.T) {
 	t.Parallel()
 
