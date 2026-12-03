@@ -324,16 +324,15 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowTaintPathHandler http.Handler
-	// codeFlowReachingDefCompute is the reaching-def compute flag
-	// (see api/code_flow_reaching_def_compute.go). Default off: the
-	// route keeps its core forward. The binary wires it from
-	// ESHU_API_CODE_FLOW_REACHING_DEF_COMPUTE at boot.
+	// codeFlowReachingDefCompute is the reaching-def compute flag (default off).
 	codeFlowReachingDefCompute bool
 	// codeFlowReachingDefHandler is the coreserve mount behind the
 	// reaching-def flag-ON lane, built by the boot over the
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
+	codeComplexityCompute      bool         // complexity lane flag; never mounted over a nil reader (see api/code_complexity_compute.go).
+	codeComplexityHandler      http.Handler // coreserve mount; nil answers the local 503.
 	// deadCodeCompute is the dead-code scan compute flag (default off).
 	deadCodeCompute bool
 	// deadCodeHandler is the flag-ON dead-code scan mount (nil: local 503).
