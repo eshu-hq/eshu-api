@@ -356,6 +356,76 @@ func repositoriesStoryInfraGraph() ([]map[string]any, map[string][]string, map[s
 		map[string][]string{"repo-infraover": {"p1"}}
 }
 
+// repositoriesStoryMixedInfraSeed is the mixed-type
+// truncation world: a read-model-cold repository with 3,000
+// Function entities (non-infrastructure) plus 3,000
+// TerraformResource entities (infrastructure). Live SQL
+// (ListRepoEntitiesByTypes over the infrastructure type set,
+// 5,000 bound) sees 3,000 rows and discloses nothing, while
+// the untyped semantic window (ListRepoEntities, 5,000+1
+// sentinel) sees all 6,000 and clips. A fake that ignores
+// the $2 type set serves 6,000 rows to the type-filtered
+// read and discloses infrastructure_truncated exactly like
+// live SQL never would — the P1 the mixed corpus pins.
+func repositoriesStoryMixedInfraSeed() *repositoriesPGSeed {
+	seed := repositoriesL1Seed()
+	seed.files = map[string][][]any{}
+	seed.fileCount = map[string]int64{}
+	seed.fileLanguages = map[string][][]any{}
+	seed.entityRows = map[string][][]any{}
+	if seed.fileIndexedAt == nil {
+		seed.fileIndexedAt = map[string]any{}
+	}
+	if seed.contextEntities == nil {
+		seed.contextEntities = map[string][][]any{}
+	}
+	idx := seed.built.Add(-1 * time.Hour)
+	const repo = "repo-inframixed"
+	for i := 0; i < 10; i++ {
+		seed.files[repo] = append(seed.files[repo], []any{
+			repo, fmt.Sprintf("infra/r%02d.tf", i),
+			repositoriesContentCurSHA, "", "hash", int64(10), "terraform", "",
+		})
+	}
+	seed.fileCount[repo] = 10
+	seed.fileLanguages[repo] = [][]any{{"terraform", int64(10)}}
+	seed.fileIndexedAt[repo] = idx
+	ents := make([][]any, 0, 6000)
+	for i := 0; i < 3000; i++ {
+		ents = append(ents, []any{
+			fmt.Sprintf("e-func-%05d", i), fmt.Sprintf("src/f%05d.go", i),
+			"Function", fmt.Sprintf("fn%05d", i),
+			int64(10), int64(20), "go", "", `{"kind":"func"}`,
+		})
+	}
+	for i := 0; i < 3000; i++ {
+		ents = append(ents, []any{
+			fmt.Sprintf("e-infra-%05d", i), fmt.Sprintf("infra/r%05d.tf", i),
+			"TerraformResource", fmt.Sprintf("aws_instance.w%d", i),
+			int64(1), int64(30), "hcl", "", `{"source":"hashicorp/aws"}`,
+		})
+	}
+	seed.contextEntities[repo] = ents
+	seed.entityRows[repo] = [][]any{
+		{"Function", int64(3000), idx},
+		{"TerraformResource", int64(3000), idx},
+	}
+	// Read-model-cold world (see repositoriesStoryRowsSeed).
+	seed.story = &repositoriesStoryWorld{}
+	return seed
+}
+
+// repositoriesStoryMixedInfraGraph wires the graph row and
+// one workload/platform name each for the mixed-type infra
+// repo.
+func repositoriesStoryMixedInfraGraph() ([]map[string]any, map[string][]string, map[string][]string) {
+	rows := []map[string]any{
+		repositoriesStoryGraphRow("repo-inframixed", "Inframixed Svc", "acme/inframixed"),
+	}
+	return rows, map[string][]string{"repo-inframixed": {"infra"}},
+		map[string][]string{"repo-inframixed": {"p1"}}
+}
+
 // repositoriesStoryRowsGraphRow is the graph row for the
 // story-rows cap repo, plus its 501 workload names: 500
 // zero-padded names sorting first and one last name, so the

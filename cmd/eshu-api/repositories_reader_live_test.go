@@ -80,6 +80,8 @@ func TestRepositoriesReaderLive(t *testing.T) {
 			`SELECT head_sha, indexed_at, is_default, name, observed_at, ref_kind, repo_id FROM repository_refs`,
 			`SELECT phase, readmitted_at, repo_id, retired_at, retirement_id, scope_id, state FROM repository_retirements`,
 			`SELECT classified_at, evaluated_at, last_listed_at, liveness_window_seconds, scope_id, selector_id, state, state_cycle_count, state_since, successor_slug, upstream_classification FROM repository_selection_observations`,
+			`SELECT generation_id, scope, status FROM relationship_generations`,
+			`SELECT confidence, details, evidence_count, generation_id, rationale, relationship_type, resolution_source, resolved_id, source_entity_id, source_repo_id, target_entity_id, target_repo_id FROM resolved_relationships`,
 			`SELECT activated_at, delta_baseline_commit_sha, delta_union_base_commit_sha, generation_id, ingested_at, is_delta, observed_at, scope_id, source_commit_sha, status, trigger_kind FROM scope_generations`,
 			`SELECT completed_at, generation_id, projection_domain, repository_id FROM shared_projection_intents`,
 			`SELECT received_at, ref, repository_full_name, status, target_sha, trigger_id FROM webhook_refresh_triggers`,
@@ -88,7 +90,21 @@ func TestRepositoriesReaderLive(t *testing.T) {
 			`SELECT start_byte FROM content_entities`,
 			`SELECT template_dialect FROM content_files`,
 			`SELECT requested_at FROM repository_retirements`,
+			`SELECT run_id FROM relationship_generations`,
+			`SELECT created_at FROM relationship_generations`,
+			`SELECT * FROM relationship_generations`,
 			`SELECT count(*) FROM content_substring_index_state`,
+			// No SELECT * on resolved_relationships: the role
+			// holds every one of its 12 columns, so the star
+			// succeeds — only the never-granted writes deny.
+			`INSERT INTO relationship_generations DEFAULT VALUES`,
+			`UPDATE relationship_generations SET status = status`,
+			`DELETE FROM relationship_generations`,
+			`TRUNCATE relationship_generations`,
+			`INSERT INTO resolved_relationships DEFAULT VALUES`,
+			`UPDATE resolved_relationships SET relationship_type = relationship_type`,
+			`DELETE FROM resolved_relationships`,
+			`TRUNCATE resolved_relationships`,
 		}
 		for table, column := range map[string]string{
 			"content_entities": "entity_name", "content_files": "relative_path",

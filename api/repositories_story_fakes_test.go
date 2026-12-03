@@ -5,8 +5,10 @@ package api
 
 import (
 	"database/sql/driver"
+	"encoding/json"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Repositories L6 story test fakes (epic #69, repositories
@@ -72,7 +74,14 @@ func (s *repositoriesPGSeed) queryStory(query string, args []driver.NamedValue) 
 		return s.storyWorkloadNames(args)
 	case strings.Contains(query, "count(DISTINCT entity_key)"):
 		return s.storyPlatformCount(args)
-	case strings.Contains(query, "WITH scoped_relationships"):
+	case strings.Contains(query, "WITH scoped_relationships") &&
+		strings.Contains(query, "g.scope AS generation_source_scope_id"):
+		// The generation_source_scope_id projection is the
+		// deployment-evidence read model the story serve
+		// issues; the L5 relationship read shares the WITH
+		// scoped_relationships fragment but projects no
+		// scope, so it falls through to the context cold
+		// arm instead of landing in this 14-column scan.
 		rows, ok := s.story.evidence[storyArgRepo(args)]
 		if !ok {
 			return nil, nil, false, nil
@@ -96,7 +105,15 @@ func (s *repositoriesPGSeed) queryStory(query string, args []driver.NamedValue) 
 			return nil, nil, false, nil
 		}
 		return []string{"scope_id"}, [][]driver.Value{{scope}}, true, nil
-	case strings.Contains(query, "ORDER BY relative_path, start_line"):
+	case strings.Contains(query, "ORDER BY relative_path, start_line") &&
+		!strings.Contains(query, "entity_type = ANY"):
+		// The untyped ListRepoEntities shape only ($1 repo,
+		// $2 limit). The type-filtered ListRepoEntitiesByTypes
+		// read shares the ORDER BY substring but binds $2 to
+		// the type set and $3 to the limit with an entity_id
+		// tiebreak, so it is excluded here and falls through
+		// to queryContext's contextEntitiesByTypes arm, which
+		// filters, sorts, and caps exactly like the pin.
 		return s.storyListEntities(args)
 	}
 	return nil, nil, false, nil
@@ -238,39 +255,115 @@ func (s *repositoriesPGSeed) storyListEntities(args []driver.NamedValue) ([]stri
 	return cols, out, true, nil
 }
 
+// storyDocLess reports whether documentation payload a sorts
+// before payload b in the pin's documentation SQL order
+// (fact_records.observed_at DESC, fact_records.fact_id
+// DESC). Timestamps compare as instants when they parse as
+// RFC 3339, falling back to raw string order otherwise, so
+// the comparison never depends on one seed's timestamp
+// format. The tiebreak field is the payload-level id
+// (fact_id on target-fact envelopes, finding_id on finding
+// payloads): live SQL tiebreaks on the fact_id column, which
+// the finding payload projection does not carry, so on
+// observed_at ties the findings order is a documented
+// deterministic fallback — the corpora keep observed_at
+// distinct, where the fake order is exactly the live order.
+func storyDocLess(a, b, tiebreakField string) bool {
+	var da, db map[string]any
+	_ = json.Unmarshal([]byte(a), &da)
+	_ = json.Unmarshal([]byte(b), &db)
+	oa, _ := da["observed_at"].(string)
+	ob, _ := db["observed_at"].(string)
+	if oa != ob {
+		if ta, err := time.Parse(time.RFC3339Nano, oa); err == nil {
+			if tb, err := time.Parse(time.RFC3339Nano, ob); err == nil {
+				return ta.After(tb)
+			}
+		}
+		return oa > ob
+	}
+	ta, _ := da[tiebreakField].(string)
+	tb, _ := db[tiebreakField].(string)
+	return ta > tb
+}
+
+// storyDocOrdered returns a copy of rows sorted into the
+// pin's documentation SQL order, never mutating the seed.
+func storyDocOrdered(rows [][]any, tiebreakField string) [][]any {
+	out := append([][]any(nil), rows...)
+	sort.SliceStable(out, func(i, j int) bool {
+		pi, _ := out[i][0].(string)
+		pj, _ := out[j][0].(string)
+		return storyDocLess(pi, pj, tiebreakField)
+	})
+	return out
+}
+
 // storyDocFindings answers the pin's DocumentationFindings
 // read for the story target: the finding payloads of the
-// repo named among the filter args. The pin filters and
-// orders in Go over the scanned payloads, so the fake serves
-// the repo's rows in seed order and lets the pin do the
-// rest.
+// repo named among the filter args. The pin orders in SQL
+// (observed_at DESC, fact_id DESC) and applies no Go sort,
+// so the fake serves the repo's rows in pin order — serving
+// seed order would leak the seed arrangement into the body.
+// The SQL page is limit+1 with the pin capping to limit in
+// Go; the fake serves every sorted row and the pin caps, so
+// the drop-set matches live SQL exactly.
 func (s *repositoriesPGSeed) storyDocFindings(args []driver.NamedValue) [][]any {
-	return s.story.docFindings[storyDocRepo(s, args)]
+	return storyDocOrdered(s.story.docFindings[storyDocRepo(s, args)], "finding_id")
 }
 
 // storyDocFacts answers the pin's documentation target-facts
 // read for the story target: the related-fact payloads of
-// the repo named among the filter args. The pin caps at
-// limit+1 in SQL; the fake serves the repo's rows and the
-// pin caps.
+// the repo named among the filter args. Like the findings
+// read the pin orders in SQL with no Go sort, so the fake
+// serves pin order; the pin caps the limit+1 SQL page to
+// limit in Go and reports truncation past limit, and serving
+// every sorted row keeps both the drop-set and the
+// truncation bit identical to live SQL.
 func (s *repositoriesPGSeed) storyDocFacts(args []driver.NamedValue) [][]any {
-	return s.story.docFacts[storyDocRepo(s, args)]
+	return storyDocOrdered(s.story.docFacts[storyDocRepo(s, args)], "fact_id")
 }
 
 // storyDocRepo resolves the story repo id from the
-// documentation filter args: the first string arg naming (or
-// carrying, for the JSON target-ref containment predicates
-// of the target-facts read) a seeded story repo.
+// documentation filter args. The Repository filter binds
+// the repo id verbatim
+// (ingestion_scopes.payload->>'repo' = $n), so exact
+// matches win first; the JSON target-ref containment
+// predicates of the target-facts read carry the repo id as
+// a JSON string value, matched quoted so an arg like
+// "prefix-repo-current-suffix" never resolves to
+// repo-current. Keys union the findings and facts maps, so
+// a facts-only repo resolves. Iteration is over sorted keys
+// so multi-key matches stay deterministic.
 func storyDocRepo(s *repositoriesPGSeed, args []driver.NamedValue) string {
-	keys := make([]string, 0, len(s.story.docFindings))
+	if s.story == nil {
+		return ""
+	}
+	seen := map[string]bool{}
 	for key := range s.story.docFindings {
+		seen[key] = true
+	}
+	for key := range s.story.docFacts {
+		seen[key] = true
+	}
+	keys := make([]string, 0, len(seen))
+	for key := range seen {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
 	for i := range args {
 		if v, ok := fakeArgValue(args, i).(string); ok {
 			for _, key := range keys {
-				if strings.Contains(v, key) {
+				if v == key {
+					return key
+				}
+			}
+		}
+	}
+	for i := range args {
+		if v, ok := fakeArgValue(args, i).(string); ok {
+			for _, key := range keys {
+				if strings.Contains(v, `"`+key+`"`) {
 					return key
 				}
 			}

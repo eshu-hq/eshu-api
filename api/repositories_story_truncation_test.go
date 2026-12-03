@@ -134,6 +134,41 @@ func TestRepositoriesStoryInfraTruncationParity(t *testing.T) {
 	}
 }
 
+// TestRepositoriesStoryMixedInfraTruncationParity pins the
+// type-filtered infrastructure window over a mixed-type
+// world: 3,000 Function plus 3,000 TerraformResource
+// entities. Live SQL serves the type-filtered read 3,000
+// rows (under the 5,000 bound, nothing disclosed) while the
+// untyped semantic window still clips over all 6,000 — still
+// 200 on all three legs. A fake that ignores the $2 type
+// set serves 6,000 rows to the type-filtered read and
+// discloses infrastructure_truncated, failing this test.
+func TestRepositoriesStoryMixedInfraTruncationParity(t *testing.T) {
+	t.Parallel()
+	seed := repositoriesStoryMixedInfraSeed()
+	rows, workloads, platforms := repositoriesStoryMixedInfraGraph()
+	fake := repositoriesStoryGraph(t, seed, rows...)
+	fake.storyWorkloads["repo-inframixed"] = workloads["repo-inframixed"]
+	fake.storyPlatforms["repo-inframixed"] = platforms["repo-inframixed"]
+	library := repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake)
+	runRepositoriesStoryDifferential(t, "repositories-storyinframixed",
+		[]repositoriesParityInput{
+			{"mixed types clip semantic only", "/api/v0/repositories/repo-inframixed/story", ""},
+			{"mixed types clip semantic only envelope", "/api/v0/repositories/repo-inframixed/story", EnvelopeMIME},
+		}, library)
+
+	rec := serveRepositoriesIdentical(library, "/api/v0/repositories/repo-inframixed/story", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("story inframixed = %d %q, want the handler 200", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"repository_semantic_read_truncated_at_5000"`) {
+		t.Errorf("story inframixed lacks the semantic truncation reason: %.600q", rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), `"infrastructure_truncated"`) {
+		t.Errorf("story inframixed discloses infrastructure_truncated over 3,000 infra rows: %.600q", rec.Body.String())
+	}
+}
+
 // TestRepositoriesStoryArtifactBudgetParity pins the
 // deployment-artifact bounds: over a world with 15,001
 // content-less candidates across the anchor and two related

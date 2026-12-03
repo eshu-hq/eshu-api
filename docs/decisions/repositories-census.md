@@ -1191,7 +1191,11 @@ registration to the library's 404, exactly as core answers
 it today). No boot change: the L0 graph wiring and the
 reader pool already feed `buildRepositoriesMuxForFlag`
 (`cmd/eshu-api/repositories_boot.go`). The catalog row never
-flips in this wave.
+flips in this wave. A forced nil-Graph mux panics inside
+the pin (no `recover()` in the lane) — unreachable in
+production, where `graphReady` is set only over an opened
+graph source and the seam 503s first; recorded here, no
+code change.
 
 - Zero-core: `RouteClaim{shared-key}` for
   (`Server.serveRepositoriesStoryLocal`) with
