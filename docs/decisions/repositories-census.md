@@ -502,3 +502,167 @@ reader pool already feed `buildRepositoriesMuxForFlag`
   absolute numbers ride the escrowed live proof. See
   `docs/w5-latency.md`.
 
+## Outcome (L3 content A: #258, #259, #267)
+
+L3 flips `GET /api/v0/repositories/by-language` (#258),
+`GET /api/v0/repositories/language-inventory` (#259), and
+`GET /api/v0/repositories/{repo_id}/tree` (#267) behind
+`ESHU_API_REPOSITORIES_COMPUTE`, one `case` per route in
+`repositoriesWaveTerminal`
+(`api/repositories_compute_l3.go`), through
+`serveRepositoriesLocalAs` with `needsDB=true`, so the
+readiness split requires graphReady AND dbReady — an
+unready graph OR an unready reader answers the local 503,
+never the relay (`TestRepositoriesL3ReadinessGates`, every
+flipped spelling; the two slash-skip twins ride the flipped
+list subtree to the library's 404, the tree twin its
+explicit registration to the same 404, each exactly as core
+answers them today).
+
+Gate-0 readiness resolution (recorded, from the pinned
+handler source, not the mux probe): by-language and
+language-inventory consume the content store ONLY —
+`listRepositoriesByLanguage` calls `ReadRepositoriesByLanguage`
+(`limit > 0`) or `CountRepositoriesByLanguage` (`limit == 0`)
+and `getRepositoryLanguageInventory` calls
+`RepositoryLanguageInventory`, none touching `h.Neo4j` and
+none resolving a selector — so for these two `needsDB=true`
+is sufficient AND the graph gate stays conservative (the seam
+has no DB-only split; requiring both keeps the single
+readiness shape of the lane). Tree consumes BOTH stores:
+`resolveRepositoryPathSelector` resolves through
+`selector.ResolveExactForAccess` over `h.Neo4j` AND `h.Content`
+(content `MatchRepositories` first, graph `Run` + `RunSingle`
+fallback — with the proven refinement that a canonical
+`repo-*` selector short-circuits with zero store calls,
+`selector.go:197-201`, so only the repository base row
+reaches the graph on canonical serves);
+`repositoryStatsRepositoryRef` reads the graph base row first
+(`Neo4j.RunSingle` over `repositoryBaseCypher`) with a content
+`ResolveRepository` fallback; the files come from
+`RepoFilePathContext` plus the pushed-down
+`ListRepoFilesByLanguage` / `ListRepoFilesByPath` or the
+`ListRepoFiles` fallback, and `ref` validation re-reads
+`ListRepositoryRefs` via `readmodel.Refs`. Readiness therefore
+splits `needsDB=true` on all three: required, not merely
+sufficient. No boot change: the L0 graph wiring and the
+reader pool already feed `buildRepositoriesMuxForFlag`
+(`cmd/eshu-api/repositories_boot.go`).
+
+- Zero-core: `RouteClaim{shared-key}` per route
+  (`Server.serveRepositoriesByLanguageLocal`,
+  `Server.serveRepositoriesLanguageInventoryLocal`,
+  `Server.serveRepositoriesTreeLocal`) with
+  `AssertNoCorePath`, plus the runtime proof (flag ON: zero
+  core hits, zero `http.DefaultTransport` calls, non-vacuous
+  served bytes per route; tree carries the
+  `graphread.impact_graph_query` neo4j span; the two
+  content-only legs emit no graph span by pin design — their
+  local evidence is the dispatched PG statement on the serve
+  itself (`language_rows AS MATERIALIZED`, `per_repo AS`) —
+  recorded here, not excepted; unready answers the local 503
+  before the library is touched; foreign classes relay
+  explicitly, junk/none take the standing 401 with zero core
+  contact). `GovernanceAudit` stays nil in the repositories
+  boot, so the local lane appends no read-authz audit rows.
+- Differential parity vs flag-OFF forward (status, headers,
+  error shape, denial, v1 alias, trailing-slash twins): ON
+  vs the standalone seeded mux, and OFF-forward vs ON
+  through a core origin running the same mux with per-leg
+  forward counting, so a stuck-ON switch cannot pass. Corpus
+  (over the L3 content seed — language-diverse files with
+  per-repo indexed times, catalog names, and refs; L1 seed
+  carries no language/files rows, so the same corpus over it
+  would compare empty worlds on both legs, hence the
+  dedicated seed plus non-vacuity assertions on every valid
+  shape): the go page with catalog decoration (2 repos, 3
+  files), the ts/tsx + terraform/hcl/tfvars alias families
+  (plus the TS case fold, byte-identical), the unknown
+  language empty 200, the limit==0 count shape, paging with
+  the truncated flag, the required-language 400s, the
+  inventory buckets (go first at 2 repos/3 files, then
+  file-count/language order) with paging and the limit==0
+  default, the tree root (indexed ref, dirs-first order,
+  child counts), recursive, subdir and unknown/file-path
+  404s, the pushed-down language filter (alias, real-dir
+  empty 200, language+path), the ref verdict vocabulary
+  (indexed 200, stale branch/tag 409, unknown 404, ref-less
+  409), the selector reads (unknown 404, ambiguous 409,
+  catalog-hit through the payments row, graph selector),
+  Accepts, trailing-slash twins, v1 aliases, and the
+  flipped-subtree garbage (by-language/extra/deep,
+  language-inventory/extra/deep, tree/extra/deep) byte-
+  identical 404==404 on all three legs. Indexed times come
+  from the fixed seed build on both legs (one shared seed
+  instance), so every byte compares exactly with no clock
+  normalization. The 50,000-file cap boundary runs over the
+  dedicated cap seed (50,001 files, one past the cap) in
+  three-leg parity: unfiltered truncates at exactly 50,000
+  file rows (single-level collapses to the one surviving
+  dir), unfiltered recursive keeps 50,000 files + 1 dir with
+  truncated=true, the one-file python filter stays
+  truncated=false, and the 50,000-file go filter fills but
+  never exceeds the cap — the cap-after-filter proof, since
+  the same world truncates unfiltered and serves whole
+  filtered. Dead-DB 500s at the first PG touchpoint per
+  shape (by-language read/count, inventory, tree files,
+  tree path context, tree catalog match), and
+  failure-injection attribution proving each read stage
+  answers its own fixed message with no backend text,
+  including the tree ref-validation 500.
+- Hermetic graph+PG dispatch: the fakes answer every
+  statement the three flipped serves issue — 14 PG + 7 graph
+  statements with real rows over the 8-serve dispatch
+  corpus (logged per statement delta on each serve):
+  the by-language aggregate-plus-page and its count shape,
+  the inventory aggregate, the tree fallback list,
+  pushed-down language/path reads, path contexts, ref
+  validation, catalog matches, selector reads, and base
+  rows; zero undispatched on either store (any unknown
+  shape fails closed in both fakes and would 500 both
+  parity legs). The fake's `CheckNamedValue` resolves
+  `driver.Valuer` wrappers (array.Of language/grant sets) to
+  their wire literal before the scalar checks, mirroring
+  the live pgx driver; anything else still fails closed.
+- `d4SlashSkip` picker discipline: the two content-A twins
+  keep exactly one registration each (the exact spellings
+  flipped in the repositories switch; their slash spellings
+  still ride the parent list-subtree registration, which the
+  L1 switch already serves locally). Picker changes were
+  validated by exact + slash + v1 alias + garbage subpaths
+  on all three routes, and the L0/L1/L2 suites stay green
+  unchanged in shape (vehicle + routed-forward matrix only
+  widen their skip/flip sets).
+- Read-only statelessness audit: the flipped paths perform
+  no writes, claims, or audit appends —
+  `serveRepositoriesLocalAs` only reads, the pin's
+  re-declared read methods carry no `INSERT`/`UPDATE`/
+  `DELETE`/`CREATE`/`MERGE`/`Exec` surface, the boot probe
+  is read-only, and the hermetic PG fake fails closed on
+  any write. Grants: L3 joins no new table or column — the
+  by-language, inventory, and tree legs read
+  `content_files` (artifact_type, commit_sha, content,
+  content_hash, indexed_at, language, line_count,
+  relative_path, repo_id), `ingestion_scopes` (catalog
+  CTEs), and `repository_refs`, all already granted at
+  L0/L2 and pinned in the census digest
+  (`grants_pin_test.go`). A role holding only the L0 set
+  probes compatible (L2 proved the refs addition; no L3
+  addition exists).
+- Pool/routing: L3 joins no new pool term — the
+  repositories reader pool already joined as the tenth
+  term at L0 (47/33 refusal, spare -14, unchanged) — and
+  claims no read replica; every PG leg reads the probed
+  primary-pinned pool.
+- Rollback: flag OFF is byte-for-byte today's forward,
+  pinned by the OFF leg of the dual differential (per-leg
+  forward counting) and the unchanged OFF vehicle test.
+  The trail after L3: list + freshness + branches +
+  by-language + language-inventory + tree local; everything
+  else still forwarding.
+- Bench (`api/repositories_content_bench_test.go`, 2000
+  iterations, dest-side only): local ~5.9–6.2 us/op per
+  route vs relay ~45.4–47.6 us/op — local runs below the
+  relay bound on all three routes; absolute numbers ride
+  the escrowed live proof. See `docs/w5-latency.md`.
+

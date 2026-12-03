@@ -103,6 +103,11 @@ type repositoriesPGSeed struct {
 	fileIndexedAt map[string]any
 	fileLanguages map[string][][]any
 	entityRows    map[string][][]any
+	// langCatalog decorates the L3 by-language page the way
+	// the pin's catalog CTE does: repo id to (name, path,
+	// local_path, remote_url, repo_slug, has_remote). Repos
+	// absent here coalesce to their id, like the SQL LEFT JOIN.
+	langCatalog map[string][6]any
 	// stmts records every query text the fake serves, backing
 	// the L2 branches dispatch proof (L1 never consults it).
 	mu    sync.Mutex
@@ -176,8 +181,20 @@ func (c *repositoriesFakeConn) BeginTx(_ context.Context, _ driver.TxOptions) (d
 // CheckNamedValue is this driver's authority: the standard
 // database/sql scalar set passes through, ints widen to int64,
 // and []string arrives wrapped for the slug and id-list legs.
+// driver.Valuer wrappers resolve to their wire literal first
+// (array.Of renders *array.StringArray for the L3 language and
+// grant sets), mirroring what the live pgx driver sends.
 // Anything else fails closed.
 func (c *repositoriesFakeConn) CheckNamedValue(nv *driver.NamedValue) error {
+	if _, ok := nv.Value.(time.Time); !ok {
+		if valuer, ok := nv.Value.(driver.Valuer); ok {
+			resolved, err := valuer.Value()
+			if err != nil {
+				return fmt.Errorf("repositories pg fake: arg value: %w", err)
+			}
+			nv.Value = resolved
+		}
+	}
 	switch v := nv.Value.(type) {
 	case nil, string, bool, []byte, time.Time, int64, float64:
 		return nil
@@ -290,14 +307,21 @@ var repositoriesFakeFailOrder = []string{
 	"repo_id = ANY",
 	"local_path' = $1",
 	"FROM repository_refs",
+	"language_rows AS MATERIALIZED",
+	"COUNT(DISTINCT repo_id)",
+	"per_repo AS",
+	"language = ANY($2::text[])",
+	"relative_path LIKE $2 ESCAPE",
+	"EXISTS (",
 	"ORDER BY relative_path",
 }
 
 // query dispatches one pin SQL string to its canned rows. An
 // unmatched query fails closed with its leading fragment. The
-// L2 branches legs dispatch through queryBranches after the
-// shared failure-injection check, keeping this switch exactly
-// the L1 shape.
+// L2 branches legs dispatch through queryBranches and the L3
+// content-A legs through queryContentL3 after the shared
+// failure-injection check, keeping this switch exactly the L1
+// shape.
 func (s *repositoriesPGSeed) query(query string, args []driver.NamedValue) ([]string, [][]driver.Value, error) {
 	for _, frag := range repositoriesFakeFailOrder {
 		if err, ok := s.fail[frag]; ok && strings.Contains(query, frag) {
@@ -305,6 +329,9 @@ func (s *repositoriesPGSeed) query(query string, args []driver.NamedValue) ([]st
 				return nil, nil, err
 			}
 		}
+	}
+	if cols, vals, ok, err := s.queryContentL3(query, args); ok {
+		return cols, vals, err
 	}
 	if cols, vals, ok, err := s.queryBranches(query, args); ok {
 		return cols, vals, err
