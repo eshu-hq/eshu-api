@@ -36,6 +36,19 @@ const codeSearchCanonicalBody = `{"query":"Handle","repo_id":"repository:r1"}`
 // core's own selector answers its 400 without touching the store.
 const codeSearchNonCanonicalBody = `{"repo_id":"r1","query":"Handle"}`
 
+// codeSearchNoMatchQuery is a query string no scripted row
+// contains. The name and source legs answer zero rows for it, so
+// the lane falls through the (nil-graph) graph path to the content
+// fallback with an empty page — the only leg that consults the
+// threaded ranker.
+const codeSearchNoMatchQuery = "NoSuchEntityZZZ"
+
+// codeSearchEmptyBody is a valid search request naming a canonical
+// repository id with a query nothing matches: the lane answers the
+// content-fallback empty page (200), consulting the threaded ranker
+// on the empty page when one is set.
+const codeSearchEmptyBody = `{"query":"NoSuchEntityZZZ","repo_id":"repository:r1"}`
+
 // codeSearchDB is a database/sql connector that answers core's
 // content-entity search statements with two scripted rows and counts
 // statements. It lets the lane tests drive the REAL coreserve
@@ -70,7 +83,7 @@ func (codeSearchDBConn) Begin() (driver.Tx, error) { return nil, errors.New("no 
 // pgx exec-mode lead argument plus strings and limits).
 func (codeSearchDBConn) CheckNamedValue(*driver.NamedValue) error { return nil }
 
-func (c codeSearchDBConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
+func (c codeSearchDBConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	c.d.queries.Add(1)
 	if c.d.err != nil {
 		return nil, c.d.err
@@ -82,12 +95,31 @@ func (c codeSearchDBConn) QueryContext(_ context.Context, query string, _ []driv
 		// not-found. Eight columns, never scanned.
 		return &codeSearchDBRows{cols: []string{"id", "name", "path", "local_path", "remote_url", "repo_slug", "has_remote", "scope_id"}}, nil
 	case strings.Contains(query, "entity_name ILIKE"):
+		if codeSearchQueryMatchesNone(args) {
+			return &codeSearchDBRows{}, nil
+		}
 		return &codeSearchDBRows{rows: [][]driver.Value{codeSearchHandleRow(), codeSearchRenderRow()}}, nil
 	case strings.Contains(query, "source_cache ILIKE"):
+		if codeSearchQueryMatchesNone(args) {
+			return &codeSearchDBRows{}, nil
+		}
 		return &codeSearchDBRows{rows: [][]driver.Value{codeSearchHandleRow()}}, nil
 	default:
 		return nil, errors.New("codeSearchDB: unexpected statement")
 	}
+}
+
+// codeSearchQueryMatchesNone reports whether the bound statement
+// args carry the no-match sentinel: the legs answer zero rows so
+// the lane reaches the content fallback (and the threaded ranker)
+// with an empty page.
+func codeSearchQueryMatchesNone(args []driver.NamedValue) bool {
+	for _, arg := range args {
+		if s, ok := arg.Value.(string); ok && strings.Contains(s, codeSearchNoMatchQuery) {
+			return true
+		}
+	}
+	return false
 }
 
 // codeSearchHandleRow is the HandleOrder entity the name and source
