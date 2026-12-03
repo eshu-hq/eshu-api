@@ -48,7 +48,7 @@ import "net/http"
 // route on its core forward. "1" or "true" (trimmed,
 // case-insensitive) switches the shared-key class to local
 // computation. Rollback is this one boolean.
-const CodeSecretsComputeEnvVar = "ESHU_API_CODE_SECRETS_COMPUTE"
+const CodeSecretsComputeEnvVar = CodeSecuritySecretsInvestigateComputeEnvVar
 
 // codeSecretsPath is the route path the W6c wave carries for this
 // lane. The api tests spell the same path; the wave table is the
