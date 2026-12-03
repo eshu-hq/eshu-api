@@ -18,9 +18,9 @@ import (
 // entry (api/code_divergence_wave.go) and the
 // registerCodeDivergenceWave loop; only the terminal behind the
 // untouched wave gate changes, through codeDivergenceWaveTerminal
-// (api/code_divergence_wave_terminal.go), and only for report —
-// findings (#380) and investigate (#381) keep the terminated
-// forward until their own lanes land.
+// (api/code_divergence_wave_terminal.go): each of findings (#380),
+// investigate (#381), and report takes its own flag switch behind
+// the untouched gate.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveCodeDivergenceTerminated, the core forward, and
@@ -153,9 +153,9 @@ func newCodeDivergenceReportHandler(db *sql.DB, graphBackend coreserve.GraphBack
 }
 
 // serveCodeDivergenceReportRouted is the flag switch: OFF serves
-// the core forward untouched (findings and investigate keep the
-// terminated forward via the default branch until their own lanes
-// land); ON serves the local lane. The two branches stay textually
+// the core forward untouched; ON serves the local lane. Each of
+// findings, investigate, and report takes its own flag switch
+// behind the untouched gate. The two branches stay textually
 // separate so the census can certify the ON lane core-free while
 // the OFF lane keeps its documented forward.
 func (s *Server) serveCodeDivergenceReportRouted(w http.ResponseWriter, r *http.Request) {
