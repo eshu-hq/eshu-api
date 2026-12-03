@@ -288,7 +288,7 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// Dead-code scan lane (#377): local serve when ON, core forward when OFF.
+	// #377 dead-code lane (dark): ON serves locally, OFF keeps the core forward.
 	if err := applyCodeDeadCodeCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -302,11 +302,8 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeQualityInspectCompute(srv, os.Getenv, codeStores, s.log); err != nil {
 		return fail(err)
 	}
-	// The search lane (#393) rides dark behind its own flag. ON
-	// serves locally through core's search mount built over the
-	// shared stores above (cmd/eshu-api/code_search_boot.go),
-	// threading the optional hybrid ranker from the environment;
-	// OFF keeps the core forward and opens nothing further.
+	// #393 search lane (dark): ON serves locally via core's mount over the
+	// shared stores (threads the env hybrid ranker); OFF keeps the core forward.
 	if err := applyCodeSearchCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
