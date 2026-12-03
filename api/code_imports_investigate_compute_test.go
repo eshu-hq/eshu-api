@@ -342,6 +342,23 @@ func TestCodeScanImportsInvestigateNilReaderRefusesLocal503(t *testing.T) {
 	}
 }
 
+// TestCodeScanImportsInvestigateBuilderRefusesNilReader pins the
+// production builder rule the flow lanes do not need: the
+// imports-investigate seam has no upstream nil-graph guard, so a nil
+// Neo4j must never be dispatched into a mount. The builder returns
+// nil, leaving the lane handler nil so flag-ON answers the dest
+// local 503 instead of panicking or forwarding.
+func TestCodeScanImportsInvestigateBuilderRefusesNilReader(t *testing.T) {
+	t.Parallel()
+
+	if got := codeImportsInvestigateHandler(coreserve.CodeGraphScanDeps{}); got != nil {
+		t.Errorf("nil Neo4j builder = %#v, want nil (never dispatch a nil reader)", got)
+	}
+	if got := codeImportsInvestigateHandler(coreserve.CodeGraphScanDeps{Neo4j: &importsInvestigateGraphFake{rows: importsInvestigateListRows}}); got == nil {
+		t.Error("scripted-graph builder = nil, want the mounted lane")
+	}
+}
+
 // TestCodeScanImportsInvestigateDenyBranch pins the family authorizer deny
 // on the imports lane: the documented scan 403 with zero bounded
 // reads (reached only through the As seam today).
