@@ -334,16 +334,8 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
-	// codeBundlesCompute is the bundles compute flag (see
-	// api/code_bundles_compute.go). Default off: the route keeps its
-	// core forward. The binary wires it from
-	// ESHU_API_CODE_SCAN_BUNDLES_COMPUTE at boot.
-	codeBundlesCompute bool
-	// codeBundlesHandler is the coreserve mount behind the bundles
-	// flag-ON lane, built by the boot over the graph and content
-	// readers. Nil is the unconfigured lane: flag-ON calls answer
-	// the local 503 and never forward.
-	codeBundlesHandler http.Handler
+	codeBundlesCompute         bool         // bundles lane flag (see api/code_bundles_compute.go).
+	codeBundlesHandler         http.Handler // coreserve mount; nil answers the local 503.
 	// codeDivergenceInvestigateCompute is the
 	// divergence-investigate compute flag (see
 	// api/code_divergence_investigate_compute.go). Default off:

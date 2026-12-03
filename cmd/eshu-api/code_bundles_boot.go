@@ -19,10 +19,12 @@ import (
 // shared code-stores runtime (cmd/eshu-api/code_stores_boot.go):
 // OFF keeps the core forward and never calls source; ON serves
 // locally through core's bundles mount built over the stores'
-// guarded graph reader plus the guarded Postgres content reader, or
-// leaves the handler slot empty and the lane answers the dest
-// local 503 naming the unconfigured lane when a piece is missing;
-// invalid stores configuration refuses the boot.
+// guarded graph reader plus the guarded Postgres content reader. A
+// missing piece with no handler leaves the handler slot empty and
+// the lane answers the dest local 503 naming the unconfigured
+// lane; a nil content pool still mounts degraded (Content is inert
+// on this route) and wires the handler. Invalid stores
+// configuration refuses the boot.
 func applyCodeBundlesCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
 	on := api.CodeBundlesComputeEnabled(getenv)
 	srv.WithCodeBundlesCompute(on)
@@ -36,11 +38,18 @@ func applyCodeBundlesCompute(srv *api.Server, getenv func(string) string, source
 	if err != nil {
 		return fmt.Errorf("eshu-api: code bundles compute (%s): %w", api.CodeBundlesComputeEnvVar, err)
 	}
-	if handler := codeBundlesLaneHandler(stores); handler != nil {
+	handler := codeBundlesLaneHandler(stores)
+	if handler != nil {
 		srv.WithCodeBundlesHandler(handler)
 	}
 	if len(missing) > 0 {
-		log.Error("code bundles compute is on but the lane is unconfigured",
+		if handler == nil {
+			log.Error("code bundles compute is on but the lane is unconfigured",
+				"flag", api.CodeBundlesComputeEnvVar,
+				"missing", strings.Join(missing, ", "))
+			return nil
+		}
+		log.Error("code bundles compute is on but the lane is degraded",
 			"flag", api.CodeBundlesComputeEnvVar,
 			"missing", strings.Join(missing, ", "))
 		return nil
