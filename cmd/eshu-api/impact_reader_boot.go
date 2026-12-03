@@ -224,9 +224,10 @@ func probeImpactRole(ctx context.Context, probe func(context.Context, *sql.DB) (
 // laneTelemetry reuses the auth library's providers, else the
 // mutation runtime's, else the collector-failure reader's, else
 // the supply-chain reader's, else the supply-chain suppression
-// writer's, else the code-flow reader's, else the status
-// reader's, and otherwise builds lane-owned providers whose
-// closer it records. owned reports the last case.
+// writer's, else the code-flow reader's, else the code-stores
+// runtime's, else the status reader's, and otherwise builds
+// lane-owned providers whose closer it records. owned reports the
+// last case.
 func (rt *impactReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
 	if lib := rt.b.libraryAuth; lib != nil && lib.telemetry != nil {
 		return lib.telemetry, false, nil
@@ -245,6 +246,9 @@ func (rt *impactReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
 	}
 	if f := rt.b.codeFlowReader; f != nil && f.tel != nil {
 		return f.tel, false, nil
+	}
+	if cs := rt.b.codeStores; cs != nil && cs.tel != nil {
+		return cs.tel, false, nil
 	}
 	if st := rt.b.statusReader; st != nil && st.tel != nil {
 		return st.tel, false, nil
