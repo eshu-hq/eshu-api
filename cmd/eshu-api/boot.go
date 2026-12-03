@@ -322,12 +322,8 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeCallChainCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The code language-query lane (#388) rides dark behind its
-	// own flag. ON mounts core's language-query route over the
-	// shared stores' content reader (cmd/eshu-api/code_language_query_boot.go).
-	// It runs after the shared stores it mounts through, and
-	// before the status reader, whose joint check sums the shared
-	// content demand into the final full-sum validation.
+	// #388 language-query lane (dark): ON mounts core's route over the
+	// shared content reader; runs after shared stores, before status reader.
 	if err := applyCodeLanguageQueryCompute(srv, os.Getenv, codeStores, s.log); err != nil {
 		return fail(err)
 	}
@@ -424,14 +420,9 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeRouteCallersCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The code-secrets lane (#394) rides dark behind its own
-	// flag. ON mounts core's hardcoded-secrets route over the
-	// shared stores' content reader
-	// (cmd/eshu-api/code_secrets_boot.go). It runs after the
-	// shared stores it mounts through, and before the status
-	// reader, whose joint check sums the shared content demand
-	// into its nine-term prefix validation; the repositories
-	// lane's eleven-term check is the final full-sum validation.
+	// #394 secrets lane (dark): ON mounts core's hardcoded-secrets route over the
+	// shared content reader; runs after shared stores, before the status reader
+	// (nine-term prefix; repositories lane's eleven-term check is final).
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
