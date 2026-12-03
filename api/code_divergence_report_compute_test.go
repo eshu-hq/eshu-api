@@ -333,3 +333,21 @@ func TestCodeDivergenceReportDenyBranch(t *testing.T) {
 		t.Errorf("deny: statements %d core hits %d, want 0 and 0", db.queries.Load(), core.hits)
 	}
 }
+
+// TestCodeDivergenceWaveTerminalUnknownPathTerminates pins the
+// terminal default: a route outside the frozen wave keeps the
+// terminated core forward, never a local lane.
+func TestCodeDivergenceWaveTerminalUnknownPathTerminates(t *testing.T) {
+	t.Parallel()
+
+	srv, _, core, _ := codeDivergenceReportServer(t, nil, nil)
+	term := srv.codeDivergenceWaveTerminal(codeDivergenceRoute{Method: "POST", Path: "/api/v0/code/divergence/unknown"})
+	rec := httptest.NewRecorder()
+	term.ServeHTTP(rec, codeDivergenceAuthedPost(codeDivergenceReportPath, codeDivergenceReportCanonicalBody, ""))
+	if core.hits != 1 {
+		t.Errorf("unknown path: core hits = %d, want the terminated forward", core.hits)
+	}
+	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
+		t.Errorf("unknown path = %d %q, want the relayed core bytes", rec.Code, rec.Body.String())
+	}
+}

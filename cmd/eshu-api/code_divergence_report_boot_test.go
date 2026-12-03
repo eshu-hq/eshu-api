@@ -162,3 +162,91 @@ func TestBuildCodeDivergenceReportHandlerMatchesApiBuilder(t *testing.T) {
 		t.Errorf("boot = %d %q\napi  = %d %q, want identical bytes", bootRec.Code, bootRec.Body.String(), apiRec.Code, apiRec.Body.String())
 	}
 }
+
+// TestApplyCodeDivergenceReportComputeNilLogDefaults pins the
+// default logger: flag ON with a nil log boots over the discard
+// logger and the lane answers the dest local 503, never a forward.
+func TestApplyCodeDivergenceReportComputeNilLogDefaults(t *testing.T) {
+	t.Parallel()
+
+	env := &recordingEnv{vars: map[string]string{api.CodeDivergenceReportComputeEnvVar: "true"}}
+	srv := api.NewServer("http://core.invalid", "key")
+	if err := applyCodeDivergenceReportCompute(srv, env.get, nil, nil); err != nil {
+		t.Fatalf("ON nil log = %v", err)
+	}
+	rec := bootServeDivergenceReport(srv, `{"repo_id":"repository:r1","kind":"exact"}`)
+	if rec.Code != http.StatusServiceUnavailable ||
+		!strings.Contains(rec.Body.String(), "code-divergence report compute is not configured") {
+		t.Errorf("nil log = %d %q, want the report unconfigured 503", rec.Code, rec.Body.String())
+	}
+}
+
+// TestCodeDivergenceReportLaneHandlerSourceReturnedNone pins the
+// source-returned-none degrade: a handler without stores names the
+// missing piece and never forwards.
+func TestCodeDivergenceReportLaneHandlerSourceReturnedNone(t *testing.T) {
+	t.Parallel()
+
+	rt := divReportStubRuntime(http.NewServeMux(), nil, nil, nil)
+	handler, missing, err := codeDivergenceReportLaneHandler(rt)
+	if err != nil {
+		t.Fatalf("stores-none = %v", err)
+	}
+	if handler != nil {
+		t.Errorf("stores-none handler = %v, want nil", handler)
+	}
+	if len(missing) != 1 || missing[0] != "code stores (source returned none)" {
+		t.Errorf("stores-none missing = %q, want the source-returned-none piece", missing)
+	}
+}
+
+// TestApplyCodeDivergenceReportComputeCarriesLaneTelemetry pins the
+// telemetry threading: a runtime carrying the shared telemetry
+// chain wires the lane the same degraded way, with zero core
+// contact.
+func TestApplyCodeDivergenceReportComputeCarriesLaneTelemetry(t *testing.T) {
+	t.Parallel()
+
+	hits := 0
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits++
+		_, _ = w.Write([]byte(`{"relayed":true}`))
+	}))
+	defer core.Close()
+	rt := divReportStubRuntime(http.NewServeMux(), &codeStores{}, nil, nil)
+	rt.tel = &telemetry{}
+	env := &recordingEnv{vars: map[string]string{api.CodeDivergenceReportComputeEnvVar: "true"}}
+	srv := api.NewServer(core.URL, "key")
+	log, buf := bootLog()
+	if err := applyCodeDivergenceReportCompute(srv, env.get, rt, log); err != nil {
+		t.Fatalf("ON with telemetry = %v", err)
+	}
+	rec := bootServeDivergenceReport(srv, `{"repo_id":"repository:r1","kind":"exact"}`)
+	if rec.Code != http.StatusServiceUnavailable || hits != 0 {
+		t.Fatalf("telemetry = %d %q core hits %d, want core's staying 503 with no forward",
+			rec.Code, rec.Body.String(), hits)
+	}
+	if !strings.Contains(buf.String(), "code divergence-report compute lane wired") {
+		t.Errorf("ON with telemetry logs lack the wired line:\n%s", buf.String())
+	}
+}
+
+// TestBuildCodeDivergenceReportHandlerZeroGraphMounts pins the
+// graph-tolerant mount: a stores handle with an unset graph backend
+// still mounts (zero resolves to Neo4j) over the nil content pool,
+// answering core's staying 503, never a forward and never a panic.
+func TestBuildCodeDivergenceReportHandlerZeroGraphMounts(t *testing.T) {
+	t.Parallel()
+
+	handler, err := buildCodeDivergenceReportHandler(&codeStores{graph: &coreserve.CodeGraph{}}, nil)
+	if err != nil || handler == nil {
+		t.Fatalf("zero-graph build = (%v, %v), want the mounted lane", handler, err)
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost,
+		"/api/v0/code/divergence/report", strings.NewReader(`{"repo_id":"repository:r1","kind":"exact"}`)))
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unavailable") {
+		t.Errorf("zero-graph = %d %q, want core's staying content-unavailable 503",
+			rec.Code, rec.Body.String())
+	}
+}
