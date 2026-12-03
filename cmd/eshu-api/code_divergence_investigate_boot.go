@@ -9,8 +9,6 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
 )
 
@@ -45,6 +43,12 @@ func applyCodeDivergenceInvestigateCompute(srv *api.Server, getenv func(string) 
 	}
 	if stores == nil {
 		missing = append(missing, "code stores (source returned none)")
+	} else if handler == nil && len(missing) == 0 {
+		// The lane builder refuses a nil graph with nil, and the
+		// mount refuses a nil mux the same way: a nil lane handler
+		// is never wired silently, exactly as the compare lane
+		// guards (cmd/eshu-api/code_call_chain_compare_boot.go).
+		missing = []string{"code-divergence investigate handler (mount returned none)"}
 	}
 	if len(missing) > 0 {
 		log.Error("code-divergence investigate compute is on but the lane is unconfigured",
@@ -58,30 +62,20 @@ func applyCodeDivergenceInvestigateCompute(srv *api.Server, getenv func(string) 
 	return nil
 }
 
-// buildCodeDivergenceInvestigateHandler mounts core's investigate
-// route over the shared stores: the graph backend the handle
-// reports (zero resolves to GraphBackendNeo4j, as on the direct
-// mount), the content reader over the shared content pool (a nil
-// pool keeps the reader nil and the mount answers the
-// dest-synthesized local 503), and the graph reader the
-// wrapper/outlier tracks read through (nil degrades those tracks
-// to counted suppressions). The profile is the lane's
-// local_lightweight tier
-// (api/code_divergence_investigate_compute.go). A nil stores
-// builds nothing, so the lane answers the local 503 and never
-// forwards.
+// buildCodeDivergenceInvestigateHandler mounts the flag-ON lane
+// over the shared stores through the api builder the parity tests
+// prove (api.NewCodeDivergenceInvestigateHandler), so boot and
+// tests share one mount site and one profile. A nil stores or a
+// nil graph (a failed verify degrades the stores to a nil handle)
+// builds nothing, so the lane answers the dest local 503 and
+// never forwards.
 func buildCodeDivergenceInvestigateHandler(stores *codeStores) (http.Handler, error) {
-	if stores == nil {
+	if stores == nil || stores.graph == nil {
 		return nil, nil
 	}
-	mux := http.NewServeMux()
-	if err := coreserve.MountCodeDivergenceInvestigate(mux, coreserve.CodeDivergenceDeps{
-		GraphBackend: stores.graph.Backend(),
-		Content:      coreserve.NewCodeContentReader(stores.contentDB, nil),
-		Neo4j:        stores.graph.Reader(),
-		Profile:      coreserve.QueryProfile("local_lightweight"),
-	}); err != nil {
+	handler, err := api.NewCodeDivergenceInvestigateHandler(stores.contentDB, stores.graph.Backend(), stores.graph.Reader())
+	if err != nil {
 		return nil, fmt.Errorf("mount code-divergence investigate: %w", err)
 	}
-	return mux, nil
+	return handler, nil
 }

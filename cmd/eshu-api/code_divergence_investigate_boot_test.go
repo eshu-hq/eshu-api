@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+
 	"github.com/eshu-hq/eshu-api/api"
 )
 
@@ -77,11 +79,12 @@ func TestApplyCodeDivergenceInvestigateComputeOffReadsOnlyTheFlag(t *testing.T) 
 	}
 }
 
-// TestApplyCodeDivergenceInvestigateComputeOnDegradedServesCore503
-// pins the store-free lane: ON over empty stores boots and answers
-// core's own staying content-unavailable 503 locally, without
-// forwarding.
-func TestApplyCodeDivergenceInvestigateComputeOnDegradedServesCore503(t *testing.T) {
+// TestApplyCodeDivergenceInvestigateComputeOnNilGraphDegradesToLocal503
+// pins the verify-failure lane through the real applicator: ON over
+// stores with a nil graph (the verify-failure shape) never mounts —
+// the boot logs one error naming the missing lane handler and the
+// lane answers the dest local 503 without forwarding.
+func TestApplyCodeDivergenceInvestigateComputeOnNilGraphDegradesToLocal503(t *testing.T) {
 	t.Parallel()
 
 	hits := 0
@@ -100,12 +103,12 @@ func TestApplyCodeDivergenceInvestigateComputeOnDegradedServesCore503(t *testing
 	if src.calls.Load() != 1 {
 		t.Fatalf("ON: source calls = %d, want 1", src.calls.Load())
 	}
-	rec := bootServeDivergenceInvestigate(srv, `{"repo_id":"repository:r1","kind":"exact","fingerprint":"fp-1"}`)
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "divergence findings content index is unavailable") || hits != 0 {
-		t.Errorf("degraded = %d %q core hits %d, want core's staying 503 with no forward", rec.Code, rec.Body.String(), hits)
+	if got := buf.String(); !strings.Contains(got, "mount returned none") {
+		t.Errorf("ON logs lack the missing lane handler line:\n%s", got)
 	}
-	if !strings.Contains(buf.String(), "code-divergence investigate compute lane wired") {
-		t.Errorf("ON logs lack the wired line:\n%s", buf.String())
+	rec := bootServeDivergenceInvestigate(srv, `{"repo_id":"repository:r1","kind":"exact","fingerprint":"fp-1"}`)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "is not configured") || hits != 0 {
+		t.Errorf("degraded = %d %q core hits %d, want the lane local 503 with no forward", rec.Code, rec.Body.String(), hits)
 	}
 }
 
@@ -147,13 +150,13 @@ func TestApplyCodeDivergenceInvestigateComputeSourceErrorRefusesBoot(t *testing.
 }
 
 // TestBuildCodeDivergenceInvestigateHandlerMountsTheRoute pins the
-// mount shape: the lane handler answers the investigate route (nil
-// graph degrades the graph tracks; nil content stays the 503) and
-// a nil stores builds nothing.
+// mount shape over an unverified-but-present graph: the lane handler
+// answers the investigate route, and a nil content pool stays
+// core's own 503.
 func TestBuildCodeDivergenceInvestigateHandlerMountsTheRoute(t *testing.T) {
 	t.Parallel()
 
-	handler, err := buildCodeDivergenceInvestigateHandler(&codeStores{})
+	handler, err := buildCodeDivergenceInvestigateHandler(&codeStores{graph: &coreserve.CodeGraph{}})
 	if err != nil || handler == nil {
 		t.Fatalf("build = (%v, %v), want the mounted lane", handler, err)
 	}
@@ -163,7 +166,19 @@ func TestBuildCodeDivergenceInvestigateHandlerMountsTheRoute(t *testing.T) {
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "divergence findings content index is unavailable") {
 		t.Errorf("nil content = %d %q, want core's staying 503", rec.Code, rec.Body.String())
 	}
+}
+
+// TestBuildCodeDivergenceInvestigateHandlerNilGraphBuildsNothing pins
+// the lane-builder guard: no stores or no graph never reaches a
+// mount, so the lane degrades to the dest local 503 and never
+// forwards.
+func TestBuildCodeDivergenceInvestigateHandlerNilGraphBuildsNothing(t *testing.T) {
+	t.Parallel()
+
 	if none, err := buildCodeDivergenceInvestigateHandler(nil); err != nil || none != nil {
 		t.Errorf("nil stores = (%v, %v), want nothing built", none, err)
+	}
+	if none, err := buildCodeDivergenceInvestigateHandler(&codeStores{}); err != nil || none != nil {
+		t.Errorf("nil graph = (%v, %v), want nothing built", none, err)
 	}
 }

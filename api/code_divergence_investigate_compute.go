@@ -105,10 +105,12 @@ func (s *Server) WithCodeDivergenceInvestigateHandler(h http.Handler) *Server {
 	return s
 }
 
-// newCodeDivergenceInvestigateHandler builds the flag-ON
+// NewCodeDivergenceInvestigateHandler builds the flag-ON
 // investigate handler over the opened stores: the pinned
 // coreserve investigate mount over exactly
-// CodeDivergenceDeps{GraphBackend, Content, Neo4j, Profile}. db
+// CodeDivergenceDeps{GraphBackend, Content, Neo4j, Profile}. The
+// boot calls this so production mounts the same builder the parity
+// tests prove, with no second mount site to drift. db
 // is the opened Postgres content pool the handler type-asserts
 // to its divergence port through core's own content reader — a
 // nil db keeps the reader nil and the mount answers core's own
@@ -122,7 +124,7 @@ func (s *Server) WithCodeDivergenceInvestigateHandler(h http.Handler) *Server {
 // suppressions. Profile is the lane's local_lightweight tier
 // (production has no divergence ceiling, so a zero Profile would
 // mount the staying 501).
-func newCodeDivergenceInvestigateHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) (http.Handler, error) {
+func NewCodeDivergenceInvestigateHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) (http.Handler, error) {
 	mux := http.NewServeMux()
 	if err := coreserve.MountCodeDivergenceInvestigate(mux, coreserve.CodeDivergenceDeps{
 		GraphBackend: graphBackend,
@@ -133,6 +135,13 @@ func newCodeDivergenceInvestigateHandler(db *sql.DB, graphBackend coreserve.Grap
 		return nil, err
 	}
 	return mux, nil
+}
+
+// newCodeDivergenceInvestigateHandler is the package-internal
+// spelling of NewCodeDivergenceInvestigateHandler, kept so the
+// lane tests exercise the same mount through the short name.
+func newCodeDivergenceInvestigateHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) (http.Handler, error) {
+	return NewCodeDivergenceInvestigateHandler(db, graphBackend, neo4j)
 }
 
 // serveCodeDivergenceInvestigateRouted is the flag switch: OFF
