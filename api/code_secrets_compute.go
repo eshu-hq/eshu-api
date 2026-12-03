@@ -16,8 +16,8 @@ import "net/http"
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveCodeSecretsTerminated, the core forward, and
 // the handler is never touched. Flag ON serves the shared-key
-// class locally through the shared code-flow local core
-// (api/code_flow_local.go): the pinned coreserve secrets mount
+// class locally through the shared local-serve core
+// (api/code_local.go): the pinned coreserve secrets mount
 // (MountCodeHardcodedSecrets over NewCodeContentReader, mounted
 // by cmd/eshu-api/code_secrets_boot.go over the shared stores'
 // least-privilege content pool and grant manifest) answers
