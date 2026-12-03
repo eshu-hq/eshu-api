@@ -17,8 +17,9 @@ import (
 // code-scan census, on the pattern the code-flow lanes proved
 // (cfg-summary #383, taint-path #386). The route keeps its W6b wave
 // entry (api/code_scan_wave.go) and the registerCodeScanWave loop;
-// only the terminal behind the untouched wave gate changes, through
-// the future codeScanWaveTerminal, and only for complexity.
+// only the terminal behind the untouched wave gate changes,
+// through codeScanWaveTerminal (api/code_scan_wave_terminal.go),
+// and only for complexity.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveCodeScanTerminated, the core forward, and the
