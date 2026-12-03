@@ -333,6 +333,18 @@ type Server struct {
 	// pool. Nil is the unconfigured lane: flag-ON calls answer the
 	// local 503 and never forward.
 	deadCodeHandler http.Handler
+	// codeDivergenceInvestigateCompute is the
+	// divergence-investigate compute flag (see
+	// api/code_divergence_investigate_compute.go). Default off:
+	// the route keeps its core forward. The binary wires it from
+	// ESHU_API_CODE_DIVERGENCE_INVESTIGATE_COMPUTE at boot.
+	codeDivergenceInvestigateCompute bool
+	// codeDivergenceInvestigateHandler is the coreserve
+	// investigate mount behind the flag-ON lane, built by the
+	// boot over the graph and content pools. Nil is the
+	// unconfigured lane: flag-ON calls answer the local 503 and
+	// never forward.
+	codeDivergenceInvestigateHandler http.Handler
 	// codeSearchCompute is the search compute flag (see
 	// api/code_search_compute.go). Default off: the route keeps its
 	// core forward. The binary wires it from
@@ -472,38 +484,4 @@ type Server struct {
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.
 	metricsAppender func(io.Writer)
-}
-
-// NewServer builds a Server that dispatches to coreBaseURL and gates
-// /api/* behind apiKey. An empty apiKey fails closed: every /api/*
-// request is denied until a key is configured. An empty or unparsable
-// origin fails closed too: dispatch answers the local 503 until a valid
-// origin is configured. Telemetry defaults to a log-silent registry;
-// use WithTelemetry to attach a logging one.
-func NewServer(coreBaseURL, apiKey string) *Server {
-	return &Server{
-		coreBaseURL: coreBaseURL,
-		apiKey:      apiKey,
-		core:        parseCoreOrigin(coreBaseURL),
-		httpClient:  dispatchClient(),
-		telemetry:   NewTelemetry(nil),
-	}
-}
-
-// WithTelemetry attaches tel as this server's signal registry and
-// returns the server for chaining. The binary wires its structured
-// logger here; tests attach capturing or discard registries.
-func (s *Server) WithTelemetry(tel *Telemetry) *Server {
-	s.telemetry = tel
-	return s
-}
-
-// WithMetricsAppender attaches fn as the GET /metrics tail: each scrape
-// writes the hand-rolled series, then calls fn once with the response
-// writer. Nil keeps the hand-rolled bytes only. The binary passes the
-// OTEL Prometheus registry here (cmd/eshu-api/otel_boot.go), so this
-// package imports no OTEL code.
-func (s *Server) WithMetricsAppender(fn func(io.Writer)) *Server {
-	s.metricsAppender = fn
-	return s
 }
