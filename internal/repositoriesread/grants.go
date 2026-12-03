@@ -85,6 +85,10 @@ import (
 //     retirement_id, scope_id, state). The index-status summary
 //     (ReadRetirementSummary: requested_at) is not a D4 leg and
 //     its column stays ungranted.
+//   - Refs legs — the branches ref stream (L2 #260,
+//     content_reader_repository_refs.go ListRepositoryRefs):
+//     repository_refs (head_sha, indexed_at, is_default,
+//     name, observed_at, ref_kind, repo_id).
 //   - Selection legs — single-scope and batch live reads
 //     (membership/live_read.go,
 //     membership/batch_read.go): repository_selection_observations
@@ -146,6 +150,10 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"active_generation_id", "payload", "scope_id", "scope_kind", "source_key"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "repository_refs", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"head_sha", "indexed_at", "is_default", "name", "observed_at", "ref_kind", "repo_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "repository_retirements", Privilege: coreserve.AdminMutationPrivilegeSelect,

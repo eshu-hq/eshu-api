@@ -77,6 +77,7 @@ func TestRepositoriesReaderLive(t *testing.T) {
 			`SELECT generation_id, scope_id, stage, status FROM fact_work_items`,
 			`SELECT generation_id_hash, scope_id_hash FROM generation_retention_events`,
 			`SELECT active_generation_id, payload, scope_id, scope_kind, source_key FROM ingestion_scopes`,
+			`SELECT head_sha, indexed_at, is_default, name, observed_at, ref_kind, repo_id FROM repository_refs`,
 			`SELECT phase, readmitted_at, repo_id, retired_at, retirement_id, scope_id, state FROM repository_retirements`,
 			`SELECT classified_at, evaluated_at, last_listed_at, liveness_window_seconds, scope_id, selector_id, state, state_cycle_count, state_since, successor_slug, upstream_classification FROM repository_selection_observations`,
 			`SELECT activated_at, delta_baseline_commit_sha, delta_union_base_commit_sha, generation_id, ingested_at, is_delta, observed_at, scope_id, source_commit_sha, status, trigger_kind FROM scope_generations`,

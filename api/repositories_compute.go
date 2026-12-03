@@ -33,7 +33,8 @@ import (
 // (ADR-0002 binary ownership). Each leaf flips only its named
 // routes in the repositories switch; the routes still forwarding
 // behind the same flag are untouched. L1 names the two PG legs
-// (#257 list, #264 freshness); the 503s the vehicle matrix pins
+// (#257 list, #264 freshness), L2 the branches leg (#260); the
+// 503s the vehicle matrix pins
 // are the local lane's answer on a flipped route, not routed
 // behavior.
 //
@@ -158,9 +159,9 @@ func (s *Server) WithRepositoriesDBReady(ready bool) *Server {
 // investigation_workflows, and playbooks families. The
 // repositories switch is the only place a repositories route can
 // reach the local lane: L1 names the two PG legs there
-// (#257 list, #264 freshness); the catalog row is never named,
-// and every other repositories entry keeps the core forward
-// until its leaf flips it.
+// (#257 list, #264 freshness), L2 the branches leg (#260); the
+// catalog row is never named, and every other repositories entry
+// keeps the core forward until its leaf flips it.
 func (s *Server) d4RepositoriesTerminal(entry d4Route) http.HandlerFunc {
 	if entry.Family != "repositories" {
 		return s.serveD4Terminated
@@ -180,6 +181,8 @@ func (s *Server) repositoriesWaveTerminal(entry d4Route) http.HandlerFunc {
 		return s.serveRepositoriesListRouted
 	case repositoriesFreshnessPath:
 		return s.serveRepositoriesFreshnessRouted
+	case repositoriesBranchesPath:
+		return s.serveRepositoriesBranchesRouted
 	default:
 		return s.serveD4Terminated
 	}

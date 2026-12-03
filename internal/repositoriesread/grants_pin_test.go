@@ -14,20 +14,21 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 46 core files the Grants
+// pinnedCensusSources pins, by sha256, the 47 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261202222436-ee2db95fe2ec, coreserve v0.8.0 — both
 // versions asserted in TestPinnedCensusSource): the store SQL the
 // census was taken against — the ContentReader file, listing,
-// aggregate, coverage, resolve, and path-context legs with the
-// shared file statements, the freshness composite, the
+// aggregate, coverage, resolve, refs, and path-context legs with
+// the shared file statements, the freshness composite, the
 // list-page selection and retirement annotations, the membership
 // live/batch reads, the manifest dependency reads with the
 // delta-overlay snapshot and base resolution, and the backfill
 // generation CTE — the serve wiring that builds the stores from
 // CoreServeDeps.DB (serve_router.go), the ten migrations defining
-// the censused tables, and the leg-dispatch files that decide
+// the censused tables (repository_refs rides the already-pinned
+// 004_content_store.sql), and the leg-dispatch files that decide
 // which store methods run at all (legDispatchSources below; a
 // dispatch edit can reach an uncensused leg without touching any
 // censused SQL file). coreserve exports no repositories-read
@@ -39,6 +40,7 @@ import (
 // only Grants) is the second guard.
 var pinnedCensusSources = map[string]string{
 	"internal/query/content_reader.go":                                               "ba470147f8ba3a15e2470afebfc998bc1dfc3ccb907f7f9d648c876dd8e67d87",
+	"internal/query/content_reader_repository_refs.go":                               "9710b83f7aba8289394007d019b4c29613fed4621d7d5ca994c363611415bb8f",
 	"internal/query/content_reader_language.go":                                      "b0ce3e4d4604159e84c99585eab387274aa5dacb18cce76e79dd71e5da39e862",
 	"internal/query/content_reader_language_inventory.go":                            "7a4e630a4d486eec18908d34fd1f68abe080007ac485d0927a7e5dd87d59c87e",
 	"internal/query/content_reader_coverage.go":                                      "f4ca8797f63af03f5cc6a402a86c0521410cbb20bd386fb73e260ab01d98256f",

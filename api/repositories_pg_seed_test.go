@@ -109,8 +109,18 @@ func repositoriesL1Seed() *repositoriesPGSeed {
 			"repo-retired":  {"ret-2", "scope-8", "complete", "purged", now.Add(-24 * time.Hour)},
 		},
 	}
+	// The payments row's name is the selector itself: the pin's
+	// content MatchRepositories leg returns this row for the
+	// "payments" selector, and the pin then re-filters with
+	// selector.CatalogMatches, which requires an exact field
+	// match (id, name, path, local_path, remote_url, or
+	// repo_slug). A display name here (e.g. "Current Svc")
+	// matches nothing, so the selector 404s on both parity legs
+	// and the catalog-hit path is never exercised. Naming the
+	// row "payments" resolves it to repo-current (basis name)
+	// on both legs.
 	seed.catalog["payments"] = [][8]any{{
-		"repo-current", "Current Svc", "/srv/acme/current", "/srv/acme/current",
+		"repo-current", "payments", "/srv/acme/current", "/srv/acme/current",
 		"https://example.com/acme/current", "acme/current", true, "scope-1",
 	}}
 	seed.catalog["ambig"] = [][8]any{
