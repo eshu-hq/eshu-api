@@ -4,11 +4,8 @@
 package api
 
 import (
-	"context"
 	"database/sql"
-	"errors"
 	"net/http"
-	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
@@ -82,6 +79,11 @@ const codeDivergenceReportBudgetMessage = "eshu-api: the code-divergence report 
 // expiry 503 carries.
 const codeDivergenceReportBudgetRetryAfter = codeFlowLocalBudgetRetryAfter
 
+// codeDivergenceReportUnconfiguredMessage is the fixed dest local
+// 503 body for the unconfigured lane: flag ON with no handler
+// mounted answers it and never forwards.
+const codeDivergenceReportUnconfiguredMessage = "eshu-api: code-divergence report compute is not configured"
+
 // CodeDivergenceReportComputeEnabled reports whether the report
 // compute flag is on for this process. Default off.
 func CodeDivergenceReportComputeEnabled(getenv func(string) string) bool {
@@ -151,94 +153,17 @@ func (s *Server) serveCodeDivergenceReportRouted(w http.ResponseWriter, r *http.
 }
 
 // serveCodeDivergenceReportLocal terminates one shared-key
-// report POST locally with zero core contact.
+// report POST locally with zero core contact. It is the report
+// spelling of the shared code-stores local core (api/code_local.go):
+// the lane supplies its handler, its family authorizer, its deny
+// message, and its two fixed messages, and the shared core owns
+// origin, budget, principal, and outcome filing. ON never falls
+// back to core (ADR-0002 binary ownership): a missing handler
+// answers the dest local 503 naming the unconfigured message, and
+// a handler mounted over a literal-nil content store answers
+// core's own store-unavailable 503.
 func (s *Server) serveCodeDivergenceReportLocal(w http.ResponseWriter, r *http.Request) {
-	s.serveCodeDivergenceReportLocalAs(w, r, true)
-}
-
-// serveCodeDivergenceReportLocalAs is the report spelling of the
-// shared local-compute core (api/code_flow_local.go), kept as
-// the test seam the deny branch drives. Order mirrors
-// serveCodeDivergenceTerminatedAs: unconfigured origin, the family
-// authorizer, then the library under the request budget on core's
-// shared principal. The dispatch outcome is filed from the answer
-// actually written. ON never falls back to core (ADR-0002 binary
-// ownership): a missing handler answers the lane local 503 naming
-// the unconfigured message, and a handler mounted over a
-// literal-nil content store answers core's own store-unavailable
-// 503.
-func (s *Server) serveCodeDivergenceReportLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	start := time.Now()
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	family := classifyFamily(r.URL.Path)
-	if !authorizeCodeDivergenceSharedKey(allScopes) {
-		if tel := s.telemetry; tel != nil {
-			tel.observeAuthorizer(family, decisionDeny)
-		}
-		s.dispatchOutcome(r, viaNative, outcomeDenied, 0, false)
-		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
-			codeDivergenceFamilyDenyMessage)
-		return
-	}
-	if tel := s.telemetry; tel != nil {
-		tel.observeAuthorizer(family, decisionAllow)
-	}
-	if s.codeDivergenceReportHandler == nil {
-		s.fileCodeDivergenceReportLocalOutcome(r, outcomeLocal503, time.Since(start), false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: code-divergence report compute is not configured")
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), CodeDivergenceReportRequestBudget)
-	defer cancel()
-	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
-	s.codeDivergenceReportHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
-	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		// The library returned without writing after the request
-		// budget expired: answer the lane's retryable 503 (the
-		// supply-chain shape) instead of filing local_ok on an
-		// implicit empty 200.
-		sw.Header().Set("Retry-After", codeDivergenceReportBudgetRetryAfter)
-		writeBackendUnavailable(sw, r, codeDivergenceReportBudgetMessage, reasonTimeout)
-	}
-	s.fileCodeDivergenceReportLocalOutcomeFromWriter(r, sw, time.Since(start))
-}
-
-// fileCodeDivergenceReportLocalOutcomeFromWriter files the
-// native-lane dispatch outcome from the answer the lane wrote, with
-// the local latency: a 503 carrying Retry-After is
-// local_retryable_503, any other 503 local_503, and every other
-// answer local_ok. No core answered, so the core latency stays
-// zero. (The flow lanes share one filing helper in
-// api/code_flow_local.go; report keeps its own spelling until the
-// three divergence lanes collapse to one, so this lane owns no
-// shared file.)
-func (s *Server) fileCodeDivergenceReportLocalOutcomeFromWriter(r *http.Request, sw *codeFlowLocalStatusWriter, elapsed time.Duration) {
-	outcome, retryAfter := outcomeLocalOK, false
-	if sw.status == http.StatusServiceUnavailable {
-		outcome = outcomeLocal503
-		if sw.retryAfter {
-			outcome, retryAfter = outcomeLocalRetryable, true
-		}
-	}
-	s.fileCodeDivergenceReportLocalOutcome(r, outcome, elapsed, retryAfter)
-}
-
-// fileCodeDivergenceReportLocalOutcome files one native-lane
-// dispatch outcome with the local latency and no core latency.
-func (s *Server) fileCodeDivergenceReportLocalOutcome(r *http.Request, outcome string, elapsed time.Duration, retryAfter bool) {
-	if rec := dispatchNote(r); rec != nil {
-		rec.outcome = outcome
-		rec.localLatency = elapsed
-		rec.retryAfter = retryAfter
-		return
-	}
-	if s.telemetry != nil {
-		s.telemetry.observeDispatch(classifyFamily(r.URL.Path), viaNative, outcome, 0)
-	}
+	s.serveCodeStoresLocalAs(w, r, true, s.codeDivergenceReportHandler,
+		authorizeCodeDivergenceSharedKey, codeDivergenceFamilyDenyMessage,
+		codeDivergenceReportBudgetMessage, codeDivergenceReportUnconfiguredMessage)
 }

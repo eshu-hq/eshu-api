@@ -267,7 +267,9 @@ func TestCodeDivergenceReportBudgetExpiryAnswersRetryable503(t *testing.T) {
 	defer cancel()
 	req := codeDivergenceAuthedPost(codeDivergenceReportPath, codeDivergenceReportCanonicalBody, "").WithContext(ctx)
 	rec := httptest.NewRecorder()
-	srv.serveCodeDivergenceReportLocalAs(rec, req, true)
+	srv.serveCodeStoresLocalAs(rec, req, true, silent,
+		authorizeCodeDivergenceSharedKey, codeDivergenceFamilyDenyMessage,
+		codeDivergenceReportBudgetMessage, codeDivergenceReportUnconfiguredMessage)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expiry = %d %q, want the lane retryable 503", rec.Code, rec.Body.String())
 	}
@@ -312,7 +314,7 @@ func TestCodeDivergenceReportUnconfiguredMessageText(t *testing.T) {
 
 // TestCodeDivergenceReportDenyBranch pins the family authorizer
 // deny on the report lane: the documented 403 with zero
-// statements (reached only through the As seam today, as on the
+// statements (reached through the shared-stores As seam, as on the
 // flow lanes).
 func TestCodeDivergenceReportDenyBranch(t *testing.T) {
 	t.Parallel()
@@ -320,7 +322,10 @@ func TestCodeDivergenceReportDenyBranch(t *testing.T) {
 	handler, db := codeDivergenceReportScriptedHandler(t, nil)
 	srv, _, core, _ := codeDivergenceReportServer(t, handler, nil)
 	rec := httptest.NewRecorder()
-	srv.serveCodeDivergenceReportLocalAs(rec, codeDivergenceAuthedPost(codeDivergenceReportPath, codeDivergenceReportCanonicalBody, ""), false)
+	srv.serveCodeStoresLocalAs(rec,
+		codeDivergenceAuthedPost(codeDivergenceReportPath, codeDivergenceReportCanonicalBody, ""),
+		false, handler, authorizeCodeDivergenceSharedKey, codeDivergenceFamilyDenyMessage,
+		codeDivergenceReportBudgetMessage, codeDivergenceReportUnconfiguredMessage)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeDivergenceFamilyDenyMessage) {
 		t.Errorf("deny = %d %q, want the family 403", rec.Code, rec.Body.String())
 	}
