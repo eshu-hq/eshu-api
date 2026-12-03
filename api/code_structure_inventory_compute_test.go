@@ -377,6 +377,51 @@ func TestCodeStructureInventoryOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 }
 
+// TestCodeStructureInventoryWaveTerminalSelector pins the selector:
+// structure/inventory takes the flag switch, and topics/investigate
+// keeps the core forward even with the flag on. The wave still
+// carries both entries.
+func TestCodeStructureInventoryWaveTerminalSelector(t *testing.T) {
+	t.Parallel()
+
+	handler, db := codeStructureInventoryScriptedHandler(t, nil)
+	srv, _, core, _ := codeStructureInventoryServer(t, handler, nil)
+	foundInventory, foundTopics := false, false
+	for _, entry := range codeInvestigationWave {
+		body := codeStructureInventoryCanonicalBody
+		if entry.Path != codeStructureInventoryPath {
+			body = codeInvestigationTopicsBodies[0]
+		}
+		rec := httptest.NewRecorder()
+		before := core.hits
+		srv.codeInvestigationWaveTerminal(entry)(rec, codeStructureInventoryRequest(entry.Path, body, ""))
+		local := core.hits == before
+		if entry.Path == codeStructureInventoryPath {
+			foundInventory = true
+			if !local || rec.Code != http.StatusOK {
+				t.Errorf("%s: %d with core hits +%d, want the local answer", entry.Path, rec.Code, core.hits-before)
+			}
+			continue
+		}
+		if entry.Path == codeInvestigationTopicsPath {
+			foundTopics = true
+		}
+		if local {
+			t.Errorf("%s %s: answered locally, want the core forward", entry.Method, entry.Path)
+			continue
+		}
+		if core.hits != before+1 || rec.Body.String() != core.body {
+			t.Errorf("%s %s: core hits +%d body %q, want the relayed core bytes", entry.Method, entry.Path, core.hits-before, rec.Body.String())
+		}
+	}
+	if !foundInventory || !foundTopics {
+		t.Fatal("codeInvestigationWave no longer carries both entries")
+	}
+	if db.queries.Load() != 1 {
+		t.Errorf("statements = %d, want 1", db.queries.Load())
+	}
+}
+
 // TestCodeStructureInventoryOnCoreOrder pins core's answer order on
 // the structure-inventory ON lane against the directly mounted
 // handler's bytes: the documented name-selector 400 and the
