@@ -288,7 +288,7 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// Dead-code scan lane (#377): local serve when ON, core forward when OFF.
+	// #377 dead-code lane (dark): ON serves locally, OFF keeps the core forward.
 	if err := applyCodeDeadCodeCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -302,11 +302,8 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeQualityInspectCompute(srv, os.Getenv, codeStores, s.log); err != nil {
 		return fail(err)
 	}
-	// The search lane (#393) rides dark behind its own flag. ON
-	// serves locally through core's search mount built over the
-	// shared stores above (cmd/eshu-api/code_search_boot.go),
-	// threading the optional hybrid ranker from the environment;
-	// OFF keeps the core forward and opens nothing further.
+	// #393 search lane (dark): ON serves locally via core's mount over the
+	// shared stores (threads the env hybrid ranker); OFF keeps the core forward.
 	if err := applyCodeSearchCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -323,12 +320,8 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeCallChainCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The code language-query lane (#388) rides dark behind its
-	// own flag. ON mounts core's language-query route over the
-	// shared stores' content reader (cmd/eshu-api/code_language_query_boot.go).
-	// It runs after the shared stores it mounts through, and
-	// before the status reader, whose joint check sums the shared
-	// content demand into the final full-sum validation.
+	// #388 language-query lane (dark): ON mounts core's route over the
+	// shared content reader; runs after shared stores, before status reader.
 	if err := applyCodeLanguageQueryCompute(srv, os.Getenv, codeStores, s.log); err != nil {
 		return fail(err)
 	}
@@ -424,6 +417,12 @@ func (s *server) build() (*boot, error) {
 	// whose joint check sums its demand into the final full-sum
 	// validation.
 	if err := applyCodeRouteCallersCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
+	// #394 secrets lane (dark): ON mounts core's hardcoded-secrets route over the
+	// shared content reader; runs after shared stores, before the status reader
+	// (nine-term prefix; repositories lane's eleven-term check is final).
+	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
 	// The divergence-findings lane (#380) rides dark behind its own

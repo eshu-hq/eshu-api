@@ -314,16 +314,15 @@ type Server struct {
 	// is the unconfigured stores: flag-ON lanes answer the local
 	// 503 and never forward.
 	codeStoresHandler http.Handler
-	// codeFlowTaintPathCompute is the taint-path compute flag
-	// (see api/code_flow_taint_path_compute.go). Default off: the
-	// route keeps its core forward. The binary wires it from
-	// ESHU_API_CODE_FLOW_TAINT_PATH_COMPUTE at boot.
+	// codeFlowTaintPathCompute is the taint-path compute flag (default off).
 	codeFlowTaintPathCompute bool
 	// codeFlowTaintPathHandler is the coreserve mount behind the
 	// taint-path flag-ON lane, built by the boot over the
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowTaintPathHandler http.Handler
+	codeSecretsCompute       bool         // Secrets lane flag, wired from ESHU_API_CODE_SECRETS_COMPUTE (default off; see code_secrets_compute.go).
+	codeSecretsHandler       http.Handler // Secrets lane mount over the shared content reader (nil answers the local 503).
 	// codeFlowReachingDefCompute is the reaching-def compute flag (default off).
 	codeFlowReachingDefCompute bool
 	// codeFlowReachingDefHandler is the coreserve mount behind the

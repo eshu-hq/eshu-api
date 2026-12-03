@@ -150,12 +150,14 @@ Arbiter rulings for this lane (binding, recorded on the drive):
 
 Pool budget disclosure: the primary line admits a summed
 per-replica demand of 33 (`internal/poolbudget/primary.go`). The
-seven existing primary-line consumers already sum to 41 at their
-defaults (26 + 4 + 3 + 2 + 2 + 2 + 2), eight over the share; this
-lane's default 2 makes 43. The status runtime opens last in
-`boot()` (after code-flow), so its joint check validates the full
-eight-term sum and refuses the boot on overflow, as every earlier
-opener validates its prefix. The over-share defaults are a
+eleven existing primary-line consumers already sum to 49 at their
+defaults (26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2), sixteen
+over the share; this lane's default 2 makes 51. The status
+runtime opens before the impact and repositories readers in
+`boot()`, so its joint check validates its nine-term prefix and
+refuses the boot on overflow, as every earlier opener validates
+its prefix; the repositories lane's eleven-term check is the
+final full-sum validation. The over-share defaults are a
 standing, previously disclosed condition: a read-only live census
 is still required before any primary-line pool is enabled live
 (`internal/poolbudget/primary.go` provenance), and this lane adds
