@@ -171,11 +171,11 @@ func (rt *codeStoresRuntime) source() (http.Handler, *codeStores, []string, erro
 //     "code-content read"), counting connect failures by closed
 //     reason, record its closer, and publish its gauges. Skipped
 //     when unconfigured.
-//  6. Verify graph connectivity once. On failure: close the
-//     handle, leave stores.graph nil, and keep the content pool
-//     open — the lane degrades (empty mux + missing piece),
-//     never a forward, never process death (the delta-union
-//     posture).
+//  6. Verify graph connectivity once. On failure: retain the
+//     registered drain closer as the handle's owner, leave
+//     stores.graph nil, and keep the content pool open — the
+//     lane degrades (empty mux + missing piece), never a
+//     forward, never process death (the delta-union posture).
 //  7. Probe the content role against CodeContentReadGrants. Only
 //     a compatible verdict serves content; any other outcome is
 //     a missing piece (the pool stays open for its closer), so

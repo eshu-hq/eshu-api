@@ -314,9 +314,9 @@ func (s *server) build() (*boot, error) {
 	// and the impact reader pool its runtime probed ready
 	// (cmd/eshu-api/impact_boot.go,
 	// cmd/eshu-api/impact_reader_boot.go). It runs after the
-	// status reader, whose pool it budgets with as the ninth
+	// status reader, whose pool it budgets with as the tenth
 	// primary-line term, and before the repositories reader,
-	// whose ten-term joint check becomes the final full-sum
+	// whose eleven-term joint check becomes the final full-sum
 	// validation.
 	impactReaders := newImpactReaderRuntime(b, srv, os.Getenv, s.log)
 	b.impactReader = impactReaders
@@ -329,7 +329,7 @@ func (s *server) build() (*boot, error) {
 	// repositories reader pool its runtime probed ready
 	// (cmd/eshu-api/repositories_boot.go,
 	// cmd/eshu-api/repositories_reader_boot.go). It runs after
-	// the impact reader, whose pool it budgets with as the tenth
+	// the impact reader, whose pool it budgets with as the eleventh
 	// and last primary-line term, and before localAuth.
 	repositoriesReaders := newRepositoriesReaderRuntime(b, srv, os.Getenv, s.log)
 	b.repositoriesReader = repositoriesReaders

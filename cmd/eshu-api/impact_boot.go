@@ -41,9 +41,9 @@ const (
 // applyImpactCompute reads the impact compute flag once at boot
 // and wires the lane. It runs after the status reader, before
 // localAuth; its reader pool (impact_reader_boot.go) joins the
-// primary line as the ninth and last term, so this lane's joint
-// check is the final full-sum validation (the status lane's
-// eight-term check becomes a prefix).
+// primary line as the tenth term, so this lane's joint check
+// validates its ten-term prefix (the status lane's nine-term
+// check becomes a prefix).
 //
 //   - OFF (default): only the flag is read; no mux is built, the
 //     graph source is never asked, and the family keeps its core

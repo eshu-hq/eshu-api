@@ -5,7 +5,7 @@ package main
 
 // Impact reader runtime seams (epic eshu-hq/eshu-api#69 L5 head):
 // the memoized source, the ten-term primary-line budget (this
-// lane opens last, so it validates the full sum), the probe
+// lane opens tenth, so it validates its ten-term prefix), the probe
 // policy and its closed reasons, the telemetry reuse order, and
 // the boot refusals. Mirrors the status reader suites
 // (status_reader_boot_seams_test.go).
@@ -269,6 +269,7 @@ func TestImpactReaderReusesBootTelemetry(t *testing.T) {
 			b.supplyChainSuppressionWriter = &supplyChainSuppressionWriterRuntime{tel: tel}
 		},
 		"code-flow reader": func(b *boot, tel *telemetry) { b.codeFlowReader = &codeFlowReaderRuntime{tel: tel} },
+		"code stores":      func(b *boot, tel *telemetry) { b.codeStores = &codeStoresRuntime{tel: tel} },
 		"status reader":    func(b *boot, tel *telemetry) { b.statusReader = &statusReaderRuntime{tel: tel} },
 	} {
 		t.Run(name, func(t *testing.T) {
