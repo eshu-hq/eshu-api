@@ -196,47 +196,8 @@ func (c *repositoriesFakeConn) BeginTx(_ context.Context, _ driver.TxOptions) (d
 	return &repositoriesFakeTx{seed: c.seed}, nil
 }
 
-// CheckNamedValue is this driver's authority: the standard
-// database/sql scalar set passes through, ints widen to int64,
-// and []string arrives wrapped for the slug and id-list legs.
-// driver.Valuer wrappers resolve to their wire literal first
-// (array.Of renders *array.StringArray for the L3 language and
-// grant sets), mirroring what the live pgx driver sends.
-// Named integer kinds (notably pgx.QueryExecMode, an int32 the
-// manifest store passes as its exec-mode lead argument) widen
-// like their underlying kind; the exec-mode slot itself is
-// dropped by the manifest arms, mirroring pgx consuming it
-// instead of binding it. Anything else fails closed.
-func (c *repositoriesFakeConn) CheckNamedValue(nv *driver.NamedValue) error {
-	if _, ok := nv.Value.(time.Time); !ok {
-		if valuer, ok := nv.Value.(driver.Valuer); ok {
-			resolved, err := valuer.Value()
-			if err != nil {
-				return fmt.Errorf("repositories pg fake: arg value: %w", err)
-			}
-			nv.Value = resolved
-		}
-	}
-	switch v := nv.Value.(type) {
-	case nil, string, bool, []byte, time.Time, int64, float64:
-		return nil
-	case int:
-		nv.Value = int64(v)
-		return nil
-	case int32:
-		nv.Value = int64(v)
-		return nil
-	case []string:
-		nv.Value = repositoriesFakeStringList(v)
-		return nil
-	default:
-		if n, ok := fakeNamedInt(nv.Value); ok {
-			nv.Value = n
-			return nil
-		}
-		return fmt.Errorf("repositories pg fake: unsupported arg type %T", nv.Value)
-	}
-}
+// CheckNamedValue lives with the L5 wire-up in
+// api/repositories_context_pg_fakes_test.go (cap split).
 
 func (c *repositoriesFakeConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	c.seed.mu.Lock()
@@ -358,18 +319,6 @@ var repositoriesFakeFailOrder = []string{
 	"max(indexed_at)",
 	"EXISTS (",
 	"ORDER BY relative_path",
-	"config_kind' = 'dependency'",
-	"g.scope AS generation_source_scope_id",
-	"WITH scoped_relationships",
-	"count(DISTINCT r.target_repo_id)",
-	"source_key = $1",
-	"entity_type = 'Function'",
-	"entity_type = ANY($2::text[])",
-	"as file_count",
-	"COALESCE(scope.active_generation_id",
-	"delta_union_base_commit_sha",
-	"btrim(content",
-	"relative_path = ANY($2::text[])",
 }
 
 // query dispatches one pin SQL string to its canned rows. An

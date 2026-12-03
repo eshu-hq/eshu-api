@@ -5,6 +5,7 @@ package api
 
 import (
 	"database/sql/driver"
+	"sort"
 	"strings"
 	"time"
 )
@@ -85,9 +86,14 @@ func contextZeroCols(cols ...string) []string { return cols }
 
 // contextEntryPoints emulates the pin's RepositoryEntryPoints
 // read: the (name, path, language) rows of the repo's
-// Function entities. The pin filters to known entry-point
-// names after the scan; the fake returns every Function row
-// and lets the pin filter, so the filter itself is exercised.
+// Function entities filtered to the pin's known entry-point
+// names and ordered by (entity_name, relative_path), exactly
+// like the pin's SQL (internal/query/
+// repository_entry_points.go at the v0.8.0 pin, ee2db95: the
+// IN list plus ORDER BY entity_name, relative_path). The
+// pin's Go scan re-applies the same name predicate
+// (IsRepositoryEntryPointName) over the returned rows, so the
+// filter itself stays exercised.
 func (s *repositoriesPGSeed) contextEntryPoints(args []driver.NamedValue) ([]string, [][]driver.Value, bool, error) {
 	cols := []string{"entity_name", "relative_path", "language"}
 	repo := fakeArgString(args, 0)
@@ -97,17 +103,48 @@ func (s *repositoriesPGSeed) contextEntryPoints(args []driver.NamedValue) ([]str
 			continue
 		}
 		name, _ := row[3].(string)
+		if !isRepositoryEntryPointName(name) {
+			continue
+		}
 		path, _ := row[1].(string)
 		lang, _ := row[6].(string)
 		out = append(out, []driver.Value{name, path, lang})
 	}
+	sort.Slice(out, func(i, j int) bool {
+		ni, nj := out[i][0].(string), out[j][0].(string)
+		if ni != nj {
+			return ni < nj
+		}
+		return out[i][1].(string) < out[j][1].(string)
+	})
 	return cols, out, true, nil
+}
+
+// isRepositoryEntryPointName mirrors the pin's
+// IsRepositoryEntryPointName predicate
+// (internal/query/querycontract/repository/read_models.go at
+// the v0.8.0 pin, ee2db95), which the pin applies both as the
+// SQL IN list and as its Go scan filter. The fake cannot
+// import the pin's internal package, so the ten names are
+// repeated here; they must stay byte-identical to the pin's
+// switch.
+func isRepositoryEntryPointName(name string) bool {
+	switch name {
+	case "main", "handler", "app", "create_app", "lambda_handler",
+		"Main", "Handler", "App", "CreateApp", "LambdaHandler":
+		return true
+	default:
+		return false
+	}
 }
 
 // contextEntitiesByTypes emulates the pin's
 // ListRepoEntitiesByTypes read: the full 10-column entity
 // rows of the repo filtered by the $2 type set, ordered by
-// (path, start, id) and capped at the $3 limit.
+// (relative_path, start_line, entity_id) exactly like the
+// pin's SQL (internal/query/content_reader_by_type.go at the
+// v0.8.0 pin, ee2db95), and capped at the $3 limit after the
+// sort, so the truncated drop-set matches the pin's.
 func (s *repositoriesPGSeed) contextEntitiesByTypes(args []driver.NamedValue) ([]string, [][]driver.Value, bool, error) {
 	cols := []string{
 		"entity_id", "repo_id", "relative_path", "entity_type", "entity_name",
@@ -139,6 +176,17 @@ func (s *repositoriesPGSeed) contextEntitiesByTypes(args []driver.NamedValue) ([
 		meta, _ := row[8].(string)
 		out = append(out, []driver.Value{id, repo, path, typ, name, start, end, lang, cache, []byte(meta)})
 	}
+	sort.Slice(out, func(i, j int) bool {
+		pi, pj := out[i][2].(string), out[j][2].(string)
+		if pi != pj {
+			return pi < pj
+		}
+		si, sj := out[i][5].(int64), out[j][5].(int64)
+		if si != sj {
+			return si < sj
+		}
+		return out[i][0].(string) < out[j][0].(string)
+	})
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
 	}
@@ -197,12 +245,18 @@ func (s *repositoriesPGSeed) contextNonBlankPaths(args []driver.NamedValue) ([]s
 
 // contextManifestFacts emulates the pin's repository-scoped
 // manifest dependency page: the fact envelope rows of the
-// scope ordered by (observed_at, fact_id) and capped at the
-// fetch bound. The dev-inclusion flag is a SQL predicate the
-// fake applies by reading the payload: facts whose payload
-// marks development_dependency serve only when the flag is
-// set. Zero rows is the honest empty-facts world, not an
-// error: the section serves empty with an unknown scope.
+// scope ordered by (observed_at, fact_id), exactly like the
+// pin's page SQL (internal/storage/postgres/
+// manifest_dependency_read_sql.go at the v0.8.0 pin, ee2db95:
+// ORDER BY observed_at ASC, fact_id ASC), and capped at the
+// fetch bound after the sort. The context serve reads only
+// the first page (no keyset cursor), so the fake answers the
+// cursor-less read. The dev-inclusion flag is a SQL predicate
+// the fake applies by reading the payload: facts whose
+// payload marks development_dependency serve only when the
+// flag is set. Zero rows is the honest empty-facts world,
+// not an error: the section serves empty with an unknown
+// scope.
 func (s *repositoriesPGSeed) contextManifestFacts(args []driver.NamedValue) ([]string, [][]driver.Value, bool, error) {
 	cols := []string{
 		"fact_id", "scope_id", "generation_id", "fact_kind", "stable_fact_key",
@@ -236,6 +290,13 @@ func (s *repositoriesPGSeed) contextManifestFacts(args []driver.NamedValue) ([]s
 			sourceFactKey, sourceURI, sourceRecordID, observedAt, isTombstone, []byte(payload),
 		})
 	}
+	sort.Slice(out, func(i, j int) bool {
+		ti, tj := out[i][13].(time.Time), out[j][13].(time.Time)
+		if !ti.Equal(tj) {
+			return ti.Before(tj)
+		}
+		return out[i][0].(string) < out[j][0].(string)
+	})
 	if fetch > 0 && len(out) > fetch {
 		out = out[:fetch]
 	}

@@ -163,6 +163,84 @@ func TestRepositoriesContextParity(t *testing.T) {
 	}
 }
 
+// TestRepositoriesContextSeedOrderInvariance is the
+// adversarial-probe shape made permanent: swapping seed rows
+// must not flip served bytes, because the served order comes
+// from the fake's pin-order sorts (entry-points by
+// (entity_name, relative_path), manifest facts by
+// (observed_at, fact_id), type-filtered entities by
+// (relative_path, start_line, entity_id)), never from the
+// seed arrangement. The default leg covers the two-row
+// entry-points sort; the include-dev leg covers the two-row
+// manifest sort.
+func TestRepositoriesContextSeedOrderInvariance(t *testing.T) {
+	t.Parallel()
+	serve := func(seed *repositoriesPGSeed) map[string]string {
+		out := map[string]string{}
+		for _, target := range []string{
+			"/api/v0/repositories/repo-current/context",
+			"/api/v0/repositories/repo-current/context?include_dev_dependencies=true",
+		} {
+			rec := serveRepositoriesIdentical(repositoriesContextMux(t, seed), target, "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("context %s = %d, want the handler 200", target, rec.Code)
+			}
+			out[target] = rec.Body.String()
+		}
+		return out
+	}
+	// The swap flips the row arrangement in place on the
+	// same seed build (same seed-fixed clock): any byte
+	// change is order, never a clock second. The fake only
+	// reads seed rows, so serving twice over one seed is
+	// safe.
+	seed := repositoriesContextSeed()
+	base := serve(seed)
+	// Pin direction, not just determinism: the pin serves
+	// entry-points in (entity_name, relative_path) order
+	// (handler before main) and manifest facts in
+	// (observed_at, fact_id) order (lodash before eslint).
+	// The seed arranges both pairs the other way around, so
+	// these assertions fail if the sorts regress to seed
+	// order or flip direction.
+	def := base["/api/v0/repositories/repo-current/context"]
+	if h, m := strings.Index(def, `"name":"handler"`), strings.Index(def, `"name":"main"`); h < 0 || m < 0 || h > m {
+		t.Errorf("entry-points not in pin order (handler@%d main@%d): %.400q", h, m, def)
+	}
+	dev := base["/api/v0/repositories/repo-current/context?include_dev_dependencies=true"]
+	if l, e := strings.Index(dev, `"package_name":"lodash"`), strings.Index(dev, `"package_name":"eslint"`); l < 0 || e < 0 || l > e {
+		t.Errorf("manifest facts not in pin order (lodash@%d eslint@%d): %.400q", l, e, dev)
+	}
+	ents := seed.contextEntities["repo-current"]
+	ents[0], ents[1] = ents[1], ents[0]
+	ents[2], ents[3] = ents[3], ents[2]
+	facts := seed.manifestFacts["repo-current"]
+	facts[0], facts[1] = facts[1], facts[0]
+	got := serve(seed)
+	for target, want := range base {
+		if got[target] == want {
+			continue
+		}
+		at := 0
+		for at < len(got[target]) && at < len(want) && got[target][at] == want[at] {
+			at++
+		}
+		lo := at - 120
+		if lo < 0 {
+			lo = 0
+		}
+		hig := at + 200
+		if hig > len(got[target]) {
+			hig = len(got[target])
+		}
+		hiw := at + 200
+		if hiw > len(want) {
+			hiw = len(want)
+		}
+		t.Errorf("seed-row swap flipped %s bytes at offset %d:\n got ...%.300q...\nwant ...%.300q...", target, at, got[target][lo:hig], want[lo:hiw])
+	}
+}
+
 // runRepositoriesContextDifferential is the
 // seed-plus-graph-extra differential for corpora whose PG
 // world references repositories outside the six canned graph

@@ -81,13 +81,19 @@ func repositoriesContextSeed() *repositoriesPGSeed {
 	// are (entity_id, relative_path, entity_type,
 	// entity_name, start_line, end_line, language,
 	// source_cache, metadata JSON); the fake projects the
-	// repo id from the query argument.
+	// repo id from the query argument. The rows sit
+	// deliberately out of pin order (entry-points pin order
+	// is (entity_name, relative_path), so handler sorts
+	// first; the type read pins (relative_path, start_line,
+	// entity_id), so the yaml sorts first): the served order
+	// must come from the fake's pin-order sort, never from
+	// the seed arrangement.
 	seed.contextEntities = map[string][][]any{
 		"repo-current": {
 			{"e-main", "cmd/api/main.go", "Function", "main", int64(10), int64(20), "go", "", `{"kind":"func"}`},
 			{"e-handler", "cmd/api/server.go", "Function", "handler", int64(5), int64(15), "go", "", `{"kind":"func"}`},
-			{"e-deploy", "deploy/k8s.yaml", "K8sResource", "web", int64(1), int64(40), "yaml", "", `{"kind":"Deployment"}`},
 			{"e-tf", "infra/main.tf", "TerraformResource", "aws_instance.web", int64(1), int64(30), "hcl", "", `{"source":"hashicorp/aws"}`},
+			{"e-deploy", "deploy/k8s.yaml", "K8sResource", "web", int64(1), int64(40), "yaml", "", `{"kind":"Deployment"}`},
 		},
 	}
 
@@ -99,17 +105,21 @@ func repositoriesContextSeed() *repositoriesPGSeed {
 	// carries one runtime fact and one dev fact, so the
 	// include_dev_dependencies flag changes the panel;
 	// every other repo carries none (empty section, unknown
-	// scope).
+	// scope). The rows sit deliberately out of pin order
+	// (the pin merges in (observed_at, fact_id) order, so
+	// lodash serves first): the served order must come from
+	// the fake's pin-order sort, never from the seed
+	// arrangement.
 	obs := seed.built.Add(-30 * time.Minute)
 	seed.manifestFacts = map[string][][]any{
 		"repo-current": {
 			{
-				"fact-lodash", "gen-1", "content_entity", "npm:lodash", "v1", "git", int64(7), "high", "git", "key-lodash", "", "", obs, false,
-				`{"entity_name":"lodash","relative_path":"package.json","entity_metadata":{"package_manager":"npm","version":"^4.17.21"}}`,
-			},
-			{
 				"fact-eslint", "gen-1", "content_entity", "npm:eslint", "v1", "git", int64(7), "high", "git", "key-eslint", "", "", obs.Add(time.Minute), false,
 				`{"entity_name":"eslint","relative_path":"package.json","entity_metadata":{"package_manager":"npm","version":"^8.0.0","development_dependency":true}}`,
+			},
+			{
+				"fact-lodash", "gen-1", "content_entity", "npm:lodash", "v1", "git", int64(7), "high", "git", "key-lodash", "", "", obs, false,
+				`{"entity_name":"lodash","relative_path":"package.json","entity_metadata":{"package_manager":"npm","version":"^4.17.21"}}`,
 			},
 		},
 	}
