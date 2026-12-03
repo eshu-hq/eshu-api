@@ -49,11 +49,14 @@ import (
 // exactly as on the terminated path.
 
 // CodeRelationshipStoryComputeEnvVar is the relationship-story
-// compute flag. Read once at boot; unset or any other value keeps
-// the route on its core forward. "1" or "true" (trimmed,
+// compute flag. The literal lives canonically as
+// CodeRelationshipsStoryComputeEnvVar in api/code_stores_compute.go
+// (shared satellite base); this alias keeps the lane's route-named
+// vocabulary. Read once at boot by cmd/eshu-api; unset or any other
+// value keeps the route on its core forward. "1" or "true" (trimmed,
 // case-insensitive) switches the shared-key class to local
 // computation. Rollback is this one boolean.
-const CodeRelationshipStoryComputeEnvVar = "ESHU_API_CODE_RELATIONSHIPS_STORY_COMPUTE"
+const CodeRelationshipStoryComputeEnvVar = CodeRelationshipsStoryComputeEnvVar
 
 // codeRelationshipStoryPath is the route path the G-b wave carries
 // for this lane. The api tests spell the same path; the wave table
