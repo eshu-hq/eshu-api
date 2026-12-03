@@ -53,12 +53,9 @@ import (
 // the 30 s budget answers the retryable 503 when the library
 // returns without writing after expiry.
 
-// CodeCallChainCompareComputeEnvVar is the call-chain compare
-// compute flag. Read once at boot by cmd/eshu-api; unset or any
-// other value keeps the route on its core forward. "1" or "true"
-// (trimmed, case-insensitive) switches the shared-key class to
-// local computation. Rollback is this one boolean.
-const CodeCallChainCompareComputeEnvVar = "ESHU_API_CODE_GRAPH_CALL_CHAIN_COMPARE_COMPUTE"
+// CodeCallChainCompareComputeEnvVar is the canonical compare flag
+// (api/code_stores_compute.go); the boot reads it once and the
+// shared stores runtime opens when any lane flag is on.
 
 // codeCallChainComparePath is the route path the G-a wave carries
 // for this lane. The api tests spell the same path; the wave table
