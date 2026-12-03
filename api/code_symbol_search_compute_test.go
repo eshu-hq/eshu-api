@@ -30,7 +30,7 @@ import (
 // that no sibling flag enables this lane.
 func TestCodeSymbolSearchComputeFlagParses(t *testing.T) {
 	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeSymbolSearchComputeEnvVar != "ESHU_API_CODE_SYMBOL_SEARCH_COMPUTE" {
+	if CodeSymbolSearchComputeEnvVar != CodeSymbolsSearchComputeEnvVar {
 		t.Fatalf("flag name = %q", CodeSymbolSearchComputeEnvVar)
 	}
 	for value, want := range map[string]bool{
