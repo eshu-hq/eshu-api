@@ -252,3 +252,84 @@ rebase-on-main before each push):
   `budget_test.go`), spare -14; configured-only counting
   keeps L0 at +0.
 
+## Outcome (L1 PG reads: #257, #264)
+
+L1 flips the first two PG legs behind
+`ESHU_API_REPOSITORIES_COMPUTE`, one `case` per route in
+`repositoriesWaveTerminal` (`api/repositories_compute_l1.go`):
+`GET /api/v0/repositories` (#257) and
+`GET /api/v0/repositories/{repo_id}/freshness` (#264), both
+through `serveRepositoriesLocalAs` with `needsDB=true`, so the
+readiness split requires graphReady AND dbReady — an unready
+reader answers the local 503, never the relay
+(`TestRepositoriesL1DBReadyGate`, every flipped spelling).
+The catalog row is unnamed and keeps forwarding, pinned by the
+updated seam-scope test. The two `d4SlashSkip` twins
+(`by-language/`, `language-inventory/`) ride the flipped list
+subtree to the library's 404, exactly as core answers them
+today — pinned per spelling by the parity suite, consistent
+with the L0 census note that those slash spellings ride the
+parent list-subtree registration.
+
+- Zero-core: `RouteClaim{shared-key}` per route
+  (`Server.serveRepositoriesListLocal`,
+  `Server.serveRepositoriesFreshnessLocal`) with
+  `AssertNoCorePath`, plus the runtime proof (flag ON: zero
+  core hits, zero `http.DefaultTransport` calls, a
+  `graphread.impact_graph_query` neo4j span per flipped 200;
+  unready answers the local 503 before the library is touched;
+  foreign classes relay explicitly, junk/none take the
+  standing 401 with zero core contact).
+  `GovernanceAudit` stays nil in the repositories boot, so the
+  local lane appends no read-authz audit rows.
+- Differential parity vs flag-OFF forward (status, headers,
+  error shape, denial, trailing-slash twins, v1 alias): ON vs
+  the standalone seeded mux, and OFF-forward vs ON through a
+  core origin running the same mux with per-leg forward
+  counting, so a stuck-ON switch cannot pass. Corpus:
+  compact/full projections, the closed-projection and
+  over-long-name 400s, name filter, paging, both Accepts, the
+  verdict vocabulary (`current`, `not_selected` with its
+  `rule_excluded` reason, `retiring`/`retired` with the rule-0
+  tombstone block, `unknown`, `behind` via `expected_commit`),
+  catalog and graph selector reads, the 404 no-match and 409
+  ambiguous shapes, dead-DB 500s at the first PG touchpoint per
+  route, and failure-injection attribution proving each read
+  stage answers its own fixed message with no backend text in
+  any body. The freshness `as_of` and truth `observed_at` stamp
+  the request instant, so the byte compare normalizes those two
+  fields and a dedicated test proves they are live RFC3339
+  timestamps on the local leg.
+- Read-only statelessness audit: the flipped paths perform no
+  writes, claims, or audit appends — `serveRepositoriesLocalAs`
+  only reads (origin check, family authorizer, request-budgeted
+  library call, outcome filing), the pin's 17 re-declared read
+  methods carry no `INSERT`/`UPDATE`/`DELETE`/`CREATE`/`MERGE`/
+  `Exec` surface, the boot probe is read-only, and the hermetic
+  PG fake fails closed on any write. No write surface was
+  found; had one appeared the leaf would have stopped and
+  reported instead of covering it. One adjacent load-bearing
+  observation, probed hermetically and recorded here rather
+  than covered: a DB-nil library mux is not fail-closed for
+  these routes (freshness read and full-list selection
+  annotation 500, unmatched selector 404s, non-empty compact
+  page panics on the nil retirement reader). That configuration
+  is unreachable in production — the boot wires `dbReady` only
+  for a probed pool and the seam answers the local 503 first —
+  so the leaf pins the seam behavior and never builds that mux.
+- Pool/routing: primary pinned. L1 joins no new pool term —
+  the repositories reader pool already joined as the tenth
+  term at L0 (47/33 refusal, spare -14, unchanged) — and
+  claims no read replica; every PG leg reads the probed
+  primary-pinned pool.
+- Rollback: flag OFF is byte-for-byte today's forward,
+  pinned by the OFF leg of the dual differential (per-leg
+  forward counting) and the unchanged OFF vehicle test. The
+  trail after L1: list + freshness local; everything else
+  still forwarding.
+- Bench (`api/repositories_pg_bench_test.go`, 2000 iterations,
+  dest-side only): local ~6.2–6.3 us/op per route vs relay
+  ~45.8–46.1 us/op — local runs below the relay bound on both
+  routes; absolute numbers ride the escrowed live proof. See
+  `docs/w5-latency.md`.
+
