@@ -342,6 +342,15 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStructureInventoryCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The symbol-search lane (#396) rides dark behind its own
+	// flag. ON serves locally through core's symbol-search mount
+	// built over the shared stores above
+	// (cmd/eshu-api/code_symbol_search_boot.go), threading the
+	// optional hybrid ranker from the environment; OFF keeps the
+	// core forward and opens nothing further.
+	if err := applyCodeSymbolSearchCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The cypher lane (#376) rides dark behind its own flag. ON serves
 	// through core's cypher mount on the shared stores graph opened
 	// above (cmd/eshu-api/code_cypher_boot.go).
@@ -403,6 +412,12 @@ func (s *server) build() (*boot, error) {
 	// whose joint check sums its demand into the final full-sum
 	// validation.
 	if err := applyCodeRouteCallersCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
+	// The divergence-findings lane (#380) rides dark behind its own
+	// flag over the shared stores above: ON serves findings locally
+	// through core's findings mount, OFF keeps the core forward.
+	if err := applyCodeDivergenceFindingsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
 	// The status lane (#289 pilot) rides dark behind its own flag.

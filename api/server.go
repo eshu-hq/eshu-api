@@ -244,6 +244,17 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowPdgSummaryHandler http.Handler
+	// codeDivergenceFindingsCompute is the divergence-findings
+	// compute flag (see
+	// api/code_divergence_findings_compute.go). Default off: the
+	// route keeps its core forward. The binary wires it from
+	// ESHU_API_CODE_DIVERGENCE_FINDINGS_COMPUTE at boot.
+	codeDivergenceFindingsCompute bool
+	// codeDivergenceFindingsHandler is the coreserve findings mount
+	// behind the flag-ON lane, built by the boot over the graph and
+	// content pools. Nil is the unconfigured lane: flag-ON calls
+	// answer the local 503 and never forward.
+	codeDivergenceFindingsHandler http.Handler
 	// impactCompute is the impact compute flag (see
 	// api/impact_compute.go). Default off: the family keeps its
 	// core forwards. The binary wires it from
@@ -428,6 +439,16 @@ type Server struct {
 	// already-opened stores. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeRelationshipStoryHandler http.Handler
+	// codeSymbolSearchCompute is the symbol-search compute flag (see
+	// api/code_symbol_search_compute.go). Default off: the route keeps
+	// its core forward. The binary wires it from
+	// ESHU_API_CODE_SYMBOL_SEARCH_COMPUTE at boot.
+	codeSymbolSearchCompute bool
+	// codeSymbolSearchHandler is the coreserve symbol-search mount
+	// behind the flag-ON lane, built by the boot over the content
+	// reader pool. Nil is the unconfigured lane: flag-ON calls answer
+	// the local 503 and never forward.
+	codeSymbolSearchHandler http.Handler
 	// codeRouteCallersCompute is the routes-callers compute flag
 	// (see api/code_routes_callers_compute.go). Default off: the
 	// route keeps its core forward. The binary wires it from
