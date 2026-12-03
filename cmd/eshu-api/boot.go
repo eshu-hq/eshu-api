@@ -63,6 +63,11 @@ type boot struct {
 	// (eshu-hq/eshu-api#383, #384); its pool is nil unless an ON
 	// code-flow lane opened it.
 	codeFlowReader *codeFlowReaderRuntime
+	// codeStores is the shared code-stores runtime (epic #69);
+	// its graph handle is nil unless an ON code lane opened it
+	// and the verify passed, and its content pool is nil unless
+	// an ON code lane opened it.
+	codeStores *codeStoresRuntime
 	// statusReader is the status reader runtime
 	// (eshu-hq/eshu-api#289); its pool is nil unless the ON status
 	// lane opened it.
@@ -271,6 +276,18 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeFlowTaintPathCompute(srv, os.Getenv, codeFlowReaders.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The shared code stores (epic #69) ride dark behind the 24
+	// code dark-lane flags. Any ON opens the graph handle and the
+	// content pool once (cmd/eshu-api/code_stores_boot.go); OFF
+	// everywhere opens nothing. It runs after the code-flow lanes,
+	// whose pool its joint check budgets with, and before the
+	// status reader, whose joint check sums its demand into the
+	// final full-sum validation.
+	codeStores := newCodeStoresRuntime(b, srv, os.Getenv, s.log)
+	b.codeStores = codeStores
+	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The status lane (#289 pilot) rides dark behind its own flag.
 	// ON builds the coreserve library mux once — over the status
 	// reader pool when its runtime probed one ready, store-free
@@ -278,8 +295,8 @@ func (s *server) build() (*boot, error) {
 	// (cmd/eshu-api/status_boot.go,
 	// cmd/eshu-api/status_reader_boot.go). It runs before the
 	// impact and repositories readers, so its joint primary-line
-	// check validates its eight-term prefix; the repositories
-	// lane's ten-term check below is the final full-sum
+	// check validates its nine-term prefix; the repositories
+	// lane's check below is the final full-sum
 	// validation.
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders
@@ -297,9 +314,9 @@ func (s *server) build() (*boot, error) {
 	// and the impact reader pool its runtime probed ready
 	// (cmd/eshu-api/impact_boot.go,
 	// cmd/eshu-api/impact_reader_boot.go). It runs after the
-	// status reader, whose pool it budgets with as the ninth
+	// status reader, whose pool it budgets with as the tenth
 	// primary-line term, and before the repositories reader,
-	// whose ten-term joint check becomes the final full-sum
+	// whose eleven-term joint check becomes the final full-sum
 	// validation.
 	impactReaders := newImpactReaderRuntime(b, srv, os.Getenv, s.log)
 	b.impactReader = impactReaders
@@ -312,7 +329,7 @@ func (s *server) build() (*boot, error) {
 	// repositories reader pool its runtime probed ready
 	// (cmd/eshu-api/repositories_boot.go,
 	// cmd/eshu-api/repositories_reader_boot.go). It runs after
-	// the impact reader, whose pool it budgets with as the tenth
+	// the impact reader, whose pool it budgets with as the eleventh
 	// and last primary-line term, and before localAuth.
 	repositoriesReaders := newRepositoriesReaderRuntime(b, srv, os.Getenv, s.log)
 	b.repositoriesReader = repositoriesReaders

@@ -4,7 +4,7 @@
 package main
 
 // Status reader runtime seams (eshu-hq/eshu-api#289): the memoized
-// source, the eight-term primary-line budget, the probe policy and
+// source, the nine-term primary-line budget, the probe policy and
 // its closed reasons, the telemetry reuse order, and the boot
 // refusals. Mirrors the supply-chain reader suites
 // (supplychain_reader_boot_test.go, supplychain_reader_boot_seams_test.go).
@@ -168,10 +168,10 @@ func TestStatusReaderSourceRefusals(t *testing.T) {
 	}{
 		"max without dsn":   {map[string]string{statusread.DSNEnv: "", statusread.MaxConnsEnv: "4"}, 0, 0, 0, 0, 0, 0, statusread.MaxConnsEnv},
 		"reader over share": {map[string]string{statusread.MaxConnsEnv: "34"}, 0, 0, 0, 0, 0, 0, "+ status reader 34"},
-		"joint over share":  {map[string]string{statusread.MaxConnsEnv: "10"}, 20, 0, 4, 2, 2, 2, "auth 0 + adminwrite 20 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + status reader 10"},
+		"joint over share":  {map[string]string{statusread.MaxConnsEnv: "10"}, 20, 0, 4, 2, 2, 2, "auth 0 + adminwrite 20 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 10"},
 		// Without the code-flow term this sum is exactly the 33 share;
-		// its 3 connections tip the eight-term sum over.
-		"code-flow tips the sum": {map[string]string{statusread.MaxConnsEnv: "4"}, 20, 3, 2, 2, 2, 3, "+ code-flow reader 3 + status reader 4"},
+		// its 3 connections tip the nine-term sum over.
+		"code-flow tips the sum": {map[string]string{statusread.MaxConnsEnv: "4"}, 20, 3, 2, 2, 2, 3, "+ code-flow reader 3 + code-content reader 0 + status reader 4"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -200,9 +200,10 @@ func TestStatusReaderSourceRefusals(t *testing.T) {
 	}
 }
 
-// TestStatusReaderEightTermBoundary pins the full primary-line sum
-// at the share: 18 + 3 + 2 + 2 + 2 + 2 + 4 = 33 still wires the pool.
-func TestStatusReaderEightTermBoundary(t *testing.T) {
+// TestStatusReaderNineTermBoundary pins the full primary-line sum
+// at the share: 18 + 3 + 2 + 2 + 2 + 2 + 0 + 4 = 33 still wires the
+// pool (the code-content lane opened nothing here).
+func TestStatusReaderNineTermBoundary(t *testing.T) {
 	t.Parallel()
 
 	rt, b, _, _, _ := newTestStatusReaderRuntime(t, statusReaderEnv(map[string]string{statusread.MaxConnsEnv: "4"}))
@@ -213,7 +214,7 @@ func TestStatusReaderEightTermBoundary(t *testing.T) {
 	b.supplyChainSuppressionWriter = &supplyChainSuppressionWriterRuntime{db: statusFakePool(t, 2)}
 	b.codeFlowReader = &codeFlowReaderRuntime{db: statusFakePool(t, 2)}
 	if reader, missing, err := rt.source(); err != nil || reader == nil || len(missing) != 0 {
-		t.Fatalf("source = (%v, %v, %v), want the eight-term sum of 33 to pass", reader, missing, err)
+		t.Fatalf("source = (%v, %v, %v), want the nine-term sum of 33 to pass", reader, missing, err)
 	}
 }
 
@@ -266,6 +267,7 @@ func TestStatusReaderReusesBootTelemetry(t *testing.T) {
 			b.supplyChainSuppressionWriter = &supplyChainSuppressionWriterRuntime{tel: tel}
 		},
 		"code-flow reader": func(b *boot, tel *telemetry) { b.codeFlowReader = &codeFlowReaderRuntime{tel: tel} },
+		"code stores":      func(b *boot, tel *telemetry) { b.codeStores = &codeStoresRuntime{tel: tel} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

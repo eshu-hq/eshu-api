@@ -126,11 +126,11 @@ func (rt *codeFlowReaderRuntime) source() (http.Handler, []string, error) {
 //     delta-union reader, collector-failure reader, supply-chain
 //     reader, supply-chain suppression writer — plus this one, in
 //     one SaturatingAdd sum against PrimaryLine().Validate().
-//     Overflow refuses the boot. The status reader opens after
-//     this lane and the impact reader after it; the impact lane
-//     validates the full ten-term sum. This check validates
-//     its seven-term prefix, as every earlier opener validated
-//     its own.
+//     Overflow refuses the boot. The code-stores runtime opens after
+//     this lane, then the status reader, then the impact and
+//     repositories readers toward the full eleven-term demand.
+//     This check validates its seven-term prefix, as every
+//     earlier opener validated its own.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned
 //     providers whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector (inside

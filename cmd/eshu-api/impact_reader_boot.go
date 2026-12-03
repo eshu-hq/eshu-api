@@ -70,9 +70,9 @@ type impactReaderRuntime struct {
 // newImpactReaderRuntime returns a runtime over the production
 // seams. It must be built after the status reader lane, whose
 // pool it budgets with, and before the repositories reader lane,
-// whose joint check validates the full ten-term primary-line sum:
-// this lane validates its nine-term prefix (the status lane's
-// eight-term check becomes a prefix too).
+// whose joint check validates the full eleven-term primary-line
+// sum: this lane validates its ten-term prefix (the status lane's
+// nine-term check becomes a prefix too).
 func newImpactReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *impactReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -103,10 +103,11 @@ func (rt *impactReaderRuntime) source() (*impactReader, []string, error) {
 //     pool the boot opened — auth library, admin mutation writers,
 //     delta-union reader, collector-failure reader, supply-chain
 //     reader, supply-chain suppression writer, code-flow reader,
-//     status reader — plus this one. Overflow refuses the boot.
-//     The repositories reader opens after this lane and validates
-//     the full ten-term sum; this check validates its nine-term
-//     prefix, as every earlier opener validated its own.
+//     code-content reader, status reader — plus this one. Overflow
+//     refuses the boot. The repositories reader opens after this
+//     lane and validates the full eleven-term sum; this check
+//     validates its ten-term prefix, as every earlier opener
+//     validated its own.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting
@@ -137,14 +138,16 @@ func (rt *impactReaderRuntime) build() (*impactReader, []string, error) {
 	supply := supplyChainReaderPerReplicaConns(rt.b)
 	suppression := supplyChainSuppressionWriterPerReplicaConns(rt.b)
 	codeFlow := codeFlowReaderPerReplicaConns(rt.b)
+	codeContent := codeContentReaderPerReplicaConns(rt.b)
 	status := statusReaderPerReplicaConns(rt.b)
 	total := poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
 		poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
 			poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
-				poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(auth, writers), delta), collector), supply), suppression), codeFlow), status), cfg.MaxConns())
+				poolbudget.SaturatingAdd(poolbudget.SaturatingAdd(
+					poolbudget.SaturatingAdd(auth, writers), delta), collector), supply), suppression), codeFlow), codeContent), status), cfg.MaxConns())
 	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return nil, nil, fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d + delta-union reader %d + collector-failure reader %d + supply-chain reader %d + supply-chain suppression writer %d + code-flow reader %d + status reader %d + impact reader %d per replica, share %d): %w",
-			auth, writers, delta, collector, supply, suppression, codeFlow, status, cfg.MaxConns(), poolbudget.PrimaryPerReplicaShare(), err)
+		return nil, nil, fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d + delta-union reader %d + collector-failure reader %d + supply-chain reader %d + supply-chain suppression writer %d + code-flow reader %d + code-content reader %d + status reader %d + impact reader %d per replica, share %d): %w",
+			auth, writers, delta, collector, supply, suppression, codeFlow, codeContent, status, cfg.MaxConns(), poolbudget.PrimaryPerReplicaShare(), err)
 	}
 	rt.log.Info("impact reader pool configured",
 		"per_replica_conns", cfg.MaxConns(),
@@ -221,9 +224,10 @@ func probeImpactRole(ctx context.Context, probe func(context.Context, *sql.DB) (
 // laneTelemetry reuses the auth library's providers, else the
 // mutation runtime's, else the collector-failure reader's, else
 // the supply-chain reader's, else the supply-chain suppression
-// writer's, else the code-flow reader's, else the status
-// reader's, and otherwise builds lane-owned providers whose
-// closer it records. owned reports the last case.
+// writer's, else the code-flow reader's, else the code-stores
+// runtime's, else the status reader's, and otherwise builds
+// lane-owned providers whose closer it records. owned reports the
+// last case.
 func (rt *impactReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
 	if lib := rt.b.libraryAuth; lib != nil && lib.telemetry != nil {
 		return lib.telemetry, false, nil
@@ -242,6 +246,9 @@ func (rt *impactReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
 	}
 	if f := rt.b.codeFlowReader; f != nil && f.tel != nil {
 		return f.tel, false, nil
+	}
+	if cs := rt.b.codeStores; cs != nil && cs.tel != nil {
+		return cs.tel, false, nil
 	}
 	if st := rt.b.statusReader; st != nil && st.tel != nil {
 		return st.tel, false, nil

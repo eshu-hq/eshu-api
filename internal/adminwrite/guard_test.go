@@ -136,6 +136,10 @@ const adminwriteImportPath = "github.com/eshu-hq/eshu-api/internal/adminwrite"
 // internal/codeflowread opens the code-flow reader pool through
 // OpenPinnedWith and reuses ConnectReason, ConnectReasons, and
 // ErrNotPrimary (eshu-hq/eshu-api#383); it opens no writer pool.
+// internal/codecontentread opens the code-content reader pool
+// through OpenPinnedWith and reuses ConnectReason, ConnectReasons,
+// and ErrNotPrimary (epic eshu-hq/eshu-api#69); it opens no writer
+// pool.
 // internal/supplywrite opens the supply-chain suppression writer
 // pool — its own pool, over its own least-privilege role — through
 // OpenPinnedWith and reuses ConnectReason, ConnectReasons, and
@@ -151,7 +155,7 @@ const adminwriteImportPath = "github.com/eshu-hq/eshu-api/internal/adminwrite"
 // through OpenPinnedWith and reuses ConnectReason,
 // ConnectReasons, and ErrNotPrimary (epic eshu-hq/eshu-api#69
 // repositories wave L0); it opens no writer pool.
-var allowedOutsideImporters = map[string]bool{"internal/authwrite": true, "internal/failureread": true, "internal/deltaunionread": true, "internal/supplyread": true, "internal/codeflowread": true, "internal/supplywrite": true, "internal/statusread": true, "internal/impactread": true, "internal/repositoriesread": true}
+var allowedOutsideImporters = map[string]bool{"internal/authwrite": true, "internal/failureread": true, "internal/deltaunionread": true, "internal/supplyread": true, "internal/codeflowread": true, "internal/supplywrite": true, "internal/statusread": true, "internal/impactread": true, "internal/repositoriesread": true, "internal/codecontentread": true}
 
 // allowedOutsideImporterFiles lists repo-relative files (slash-separated)
 // that may import the package. The admin mutation lane boot
@@ -195,6 +199,8 @@ func TestOutsideImporterAllowlistIsNarrow(t *testing.T) {
 		"internal/supplyread/sub/x.go":                             false,
 		"internal/codeflowread/pool.go":                            true,
 		"internal/codeflowread/sub/x.go":                           false,
+		"internal/codecontentread/pool.go":                         true,
+		"internal/codecontentread/sub/x.go":                        false,
 		"internal/supplywrite/pool.go":                             true,
 		"internal/supplywrite/sub/x.go":                            false,
 		"internal/statusread/pool.go":                              true,

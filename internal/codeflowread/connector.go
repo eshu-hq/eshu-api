@@ -15,6 +15,21 @@ import (
 // cfg-summary call, so one request yields one span.
 const readSpanName = "code-flow read"
 
+// WrapConnectorWithName returns a connector with WrapConnector's
+// forwarding and span shape but a caller-chosen span name, so the
+// code-content reader pool (internal/codecontentread) reuses this
+// implementation without mislabeling its spans "code-flow read".
+// A nil inner connector yields nil. An empty name keeps readSpanName.
+func WrapConnectorWithName(inner driver.Connector, name string) driver.Connector {
+	if inner == nil {
+		return nil
+	}
+	if name == "" {
+		name = readSpanName
+	}
+	return spanConnector{inner: inner, name: name}
+}
+
 // WrapConnector returns a connector whose connections emit one
 // postgresql/read store span per query they run, recorded through
 // the query's own context (storespans). Core's code-flow reader
@@ -23,20 +38,20 @@ const readSpanName = "code-flow read"
 // emitted for a statement that fails to start. A nil inner
 // connector yields nil.
 func WrapConnector(inner driver.Connector) driver.Connector {
-	if inner == nil {
-		return nil
-	}
-	return spanConnector{inner: inner}
+	return WrapConnectorWithName(inner, readSpanName)
 }
 
-type spanConnector struct{ inner driver.Connector }
+type spanConnector struct {
+	inner driver.Connector
+	name  string
+}
 
 func (c spanConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	conn, err := c.inner.Connect(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &spanConn{inner: conn}, nil
+	return &spanConn{inner: conn, name: c.name}, nil
 }
 
 func (c spanConnector) Driver() driver.Driver { return c.inner.Driver() }
@@ -46,14 +61,17 @@ func (c spanConnector) Driver() driver.Driver { return c.inner.Driver() }
 // can do with a pgx stdlib connection (context prepares, named
 // value checks for core's []string bind, ping, transactions,
 // session reset, validity). Only the query paths add a span.
-type spanConn struct{ inner driver.Conn }
+type spanConn struct {
+	inner driver.Conn
+	name  string
+}
 
 func (c *spanConn) Prepare(query string) (driver.Stmt, error) {
 	stmt, err := c.inner.Prepare(query)
 	if err != nil {
 		return nil, err
 	}
-	return &spanStmt{inner: stmt}, nil
+	return &spanStmt{inner: stmt, name: c.name}, nil
 }
 
 func (c *spanConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
@@ -65,7 +83,7 @@ func (c *spanConn) PrepareContext(ctx context.Context, query string) (driver.Stm
 	if err != nil {
 		return nil, err
 	}
-	return &spanStmt{inner: stmt, ctx: ctx}, nil
+	return &spanStmt{inner: stmt, ctx: ctx, name: c.name}, nil
 }
 
 func (c *spanConn) Close() error { return c.inner.Close() }
@@ -126,7 +144,7 @@ func (c *spanConn) QueryContext(ctx context.Context, query string, args []driver
 		if err != nil {
 			return nil, err
 		}
-		recordReadSpan(ctx)
+		recordNamedReadSpan(ctx, c.name)
 		return rows, nil
 	}
 	return c.queryViaStmt(ctx, query, args)
@@ -179,6 +197,7 @@ func namedValues(args []driver.NamedValue) []driver.Value {
 type spanStmt struct {
 	inner driver.Stmt
 	ctx   context.Context
+	name  string
 }
 
 func (s *spanStmt) Close() error  { return s.inner.Close() }
@@ -194,7 +213,7 @@ func (s *spanStmt) Query(args []driver.Value) (driver.Rows, error) {
 		return nil, err
 	}
 	if s.ctx != nil {
-		recordReadSpan(s.ctx)
+		recordNamedReadSpan(s.ctx, s.name)
 	}
 	return rows, nil
 }
@@ -217,7 +236,7 @@ func (s *spanStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (
 	if err != nil {
 		return nil, err
 	}
-	recordReadSpan(ctx)
+	recordNamedReadSpan(ctx, s.name)
 	return rows, nil
 }
 
@@ -243,11 +262,13 @@ func (r *spanRows) Close() error {
 	return err
 }
 
-// recordReadSpan emits one postgresql/read store span.
-func recordReadSpan(ctx context.Context) {
+// recordNamedReadSpan emits one postgresql/read store span under
+// name: the spanConnector methods call it with their connector's
+// name so WrapConnectorWithName spans carry the caller's label.
+func recordNamedReadSpan(ctx context.Context, name string) {
 	storespans.RecordStoreSpan(ctx, storespans.StoreSpan{
 		System:    storespans.StoreSystemPostgreSQL,
 		Operation: storespans.StoreOpRead,
-		Name:      readSpanName,
+		Name:      name,
 	})
 }
