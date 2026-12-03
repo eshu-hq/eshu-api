@@ -83,9 +83,9 @@ func codeBundlesReferenceAnswer(t *testing.T, body, accept string, graphErr erro
 	return rec
 }
 
-// codeBundlesServer builds a server with the lane ON over a
-// gate-wrapped routed terminal, a live stub core, and a counting
-// transport. A nil handler leaves the lane unconfigured.
+// codeBundlesServer builds a server with the lane ON over handler, a
+// live stub core, and a counting transport, returning the production
+// handler. A nil handler leaves the lane unconfigured.
 func codeBundlesServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
@@ -101,8 +101,7 @@ func codeBundlesServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Ser
 		srv.WithCodeBundlesHandler(handler)
 	}
 	counter := InstallCoreCallCounter(srv)
-	production := srv.codeScanReadGate(http.HandlerFunc(srv.serveCodeBundlesRouted))
-	return srv, production, core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core, counter
 }
 
 // TestCodeBundlesComputeFlagParses pins the flag literal and forms:
@@ -259,8 +258,7 @@ func TestCodeBundlesOnUnconfiguredFailsClosed(t *testing.T) {
 
 	deps, fake := codeBundlesDeps(nil)
 	srv := NewServer("", skeletonTestKey).WithCodeBundlesCompute(true).WithCodeBundlesHandler(buildCodeBundlesHandler(deps))
-	gated := srv.codeScanReadGate(http.HandlerFunc(srv.serveCodeBundlesRouted))
-	rec = serveCodeFlowCfg(gated, codeBundlesPath, `{"query":"wire"}`, "")
+	rec = serveCodeFlowCfg(srv.Handler(DefaultV0Sunset), codeBundlesPath, `{"query":"wire"}`, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no origin = %d %q, want the permanent 503", rec.Code, rec.Body.String())
 	}
@@ -474,8 +472,7 @@ func TestCodeBundlesProofRead(t *testing.T) {
 		WithCodeBundlesHandler(buildCodeBundlesHandler(deps))
 	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
-	production := srv.codeScanReadGate(http.HandlerFunc(srv.serveCodeBundlesRouted))
-	handler := withStoreSpanRecorder(rec, production)
+	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
 	RunProof(t, handler, counter, rec, []ProofCase{
 		{
