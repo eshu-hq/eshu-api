@@ -323,6 +323,17 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
+	// codeTopicsInvestigateCompute is the topics-investigate
+	// compute flag (see
+	// api/code_topics_investigate_compute.go). Default off: the
+	// route keeps its core forward. The binary wires it from
+	// ESHU_API_CODE_TOPICS_INVESTIGATE_COMPUTE at boot.
+	codeTopicsInvestigateCompute bool
+	// codeTopicsInvestigateHandler is the coreserve mount behind
+	// the topics-investigate flag-ON lane, built by the boot over
+	// the content reader pool. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeTopicsInvestigateHandler http.Handler
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.
