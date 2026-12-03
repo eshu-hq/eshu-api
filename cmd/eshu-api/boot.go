@@ -301,6 +301,14 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeRelationshipsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The relationship-story lane (#391) rides dark behind its own
+	// flag. ON serves locally through core's relationship-story
+	// mount built over the shared stores above
+	// (cmd/eshu-api/code_relationship_story_boot.go); OFF keeps the
+	// core forward and opens nothing further.
+	if err := applyCodeRelationshipStoryCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The call-chain compare lane (#373) rides dark behind its own
 	// flag. ON serves locally through the pinned coreserve compare
 	// mount over the already-opened graph stores above
