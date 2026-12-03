@@ -30,11 +30,13 @@ const codeStoresGraphCloser = "code_stores_graph"
 // codeContentProbeRole is the probe log role value of the content reader.
 const codeContentProbeRole = "code-content reader"
 
-// codeStoresSource returns the shared code stores handler every
-// code lane routes into, the stores it serves from, the missing
-// pieces, or an error that refuses the boot. The handler is never
-// nil without a missing piece: with a missing piece the lanes
-// serve the dest local 503, never a forward.
+// codeStoresSource returns the shared stores (and the shared handler
+// lanes may route into); lane leaves may instead serve through their
+// own wave terminals over these stores, as the divergence-findings
+// lane does. It also returns the missing pieces, or an error that
+// refuses the boot. The handler is never nil without a missing
+// piece: with a missing piece the lanes serve the dest local 503,
+// never a forward.
 type codeStoresSource func() (http.Handler, *codeStores, []string, error)
 
 // codeStores is the shared substrate the 24 code dark lanes (epic
