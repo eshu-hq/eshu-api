@@ -169,7 +169,7 @@ func complexityReferenceAnswer(t *testing.T, body, accept string) *httptest.Resp
 // forms, and that no sibling compute flag enables this lane.
 func TestCodeScanComplexityComputeFlagParses(t *testing.T) {
 	// No t.Parallel: the nil-getenv leg pins the process environment.
-	if CodeScanComplexityComputeEnvVar != "ESHU_API_CODE_SCAN_COMPLEXITY" {
+	if CodeScanComplexityComputeEnvVar != "ESHU_API_CODE_SCAN_COMPLEXITY_COMPUTE" {
 		t.Fatalf("flag name = %q", CodeScanComplexityComputeEnvVar)
 	}
 	for value, want := range map[string]bool{
