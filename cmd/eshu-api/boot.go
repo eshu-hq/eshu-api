@@ -288,13 +288,8 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The bundles lane (#371) rides dark behind its own flag. ON
-	// serves locally through core's bundles mount built over the
-	// shared stores above (cmd/eshu-api/code_bundles_boot.go); OFF
-	// keeps the core forward and opens nothing further.
-	if err := applyCodeBundlesCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
-		return fail(err)
-	}
+	// #371 bundles lane (dark): ON serves locally, OFF keeps the core forward.
+	if err := applyCodeBundlesCompute(srv, os.Getenv, codeStores.source, s.log); err != nil { return fail(err) }
 	// The code quality-inspect lane (#389) rides dark behind its
 	// own flag. ON mounts core's quality-inspect route over the
 	// shared stores' graph reader plus the shared content reader
