@@ -335,6 +335,16 @@ type Server struct {
 	// the lane unconfigured). Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeImportsInvestigateHandler http.Handler
+	// codeCallChainCompareCompute is the call-chain compare compute
+	// flag (see api/code_call_chain_compare_compute.go). Default
+	// off: the route keeps its core forward. The binary wires it
+	// from ESHU_API_CODE_GRAPH_CALL_CHAIN_COMPARE_COMPUTE at boot.
+	codeCallChainCompareCompute bool
+	// codeCallChainCompareHandler is the coreserve compare mount
+	// behind the flag-ON lane, built by the boot over the
+	// already-opened graph stores. Nil is the unconfigured lane:
+	// flag-ON calls answer the local 503 and never forward.
+	codeCallChainCompareHandler http.Handler
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.
