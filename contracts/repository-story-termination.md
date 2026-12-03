@@ -65,5 +65,5 @@ local 503 (never Retry-After).
 
 Remove the `s.registerStoryWave(mux)` call in routes() (or this
 lane's files): the story GET returns to the generic relay behind
-RequireAuth. The spec absence stays disclosed either way. No data
+RequireAuth. The served spec fragment stays served either way. No data
 migrates and no other family moves.
