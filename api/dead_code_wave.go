@@ -111,7 +111,7 @@ var deadCodeWave = []deadCodeRoute{
 func (s *Server) registerDeadCodeWave(mux *http.ServeMux) {
 	for _, entry := range deadCodeWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.deadCodeReadGate(http.HandlerFunc(s.serveDeadCodeTerminated)))
+		gated := s.instrumented(viaNative, s.deadCodeReadGate(s.deadCodeWaveTerminal(entry)))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
