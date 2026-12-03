@@ -48,12 +48,12 @@ import (
 // it; the 30 s budget answers the retryable 503 when the library
 // returns without writing after expiry.
 
-// CodeDivergenceReportComputeEnvVar is the report compute flag.
-// Read once at boot by cmd/eshu-api; unset or any other value
-// keeps the route on its core forward. "1" or "true" (trimmed,
+// The flag literal lives canonically as
+// CodeDivergenceReportComputeEnvVar in api/code_stores_compute.go
+// (shared satellite base): unset or any other value keeps the
+// route on its core forward, "1" or "true" (trimmed,
 // case-insensitive) switches the shared-key class to local
-// computation. Rollback is this one boolean.
-const CodeDivergenceReportComputeEnvVar = "ESHU_API_CODE_DIVERGENCE_REPORT_COMPUTE"
+// computation, and rollback is this one boolean.
 
 // codeDivergenceReportLanePath is the route path the wave carries
 // for this lane. The wave table is the frozen source.

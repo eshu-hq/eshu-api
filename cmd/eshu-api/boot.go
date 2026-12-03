@@ -288,6 +288,16 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The code divergence-report lane (#382) rides dark behind its
+	// own flag. ON mounts core's divergence-report route over the
+	// shared stores' graph backend plus the shared content reader
+	// (cmd/eshu-api/code_divergence_report_boot.go).
+	// It runs after the shared stores it mounts through, and
+	// before the status reader, whose joint check sums the shared
+	// content demand into the final full-sum validation.
+	if err := applyCodeDivergenceReportCompute(srv, os.Getenv, codeStores, s.log); err != nil {
+		return fail(err)
+	}
 	// The status lane (#289 pilot) rides dark behind its own flag.
 	// ON builds the coreserve library mux once — over the status
 	// reader pool when its runtime probed one ready, store-free
