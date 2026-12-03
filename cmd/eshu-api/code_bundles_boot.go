@@ -20,9 +20,9 @@ import (
 // OFF keeps the core forward and never calls source; ON serves
 // locally through core's bundles mount built over the stores'
 // guarded graph reader plus the guarded Postgres content reader, or
-// answers core's own store-unavailable 503 over a nil lane
-// handler when a piece is missing; invalid stores configuration
-// refuses the boot.
+// leaves the handler slot empty and the lane answers the dest
+// local 503 naming the unconfigured lane when a piece is missing;
+// invalid stores configuration refuses the boot.
 func applyCodeBundlesCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
 	on := api.CodeBundlesComputeEnabled(getenv)
 	srv.WithCodeBundlesCompute(on)
