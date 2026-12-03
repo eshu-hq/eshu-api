@@ -150,11 +150,11 @@ func newCodeDivergenceReportHandler(db *sql.DB, graphBackend coreserve.GraphBack
 }
 
 // serveCodeDivergenceReportRouted is the flag switch: OFF serves
-// the core forward untouched (findings and investigate always take
-// this branch until their own lanes land); ON serves the local
-// lane. The two branches stay textually separate so the census can
-// certify the ON lane core-free while the OFF lane keeps its
-// documented forward.
+// the core forward untouched (findings and investigate keep the
+// terminated forward via the default branch until their own lanes
+// land); ON serves the local lane. The two branches stay textually
+// separate so the census can certify the ON lane core-free while
+// the OFF lane keeps its documented forward.
 func (s *Server) serveCodeDivergenceReportRouted(w http.ResponseWriter, r *http.Request) {
 	if s.codeDivergenceReportCompute {
 		s.serveCodeDivergenceReportLocal(w, r)
