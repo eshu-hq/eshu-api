@@ -314,10 +314,7 @@ type Server struct {
 	// is the unconfigured stores: flag-ON lanes answer the local
 	// 503 and never forward.
 	codeStoresHandler http.Handler
-	// codeFlowTaintPathCompute is the taint-path compute flag
-	// (see api/code_flow_taint_path_compute.go). Default off: the
-	// route keeps its core forward. The binary wires it from
-	// ESHU_API_CODE_FLOW_TAINT_PATH_COMPUTE at boot.
+	// codeFlowTaintPathCompute is the taint-path compute flag (default off).
 	codeFlowTaintPathCompute bool
 	// codeFlowTaintPathHandler is the coreserve mount behind the
 	// taint-path flag-ON lane, built by the boot over the
@@ -333,6 +330,8 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
+	codeComplexityCompute      bool         // complexity lane flag; never mounted over a nil reader (see api/code_complexity_compute.go).
+	codeComplexityHandler      http.Handler // coreserve mount; nil answers the local 503.
 	// deadCodeCompute is the dead-code scan compute flag (default off).
 	deadCodeCompute bool
 	// deadCodeHandler is the flag-ON dead-code scan mount (nil: local 503).
