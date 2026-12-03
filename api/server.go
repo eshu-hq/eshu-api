@@ -336,6 +336,11 @@ type Server struct {
 	codeFlowReachingDefHandler http.Handler
 	codeBundlesCompute         bool         // bundles lane flag (see api/code_bundles_compute.go).
 	codeBundlesHandler         http.Handler // coreserve mount; nil answers the local 503.
+	// codeQualityInspectCompute is the quality-inspect compute flag
+	// (api/code_quality_inspect_compute.go; ESHU_API_CODE_SCAN_QUALITY_INSPECT_COMPUTE).
+	// Default off; nil mount answers the local 503.
+	codeQualityInspectCompute bool
+	codeQualityInspectHandler http.Handler
 	// codeDivergenceInvestigateCompute is the
 	// divergence-investigate compute flag (see
 	// api/code_divergence_investigate_compute.go). Default off:
@@ -348,15 +353,10 @@ type Server struct {
 	// unconfigured lane: flag-ON calls answer the local 503 and
 	// never forward.
 	codeDivergenceInvestigateHandler http.Handler
-	// codeSearchCompute is the search compute flag (see
-	// api/code_search_compute.go). Default off: the route keeps its
-	// core forward. The binary wires it from
-	// ESHU_API_CODE_SEARCH_COMPUTE at boot.
+	// codeSearchCompute is the search compute flag
+	// (api/code_search_compute.go; ESHU_API_CODE_SEARCH_COMPUTE). Default off.
 	codeSearchCompute bool
-	// codeSearchHandler is the coreserve search mount behind the
-	// flag-ON lane, built by the boot over the content reader
-	// pool. Nil is the unconfigured lane: flag-ON calls answer the
-	// local 503 and never forward.
+	// codeSearchHandler is the flag-ON search mount (nil: local 503).
 	codeSearchHandler http.Handler
 	// deadCodeInvestigateCompute is the dead-code investigate
 	// compute flag (see

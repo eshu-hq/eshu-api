@@ -295,6 +295,16 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeBundlesCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The code quality-inspect lane (#389) rides dark behind its
+	// own flag. ON mounts core's quality-inspect route over the
+	// shared stores' graph reader plus the shared content reader
+	// (cmd/eshu-api/code_quality_inspect_boot.go).
+	// It runs after the shared stores it mounts through, and
+	// before the status reader, whose joint check sums the shared
+	// content demand into the final full-sum validation.
+	if err := applyCodeQualityInspectCompute(srv, os.Getenv, codeStores, s.log); err != nil {
+		return fail(err)
+	}
 	// The search lane (#393) rides dark behind its own flag. ON
 	// serves locally through core's search mount built over the
 	// shared stores above (cmd/eshu-api/code_search_boot.go),
