@@ -4,12 +4,9 @@
 package api
 
 import (
-	"context"
 	"database/sql"
-	"errors"
 	"log/slog"
 	"net/http"
-	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
@@ -25,8 +22,9 @@ import (
 // Flag OFF (default) is byte-for-byte today's behavior: the
 // terminal is serveCodeLanguageTerminated, the core forward, and
 // the handler is never touched. Flag ON serves the shared-key class
-// locally through the shared code-flow local core
-// (api/code_flow_local.go): the pinned coreserve language-query
+// locally through the shared code-stores local core
+// (api/code_local.go serveCodeStoresLocalAs): the pinned coreserve
+// language-query
 // mount (MountLanguageQuery over NewCodeContentReader) answers
 // in-process with zero core-origin HTTP calls. Byte parity comes
 // from running core code: this lane owns no SQL and no handler
@@ -138,53 +136,17 @@ func (s *Server) serveCodeLanguageQueryLocal(w http.ResponseWriter, r *http.Requ
 }
 
 // serveCodeLanguageQueryLocalAs is the language-query spelling of
-// the shared code-flow local core (api/code_flow_local.go), kept as
-// the test seam the deny branch drives. Order mirrors
-// serveCodeLanguageTerminatedAs: unconfigured origin, the family
-// authorizer, then the library under the request budget on core's
-// shared principal. The dispatch outcome is filed from the answer
-// actually written. ON never falls back to core (ADR-0002 binary
+// the shared local-serve core (api/code_local.go
+// serveCodeStoresLocalAs): the lane supplies its handler, the
+// code-language family authorizer, its deny message, and its two
+// fixed messages, and the shared core owns origin, budget,
+// principal, and outcome filing. Kept as the test seam the deny
+// branch drives. ON never falls back to core (ADR-0002 binary
 // ownership): a missing handler answers the dest local 503 naming
 // codeLanguageQueryUnconfiguredMessage, and a handler mounted over
 // a literal-nil content store answers core's own unavailable shape.
 func (s *Server) serveCodeLanguageQueryLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	start := time.Now()
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	family := classifyFamily(r.URL.Path)
-	if !authorizeCodeLanguageSharedKey(allScopes) {
-		if tel := s.telemetry; tel != nil {
-			tel.observeAuthorizer(family, decisionDeny)
-		}
-		s.dispatchOutcome(r, viaNative, outcomeDenied, 0, false)
-		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
-			codeLanguageFamilyDenyMessage)
-		return
-	}
-	if tel := s.telemetry; tel != nil {
-		tel.observeAuthorizer(family, decisionAllow)
-	}
-	if s.codeLanguageQueryHandler == nil {
-		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(start))
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			codeLanguageQueryUnconfiguredMessage)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), codeFlowLocalBudget)
-	defer cancel()
-	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
-	s.codeLanguageQueryHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
-	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		// The library returned without writing after the request
-		// budget expired: answer the lane's retryable 503 (the
-		// supply-chain shape) instead of filing local_ok on an
-		// implicit empty 200.
-		sw.Header().Set("Retry-After", codeFlowLocalBudgetRetryAfter)
-		writeBackendUnavailable(sw, r, codeLanguageQueryBudgetMessage, reasonTimeout)
-	}
-	s.fileCodeFlowLocalOutcome(r, sw, time.Since(start))
+	s.serveCodeStoresLocalAs(w, r, allScopes, s.codeLanguageQueryHandler,
+		authorizeCodeLanguageSharedKey, codeLanguageFamilyDenyMessage,
+		codeLanguageQueryBudgetMessage, codeLanguageQueryUnconfiguredMessage)
 }
