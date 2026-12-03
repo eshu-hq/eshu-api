@@ -120,12 +120,14 @@ func (s *Server) registerCodeCypherWave(mux *http.ServeMux) {
 }
 
 // codeCypherWaveTerminal picks the terminal behind the W6d wave
-// gate for one codeCypherWave entry: visualize (#398) takes its
-// flag switch, so the route gains a dark lane behind the untouched
-// gate, the wave table, and its OFF bytes; cypher keeps the
-// terminated forward until #376 lands its own lane.
+// gate for one codeCypherWave entry: cypher (#376) and visualize
+// (#398) each take their flag switch, so each route gains a dark
+// lane behind the untouched gate, the wave table, and its OFF
+// bytes.
 func (s *Server) codeCypherWaveTerminal(entry codeCypherRoute) http.HandlerFunc {
 	switch entry.Path {
+	case codeCypherComputePath:
+		return s.serveCodeCypherRouted
 	case codeVisualizeComputePath:
 		return s.serveCodeVisualizeRouted
 	default:
