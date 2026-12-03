@@ -34,9 +34,9 @@ type codeSearchRanker interface {
 // guarded Postgres content reader, threading the optional hybrid
 // ranker evaluated from the environment at boot (nil without
 // semantic-search config keeps the lexical content order), or
-// answers core's own store-unavailable 503 over a nil lane
-// handler when a piece is missing; invalid stores configuration
-// refuses the boot.
+// answers the dest local 503 over a nil lane handler when a
+// piece is missing; invalid stores configuration refuses the
+// boot.
 func applyCodeSearchCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
 	on := api.CodeSearchComputeEnabled(getenv)
 	srv.WithCodeSearchCompute(on)
