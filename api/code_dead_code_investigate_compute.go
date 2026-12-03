@@ -48,7 +48,7 @@ import (
 // other value keeps the route on its core forward. "1" or "true"
 // (trimmed, case-insensitive) switches the shared-key class to
 // local computation. Rollback is this one boolean.
-const DeadCodeInvestigateComputeEnvVar = "ESHU_API_CODE_DEAD_CODE_INVESTIGATE_COMPUTE"
+const DeadCodeInvestigateComputeEnvVar = CodeDeadCodeInvestigateComputeEnvVar
 
 // deadCodeInvestigateComputePath is the route path the wave
 // carries for this lane. The api tests spell the same path through
