@@ -6,13 +6,15 @@ package api
 import "net/http"
 
 // codeScanWaveTerminal picks the terminal behind the code-scan wave
-// gate for one codeScanWave entry: the quality/inspect route (#389)
-// and the imports/investigate route (#387) each take their flag
-// switch, while bundles and complexity stay on the untouched
-// terminated forward until their own lanes land. The gate, the wave
+// gate for one codeScanWave entry: the bundles (#371),
+// quality/inspect (#389), and imports/investigate (#387) routes take
+// their flag switches, while complexity stays on the untouched
+// terminated forward until its own lane lands. The gate, the wave
 // table, and the OFF bytes stay frozen.
 func (s *Server) codeScanWaveTerminal(entry codeScanRoute) http.HandlerFunc {
 	switch entry.Path {
+	case codeBundlesPath:
+		return s.serveCodeBundlesRouted
 	case codeQualityInspectPath:
 		return s.serveCodeQualityInspectRouted
 	case codeImportsInvestigatePath:
