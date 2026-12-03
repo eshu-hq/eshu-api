@@ -20,9 +20,11 @@ import (
 // (cmd/eshu-api/code_stores_boot.go): OFF keeps the core forward
 // and never calls source; ON serves locally through core's
 // complexity mount built over the stores' guarded graph reader
-// plus the guarded content reader, or answers the dest local 503
-// over a nil lane handler when a piece is missing; invalid stores
-// configuration refuses the boot.
+// plus the guarded content reader. A missing piece with no
+// handler answers the dest local 503 over the unconfigured lane;
+// a nil content pool still mounts degraded (selector-only) and
+// wires the handler, so the lane serves canonical reads locally.
+// Invalid stores configuration refuses the boot.
 func applyCodeComplexityCompute(srv *api.Server, getenv func(string) string, source codeStoresSource, log *slog.Logger) error {
 	on := api.CodeScanComplexityComputeEnabled(getenv)
 	srv.WithCodeComplexityCompute(on)
@@ -36,11 +38,18 @@ func applyCodeComplexityCompute(srv *api.Server, getenv func(string) string, sou
 	if err != nil {
 		return fmt.Errorf("eshu-api: code complexity compute (%s): %w", api.CodeScanComplexityComputeEnvVar, err)
 	}
-	if handler := codeComplexityLaneHandler(stores); handler != nil {
+	handler := codeComplexityLaneHandler(stores)
+	if handler != nil {
 		srv.WithCodeComplexityHandler(handler)
 	}
 	if len(missing) > 0 {
-		log.Error("code complexity compute is on but the lane is unconfigured",
+		if handler == nil {
+			log.Error("code complexity compute is on but the lane is unconfigured",
+				"flag", api.CodeScanComplexityComputeEnvVar,
+				"missing", strings.Join(missing, ", "))
+			return nil
+		}
+		log.Error("code complexity compute is on but the lane is degraded",
 			"flag", api.CodeScanComplexityComputeEnvVar,
 			"missing", strings.Join(missing, ", "))
 		return nil

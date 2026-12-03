@@ -106,6 +106,55 @@ func TestApplyCodeComplexityComputeWithMissingStoresServesLocal503(t *testing.T)
 	}
 }
 
+// TestApplyCodeComplexityComputeDegradedLogsDegraded pins the
+// content-missing exception: ON with the graph verified but the
+// content pool missing still wires the degraded (selector-only)
+// handler, logs degraded (not unconfigured) naming the piece, and
+// answers from the wired library with no core contact.
+func TestApplyCodeComplexityComputeDegradedLogsDegraded(t *testing.T) {
+	t.Parallel()
+
+	core := screamingCore(t)
+	defer core.Close()
+	graph, err := coreserve.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
+		"ESHU_NEO4J_URI":      "bolt://127.0.0.1:1",
+		"ESHU_NEO4J_USERNAME": "reader",
+		"ESHU_NEO4J_PASSWORD": "pw",
+	}), slog.New(slog.DiscardHandler), nil)
+	if err != nil {
+		t.Fatalf("OpenCodeGraph: %v", err)
+	}
+	t.Cleanup(func() { _ = graph.Close(context.Background()) })
+	if graph.Reader() == nil {
+		t.Fatal("Reader() = nil, want the shared executor")
+	}
+	var logs bytes.Buffer
+	env := &recordingEnv{vars: map[string]string{api.CodeScanComplexityComputeEnvVar: "1"}}
+	src := &complexityCountingSource{
+		stores:  &codeStores{graph: graph},
+		missing: []string{"content pool (ESHU_API_CODE_CONTENT_READ_DSN)"},
+	}
+	srv := api.NewServer(core.URL, "key")
+	if err := applyCodeComplexityCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
+		t.Fatalf("ON degraded = %v", err)
+	}
+	if got := logs.String(); !strings.Contains(got, "degraded") || strings.Contains(got, "unconfigured") {
+		t.Errorf("ON degraded logged %q, want degraded (not unconfigured) with the piece named", got)
+	}
+	if !strings.Contains(logs.String(), "content pool (ESHU_API_CODE_CONTENT_READ_DSN)") {
+		t.Errorf("ON degraded logged %q, want the missing piece named", logs.String())
+	}
+	// The lazy graph dials an unreachable URI, so the attached
+	// library answers its own graph 503 (not the unconfigured
+	// lane 503): the request reached the wired handler with no
+	// core contact. The api suite pins the degraded 200 with a
+	// fake graph; here the boot wiring is the claim.
+	rec := bootServeComplexity(srv, `{"repo_id":"repo-1","limit":2}`)
+	if strings.Contains(rec.Body.String(), "code complexity compute is not configured") {
+		t.Errorf("ON degraded = %d %q, want the wired library answer, not the unconfigured 503", rec.Code, rec.Body.String())
+	}
+}
+
 // TestApplyCodeComplexityComputeRefusesInvalidStores pins the boot
 // refusal: a source error fails the boot with the lane named.
 func TestApplyCodeComplexityComputeRefusesInvalidStores(t *testing.T) {
