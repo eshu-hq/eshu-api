@@ -363,7 +363,8 @@ func (s *server) build() (*boot, error) {
 	// (cmd/eshu-api/code_secrets_boot.go). It runs after the
 	// shared stores it mounts through, and before the status
 	// reader, whose joint check sums the shared content demand
-	// into the final full-sum validation.
+	// into its nine-term prefix validation; the repositories
+	// lane's eleven-term check is the final full-sum validation.
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}

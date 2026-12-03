@@ -108,10 +108,14 @@ func (s *Server) serveCodeSecretsLocal(w http.ResponseWriter, r *http.Request) {
 }
 
 // serveCodeSecretsLocalAs is the secrets spelling of the shared
-// code-flow local core (api/code_flow_local.go), kept as the test
-// seam the deny branch drives.
+// local-serve core (api/code_local.go): the lane supplies its
+// handler, the secrets family authorizer, its deny message, and
+// its two fixed messages, and the shared core owns origin,
+// budget, principal, and outcome filing. Kept as the test seam
+// the deny branch drives. ON never falls back to core.
 func (s *Server) serveCodeSecretsLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	s.serveCodeFlowLocalAs(w, r, allScopes, s.codeSecretsHandler,
+	s.serveCodeStoresLocalAs(w, r, allScopes, s.codeSecretsHandler,
+		authorizeCodeSecretsSharedKey, codeSecretsFamilyDenyMessage,
 		codeSecretsBudgetMessage,
 		"eshu-api: code secrets compute is not configured")
 }
