@@ -127,6 +127,27 @@ func langQueryScriptedRuntime(t *testing.T) (*codeStoresRuntime, *langQueryScrip
 	return rt, d
 }
 
+// TestMountLanguageQueryNilMuxContract pins the pinned-coreserve
+// (v0.8.0) mount error contract both language-query builds rely on
+// when discarding the mount error: MountLanguageQuery fails only
+// on a nil mux (core internal/query/language/query_mount.go) and
+// mounts over the exact nil-tolerated deps shape the builds pass.
+// A future library dep-validation error fails here at bump time
+// instead of silently serving an empty mux in production.
+func TestMountLanguageQueryNilMuxContract(t *testing.T) {
+	t.Parallel()
+
+	deps := coreserve.LanguageQueryDeps{
+		Content: coreserve.NewCodeContentReader(nil, nil),
+	}
+	if err := coreserve.MountLanguageQuery(nil, deps); err == nil {
+		t.Fatal("MountLanguageQuery(nil, deps) = nil, want the nil-mux error")
+	}
+	if err := coreserve.MountLanguageQuery(http.NewServeMux(), deps); err != nil {
+		t.Fatalf("MountLanguageQuery(fresh mux, build deps) = %v, want nil", err)
+	}
+}
+
 // TestApplyCodeLanguageQueryComputeOffReadsOnlyTheFlag pins the
 // dark default for #388: with the flag off only the flag is read,
 // the stores runtime never builds, and the call forwards to core.

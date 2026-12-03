@@ -105,10 +105,11 @@ func (s *Server) WithCodeLanguageQueryHandler(h http.Handler) *Server {
 // the shared code-stores base.
 //
 // The mount cannot fail: MountLanguageQuery reports an error only
-// for a nil mux, and the mux above is freshly made. There is no
-// error leg to false-green on (the same documented posture as the
-// flow lane's unreachable mount-error leg), so the build returns
-// the handler directly.
+// for a nil mux (pinned coreserve v0.8.0,
+// core internal/query/language/query_mount.go), and the mux above
+// is freshly made. TestMountLanguageQueryNilMuxContract pins that
+// contract hermetically. There is no error leg to false-green on,
+// so the build returns the handler directly.
 func buildCodeLanguageQueryHandler(contentDB *sql.DB, logger *slog.Logger, instruments *coreserve.Instruments) http.Handler {
 	mux := http.NewServeMux()
 	_ = coreserve.MountLanguageQuery(mux, coreserve.LanguageQueryDeps{

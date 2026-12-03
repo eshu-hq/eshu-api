@@ -115,9 +115,12 @@ func buildCodeLanguageQueryHandler(stores *codeStores, logger *slog.Logger, inst
 		db = stores.contentDB
 	}
 	mux := http.NewServeMux()
-	// MountLanguageQuery fails only on a nil mux; the mux above is
-	// freshly made, so the mount cannot fail and there is no error
-	// leg to false-green on (same posture as the api lane build).
+	// MountLanguageQuery fails only on a nil mux (pinned coreserve
+	// v0.8.0, core internal/query/language/query_mount.go); the mux
+	// above is freshly made, so the mount cannot fail and there is
+	// no error leg to false-green on (same posture as the api lane
+	// build). TestMountLanguageQueryNilMuxContract pins that
+	// contract hermetically.
 	_ = coreserve.MountLanguageQuery(mux, coreserve.LanguageQueryDeps{
 		Content:     coreserve.NewCodeContentReader(db, instruments),
 		Logger:      logger,
