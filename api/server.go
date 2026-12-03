@@ -330,8 +330,12 @@ type Server struct {
 	// code-flow reader pool. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeFlowReachingDefHandler http.Handler
-	codeComplexityCompute      bool         // complexity lane flag; never mounted over a nil reader (see api/code_complexity_compute.go).
-	codeComplexityHandler      http.Handler // coreserve mount; nil answers the local 503.
+	// codeDivergenceReportCompute is the report flag (api/code_divergence_report_compute.go; ESHU_API_CODE_DIVERGENCE_REPORT_COMPUTE). Default off.
+	codeDivergenceReportCompute bool
+	// codeDivergenceReportHandler is the flag-ON report mount (nil: local 503).
+	codeDivergenceReportHandler http.Handler
+	codeComplexityCompute       bool         // complexity lane flag; never mounted over a nil reader (see api/code_complexity_compute.go).
+	codeComplexityHandler       http.Handler // coreserve mount; nil answers the local 503.
 	// deadCodeCompute is the dead-code scan compute flag (default off).
 	deadCodeCompute bool
 	// deadCodeHandler is the flag-ON dead-code scan mount (nil: local 503).
@@ -377,9 +381,7 @@ type Server struct {
 	// already-opened graph stores. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeCallChainHandler http.Handler
-	// codeLanguageQueryCompute is the language-query compute flag wired
-	// from ESHU_API_CODE_LANGUAGE_QUERY_COMPUTE
-	// (api/code_language_query_compute.go). Default off.
+	// codeLanguageQueryCompute is the language-query flag (api/code_language_query_compute.go; ESHU_API_CODE_LANGUAGE_QUERY_COMPUTE). Default off.
 	codeLanguageQueryCompute bool
 	// codeLanguageQueryHandler is the flag-ON language-query mount (nil: local 503).
 	codeLanguageQueryHandler http.Handler
@@ -435,9 +437,8 @@ type Server struct {
 	// already-opened stores. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeRelationshipStoryHandler http.Handler
-	// codeSymbolSearchCompute is the symbol-search compute flag wired
-	// from ESHU_API_CODE_SYMBOL_SEARCH_COMPUTE
-	// (api/code_symbol_search_compute.go). Default off.
+	// codeSymbolSearchCompute is the symbol-search compute flag
+	// (api/code_symbol_search_compute.go; ESHU_API_CODE_SYMBOL_SEARCH_COMPUTE). Default off.
 	codeSymbolSearchCompute bool
 	// codeSymbolSearchHandler is the flag-ON symbol-search mount (nil: local 503).
 	codeSymbolSearchHandler http.Handler

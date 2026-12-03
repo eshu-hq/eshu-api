@@ -299,6 +299,11 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeBundlesCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// #382 divergence-report lane (dark): ON mounts core's route over the
+	// shared graph backend + content reader; runs after shared stores.
+	if err := applyCodeDivergenceReportCompute(srv, os.Getenv, codeStores, s.log); err != nil {
+		return fail(err)
+	}
 	// #389 quality-inspect lane (dark): ON mounts core's route over the
 	// shared graph + content readers; runs after shared stores, before
 	// the status reader whose joint check sums content demand.
@@ -314,12 +319,8 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeDeadCodeInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The call-chain lane (#372) rides dark behind its own flag
-	// over the shared stores above: ON mounts core's call-chain
-	// route over the already-opened graph handle plus the guarded
-	// content pool, or answers the dest local 503 when a piece is
-	// missing. It runs before the status reader, whose joint check
-	// sums its demand into the final full-sum validation.
+	// #372 call-chain lane (dark): ON mounts core's route over the
+	// shared graph + content pool; runs before the status reader.
 	if err := applyCodeCallChainCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
