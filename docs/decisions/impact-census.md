@@ -682,3 +682,91 @@ only routes still forwarding behind the flag are #424
 (L6, not yet landed on this stack). Leaves stay merged
 dark; epic ticks still wait on flag-on live shared-key
 proof and the pool re-census clearing 45/33.
+
+## L8 outcome (local combined proof + dual-store lane)
+
+LANDED (dark; no production-code behavior change):
+`TestImpactCombinedLive`
+(`cmd/eshu-api/impact_live_test.go`, seed helpers in
+`cmd/eshu-api/impact_live_seed_test.go`) boots the real
+`build()` flag-ON (`ESHU_API_IMPACT_COMPUTE`, shared key as
+the enforcement source, `ESHU_API_GRAPH_READ_*` +
+`ESHU_GRAPH_BACKEND=neo4j`, `ESHU_API_IMPACT_READ_DSN` as a
+role holding only `impactread.Grants()` plus the schema-probe
+rows) over a disposable PostgreSQL (corebootstrap schema at
+the pin, seeded `content_entities`/`content_files` rows) and
+a disposable Neo4j (seeded Repository DEPENDS_ON chain,
+Workload, Endpoint, CloudResource, File/Function, SqlTable),
+with a counting core origin. It asserts graph+db readiness in
+the boot log, then per route a 200 carrying seeded markers
+with core hits still 0, and a flag-OFF control boot that
+forwards (hits > 0, the stub's relayed body). The test reads
+both live envs inside the Test function and skips cleanly
+when either is absent.
+
+Verifier-run (this machine, disposable `postgres:18-alpine`
+on 127.0.0.1:55432 — not 5432, taken on this host — and the
+pinned Community Neo4j image on bolt://localhost:7687;
+containers left running for the coordinator):
+
+```
+ESHU_TEST_PG_DSN='postgres://postgres:liveproof@localhost:55432/postgres?sslmode=disable' \
+ESHU_TEST_NEO4J_URI=bolt://localhost:7687 ESHU_TEST_NEO4J_USERNAME=neo4j \
+ESHU_TEST_NEO4J_PASSWORD=liveproof CGO_CFLAGS=-std=gnu17 \
+go test -race -count=1 -run '^TestImpactCombinedLive$' -timeout 5m -v ./cmd/eshu-api/
+--- PASS: TestImpactCombinedLive (3.08s)
+```
+
+Controls the same day: `TestImpactReaderLive` PASS (5.22s,
+PG only) and `TestLiveGraphReadProof` PASS (graphread,
+Neo4j only), each under `-race` with only its own env.
+
+Route outcomes (flag ON, shared-key, hits 0 throughout):
+blast-radius 200 with both dependent repos at hops 1/2;
+entity-map 200, relationship_count 1 (the workload's
+DEPLOYS_FROM — Repository anchors take no DEPENDS_ON family);
+explain-dependency-path 200, depth-2 DEPENDS_ON hops through
+the middle repo; change-surface 200, count 8 impacted;
+trace-resource-to-code 200, count 8 paths to the seeded
+repository; contracts 200 with the seeded endpoint path;
+resource-investigation 200 resolved, path_count 11
+(workload_count 0: no workload-usage sections seeded);
+change-surface/investigate 200 with the seeded file/entity
+evidence (PG topic leg); pre-change 200 with seeded entity
+handles (changed-paths PG leg); developer-change-plan 200
+with the seeded changed file in affected entities (the
+entity `name` renders empty in that shaping — recorded, not
+asserted); trace-exposure-path 200, paths_found 1 to the
+seeded SqlTable sink; deployment-config-influence 200 with
+the seeded workload subject and influencing repository, all
+config-artifact sections empty; trace-deployment-chain 200
+with the seeded endpoint in api_surface and the DEPENDS_ON
+deployment evidence.
+
+CI registration: as written the proof violated exactly one
+hermetic guard — `TestLiveNeo4jRegistersEveryProof` (no lane
+selecting a `cmd/eshu-api` Neo4j proof; the PG guard assigned
+it to `live-postgres`, which carries no graph and would have
+failed on its skip). Rather than record-and-defer, this leaf
+adds the lane the DEFER above owed: job `live-impact`
+(dual-store like `live-postgres-status`, run-test gate,
+fail-on-skip, `ci-complete` need), `live-postgres` excludes
+the proof by name, both registration guards extended, DSN-set
+count 5→6, URI-set count 2→3, shape + fail-on-skip guards in
+`ci_live_impact_test.go`, classifier lane sets and the
+postgres image census extended (eighteen lanes). No guard was
+weakened: every extended list still requires exactly-one-lane
+selection.
+
+DEFER (still owed before any deployed flag-ON claim): this
+is a disposable-store proof, not deployed-env evidence. The
+dual-pin pair's deep sections stay unseeded — no
+TraceContext-shaped PG rows (scope catalog payloads,
+framework routes, file legs beyond one file), no K8s-select
+candidates, no live pod-template or ECS fact rows
+(`ecs_service_identity_missing` in the chain answer) — so
+byte parity over real workload-context/live/ECS data,
+parity against a live core origin, the bridged-verdict
+telemetry signal, and the 45/33 pool re-census remain open.
+Leaves stay merged dark; epic ticks wait on those, not on
+this section.

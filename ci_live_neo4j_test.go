@@ -70,12 +70,13 @@ func TestLiveNeo4jJobShape(t *testing.T) {
 	for _, workflow := range workflows {
 		want := 0
 		if filepath.Base(workflow) == "ci.yml" {
-			// Two steps set the URI: live-neo4j and, since PR5,
-			// dual-store live-postgres-status. No other job may.
-			want = 2
+			// Three steps set the URI: live-neo4j, dual-store
+			// live-postgres-status (since PR5), and dual-store
+			// live-impact (census L8). No other job may.
+			want = 3
 		}
 		if n := strings.Count(stripComments(readFile(t, workflow)), liveNeo4jEnv+":"); n != want {
-			t.Errorf("%s sets %s %d times, want %d: only the live-neo4j and live-postgres-status steps may set it", workflow, liveNeo4jEnv, n, want)
+			t.Errorf("%s sets %s %d times, want %d: only the live-neo4j, live-postgres-status, and live-impact steps may set it", workflow, liveNeo4jEnv, n, want)
 		}
 	}
 	script := stepRunScript(t, "live-neo4j")
@@ -92,13 +93,15 @@ func TestLiveNeo4jJobShape(t *testing.T) {
 
 // TestLiveNeo4jRegistersEveryProof requires every test line that names the
 // Neo4j URI to sit in a Test function and package exactly one of the lanes
-// that set it runs: live-neo4j (the graphread proofs) or, since PR5,
-// live-postgres-status (the dual-store status proofs in cmd/eshu-api)
+// that set it runs: live-neo4j (the graphread proofs),
+// live-postgres-status (the dual-store status proofs in cmd/eshu-api,
+// since PR5), or live-impact (the combined impact proof in
+// cmd/eshu-api, census L8)
 // (checkLiveProofRegistration, ci_live_lane_test.go).
 func TestLiveNeo4jRegistersEveryProof(t *testing.T) {
 	t.Parallel()
 
-	checkLiveProofRegistration(t, liveNeo4jEnv, "live-neo4j", "live-postgres-status")
+	checkLiveProofRegistration(t, liveNeo4jEnv, "live-neo4j", "live-postgres-status", "live-impact")
 }
 
 // TestLiveNeo4jFailOnSkip runs the live-neo4j script against a fake `go`

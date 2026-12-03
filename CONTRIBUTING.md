@@ -28,7 +28,11 @@ operations, operator-control-plane, governance, hosted-readiness,
 and index proofs of that family on their own binary clock — the
 last two dual-store against the job's own throwaway Community
 Neo4j service, which also sets `ESHU_TEST_NEO4J_URI`; same
-fail-on-skip),
+fail-on-skip), `live-impact` (the combined impact proof
+`TestImpactCombinedLive` dual-store on its own clock — the real
+boot flag-ON over its own throwaway PostgreSQL and Community
+Neo4j services, zero core-origin calls, flag-OFF forward
+control; same fail-on-skip),
 `live-postgres-supplychain-sweeps`
 (the impact column-necessity sweep alone on its own clock; same
 fail-on-skip), `auth-g2-fixtures` (the `cmd/eshu-api`
@@ -104,11 +108,11 @@ drift unnoticed.
 | PR changes | Lanes that run |
 | --- | --- |
 | Docs only | no lane, `ci-complete` succeeds |
-| Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `gosec`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`, `live-neo4j`, plus `parity` for everything but `.golangci.yml` (the parity row) |
-| Fixtures and docs tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`, `contracts/*.md`, `docs/provenance.md`, the parity scripts) | `test`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures` |
+| Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `gosec`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `live-impact`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`, `live-neo4j`, plus `parity` for everything but `.golangci.yml` (the parity row) |
+| Fixtures and docs tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`, `contracts/*.md`, `docs/provenance.md`, the parity scripts) | `test`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `live-impact`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures` |
 | Shell scripts (`**/*.sh`) | `shell` (the parity scripts also run the fixtures and parity rows) |
 | Parity inputs: `contracts/upstream/**`, `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `scripts/parity.d/**`, `docs/provenance.md`, `**/*.go`, `go.mod`, `go.sum`, `openapi/components.json`, `contracts/content-search-read-admission.md`, `contracts/code-search-read-admission.md` | `parity` (each file also runs the other rows it matches) |
-| `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`quarantine-fixtures`/`live-postgres`/`live-postgres-supplychain`/`live-postgres-supplychain-impact`/`live-postgres-supplychain-sweeps`/`live-postgres-status`/`auth-g2-fixtures`/`auth-g3-fixtures`/`auth-g4-fixtures`/`auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`/`live-neo4j` to prove the lanes still work |
+| `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`quarantine-fixtures`/`live-postgres`/`live-postgres-supplychain`/`live-postgres-supplychain-impact`/`live-postgres-supplychain-sweeps`/`live-postgres-status`/`live-impact`/`auth-g2-fixtures`/`auth-g3-fixtures`/`auth-g4-fixtures`/`auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`/`live-neo4j` to prove the lanes still work |
 
 
 | `Dockerfile`, `.dockerignore` | `image` (build only, no push) |
@@ -121,7 +125,7 @@ counts the `.go` ones, so a pin-only PR runs every lane that reads the
 pinned copies: `test`, `coreserve-consumer`, `quarantine-fixtures`,
 `live-postgres`, `live-postgres-supplychain`,
 `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`,
-`live-postgres-status`,
+`live-postgres-status`, `live-impact`,
 `auth-g2-fixtures`, `auth-g3-fixtures`,
 `auth-g4-fixtures` `auth-g5a-fixtures`, `auth-g5b-fixtures`,
 `auth-g6a-fixtures`, `auth-g6b-fixtures`, `auth-g6c-fixtures`,
@@ -160,7 +164,9 @@ does not run them; CI runs them in `live-postgres` (the supply-chain
 family in its siblings `live-postgres-supplychain`,
 `live-postgres-supplychain-impact` and
 `live-postgres-supplychain-sweeps`, the status family in
-`live-postgres-status`). To run them locally
+`live-postgres-status`, the combined impact proof in
+`live-impact` — that one also needs the disposable Neo4j
+below). To run them locally
 against a disposable PostgreSQL (the DSN user must be a superuser: the
 proofs create scratch databases and roles, then drop them):
 
@@ -173,10 +179,10 @@ CGO_CFLAGS=-std=gnu17 go test -race -count=1 -run Live -v \
 docker rm -f eshu-api-pg
 ```
 
-CI pins the seventeen PostgreSQL lanes (`quarantine-fixtures`, `live-postgres`,
+CI pins the eighteen PostgreSQL lanes (`quarantine-fixtures`, `live-postgres`,
 `live-postgres-supplychain`, `live-postgres-supplychain-impact`,
 `live-postgres-supplychain-sweeps`, `live-postgres-status`,
-`auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`,
+`live-impact`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`,
 `auth-g5a-fixtures`, `auth-g5b-fixtures`, `auth-g6a-fixtures`,
 `auth-g6b-fixtures`, `auth-g6c-fixtures`, `auth-g6d-fixtures`,
 `auth-g7a-fixtures`,
@@ -191,9 +197,10 @@ package: confirm the digest is still public with the eshu repo's
 `ci-mirrors-verify-public` run before re-running it.
 
 The `ESHU_TEST_NEO4J_URI` graph-read proofs also skip without a server;
-CI runs them in `live-neo4j`, and the dual-store status proofs
+CI runs them in `live-neo4j`, the dual-store status proofs
 (`TestStatusHostedReadinessLive`, `TestStatusIndexLive`), which also
-need the disposable PostgreSQL above, in `live-postgres-status`. To
+need the disposable PostgreSQL above, in `live-postgres-status`, and
+the combined impact proof (`TestImpactCombinedLive`) in `live-impact`. To
 run them locally against a disposable
 Community Neo4j (the image CI uses; the proof writes its own fixture and
 deletes it, and needs no plugin):
@@ -243,13 +250,15 @@ runs standalone and leaves the tree as it found it.
   otherwise, so a new proof cannot skip in every lane unseen. A proof in a
   new package means adding that package to the job's `pkgs=(...)` line.
 - The same rule holds for `ESHU_TEST_NEO4J_URI` across the
-  `live-neo4j` job and dual-store `live-postgres-status` job:
+  `live-neo4j` job and the dual-store `live-postgres-status` and
+  `live-impact` jobs:
   `TestLiveNeo4jRegistersEveryProof` fails when a line that names it sits
   outside a top-level `Test` function whose name contains `Live`, or in a
   package exactly one of those jobs does not list and select. Read the
   URI in the `Test` function itself, not in a helper. A dual-store proof
   reads both `ESHU_TEST_PG_DSN` and `ESHU_TEST_NEO4J_URI` inside its
-  `Test` function and lives in `live-postgres-status`.
+  `Test` function and lives in `live-postgres-status` (status family)
+  or `live-impact` (the combined impact proof).
 
 Dependabot (gomod and github-actions) is configured. The coverage ratchet
 is live at the measured total and may only rise. Moving to the reusable

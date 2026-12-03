@@ -168,15 +168,16 @@ func TestQuarantineFixturesFailOnSkip(t *testing.T) {
 }
 
 // postgresLanes are the jobs that start the pinned PostgreSQL service
-// container; the ci.yml header names the same sixteen.
-var postgresLanes = []string{"quarantine-fixtures", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures"}
+// container; the ci.yml header names the same eighteen.
+var postgresLanes = []string{"quarantine-fixtures", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures"}
 
 // TestPostgresLanesShareOnePinnedImage keeps the header's claim true: every
 // PostgreSQL lane carries the same digest pin exactly once, and the header
 // records that reference verbatim. A partial bump would leave the lanes on
-// different PostgreSQL minors (eshu-hq/eshu-api#545). The one dual-store
-// lane (live-postgres-status since PR5) additionally carries the pinned
-// Neo4j service image, and no lane carries any other service image.
+// different PostgreSQL minors (eshu-hq/eshu-api#545). The dual-store
+// lanes (live-postgres-status since PR5, live-impact since census L8)
+// additionally carry the pinned Neo4j service image, and no lane carries
+// any other service image.
 func TestPostgresLanesShareOnePinnedImage(t *testing.T) {
 	t.Parallel()
 
@@ -187,7 +188,7 @@ func TestPostgresLanesShareOnePinnedImage(t *testing.T) {
 	for _, job := range postgresLanes {
 		body := block(t, job)
 		wantImages := 1
-		if job == "live-postgres-status" {
+		if job == "live-postgres-status" || job == "live-impact" {
 			wantImages = 2
 			if !strings.Contains(body, "\n"+liveNeo4jImageLine) {
 				t.Errorf("%s: second service image is not the pinned Neo4j image", job)
