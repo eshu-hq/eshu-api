@@ -103,9 +103,9 @@ func codeCallGraphMetricsLaneHandler(t *testing.T, graph *callGraphMetricsGraph)
 
 // codeCallGraphMetricsServer builds a server with the lane ON over
 // handler, a live stub core, and a counting transport, returning the
-// wave-faithful test lane: the untouched code-graph read gate in
-// front of the flag switch under the native instrumented
-// middleware. A nil handler leaves the lane unconfigured.
+// production handler behind the registered code-graph wave (gate
+// plus per-entry terminal). A nil handler leaves the lane
+// unconfigured.
 func codeCallGraphMetricsServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
@@ -121,11 +121,7 @@ func codeCallGraphMetricsServer(t *testing.T, handler http.Handler, tel *Telemet
 		srv.WithCodeCallGraphMetricsHandler(handler)
 	}
 	counter := InstallCoreCallCounter(srv)
-	lane := http.NewServeMux()
-	routed := srv.instrumented(viaNative, srv.codeGraphReadGate(http.HandlerFunc(srv.serveCodeCallGraphMetricsRouted)))
-	lane.Handle("POST "+codeCallGraphMetricsPath, routed)
-	lane.Handle("POST "+codeCallGraphMetricsPath+"/", routed)
-	return srv, lane, core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core, counter
 }
 
 // codeCallGraphMetricsReferenceAnswer is what the pinned coreserve
