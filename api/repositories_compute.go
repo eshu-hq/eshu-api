@@ -160,8 +160,9 @@ func (s *Server) WithRepositoriesDBReady(ready bool) *Server {
 // the three content-A legs (#258 by-language, #259
 // language-inventory, #267 tree), L4 the three content-B legs
 // (#261 content, #263 coverage, #265 stats), L5 the mixed
-// context leg (#262 context); the catalog row and every other
-// repositories entry keep the core forward.
+// context leg (#262 context); the story row is not in this picker
+// (it flips behind its own storyReadGate in L6), and the catalog
+// row and every other repositories entry keep the core forward.
 func (s *Server) repositoriesWaveTerminal(entry d4Route) http.HandlerFunc {
 	switch entry.Path {
 	case repositoriesListPath:
