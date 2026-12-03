@@ -9,8 +9,6 @@ import (
 	"net/http"
 	"strings"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
 )
 
@@ -57,28 +55,19 @@ func applyCodeDivergenceFindingsCompute(srv *api.Server, getenv func(string) str
 	return nil
 }
 
-// buildCodeDivergenceFindingsHandler mounts core's findings route
-// over the shared stores: the graph backend the handle reports
-// (zero resolves to GraphBackendNeo4j, as on the direct mount),
-// the content reader over the shared content pool (a nil pool
-// keeps the reader nil and the mount answers core's own staying
-// fail-closed 503), and the graph reader the wrapper/outlier
-// tracks read through (nil degrades those tracks to counted
-// suppressions). The profile is the lane's local_lightweight tier
-// (api/code_divergence_findings_compute.go). A nil stores builds
-// nothing, so the lane answers the local 503 and never forwards.
+// buildCodeDivergenceFindingsHandler mounts the flag-ON lane
+// over the shared stores through the api builder the parity tests
+// prove (api.NewCodeDivergenceFindingsHandler), so boot and
+// tests share one mount site and one profile. A nil stores
+// builds nothing, so the lane answers the local 503 and never
+// forwards.
 func buildCodeDivergenceFindingsHandler(stores *codeStores) (http.Handler, error) {
 	if stores == nil {
 		return nil, nil
 	}
-	mux := http.NewServeMux()
-	if err := coreserve.MountCodeDivergenceFindings(mux, coreserve.CodeDivergenceDeps{
-		GraphBackend: stores.graph.Backend(),
-		Content:      coreserve.NewCodeContentReader(stores.contentDB, nil),
-		Neo4j:        stores.graph.Reader(),
-		Profile:      coreserve.QueryProfile("local_lightweight"),
-	}); err != nil {
+	handler, err := api.NewCodeDivergenceFindingsHandler(stores.contentDB, stores.graph.Backend(), stores.graph.Reader())
+	if err != nil {
 		return nil, fmt.Errorf("mount code-divergence findings: %w", err)
 	}
-	return mux, nil
+	return handler, nil
 }

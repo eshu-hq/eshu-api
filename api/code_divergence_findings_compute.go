@@ -30,7 +30,7 @@ import (
 // the handler is never touched. Flag ON serves the shared-key class
 // locally through the divergence local core below: the pinned
 // coreserve findings mount (MountCodeDivergenceFindings over the
-// builder's deps, mounted by newCodeDivergenceFindingsHandler)
+// builder's deps, mounted by NewCodeDivergenceFindingsHandler)
 // answers in-process with zero core-origin HTTP calls. Byte parity
 // comes from running core code: this lane owns no SQL and no
 // handler bytes.
@@ -100,10 +100,12 @@ func (s *Server) WithCodeDivergenceFindingsHandler(h http.Handler) *Server {
 	return s
 }
 
-// newCodeDivergenceFindingsHandler builds the flag-ON findings
+// NewCodeDivergenceFindingsHandler builds the flag-ON findings
 // handler over the opened stores: the pinned coreserve findings
 // mount over exactly CodeDivergenceDeps{GraphBackend, Content,
-// Neo4j, Profile}. db is the opened Postgres content pool the
+// Neo4j, Profile}. The boot calls this so production mounts the
+// same builder the parity tests prove, with no second mount site
+// to drift. db is the opened Postgres content pool the
 // handler type-asserts to its divergence port through core's own
 // content reader — a nil db keeps the reader nil and the mount
 // answers core's own staying fail-closed 503 (pass a wrapped *sql.DB
@@ -116,7 +118,7 @@ func (s *Server) WithCodeDivergenceFindingsHandler(h http.Handler) *Server {
 // those tracks to counted suppressions. Profile is the lane's
 // local_lightweight tier (production has no divergence ceiling,
 // so a zero Profile would mount the staying 501).
-func newCodeDivergenceFindingsHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) (http.Handler, error) {
+func NewCodeDivergenceFindingsHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) (http.Handler, error) {
 	mux := http.NewServeMux()
 	if err := coreserve.MountCodeDivergenceFindings(mux, coreserve.CodeDivergenceDeps{
 		GraphBackend: graphBackend,
@@ -127,6 +129,13 @@ func newCodeDivergenceFindingsHandler(db *sql.DB, graphBackend coreserve.GraphBa
 		return nil, err
 	}
 	return mux, nil
+}
+
+// newCodeDivergenceFindingsHandler is the package-internal
+// spelling of NewCodeDivergenceFindingsHandler, kept so the
+// lane tests exercise the same mount through the short name.
+func newCodeDivergenceFindingsHandler(db *sql.DB, graphBackend coreserve.GraphBackend, neo4j coreserve.GraphQuery) (http.Handler, error) {
+	return NewCodeDivergenceFindingsHandler(db, graphBackend, neo4j)
 }
 
 // serveCodeDivergenceFindingsRouted is the flag switch: OFF serves
