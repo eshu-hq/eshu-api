@@ -6,7 +6,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"io"
 	"log/slog"
 	"strings"
@@ -38,7 +37,7 @@ func TestApplyImpactComputeOffReadsOnlyTheFlag(t *testing.T) {
 	env := &recordingEnv{vars: vars}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	srv := api.NewServer("http://core.invalid", "key")
-	if err := applyImpactCompute(srv, env.get, "key", graph, &boot{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+	if err := applyImpactCompute(srv, env.get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF: err = %v", err)
 	}
 	for key := range env.keys() {
@@ -61,7 +60,7 @@ func TestApplyImpactComputeNoEnforcementStaysUnmounted(t *testing.T) {
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("http://core.invalid", "")
-	if err := applyImpactCompute(srv, get, "", graph, &boot{}, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyImpactCompute(srv, get, "", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with the lane unmounted", err)
 	}
 	if !strings.Contains(logs.String(), `"level":"ERROR"`) || !strings.Contains(logs.String(), "enforcement source") {
@@ -80,7 +79,7 @@ func TestApplyImpactComputeRefusesInvalidGraphConfig(t *testing.T) {
 	get := bootEnv(impactEnv(map[string]string{graphread.EnvDatabase: "system"}))
 	graph := newGraphReadRuntime(&boot{}, get)
 	srv := api.NewServer("http://core.invalid", "key")
-	err := applyImpactCompute(srv, get, "key", graph, &boot{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	err := applyImpactCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), api.ImpactComputeEnvVar) || strings.Contains(err.Error(), "pw") {
 		t.Fatalf("err = %v, want a refusal under the impact flag without the password", err)
 	}
@@ -97,7 +96,7 @@ func TestApplyImpactComputeGraphAbsentBootsNotReady(t *testing.T) {
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("http://core.invalid", "key")
-	if err := applyImpactCompute(srv, get, "key", graph, &boot{}, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyImpactCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with the lane not-ready", err)
 	}
 	if !strings.Contains(logs.String(), graphread.EnvURI) || !strings.Contains(logs.String(), `"graph_ready":false`) {
@@ -110,7 +109,8 @@ func TestApplyImpactComputeGraphAbsentBootsNotReady(t *testing.T) {
 
 // TestApplyImpactComputeWiresGraphReady pins the configured
 // path: the shared source opens once (lazy dial) and the lane
-// wires graph-ready with no borrowed DB.
+// wires graph-ready; with no reader source the PG legs stay
+// unready (db_ready=false).
 func TestApplyImpactComputeWiresGraphReady(t *testing.T) {
 	t.Parallel()
 
@@ -119,37 +119,34 @@ func TestApplyImpactComputeWiresGraphReady(t *testing.T) {
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("http://core.invalid", "key")
-	if err := applyImpactCompute(srv, get, "key", graph, b, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	if err := applyImpactCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 	if graph.source == nil {
 		t.Fatal("the shared source did not open")
 	}
 	t.Cleanup(func() { _ = graph.source.Close(context.Background()) })
-	if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_borrowed":false`) {
-		t.Errorf("logs = %s, want graph_ready=true and db_borrowed=false", logs.String())
+	if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":false`) {
+		t.Errorf("logs = %s, want graph_ready=true and db_ready=false (no reader source in this build shape)", logs.String())
 	}
 }
 
-// TestApplyImpactComputeBorrowsProbedSupplyDB pins ruling Q2.1:
-// a supply reader already built and probed ready lends its DB,
-// and the impact step never calls the supply source itself.
-func TestApplyImpactComputeBorrowsProbedSupplyDB(t *testing.T) {
+// TestApplyImpactComputeWiresDBReadyFromReader pins ruling Q2.4:
+// a probed impact reader lends its own pool to the mux
+// (db_ready=true), and a missing piece leaves the PG legs
+// unready (db_ready=false) without darkening graph readiness.
+// The OFF lane never asks the reader source.
+func TestApplyImpactComputeWiresDBReadyFromReader(t *testing.T) {
 	t.Parallel()
 
-	db, err := sql.Open("pgx", "postgres://borrow:borrow@127.0.0.1:1/borrow?sslmode=disable&connect_timeout=1")
-	if err != nil {
-		t.Fatalf("open dead DB: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	supply := &supplyChainReaderRuntime{reader: &supplyChainReader{DB: db}}
-	b := &boot{supplyChainReader: supply}
-
+	pool := statusFakePool(t, 2)
+	b := &boot{}
 	get := bootEnv(impactEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
 	srv := api.NewServer("http://core.invalid", "key")
-	if err := applyImpactCompute(srv, get, "key", graph, b, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+	ready := (&countingImpactSource{reader: &impactReader{DB: pool}}).source
+	if err := applyImpactCompute(srv, get, "key", graph, ready, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 	t.Cleanup(func() {
@@ -157,11 +154,51 @@ func TestApplyImpactComputeBorrowsProbedSupplyDB(t *testing.T) {
 			_ = graph.source.Close(context.Background())
 		}
 	})
-	if supply.built {
-		t.Error("the impact step called the supply source; it must only read the memoized reader")
+	if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":true`) {
+		t.Errorf("logs = %s, want graph_ready=true and db_ready=true", logs.String())
 	}
-	if !strings.Contains(logs.String(), `"db_borrowed":true`) {
-		t.Errorf("logs = %s, want db_borrowed=true", logs.String())
+}
+
+// TestApplyImpactComputeReaderMissingKeepsGraphReady pins the
+// split: a missing reader (no DSN, failed probe) logs one error
+// line and wires db_ready=false while the graph-only routes
+// still serve (graph_ready=true).
+func TestApplyImpactComputeReaderMissingKeepsGraphReady(t *testing.T) {
+	t.Parallel()
+
+	b := &boot{}
+	get := bootEnv(impactEnv(nil))
+	graph := newGraphReadRuntime(b, get)
+	var logs bytes.Buffer
+	srv := api.NewServer("http://core.invalid", "key")
+	missing := (&countingImpactSource{missing: []string{"reader pool (ESHU_API_IMPACT_READ_DSN)"}}).source
+	if err := applyImpactCompute(srv, get, "key", graph, missing, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
+		t.Fatalf("err = %v, want a boot with the PG legs unconfigured", err)
+	}
+	t.Cleanup(func() {
+		if graph.source != nil {
+			_ = graph.source.Close(context.Background())
+		}
+	})
+	if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":false`) ||
+		!strings.Contains(logs.String(), "ESHU_API_IMPACT_READ_DSN") {
+		t.Errorf("logs = %s, want graph_ready=true, db_ready=false, and the missing DSN", logs.String())
+	}
+}
+
+// TestApplyImpactComputeReaderErrorRefusesBoot pins that an
+// invalid reader configuration (a source error) refuses the
+// boot under the impact flag.
+func TestApplyImpactComputeReaderErrorRefusesBoot(t *testing.T) {
+	t.Parallel()
+
+	get := bootEnv(impactEnv(nil))
+	graph := newGraphReadRuntime(&boot{}, get)
+	srv := api.NewServer("http://core.invalid", "key")
+	broken := (&countingImpactSource{err: errImpactSeamBoom}).source
+	err := applyImpactCompute(srv, get, "key", graph, broken, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err == nil || !strings.Contains(err.Error(), api.ImpactComputeEnvVar) {
+		t.Fatalf("err = %v, want a refusal under the impact flag", err)
 	}
 }
 
@@ -178,10 +215,11 @@ func graphReadClosers(b *boot) int {
 
 // TestImpactBootMatrixSharedGraph is Required proof 5, composed
 // at the apply-step level: impact ON x {delta ON, OFF} x {graph
-// configured, absent, invalid}. The supply ready/not axis is
-// pinned by TestApplyImpactComputeBorrowsProbedSupplyDB and
-// TestApplyImpactComputeWiresGraphReady (db_borrowed true/false,
-// pilot readiness unaffected). Invariants: an invalid graph
+// configured, absent, invalid}. The reader ready/not axis is
+// pinned by TestApplyImpactComputeWiresDBReadyFromReader,
+// TestApplyImpactComputeReaderMissingKeepsGraphReady, and
+// TestApplyImpactComputeWiresGraphReady (db_ready true/false,
+// graph readiness unaffected). Invariants: an invalid graph
 // config refuses under the first ON lane to ask; absent config
 // boots both lanes unconfigured; configured opens exactly one
 // shared source with exactly one graph_read closer whichever
@@ -210,7 +248,7 @@ func TestImpactBootMatrixSharedGraph(t *testing.T) {
 				return b, graph, deltaErr, nil
 			}
 		}
-		impactErr := applyImpactCompute(srv, get, "key", graph, b, nil, discard)
+		impactErr := applyImpactCompute(srv, get, "key", graph, nil, nil, discard)
 		return b, graph, deltaErr, impactErr
 	}
 	bothOn := func(extra map[string]string) map[string]string {
@@ -285,19 +323,4 @@ func TestImpactBootMatrixSharedGraph(t *testing.T) {
 			t.Fatalf("impact err = %v, want the impact-flag refusal", impactErr)
 		}
 	})
-}
-
-// TestImpactBorrowedReader pins the nil-safe borrow accessor.
-func TestImpactBorrowedReader(t *testing.T) {
-	t.Parallel()
-
-	if db, inst := impactBorrowedReader(nil); db != nil || inst != nil {
-		t.Errorf("nil boot = (%v, %v), want (nil, nil)", db, inst)
-	}
-	if db, inst := impactBorrowedReader(&boot{}); db != nil || inst != nil {
-		t.Errorf("no supply runtime = (%v, %v), want (nil, nil)", db, inst)
-	}
-	if db, inst := impactBorrowedReader(&boot{supplyChainReader: &supplyChainReaderRuntime{}}); db != nil || inst != nil {
-		t.Errorf("unprobed reader = (%v, %v), want (nil, nil)", db, inst)
-	}
 }

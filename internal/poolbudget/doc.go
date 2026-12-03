@@ -31,11 +31,12 @@
 // and each further lane adds its own MAX_CONNS. The delta-union reader
 // pool (3 at its default), the collector-failure reader pool, the
 // supply-chain reader pool, the supply-chain suppression writer pool,
-// the code-flow reader pool, and the status reader pool split the
-// same share too, 2 each at their defaults except delta-union's 3. At
-// full sibling defaults the eight consumers therefore demand
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 = 43 per
-// replica, ten over the 33 share:
+// the code-flow reader pool, the status reader pool, and the
+// impact reader pool split the same share too, 2 each at their
+// defaults except delta-union's 3. At
+// full sibling defaults the nine consumers therefore demand
+// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 = 45 per
+// replica, twelve over the 33 share:
 // enabling all of them at once requires reducing a
 // sibling primary-line pool first, or the boot refuses. Next to the twelve auth
 // pools at the defaults the joint check admits at most 7 adminwrite

@@ -335,8 +335,8 @@ live-proof registration guards extended, DSN-set count 4→5).
 Leaves merge dark (flag OFF) and the epic #69 checklist lines
 stay unticked until flag-on live shared-key proof exists
 (zero core-origin calls plus eshu-api store spans, ADR-0002:61)
-and the pool re-census clears 43/33 (45/33 once impactread's
-term joins at L5); the exact blocker and
+and the pool re-census clears 45/33 (the nine-term sum once
+impactread's term joined at L5); the exact blocker and
 merged-dark state ride each issue as an arbiter `DEFER:` ruling
 rather than a completion claim.
 
@@ -402,3 +402,106 @@ of queued selector waves and any pool split/raise stay L8
 evidence, and the standing flag-ON DEFERs (credential
 consent, sentinel export) still gate any live claim.
 
+## L5-head: impactread integration
+
+LANDED (dark, flag `ESHU_API_IMPACT_COMPUTE`): `internal/impactread`
+is wired at boot (`cmd/eshu-api/impact_reader_boot.go`, mirroring
+`internal/supplyread`): its own `ESHU_API_IMPACT_READ_DSN` /
+`ESHU_API_IMPACT_READ_MAX_CONNS` (default/min 2), role
+`eshu_api_impact_read`, lazy primary-pinned pool, dest-owned
+probe, and store-ready reporting into the impact mux as
+`CoreServeDeps.DB` + `Instruments`. The borrowed supply handle
+of the pilot era is removed (ruling Q2.4): no lane rides
+another lane's role. Readiness splits as the pilot comment
+foreshadowed — graph-only routes require `graphReady`, PG-legged
+routes additionally require `dbReady` (`WithImpactDBReady`,
+`api/impact_compute.go`) — and flag ON without a ready reader
+answers the local 503 on PG legs, never the relay. The reader
+joins the primary line as the ninth and last `SaturatingAdd`
+term in impact boot as last opener (45/33 at sibling defaults;
+the status lane's joint check becomes the eight-term prefix),
+and the boot inserts the impact reader before
+`applyImpactCompute`, after the status reader. The grant census
+was re-verified at the current pin (coreserve v0.7.0 /
+eshu/go 40ea787acb5d, superseding the v0.6.2/8b87ff census the
+package landed with): all 36 digest-pinned source files are
+byte-identical across the bump, so no grant row changed and
+only the module-version assertions moved
+(`internal/impactread/grants_pin_test.go`).
+
+Grant census of the impact reader role (from
+`internal/impactread.Grants`; the live fixture additionally
+grants the schema-probe rows, USAGE plus SELECT on
+`eshu_schema_migrations`, exactly as the sibling reader lanes):
+
+| Object | Privilege | Columns |
+|---|---|---|
+| `public` (schema) | `USAGE` | — |
+| `public.content_entities` | `SELECT` | `end_line, entity_id, entity_name, entity_type, language, metadata, relative_path, repo_id, source_cache, start_line` |
+| `public.content_files` | `SELECT` | `content, language, line_count, relative_path, repo_id` |
+| `public.content_substring_index_state` | `SELECT` | `singleton, state` |
+
+The live least-privilege proof sits in
+`cmd/eshu-api/impact_reader_live_test.go` (`ESHU_TEST_PG_DSN`-gated,
+fail-on-skip): a role holding only `Grants` probes compatible
+and reads the granted columns, while ungranted columns and
+every write are `42501`. It registers in the existing
+`live-postgres` lane (a `TestImpact…Live` name in `cmd/eshu-api`
+is selected by that lane's `-run 'Live'` census and excluded
+from no sibling), so no new CI job is added here; the L8
+combined lane still owes the live PG+Neo4j serve proof.
+
+## L5 outcome
+
+LANDED (dark, flag `ESHU_API_IMPACT_COMPUTE`, stacked on L4,
+in the Grouping order — #416, #417, #423, then #420, which
+cannot precede #423): the change-surface quartet flips to
+the local lane (`api/impact_compute_l5.go`), each on the
+pilot's two-branch shape. #416 change-surface is graph-only
+(graphReady); #417 investigate, #423 pre-change, and #420
+developer-change-plan are PG-legged and additionally require
+dbReady over the impact reader (L5-head above). Per route:
+selector entry, `RouteClaim{Credential:"shared-key"}`
+`AssertNoCorePath`, runtime counter + DefaultTransport
+tripwire at zero with the impact store span as local
+evidence (graph-target bodies), the dual differential (ON
+vs standalone mux, ON vs OFF-forward) byte-equal over the
+census valid bodies, handler-invalid bodies, both Accept
+shapes, trailing slash, and the v1 alias over an empty fake
+graph and a dead DB (`api/impact_l5_parity_test.go`,
+`api/impact_l5_zero_test.go`), flag-ON relay preservation
+for foreign classes, scoped verdicts by ON-relay vs OFF-relay
+equality, the dbReady gate (PG routes answer the
+not-configured 503 before the library while the reader is
+unready; #416 serves without it), and paired dest-side
+benches per route (`api/impact_quartet_bench_test.go`,
+docs/w5-latency.md: local below the relay bound on every
+route).
+
+REQUIRED re-probe closed hermetically (the P1 gap at
+"P1 empirical settlement"): the spec-canonical PG bodies —
+`{repo_id,topic}` and `{repo_id,changed_paths}` for #417,
+`{repo_id,changed_paths}`, `{repo_id,changes}`, refs and
+topic forms for #423, and the same plus `developer_intent`
+for #420 — are now exercised differentially. Over the dead
+DB the content leg fails first on every hybrid route and
+the handlers answer their fixed 503 mapping locally,
+byte-equal to the standalone mux and the OFF forward with
+zero core contact; graph legs are proven shaped over the
+empty fake graph. The scanner corpus is unchanged and
+stays honest: the quartet's graph statements already record
+through the graph-target probes at their per-leg minimums,
+and the PG-first probes still record zero (content legs are
+SQL, not Cypher; graph statements after content legs need
+content success, which the dead DB never grants), so no
+minimum moved.
+
+DEFER (live-PG data parity, L8): shaped content rows are
+not available hermetically beyond the dead DB, so byte
+parity over real content rows — topic rankings,
+changed-path entity surfaces, and the graph legs that
+follow content success — remains the combined live
+PG+Neo4j lane's proof (L8), with the bridged-verdict
+telemetry signal. Leaves stay merged dark; epic ticks still
+wait on flag-on live shared-key proof and the pool
+re-census clearing 45/33.

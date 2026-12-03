@@ -259,6 +259,12 @@ type Server struct {
 	// pilot route may be handed to it (see api/impact_compute.go).
 	// False keeps it on the local 503. Default false.
 	impactGraphReady bool
+	// impactDBReady reports whether the attached library mux was
+	// built over a probed impact reader pool (CoreServeDeps.DB),
+	// so the PG-legged flipped routes may be handed to it (see
+	// api/impact_compute.go). Graph-only routes never wait on it.
+	// Default false.
+	impactDBReady bool
 	// impactBudget bounds one flag-ON impact library call (see
 	// api/impact_compute.go). Zero is the ImpactRequestBudget
 	// default; tests shorten it.

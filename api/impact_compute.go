@@ -35,13 +35,14 @@ import (
 // untouched.
 //
 // Readiness splits by store class from the first vehicle (arbiter
-// ruling Q2.2): the pilot route is graph-only, so it is handed to
-// the mux iff the mux built and the graph source opened
-// (WithImpactGraphReady, mirroring serveSupplyChainLocalAs with
-// needsStore=false). PG-legged routes (L5+) will additionally
-// require a db-ready gate when their own reader lands; the pilot
-// mux's DB is the borrowed-or-nil probed supply reader handle,
-// which the graph-only handler never touches. GovernanceAudit
+// ruling Q2.2): a graph-only route is handed to the mux iff the
+// mux built and the graph source opened (WithImpactGraphReady,
+// mirroring serveSupplyChainLocalAs with needsStore=false).
+// PG-legged routes additionally require the db-ready gate
+// (WithImpactDBReady): from L5-head the mux's DB is the probed
+// impact reader pool (internal/impactread) when one is
+// configured, nil otherwise, and a PG-legged route stops on the
+// local 503 while the reader is unready. GovernanceAudit
 // stays nil in the impact boot: the local lane appends no
 // read-authz audit rows. Foreign credential classes still reach
 // core through impactReadGate, exactly as on every sibling lane;
@@ -132,11 +133,26 @@ func (s *Server) WithImpactGraphReady(ready bool) *Server {
 	return s
 }
 
+// WithImpactDBReady reports whether the attached library mux
+// was built over a probed impact reader pool
+// (CoreServeDeps.DB), so the PG-legged flipped routes may be
+// handed to it, and returns the server for chaining. Default
+// (zero value) is not ready: flag-ON PG-legged calls answer the
+// local 503 before the library is touched — handing them to a
+// DB-nil mux would leak the library's fail-closed shape where
+// every sibling lane answers the not-configured 503 — while
+// graph-only routes keep serving from the same mux.
+func (s *Server) WithImpactDBReady(ready bool) *Server {
+	s.impactDBReady = ready
+	return s
+}
+
 // impactWaveTerminal picks the terminal behind the impact wave
-// gate for one wave entry: blast-radius (#415, the pilot) and
-// the flipped L4 graph-only leaves (#421, #418, #422, #427, and
+// gate for one wave entry: blast-radius (#415, the pilot), the
+// flipped L4 graph-only leaves (#421, #418, #422, #427, and
 // #424 in the bounded-wait followup; see
-// api/impact_compute_l4.go) take the impact flag switch; every
+// api/impact_compute_l4.go), and the flipped L5 quartet routes
+// (see api/impact_compute_l5.go) take the impact flag switch; every
 // other entry keeps the core forward until its leaf flips it
 // here (the arbiter rejected a single all-13 switch). The
 // selector is the only place a route can reach the local lane,
@@ -156,6 +172,14 @@ func (s *Server) impactWaveTerminal(entry impactRoute) http.HandlerFunc {
 		return s.serveImpactTraceResourceToCodeRouted
 	case impactResourceInvestigationPath:
 		return s.serveImpactResourceInvestigationRouted
+	case impactChangeSurfacePath:
+		return s.serveImpactChangeSurfaceRouted
+	case impactChangeSurfaceInvestigatePath:
+		return s.serveImpactChangeSurfaceInvestigateRouted
+	case impactPreChangePath:
+		return s.serveImpactPreChangeRouted
+	case impactDeveloperChangePlanPath:
+		return s.serveImpactDeveloperChangePlanRouted
 	default:
 		return s.serveImpactTerminated
 	}
@@ -177,17 +201,20 @@ func (s *Server) serveImpactBlastRadiusRouted(w http.ResponseWriter, r *http.Req
 // serveImpactBlastRadiusLocal terminates one shared-key
 // blast-radius POST locally with zero core contact.
 func (s *Server) serveImpactBlastRadiusLocal(w http.ResponseWriter, r *http.Request) {
-	s.serveImpactLocalAs(w, r, true)
+	s.serveImpactLocalAs(w, r, true, false)
 }
 
 // serveImpactLocalAs is the testable core of the local lane;
 // allScopes is the resolved caller scope (always true behind the
-// wave gate today). Order mirrors serveImpactTerminatedAs and
+// wave gate today) and needsDB splits the PG-legged routes from
+// the graph-only ones. Order mirrors serveImpactTerminatedAs and
 // serveSupplyChainLocalAs: unconfigured origin, family
 // authorizer, then the library under the request budget —
-// reached only when the boot reported the graph ready. The
-// dispatch outcome is filed from the answer actually written.
-func (s *Server) serveImpactLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
+// reached only when the boot reported the graph ready, and on a
+// PG-legged route only when it also reported the impact reader
+// ready. The dispatch outcome is filed from the answer
+// actually written.
+func (s *Server) serveImpactLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, needsDB bool) {
 	start := time.Now()
 	if s.core == nil {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
@@ -209,7 +236,7 @@ func (s *Server) serveImpactLocalAs(w http.ResponseWriter, r *http.Request, allS
 		tel.observeAuthorizer(family, decisionAllow)
 	}
 	library := s.impactLibrary
-	if library == nil || !s.impactGraphReady {
+	if library == nil || !s.impactGraphReady || (needsDB && !s.impactDBReady) {
 		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(start))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: impact compute is not configured")

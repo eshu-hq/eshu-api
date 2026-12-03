@@ -95,12 +95,16 @@ func TestImpactVehicleFlagOnStillForwardsUnflipped(t *testing.T) {
 	// this commit; each leaf adds its paths here as it flips them,
 	// and the flipped routes are proven in their parity suites.
 	flippedPaths := map[string]bool{
-		impactBlastRadiusPath:           true,
-		impactEntityMapPath:             true,
-		impactContractsPath:             true,
-		impactExplainDependencyPath:     true,
-		impactTraceResourceToCodePath:   true,
-		impactResourceInvestigationPath: true,
+		impactBlastRadiusPath:              true,
+		impactEntityMapPath:                true,
+		impactContractsPath:                true,
+		impactExplainDependencyPath:        true,
+		impactTraceResourceToCodePath:      true,
+		impactResourceInvestigationPath:    true,
+		impactChangeSurfacePath:            true,
+		impactChangeSurfaceInvestigatePath: true,
+		impactPreChangePath:                true,
+		impactDeveloperChangePlanPath:      true,
 	}
 	for _, entry := range impactWave {
 		if flippedPaths[entry.Path] {
@@ -136,7 +140,7 @@ func TestImpactLocalAsMatrix(t *testing.T) {
 		srv := NewServer("", skeletonTestKey).WithImpactCompute(true).
 			WithImpactLibrary(&countingLibrary{body: `{"local":true}`}).WithImpactGraphReady(true)
 		rec := httptest.NewRecorder()
-		srv.serveImpactLocalAs(rec, newReq(), true)
+		srv.serveImpactLocalAs(rec, newReq(), true, false)
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "core origin is not configured") {
 			t.Errorf("got %d %s, want the unconfigured-origin 503", rec.Code, rec.Body.String())
 		}
@@ -148,7 +152,7 @@ func TestImpactLocalAsMatrix(t *testing.T) {
 		srv := NewServer("http://core.invalid", skeletonTestKey).WithImpactCompute(true).
 			WithImpactLibrary(library).WithImpactGraphReady(true)
 		rec := httptest.NewRecorder()
-		srv.serveImpactLocalAs(rec, newReq(), false)
+		srv.serveImpactLocalAs(rec, newReq(), false, false)
 		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), impactFamilyDenyMessage) {
 			t.Errorf("got %d %s, want the documented family 403", rec.Code, rec.Body.String())
 		}
@@ -161,7 +165,7 @@ func TestImpactLocalAsMatrix(t *testing.T) {
 		t.Parallel()
 		srv := NewServer("http://core.invalid", skeletonTestKey).WithImpactCompute(true).WithImpactGraphReady(true)
 		rec := httptest.NewRecorder()
-		srv.serveImpactLocalAs(rec, newReq(), true)
+		srv.serveImpactLocalAs(rec, newReq(), true, false)
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "impact compute is not configured") {
 			t.Errorf("got %d %s, want the not-configured 503", rec.Code, rec.Body.String())
 		}
@@ -173,7 +177,7 @@ func TestImpactLocalAsMatrix(t *testing.T) {
 		srv := NewServer("http://core.invalid", skeletonTestKey).WithImpactCompute(true).
 			WithImpactLibrary(library).WithImpactGraphReady(false)
 		rec := httptest.NewRecorder()
-		srv.serveImpactLocalAs(rec, newReq(), true)
+		srv.serveImpactLocalAs(rec, newReq(), true, false)
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "impact compute is not configured") {
 			t.Errorf("got %d %s, want the not-configured 503", rec.Code, rec.Body.String())
 		}
@@ -188,7 +192,7 @@ func TestImpactLocalAsMatrix(t *testing.T) {
 		srv := NewServer("http://core.invalid", skeletonTestKey).WithImpactCompute(true).
 			WithImpactLibrary(library).WithImpactGraphReady(true)
 		rec := httptest.NewRecorder()
-		srv.serveImpactLocalAs(rec, newReq(), true)
+		srv.serveImpactLocalAs(rec, newReq(), true, false)
 		if rec.Code != http.StatusOK || rec.Body.String() != `{"local":true}` {
 			t.Errorf("got %d %s, want the library answer", rec.Code, rec.Body.String())
 		}
@@ -203,7 +207,7 @@ func TestImpactLocalAsMatrix(t *testing.T) {
 			WithImpactLibrary(silentImpactLibrary{}).WithImpactGraphReady(true)
 		srv.impactBudget = impactTestBudget
 		rec := httptest.NewRecorder()
-		srv.serveImpactLocalAs(rec, newReq(), true)
+		srv.serveImpactLocalAs(rec, newReq(), true, false)
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Fatalf("got %d %s, want the expiry 503", rec.Code, rec.Body.String())
 		}
@@ -212,6 +216,60 @@ func TestImpactLocalAsMatrix(t *testing.T) {
 		}
 		if !strings.Contains(rec.Body.String(), "did not answer within the request budget") {
 			t.Errorf("body = %s, want the fixed expiry message", rec.Body.String())
+		}
+	})
+}
+
+// TestImpactLocalAsDBReadyGate pins the split readiness (ruling
+// Q2.2): a PG-legged route (needsDB) stops on the local 503 while
+// the impact reader is unready even when the graph is ready, and
+// serves once both are ready; a graph-only route never waits on
+// the reader.
+func TestImpactLocalAsDBReadyGate(t *testing.T) {
+	t.Parallel()
+
+	newReq := func() *http.Request {
+		req := authedRequest(http.MethodPost, impactBlastRadiusPath)
+		req.Body = io.NopCloser(strings.NewReader(`{"repo_id":"r","topic":"x"}`))
+		return req
+	}
+
+	t.Run("PG route stops before the library while the reader is unready", func(t *testing.T) {
+		t.Parallel()
+		library := &countingLibrary{body: `{"local":true}`}
+		srv := NewServer("http://core.invalid", skeletonTestKey).WithImpactCompute(true).
+			WithImpactLibrary(library).WithImpactGraphReady(true).WithImpactDBReady(false)
+		rec := httptest.NewRecorder()
+		srv.serveImpactLocalAs(rec, newReq(), true, true)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "impact compute is not configured") {
+			t.Errorf("got %d %s, want the not-configured 503", rec.Code, rec.Body.String())
+		}
+		if got := library.callCount(); got != 0 {
+			t.Errorf("library calls = %d, want 0 while the reader is unready", got)
+		}
+	})
+
+	t.Run("PG route serves with graph and reader ready", func(t *testing.T) {
+		t.Parallel()
+		library := &countingLibrary{body: `{"local":true}`}
+		srv := NewServer("http://core.invalid", skeletonTestKey).WithImpactCompute(true).
+			WithImpactLibrary(library).WithImpactGraphReady(true).WithImpactDBReady(true)
+		rec := httptest.NewRecorder()
+		srv.serveImpactLocalAs(rec, newReq(), true, true)
+		if rec.Code != http.StatusOK || rec.Body.String() != `{"local":true}` {
+			t.Errorf("got %d %s, want the library answer", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("graph-only route never waits on the reader", func(t *testing.T) {
+		t.Parallel()
+		library := &countingLibrary{body: `{"local":true}`}
+		srv := NewServer("http://core.invalid", skeletonTestKey).WithImpactCompute(true).
+			WithImpactLibrary(library).WithImpactGraphReady(true).WithImpactDBReady(false)
+		rec := httptest.NewRecorder()
+		srv.serveImpactLocalAs(rec, newReq(), true, false)
+		if rec.Code != http.StatusOK || rec.Body.String() != `{"local":true}` {
+			t.Errorf("got %d %s, want the library answer", rec.Code, rec.Body.String())
 		}
 	})
 }

@@ -67,6 +67,9 @@ type boot struct {
 	// (eshu-hq/eshu-api#289); its pool is nil unless the ON status
 	// lane opened it.
 	statusReader *statusReaderRuntime
+	// impactReader is the impact reader runtime (epic #69 L5
+	// head); its pool is nil unless the ON impact lane opened it.
+	impactReader *impactReaderRuntime
 	// graphRead is the shared graph-read runtime (#169, #415);
 	// its source opens only when an ON lane (delta-union or
 	// impact) first asks, and registers the one graph_read
@@ -269,9 +272,10 @@ func (s *server) build() (*boot, error) {
 	// reader pool when its runtime probed one ready, store-free
 	// otherwise — and the shared-key class serves locally
 	// (cmd/eshu-api/status_boot.go,
-	// cmd/eshu-api/status_reader_boot.go). It runs last among the
-	// reader lanes, so its joint primary-line check is the final
-	// full-sum validation.
+	// cmd/eshu-api/status_reader_boot.go). It runs before the
+	// impact reader, so its joint primary-line check validates
+	// its eight-term prefix; the impact lane's nine-term check
+	// below is the final full-sum validation.
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders
 	// The status graph adapter (PR5) shares the already-open
@@ -282,15 +286,17 @@ func (s *server) build() (*boot, error) {
 	if err := applyStatusComputeChained(srv, os.Getenv, s.apiKey, statusReaders.source, supplyChains, statusGraphs.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The impact lane (L3 vehicle + #415 pilot) rides dark behind
-	// its own flag. ON builds the impact-specific library mux
-	// over the shared graph source and the borrowed-or-nil
-	// probed supply reader handle; it opens no PG pool, so no
-	// poolbudget term joins here (cmd/eshu-api/impact_boot.go).
-	// It runs after the status reader (the last full-sum
-	// validator; impact adds no term to that sum) and before
-	// localAuth.
-	if err := applyImpactCompute(srv, os.Getenv, s.apiKey, graph, b, supplyChains, s.log); err != nil {
+	// The impact lane (L3 vehicle + #415 pilot, L5-head reader)
+	// rides dark behind its own flag. ON builds the
+	// impact-specific library mux over the shared graph source
+	// and the impact reader pool its runtime probed ready
+	// (cmd/eshu-api/impact_boot.go,
+	// cmd/eshu-api/impact_reader_boot.go). It runs after the
+	// status reader, whose pool it budgets with as the ninth
+	// and last primary-line term, and before localAuth.
+	impactReaders := newImpactReaderRuntime(b, srv, os.Getenv, s.log)
+	b.impactReader = impactReaders
+	if err := applyImpactCompute(srv, os.Getenv, s.apiKey, graph, impactReaders.source, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
 	if localAuthEnabled(os.Getenv) {
