@@ -137,9 +137,32 @@ func TestApplyCodeDivergenceFindingsComputeSourceErrorRefusesBoot(t *testing.T) 
 	src := &divFindingsStubSource{err: errors.New("stores seam refused")}
 	env := &recordingEnv{vars: map[string]string{api.CodeDivergenceFindingsComputeEnvVar: "true"}}
 	srv := api.NewServer("http://core.invalid", "key")
-	err := applyCodeDivergenceFindingsCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	err := applyCodeDivergenceFindingsCompute(srv, env.get, src.source, nil)
 	if err == nil || !strings.Contains(err.Error(), api.CodeDivergenceFindingsComputeEnvVar) {
 		t.Fatalf("ON error = %v, want a refusal naming the flag", err)
+	}
+}
+
+// TestApplyCodeDivergenceFindingsComputeNoStoresServesLocal503 pins
+// the source-returned-none lane: ON with stores the source did not
+// return still boots, logs one error naming the missing piece, and
+// answers the permanent local 503 without forwarding.
+func TestApplyCodeDivergenceFindingsComputeNoStoresServesLocal503(t *testing.T) {
+	t.Parallel()
+
+	src := &divFindingsStubSource{handler: http.NewServeMux()}
+	env := &recordingEnv{vars: map[string]string{api.CodeDivergenceFindingsComputeEnvVar: "true"}}
+	srv := api.NewServer("http://core.invalid", "key")
+	log, buf := bootLog()
+	if err := applyCodeDivergenceFindingsCompute(srv, env.get, src.source, log); err != nil {
+		t.Fatalf("ON none = %v, want a boot", err)
+	}
+	if !strings.Contains(buf.String(), "source returned none") {
+		t.Errorf("ON none logs lack the missing piece:\n%s", buf.String())
+	}
+	rec := bootServeDivergenceFindings(srv, `{"repo_id":"repository:r1","kind":"exact"}`)
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
+		t.Errorf("none = %d %q, want the permanent local 503", rec.Code, rec.Body.String())
 	}
 }
 

@@ -148,9 +148,10 @@ func TestCodeDivergenceFindingsOffRollbackRelaysByteForByte(t *testing.T) {
 }
 
 // TestCodeDivergenceFindingsOnUnconfiguredFailsClosed pins the
-// unconfigured shapes: no handler (lane local 503) and the
-// literal-nil content store (core's own staying 503), zero core
-// contact either way.
+// unconfigured shapes: no handler (lane local 503), no core origin
+// (the standing local 503), and the literal-nil content store
+// (core's own staying 503), zero core contact and zero statements
+// every way.
 func TestCodeDivergenceFindingsOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
@@ -161,6 +162,19 @@ func TestCodeDivergenceFindingsOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 	if core.hits != 0 {
 		t.Errorf("no handler: core hits = %d, want 0", core.hits)
+	}
+
+	handler, db := codeDivergenceFindingsScriptedHandler(t, nil)
+	bare := NewServer("", skeletonTestKey).WithCodeDivergenceFindingsCompute(true).WithCodeDivergenceFindingsHandler(handler)
+	rec = serveCodeDivergenceFindings(bare.Handler(DefaultV0Sunset), codeDivergenceFindingsPath, codeDivergenceFindingsCanonicalBody, "")
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
+		t.Errorf("no origin = %d %q, want the permanent 503", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "core origin is not configured") {
+		t.Errorf("no origin body = %q, want the core-origin message", rec.Body.String())
+	}
+	if db.queries.Load() != 0 {
+		t.Errorf("no origin: statements = %d, want 0", db.queries.Load())
 	}
 
 	nilHandler, err := newCodeDivergenceFindingsHandler(nil, coreserve.GraphBackendNeo4j, nil)
