@@ -14,7 +14,7 @@ package api
 // ambiguous), annotation labels, and list projections exercise
 // the pin's real handler paths on both legs. Clock fields the
 // handlers stamp per request (freshness as_of) or read per
-// request from PG (the truth generation observed_at) are
+// request from PG (the data generation observed_at) are
 // normalized before the byte compare and asserted live
 // separately; every other byte compares exactly,
 // including both Accept shapes, trailing-slash twins, and the
@@ -89,12 +89,25 @@ func repositoriesL1Server(t *testing.T, library http.Handler, dbReady bool) (*Se
 }
 
 // runRepositoriesDualDifferential runs both byte-parity legs for
-// one flipped route: ON vs the standalone seeded mux, and OFF
-// forward vs ON through a core origin running the same mux.
+// one flipped route over the L1 seed: ON vs the standalone
+// seeded mux, and OFF forward vs ON through a core origin
+// running the same mux.
 func runRepositoriesDualDifferential(t *testing.T, route string, inputs []repositoriesParityInput) {
 	t.Helper()
+	runRepositoriesDualDifferentialWithSeed(t, route, inputs, repositoriesL1Seed())
+}
 
-	library := repositoriesSeededMux(t, repositoriesL1Seed())
+// runRepositoriesDualDifferentialWithSeed is the seed-parameterized
+// differential: the same ON-vs-standalone and OFF-forward-vs-ON
+// byte-parity legs over the caller's seed. Routes whose serve
+// reads legs absent from the L1 seed (branches reads refs, files,
+// and coverage) must pass their own seed here — running them over
+// the L1 seed compares empty worlds on both legs and proves
+// nothing about the ref-bearing pages.
+func runRepositoriesDualDifferentialWithSeed(t *testing.T, route string, inputs []repositoriesParityInput, seed *repositoriesPGSeed) {
+	t.Helper()
+
+	library := repositoriesSeededMux(t, seed)
 	srv, handler, core, counter := repositoriesL1Server(t, library, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
@@ -300,6 +313,18 @@ func TestRepositoriesL1FreshnessParity(t *testing.T) {
 	rec = serveRepositoriesIdentical(mustRepositoriesL1Handler(t), "/api/v0/repositories/repo-notselected/freshness", "")
 	if !strings.Contains(rec.Body.String(), `"reason":"rule_excluded"`) {
 		t.Errorf("not_selected body lacks its exclusion reason: %.300q", rec.Body.String())
+	}
+	// Catalog-hit: the "payments" selector resolves through the
+	// catalog to repo-current (the seed row's name matches the
+	// selector exactly, which the pin's CatalogMatches
+	// re-filter requires), so freshness serves the current
+	// verdict — exercised here and in the branches parity, not
+	// 404 on both legs.
+	rec = serveRepositoriesIdentical(mustRepositoriesL1Handler(t), "/api/v0/repositories/payments/freshness", "")
+	if rec.Code != http.StatusOK {
+		t.Errorf("catalog selector = %d %q, want the handler 200", rec.Code, rec.Body.String())
+	} else if !strings.Contains(rec.Body.String(), `"verdict":"current"`) {
+		t.Errorf("catalog selector body lacks the current verdict: %.300q", rec.Body.String())
 	}
 	rec = serveRepositoriesIdentical(mustRepositoriesL1Handler(t), "/api/v0/repositories/no-such-repo/freshness", "")
 	if rec.Code != http.StatusNotFound {

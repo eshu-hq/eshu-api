@@ -88,6 +88,25 @@ type repositoriesPGSeed struct {
 	// (retirement_id, scope_id, state, phase, retired_at or
 	// nil).
 	retirements map[string][5]any
+	// refs lists canned source-backed git refs per repo id
+	// (name, kind, head_sha, is_default, observed_at,
+	// indexed_at), backing the L2 branches read.
+	refs map[string][][6]any
+	// files lists canned content_files rows per repo id for
+	// the L2 commit-fallback leg (repo_id, relative_path,
+	// commit_sha, content, content_hash, line_count, language,
+	// artifact_type).
+	files map[string][][]any
+	// fileCount, fileIndexedAt, fileLanguages, and entityRows
+	// feed the L2 fallback coverage leg per repo id.
+	fileCount     map[string]int64
+	fileIndexedAt map[string]any
+	fileLanguages map[string][][]any
+	entityRows    map[string][][]any
+	// stmts records every query text the fake serves, backing
+	// the L2 branches dispatch proof (L1 never consults it).
+	mu    sync.Mutex
+	stmts []string
 	// fail forces the matching query fragment to error, for the
 	// annotation/read-failure shapes.
 	fail map[string]error
@@ -177,6 +196,9 @@ func (c *repositoriesFakeConn) CheckNamedValue(nv *driver.NamedValue) error {
 }
 
 func (c *repositoriesFakeConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	c.seed.mu.Lock()
+	c.seed.stmts = append(c.seed.stmts, query)
+	c.seed.mu.Unlock()
 	cols, vals, err := c.seed.query(query, args)
 	if os.Getenv("REPOSITORIES_L1_TRACE") != "" {
 		fmt.Fprintf(os.Stderr, "pg-fake q=%.80q nargs=%d nrows=%d err=%v\n", query, len(args), len(vals), err)
@@ -267,10 +289,15 @@ var repositoriesFakeFailOrder = []string{
 	"repo_slug') = ANY",
 	"repo_id = ANY",
 	"local_path' = $1",
+	"FROM repository_refs",
+	"ORDER BY relative_path",
 }
 
 // query dispatches one pin SQL string to its canned rows. An
-// unmatched query fails closed with its leading fragment.
+// unmatched query fails closed with its leading fragment. The
+// L2 branches legs dispatch through queryBranches after the
+// shared failure-injection check, keeping this switch exactly
+// the L1 shape.
 func (s *repositoriesPGSeed) query(query string, args []driver.NamedValue) ([]string, [][]driver.Value, error) {
 	for _, frag := range repositoriesFakeFailOrder {
 		if err, ok := s.fail[frag]; ok && strings.Contains(query, frag) {
@@ -278,6 +305,9 @@ func (s *repositoriesPGSeed) query(query string, args []driver.NamedValue) ([]st
 				return nil, nil, err
 			}
 		}
+	}
+	if cols, vals, ok, err := s.queryBranches(query, args); ok {
+		return cols, vals, err
 	}
 	strs := repositoriesFakeArgStrings(args)
 	first := ""

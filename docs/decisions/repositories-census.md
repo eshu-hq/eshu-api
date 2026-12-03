@@ -292,12 +292,16 @@ parent list-subtree registration.
   verdict vocabulary (`current`, `not_selected` with its
   `rule_excluded` reason, `retiring`/`retired` with the rule-0
   tombstone block, `unknown`, `behind` via `expected_commit`),
-  catalog and graph selector reads, the 404 no-match and 409
-  ambiguous shapes, dead-DB 500s at the first PG touchpoint per
+  the catalog-hit (`payments` resolves through the catalog
+  to repo-current and serves the `current` verdict — the
+  seed row's name matches the selector exactly, which the
+  pin's `CatalogMatches` re-filter requires) and graph
+  selector reads, the 404 no-match and 409 ambiguous
+  shapes, dead-DB 500s at the first PG touchpoint per
   route, and failure-injection attribution proving each read
   stage answers its own fixed message with no backend text in
   any body. The freshness `as_of` stamps the request instant
-  while the truth `observed_at` is the generation observed time
+  while the data `observed_at` is the generation observed time
   read from PG per request, so the byte compare normalizes
   those two fields and a dedicated test proves `as_of` is a
   live request-instant RFC3339 and `observed_at` is a live
@@ -358,5 +362,143 @@ parent list-subtree registration.
   dest-side only): local ~6.2–6.3 us/op per route vs relay
   ~45.8–46.1 us/op — local runs below the relay bound on both
   routes; absolute numbers ride the escrowed live proof. See
+  `docs/w5-latency.md`.
+
+## Outcome (L2 graph: #260)
+
+L2 flips `GET /api/v0/repositories/{repo_id}/branches`
+(#260) behind `ESHU_API_REPOSITORIES_COMPUTE`, one `case`
+in `repositoriesWaveTerminal`
+(`api/repositories_compute_l2.go`), through
+`serveRepositoriesLocalAs` with `needsDB=true`, so the
+readiness split requires graphReady AND dbReady — an
+unready graph OR an unready reader answers the local 503,
+never the relay (`TestRepositoriesL2ReadinessGates`, every
+flipped spelling; the trailing-slash twin rides the same
+gate and reaches the library, which 404s it exactly as
+core does today).
+
+Gate-0 readiness resolution (recorded, from the pinned
+handler source, not the mux probe): the branches handler
+(`internal/query/repository/branches.go` at the census pin)
+consumes BOTH stores. `resolveRepositoryPathSelector`
+resolves through `selector.ResolveExactForAccess` over
+`h.Neo4j` AND `h.Content` (content `MatchRepositories`
+first, graph `Run` + `RunSingle` fallback —
+`selector/selector.go:186`); `repositoryStatsRepositoryRef`
+reads the graph base row first (`Neo4j.RunSingle` over
+`repositoryBaseCypher`) with a content `ResolveRepository`
+fallback (`stats.go:129`); the refs themselves come from
+`readmodel.Refs` over `h.Content` (`ListRepositoryRefs`,
+`readmodel/refs.go:28`); the commit-fallback leg reads
+`ListRepoFiles` plus `RepositoryCoverage`, both
+content-backed. The census table row's "Graph + PG
+(content)" stands, with this per-call trace as the
+readiness evidence: `needsDB=true` is required, not merely
+sufficient. No boot change: the L0 graph wiring and the
+reader pool already feed `buildRepositoriesMuxForFlag`
+(`cmd/eshu-api/repositories_boot.go`).
+
+- Zero-core: `RouteClaim{shared-key}` for
+  (`Server.serveRepositoriesBranchesLocal`) with
+  `AssertNoCorePath`, plus the runtime proof (flag ON: zero
+  core hits, zero `http.DefaultTransport` calls, a
+  `graphread.impact_graph_query` neo4j span per flipped 200
+  with the seeded ref rows in the served bytes;
+  unready/graph-unready answers the local 503 before the
+  library is touched; foreign classes relay explicitly,
+  junk/none take the standing 401 with zero core contact).
+  `GovernanceAudit` stays nil in the repositories boot, so
+  the local lane appends no read-authz audit rows.
+- Differential parity vs flag-OFF forward (status, headers,
+  error shape, denial, v1 alias, trailing-slash twins):
+  ON vs the standalone seeded mux, and OFF-forward vs ON
+  through a core origin running the same mux with per-leg
+  forward counting, so a stuck-ON switch cannot pass.
+  Corpus (over the branches seed — L1 seed carries no
+  refs/files rows, so the same corpus over it compares empty
+  worlds on both legs; `runRepositoriesDualDifferentialWithSeed`
+  plus a non-vacuity assertion on the default page pin the
+  seed): default and envelope pages, the limit bound
+  vocabulary (probe, max, zero/over/text 400s), the junk
+  cursor 400, the catalog-hit (`payments` resolves through
+  the catalog to repo-current and serves its ref page —
+  the seed row's name matches the selector exactly, which
+  the pin's `CatalogMatches` re-filter requires; previously
+  the row matched nothing and the selector 404d on both
+  legs), the graph/unknown/unknown-canonical/ambiguous
+  selector reads (404/409 for the misses), the
+  commit-fallback row (head SHA plus the coverage
+  `last_indexed_at`), the empty and commit-less-empty
+  200s. Ref timestamps come from the fixed seed build on
+  both legs (one shared seed instance), so every byte
+  compares exactly with no clock normalization. The
+  dynamic cursor walk (three limit=2 pages over six seeded
+  refs) runs in parity across all three legs, each leg
+  driven by cursors minted on that same leg: the pin's
+  cursor token is deterministic (base64 of the JSON
+  {version, repo, kind, name} sort key — no randomness, no
+  clock), so the test asserts token equality across legs
+  and then full byte parity per page, plus a per-leg
+  statement delta proving every walk page dispatches the
+  refs list query on its own serve. The cross-repo cursor
+  400 (repo-current token replayed at repo-billing) runs
+  in parity the same way. The walk also pins the exact
+  (kind, name) windows, the per-page truncation envelope,
+  and the deprecated `tags_truncated` derivation from the
+  exact in-memory remainder. Dead-DB 500s at the first PG touchpoint per
+  selector class (refs read, catalog match), and
+  failure-injection attribution proving the refs stage
+  answers its own fixed message with no backend text,
+  while the fallback file leg degrades to the pin's empty
+  200 by design (a failed file read reports no commit
+  row). The library 404s every trailing-slash twin
+  (`branches/`, like `freshness/` and the list `/`), so
+  the twin corpus pins 404==404 — exactly core's bytes
+  today, through the same dest registration that forwards
+  them today.
+- Hermetic graph+PG dispatch: the fakes answer every
+  statement the branches serve issues — the selector
+  match (Run) and its zero-row fallback (RunSingle), the
+  repository base row (RunSingle), the catalog match, the
+  refs list, and the four fallback coverage legs (file
+  window, file count, max indexed_at, language buckets,
+  entity groups) — 8 graph statements + 14 PG queries
+  with real rows over the dispatch corpus (the catalog-hit
+  `payments` target included, serving repo-current's ref
+  rows), zero undispatched on either store (any unknown
+  shape fails closed in both fakes and would 500 both
+  parity legs).
+  `database/sql` cannot scan a NULL into `*time.Time`,
+  so tag rows carry the zero time for the unindexed
+  field (the handler omits zero times already).
+- Read-only statelessness audit: the flipped path performs
+  no writes, claims, or audit appends —
+  `serveRepositoriesLocalAs` only reads, the pin's
+  re-declared reads carry no `INSERT`/`UPDATE`/`DELETE`/
+  `CREATE`/`MERGE`/`Exec` surface, the boot probe is
+  read-only, and the hermetic PG fake fails closed on any
+  write. Grants: L2 adds `repository_refs` (head_sha,
+  indexed_at, is_default, name, observed_at, ref_kind,
+  repo_id) to `internal/repositoriesread.Grants` and pins
+  its SQL (`content_reader_repository_refs.go`) in the
+  census digest (`grants_pin_test.go`, 47 files); the file,
+  language, coverage, and catalog legs ride the already
+  granted columns. A role holding only the L0 set probes
+  incompatible; grant first, deploy second.
+- Pool/routing: L2 joins no new pool term — the
+  repositories reader pool already joined as the tenth
+  term at L0 (47/33 refusal, spare -14, unchanged) — and
+  claims no read replica; every PG leg reads the probed
+  primary-pinned pool.
+- Rollback: flag OFF is byte-for-byte today's forward,
+  pinned by the OFF leg of the dual differential (per-leg
+  forward counting) and the unchanged OFF vehicle test.
+  The trail after L2: list + freshness + branches local;
+  everything else still forwarding.
+- Bench (`api/repositories_branches_bench_test.go`, 2000
+  iterations, dest-side only): local ~6.6 us/op vs relay
+  ~45.9 us/op — local runs below the relay bound;
+  absolute numbers ride the escrowed live proof. See
   `docs/w5-latency.md`.
 

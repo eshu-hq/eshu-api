@@ -142,3 +142,17 @@ no production wall-time claim rides them. Dest-side cost only,
 ~45.8-46.1 us/op — local ran below the relay bound on both
 routes; absolute numbers ride the escrowed live proof (census
 L1 outcome).
+
+## Repositories L2 branches pair (paired bench, dest-side only)
+
+`BenchmarkRepositoriesBranchesLocalRead` vs
+`BenchmarkRepositoriesBranchesRelayRead`
+(`api/repositories_branches_bench_test.go`) pairs the flag-ON
+local lane against the flag-OFF forward for the flipped
+branches route (`GET
+/api/v0/repositories/{repo_id}/branches`) through the same
+production chain and the same fixed-body/stub-core isolation.
+Dest-side cost only, 2000 iterations: local ~6.6 us/op vs
+relay ~45.9 us/op — local ran below the relay bound;
+absolute numbers ride the escrowed live proof (census L2
+outcome).

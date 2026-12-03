@@ -1342,11 +1342,13 @@ Flag on:
   census, and only configured pools count). Graph-only flipped routes
   serve without the reader; Postgres-legged flipped routes answer the
   not-configured 503 until its probe passes.
-- The pooled role holds the L0 census grants
+- The pooled role holds the L0+L2 census grants
   (`internal/repositoriesread.Grants`, `public` only), including
   indexed source text and fact payloads — provision exactly that set,
   grant before deploy, and re-grant before restarting on a census
-  that grew.
+  that grew (L2 adds `repository_refs` for the branches ref
+  stream; a role granted only the L0 set probes incompatible
+  and keeps the branches route on the local 503).
 - L1 flips `GET /api/v0/repositories` (#257) and
   `GET /api/v0/repositories/{repo_id}/freshness` (#264) behind
   the same flag: both are Postgres-legged, so each needs the
@@ -1354,3 +1356,9 @@ Flag on:
   answers the local 503, never a forward. The catalog row never
   flips in this wave and keeps forwarding. Rollback stays one
   flag.
+- L2 flips `GET /api/v0/repositories/{repo_id}/branches`
+  (#260) behind the same flag: it is graph-AND-Postgres-legged
+  (graph selector/ref legs plus the content refs and fallback
+  legs), so it needs the graph opt-in and the probed reader
+  pool, and either missing answers the local 503, never a
+  forward.
