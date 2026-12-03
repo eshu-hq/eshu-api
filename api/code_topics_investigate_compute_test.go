@@ -98,8 +98,10 @@ func (c codeTopicsInvestigateConn) QueryContext(_ context.Context, query string,
 		// entity_type, language, start_line, end_line,
 		// matched_terms, score, pool_truncated.
 		return &codeTopicsInvestigateRows{rows: [][]driver.Value{
-			{"entity", "repository:r1", "a.go", "e1", "Authenticate", "Function",
-				"go", int64(1), int64(10), "auth", int64(1), false},
+			{
+				"entity", "repository:r1", "a.go", "e1", "Authenticate", "Function",
+				"go", int64(1), int64(10), "auth", int64(1), false,
+			},
 		}}, nil
 	default:
 		// Repository-resolution reads: empty answers the
