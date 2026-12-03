@@ -295,6 +295,14 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeBundlesCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The search lane (#393) rides dark behind its own flag. ON
+	// serves locally through core's search mount built over the
+	// shared stores above (cmd/eshu-api/code_search_boot.go),
+	// threading the optional hybrid ranker from the environment;
+	// OFF keeps the core forward and opens nothing further.
+	if err := applyCodeSearchCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The dead-code investigate lane (#379) rides over the shared
 	// stores: ON serves locally through the investigate mount on
 	// the content pool with the shared graph reader; OFF keeps
