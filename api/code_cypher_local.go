@@ -27,7 +27,7 @@ import (
 // Satellite-side admission parity (the named risk on this lane):
 // the wave gate (codeCypherReadGate) already judged the credential
 // class before the terminal runs — shared-key terminates, scoped
-// and OIDs bearers and session cookies relay explicitly,
+// and OIDC bearers and session cookies relay explicitly,
 // credential-less callers get the standing 401 with zero core
 // contact — and this core re-checks the family authorizer exactly
 // as serveCodeCypherTerminatedAs does, so the deny branch stays
