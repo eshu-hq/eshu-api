@@ -50,12 +50,10 @@ import (
 // decision, and graph-leg spans come from the graphread adapter on
 // the reader the boot builds.
 
-// CodeBundlesComputeEnvVar is the bundles compute flag. Read once
-// at boot by cmd/eshu-api; unset or any other value keeps the route
-// on its core forward. "1" or "true" (trimmed, case-insensitive)
-// switches the shared-key class to local computation. Rollback is
-// this one boolean.
-const CodeBundlesComputeEnvVar = "ESHU_API_CODE_SCAN_BUNDLES_COMPUTE"
+// CodeBundlesComputeEnvVar lives with the other 23 code dark-lane
+// flag literals in api/code_stores_compute.go (epic #69 canonical
+// list); this lane references that literal and owns only its
+// setters, handler builder, and terminals below.
 
 // codeBundlesPath is the route path the W6b wave carries for this
 // lane. The api tests spell the same path; the wave table is the

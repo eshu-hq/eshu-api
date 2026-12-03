@@ -288,6 +288,13 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The bundles lane (#371) rides dark behind its own flag. ON
+	// serves locally through core's bundles mount built over the
+	// shared stores above (cmd/eshu-api/code_bundles_boot.go); OFF
+	// keeps the core forward and opens nothing further.
+	if err := applyCodeBundlesCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The status lane (#289 pilot) rides dark behind its own flag.
 	// ON builds the coreserve library mux once — over the status
 	// reader pool when its runtime probed one ready, store-free
