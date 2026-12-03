@@ -335,8 +335,8 @@ live-proof registration guards extended, DSN-set count 4→5).
 Leaves merge dark (flag OFF) and the epic #69 checklist lines
 stay unticked until flag-on live shared-key proof exists
 (zero core-origin calls plus eshu-api store spans, ADR-0002:61)
-and the pool re-census clears 43/33 (45/33 once impactread's
-term joins at L5); the exact blocker and
+and the pool re-census clears 45/33 (the nine-term sum once
+impactread's term joined at L5); the exact blocker and
 merged-dark state ride each issue as an arbiter `DEFER:` ruling
 rather than a completion claim.
 
