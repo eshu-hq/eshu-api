@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package repositoriesread
+
+import (
+	"slices"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+)
+
+// grants is the grant census of the repositories reader role (epic
+// eshu-hq/eshu-api#69 wave L0), taken from the store SQL the
+// pinned coreserve mux runs for the 10 D4 repositories legs at
+// the pinned parent (see grants_pin_test.go): the ContentReader
+// file, listing, aggregate, coverage, resolve, and path-context
+// methods, the freshness composite, the list-page selection and
+// retirement annotations, and the context manifest section
+// (delta-overlay snapshot included). coreserve v0.7.0 exports no
+// repositories-read manifest, so the rows are dest-authored —
+// but in core's own grant vocabulary: rendering goes through
+// coreserve.AdminMutationGrant.Statement, so no GRANT text is
+// copied. The boot probe is dest-owned (probe.go): the pinned
+// coreserve probe refuses these columns as unshaped input.
+//
+// The exact SELECT set, per store (pin paths are under
+// internal/query/ or internal/storage/postgres/ at the pinned
+// parent):
+//
+//   - Content file legs — GetFileContent, GetFileContents (not in
+//     the D4 pin but sharing the statement), ListRepoFiles,
+//     ListRepoFilesByLanguage, ListRepoFilesByPath
+//     (content/artifacts/statements.go GetFileStatement,
+//     ListStatement, GetFilesStatement, NonBlankPathsStatement;
+//     content_reader.go, content_reader_language.go):
+//     content_files (artifact_type, commit_sha, content,
+//     content_hash, indexed_at, language, line_count,
+//     relative_path, repo_id). The D4 legs never select
+//     template_dialect or iac_relevant.
+//   - Content entity legs — RepositoryCoverage
+//     (content_reader_coverage.go: entity_type + indexed_at
+//     grouping, language breakdown, repo count):
+//     content_entities (end_line, entity_id, entity_name,
+//     entity_type, indexed_at, language, metadata,
+//     relative_path, repo_id, source_cache, start_line). The
+//     D4 legs never project start_byte, end_byte, artifact_type,
+//     template_dialect, or iac_relevant.
+//   - Catalog resolve legs — ListRepositories,
+//     ResolveRepository, the by-language and
+//     language-inventory catalog CTEs
+//     (content_reader_repository_catalog.go,
+//     content_reader_language.go,
+//     content_reader_language_inventory.go):
+//     ingestion_scopes (active_generation_id — manifest and
+//     overlay joins — payload, scope_id, scope_kind, source_key).
+//     The list/search predicates read payload subfields only;
+//     no other ingestion_scopes column is touched.
+//   - Generation legs — freshness resolve/generation/counts,
+//     manifest freshness, overlay targets and base lookup,
+//     LatestGenerationCTE (backfill/generation_cte.go),
+//     maxGenerationBatch: scope_generations (activated_at,
+//     delta_baseline_commit_sha, delta_union_base_commit_sha,
+//     generation_id, ingested_at, is_delta, observed_at,
+//     scope_id, source_commit_sha, status, trigger_kind).
+//   - Fact legs — freshness resolve (fact_kind =
+//     'repository'), manifest dependency envelope
+//     (manifest_dependency_read_sql.go, fact_kind =
+//     'content_entity'), overlay inputs:
+//     fact_records (collector_kind, fact_id, fact_kind,
+//     fencing_token, generation_id, is_tombstone, observed_at,
+//     payload, schema_version, scope_id, source_confidence,
+//     source_fact_key, source_record_id, source_system,
+//     source_uri, stable_fact_key).
+//   - Freshness work legs
+//     (repository_freshness_sql.go): fact_work_items
+//     (generation_id, scope_id, stage, status),
+//     shared_projection_intents (completed_at, generation_id,
+//     projection_domain, repository_id), webhook_refresh_triggers
+//     (received_at, ref, repository_full_name, status,
+//     target_sha, trigger_id).
+//   - Retirement legs — tombstone probe and page labels
+//     (repository_freshness.go,
+//     repository_retirement_reads.go): repository_retirements
+//     (phase, readmitted_at, repo_id, retired_at,
+//     retirement_id, scope_id, state). The index-status summary
+//     (ReadRetirementSummary: requested_at) is not a D4 leg and
+//     its column stays ungranted.
+//   - Selection legs — single-scope and batch live reads
+//     (membership/live_read.go,
+//     membership/batch_read.go): repository_selection_observations
+//     (classified_at, evaluated_at, last_listed_at,
+//     liveness_window_seconds, scope_id, selector_id, state,
+//     state_cycle_count, state_since, successor_slug,
+//     upstream_classification). The sweep join's
+//     repository_selectors table is writer-side maintenance,
+//     never read here.
+//   - Overlay prune probe (delta_union_base.go, EXISTS only):
+//     generation_retention_events (generation_id_hash,
+//     scope_id_hash).
+//
+// Censused but NOT granted here (no D4 leg reads them; recorded
+// so a later census cannot silently widen into them):
+//
+//   - content_substring_index_state: only the code-topic legs
+//     (impact family) evaluate the readiness functions; no D4
+//     repositories leg calls them.
+//   - Catalog-only rows beyond the shared shape (workload
+//     identities, service-catalog correlations) ride the same
+//     fact_records/ingestion_scopes columns already granted —
+//     column grants cannot distinguish catalog fact rows — but
+//     catalog never flips in this wave, so no route serves
+//     them. Flipping catalog would need its own leaf and its
+//     own census act, never an inference from these grants.
+//
+// The role also holds the schema probe's own rows
+// (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on
+// eshu_schema_migrations), granted by the live fixture exactly as
+// the sibling reader lanes grant them. That last row is
+// future-proofing only — nothing on this lane reads
+// eshu_schema_migrations; it is held so a later pin whose probe
+// shapes these columns can adopt core's probe without
+// re-provisioning. The dest probe itself needs only USAGE (its
+// presence reads ride pg_catalog).
+var grants = []coreserve.AdminMutationGrant{
+	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "content_entities", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"end_line", "entity_id", "entity_name", "entity_type", "indexed_at", "language", "metadata", "relative_path", "repo_id", "source_cache", "start_line"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "content_files", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"artifact_type", "commit_sha", "content", "content_hash", "indexed_at", "language", "line_count", "relative_path", "repo_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"collector_kind", "fact_id", "fact_kind", "fencing_token", "generation_id", "is_tombstone", "observed_at", "payload", "schema_version", "scope_id", "source_confidence", "source_fact_key", "source_record_id", "source_system", "source_uri", "stable_fact_key"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_work_items", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"generation_id", "scope_id", "stage", "status"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "generation_retention_events", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"generation_id_hash", "scope_id_hash"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"active_generation_id", "payload", "scope_id", "scope_kind", "source_key"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "repository_retirements", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"phase", "readmitted_at", "repo_id", "retired_at", "retirement_id", "scope_id", "state"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "repository_selection_observations", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"classified_at", "evaluated_at", "last_listed_at", "liveness_window_seconds", "scope_id", "selector_id", "state", "state_cycle_count", "state_since", "successor_slug", "upstream_classification"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"activated_at", "delta_baseline_commit_sha", "delta_union_base_commit_sha", "generation_id", "ingested_at", "is_delta", "observed_at", "scope_id", "source_commit_sha", "status", "trigger_kind"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "shared_projection_intents", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"completed_at", "generation_id", "projection_domain", "repository_id"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "webhook_refresh_triggers", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"received_at", "ref", "repository_full_name", "status", "target_sha", "trigger_id"},
+	},
+}
+
+// Grants returns the reader role's least-privilege manifest: USAGE on
+// public plus one column-level SELECT row per table the 10 D4
+// repositories legs' store SQL reads. The boot probes the role
+// against exactly these rows — Probe checks censusColumns (the
+// table/column pairs flattened from this manifest) and nothing
+// else; the schema-probe rows the fixture also grants
+// (AdminMutationSchemaProbeGrants) are not probed here. The live
+// fixture builds the role from this manifest plus those probe
+// rows. It returns a deep copy.
+func Grants() []coreserve.AdminMutationGrant {
+	out := make([]coreserve.AdminMutationGrant, len(grants))
+	for i, g := range grants {
+		g.Columns = slices.Clone(g.Columns)
+		out[i] = g
+	}
+	return out
+}

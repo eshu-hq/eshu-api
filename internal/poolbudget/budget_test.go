@@ -324,6 +324,27 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if err := PrimaryLine(31 + 2).Validate(); err != nil {
 		t.Fatalf("reduced siblings 31 + impact 2 = 999 must pass: %v", err)
 	}
+	// Repositories L0 (epic eshu-hq/eshu-api#69 repositories wave):
+	// the repositories reader pool (default 2) joins as the tenth
+	// primary-line consumer. The nine sibling defaults (45) already
+	// refuse; with the repositories reader the full default set is
+	// 47 of 33 (1025), fourteen over. The repositories source
+	// validates the full ten-term sum as the last opener; the
+	// impact source's nine-term check becomes a prefix.
+	if got := PrimaryLine(47).Total(); got != 1027 {
+		t.Fatalf("all ten defaults total = %d, want 1027", got)
+	}
+	if err := PrimaryLine(45 + 2).Validate(); err == nil {
+		t.Fatal("nine defaults 45 + repositories reader 2 = 1027 must refuse")
+	}
+	if spare := PrimaryPerReplicaShare() - 47; spare != -14 {
+		t.Fatalf("share left after all ten defaults = %d, want -14", spare)
+	}
+	// The repositories reader alone is 937; a boot reduced to fit
+	// the share (31 siblings + repositories 2 = 33) passes at 999.
+	if err := PrimaryLine(31 + 2).Validate(); err != nil {
+		t.Fatalf("reduced siblings 31 + repositories 2 = 999 must pass: %v", err)
+	}
 }
 
 // TestPrimaryPerReplicaShare pins the share every primary-line pool
