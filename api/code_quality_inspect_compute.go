@@ -59,12 +59,12 @@ import (
 // already shared (codeFlowLocalStatusWriter,
 // fileCodeFlowLocalOutcome — both family-neutral).
 
-// CodeQualityInspectComputeEnvVar is the quality-inspect compute
-// flag. Read once at boot by cmd/eshu-api; unset or any other
-// value keeps the route on its core forward. "1" or "true"
-// (trimmed, case-insensitive) switches the shared-key class to
-// local computation. Rollback is this one boolean.
-const CodeQualityInspectComputeEnvVar = "ESHU_API_CODE_SCAN_QUALITY_INSPECT_COMPUTE"
+// The flag literal lives canonically as
+// CodeQualityInspectComputeEnvVar in api/code_stores_compute.go
+// (shared satellite base): unset or any other value keeps the
+// route on its core forward, "1" or "true" (trimmed,
+// case-insensitive) switches the shared-key class to local
+// computation, and rollback is this one boolean.
 
 // codeQualityInspectPath is the route path the W6b wave carries for
 // this lane. The api tests spell the same path; the wave table is
