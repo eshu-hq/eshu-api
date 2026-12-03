@@ -60,12 +60,14 @@ import (
 // mounted over a literal-nil reader answers core's own
 // store-unavailable 503.
 
-// CodeTopicsInvestigateComputeEnvVar is the topics-investigate
-// compute flag. Read once at boot by the shared code-stores base;
-// unset or any other value keeps the route on its core forward.
-// "1" or "true" (trimmed, case-insensitive) switches the shared-key
-// class to local computation. Rollback is this one boolean.
-const CodeTopicsInvestigateComputeEnvVar = "ESHU_API_CODE_TOPICS_INVESTIGATE_COMPUTE"
+// CodeTopicsInvestigateComputeEnvVar lives with the other 23 code
+// dark-lane flag literals in api/code_stores_compute.go (epic #69
+// canonical list); this lane references that literal and owns only
+// its setters, handler builder, and terminals below. Read once at
+// boot by the shared code-stores base; unset or any other value
+// keeps the route on its core forward. "1" or "true" (trimmed,
+// case-insensitive) switches the shared-key class to local
+// computation. Rollback is this one boolean.
 
 // codeTopicsInvestigatePath is the route path the W6c wave carries
 // for this lane. The api tests spell the same path; the wave table
