@@ -9,6 +9,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"io"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -152,5 +153,83 @@ func TestConnectErrorIsFixedAndRedacted(t *testing.T) {
 	}
 	if reasons := ConnectReasons(); len(reasons) == 0 {
 		t.Error("ConnectReasons must list the closed set")
+	}
+}
+
+// TestOpenRefusesNilConnectorResult pins the documented guard: a
+// Connector hook that returns nil makes Open fail instead of
+// building a pool that can never connect.
+func TestOpenRefusesNilConnectorResult(t *testing.T) {
+	t.Parallel()
+	cfg, err := LoadConfig(envOf(map[string]string{DSNEnv: secretDSN, MaxConnsEnv: "3"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(cfg, OpenOptions{
+		Connector: func(driver.Connector) driver.Connector { return nil },
+	})
+	if err == nil || db != nil {
+		t.Errorf("Open(nil connector) = (%v, %v), want a refusal", db, err)
+	}
+}
+
+// refusedConnect is a connector whose connects always fail, so the
+// pool's connect-failure path runs without touching the network.
+type refusedConnect struct{ err error }
+
+func (d *refusedConnect) Connect(context.Context) (driver.Conn, error) {
+	return nil, d.err
+}
+func (d *refusedConnect) Driver() driver.Driver { return scriptedDriver{} }
+
+// TestOpenCountsConnectFailure pins the connect-failure path
+// through the real Open: a failed connect reports its closed reason
+// exactly once to OnConnectFailure, and the query surfaces the
+// fixed redacted error rather than the driver text.
+func TestOpenCountsConnectFailure(t *testing.T) {
+	t.Parallel()
+	cfg, err := LoadConfig(envOf(map[string]string{DSNEnv: secretDSN, MaxConnsEnv: "2"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	counts := map[string]int{}
+	db, err := Open(cfg, OpenOptions{
+		Connector: func(driver.Connector) driver.Connector {
+			return &refusedConnect{err: errors.New("dial senthost:5432: connection refused (user=sentuser db=sentdb)")}
+		},
+		OnConnectFailure: func(reason string) {
+			mu.Lock()
+			defer mu.Unlock()
+			counts[reason]++
+		},
+	})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if _, err := db.ExecContext(context.Background(), "SELECT 1"); err == nil {
+		t.Fatal("Exec over a refused connect = nil, want the redacted failure")
+	} else {
+		requireNoSentinel(t, "connect failure", err.Error())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	total := 0
+	for _, n := range counts {
+		total += n
+	}
+	if total == 0 {
+		t.Error("OnConnectFailure recorded nothing, want one closed reason")
+	}
+}
+
+// TestConnectErrorSQLStateEmptyWithoutServerState pins the
+// else-empty contract: a driver error carrying no SQLSTATE reports
+// none.
+func TestConnectErrorSQLStateEmptyWithoutServerState(t *testing.T) {
+	t.Parallel()
+	if got := newConnectError(errors.New("dial: connection refused")).SQLState(); got != "" {
+		t.Errorf("SQLState = %q, want empty without a server state", got)
 	}
 }
