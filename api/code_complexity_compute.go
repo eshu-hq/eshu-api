@@ -62,7 +62,7 @@ import (
 // the route on its core forward. "1" or "true" (trimmed,
 // case-insensitive) switches the shared-key class to local
 // computation. Rollback is this one boolean.
-const CodeScanComplexityComputeEnvVar = "ESHU_API_CODE_SCAN_COMPLEXITY_COMPUTE"
+const CodeScanComplexityComputeEnvVar = CodeComplexityComputeEnvVar
 
 // codeComplexityPath is the route path the W6b wave carries for
 // this lane. The api tests spell the same path; the wave table is
