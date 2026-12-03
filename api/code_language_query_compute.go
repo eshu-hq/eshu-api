@@ -50,12 +50,12 @@ import (
 // 30 s budget answers the retryable 503 when the library returns
 // without writing after expiry.
 
-// CodeLanguageQueryComputeEnvVar is the language-query compute
-// flag. Read once at boot by cmd/eshu-api; unset or any other
-// value keeps the route on its core forward. "1" or "true"
-// (trimmed, case-insensitive) switches the shared-key class to
-// local computation. Rollback is this one boolean.
-const CodeLanguageQueryComputeEnvVar = "ESHU_API_CODE_LANGUAGE_QUERY_COMPUTE"
+// The flag literal lives canonically as
+// CodeLanguageQueryComputeEnvVar in api/code_stores_compute.go
+// (shared satellite base): unset or any other value keeps the
+// route on its core forward, "1" or "true" (trimmed,
+// case-insensitive) switches the shared-key class to local
+// computation, and rollback is this one boolean.
 
 // CodeLanguageQueryRequestBudget bounds one local language-query
 // library call end to end; it is the shared code-flow local
