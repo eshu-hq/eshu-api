@@ -708,9 +708,19 @@ fall back to the 2 s-bounded graph coverage stats — a
 fallback, never a dual-serve — and a failed graph read
 answers its error status instead of a partial. A failed
 content read answers the error status (`repository
-coverage query failed`), never the fallback: proven
-empirically (graph statement count zero on the failing
-serve) and pinned in parity. Stats resolves through
+coverage query failed`), never the fallback: pinned in-tree
+(`TestRepositoriesCoverageReadErrorIssuesNoGraphStatements`
+serves the fixed 500 with graph statement delta 0 on the
+failing serve for each of the four content-store sub-legs —
+file count, max indexed_at, language buckets, entity
+distribution) and in parity. Graph failures on the
+coverage/stats/content graph legs are pinned in-tree too
+(`TestRepositoriesL4GraphErrorShapes`: the content and stats
+base-row reads fail to their fixed 500s, never the content
+fallback; the coverage selector maps through the selector
+contract's fixed 500 and the nil-store graph-stats read
+through the coverage 500 — all with zero core contact).
+Stats resolves through
 `resolveRepositoryStatsPathSelector` (bounded graph-read
 503/504 contract on the selector), reads the identity
 through `repositoryStatsRepositoryRef` (graph base row
@@ -762,7 +772,18 @@ L0 graph wiring and the reader pool already feed
   non-UTF-8 binary (base64, original size), the three
   truncation boundary files (over-cap truncated to exactly
   the 1 MiB cap, exact-cap whole, mid-rune straddler cut
-  back one byte under the cap in valid UTF-8), the
+  back one byte under the cap in valid UTF-8), the over-cap
+  binary pair (all-0xFF past the cap serves EMPTY utf-8
+  with truncated=true — the pin's truncateUTF8 strips the
+  invalid suffix run entirely, never base64-at-cap — and
+  the just-under-cap mixed binary serves whole base64 with
+  truncated=false), the stored-blank language rows (the
+  coverage `""` bucket, which stats drops from its language
+  names — the pin's coverage SQL has no NULLIF, unlike the
+  inventory SQL), the content-fallback identity world
+  (repo-fallback absent from the graph resolves through
+  the content catalog to the same content+stats 200
+  shapes), the
   missing/unknown path shapes (400/404), the ref verdict
   vocabulary (indexed 200, stale branch/tag 409, unknown
   404, ref-less 409), the selector reads (unknown 404,
@@ -801,7 +822,12 @@ L0 graph wiring and the reader pool already feed
   timeout-degrade partials, and the 499 cancels. No
   fallback is invented anywhere: the nil-store graph
   fallback is recorded directly against the library (nil
-  DB, live graph — 200 with graph numbers and
+  DB, live graph — 200 with the seed-wired graph numbers
+  (`"graph_file_count":14, "graph_entity_count":7` on the
+  content-B seed: the fake's graph-stats arm serves the
+  seed's file/entity counts on their own
+  file_count/entity_count keys, never the base row, which
+  carries neither key and would read as zeros) and
   `"last_error":"content store not available"`, closing
   the two-string coverage vocabulary) without a lane
   claim, since the seam 503s that configuration first.
@@ -810,12 +836,16 @@ L0 graph wiring and the reader pool already feed
   single-file content read, the catalog match, the ref
   validation, the coverage aggregate (file count,
   max indexed_at, language buckets, entity distribution),
-  and the selector and base-ref graph legs — with real
-  rows, pinned per statement delta on the serve itself:
-  1,2,2,2,4,4,4 PG and 1,1,2,1,0,1,1 graph across the
-  7-serve corpus, 19 PG + 7 graph in total (canonical
+  and the selector, base-ref, and graph-stats graph legs —
+  with real rows, pinned per statement delta on the serve
+  itself: 1,2,2,2,4,4,4 PG and 1,1,2,1,0,1,1 graph across
+  the 7-serve corpus, 19 PG + 7 graph in total (canonical
   coverage issues zero graph statements — the
-  content-first decision, counted, not excepted). Any
+  content-first decision, counted, not excepted). The
+  base-row and graph-stats cyphers dispatch on separate
+  arms (the stats cypher matches first on REPO_CONTAINS
+  with seed-wired file_count/entity_count keys), and the
+  graph fake carries a fail hook for error injection. Any
   unknown shape fails closed in both fakes and would 500
   both parity legs.
 - `d4SlashSkip` picker discipline: the L4 routes are

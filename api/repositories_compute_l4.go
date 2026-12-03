@@ -35,10 +35,13 @@ import "net/http"
 //     available the graph legs never run (the response carries
 //     "graph coverage stats skipped because content store
 //     coverage is available"). Only when the content store is
-//     missing or its read fails does the local leg fall back
-//     to the 2 s-bounded graph coverage stats — a fallback,
-//     never a dual serve — and a failed graph read answers
-//     its error status instead of a partial.
+//     ABSENT (nil Content, which the seam 503s before the lane
+//     is reached) does the local leg fall back to the 2
+//     s-bounded graph coverage stats — a fallback, never a
+//     dual serve. A failed content read answers the fixed 500
+//     ("repository coverage query failed") with zero graph
+//     statements, never the fallback; a failed graph read
+//     answers its error status instead of a partial.
 //   - stats resolves through resolveRepositoryStatsPathSelector
 //     (bounded graph-read 503/504 contract on the selector),
 //     reads the repository identity through

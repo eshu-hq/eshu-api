@@ -51,11 +51,13 @@ func repositoriesNilDBMux(t *testing.T, fake *repositoriesFakeGraph) http.Handle
 // the library is touched — including the trailing-slash
 // twins, which ride their explicit registrations to the
 // library's 404 exactly as core does today. Dead-DB,
-// failure-injection (fallback, timeouts, 499 cancel), and
-// readiness shapes prove the handler stages answer locally
-// with zero core contact. A DB-nil library mux is deliberately
-// never built here: the seam 503s every L4 spelling instead,
-// the same unreachable-configuration argument as L1–L3.
+// failure-injection (fixed-500 attribution with graph
+// silence on failing coverage, graph-error 500s, timeouts,
+// 499 cancel), and readiness shapes prove the handler stages
+// answer locally with zero core contact. A DB-nil library
+// mux is deliberately never built here: the seam 503s every
+// L4 spelling instead, the same unreachable-configuration
+// argument as L1–L3.
 
 // TestZeroCore_RepositoriesL4Claims is the static zero-core
 // half for #261, #263, and #265.
@@ -329,9 +331,12 @@ func TestRepositoriesL4DeadDBShapes(t *testing.T) {
 // read stage answers its own fixed message with zero core
 // contact. Backend text never leaks: no body carries the
 // forced-failure marker. The coverage fallback is the pin's
-// decision, not an error: a failed content read with a live
-// graph serves the graph-stats 200 with the closed
-// last_error, and only a failed graph read would 500.
+// decision, not an error: it runs only when the content store
+// is ABSENT (nil Content, which the seam 503s before the lane
+// is reached). A failed content read answers the fixed 500
+// ("repository coverage query failed") with zero graph
+// statements, never the fallback; only a failed graph read
+// would 500 from the graph arm.
 func TestRepositoriesL4FailureAttribution(t *testing.T) {
 	t.Parallel()
 
@@ -409,7 +414,13 @@ func TestRepositoriesCoverageReadErrorParity(t *testing.T) {
 // the store is absent, errors otherwise.
 func TestRepositoriesCoverageNilStoreFallback(t *testing.T) {
 	t.Parallel()
-	mux := repositoriesNilDBMux(t, repositoriesContentGraph(t))
+	// The graph-stats arm serves the seed-wired counts on
+	// their own file_count/entity_count keys — not the base
+	// row, which carries neither key and would read as zeros.
+	seed := repositoriesContentBSeed()
+	fake := repositoriesContentGraph(t)
+	fake.setGraphCoverageFromSeed(seed)
+	mux := repositoriesNilDBMux(t, fake)
 	rec := serveRepositoriesIdentical(mux, "/api/v0/repositories/repo-current/coverage", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("nil-store coverage = %d %q, want the fallback 200", rec.Code, rec.Body.String())
@@ -417,6 +428,8 @@ func TestRepositoriesCoverageNilStoreFallback(t *testing.T) {
 	for _, want := range []string{
 		`"graph_available":true`, `"server_content_available":false`,
 		`"last_error":"content store not available"`,
+		`"graph_file_count":` + itoa(len(seed.files["repo-current"])),
+		`"graph_entity_count":7`,
 	} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("nil-store coverage lacks %s: %.500q", want, rec.Body.String())

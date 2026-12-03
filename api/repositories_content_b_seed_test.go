@@ -72,12 +72,24 @@ func repositoriesContentBSeed() *repositoriesPGSeed {
 	// back over the incomplete trailing rune, so the served
 	// text is one byte under the cap and still valid UTF-8.
 	addFile("repo-current", "data/multi.txt", repositoriesContentCurSHA, strings.Repeat("a", contentBMaxBytes-1)+"é", "text")
+	// Over-cap non-UTF-8: the pin's truncateUTF8 strips the
+	// invalid suffix run entirely, so the empty cut serves
+	// utf-8 with truncated=true (never base64-at-cap).
+	addFile("repo-current", "bin/overcap-ff.bin", repositoriesContentCurSHA, strings.Repeat("\xff", contentBMaxBytes+10), "")
+	// Just under the cap with mixed binary bytes: serves whole
+	// base64 with truncated=false.
+	addFile("repo-current", "bin/mixed-capminus1.bin", repositoriesContentCurSHA, repositoriesContentMixedBinary(), "")
 
 	// Coverage evidence: honest per-repo file counts (the
 	// pin's count leg reads these, not the list window), the
-	// coalesced language buckets in pin order (count DESC,
-	// language ASC), and the entity type distribution with
-	// indexed times.
+	// language buckets in pin order (count DESC, language
+	// ASC), and the entity type distribution with indexed
+	// times. Labels stay RAW here, exactly like the pin's
+	// coverage SQL (coalesce(language,'unknown') ... GROUP BY
+	// language, no NULLIF): a stored blank groups into the ""
+	// bucket and stats drops it from its language names. The
+	// ''->unknown fold lives only in the inventory SQL the L3
+	// fake emulates, never in this seed.
 	seed.fileCount = map[string]int64{}
 	seed.fileLanguages = map[string][][]any{}
 	for repo, rows := range seed.files {
@@ -85,9 +97,6 @@ func repositoriesContentBSeed() *repositoriesPGSeed {
 		counts := map[string]int64{}
 		for _, row := range rows {
 			lang, _ := row[6].(string)
-			if lang == "" {
-				lang = "unknown"
-			}
 			counts[lang]++
 		}
 		var buckets [][]any
@@ -118,8 +127,44 @@ func repositoriesContentBSeed() *repositoriesPGSeed {
 }
 
 // repositoriesContentBMux builds the pinned library mux over
-// the L4 seed and the shaped graph plus extra graph rows.
+// the L4 seed and the shaped graph plus extra graph rows. The
+// graph fake is wired with the seed's coverage counts so the
+// graph-stats arm serves distinguishable file_count and
+// entity_count keys.
 func repositoriesContentBMux(t *testing.T, seed *repositoriesPGSeed, extra ...map[string]any) http.Handler {
 	t.Helper()
-	return repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), repositoriesContentGraph(t, extra...))
+	fake := repositoriesContentGraph(t, extra...)
+	fake.setGraphCoverageFromSeed(seed)
+	return repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake)
+}
+
+// repositoriesContentMixedBinary is the just-under-cap mixed
+// binary corpus row: text plus NUL plus one invalid byte, one
+// byte under the 1 MiB cap, so the pin serves it whole base64
+// with truncated=false.
+func repositoriesContentMixedBinary() string {
+	return strings.Repeat("a", contentBMaxBytes-3) + "\x00\xff"
+}
+
+// repositoriesContentBFallbackSeed is the content-B seed plus
+// the fallback-identity world: repo-fallback lives in the
+// content catalog (selector, files, coverage) but has NO graph
+// row, so the repository ref resolves through the content
+// ResolveRepository fallback with the graph base row absent.
+func repositoriesContentBFallbackSeed() *repositoriesPGSeed {
+	seed := repositoriesContentBSeed()
+	seed.catalog["repo-fallback"] = [][8]any{{
+		"repo-fallback", "Fallback Svc", "/srv/acme/fallback", "/srv/acme/fallback",
+		"https://example.com/acme/fallback", "acme/fallback", true, "scope-9",
+	}}
+	seed.files["repo-fallback"] = [][]any{{
+		"repo-fallback", "notes.txt", repositoriesContentCurSHA, "fallback\n", "hash-notes", int64(1), "text", "",
+	}}
+	seed.fileCount["repo-fallback"] = 1
+	seed.fileLanguages["repo-fallback"] = [][]any{{"text", int64(1)}}
+	seed.fileIndexedAt["repo-fallback"] = seed.built.Add(-1 * time.Hour)
+	seed.entityRows["repo-fallback"] = [][]any{
+		{"function", int64(2), seed.built.Add(-1 * time.Hour)},
+	}
+	return seed
 }

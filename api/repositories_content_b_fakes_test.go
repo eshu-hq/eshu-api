@@ -25,9 +25,12 @@ import (
 // silent pass. The graph legs the L4 serves issue — the
 // selector match (Run and RunSingle over $repo_selector), the
 // repository base row (RunSingle over {id: $repo_id}), and the
-// coverage graph-stats read (RunSingle over the same {id:
-// $repo_id} shape) — already dispatch in the L1 graph fake
-// (api/repositories_pg_graph_test.go).
+// coverage graph-stats read (RunSingle over the REPO_CONTAINS
+// cypher, returning file_count/entity_count) — dispatch in the
+// L1 graph fake (api/repositories_pg_graph_test.go) on
+// SEPARATE arms: the stats cypher matches first so a base-row
+// column rename cannot silently satisfy it, and the stats arm
+// serves seed-wired counts instead of the identity row.
 
 // errFakeHonorCtx is the failure-injection marker that makes
 // the fake honor the query context instead of answering from
