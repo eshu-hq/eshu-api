@@ -407,6 +407,12 @@ func (s *server) build() (*boot, error) {
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
+	// The divergence-findings lane (#380) rides dark behind its own
+	// flag over the shared stores above: ON serves findings locally
+	// through core's findings mount, OFF keeps the core forward.
+	if err := applyCodeDivergenceFindingsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
+		return fail(err)
+	}
 	// The status lane (#289 pilot) rides dark behind its own flag.
 	// ON builds the coreserve library mux once — over the status
 	// reader pool when its runtime probed one ready, store-free
