@@ -125,3 +125,20 @@ bounded latency multiplier, not lost legs
 (`BenchmarkImpactTraceConsumerSearchFanout`: ~3.7 ms/op at
 pool 2 vs ~1.4 ms/op at pool 5 on 1 ms statements). Neither
 route's flip is stopped by it (census L7 outcome).
+
+## Repositories L1 PG pair (paired bench, dest-side only)
+
+`BenchmarkRepositoriesL1LocalRead` vs
+`BenchmarkRepositoriesL1RelayRead`
+(`api/repositories_pg_bench_test.go`) pairs the flag-ON local
+lane (fixed-body fake library, graph- and db-ready) against the
+flag-OFF forward (in-process stub core) for the two flipped PG
+routes (`GET /api/v0/repositories`, `GET
+/api/v0/repositories/{repo_id}/freshness`) through the same
+production chain, so the numbers isolate the seam's dest-side
+cost — graph, Postgres, core, and network time are excluded and
+no production wall-time claim rides them. Dest-side cost only,
+2000 iterations: local ~6.2-6.3 us/op per route vs relay
+~45.8-46.1 us/op — local ran below the relay bound on both
+routes; absolute numbers ride the escrowed live proof (census
+L1 outcome).

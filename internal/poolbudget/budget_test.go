@@ -328,7 +328,7 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	// the repositories reader pool (default 2) joins as the tenth
 	// primary-line consumer. The nine sibling defaults (45) already
 	// refuse; with the repositories reader the full default set is
-	// 47 of 33 (1025), fourteen over. The repositories source
+	// 47 of 33 (1027), fourteen over. The repositories source
 	// validates the full ten-term sum as the last opener; the
 	// impact source's nine-term check becomes a prefix.
 	if got := PrimaryLine(47).Total(); got != 1027 {

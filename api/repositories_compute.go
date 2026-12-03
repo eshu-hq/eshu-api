@@ -32,11 +32,10 @@ import (
 // or an unready store answers the local 503, never the relay
 // (ADR-0002 binary ownership). Each leaf flips only its named
 // routes in the repositories switch; the routes still forwarding
-// behind the same flag are untouched. In L0 the switch names no
-// route, so the whole family still forwards — the routed L0
-// guarantee is forward-identical OFF==ON, and the 503s the
-// vehicle matrix pins are the local lane's answer once a route
-// is flipped, not routed L0 behavior.
+// behind the same flag are untouched. L1 names the two PG legs
+// (#257 list, #264 freshness); the 503s the vehicle matrix pins
+// are the local lane's answer on a flipped route, not routed
+// behavior.
 //
 // Readiness splits by store class from the first vehicle: a
 // graph-only route is handed to the mux iff the mux built and the
@@ -158,10 +157,10 @@ func (s *Server) WithRepositoriesDBReady(ready bool) *Server {
 // documentation, infra, package_registry, evidence,
 // investigation_workflows, and playbooks families. The
 // repositories switch is the only place a repositories route can
-// reach the local lane: in L0 it names no flipped route, so every
-// repositories entry keeps the core forward until its leaf flips
-// it there (L1–L5 add per-route entries; the catalog row is never
-// named).
+// reach the local lane: L1 names the two PG legs there
+// (#257 list, #264 freshness); the catalog row is never named,
+// and every other repositories entry keeps the core forward
+// until its leaf flips it.
 func (s *Server) d4RepositoriesTerminal(entry d4Route) http.HandlerFunc {
 	if entry.Family != "repositories" {
 		return s.serveD4Terminated
@@ -170,12 +169,20 @@ func (s *Server) d4RepositoriesTerminal(entry d4Route) http.HandlerFunc {
 }
 
 // repositoriesWaveTerminal picks the terminal for one repositories
-// wave entry. L0 names no flipped route: every entry keeps the
-// core forward. Each leaf adds its flipped paths here behind the
+// wave entry. Each leaf adds its flipped paths here behind the
 // flag switch, one `case` per route (the arbiter rejected a single
-// all-10 switch for the flip set).
-func (s *Server) repositoriesWaveTerminal(_ d4Route) http.HandlerFunc {
-	return s.serveD4Terminated
+// all-10 switch for the flip set). L1 flips the two PG legs
+// (#257 list, #264 freshness); the catalog row and every other
+// repositories entry keep the core forward.
+func (s *Server) repositoriesWaveTerminal(entry d4Route) http.HandlerFunc {
+	switch entry.Path {
+	case repositoriesListPath:
+		return s.serveRepositoriesListRouted
+	case repositoriesFreshnessPath:
+		return s.serveRepositoriesFreshnessRouted
+	default:
+		return s.serveD4Terminated
+	}
 }
 
 // serveRepositoriesLocalAs is the testable core of the local lane;
