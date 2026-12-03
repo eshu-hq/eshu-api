@@ -100,14 +100,10 @@ import (
 // local graph and store spans come from the library's own
 // QueryRunner and instrumented stores.
 
-const (
-	// repositoriesStoryPath is #266 (Graph + PG read model +
-	// run correlations + facets: the whole story serve).
-	repositoriesStoryPath = "/api/v0/repositories/{repo_id}/story"
-)
-
-// serveRepositoriesStoryRouted is the #266 flag switch,
-// hung off the untouched storyReadGate: flag OFF keeps the
+// serveRepositoriesStoryRouted is the #266 flag switch
+// (`GET /api/v0/repositories/{repo_id}/story`, Graph + PG
+// read model + run correlations + facets), hung off the
+// untouched storyReadGate: flag OFF keeps the
 // byte-for-byte terminated forward, flag ON serves the
 // shared-key class locally. Foreign classes never reach this
 // switch — the gate relays them explicitly first — and
