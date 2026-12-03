@@ -273,6 +273,49 @@ func TestDeadCodeInvestigateDenyBranch(t *testing.T) {
 	}
 }
 
+// TestDeadCodeInvestigateOnCatalogDivergence pins the named catalog
+// divergence: only the corpus-wide investigate shape resolves
+// without a catalog (Neo4j is nil in the lane deps and the coverage
+// reads need the opened pools), so a repo-scoped selector answers
+// core's own coverage-read 500 and a name/slug selector answers
+// core's own selector-lookup 500, where prod answers 200. Parity
+// still holds because the reference runs the same handler:
+// production and reference agree byte for byte on every leg with
+// zero core contact. It kills a lane "fix" that resolves scoped
+// selectors locally (the 500 legs would go 200) and any drift in
+// core's fixed failure messages.
+func TestDeadCodeInvestigateOnCatalogDivergence(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name   string
+		body   string
+		detail string
+	}{
+		{"repo-scoped id", `{"language":"go","repo_id":"repo-1"}`, `"dead-code investigation coverage read failed"`},
+		{"repo-scoped canonical", `{"language":"go","repo_id":"repository:r1"}`, `"dead-code investigation coverage read failed"`},
+		{"name selector", `{"language":"go","repo_id":"my-repo"}`, `"repository selector lookup failed"`},
+	} {
+		handler, _ := deadCodeInvestigateComputeScriptedHandler(t, nil)
+		_, production, core, counter := deadCodeInvestigateComputeServer(t, handler, nil)
+		want := deadCodeInvestigateComputeReferenceAnswer(t, tc.body, "", nil)
+		if want.Code != http.StatusInternalServerError {
+			t.Fatalf("%s: reference = %d %q, want core's 500", tc.name, want.Code, want.Body.String())
+		}
+		rec := serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath, tc.body, "")
+		if rec.Code != want.Code || rec.Body.String() != want.Body.String() {
+			t.Errorf("%s: %d %q, want core's 500 %q", tc.name, rec.Code, rec.Body.String(), want.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), tc.detail) {
+			t.Errorf("%s: body = %q, want core's fixed message %s", tc.name, rec.Body.String(), tc.detail)
+		}
+		if core.hits != 0 {
+			t.Errorf("%s: core hits = %d, want 0", tc.name, core.hits)
+		}
+		counter.AssertZero(t, tc.name)
+	}
+}
+
 // TestDeadCodeInvestigateFlagOffIdentical pins flag-OFF byte
 // identity: with the flag off, the registered wave route answers
 // exactly what the untouched terminated reader answers, so rollback
