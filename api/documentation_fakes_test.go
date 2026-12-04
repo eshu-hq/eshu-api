@@ -30,9 +30,11 @@ import (
 )
 
 // documentationFakeDB is a database whose every statement answers zero
-// rows, or fails when fail is set. queries counts statements started.
+// rows, fails when fail is set, or blocks until its context ends when
+// stall is set. queries counts statements started.
 type documentationFakeDB struct {
 	fail    bool
+	stall   bool
 	queries atomic.Int64
 }
 
@@ -64,8 +66,12 @@ func (documentationFakeConn) CheckNamedValue(*driver.NamedValue) error { return 
 // QueryContext answers the store failure, or zero rows — except the
 // count route's total (Q11, "SELECT COUNT(*) AS total"), an aggregate
 // that always yields one row in PostgreSQL, which answers one zero.
-func (c documentationFakeConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
+func (c documentationFakeConn) QueryContext(ctx context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
 	c.d.queries.Add(1)
+	if c.d.stall {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	if c.d.fail {
 		return nil, errors.New("documentation fake: relation fact_records is unavailable on host internal-db-7")
 	}

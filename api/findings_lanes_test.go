@@ -156,26 +156,33 @@ func TestFindingsLocalGate(t *testing.T) {
 }
 
 // TestFindingsOnStillRequiresACoreOrigin pins the sibling-lane
-// convention the census states: flag ON makes zero core calls, but with
-// no core origin every flipped route answers the local 503 (no
-// Retry-After) before the library is touched, even with both stores
-// ready. Zero core calls is not core independence.
+// convention the censuses state: flag ON makes zero core calls, but
+// with no core origin every flipped route of both wired families
+// answers the local 503 (no Retry-After) before the library is
+// touched, even with both stores ready. Zero core calls is not core
+// independence.
 func TestFindingsOnStillRequiresACoreOrigin(t *testing.T) {
 	t.Parallel()
 
+	var targets []string
 	for _, p := range append([]string{secretsIAMPostureSummaryPath}, secretsIAMFlippedPaths...) {
+		targets = append(targets, p+"?scope_id=S&limit=10")
+	}
+	targets = append(targets, documentationRouteTargets...)
+	for _, target := range targets {
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer("", skeletonTestKey).WithFindingsFlags(FindingsFlags{SecretsIAM: true}).
+		srv := NewServer("", skeletonTestKey).
+			WithFindingsFlags(FindingsFlags{Documentation: true, SecretsIAM: true}).
 			WithFindingsLibrary(library).WithFindingsDBReady(true).WithFindingsGraphReady(true)
 		rec := httptest.NewRecorder()
-		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, p+"?scope_id=S&limit=10"))
+		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, target))
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "core origin is not configured") ||
 			rec.Header().Get("Retry-After") != "" {
 			t.Errorf("%s = %d %q Retry-After %q, want the unconfigured-origin 503 without Retry-After",
-				p, rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
+				target, rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
 		}
 		if got := library.callCount(); got != 0 {
-			t.Errorf("%s: library calls = %d, want 0", p, got)
+			t.Errorf("%s: library calls = %d, want 0", target, got)
 		}
 	}
 }

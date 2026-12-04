@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 // documentationParityTargets is the hermetic census request set.
@@ -210,6 +211,33 @@ func TestDocumentationParityStoreFailure(t *testing.T) {
 				t.Errorf("%s leaks store error text: %q", target, rec.Body.String())
 			}
 		}
+	}
+}
+
+// TestDocumentationBudgetExpiresInPostgresLeg pins what each flipped
+// route answers when the seam's request budget expires inside a
+// PostgreSQL statement: the library writes its own fixed 500, so the
+// seam's budget 503 does not fire, no Retry-After is set, and core is
+// never asked.
+func TestDocumentationBudgetExpiresInPostgresLeg(t *testing.T) {
+	t.Parallel()
+
+	for _, target := range documentationRouteTargets {
+		fake := &documentationFakeDB{stall: true}
+		srv, handler, core, counter := documentationServer(t, documentationMux(t, fake), true)
+		srv.findingsBudget = 50 * time.Millisecond
+		rec := serveSecretsIAMIdentical(handler, target, "", nil)
+		body := rec.Body.String()
+		if rec.Code != http.StatusInternalServerError || rec.Header().Get("Retry-After") != "" || strings.Contains(body, "request budget") {
+			t.Errorf("%s = %d %q Retry-After %q, want the library's fixed 500 alone", target, rec.Code, body, rec.Header().Get("Retry-After"))
+		}
+		if fake.queries.Load() == 0 {
+			t.Errorf("%s: no statement started, the expiry is vacuous", target)
+		}
+		if core.hits != 0 {
+			t.Errorf("%s: core hits = %d, want 0", target, core.hits)
+		}
+		counter.AssertZero(t, "documentation budget expiry in the PostgreSQL leg")
 	}
 }
 
