@@ -129,18 +129,18 @@ ESHU_API_KEY='change-me' /tmp/eshu-api \
 parse, we quietly fall back to the default above rather than failing
 the boot over a header.
 
-While any compute lane is on (a content compute flag today), set
-`ESHU_API_V0_SUNSET_DATE` to exactly core-api's value, or leave it
-unset on both, with no surrounding whitespace. A forwarded `/api/v0/*`
-reply carries core-api's `Sunset` (the relay copies core's headers over
-eshu-api's own), and a locally served one carries eshu-api's, so a
-mismatch makes the header change when a flag flips. core-api trims the
-value and eshu-api does not, so a padded value parses on core-api and
+While any compute lane is on, set `ESHU_API_V0_SUNSET_DATE` to
+exactly core-api's value, or leave it unset on both, with no
+surrounding whitespace. A forwarded `/api/v0/*` reply carries
+core-api's `Sunset` (the relay copies core's headers over eshu-api's
+own), and a locally served one carries eshu-api's, so a mismatch
+makes the header change when a flag flips. core-api trims the value
+and eshu-api does not, so a padded value parses on core-api and
 falls back to the default here. `/api/v1/*` callers lose both
 `Deprecation` and `Sunset` on a route whose flag is on: the forward
-relays the headers core-api stamps on the rewritten `/api/v0/` request,
-and eshu-api never stamps them on `/api/v1/`. That delta is declared in
-`docs/decisions/content-census.md`; the follow-up is
+relays the headers core-api stamps on the rewritten `/api/v0/`
+request, and eshu-api never stamps them on `/api/v1/`. That delta is
+declared in `docs/decisions/content-census.md`; the follow-up is
 `eshu-hq/eshu-api#715`.
 
 ## About the API key
