@@ -114,9 +114,12 @@ verdicts stay core's, on the relay.
 - `coreserve.NewCoreServeMux` at the pinned v0.8.0. No upstream PR.
 - A per-route selector, one `case` per route, behind the untouched
   `d4ReadGate`.
-- A new `api/d4_terminal.go` dispatcher picks the documentation switch
-  and otherwise delegates to `d4RepositoriesTerminal`.
-  `api/repositories_compute.go` stays untouched.
+- A documentation family adds one `case` for its family in
+  `d4FamilyTerminal` (`api/d4_family_terminal.go`, called from
+  `api/router.go`), switching to its own wave terminal. The switch
+  already routes repositories to `repositoriesWaveTerminal` and
+  package_registry to `packageRegistryWaveTerminal`, and everything else
+  to `serveD4Terminated`. `api/repositories_compute.go` stays untouched.
 - The wiring is blocked until PR #699 merges, because `api/router.go:173`
   must change and that PR edits `api/router.go`.
 - One mux shared with the iac and secrets-iam lanes.
@@ -296,7 +299,7 @@ headers, and body byte-equal.
 ## Leaves
 
 Order is proposed here, not ruled. Leaves serialize on
-`api/d4_terminal.go`, the boot chain, and this record.
+`api/d4_family_terminal.go`, the boot chain, and this record.
 
 | Leaf | Scope | Gate |
 |---|---|---|

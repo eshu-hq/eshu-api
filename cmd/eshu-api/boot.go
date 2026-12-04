@@ -341,7 +341,7 @@ func (s *server) build() (*boot, error) {
 	}
 	// #394 secrets lane (dark): ON mounts core's hardcoded-secrets route over the
 	// shared content reader; runs after shared stores, before the status reader
-	// (nine-term prefix; the findings lane's twelve-term check is final).
+	// (nine-term prefix; the package-registry lane's thirteen-term check is final).
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -355,9 +355,9 @@ func (s *server) build() (*boot, error) {
 	// otherwise — and the shared-key class serves locally
 	// (cmd/eshu-api/status_boot.go,
 	// cmd/eshu-api/status_reader_boot.go). It runs before the
-	// impact and repositories readers, so its joint primary-line
-	// check validates its nine-term prefix; the findings
-	// lane's check below is the final full-sum
+	// impact, repositories, findings, and package-registry readers,
+	// so its joint primary-line check validates its nine-term
+	// prefix; the package-registry lane's check is the final full-sum
 	// validation.
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders

@@ -5,10 +5,12 @@ package main
 
 // Repositories reader runtime seams (epic eshu-hq/eshu-api#69
 // repositories wave L0): the memoized source, the eleven-term
-// primary-line budget (this lane validates its prefix; the
-// findings reader opens after it), the probe policy and its closed
-// reasons, the telemetry reuse order, and the boot refusals. Mirrors
-// the impact reader suite (impact_reader_boot_seams_test.go).
+// primary-line budget (this lane is the eleventh term and validates
+// its eleven-term prefix; the findings reader opens after it as the
+// twelfth term and the package-registry reader as the thirteenth and
+// final full-sum validator), the probe policy and its closed reasons,
+// the telemetry reuse order, and the boot refusals. Mirrors the
+// impact reader suite (impact_reader_boot_seams_test.go).
 
 import (
 	"bytes"
