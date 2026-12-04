@@ -50,6 +50,8 @@
 // REQUIRED (not closed by this package, named here so no flag-ON
 // claim outruns it): the graph legs ride the shared graph source, not
 // this pool, and the live least-privilege proof (a role holding only
-// Grants serving each PG-legged route) lands with the leaves that
-// flip a route.
+// Grants serving each PG-legged route) is outstanding for every
+// package-registry leaf. No live test exists and no CI lane runs one;
+// docs/decisions/package-registry-census.md records it under
+// "Deferred live proof (all package-registry leaves)".
 package packageregistryread

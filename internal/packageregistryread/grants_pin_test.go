@@ -35,8 +35,10 @@ import (
 // package-registry-read manifest, so the dest manifest rests on
 // having read exactly this code; any edit to a pinned file, a
 // comment included, needs a reviewed re-census of grants.go and a
-// re-pin of this file. The live proof (a live lane serving each
-// PG-legged route as a role holding only Grants) is the second guard.
+// re-pin of this file. A live lane serving each PG-legged route as a
+// role holding only Grants would be a second guard, but it is
+// outstanding (see "Deferred live proof" in the package-registry
+// census), so until it exists this pin is the only guard.
 var pinnedCensusSources = map[string]string{
 	"internal/query/package/registry/aggregates.go":                             "35ffea063279844b3dcfd6acaafed463729c74cc9a9efb8e1d310cc572443262",
 	"internal/query/package/registry/aggregates_handler.go":                     "9086e0ab5000adbce05b1d6c29bb726eb721b589b61e7986103a07815c82da5f",
@@ -82,7 +84,8 @@ var pinnedCensusSources = map[string]string{
 // store method without touching the censused SQL file, so these
 // files are pinned too. What this proves is exactly
 // byte identity of the dispatch code against the censused parent;
-// the live proof is the guard for completeness.
+// completeness against a live role is the deferred live proof in the
+// package-registry census, which this pin does not substitute for.
 var legDispatchSources = []string{
 	"internal/query/package/registry/handler.go",
 	"internal/query/package/registry/read_admission.go",
