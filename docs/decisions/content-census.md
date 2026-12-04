@@ -45,8 +45,10 @@ Recorded on `eshu-hq/eshu-api#403`:
 seven ops: recover; if nothing was written, answer a fixed local 500 in the standard envelope, else
 abort the connection. The fixed message names no store, input or panic text. Emit one error log,
 one span error and one counter increment labelled by route only; the log carries the panic's Go
-type and stack frames, not the panic value text. No dest-side range check and no pin bump. Other
-lanes' missing recovery is `eshu-hq/eshu-api#702`.
+type and stack frames, not the panic value text. The `internal/otelsdk` tracer provider records no
+SDK panic exception event on any span, so a library span ending under a panic carries no panic
+value. No dest-side range check and no pin bump. Other lanes' missing recovery is
+`eshu-hq/eshu-api#702`.
 
 ### Shared-key identity lookup (binding ruling amendment)
 

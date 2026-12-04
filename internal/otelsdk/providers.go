@@ -134,7 +134,10 @@ func New(ctx context.Context, cfg Config) (*Providers, error) {
 		}
 	}
 	if spans != nil {
-		p.tracer = sdktrace.NewTracerProvider(sdktrace.WithResource(res), sdktrace.WithBatcher(spans))
+		// A panic value can echo request values, and library spans use
+		// this provider, so span.End must not record it.
+		p.tracer = sdktrace.NewTracerProvider(sdktrace.WithResource(res), sdktrace.WithBatcher(spans),
+			sdktrace.WithoutPanicRecording())
 	}
 	return p, nil
 }

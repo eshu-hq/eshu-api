@@ -20,6 +20,8 @@
 // environment itself. It speaks gRPC only and never reads the protocol
 // variables, so New refuses a non-grpc OTEL_EXPORTER_OTLP[_TRACES]_PROTOCOL
 // instead of exporting over a protocol the operator did not ask for.
+// The provider records no SDK panic exception event on any span, so a
+// library span ending under a panic carries no panic value.
 //
 // RegisterDBStats publishes database/sql pool statistics for one named
 // pool. RegisterConnectFailures exports a zero-baseline
