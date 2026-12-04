@@ -24,9 +24,12 @@ import (
 // Telemetry matches the code dark lanes: the lane files its dispatch
 // outcome on the native lane (local_ok / local_503 /
 // local_retryable_503 with local latency, core latency zero) and the
-// family authorizer decision; store-query spans come from the content
-// reader pool's connector (internal/contentread, one "content read"
-// span per statement); the boot logs the wiring once. An operator finds
+// family authorizer decision; every library call runs inside one
+// eshu-api.content.local span, and a library panic is contained there
+// (api/content_panic.go: fixed 500 or connection abort, one log, one
+// span error, one route-labeled counter row); store-query spans come
+// from the content reader pool's connector (internal/contentread, one
+// "content read" span per statement); the boot logs the wiring once. An operator finds
 // a content dark-lane failure from the dispatch outcome series plus
 // those spans, never from a core-origin call (there are none on this
 // path). No body value is read, logged, or labeled here.
@@ -105,7 +108,7 @@ func (s *Server) serveContentLocalAs(w http.ResponseWriter, r *http.Request, all
 	default:
 		ctx, cancel := context.WithTimeout(r.Context(), s.contentCompute.requestBudget())
 		defer cancel()
-		s.contentCompute.library.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+		s.serveContentLibrary(coreserve.ContextWithSharedAuthContext(ctx), sw, r, route)
 		if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			// The library returned without writing after the budget
 			// expired: answer the retryable 503 instead of filing

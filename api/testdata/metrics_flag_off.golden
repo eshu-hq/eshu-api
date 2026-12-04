@@ -18,6 +18,8 @@
 # TYPE eshu_api_admin_mutation_lane_total counter
 # HELP eshu_api_terminal_failure_reads_total Flag-gated terminal-failure reads served locally, by closed operation and result.
 # TYPE eshu_api_terminal_failure_reads_total counter
+# HELP eshu_api_content_library_panics_total Content compute library panics the local lane contained, by route.
+# TYPE eshu_api_content_library_panics_total counter
 # HELP eshu_api_audit_drops_total Swallowed audit-append failures observed through the Leaf A drop-observer hook.
 # TYPE eshu_api_audit_drops_total counter
 eshu_api_audit_drops_total 0

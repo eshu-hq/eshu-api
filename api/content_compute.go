@@ -6,6 +6,8 @@ package api
 import (
 	"net/http"
 	"time"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Content local-compute host (epic eshu-hq/eshu-api#69, content
@@ -137,6 +139,9 @@ type contentComputeHost struct {
 	providerProfiles bool
 	// budget overrides ContentRequestBudget when positive (tests).
 	budget time.Duration
+	// tracerProvider overrides the otel global tracer provider for the
+	// content span when non-nil (tests).
+	tracerProvider trace.TracerProvider
 }
 
 // contentComputeIndex returns the table position of path.

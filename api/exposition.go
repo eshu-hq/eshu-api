@@ -193,6 +193,9 @@ func (t *Telemetry) render() string {
 	writeCounter("eshu_api_terminal_failure_reads_total",
 		"Flag-gated terminal-failure reads served locally, by closed operation and result.", terminalFailureRows)
 
+	writeCounter("eshu_api_content_library_panics_total",
+		"Content compute library panics the local lane contained, by route.", snap.contentPanicRows())
+
 	writeCounter("eshu_api_audit_drops_total",
 		"Swallowed audit-append failures observed through the Leaf A drop-observer hook.",
 		[]string{"eshu_api_audit_drops_total " + strconv.FormatUint(snap.auditDrops, 10)})
