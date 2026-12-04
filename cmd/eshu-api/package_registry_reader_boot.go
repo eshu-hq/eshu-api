@@ -153,12 +153,14 @@ func (rt *packageRegistryReaderRuntime) packageRegistryPrimaryLine(own int) []pr
 //     coreserve probe cannot judge these columns — see
 //     internal/packageregistryread/probe.go). Only a compatible
 //     verdict serves; any other outcome is a missing piece, so
-//     the PG-legged routes answer the local 503 until the next
-//     restart. In this vehicle the library mux is built only with
-//     both graph and this probed pool, so that is the local 503 on
-//     every package-registry route; the graph-only count and
-//     inventory routes are not exempt until a leaf builds the mux
-//     with a nil DB and proves they never touch PG.
+//     every flipped PG-legged route answers the local 503 until the
+//     next restart. In this vehicle the library mux is built only
+//     with both graph and this probed pool, and no route is flipped,
+//     so all seven routes still forward to core; each leaf's flip is
+//     what turns the missing piece into the local 503. The
+//     graph-only count and inventory routes are not exempt until a
+//     leaf builds the mux with a nil DB and proves they never touch
+//     PG.
 func (rt *packageRegistryReaderRuntime) build() (*packageRegistryReader, []string, error) {
 	cfg, err := packageregistryread.LoadConfig(rt.getenv)
 	if err != nil {
@@ -218,8 +220,8 @@ func (rt *packageRegistryReaderRuntime) build() (*packageRegistryReader, []strin
 // probePackageRegistryRole runs one bounded boot probe of the reader role
 // and applies the sibling lane-gate policy: compatible passes;
 // absent, incompatible, or any probe failure returns one missing
-// piece, so the PG-legged routes answer the local 503 and never
-// run with an unprobed role. It never refuses the boot, so a
+// piece, so every flipped PG-legged route answers the local 503 and
+// never runs with an unprobed role. It never refuses the boot, so a
 // primary outage at boot leaves the PG legs unconfigured until
 // the next restart. Every outcome logs one line with a closed
 // reason; the missing list names only census tables and

@@ -73,9 +73,10 @@ type packageRegistryLane struct {
 	// dbReady reports whether the library was built over a probed
 	// package-registry reader pool. In this vehicle the library is
 	// built only when both graph and pool are ready, so a missing
-	// pool is the local 503 on every route; needsDB is the per-route
-	// gate a flipped route will use once the boot may build the mux
-	// without a pool.
+	// pool leaves every flipped route on the local 503. No route is
+	// flipped in this vehicle, so all seven still forward to core;
+	// needsDB is the per-route gate a flipped route will use once the
+	// boot may build the mux without a pool.
 	dbReady bool
 	// budget bounds one library call. Zero is
 	// PackageRegistryRequestBudget; tests shorten it.
@@ -141,8 +142,11 @@ func (s *Server) WithPackageRegistryGraphReady(ready bool) *Server {
 // chaining. Default (zero value) is not ready: flag-ON PG-legged
 // calls answer the local 503 before the library is touched. The
 // vehicle boot builds the library only with both graph and pool, so
-// a missing pool is the local 503 on every package-registry route;
-// the per-route needsDB split exists for leaves that relax that.
+// a missing pool leaves every flipped route on the local 503. No
+// route is flipped in this vehicle (all seven still forward to
+// core), so each leaf's flip is what turns a missing piece into the
+// local 503; the per-route needsDB split exists for leaves that
+// relax the both-pieces build.
 func (s *Server) WithPackageRegistryDBReady(ready bool) *Server {
 	s.packageRegistry.dbReady = ready
 	return s
