@@ -7,7 +7,8 @@ package api
 // leaf, #271): the four flags, the per-route selector, the readiness
 // gate, the request budget, and the dispatch outcomes. The flipped
 // routes are the five secrets/IAM GETs (four PG-only, posture-summary
-// PG plus graph); every documentation and IaC route keeps forwarding.
+// PG plus graph). The documentation routes flip on their D4 entries
+// (documentation_lane_test.go); every IaC route keeps forwarding.
 
 import (
 	"net/http"
@@ -77,7 +78,9 @@ func TestFindingsFlagsParseLikeSiblings(t *testing.T) {
 // TestFindingsSelectorFlipsExactlyTheFiveRoutes pins the selector over
 // the W8a wave table: exactly the five secrets/IAM GETs reach the
 // findings lane; every other wave entry keeps its existing terminal.
-// The documentation and IaC selectors are empty so far.
+// The documentation selector claims only D4 entries
+// (TestDocumentationSelectorClaimsExactlyTheSixRoutes); the IaC
+// selector is empty.
 func TestFindingsSelectorFlipsExactlyTheFiveRoutes(t *testing.T) {
 	t.Parallel()
 
@@ -96,7 +99,7 @@ func TestFindingsSelectorFlipsExactlyTheFiveRoutes(t *testing.T) {
 			t.Errorf("%s %s: findings selector claims = %v, want %v", entry.Method, entry.Path, got, flipped[entry.Path])
 		}
 		if srv.documentationTerminal(entry.Path) != nil || srv.iacTerminal(entry.Path) != nil {
-			t.Errorf("%s: the documentation and IaC selectors must be empty in PR1", entry.Path)
+			t.Errorf("%s: no W8a entry belongs to the documentation or IaC selectors", entry.Path)
 		}
 	}
 	if claimed != len(flipped) {
@@ -104,7 +107,6 @@ func TestFindingsSelectorFlipsExactlyTheFiveRoutes(t *testing.T) {
 	}
 	for _, p := range []string{
 		"/api/v0/iac/resources", "/api/v0/iac/dead",
-		"/api/v0/documentation/findings", "/api/v0/documentation/facts",
 	} {
 		if srv.findingsTerminal(p) != nil {
 			t.Errorf("%s: claimed by the findings selector, want the existing forward", p)
