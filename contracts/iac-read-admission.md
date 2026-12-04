@@ -174,7 +174,7 @@ five of the six routes when it is on: `GET /api/v0/iac/resources`,
 `POST /api/v0/iac/management-status`,
 `POST /api/v0/iac/management-status/explain`, and
 `POST /api/v0/iac/terraform-import-plan/candidates` stop forwarding and
-are served locally by the pinned coreserve library mux (v0.8.0) over
+are served locally by the pinned coreserve library mux (v0.8.1) over
 the shared findings reader pool (`internal/findingsread`, column-level
 SELECT grants in `grants_iac.go`) and, for resources only, the shared
 graph `QueryRunner` (`internal/graphread`). `POST /api/v0/iac/dead`

@@ -9,6 +9,9 @@ behavior and claims no compute ownership (ADR-0002 section 1).
 
 Pins: `github.com/eshu-hq/eshu/go/coreserve` v0.8.0,
 `github.com/eshu-hq/eshu/go` v0.0.0-20261202222436-ee2db95fe2ec.
+Re-verified at coreserve v0.8.1 (parent 6c4ebd579a0a): the sources
+digest-pinned in `internal/findingsread/grants_documentation_pin_test.go`
+are byte-identical, so only its version constants move.
 `pin:` paths below are under `internal/query/` of that module. All six
 issues were OPEN when this census was taken.
 
