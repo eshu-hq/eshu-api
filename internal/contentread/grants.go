@@ -17,7 +17,7 @@ import (
 // library builds the content reader and ContentHandler from
 // CoreServeDeps.DB (internal/query/serve_router.go), and
 // ContentHandler.Mount registers the seven paths
-// (internal/query/contentread/content_handler.go). coreserve v0.8.0
+// (internal/query/contentread/content_handler.go). coreserve v0.8.1
 // exports no content-read manifest, so the rows are dest-authored —
 // in core's grant vocabulary: Statement renders each row, so no GRANT
 // text is copied.

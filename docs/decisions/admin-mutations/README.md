@@ -170,7 +170,8 @@ apilib ports to coreserve.
   exports the
   11th registry row (`AdminMutationRepositoryRetirements`,
   `MountAdminRepositoryRetirements`, `AdminMutationObjectSequence`):
-  `POST /api/v0/admin/repository-retirements`, audits, 104 grants. The
+  `POST /api/v0/admin/repository-retirements`, audits, 104 grants (106 at
+  the v0.8.1 pin). The
   satellite wires that surface in the #333 lane (dark by default):
   eshu-hq/eshu-api#333 owns the wirer, the role and the live proof. The re-pinned probe embeds 404
   migrations, so an environment with an admin-mutation lane ON needs its

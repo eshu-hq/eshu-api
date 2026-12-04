@@ -1272,3 +1272,34 @@ live-postgres-status CI job gains the Neo4j service so the
 dual-store proofs run there; the graphread proof stays in
 live-neo4j. Further measured numbers land in the PR body, not
 here.
+
+## Re-census at coreserve v0.8.1 (parent 6c4ebd579a0a)
+
+Taken against parent `v0.0.0-20261203190035-6c4ebd579a0a`
+(`go/coreserve` v0.8.1, tag on eshu-hq/eshu 8de5177c20). Three pinned sources
+moved:
+
+- `status_queries.go`: `generationTransitionsQuery` picks the five
+  newest transitions in a `MATERIALIZED` CTE over
+  `scope_generations` before it joins `ingestion_scopes`. Same
+  columns, same output order. No grant change.
+- `reducer_queue_readiness_sql.go` (eshu#11941): the readiness gate
+  now reads the trigger-maintained `domain_readiness_gates`
+  (`gate_class`, `gate_unit_id`, `generation_id`, `ready`,
+  `scope_id`) through a new `reducer_claim_readiness_domains` CTE,
+  in place of `graph_projection_phase_state`.
+- `source_backpressure_probe.go`: the claimable-signal statement
+  declares that CTE. Its `claimableReadySQL` uses the new gate, so
+  the statement reads `domain_readiness_gates`.
+
+`grants.go` adds one row: SELECT (`gate_class`, `gate_unit_id`,
+`generation_id`, `ready`, `scope_id`) on `domain_readiness_gates`.
+The `graph_projection_phase_state` row stays, because the blockage
+CTEs in `status_blockage.go` (unchanged) still read it directly.
+Migration `415_domain_readiness_gates.sql` joins the digest pins
+(62 files; the header said 65 before this change while the map held
+61). The claimable-signal statement runs whenever core has engaged a
+pacing latch. That is database state (an engaged
+`workflow_claim_pacing` row), not a setting of this lane, so the new
+row is required: without it the status read fails while a latch is
+engaged.

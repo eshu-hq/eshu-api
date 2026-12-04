@@ -165,7 +165,7 @@ func TestRepositoryRetirementsLaneRegistryMissRefusesBoot(t *testing.T) {
 // TestRepositoryRetirementsLaneOperationNamesAgree pins the op identity
 // core's registry, the host table, and the writer families share, plus
 // the measured shape of the row this lane mounts: one POST route with
-// audits, 104 grants, the 40 DELETE tables, exactly one sequence row,
+// audits, 106 grants, the 41 DELETE tables, exactly one sequence row,
 // and no replay-ledger, governance-audit, or tombstone-delete row.
 func TestRepositoryRetirementsLaneOperationNamesAgree(t *testing.T) {
 	t.Parallel()
@@ -179,8 +179,8 @@ func TestRepositoryRetirementsLaneOperationNamesAgree(t *testing.T) {
 		if manifest.Method != "POST" || manifest.Path != "/api/v0/admin/repository-retirements" || !manifest.Audits {
 			t.Fatalf("retirements manifest route = %s %s audits=%v", manifest.Method, manifest.Path, manifest.Audits)
 		}
-		if len(manifest.Grants) != 104 {
-			t.Fatalf("retirements manifest has %d grants, want 104", len(manifest.Grants))
+		if len(manifest.Grants) != 106 {
+			t.Fatalf("retirements manifest has %d grants, want 106", len(manifest.Grants))
 		}
 		deletes := map[string]bool{}
 		sequences := 0
@@ -219,7 +219,8 @@ func TestRepositoryRetirementsLaneOperationNamesAgree(t *testing.T) {
 			"relationship_evidence_facts", "relationship_generations", "relationship_reference_candidate_keys",
 			"repository_refs", "repository_reindex_requests", "repository_selection_observations",
 			"security_alert_reconciliation_keys", "service_materialization_generations", "shared_projection_intents",
-			"shared_projection_unroutable_intents", "supply_chain_impact_scope_pass_state", "supply_chain_impact_write_admission",
+			"shared_projection_unroutable_intents", "supply_chain_impact_asset_dirty_triggers", "supply_chain_impact_scope_pass_state",
+			"supply_chain_impact_write_admission",
 		}
 		if len(deletes) != len(wantDeletes) {
 			t.Fatalf("DELETE tables = %d, want %d: %v", len(deletes), len(wantDeletes), deletes)

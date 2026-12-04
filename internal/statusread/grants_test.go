@@ -73,6 +73,7 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		`GRANT SELECT ("collector_kind", "failure_class", "last_dead_lettered_at", "replay_count", "source_system", "status") ON TABLE "public"."collector_generation_dead_letters" TO "eshu_api_status_read"`,
 		`GRANT SELECT ("completed_at", "created_at", "projection_domain", "reopened_at") ON TABLE "public"."shared_projection_intents" TO "eshu_api_status_read"`,
 		`GRANT SELECT ("acceptance_unit_id", "generation_id", "keyspace", "phase", "scope_id", "source_run_id") ON TABLE "public"."graph_projection_phase_state" TO "eshu_api_status_read"`,
+		`GRANT SELECT ("gate_class", "gate_unit_id", "generation_id", "ready", "scope_id") ON TABLE "public"."domain_readiness_gates" TO "eshu_api_status_read"`,
 		`GRANT SELECT ("actor_class", "decision", "event_type", "occurred_at", "reason_code", "scope_class") ON TABLE "public"."governance_audit_events" TO "eshu_api_status_read"`,
 		`GRANT SELECT ("domain", "engaged", "engaged_at", "signal") ON TABLE "public"."workflow_claim_pacing" TO "eshu_api_status_read"`,
 		`GRANT SELECT ("readmitted_at", "requested_at", "retired_at", "state") ON TABLE "public"."repository_retirements" TO "eshu_api_status_read"`,

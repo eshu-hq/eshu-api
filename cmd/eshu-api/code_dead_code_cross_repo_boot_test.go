@@ -242,7 +242,7 @@ func TestApplyCodeDeadCodeCrossRepoComputeWiresHandlerWithGraph(t *testing.T) {
 	core := screamingCore(t)
 	defer core.Close()
 	stores, db := deadCrossRepoScriptedStores(t)
-	stores.graph = &coreserve.CodeGraph{}
+	stores.graph = openLazyCodeGraphForBoot(t)
 	srv := api.NewServer(core.URL, "key")
 	if err := applyCodeDeadCodeCrossRepoCompute(srv, bootEnv(map[string]string{api.DeadCodeCrossRepoComputeEnvVar: "1"}), (&deadCrossRepoCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
 		t.Fatal(err)

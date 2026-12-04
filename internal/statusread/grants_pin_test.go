@@ -13,10 +13,10 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 65 core files the Grants
+// pinnedCensusSources pins, by sha256, the 62 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261202222436-ee2db95fe2ec, coreserve v0.8.0): the route
+// v0.0.0-20261203190035-6c4ebd579a0a, coreserve v0.8.1): the route
 // handler and its snapshot selection, the serve wiring that builds
 // the status reader (and loads the summary config), the guarded
 // snapshot reader, the snapshot store and every SQL file its
@@ -36,7 +36,9 @@ import (
 // plus the PR4 governance handler, its audit summary statement
 // and row mapping, and the governance_audit_events migration,
 // plus the PR5 index tombstone aggregate and the
-// repository_retirements migration.
+// repository_retirements migration, plus (v0.8.1 re-census) the
+// domain_readiness_gates migration the claimable-signal readiness
+// gate now reads.
 // coreserve exports no status-read manifest, so the dest manifest
 // rests on having read exactly this code; any edit to a pinned
 // file, a comment included, needs a reviewed re-census of grants.go
@@ -54,18 +56,18 @@ var pinnedCensusSources = map[string]string{
 	"internal/status/report.go":                                                              "cd11b563b2894b0c3da6e1336911d398a39956a2a1cf3eab80832c795df403ba",
 	"internal/runtime/postgres/status_reader.go":                                             "706fe848e8e2eb1e960e570349859a60a1966c647b8887a8ee633d5a1b2b55b2",
 	"internal/storage/postgres/status.go":                                                    "92e4a1ace96d89a9188f07ab49f7079c2d9fe02ed920def1815591bcbdbd7735",
-	"internal/storage/postgres/status_queries.go":                                            "c443e94423777ed9d129d02b73c63dc3c973a43d1d0493637c980c036ab51d39",
+	"internal/storage/postgres/status_queries.go":                                            "7a4c56d09203df80ad965742d42c05b6cb2c754f282ca78823b7f7b14a51e113",
 	"internal/storage/postgres/status_active_work_summary.go":                                "5795b5e5c8e36609011319c27d34cc7c8381a31bb817a560007fed7a834c7640",
 	"internal/storage/postgres/status_blockage.go":                                           "4adb9ec4d73fb2ac9e9efe2390b0853675395d74f46c6975c374368c6e7dc1b3",
 	"internal/storage/postgres/status_read_telemetry.go":                                     "a8afddd7bd075f76bc748b44e1d7ff5c1f7d80165075bfd7870cc027dd6da819",
 	"internal/storage/postgres/reducer_generation_filter_sql.go":                             "b4ddfa019e1566b565f583fd5d813f628a3e7e5c7616b9db0017295dd580ebfb",
-	"internal/storage/postgres/reducer_queue_readiness_sql.go":                               "a098ec0430bdf786188e299c051c9eb9e01f96591ae41af4f6a01016991c7405",
+	"internal/storage/postgres/reducer_queue_readiness_sql.go":                               "556a2844d446ac95a94afc080950e7f21722488a56a9b819601e98cf1d8e5814",
 	"internal/storage/postgres/workflow_status.go":                                           "6fc979627853952b53d8ea25529c5dd5348e53de7eb17ebf4bc0eb711d31ef49",
 	"internal/storage/postgres/workflow_backpressure_status.go":                              "0cc33739d2f3b8aa3dd385b19a1ed8973477cf2df164f161f95164dfddb5255c",
 	"internal/storage/postgres/workflow_terminal_failure_status.go":                          "e01ef1ccefcc6e1c6857b80c8fb8e6fd0138793545601c5f185c2be3b93043f7",
 	"internal/storage/postgres/source_pacing_status.go":                                      "463ce336963983fb072d629e73358637a4b6d10222d2b0f185b3d2bb5ee99586",
 	"internal/storage/postgres/source_backpressure.go":                                       "198a1d8b805f9e124d930263499fa80b6247e26375c7f55b7c604cfb9152087f",
-	"internal/storage/postgres/source_backpressure_probe.go":                                 "42fd0366b40f565c3f963df1415eca920ced087537dfdf5cbfa9e47a99432c87",
+	"internal/storage/postgres/source_backpressure_probe.go":                                 "c199e7068a00e1773fb4b8ff7c577d1bd133d5615bbed1990ff7807cdc7a4b58",
 	"internal/storage/postgres/collector_generation_dead_letter_status.go":                   "737134f357966af3e5ae111982dccbad9778273123b2b5f23aca16d8bad86928",
 	"internal/storage/postgres/supply_chain_impact_stuck_partial_status.go":                  "1afb7ba64eda13adf6bb997c95b03db068a333c0317e2304205ee70361d1355e",
 	"internal/storage/postgres/status_aws_cloud.go":                                          "91d86e246fadd5f7d6b047a4d77d0bc62ca453af79ba153f05ca484b0588855d",
@@ -87,6 +89,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/333_projector_source_paced_waits.sql":              "a515c9de888c429b2d5f855d710d80c972929573f383d5548dab74aa30b3a9bb",
 	"internal/storage/postgres/migrations/334_fact_work_items_replay_attempt_baseline.sql":   "01b34d1e47815656588a5e6aa5159a53cf7c0ec526ba3135c85d1174cf5ad735",
 	"internal/storage/postgres/migrations/382_cross_scope_completion_semantic_targeting.sql": "2d8fca4ea4dbc137cf0eba5d3ead364de78fa200b848e4dfcee1da003efd51fe",
+	"internal/storage/postgres/migrations/415_domain_readiness_gates.sql":                    "d154bcc45c4e5bd45f131e9b13fef00ee12223f794dc20f625a37334d0776eb1",
 	"internal/storage/postgres/status_collector_evidence.go":                                 "42f771e102d133b2451b0f413a80823b766303ab74a11c26ab57c98c6f633b5f",
 	"internal/storage/postgres/collector_evidence_summary.go":                                "b02c72e72f03bf5ccae9471173edaca9b8d880129eadd530228b41876782a037",
 	"internal/storage/postgres/terraform/state/status.go":                                    "e369480104e5d6eade7f9d06c90b1767a6db6dd7567f1c7f17915c64dc6fe61d",

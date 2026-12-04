@@ -13,8 +13,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
 )
 
@@ -156,7 +154,7 @@ func TestApplyCodeDivergenceInvestigateComputeSourceErrorRefusesBoot(t *testing.
 func TestBuildCodeDivergenceInvestigateHandlerMountsTheRoute(t *testing.T) {
 	t.Parallel()
 
-	handler, err := buildCodeDivergenceInvestigateHandler(&codeStores{graph: &coreserve.CodeGraph{}})
+	handler, err := buildCodeDivergenceInvestigateHandler(&codeStores{graph: openLazyCodeGraphForBoot(t)})
 	if err != nil || handler == nil {
 		t.Fatalf("build = (%v, %v), want the mounted lane", handler, err)
 	}

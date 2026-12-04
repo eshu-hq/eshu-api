@@ -34,8 +34,9 @@ type rrSeed struct {
 // supersedes it; the scope delete cascades it), content/infra/ref rows
 // (explicit leftover deletes), relationship rows (scope-keyed and
 // generation-keyed leftover deletes), one security-alert key row (the
-// factkeys sidecar prune), and grant rows (the scope-delete cascade),
-// all under prefix.
+// factkeys sidecar prune), one supply-chain asset dirty-trigger row
+// (the asset_scope_id delete the v0.8.1 parent added), and grant
+// rows (the scope-delete cascade), all under prefix.
 func rrSeedRepo(t *testing.T, db *retireLiveDB, prefix string) rrSeed {
 	t.Helper()
 	now := time.Now().UTC()
@@ -83,6 +84,9 @@ VALUES ($1, $2, 'git', 'git', 'repository', $3, 'push', 'test', 'seeded', 'pendi
 VALUES ($1, 1, true, '{evidence_budget}', $2, $3, $3)`, scope, now.Add(-48*time.Hour), now)
 	db.exec(t, `INSERT INTO supply_chain_impact_write_admission (scope_id, generation_id, fencing_token, updated_at)
 VALUES ($1, $2, 1, $3)`, scope, gen, now)
+	db.exec(t, `INSERT INTO supply_chain_impact_asset_dirty_triggers (asset_scope_id, dirty_version, trigger_reason, source_scope_id,
+    enqueued_at, updated_at, coalesced_count)
+VALUES ($1, 1, 'catalog_change', 'vuln://feed', $2, $2, 1)`, scope, now)
 	db.exec(t, `INSERT INTO relationship_generations (generation_id, scope, run_id, status, created_at, activated_at)
 VALUES ($1, $2, 'run-1', 'active', $3, NULL)`, relGen, scope, now)
 	db.exec(t, `INSERT INTO relationship_evidence_facts (evidence_id, generation_id, evidence_kind, relationship_type,

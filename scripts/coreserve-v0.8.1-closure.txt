@@ -1,10 +1,10 @@
-# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.7.0 to v0.8.0 for the code-stores mount surface: CodeGraph/OpenCodeGraph plus the content, search, cypher, relationships, divergence, and dead-code mounts).
+# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.8.0 to v0.8.1 for the parent 6c4ebd579a0a, which embeds 439 migrations, the row count of the QA ledger; eshu-hq/eshu-api#69).
 # Checked by scripts/check-parity.sh: the gate fails on ANY diff
 # between the non-# lines below and the live closure (growth or
 # shrinkage).
 #
 # The pinned runtime closure reaches eshu-hq/eshu ONLY through the
-# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.8.0); every
+# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.8.1); every
 # line below must live under github.com/eshu-hq/eshu/go. Own-module
 # lines (github.com/eshu-hq/eshu-api/...) are filtered out: they are
 # the runtime itself, not upstream closure.
@@ -15,8 +15,9 @@
 # v0.6.2 delta vs v0.6.0: +0 packages (measured: 484 package lines before and after regen; upstream v0.6.2 carries the GitHub login CreateState hash fix plus migration 404, no new packages).
 # v0.7.0 delta vs v0.6.2: +1 package (measured: 484 -> 485 package lines; internal/storage/postgres/retention/cache from the retention row-count cache, migrations 391-399 and 402-403; the code-flow trio mounts add no new packages).
 # v0.8.0 delta vs v0.7.0: +0 packages (measured: 485 package lines before and after regen; upstream v0.8.0 adds 44 names — the CodeGraph/OpenCodeGraph handle plus the content, search, cypher, relationships, divergence, and dead-code mounts — all inside the existing go/coreserve package, no new packages).
+# v0.8.1 delta vs v0.8.0: +1 package (measured: 485 -> 486 package lines; internal/storage/postgres/wake, imported by projector_queue.go and the reducer/recovery stores for the transactional pg_notify wake. Its notify.go runs pg_notify on the caller's own execer; its listener.go can open a pgx connection, but only core's cmd binaries call it, never a pinned mount).
 # Regenerate from the repo root on a clean tree (then commit the result):
-#   { grep '^#' scripts/coreserve-v0.8.0-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.8.0-closure.txt
+#   { grep '^#' scripts/coreserve-v0.8.1-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.8.1-closure.txt
 #
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin
@@ -488,6 +489,7 @@ github.com/eshu-hq/eshu/go/internal/storage/postgres/tenant
 github.com/eshu-hq/eshu/go/internal/storage/postgres/terraform/state
 github.com/eshu-hq/eshu/go/internal/storage/postgres/tfstate
 github.com/eshu-hq/eshu/go/internal/storage/postgres/vulnerability
+github.com/eshu-hq/eshu/go/internal/storage/postgres/wake
 github.com/eshu-hq/eshu/go/internal/storage/postgres/workflow/snapshot
 github.com/eshu-hq/eshu/go/internal/telemetry
 github.com/eshu-hq/eshu/go/internal/telemetry/contract

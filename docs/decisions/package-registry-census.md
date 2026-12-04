@@ -5,7 +5,11 @@ in the `package_registry` section of eshu-hq/eshu-api#69
 (#248-#254), taken against the pins
 `github.com/eshu-hq/eshu/go/coreserve` v0.8.0 and
 `github.com/eshu-hq/eshu/go`
-v0.0.0-20261202222436-ee2db95fe2ec. At this pin all seven rows
+v0.0.0-20261202222436-ee2db95fe2ec. Re-verified at coreserve
+v0.8.1 (tag on eshu-hq/eshu 8de5177c20, parent
+6c4ebd579a0a): all 27 digest-pinned sources are byte-identical, so
+only the version constants in
+`internal/packageregistryread/grants_pin_test.go` move. At this pin all seven rows
 still forward to the core origin (`api/d4_wave.go:117-123`, family
 `package_registry`, `d4ServeGated`); the vehicle flips none.
 Forwarding behind the local gate is not compute ownership

@@ -234,7 +234,7 @@ func TestApplyCodeDeadCodeComputeWiresHandlerWithGraph(t *testing.T) {
 	core := screamingCore(t)
 	defer core.Close()
 	stores, db := deadCodeScriptedStores(t)
-	stores.graph = &coreserve.CodeGraph{}
+	stores.graph = openLazyCodeGraphForBoot(t)
 	srv := api.NewServer(core.URL, "key")
 	if err := applyCodeDeadCodeCompute(srv, bootEnv(map[string]string{api.DeadCodeComputeEnvVar: "1"}), (&deadCodeCountingSource{handler: http.NewServeMux(), stores: stores}).source, nil); err != nil {
 		t.Fatal(err)

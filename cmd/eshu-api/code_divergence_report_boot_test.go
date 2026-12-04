@@ -231,22 +231,24 @@ func TestApplyCodeDivergenceReportComputeCarriesLaneTelemetry(t *testing.T) {
 	}
 }
 
-// TestBuildCodeDivergenceReportHandlerZeroGraphMounts pins the
-// graph-tolerant mount: a stores handle with an unset graph backend
-// still mounts (zero resolves to Neo4j) over the nil content pool,
-// answering core's staying 503, never a forward and never a panic.
-func TestBuildCodeDivergenceReportHandlerZeroGraphMounts(t *testing.T) {
+// TestBuildCodeDivergenceReportHandlerLazyGraphMounts pins the
+// graph-tolerant mount: a stores handle with a lazy, never-dialed
+// graph still mounts over the nil content pool, answering core's
+// staying 503, never a forward and never a panic. The graph comes
+// from OpenCodeGraph, not a zero coreserve.CodeGraph: since the
+// v0.8.1 parent a zero value panics in Reader.
+func TestBuildCodeDivergenceReportHandlerLazyGraphMounts(t *testing.T) {
 	t.Parallel()
 
-	handler := buildCodeDivergenceReportHandler(&codeStores{graph: &coreserve.CodeGraph{}}, nil)
+	handler := buildCodeDivergenceReportHandler(&codeStores{graph: openLazyCodeGraphForBoot(t)}, nil)
 	if handler == nil {
-		t.Fatal("zero-graph build = nil, want the mounted lane")
+		t.Fatal("lazy-graph build = nil, want the mounted lane")
 	}
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost,
 		"/api/v0/code/divergence/report", strings.NewReader(`{"repo_id":"repository:r1","kind":"exact"}`)))
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unavailable") {
-		t.Errorf("zero-graph = %d %q, want core's staying content-unavailable 503",
+		t.Errorf("lazy-graph = %d %q, want core's staying content-unavailable 503",
 			rec.Code, rec.Body.String())
 	}
 }

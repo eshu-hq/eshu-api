@@ -106,7 +106,7 @@ walkthrough, see [Auth setup](../guides/auth-setup.md) and
 | `ESHU_API_ADMIN_WRITE_REINDEX_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `reindex` lane (`eshu-hq/eshu-api#329`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's manifest for the operation plus the schema probe rows. Unset leaves the lane on the local 503 |
 | `ESHU_API_ADMIN_WRITE_REINDEX_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
 | `ESHU_API_ADMIN_WRITE_REFINALIZE_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `refinalize` lane (`eshu-hq/eshu-api#328`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's manifest for the operation plus the schema probe rows. Unset leaves the lane on the local 503. No audit pool is needed for this lane; the audit DSN is ignored when only it is on |
-| `ESHU_API_ADMIN_WRITE_REPOSITORY_RETIREMENTS_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `repository_retirements` lane (`eshu-hq/eshu-api#333`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's 104-row manifest for the operation plus the schema probe rows, on PostgreSQL 18 or newer (the wirer refuses older servers). Unset leaves the lane on the local 503 |
+| `ESHU_API_ADMIN_WRITE_REPOSITORY_RETIREMENTS_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `repository_retirements` lane (`eshu-hq/eshu-api#333`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's 106-row manifest for the operation plus the schema probe rows, on PostgreSQL 18 or newer (the wirer refuses older servers). Unset leaves the lane on the local 503 |
 | `ESHU_API_ADMIN_WRITE_REFINALIZE_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
 | `ESHU_API_ADMIN_WRITE_RECOVER_GENERATIONS_DSN` (env, secret) | Only with that flag on | empty | Writer DSN of the `recover_generations` lane (`eshu-hq/eshu-api#327`). Read only with the flag on. Connect as a non-superuser primary role holding exactly core's 21-row manifest for the operation plus the schema probe rows. Unset leaves the lane on the local 503 |
 | `ESHU_API_ADMIN_WRITE_RECOVER_GENERATIONS_MAX_CONNS` (env) | No | `2` | Per-replica writer pool ceiling, from `2` up; set without the DSN refuses the boot |
@@ -489,7 +489,7 @@ With `ESHU_API_ADMIN_MUTATION_REPOSITORY_RETIREMENTS_COMPUTE` on, `POST
 guard) in this process, with the writer pool
 (`ESHU_API_ADMIN_WRITE_REPOSITORY_RETIREMENTS_DSN`, pool label
 `admin_mutation_repository_retirements`), the audit pool, a passing
-boot schema probe of both roles against core's 104-row manifest (plus
+boot schema probe of both roles against core's 106-row manifest (plus
 the schema probe rows), and PostgreSQL 18 or newer (the wirer reads
 `server_version_num` and refuses older servers); anything missing
 answers the local `503`. The body carries `repositories` (1–25

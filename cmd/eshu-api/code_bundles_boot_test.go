@@ -212,7 +212,7 @@ func TestApplyCodeBundlesComputeOnWiresHandlerOverSharedStores(t *testing.T) {
 	var logs bytes.Buffer
 	src := &bundlesCountingSource{
 		handler: http.NewServeMux(),
-		stores:  &codeStores{graph: &coreserve.CodeGraph{}, contentDB: db},
+		stores:  &codeStores{graph: openLazyCodeGraphForBoot(t), contentDB: db},
 	}
 	srv := api.NewServer(core.URL, "key")
 	if err := applyCodeBundlesCompute(srv, bootEnv(map[string]string{api.CodeBundlesComputeEnvVar: "1"}), src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {

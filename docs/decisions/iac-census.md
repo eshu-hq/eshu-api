@@ -6,6 +6,9 @@ origin (`iacWriteThrough`, `api/iac.go`). This record changes no code.
 
 Pins (`go.mod`): `coreserve` v0.8.0, `apilib` v0.5.0, upstream module
 `github.com/eshu-hq/eshu/go` `v0.0.0-20261202222436-ee2db95fe2ec`.
+Re-verified at `coreserve` v0.8.1 (parent `6c4ebd579a0a`): the sources
+digest-pinned in `internal/findingsread/grants_iac_pin_test.go` are
+byte-identical, so only its version constants move.
 Upstream paths below are relative to that module's `internal/`.
 
 | Issue | Operation | Short name |
