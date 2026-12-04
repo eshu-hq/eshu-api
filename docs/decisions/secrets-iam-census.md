@@ -47,7 +47,12 @@ Recorded as dispatched to this census; later PRs are bound by it.
   Bearer and a session cookie relay; a credential-less request is
   401 with zero core contact.
 - PR train: PR1 is the shared seam plus the four PG-only GETs;
-  posture-summary follows.
+  posture-summary follows. PR1 creates the shared mux, the
+  `internal/findingsread` package, its boot probe and its pool term;
+  the documentation and IaC families depend on it. PR #699 blocks
+  their route flips, not PR1.
+- The boot probe judges the union of every grant manifest compiled
+  into the binary, whatever flags are on.
 
 ## Leaves and classification
 
@@ -192,6 +197,11 @@ RETURN count(*) AS total
 The last statement repeats twice more with `rel.is_cross_account`
 and `rel.is_service_principal` in place of `rel.is_public`.
 
+The posture-summary leaf must add all five to the scanner corpus.
+`graphread.QueryRunner` names every span `graphread.impact_graph_query`
+and shares its slots with the impact lane, so that leaf must also give
+this lane its own span name.
+
 All five pass the dest write-token scanner
 (`graphread.WriteFindings` returned no findings; the relationship
 type name `GRANTS_ACCESS_TO` is not mistaken for `GRANT`). The
@@ -284,9 +294,9 @@ Flag and reader keys are dest's own: `ESHU_API_SECRETS_IAM_COMPUTE`,
 `ESHU_API_FINDINGS_READ_MAX_CONNS`, and the existing
 `ESHU_API_GRAPH_READ_*` set. The graph source is opened by the
 first lane that asks the memoized `graphReadRuntime`
-(`cmd/eshu-api/graph_read_boot.go`), so the posture-summary lane
-must ask for it in its own boot step, as the repositories boot
-does.
+(`cmd/eshu-api/graph_read_boot.go`). The shared findings mux has one
+`Graph` field, so the shared boot step asks for it when either the
+secrets-iam or the IaC flag needs it.
 
 ## P1 empirical probe (v0.8.0)
 
@@ -387,7 +397,7 @@ without `scope_id`, answer 403
 | 499 | caller canceled | written by the shared failure helper | no (code) |
 | 501 / 503 | unsupported profile, nil store | contract error | no; unreachable with this wiring |
 | 503 | dest: flag ON, lane not ready | `backend_unavailable`, no `Retry-After` | no (dest) |
-| 503 | dest: request budget expired | sibling pattern: `Retry-After: 1` | no (dest) |
+| 500 | request budget expired during a PG leg | the library's fixed 500; the seam writes its 503 only when the library wrote nothing | no (code) |
 
 Fixed 500 messages: `secrets/IAM identity trust chain query
 failed`, `… privilege posture observation query failed`,

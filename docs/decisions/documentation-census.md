@@ -300,7 +300,7 @@ Order is proposed here, not ruled. Leaves serialize on
 | Leaf | Scope | Gate |
 |---|---|---|
 | L0 | this census | none |
-| L1 | dispatcher, flag, `internal/findingsread`, `grants_documentation.go`, boot wiring; every route still forwards | PR #699 merged |
+| L1 | dispatcher and `grants_documentation.go` on the shared seam; every route still forwards | the secrets-iam seam PR, and PR #699 merged |
 | L2 | #217 inventory, then #216 count (aggregate store, fact rows only) | L1 |
 | L3 | #218 packet and #213 freshness (single statement, 403/404) | L1 |
 | L4 | #215 findings (also moves the `findings/*` slash spellings) | L1 |
@@ -329,8 +329,8 @@ the active-generation row (plus the denied finding, which aggregates
 exclude by design). `eshu-hq/eshu` `main` 1de1ff6 still has no
 generation predicate.
 
-This migration copies the behavior byte-equal. An upstream issue will
-be filed; none is filed by this record.
+This migration copies the behavior byte-equal. The fix is deferred by
+arbiter ruling as an upstream change; this drive does not make it.
 
 ## Live-enablement blockers
 

@@ -247,7 +247,8 @@ Observed through the probe unless marked.
 | 500 | resources: Postgres candidates but the graph disagrees | 500 `current inventory and graph projection disagree` |
 | 501 | each route, profile `local_lightweight` | 501 |
 | 503 | local: graph not ready, reader not ready, library missing | seam 503 (new, not probed) |
-| 503 / 504 | reader fence, graph outage or deadline | not probed |
+| 503 / 504 | reader fence or graph outage (503), graph deadline (504) | not probed |
+| 500 | PostgreSQL leg deadline, including budget expiry | the library's fixed 500; not probed |
 
 The pinned `production` profile supports every IaC capability, so a
 deployed lane cannot produce 501. The 501 cases are differential
@@ -264,7 +265,11 @@ fixtures only.
   (`writeError`).
 - Store text never reaches the client. A client cancel records 499.
   A reader fence or graph outage maps to 503 with `Retry-After`; a
-  deadline maps to 504 (`writeIaCReadFailure`).
+  graph deadline maps to 504 (`writeIaCReadFailure`). A PostgreSQL
+  deadline, including the seam's request budget, answers the fixed
+  500; the seam writes its own 503 only when the library wrote
+  nothing. Expiry during the ignored `ListRepositories` call or
+  during `Analyze` can still answer 200.
 - Dead selector errors, including an ambiguous selector, are 400.
 - The graph errors resources sees come from `graphread.CoreGraphError`,
   which matches core's sentinels by text.
@@ -324,7 +329,7 @@ request. Five runs; compare medians.
 | G3 | pool wait added per victim request (`sql.DBStats.WaitDuration`) | ≤ 0.50 × baseline victim p95 | pool wait alone must not consume the whole G2 allowance |
 | G4 | victim errors and budget expiries | zero | a starved read is a regression at any latency |
 | G5 | peak `HeapInuse` growth, R = 3 | N = 1: ≤ 256 MiB. N = 2: ≤ 512 MiB | raw content is about 117 MiB per request; the bound allows about 2 × that |
-| G6 | cancel mid-load, and budget expiry | no new statement after the in-flight one; return ≤ 1 s; expiry answers 503 | proves `ctx` stops the loop |
+| G6 | cancel mid-load, and budget expiry | no new statement after the in-flight one; return ≤ 1 s; expiry during a content read answers the library's 500 | proves `ctx` stops the loop |
 | G7 | CPU time of `iacreachability.Analyze` on R = 3 | ≤ 2 s | `Analyze` takes no `ctx`, so the budget cannot interrupt it |
 
 - Any miss means DEFER of dead only. The five other routes proceed.
@@ -344,7 +349,7 @@ request. Five runs; compare medians.
 | Leaf | Content | Depends on |
 |---|---|---|
 | L0 | this census | none |
-| L1 | `internal/findingsread`, `grants_iac.go` + digest pin, probe, `poolbudget` term | shared with documentation, secrets-iam |
+| L1 | `grants_iac.go` + digest pin, added to the shared `internal/findingsread` | the secrets-iam seam PR, which creates the package, probe and `poolbudget` term |
 | L2 | shared mux, `ESHU_API_IAC_COMPUTE`, selector, db-ready seam; pilot unmanaged (#414) | L1, #699 |
 | L3 | status, explain (#411, #412) | L2 |
 | L4 | tfplan (#413) | L2 |
