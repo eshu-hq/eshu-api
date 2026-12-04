@@ -10,9 +10,9 @@ package api
 // over the same scripted graph and Postgres world, and, flag OFF, the
 // bytes of the core forward. The handler reads dependency rows from
 // the graph and, on an EMPTY page only, the collector readiness probe
-// from collector_instances, so the corpus runs over three Postgres
-// worlds: collector configured, not configured, and a failing probe
-// (the library's own readiness_unavailable body). Both Accept shapes,
+// from collector_instances, so the corpus runs over four Postgres
+// worlds: collector configured, not configured, another collector only,
+// and a failing probe (the library's own readiness_unavailable body). Both Accept shapes,
 // truncation with its next_cursor, the cursor pair, the selector and
 // limit 400 shapes, graph failures, the trailing-slash twin, and the
 // v1 alias are compared whole: status, handler-set headers, and body.

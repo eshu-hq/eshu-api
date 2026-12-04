@@ -647,9 +647,10 @@ the other two (`correlations`, `dependency-chains`) keep forwarding.
   200; the cursor pair mid-version, across versions, and past the end;
   the ignored unknown parameter; the 400 shapes (missing, zero,
   negative, over-max, non-numeric `limit`; no selector; either cursor
-  half alone; cursor without selector); the empty page over three
-  Postgres worlds (collector configured -> `ready_zero_results`, not
-  configured or another kind only -> `not_configured`, probe failure ->
+  half alone; cursor without selector); the empty page over four
+  Postgres worlds, three verdicts (collector configured ->
+  `ready_zero_results`, not configured or another kind only ->
+  `not_configured`, probe failure ->
   the library's `readiness_unavailable` 200 with no backend text); a
   graph read failure answering the fixed 500 and a deadline answering
   the shared 5xx verdict; trailing-slash twin and v1 alias. Status,
