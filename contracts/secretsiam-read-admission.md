@@ -8,8 +8,8 @@ contracts: `eshu-api` keeps the HTTP shape and calls this versioned
 port, which the core-owned Postgres stores satisfy jointly, composed
 by the consumer. `eshu-api` never takes a direct store handle through
 this port. The flag-on findings lane (see "Local serving" below) hands
-a `*sql.DB` pool to the pinned core library, which composes its own
-stores.
+a `*sql.DB` pool and, for `posture-summary`, a read-only graph reader
+to the pinned core library, which composes its own stores.
 
 This is the deliberate pin the W8a lane consumes: the pin
 re-declares the five mirrored signatures in this secrets/IAM-scoped
@@ -48,25 +48,38 @@ serving below does not construct that satisfier.
 
 ## Local serving
 
-The separate deliberate proof for direct-store serving of the four
-list reads is the secrets/IAM census and its binding arbiter ruling
+The separate deliberate proof for direct-store serving of the five
+reads is the secrets/IAM census and its binding arbiter ruling
 (`docs/decisions/secrets-iam-census.md`). Under
-`ESHU_API_SECRETS_IAM_COMPUTE` (default off) the four PG-only GETs
-(`identity-trust-chains`, `posture-gaps`,
-`privilege-posture-observations`, `secret-access-paths`) serve a
+`ESHU_API_SECRETS_IAM_COMPUTE` (default off) the five GETs serve a
 shared-key caller locally: `coreserve.NewCoreServeMux` at the pinned
 module version over the findings reader pool, with zero core calls.
-`posture-summary` and every foreign credential class keep the forward
-or relay path. With the flag off all five routes forward as before.
+Four are PG-only (`identity-trust-chains`, `posture-gaps`,
+`privilege-posture-observations`, `secret-access-paths`).
+`posture-summary` (`eshu-hq/eshu-api#271`) also has a graph leg: the
+same pinned handler reads the S3 grant-posture section through the
+eshu-api read-only graph adapter, which this pin does not cover (see
+"Explicitly OUT" below). Every foreign credential class keeps the
+relay path. With the flag off all five routes forward as before. The
+lane still requires a configured core origin.
+
+The local errors are a 503 without `Retry-After` while the lane or a
+store it needs is not ready, a 503 with `Retry-After: 1` when the
+request budget expires with nothing written, and otherwise the
+library's own bytes. A caller deadline that expires inside the graph
+leg is the library's fixed 500, as core answers
+(`contracts/w8a-termination.md`,
+`docs/decisions/secrets-iam-graph-errors.md`).
 
 The pin still governs the read method set and its shape: the five
-signatures are unchanged and the version stays `v0`. The SQL and the
-response shape are those of the pinned library's handlers and stores,
-not a re-implementation here. `TestPinnedSecretsIAMSources`
-(`internal/findingsread`) fails when those sources change, and
-`TestSecretsIAMParityShaped` (`api/`) holds the flag-on bytes equal to
-the standalone library mux and to the flag-off forward from a test
-origin running that mux. Neither is a live-core proof.
+signatures are unchanged and the version stays `v0`. The SQL, the
+Cypher, and the response shape are those of the pinned library's
+handlers and stores, not a re-implementation here.
+`TestPinnedSecretsIAMSources` (`internal/findingsread`) fails when
+those sources change. `TestSecretsIAMParityShaped` and
+`TestSecretsIAMSummaryParityShaped` (`api/`) hold the flag-on bytes
+equal to the standalone library mux and to the flag-off forward from a
+test origin running that mux. Neither is a live-core proof.
 
 ## Read surface
 
@@ -82,7 +95,9 @@ but cannot acquire a write it did not bargain for through it.
   `posture-gaps`) admit through their re-declared store lists.
 - `posture-summary` admits through `SummarizeSecretsIAMPosture`;
   the S3 external-principal grant section blends core-side on the
-  forwarded call from the handler's own `GrantPosture` handle.
+  forwarded call from the handler's own `GrantPosture` handle. On the
+  flag-on local terminal the same pinned handler blends it inside
+  `eshu-api` over the dest graph adapter.
 
 Explicitly OUT of this pin, recorded not silently assumed (each
 keeps its own standing until a deliberate pin covers it):
@@ -94,7 +109,12 @@ keeps its own standing until a deliberate pin covers it):
   grant method in the frozen set, so a dest consumer cannot acquire
   graph reads through it. The handler keeps blending the graph
   section from its own `GrantPosture` handle, which stays `nil`-safe
-  (the section omits instead of failing the rollup).
+  (the section omits instead of failing the rollup). The local
+  `posture-summary` terminal gets its graph reads from the census
+  ruling and the dest adapter, not from this port. Through that
+  library mux a nil graph answers 500, not an omitted section (census
+  "P1 empirical probe"), so the lane answers its local 503 while the
+  graph is not ready.
 - The grant checks, the fixed failure messages, and the capability
   profile are handler behavior, not port shape: there is no method
   set to freeze.
@@ -104,8 +124,8 @@ keeps its own standing until a deliberate pin covers it):
 The secrets/IAM legs terminate in the W8a lane (see
 `contracts/w8a-termination.md`): shared-key callers terminate on the
 native lane ahead of the generic proxy with byte parity to the
-relay (the four list reads answer locally instead when the flag above
-is on), while scoped-token, OIDC-bearer, and browser-session classes
+relay (all five answer locally instead when the flag above is on),
+while scoped-token, OIDC-bearer, and browser-session classes
 relay explicitly until D8-grade parity. The pin is recorded here
 first so the termination lane consumes a minted pin, never an
 unminted one.

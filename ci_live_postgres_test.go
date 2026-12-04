@@ -65,8 +65,8 @@ func TestLivePostgresJobShape(t *testing.T) {
 	for _, want := range []string{
 		"set -euo pipefail",
 		`listing="$(go test -race "${pkgs[@]}" -list 'Live')"`,
-		`mapfile -t proofs < <(grep '^Test' <<<"$listing" | grep -v '^TestSupplyChain' | grep -v '^TestStatus' | grep -v '^TestImpactCombinedLive$')`,
-		`go test -race "${pkgs[@]}" -run 'Live' -skip '^Test(SupplyChain|Status|ImpactCombinedLive)' -count=1 -timeout 5m -v`,
+		`mapfile -t proofs < <(grep '^Test' <<<"$listing" | grep -v '^TestSupplyChain' | grep -v '^TestStatus' | grep -v '^Test.*CombinedLive$')`,
+		`go test -race "${pkgs[@]}" -run 'Live' -skip '^Test(SupplyChain|Status|.*CombinedLive$)' -count=1 -timeout 5m -v`,
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("live-postgres run lacks %q", want)

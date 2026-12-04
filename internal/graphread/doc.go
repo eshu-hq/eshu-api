@@ -8,10 +8,15 @@
 // GET /api/v0/admin/delta-union/completeness, the pinned apilib
 // DeltaUnionGraphRunner port), and the general QueryRunner for the
 // impact read family (eshu-hq/eshu-api#415 pilot, the pinned coreserve
-// GraphQuery port). cmd/eshu-api opens the shared source only when a
-// compute flag that needs it is on (ESHU_API_DELTA_UNION_COMPUTE or
-// ESHU_API_IMPACT_COMPUTE, both dark by default): both flags off, this
-// package is never loaded or opened, and it has zero runtime effect.
+// GraphQuery port). The findings lane reuses that QueryRunner for the
+// secrets/IAM posture-summary grant section (eshu-hq/eshu-api#271),
+// derived with its own store span name (WithSpanName,
+// FindingsSpanName) on the same slots. cmd/eshu-api opens the shared
+// source only when a compute flag that needs it is on (among them
+// ESHU_API_DELTA_UNION_COMPUTE, ESHU_API_IMPACT_COMPUTE, and
+// ESHU_API_SECRETS_IAM_COMPUTE, all dark by default): with every such
+// flag off, this package is never loaded or opened, and it has zero
+// runtime effect.
 // The delta route that mounts its runner adds request-level admission
 // and a 30 s deadline around the checker (api/delta_union_store.go);
 // the impact seam supplies its own whole-request budget
@@ -30,6 +35,18 @@
 // that scope: a recorded owner sign-off extending it to the impact read
 // routes is required before any impact flag-ON live claim (dark merge
 // needs no consent: flag OFF opens nothing).
+//
+// The shared credential is also extended to GET
+// /api/v0/secrets-iam/posture-summary under ESHU_API_SECRETS_IAM_COMPUTE
+// (eshu-hq/eshu-api#271). The owner consent for the findings drive is
+// recorded at
+// https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7398694517
+// and covers the QA environment only; production is not granted. It
+// covers that one route's five read-only GRANTS_ACCESS_TO aggregate
+// statements, which run behind the runtime write-token scanner below;
+// the other four secrets/IAM routes never touch the graph. A flag-ON in
+// production needs a new owner consent, and the Community caveat above
+// still holds: ops-prod needs its own Community user first.
 //
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a
@@ -53,9 +70,11 @@
 //     On Community this scanner is the only in-process write barrier for
 //     the QueryRunner, so it fails closed on scanner doubt, never open.
 //     The recorded-statement corpus in the api package records
-//     statements from the real handlers for all 13 operations over
-//     shaped rows (shared-key requests), including the
-//     data-conditional legs those rows unlock, and asserts each one
+//     statements from the real handlers for all 13 impact operations
+//     over shaped rows (shared-key requests), including the
+//     data-conditional legs those rows unlock, and the five secrets/IAM
+//     posture-summary grant statements
+//     (api/secretsiam_summary_corpus_test.go), and asserts each one
 //     scans clean; statements behind PG-first legs and scoped-caller
 //     variants render nothing there and are not proven (the census
 //     Proof section names the closures).
@@ -91,7 +110,12 @@
 //     take the slot between two repositories and fail an in-flight walk
 //     part-way; impact waiters never hold a slot while waiting, so they
 //     cannot widen that window — the delta statement still fails fast
-//     past them.
+//     past them. Every graph consumer shares these slots: a runner
+//     derived with WithSpanName or WithCoreCallerDeadline (the findings
+//     lane) is a copy over the same semaphore, so impact, repositories,
+//     and findings statements queue on each other, and the delta-union
+//     Runner (and the status runner derived from it, Runner.StatusRunner)
+//     fails fast against all of them, inside the one per-replica cap.
 //
 // # Configuration
 //
@@ -103,9 +127,17 @@
 //
 // # Errors
 //
-// Classification consults the read context first: an expired read context
-// is the deadline verdict and a canceled one stays a cancel, because the
-// driver's connectivity error does not unwrap to the context error. Then
+// Classification consults the read context before the driver error: an
+// expired read context is the deadline verdict and a canceled one stays a
+// cancel, because the driver's connectivity error does not unwrap to the
+// context error. A QueryRunner derived WithCoreCallerDeadline (the
+// findings lane) first consults the caller's context, as pinned core's
+// reader does: an expired plain caller deadline returns the raw
+// context.DeadlineExceeded, which the pinned handlers answer with their
+// fixed 500, and only the runner's own statement budget, core's bounded
+// graph-read budget, or a server-side timeout is the deadline verdict
+// (docs/decisions/secrets-iam-graph-errors.md). The default runner (the
+// impact lane) keeps the deadline verdict for every expired deadline. Then
 // connectivity and retryable server failures map to the unavailable
 // verdict and are retried once on a fresh session (deadline, cancel, and
 // failed reads are never retried); Neo.* transaction timeouts map to the

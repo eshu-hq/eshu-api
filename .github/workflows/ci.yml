@@ -75,11 +75,11 @@
 #   excludes the family with -skip. Same gate as run-test; a
 #   ci-complete need.
 # - `live-impact` (census L8, epic eshu-hq/eshu-api#69) runs the combined
-#   impact live proof (cmd/eshu-api TestImpactCombinedLive) dual-store
-#   like live-postgres-status: its own throwaway PostgreSQL and Community
-#   Neo4j services, both live envs, under -race, failing on any skip.
-#   live-postgres excludes the proof (no graph there). Same gate as
-#   run-test; a ci-complete need.
+#   dual-store live proofs (cmd/eshu-api Test*CombinedLive: impact and
+#   secrets/IAM posture-summary) like live-postgres-status: its own
+#   throwaway PostgreSQL and Community Neo4j services, both live envs,
+#   under -race, failing on any skip. live-postgres excludes them (no
+#   graph there). Same gate as run-test; a ci-complete need.
 # - `auth-g2-fixtures` (eshu-hq/eshu-api#514 auth-G2 L1) runs the
 #   cmd/eshu-api TestFixture_AuthG2* differential suites (dest boot vs a
 #   reference coreserve mux on the pinned core DDL) against its own
@@ -609,15 +609,15 @@ jobs:
           # with its own error; list under -race so the run reuses the build.
           listing="$(go test -race "${pkgs[@]}" -list 'Live')"
           # -list ignores -skip, so drop the supply-chain and status
-          # families and the combined impact proof here: the sibling
-          # jobs list and run them (the combined proof needs a graph
-          # this job does not carry; live-impact runs it).
-          mapfile -t proofs < <(grep '^Test' <<<"$listing" | grep -v '^TestSupplyChain' | grep -v '^TestStatus' | grep -v '^TestImpactCombinedLive$')
+          # families and the combined dual-store proofs here: the
+          # sibling jobs list and run them (the combined proofs need a
+          # graph this job does not carry; live-impact runs them).
+          mapfile -t proofs < <(grep '^Test' <<<"$listing" | grep -v '^TestSupplyChain' | grep -v '^TestStatus' | grep -v '^Test.*CombinedLive$')
           if [ "${#proofs[@]}" -lt 1 ]; then
             echo "::error::no live proof listed"
             exit 1
           fi
-          go test -race "${pkgs[@]}" -run 'Live' -skip '^Test(SupplyChain|Status|ImpactCombinedLive)' -count=1 -timeout 5m -v 2>&1 | tee live-postgres.log
+          go test -race "${pkgs[@]}" -run 'Live' -skip '^Test(SupplyChain|Status|.*CombinedLive$)' -count=1 -timeout 5m -v 2>&1 | tee live-postgres.log
           if grep -E -- '--- SKIP' live-postgres.log; then
             echo "::error::a live proof skipped: the PostgreSQL proof did not run"
             exit 1
@@ -923,15 +923,19 @@ jobs:
           done
 
   live-impact:
+    # Combined dual-store live proofs (cmd/eshu-api Test*CombinedLive).
     # Census L8 (epic eshu-hq/eshu-api#69, docs/decisions/impact-census.md):
-    # the combined impact live proof (cmd/eshu-api TestImpactCombinedLive)
-    # boots the real binary flag-ON over a throwaway PostgreSQL (a role
-    # holding only the impactread grants) and a throwaway Community Neo4j,
-    # and proves the flipped routes serve locally with zero core-origin
-    # calls while flag OFF forwards. Dual-store like live-postgres-status:
-    # ci_live_postgres_test.go and ci_live_neo4j_test.go register the proof
-    # in this lane, and live-postgres excludes it (it would skip there: no
-    # graph). Same gate as run-test; a ci-complete need.
+    # TestImpactCombinedLive boots the real binary flag-ON over a throwaway
+    # PostgreSQL (a role holding only the impactread grants) and a
+    # throwaway Community Neo4j. The findings lanes add theirs here
+    # (TestSecretsIAMSummaryCombinedLive, eshu-hq/eshu-api#271: a role
+    # holding only the findingsread grants and seeded GRANTS_ACCESS_TO
+    # edges). Each proves its flipped routes serve locally with zero
+    # core-origin calls while flag OFF forwards. Dual-store like
+    # live-postgres-status: ci_live_postgres_test.go and
+    # ci_live_neo4j_test.go register the proofs in this lane, and
+    # live-postgres excludes them (they would skip there: no graph). Same
+    # gate as run-test; a ci-complete need.
     needs: [changes]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
     runs-on: ubuntu-latest
@@ -965,7 +969,7 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: Combined impact live proof against throwaway PostgreSQL and Neo4j (fail on any skip)
+      - name: Combined live proofs against throwaway PostgreSQL and Neo4j (fail on any skip)
         # cmd/eshu-api links the shared library's tree-sitter graph,
         # whose vendored BSD bsearch.h collides with glibc's _Generic
         # bsearch in C23 mode: pin the pre-C23 standard, as the
@@ -981,15 +985,15 @@ jobs:
           pkgs=(./cmd/eshu-api/)
           # Capture the listing first so a compile failure fails the step
           # with its own error; list under -race so the run reuses the build.
-          listing="$(go test -race "${pkgs[@]}" -list '^TestImpactCombinedLive$')"
+          listing="$(go test -race "${pkgs[@]}" -list '^Test.*CombinedLive$')"
           mapfile -t proofs < <(grep '^Test' <<<"$listing")
           if [ "${#proofs[@]}" -lt 1 ]; then
-            echo "::error::no combined impact live proof listed"
+            echo "::error::no combined live proof listed"
             exit 1
           fi
-          go test -race "${pkgs[@]}" -run '^TestImpactCombinedLive$' -count=1 -timeout 5m -v 2>&1 | tee live-impact.log
+          go test -race "${pkgs[@]}" -run '^Test.*CombinedLive$' -count=1 -timeout 5m -v 2>&1 | tee live-impact.log
           if grep -E -- '--- SKIP' live-impact.log; then
-            echo "::error::a combined impact live proof skipped: the dual-store proof did not run"
+            echo "::error::a combined live proof skipped: the dual-store proof did not run"
             exit 1
           fi
           for name in "${proofs[@]}"; do

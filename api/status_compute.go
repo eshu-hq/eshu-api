@@ -163,10 +163,10 @@ func (s *Server) WithStatusGraphReady(ready bool) *Server {
 // hosted-readiness spelling takes the PR5 graph switch
 // (api/status_graph_compute.go); an entry a findings family
 // selector claims takes that family's flag switch
-// (api/findings_lanes.go: the four PG-only secrets/IAM GETs);
+// (api/findings_lanes.go: the five secrets/IAM GETs, four PG-only
+// and posture-summary PG plus graph);
 // every other entry — #282 answer-narration (deferred on the
-// NarrationPosture export) and secrets/IAM posture-summary
-// included — keeps the W8a core forward.
+// NarrationPosture export) included — keeps the W8a core forward.
 func (s *Server) w8aWaveTerminal(entry w8aRoute) http.HandlerFunc {
 	switch entry.Path {
 	case statusGovernancePath:

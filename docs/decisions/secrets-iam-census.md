@@ -198,10 +198,11 @@ RETURN count(*) AS total
 The last statement repeats twice more with `rel.is_cross_account`
 and `rel.is_service_principal` in place of `rel.is_public`.
 
-The posture-summary leaf must add all five to the scanner corpus.
-`graphread.QueryRunner` names every span `graphread.impact_graph_query`
-and shares its slots with the impact lane, so that leaf must also give
-this lane its own span name.
+The posture-summary leaf adds all five to the scanner corpus
+(`api/secretsiam_summary_corpus_test.go`). It shares the
+`graphread.QueryRunner` slots with the impact lane and records its own
+span name, `graphread.findings_graph_query`; the impact lane keeps
+`graphread.impact_graph_query`.
 
 All five pass the dest write-token scanner
 (`graphread.WriteFindings` returned no findings; the relationship
@@ -229,8 +230,12 @@ counts are attached to the response, and the truth basis becomes
 | server has no configured key | dest 401 | same |
 
 A Bearer header wins over a cookie. With no core origin, today's
-relay and terminate paths answer a local 503; the ON lane must not
-depend on a core origin.
+relay and terminate paths answer a local 503, and so does the ON lane
+(`serveFindingsLocalAs`, the sibling-lane convention): it makes zero
+core-origin calls for a request but still requires a configured core
+origin. That is not core independence; the binary also refuses to
+start without `--core-base-url`. Pinned by
+`TestFindingsOnStillRequiresACoreOrigin`.
 
 Planned zero-core proof: one `RouteClaim{Pattern: "GET
 /api/v0/secrets-iam/<route>", Handler: <local terminal>,
@@ -394,11 +399,12 @@ without `scope_id`, answer 403
 | 403 | handler | `{"detail":"scope is outside the scoped token grant","error":"Forbidden"}` | yes |
 | 500 | store failure | `{"detail":"<fixed message>","error":"Internal Server Error"}` | yes |
 | 503 | graph unavailable, `Retry-After` | shared graph-read envelope | no (code) |
-| 504 | graph deadline | shared graph-read envelope | no (code) |
+| 504 | graph deadline: the runner's own statement budget or a server-side transaction timeout only | shared graph-read envelope | no (code) |
 | 499 | caller canceled | written by the shared failure helper | no (code) |
 | 501 / 503 | unsupported profile, nil store | contract error | no; unreachable with this wiring |
 | 503 | dest: flag ON, lane not ready | `backend_unavailable`, no `Retry-After` | no (dest) |
 | 500 | request budget expired during a PG leg | the library's fixed 500; the seam writes its 503 only when the library wrote nothing | no (code) |
+| 500 | caller deadline (seam budget or the handler's 10 s bound) expired in the graph leg | the fixed grant-posture 500, as core (`secrets-iam-graph-errors.md`) | no (code) |
 
 Fixed 500 messages: `secrets/IAM identity trust chain query
 failed`, `… privilege posture observation query failed`,
@@ -409,9 +415,11 @@ The 400, 403, and 500 bodies stay plain even when the envelope is
 requested.
 
 Graph 503/504 depend on the `graphread.CoreGraphError` text
-bridge (`internal/graphread/query_runner.go`). That file defers an
-exported-sentinel replacement as required before any flag-ON live
-claim.
+bridge (`internal/graphread/query_runner.go`).
+
+The arbiter rulings on that bridge and on deadlines inside the graph
+leg (dest mirrors core's caller-deadline 500) are recorded in
+[secrets-iam-graph-errors.md](secrets-iam-graph-errors.md).
 
 ## Consistency, pool cost, bounds
 
@@ -425,7 +433,8 @@ claim.
 - Pool cost per request: lists use one connection for one
   statement. posture-summary uses one connection at a time for
   five sequential statements, then one graph slot at a time for
-  five statements on the shared `graphread` semaphore. The
+  five statements on the shared `graphread` semaphore (shared with
+  the impact, repositories, and delta-union lanes). The
   shared-key auth path issued no SQL in the probe (exactly one
   statement per list request).
 - The findings pool (default 2) is shared with documentation and
@@ -457,13 +466,24 @@ Merging dark needs none of these; flag ON live needs all.
 3. Grant first. The role and column grants above must exist before
    the DSN and flag are set; a boot probe must refuse an
    incompatible or absent schema.
-4. posture-summary only: recorded owner sign-off extending the
-   shared graph credential to this route
-   (`internal/graphread/doc.go`, security boundary), and the graph
-   error sentinel follow-up named under "Error shapes".
+4. posture-summary only: owner consent extending the shared graph
+   credential to this route, recorded at
+   https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7398694517
+   (also cited in `internal/graphread/doc.go`, security boundary). It
+   covers the QA environment only, not production; a production
+   flag-ON needs a new consent. The graph error sentinel follow-up no
+   longer gates this route: the arbiter ruling in
+   `secrets-iam-graph-errors.md` accepts the text bridge, with the
+   status-class tests as the drift guard on every pin bump. The
+   graph-leg deadline answer now matches core (fixed 500), same file.
 5. Query plan check for the non-scope anchors on populated data.
 6. Live shared-key proof with the flag ON (PG, and PG plus graph
    for posture-summary).
+7. posture-summary only: graph slot contention under concurrent
+   impact/summary load. The summary's five statements share the one
+   per-replica `graphread` slot cap with the impact, repositories,
+   and delta-union lanes; measure the queueing on the target before
+   flag ON.
 
 ## Not verified
 

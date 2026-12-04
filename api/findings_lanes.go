@@ -25,9 +25,9 @@ import (
 // (api/secretsiam_compute.go, api/findings_documentation.go,
 // api/findings_iac.go): one case per route, no all-routes switch.
 // findingsTerminal asks them in turn, and a wave's terminal picker
-// hands the route to the lane only when a selector claims it — in this
-// PR w8aWaveTerminal (api/status_compute.go) for the four PG-only
-// secrets/IAM GETs. The wave gates stay untouched, so foreign
+// hands the route to the lane only when a selector claims it — so far
+// w8aWaveTerminal (api/status_compute.go) for the five secrets/IAM
+// GETs. The wave gates stay untouched, so foreign
 // credential classes still relay and credential-less calls keep the
 // standing 401 with zero core contact.
 //
@@ -121,8 +121,8 @@ type findingsLanes struct {
 	// probed findings reader pool, so PG-legged routes may reach it.
 	findingsDBReady bool
 	// findingsGraphReady reports whether the library was built over an
-	// opened graph source, so graph-legged routes may reach it. No
-	// flipped route needs the graph in PR1.
+	// opened graph source, so graph-legged routes (secrets/IAM
+	// posture-summary) may reach it.
 	findingsGraphReady bool
 	// findingsBudget bounds one library call. Zero is the
 	// FindingsRequestBudget default; tests shorten it.

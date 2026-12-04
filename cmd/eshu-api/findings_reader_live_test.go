@@ -18,6 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
 // TestFindingsReaderLive is the findings reader lane's least-privilege
@@ -25,11 +26,14 @@ import (
 // database bootstrapped by core at the pinned parent and one login role
 // holding only findingsread.Grants (plus the schema probe rows every
 // reader fixture grants). Through the real boot (applyFindingsLanes:
-// reader runtime, probe, library mux, seam) the role serves all four
+// reader runtime, probe, library mux, seam) the role serves all five
 // flipped secrets/IAM routes over seeded facts, honoring the active
-// generation, tombstones, filters, anchors, and paging. The manifest
-// is sufficient (every route 200s) and necessary (revoking any one
-// census column turns a served route into the fixed 500), and the role
+// generation, tombstones, filters, anchors, and paging; posture-summary
+// runs its five GROUP BY statements as the role (its graph leg rides a
+// fake graph session factory here; TestSecretsIAMSummaryCombinedLive
+// runs it on a real Neo4j in the dual-store lane). The manifest is sufficient (every route 200s) and
+// necessary (revoking any one census column turns a served route into
+// the fixed 500), and the role
 // holds no write privilege and no column outside the census. A revoked
 // column probes incompatible and a renamed table probes absent. It
 // needs ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
@@ -62,6 +66,13 @@ func TestFindingsReaderLive(t *testing.T) {
 					t.Errorf("%s = %q, must not contain %q (superseded, tombstoned, or filtered)", target, rec.Body.String(), w)
 				}
 			}
+		}
+	})
+
+	t.Run("posture-summary without a graph answers the local 503", func(t *testing.T) {
+		rec := findingsLiveServe(findingsLiveServerWithGraph(t, db, role, nil), findingsLiveSummaryTarget)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "findings compute is not configured") {
+			t.Fatalf("summary without a graph = %d %q, want the local 503", rec.Code, rec.Body.String())
 		}
 	})
 
@@ -150,23 +161,40 @@ func TestFindingsReaderLive(t *testing.T) {
 }
 
 // findingsLiveServer boots the findings lanes as the real binary does,
-// with the secrets/IAM flag on and the role's DSN, and returns the
-// server's full handler. It fails unless the probe passed.
+// with the secrets/IAM flag on, the role's DSN, and a graph-read
+// configuration whose sessions are an empty fake (the summary's grant
+// section answers zero counts), and returns the server's full handler.
+// It fails unless the probe passed and both stores are ready.
 func findingsLiveServer(t *testing.T, db *retireLiveDB, role liveRole) http.Handler {
+	t.Helper()
+	return findingsLiveServerWithGraph(t, db, role, &fakeGraphFactory{})
+}
+
+// findingsLiveServerWithGraph is findingsLiveServer over graph; a nil
+// graph boots with no graph configuration (graph not ready).
+func findingsLiveServerWithGraph(t *testing.T, db *retireLiveDB, role liveRole, graph *fakeGraphFactory) http.Handler {
 	t.Helper()
 	log, logs := bootLog()
 	srv := api.NewServer("http://core.invalid", "key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	env := bootEnv(map[string]string{
+	vars := map[string]string{
 		api.SecretsIAMComputeEnvVar: "1",
 		findingsread.DSNEnv:         db.roleDSN(role, "auto"),
-	})
-	if err := applyFindingsLanes(b, srv, env, "key", newGraphReadRuntime(b, env), &supplyChainChainSource{}, log); err != nil {
+	}
+	if graph != nil {
+		vars = graphEnv(vars)
+		delete(vars, api.DeltaUnionComputeEnvVar)
+	}
+	env := bootEnv(vars)
+	runtime := newGraphReadRuntime(b, env)
+	runtime.openSource = func(cfg graphread.Config) (*graphread.Source, error) { return graphread.NewSource(graph, cfg) }
+	if err := applyFindingsLanes(b, srv, env, "key", runtime, &supplyChainChainSource{}, log); err != nil {
 		t.Fatalf("applyFindingsLanes: %v", err)
 	}
-	if !strings.Contains(logs.String(), `"db_ready":true`) || !strings.Contains(logs.String(), "findings schema probe passed") {
-		t.Fatalf("boot logs = %s, want a passed probe and db_ready=true", logs.String())
+	wantGraph := fmt.Sprintf(`"graph_ready":%t`, graph != nil)
+	if !strings.Contains(logs.String(), `"db_ready":true`) || !strings.Contains(logs.String(), "findings schema probe passed") || !strings.Contains(logs.String(), wantGraph) {
+		t.Fatalf("boot logs = %s, want a passed probe, db_ready=true, and %s", logs.String(), wantGraph)
 	}
 	reader, missing, err := b.findingsReader.source()
 	if err != nil || len(missing) != 0 || reader == nil {
@@ -202,13 +230,26 @@ const (
 	findingsLiveOtherScope = "findings-live-scope-t"
 )
 
+// findingsLiveSummaryTarget is the posture-summary GET for scope S.
+const findingsLiveSummaryTarget = "/api/v0/secrets-iam/posture-summary?scope_id=" + findingsLiveScope
+
 // seedFindingsLive plants the scopes, generations, and facts.
 func seedFindingsLive(t *testing.T, db *retireLiveDB) {
 	t.Helper()
+	seedFindingsLiveScopes(t, db, findingsLiveScope, findingsLiveOtherScope)
+}
+
+// seedFindingsLiveScopes plants the seed under the given scope ids: in
+// scope the active and superseded generations with every fact below,
+// in other one active generation with one fact scope-anchored reads
+// must not see. The dual-store proofs pass run-unique ids so their
+// graph seed can share a disposable Neo4j without colliding.
+func seedFindingsLiveScopes(t *testing.T, db *retireLiveDB, scope, other string) {
+	t.Helper()
 	now := time.Now().UTC()
 	for _, s := range []struct{ scope, active, stale string }{
-		{findingsLiveScope, "gen-s-active", "gen-s-stale"},
-		{findingsLiveOtherScope, "gen-t-active", ""},
+		{scope, "gen-s-active", "gen-s-stale"},
+		{other, "gen-t-active", ""},
 	} {
 		db.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
 			partition_key, observed_at, ingested_at, status, active_generation_id)
@@ -221,10 +262,10 @@ func seedFindingsLive(t *testing.T, db *retireLiveDB) {
 		}
 		db.exec(t, `UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = $2`, s.active, s.scope)
 	}
-	fact := func(id, scope, gen, kind string, tombstone bool, payload string) {
+	fact := func(id, scopeID, gen, kind string, tombstone bool, payload string) {
 		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
 			source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-			VALUES ($1, $2, $3, $4, $1, 'eshu', $1, $5, $5, $6, $7::jsonb)`, id, scope, gen, kind, now, tombstone, payload)
+			VALUES ($1, $2, $3, $4, $1, 'eshu', $1, $5, $5, $6, $7::jsonb)`, id, scopeID, gen, kind, now, tombstone, payload)
 	}
 	const (
 		chains = "reducer_secrets_iam_identity_trust_chain"
@@ -232,17 +273,17 @@ func seedFindingsLive(t *testing.T, db *retireLiveDB) {
 		paths  = "reducer_secrets_iam_secret_access_path"
 		gaps   = "reducer_secrets_iam_posture_gap"
 	)
-	fact("fl-chain-a", findingsLiveScope, "gen-s-active", chains, false, `{"state":"exact","workload_object_id":"wl-1","service_account_join_key":"sa-1","iam_role_fingerprint":"role-1"}`)
-	fact("fl-chain-b", findingsLiveScope, "gen-s-active", chains, false, `{"state":"partial","workload_object_id":"wl-2"}`)
-	fact("fl-chain-stale", findingsLiveScope, "gen-s-stale", chains, false, `{"state":"exact"}`)
-	fact("fl-chain-tomb", findingsLiveScope, "gen-s-active", chains, true, `{"state":"exact"}`)
-	fact("fl-chain-other", findingsLiveOtherScope, "gen-t-active", chains, false, `{"state":"exact"}`)
-	fact("fl-obs-a", findingsLiveScope, "gen-s-active", obs, false, `{"risk_type":"external_trust","severity":"high","state":"open"}`)
-	fact("fl-obs-b", findingsLiveScope, "gen-s-active", obs, false, `{"risk_type":"wildcard","severity":"low","state":"open"}`)
-	fact("fl-path-a", findingsLiveScope, "gen-s-active", paths, false, `{"chain_id":"fl-chain-a","vault_mount_join_key":"kv-1","state":"exact"}`)
-	fact("fl-path-b", findingsLiveScope, "gen-s-active", paths, false, `{"chain_id":"fl-chain-b","state":"partial"}`)
-	fact("fl-gap-a", findingsLiveScope, "gen-s-active", gaps, false, `{"gap_type":"missing_binding","service_account_join_key":"sa-1","state":"open"}`)
-	fact("fl-gap-b", findingsLiveScope, "gen-s-active", gaps, false, `{"gap_type":"stale_role","state":"open"}`)
+	fact("fl-chain-a", scope, "gen-s-active", chains, false, `{"state":"exact","workload_object_id":"wl-1","service_account_join_key":"sa-1","iam_role_fingerprint":"role-1"}`)
+	fact("fl-chain-b", scope, "gen-s-active", chains, false, `{"state":"partial","workload_object_id":"wl-2"}`)
+	fact("fl-chain-stale", scope, "gen-s-stale", chains, false, `{"state":"exact"}`)
+	fact("fl-chain-tomb", scope, "gen-s-active", chains, true, `{"state":"exact"}`)
+	fact("fl-chain-other", other, "gen-t-active", chains, false, `{"state":"exact"}`)
+	fact("fl-obs-a", scope, "gen-s-active", obs, false, `{"risk_type":"external_trust","severity":"high","state":"open"}`)
+	fact("fl-obs-b", scope, "gen-s-active", obs, false, `{"risk_type":"wildcard","severity":"low","state":"open"}`)
+	fact("fl-path-a", scope, "gen-s-active", paths, false, `{"chain_id":"fl-chain-a","vault_mount_join_key":"kv-1","state":"exact"}`)
+	fact("fl-path-b", scope, "gen-s-active", paths, false, `{"chain_id":"fl-chain-b","state":"partial"}`)
+	fact("fl-gap-a", scope, "gen-s-active", gaps, false, `{"gap_type":"missing_binding","service_account_join_key":"sa-1","state":"open"}`)
+	fact("fl-gap-b", scope, "gen-s-active", gaps, false, `{"gap_type":"stale_role","state":"open"}`)
 }
 
 // findingsLiveWant is what one served target must and must not carry.
@@ -263,6 +304,16 @@ func findingsLiveTargets() map[string]findingsLiveWant {
 		base + "secret-access-paths?vault_mount_join_key=kv-1&limit=10":          {[]string{"fl-path-a"}, []string{"fl-path-b"}},
 		base + "posture-gaps?" + s + "&after_gap_id=fl-gap-a&limit=10":           {[]string{"fl-gap-b"}, []string{"fl-gap-a"}},
 		base + "posture-gaps?service_account_join_key=sa-1&limit=10":             {[]string{"fl-gap-a"}, []string{"fl-gap-b"}},
+		// Superseded, tombstoned, and other-scope facts would turn the
+		// exact chain bucket into a count above 1.
+		findingsLiveSummaryTarget: {[]string{
+			`"identity_trust_chains_by_state":[{"bucket":"exact","count":1},{"bucket":"partial","count":1}]`,
+			`"privilege_observations_by_risk_type":[{"bucket":"external_trust","count":1},{"bucket":"wildcard","count":1}]`,
+			`"privilege_observations_by_severity":[{"bucket":"high","count":1},{"bucket":"low","count":1}]`,
+			`"secret_access_paths_by_state":[{"bucket":"exact","count":1},{"bucket":"partial","count":1}]`,
+			`"posture_gaps_by_gap_type":[{"bucket":"missing_binding","count":1},{"bucket":"stale_role","count":1}]`,
+			`"total_grants":0`,
+		}, nil},
 	}
 }
 

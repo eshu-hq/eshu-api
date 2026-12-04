@@ -3,11 +3,11 @@
 
 package api
 
-// Findings lane seam (findings drive PR1): the four flags, the
-// per-route selector, the readiness gate, the request budget, and
-// the dispatch outcomes. The flipped routes are the four PG-only
-// secrets/IAM GETs; posture-summary and every documentation and IaC
-// route keep forwarding.
+// Findings lane seam (findings drive PR1 and the posture-summary
+// leaf, #271): the four flags, the per-route selector, the readiness
+// gate, the request budget, and the dispatch outcomes. The flipped
+// routes are the five secrets/IAM GETs (four PG-only, posture-summary
+// PG plus graph); every documentation and IaC route keeps forwarding.
 
 import (
 	"net/http"
@@ -17,7 +17,9 @@ import (
 	"time"
 )
 
-// secretsIAMFlippedPaths are the four routes PR1 flips.
+// secretsIAMFlippedPaths are the four PG-only routes PR1 flips;
+// posture-summary (secretsIAMPostureSummaryPath) is flipped too but
+// needs the graph, so its suites live in secretsiam_summary_*_test.go.
 var secretsIAMFlippedPaths = []string{
 	"/api/v0/secrets-iam/identity-trust-chains",
 	"/api/v0/secrets-iam/posture-gaps",
@@ -72,21 +74,24 @@ func TestFindingsFlagsParseLikeSiblings(t *testing.T) {
 	}
 }
 
-// TestFindingsSelectorFlipsExactlyTheFourRoutes pins the selector over
-// the W8a wave table: exactly the four PG-only secrets/IAM GETs reach
-// the findings lane; posture-summary and every other wave entry keep
-// their existing terminal. The documentation and IaC selectors are
-// empty in this PR.
-func TestFindingsSelectorFlipsExactlyTheFourRoutes(t *testing.T) {
+// TestFindingsSelectorFlipsExactlyTheFiveRoutes pins the selector over
+// the W8a wave table: exactly the five secrets/IAM GETs reach the
+// findings lane; every other wave entry keeps its existing terminal.
+// The documentation and IaC selectors are empty so far.
+func TestFindingsSelectorFlipsExactlyTheFiveRoutes(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer("http://core.invalid", skeletonTestKey)
-	flipped := map[string]bool{}
+	flipped := map[string]bool{secretsIAMPostureSummaryPath: true}
 	for _, p := range secretsIAMFlippedPaths {
 		flipped[p] = true
 	}
+	claimed := 0
 	for _, entry := range w8aWave {
 		got := srv.findingsTerminal(entry.Path) != nil
+		if got {
+			claimed++
+		}
 		if got != flipped[entry.Path] {
 			t.Errorf("%s %s: findings selector claims = %v, want %v", entry.Method, entry.Path, got, flipped[entry.Path])
 		}
@@ -94,8 +99,10 @@ func TestFindingsSelectorFlipsExactlyTheFourRoutes(t *testing.T) {
 			t.Errorf("%s: the documentation and IaC selectors must be empty in PR1", entry.Path)
 		}
 	}
+	if claimed != len(flipped) {
+		t.Errorf("wave entries claimed = %d, want %d", claimed, len(flipped))
+	}
 	for _, p := range []string{
-		"/api/v0/secrets-iam/posture-summary",
 		"/api/v0/iac/resources", "/api/v0/iac/dead",
 		"/api/v0/documentation/findings", "/api/v0/documentation/facts",
 	} {
@@ -146,10 +153,35 @@ func TestFindingsLocalGate(t *testing.T) {
 	}
 }
 
-// TestFindingsGraphGateIsShapedForTheNextLeaf pins the graph half of
-// the gate the posture-summary PR wires: a graph-legged serve answers
-// the not-configured 503 until the boot reports the graph ready.
-func TestFindingsGraphGateIsShapedForTheNextLeaf(t *testing.T) {
+// TestFindingsOnStillRequiresACoreOrigin pins the sibling-lane
+// convention the census states: flag ON makes zero core calls, but with
+// no core origin every flipped route answers the local 503 (no
+// Retry-After) before the library is touched, even with both stores
+// ready. Zero core calls is not core independence.
+func TestFindingsOnStillRequiresACoreOrigin(t *testing.T) {
+	t.Parallel()
+
+	for _, p := range append([]string{secretsIAMPostureSummaryPath}, secretsIAMFlippedPaths...) {
+		library := &countingLibrary{body: `{"local":true}`}
+		srv := NewServer("", skeletonTestKey).WithFindingsFlags(FindingsFlags{SecretsIAM: true}).
+			WithFindingsLibrary(library).WithFindingsDBReady(true).WithFindingsGraphReady(true)
+		rec := httptest.NewRecorder()
+		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, p+"?scope_id=S&limit=10"))
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "core origin is not configured") ||
+			rec.Header().Get("Retry-After") != "" {
+			t.Errorf("%s = %d %q Retry-After %q, want the unconfigured-origin 503 without Retry-After",
+				p, rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
+		}
+		if got := library.callCount(); got != 0 {
+			t.Errorf("%s: library calls = %d, want 0", p, got)
+		}
+	}
+}
+
+// TestFindingsGraphGate pins the graph half of the gate: a
+// graph-legged serve answers the not-configured 503 until the boot
+// reports the graph ready.
+func TestFindingsGraphGate(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}

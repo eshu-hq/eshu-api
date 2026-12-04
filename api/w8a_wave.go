@@ -24,6 +24,10 @@ import (
 // atomic core-side: dest allows only the shared-key (AllScopes)
 // identity it can construct and core re-judges every forwarded call
 // as backstop (tenant scope, permission catalog, governance mode).
+// That binding is the forward terminal. The flag-on local terminals
+// (the two status rows and the five secrets/IAM GETs, see
+// registerW8aWave) run core's library handlers inside eshu-api over
+// dest store handles instead.
 //
 // Transport pins (recorded byte-identical at the core HEAD
 // eshu-hq/eshu#e504e328a7, re-verified in-lane with zero drift since
@@ -54,7 +58,9 @@ import (
 // core-side under the forward transport. The minting rule forbids
 // inventing pins beyond these; the S3 external-principal grant leg
 // stays OUT of the secrets pin and blends core-side on the forwarded
-// call; the suppressions mutation stays out via SuppressionAdmission;
+// call (with ESHU_API_SECRETS_IAM_COMPUTE on, the pinned library
+// handler blends it over the dest graph adapter, still unpinned);
+// the suppressions mutation stays out via SuppressionAdmission;
 // Compare terminated in its gap-04 lane (see api/compare_wave.go).
 //
 // Scoping line (hard, from the pin contracts and the arbiter W8a
@@ -130,7 +136,10 @@ var w8aWave = []w8aRoute{
 // ESHU_API_STATUS_COMPUTE (serveStatusGovernanceRouted, see
 // api/status_governance_compute.go), as does hosted-readiness
 // since PR5 (serveStatusHostedReadinessRouted, see
-// api/status_graph_compute.go); every other entry keeps
+// api/status_graph_compute.go). The five secrets/IAM GETs go
+// through findingsTerminal's selector, which serves them locally
+// behind ESHU_API_SECRETS_IAM_COMPUTE (api/secretsiam_compute.go)
+// and forwards them with the flag off. Every other entry keeps
 // serveW8aTerminated.
 func (s *Server) registerW8aWave(mux *http.ServeMux) {
 	for _, entry := range w8aWave {

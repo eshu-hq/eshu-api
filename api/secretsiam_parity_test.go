@@ -99,7 +99,14 @@ func serveSecretsIAMIdentical(handler http.Handler, target, accept string, heade
 // origin running the same mux. headers nil is the shared key.
 func runSecretsIAMDifferential(t *testing.T, label string, fake *secretsIAMFakeDB, inputs []secretsIAMParityInput, headers map[string]string, wantLocal bool) {
 	t.Helper()
-	library := secretsIAMSeededMux(t, fake)
+	runSecretsIAMLibraryDifferential(t, label, secretsIAMSeededMux(t, fake), inputs, headers, wantLocal)
+}
+
+// runSecretsIAMLibraryDifferential runs both byte-parity legs over an
+// already-built library mux (the posture-summary suite passes one with
+// a graph). Every server reports both stores ready.
+func runSecretsIAMLibraryDifferential(t *testing.T, label string, library http.Handler, inputs []secretsIAMParityInput, headers map[string]string, wantLocal bool) {
+	t.Helper()
 	srv, handler, _, _ := secretsIAMServer(t, library, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
@@ -111,7 +118,7 @@ func runSecretsIAMDifferential(t *testing.T, label string, fake *secretsIAMFakeD
 	})
 	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).WithFindingsLibrary(library).WithFindingsDBReady(true)
+	fwd := NewServer(coreServer.URL, skeletonTestKey).WithFindingsLibrary(library).WithFindingsDBReady(true).WithFindingsGraphReady(true)
 	fwdCounter := InstallCoreCallCounter(fwd)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 

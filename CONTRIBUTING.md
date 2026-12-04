@@ -28,9 +28,10 @@ operations, operator-control-plane, governance, hosted-readiness,
 and index proofs of that family on their own binary clock — the
 last two dual-store against the job's own throwaway Community
 Neo4j service, which also sets `ESHU_TEST_NEO4J_URI`; same
-fail-on-skip), `live-impact` (the combined impact proof
-`TestImpactCombinedLive` dual-store on its own clock — the real
-boot flag-ON over its own throwaway PostgreSQL and Community
+fail-on-skip), `live-impact` (the combined dual-store proofs
+`Test*CombinedLive` — `TestImpactCombinedLive` and
+`TestSecretsIAMSummaryCombinedLive` — on their own clock: the real
+boot flag-ON over the job's own throwaway PostgreSQL and Community
 Neo4j services, zero core-origin calls, flag-OFF forward
 control; same fail-on-skip),
 `live-postgres-supplychain-sweeps`
@@ -200,7 +201,8 @@ The `ESHU_TEST_NEO4J_URI` graph-read proofs also skip without a server;
 CI runs them in `live-neo4j`, the dual-store status proofs
 (`TestStatusHostedReadinessLive`, `TestStatusIndexLive`), which also
 need the disposable PostgreSQL above, in `live-postgres-status`, and
-the combined impact proof (`TestImpactCombinedLive`) in `live-impact`. To
+the combined dual-store proofs (`Test*CombinedLive`: the impact proof and
+the secrets/IAM posture-summary proof) in `live-impact`. To
 run them locally against a disposable
 Community Neo4j (the image CI uses; the proof writes its own fixture and
 deletes it, and needs no plugin):

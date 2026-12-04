@@ -44,7 +44,10 @@ type secretsIAMFakeRow struct {
 
 // secretsIAMFakeDB is the scripted database behind the library mux.
 type secretsIAMFakeDB struct {
-	rows    map[string][]secretsIAMFakeRow
+	rows map[string][]secretsIAMFakeRow
+	// summary answers the posture-summary GROUP BY statements, keyed
+	// by fact kind and bucket field (secretsIAMSummaryKey).
+	summary map[string][]secretsIAMBucket
 	fail    bool
 	queries atomic.Int64
 }
@@ -112,7 +115,7 @@ func (secretsIAMFakeConn) CheckNamedValue(*driver.NamedValue) error { return nil
 
 // QueryContext answers the bound fact kind's rows, truncated to the
 // bound LIMIT (the last argument, the caller's limit plus one).
-func (c secretsIAMFakeConn) QueryContext(_ context.Context, _ string, args []driver.NamedValue) (driver.Rows, error) {
+func (c secretsIAMFakeConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	c.d.queries.Add(1)
 	if c.d.fail {
 		return nil, errors.New("secrets fake: relation fact_records is unavailable on host internal-db-7")
@@ -121,6 +124,9 @@ func (c secretsIAMFakeConn) QueryContext(_ context.Context, _ string, args []dri
 		return nil, errors.New("secrets fake: no fact kind bound")
 	}
 	kind, _ := args[0].Value.(string)
+	if isSecretsIAMSummaryQuery(query) {
+		return c.d.bucketRows(kind, query), nil
+	}
 	rows := c.d.rows[kind]
 	if limit, ok := args[len(args)-1].Value.(int64); ok && int(limit) < len(rows) {
 		rows = rows[:limit]
@@ -180,7 +186,8 @@ func secretsIAMSeededMux(t testing.TB, fake *secretsIAMFakeDB) http.Handler {
 }
 
 // secretsIAMServer builds a dest server with the secrets/IAM flag ON
-// over library, a live stub core, and a counting transport.
+// over library, a live stub core, and a counting transport. ready sets
+// both store readinesses; secretsIAMSummaryServer splits them.
 func secretsIAMServer(t testing.TB, library http.Handler, dbReady bool) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
@@ -190,7 +197,7 @@ func secretsIAMServer(t testing.TB, library http.Handler, dbReady bool) (*Server
 	t.Cleanup(upstream.Close)
 	srv := NewServer(upstream.URL, skeletonTestKey).
 		WithFindingsFlags(FindingsFlags{SecretsIAM: true}).
-		WithFindingsLibrary(library).WithFindingsDBReady(dbReady)
+		WithFindingsLibrary(library).WithFindingsDBReady(dbReady).WithFindingsGraphReady(dbReady)
 	counter := InstallCoreCallCounter(srv)
 	return srv, srv.Handler(DefaultV0Sunset), core, counter
 }
