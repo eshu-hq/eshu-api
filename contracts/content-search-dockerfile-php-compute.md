@@ -60,9 +60,12 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`; corpora in
 ## Latency
 
 `TestContentEntityPagesLatencyTable` (manual, gated on `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane
-runs it). Host: 16-vCPU arm64, go1.26.11, throwaway CI-pinned PostgreSQL 18 on loopback, measured on
-this change before its rebase onto main, with the same production code, 1-minute load 2.3-2.8, other
-idle containers up. Two runs: run 1 local lane first, run 2 relay first
+runs it). Host: 16-vCPU arm64, go1.26.11, throwaway CI-pinned PostgreSQL 18 on loopback, measured at
+an earlier commit of this branch, before later restacks; this leaf's own production code
+(`api/content_search_terminate.go`) is unchanged since, but the lower layer's boot code has changed
+(the findings reader now opens before the content reader, and the content joint check sums thirteen
+terms), so the binary is not the one measured; the cells were not re-measured. 1-minute load
+2.3-2.8, other idle containers up. Two runs: run 1 local lane first, run 2 relay first
 (`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`). Each cell is run 1 / run 2: 50 warm-up calls, then 512 timed
 calls. Reference pool: 30 open / 10 idle.
 
@@ -89,6 +92,23 @@ reference pool (30 open, 10 idle) never waited. Loopback relay, tiny corpus, two
 nothing about production latency.
 
 Pool sizing: `eshu-hq/eshu-api#720`.
+
+## Live enablement
+
+Neither flag goes on in any environment until both conditions below hold.
+They outlive the log carve-out: its own live-enablement block below is a
+further condition that ends with that section.
+
+- **Core profile.** `ESHU_QUERY_PROFILE` is unset or `production` on
+  core-api; otherwise every enveloped content answer differs from core's
+  in `truth.profile`.
+- **Latency and pool.** Before any content flag goes on live, record on
+  #69 the chosen `ESHU_API_CONTENT_READ_MAX_CONNS` with pool-budget
+  arithmetic showing it fits after the read-only re-census, and a harness
+  run at that ceiling, at expected peak concurrent content callers per
+  replica, on a representative corpus, giving local and relay p50/p95 and
+  reader `WaitCount`/`WaitDuration` per operation
+  ([ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563)).
 
 ## Log carve-out: a cursor `start_line` past `int4`
 
@@ -125,12 +145,5 @@ the forward's: a fixed 500 on both sides.
   [eshu-hq/eshu#12063](https://github.com/eshu-hq/eshu/issues/12063):
 
   > No content search flag (`ESHU_API_CONTENT_FILES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_DOCKERFILE_INSTALLS_SEARCH_COMPUTE`, `ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE`) is turned on in any environment until eshu-api `main` pins a `go/coreserve` tag whose parent contains the eshu-hq/eshu#12063 fix, the log carve-out section and its test are removed in that bump, and the deployed build's boot probe answers compatible against the target database's migration ledger. Until then a shared-key caller can write `ERROR` records that quote a cursor integer.
-
-  `ESHU_QUERY_PROFILE` is unset or `production` on core-api; otherwise every enveloped content answer differs from core's in `truth.profile`.
-
-  Latency and pool condition: before any content flag goes on live, record
-  the chosen `ESHU_API_CONTENT_READ_MAX_CONNS`, its pool-budget arithmetic
-  and a harness run at expected peak concurrency on #69
-  ([ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563)).
 
 Proof: `TestContentStoreErrorLogCarveOutLive`.
