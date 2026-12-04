@@ -268,12 +268,12 @@ func contentUntimedLogs(d *contentDest) string {
 	return contentLogRecordTime.ReplaceAllString(d.logs.String(), `{"time":""`)
 }
 
-// TestContentLogOverflowKeysSeeNumbers pins the carve-out's log scan on
+// TestContentLogOverflowCountSeesNumbers pins the carve-out's log scan on
 // real slog JSON output: the number is found as an integer, a float, in
 // a group or slice, behind a duplicate key or group, and under a user
 // attribute or group named time. The record timestamp, rewritten here to
 // hold the number, and the declared store error are not counted.
-func TestContentLogOverflowKeysSeeNumbers(t *testing.T) {
+func TestContentLogOverflowCountSeesNumbers(t *testing.T) {
 	const n = 4242424242
 	stampNumber := &slog.HandlerOptions{ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
 		if len(groups) == 0 && a.Key == slog.TimeKey && a.Value.Kind() == slog.KindTime {
