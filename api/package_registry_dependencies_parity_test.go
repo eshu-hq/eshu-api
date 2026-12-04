@@ -89,7 +89,7 @@ func packageRegistryDependenciesPage(corpus []map[string]any, params map[string]
 			continue
 		case verID != "" && ver != verID:
 			continue
-		case afterVer != "" && !(ver > afterVer || (ver == afterVer && dep > afterDep)):
+		case afterVer != "" && ver <= afterVer && (ver < afterVer || dep <= afterDep):
 			continue
 		}
 		rows = append(rows, row)
