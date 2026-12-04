@@ -30,8 +30,10 @@ const packageRegistryProbeRole = "package registry reader"
 
 // packageRegistryReader is what one ready reader hands the
 // package-registry mux build: the reader pool (CoreServeDeps.DB,
-// from which the library builds the correlation store and the
-// collector-readiness store) and the lane telemetry's
+// from which the library builds the correlation store, the
+// collector-readiness store, and the Content store the repository
+// selector reads; see internal/packageregistryread/doc.go) and the
+// lane telemetry's
 // Instruments (CoreServeDeps.Instruments, so store-query spans
 // emit on the boot's providers — the supply-chain wiring).
 type packageRegistryReader struct {
