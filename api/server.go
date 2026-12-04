@@ -307,6 +307,7 @@ type Server struct {
 	// call (see api/repositories_compute.go). Zero is the
 	// RepositoriesRequestBudget default; tests shorten it.
 	repositoriesBudget time.Duration
+	packageRegistry    packageRegistryLane // compute lane, zero value off (api/package_registry_compute.go)
 	// codeStoresHandler is the shared code-stores mux behind the
 	// flag-ON code lanes (see api/code_stores_compute.go). Today it
 	// mounts nothing; the per-lane leaves attach their routes. Nil

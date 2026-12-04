@@ -61,7 +61,7 @@ anywhere in this lane.
 - Frozen pins: vendored upstream copies byte-identical at the
   mint SHA (`scripts/check-parity.sh`).
 - Seam inert: the D4 loop routes through
-  `d4RepositoriesTerminal`; the repositories switch names no
+  `d4FamilyTerminal`; the repositories switch names no
   route, so every terminal is the untouched forward (OFF-leg
   test).
 - Ahead of relay / byte parity / zero-core / latency-pool:
@@ -69,7 +69,7 @@ anywhere in this lane.
 
 ## Rollback
 
-Remove the `d4RepositoriesTerminal` call in the D4 loop of
+Remove the `d4FamilyTerminal` call in the D4 loop of
 `routes()` (or this lane's files): all 10 D4 repository GETs
 return to the shared `serveD4Terminated` forward. No data
 migrates and no other family moves.
