@@ -65,6 +65,7 @@ var packageRegistryCorrelationsNonEmpty = []packageRegistryParityInput{
 	{"trailing slash envelope", packageRegistryCorrelationsTarget + "/?package_id=pkg:npm/left-pad&limit=10", EnvelopeMIME},
 	{"v1 alias", "/api/v1/package-registry/correlations?repository_id=billing&limit=10", ""},
 	{"v1 trailing slash", "/api/v1/package-registry/correlations/?repository_id=billing&limit=10", ""},
+	{"subtree probe", packageRegistryCorrelationsTarget + "/probe?package_id=pkg:npm/left-pad&limit=10", ""},
 }
 
 // packageRegistryCorrelationsInvalid are the 400s answered before any
