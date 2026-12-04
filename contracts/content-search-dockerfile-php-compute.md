@@ -44,9 +44,10 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`; corpora in
   to the query, 404 and 409 selectors, store errors.
 - Paging and negotiation: `TestContentEntityPagesLive` walks
   `next_cursor` to the last page with equal answers on every page, refuses
-  a cursor carried to another query, repeats every corpus row under the
-  envelope `Accept` header, and finds no opaque cursor in logs, metrics or
-  spans.
+  a cursor carried to another query, takes a 2048-byte php-config cursor
+  and refuses 2049 and 2050 bytes as `cursor too long`, repeats every
+  corpus row under the envelope `Accept` header, and finds no opaque
+  cursor in logs, metrics or spans.
 - Envelope and concurrency: `TestContentFlippedRoutesLive` runs every row
   plain and with the envelope `Accept`. The 200 and the ambiguous 409 come
   back enveloped; the 400, 404 and 500 equal the plain answer. It then

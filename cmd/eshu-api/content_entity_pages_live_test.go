@@ -83,6 +83,31 @@ func TestContentEntityPagesLive(t *testing.T) {
 		}
 	})
 
+	// Unpadded base64 is never 2049 bytes long, so that cursor is the
+	// cap-length one plus one byte; without the cap it would be refused as
+	// undecodable, so the refusal text is what pins the cap.
+	t.Run("the php-config cursor cap is 2048 bytes", func(t *testing.T) {
+		atCap := contentPHPLongCursor(2048)
+		for _, tc := range []struct {
+			cursor        string
+			bytes, status int
+			refusal       string
+		}{
+			{atCap, 2048, http.StatusOK, ""},
+			{atCap + "a", 2049, http.StatusBadRequest, "cursor too long"},
+			{contentPHPLongCursor(2050), 2050, http.StatusBadRequest, "cursor too long"},
+		} {
+			if len(tc.cursor) != tc.bytes {
+				t.Fatalf("probe cursor is %d bytes, want %d", len(tc.cursor), tc.bytes)
+			}
+			got := assertContentSameAnswer(t, off, on, contentPHPConfigPath,
+				`{"directive":"memory_limit","cursor":"`+tc.cursor+`"}`, "", tc.status)
+			if !strings.Contains(got.body, tc.refusal) {
+				t.Errorf("%d-byte cursor: body %s, want %q", tc.bytes, got.body, tc.refusal)
+			}
+		}
+	})
+
 	t.Run("every corpus row agrees under the envelope Accept header", func(t *testing.T) {
 		for _, c := range []contentOpCorpus{contentDockerfileInstallsCorpus, contentPHPConfigCorpus} {
 			for _, tc := range c.cases {

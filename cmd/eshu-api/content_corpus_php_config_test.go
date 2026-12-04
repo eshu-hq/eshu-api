@@ -38,12 +38,16 @@ func contentPHPCursor(name, filterRepo, repo, path string, line int64, id string
 }
 
 // contentPHPLongCursor is a well-formed unscoped memory_limit cursor of
-// exactly encoded bytes (its path is padded).
+// exactly encoded bytes (its path is padded). It panics on a length
+// unpadded base64 cannot have (one past a multiple of four).
 func contentPHPLongCursor(encoded int) string {
 	for pad := 1; ; pad++ {
 		c := contentPHPCursor("php_directive:memory_limit", "", "repo-alpha", strings.Repeat("p", pad), 1, "php-mem-1")
-		if len(c) >= encoded {
+		switch {
+		case len(c) == encoded:
 			return c
+		case len(c) > encoded:
+			panic(fmt.Sprintf("no %d-byte cursor", encoded))
 		}
 	}
 }
@@ -78,7 +82,7 @@ func contentPHPConfigCases() []contentDifferentialCase {
 		ok(withCursor(mem+`,"repo_id":"repo-alpha"`, scoped)),
 		// The bound cursor holds when a name selector resolves to its repository.
 		ok(withCursor(mem+`,"repo_id":"alpha"`, scoped)),
-		ok(withCursor(mem, contentPHPLongCursor(2046))),
+		ok(withCursor(mem, contentPHPLongCursor(2048))),
 		bad(`{}`),
 		bad(`{` + mem + `,"mode":"mod_php"}`),
 		bad(`{` + mem + `,"limit":-1}`),
@@ -95,8 +99,8 @@ func contentPHPConfigCases() []contentDifferentialCase {
 		bad(withCursor(mem, base64.RawURLEncoding.EncodeToString([]byte("not json")))),
 		bad(withCursor(mem, base64.RawURLEncoding.EncodeToString([]byte(`{}`)))),
 		bad(withCursor(mem, contentPHPCursor("php_directive:memory_limit", "", "repo-alpha", "config/php.ini", -1, "php-mem-1"))),
-		bad(withCursor(mem, strings.Repeat("a", 2049))),
-		bad(withCursor(mem, contentPHPLongCursor(2049))),
+		bad(withCursor(mem, contentPHPLongCursor(2048)+"a")),
+		bad(withCursor(mem, contentPHPLongCursor(2050))),
 		bad(withCursor(`"directive":"upload_max_filesize"`, after)),
 		bad(withCursor(`"mode":"mod_php"`, after)),
 		bad(withCursor(mem+`,"repo_id":"repo-alpha"`, after)),
