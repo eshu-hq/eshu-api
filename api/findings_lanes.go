@@ -24,14 +24,17 @@ import (
 // Each family owns its routes through its own selector in its own file
 // (api/secretsiam_compute.go, api/findings_documentation.go,
 // api/findings_iac.go): one case per route, no all-routes switch.
-// A route reaches the lane only when a selector claims it. Two
+// A route reaches the lane only when a selector claims it. Three
 // families are wired so far: w8aWaveTerminal (api/status_compute.go)
-// asks findingsTerminal for the five secrets/IAM GETs, and the
+// asks findingsTerminal for the five secrets/IAM GETs; the
 // documentation case of d4FamilyTerminal (api/d4_family_terminal.go)
 // asks the documentation selector for the six documentation GETs
-// through documentationWaveTerminal. The wave gates
-// stay untouched, so foreign credential classes still relay and
-// credential-less calls keep the standing 401 with zero core contact.
+// through documentationWaveTerminal; and iacWriteThrough (api/iac.go),
+// inside RequireAuth, asks the IaC selector by r.Pattern for five IaC
+// routes. The wave gates and RequireAuth stay untouched: on the wave
+// routes foreign credential classes still relay and credential-less
+// calls keep the standing 401 with zero core contact; on the IaC
+// routes every credential but the shared key keeps RequireAuth's 401.
 //
 // Flag OFF is byte-for-byte today's behavior: the routed terminal
 // calls the wave's own forward and the library is never touched. Flag

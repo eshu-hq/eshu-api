@@ -192,10 +192,16 @@ these differences:
 
 ### Measured (2026-12-04, shared 16-core host, load avg 2.7–3.1)
 
-Source: commit 5891d3c on this branch (the lane as dispatched from
-`iacWriteThrough` on `r.Pattern`, with the findings runner derived by
-`graphread.QueryRunner.ForFindingsLane`). The host was quiet for both
-runs: one-minute load 3.1 at the start, 2.7 at the end.
+Source: commit 5891d3c on the branch before its rebase onto the
+documentation lane (kept at `backup/iac-lane-pre-0cd244d`): the lane as
+dispatched from `iacWriteThrough` on `r.Pattern`, with the findings
+runner derived by `graphread.QueryRunner.ForFindingsLane`. Not re-run
+after the rebase: between 5891d3c and the rebased head, no code on this
+chain changed (`api/iac.go`, `api/findings_iac.go`, the bench and fake
+files, and `internal/graphread` code are identical; `api/findings_lanes.go`
+changed only in comments, and `api/server.go` gained one unrelated
+field). The host was quiet for both runs: one-minute load 3.1 at the
+start, 2.7 at the end.
 
 Run A, five runs per leg, median:
 
