@@ -1406,8 +1406,9 @@ above:
 - No `vulnerability_intelligence` scopes, 8M facts: new is about three
   times slower (54.7 against 17.4 ms p95), partly JIT compilation.
 
-The cause of the two misses is the second candidate arm: it is
-unbounded, and its `CASE` predicate is badly estimated. The fix belongs
-upstream (eshu-hq/eshu#12137). A consumer whose store has many
-non-prefixed, non-vulnerability scopes should measure before enabling
-the repositories flag.
+Both misses come from the second candidate arm. It reads all of
+`ingestion_scopes` (the 2M miss), and it has no bound (the third case).
+Its `CASE` predicate is also badly estimated, which can trigger JIT.
+The follow-up is upstream (eshu-hq/eshu#12137). A consumer whose store
+has many non-prefixed, non-vulnerability scopes should measure before
+enabling the repositories flag.
