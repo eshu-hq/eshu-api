@@ -283,3 +283,19 @@ Dest-side cost only, 2000 iterations: local ~6.6 us/op vs
 relay ~46.0 us/op — local ran below the relay bound;
 absolute numbers ride the escrowed live proof (census L6
 outcome).
+
+## Package registry #248 correlations (paired bench, dest-side only)
+
+`BenchmarkPackageRegistryCorrelationsLocalRead` vs
+`BenchmarkPackageRegistryCorrelationsRelayRead`
+(`api/package_registry_correlations_bench_test.go`) pairs the
+flag-ON local lane against the flag-OFF forward for the flipped route
+(`GET /api/v0/package-registry/correlations`) through the same
+production chain and the same fixed-body/stub-core isolation.
+Dest-side cost only, 2000 iterations x3: local cost about 7 times
+less than the relay on the development host (~6.0-6.3 us/op vs
+~44.3-45.1 us/op), so local ran below the relay bound. The ratio is
+the claim; absolute figures are host-relative. Graph, Postgres, and
+selector catalog time are excluded and absolute numbers ride the
+deferred live proof (package-registry census, "Deferred live
+proof").

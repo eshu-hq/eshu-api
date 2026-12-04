@@ -38,15 +38,19 @@ import (
 //     dependency-chains has no readiness caller and the count and
 //     inventory routes never touch PG):
 //     collector_instances (collector_kind, enabled, deactivated_at).
+//   - Repository selector catalog (content_reader_repository_catalog.go
+//     MatchRepositories, reached from selector/selector.go
+//     ResolveExactForAccess behind the correlations route for any
+//     repository_id value that is not a canonical id; added by the
+//     #248 leaf): ingestion_scopes (scope_id, scope_kind, payload).
+//     The id, name, path, local_path, remote_url, and repo_slug
+//     subfields are JSONB path reads of payload. The library builds
+//     this Content store from the same pool (serve_router.go), so the
+//     shared key reaches it whenever the pool is present.
 //
-// Probe semantics are at-least and additive. The vehicle names only
-// the columns above. The #248 leaf (the Content selector resolution
-// the package routes reach through ResolveExactForAccess for a
-// repository_id selector) will add Content-store columns to this
-// manifest if its own census finds a Content read under the shared
-// key; this vehicle neither grants nor claims them. A role holding
-// more than Grants still probes compatible: the probe judges only
-// that every census privilege is present.
+// Probe semantics are at-least and additive: a role holding more than
+// Grants still probes compatible, because the probe judges only that
+// every census privilege is present.
 //
 // The role also holds the schema probe's own rows
 // (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on
@@ -65,7 +69,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"active_generation_id", "scope_id"},
+		Columns: []string{"active_generation_id", "payload", "scope_id", "scope_kind"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
@@ -75,7 +79,7 @@ var grants = []coreserve.AdminMutationGrant{
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
 // public plus one column-level SELECT row per table the package
-// registry vehicle's store SQL reads. The boot probes the role
+// registry family's store SQL reads. The boot probes the role
 // against exactly these rows. It returns a deep copy.
 func Grants() []coreserve.AdminMutationGrant {
 	out := make([]coreserve.AdminMutationGrant, len(grants))

@@ -48,7 +48,7 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	want := []string{
 		`GRANT SELECT ("collector_kind", "deactivated_at", "enabled") ON TABLE "public"."collector_instances" TO "eshu_api_package_registry_read"`,
 		`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "payload", "schema_version", "scope_id") ON TABLE "public"."fact_records" TO "eshu_api_package_registry_read"`,
-		`GRANT SELECT ("active_generation_id", "scope_id") ON TABLE "public"."ingestion_scopes" TO "eshu_api_package_registry_read"`,
+		`GRANT SELECT ("active_generation_id", "payload", "scope_id", "scope_kind") ON TABLE "public"."ingestion_scopes" TO "eshu_api_package_registry_read"`,
 		`GRANT SELECT ("generation_id", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_package_registry_read"`,
 		`GRANT USAGE ON SCHEMA "public" TO "eshu_api_package_registry_read"`,
 	}

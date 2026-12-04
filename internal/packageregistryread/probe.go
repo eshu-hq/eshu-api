@@ -25,9 +25,9 @@ import (
 // a package-registry manifest), this probe retires in favor of
 // core's.
 //
-// The vehicle census names no content-store column; the shape
-// check still covers a "metadata" column so the #248 leaf can add
-// Content columns to Grants without touching the probe. No
+// The #248 leaf added the Content catalog columns
+// (ingestion_scopes scope_kind and payload); the payload shape check
+// already covers them, so the probe did not change. No
 // censused leg executes a zero-arg public function (the package
 // registry SQL is plain SELECTs), so the probe judges no function
 // EXECUTE.

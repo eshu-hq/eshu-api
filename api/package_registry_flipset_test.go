@@ -13,6 +13,7 @@ import "testing"
 // core, budget, telemetry). Each leaf adds exactly its own path here
 // in the same commit as its case in packageRegistryWaveTerminal.
 var packageRegistryFlippedPaths = map[string]bool{
+	packageRegistryCorrelationsPath:      true, // #248
 	packageRegistryDependenciesPath:      true, // #249
 	packageRegistryPackagesCountPath:     true, // #252
 	packageRegistryPackagesInventoryPath: true, // #253
@@ -43,7 +44,7 @@ func TestPackageRegistryFlipSetNamesWaveRows(t *testing.T) {
 			t.Errorf("flipped path %s is not a package_registry wave row", path)
 		}
 	}
-	if len(packageRegistryFlippedPaths) != 5 {
-		t.Errorf("flip set holds %d paths, want exactly the #252 count, #253 inventory, #251 packages, #254 versions, and #249 dependencies paths", len(packageRegistryFlippedPaths))
+	if len(packageRegistryFlippedPaths) != 6 {
+		t.Errorf("flip set holds %d paths, want exactly the #252 count, #253 inventory, #251 packages, #254 versions, #249 dependencies, and #248 correlations paths", len(packageRegistryFlippedPaths))
 	}
 }

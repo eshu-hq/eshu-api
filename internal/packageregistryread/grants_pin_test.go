@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 27 core files the Grants
+// pinnedCensusSources pins, by sha256, the 32 core files the Grants
 // census rests on (one map entry per file) at the linked parent
 // module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261202222436-ee2db95fe2ec, coreserve v0.8.0 — both
@@ -24,15 +24,21 @@ import (
 // consumer, and the handler, admission, and scoping files that
 // decide which store legs a route runs), the collector-list
 // readiness query over collector_instances, the serve wiring that
-// builds the package registry handler from CoreServeDeps.DB
-// (serve_router.go), and the four migrations defining the censused
-// tables. coreserve exports no package-registry-read manifest, so
-// the dest manifest rests on having read exactly this code; any
-// edit to a pinned file, a comment included, needs a reviewed
-// re-census of grants.go and a re-pin of this file. The #248 leaf
-// adds the Content selector-resolution files it censuses here. The
-// live proof (a live lane serving each PG-legged route as a role
-// holding only Grants) is the second guard.
+// builds the package registry handler and its Content store from
+// CoreServeDeps.DB (serve_router.go), the repository selector the
+// correlations route resolves through (selector/selector.go, the
+// Content store constructor content_reader.go, the catalog SQL
+// content_reader_repository_catalog.go, and the access filter that
+// makes the shared key all-scopes, querycontract/repository_authz.go
+// and repository_authz_context.go — added by the #248 leaf), and the
+// four migrations defining the censused tables. coreserve exports no
+// package-registry-read manifest, so the dest manifest rests on
+// having read exactly this code; any edit to a pinned file, a
+// comment included, needs a reviewed re-census of grants.go and a
+// re-pin of this file. A live lane serving each PG-legged route as a
+// role holding only Grants would be a second guard, but it is
+// outstanding (see "Deferred live proof" in the package-registry
+// census), so until it exists this pin is the only guard.
 var pinnedCensusSources = map[string]string{
 	"internal/query/package/registry/aggregates.go":                             "35ffea063279844b3dcfd6acaafed463729c74cc9a9efb8e1d310cc572443262",
 	"internal/query/package/registry/aggregates_handler.go":                     "9086e0ab5000adbce05b1d6c29bb726eb721b589b61e7986103a07815c82da5f",
@@ -57,6 +63,11 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/collector_list_readiness.go":                                "73e8f80fe8e638da64f26bd305af76fa9d57b460c5e0ffeb56abe621e47968d7",
 	"internal/query/collector_list_readiness_postgres.go":                       "00ba666deed7d5a542bfdf53c4114f61708664d82400ab401204d9f607c091ae",
 	"internal/query/serve_router.go":                                            "fbeac7dcfe65edddc9a35e5f7c61e1f6a56aeb3df3abafd1094b941769b2147c",
+	"internal/query/content_reader.go":                                          "ba470147f8ba3a15e2470afebfc998bc1dfc3ccb907f7f9d648c876dd8e67d87",
+	"internal/query/content_reader_repository_catalog.go":                       "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
+	"internal/query/selector/selector.go":                                       "1eafe7331d9095a9300ab3c9c7db9bd7248d4f8c1c6435c811b8add8ce66d7e3",
+	"internal/query/querycontract/repository_authz.go":                          "550c587af0bd797bc10f995b8c4e06a43475c20e11c1fb4ba066697a93d0e338",
+	"internal/query/querycontract/repository_authz_context.go":                  "ab9716e1ff47db74d7a6584f736dac102bbd09763972ce0ac3d5fabedcc04354",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":             "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":            "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/003_fact_records.sql":                 "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
@@ -67,11 +78,14 @@ var pinnedCensusSources = map[string]string{
 // decides WHICH Postgres legs run, as opposed to the SQL those legs
 // execute: the handlers that fan out to the correlation and
 // collector-readiness stores, the read-admission and scoping files,
-// and the serve wiring. A dispatch edit can route a handler to an
-// uncensused store method without touching the censused SQL file,
-// so these files are pinned too. What this proves is exactly
+// the serve wiring, the selector that picks the catalog or graph
+// leg, and the access filter that decides the shared key is
+// all-scopes. A dispatch edit can route a handler to an uncensused
+// store method without touching the censused SQL file, so these
+// files are pinned too. What this proves is exactly
 // byte identity of the dispatch code against the censused parent;
-// the live proof is the guard for completeness.
+// completeness against a live role is the deferred live proof in the
+// package-registry census, which this pin does not substitute for.
 var legDispatchSources = []string{
 	"internal/query/package/registry/handler.go",
 	"internal/query/package/registry/read_admission.go",
@@ -83,6 +97,8 @@ var legDispatchSources = []string{
 	"internal/query/package/registry/dependencies_handler.go",
 	"internal/query/package/registry/dependency_chains_handler.go",
 	"internal/query/serve_router.go",
+	"internal/query/selector/selector.go",
+	"internal/query/querycontract/repository_authz_context.go",
 }
 
 // pinnedParentVersion and pinnedCoreserveVersion are the module
@@ -101,8 +117,8 @@ const (
 // from the map would make the dispatch claim in doc.go false
 // while every digest still passed.
 func TestPinnedDispatchSourcesPresent(t *testing.T) {
-	if len(pinnedCensusSources) != 27 {
-		t.Errorf("pinnedCensusSources has %d files, the census names 27", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 32 {
+		t.Errorf("pinnedCensusSources has %d files, the census names 32", len(pinnedCensusSources))
 	}
 	for _, rel := range legDispatchSources {
 		if _, ok := pinnedCensusSources[rel]; !ok {
