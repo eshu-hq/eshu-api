@@ -170,6 +170,7 @@ var packageRegistryPackagesNonEmpty = []packageRegistryParityInput{
 	{"trailing slash envelope", packageRegistryPackagesTarget + "/?ecosystem=npm&limit=5", EnvelopeMIME},
 	{"v1 alias", "/api/v1/package-registry/packages?ecosystem=npm&limit=5", ""},
 	{"v1 trailing slash", "/api/v1/package-registry/packages/?ecosystem=npm&limit=5", ""},
+	{"subtree probe", packageRegistryPackagesTarget + "/probe", ""},
 }
 
 // packageRegistryPackagesInvalid are the parameter-validation 400s the

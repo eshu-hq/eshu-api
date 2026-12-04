@@ -182,8 +182,8 @@ route of the family; the other six keep forwarding.
 - Flag-OFF identity: every spelling forwards exactly once and returns
   the core status, header, and body untouched, library never entered
   (`TestPackageRegistryCountFlagOffIdentity`, plus the narrowed vehicle
-  matrix, which still holds the six unflipped rows to the forward and
-  OFF to all seven).
+  matrix, which at this outcome held the six then-unflipped rows to the
+  forward and OFF to all seven; later outcomes shrink that set).
 - Zero-core: `RouteClaim{shared-key}` for
   `Server.servePackageRegistryPackagesCountLocal` with
   `AssertNoCorePath`, plus the runtime proof (core counter, stub core,
@@ -282,8 +282,8 @@ and the other five keep forwarding.
 - Flag-OFF identity: every spelling forwards exactly once and returns
   the core status, header, and body untouched, library never entered
   (`TestPackageRegistryInventoryFlagOffIdentity`, plus the vehicle
-  matrix, which still holds the five unflipped rows to the forward and
-  OFF to all seven).
+  matrix, which at this outcome held the five then-unflipped rows to the
+  forward and OFF to all seven; later outcomes shrink that set).
 - Zero-core: `RouteClaim{shared-key}` for
   `Server.servePackageRegistryPackagesInventoryLocal` with
   `AssertNoCorePath`, plus the runtime proof (core counter, stub core,
