@@ -212,6 +212,9 @@ func TestPackageRegistryPackagesParity(t *testing.T) {
 	if probes := world.collectorProbes(); len(probes) != 0 {
 		t.Errorf("readiness probes = %q, want none: a non-empty page and a 400 never probe", probes)
 	}
+	if stmts := world.statements(); len(stmts) != 0 {
+		t.Errorf("Postgres statements = %q, want none: these rows read only the graph", stmts)
+	}
 
 	rec := servePackageRegistryIdentical(library, packageRegistryPackagesTarget+"?ecosystem=npm&limit=2", "")
 	if rec.Code != http.StatusOK {
