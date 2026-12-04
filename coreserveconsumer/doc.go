@@ -14,7 +14,7 @@
 // Status: LANDED. This module requires exactly
 // github.com/eshu-hq/eshu/go/coreserve v0.8.1 (until eshu-hq/eshu
 // tags go/coreserve/v0.8.1, the pseudo-version of its commit
-// 89da78a4ad, parent 6c4ebd579a0a), and the proof command
+// 8de5177c20, parent 6c4ebd579a0a), and the proof command
 // `cd coreserveconsumer && go vet ./... && go test -race ./... -count=1`
 // passes locally and in the coreserve-consumer CI job. No replace directive
 // is present in the committed go.mod. Production paths (cmd/eshu-api,

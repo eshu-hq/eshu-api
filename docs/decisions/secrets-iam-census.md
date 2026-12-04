@@ -13,7 +13,7 @@ when this was written.
 Pins (`go list -m all`): `github.com/eshu-hq/eshu/go/coreserve`
 v0.8.0 and `github.com/eshu-hq/eshu/go`
 v0.0.0-20261202222436-ee2db95fe2ec. Re-verified at coreserve
-v0.8.1 (pseudo-version of eshu-hq/eshu 89da78a4ad until tagged, parent
+v0.8.1 (pseudo-version of eshu-hq/eshu 8de5177c20 until tagged, parent
 6c4ebd579a0a): all 15 digest-pinned sources in
 `internal/findingsread/grants_secretsiam_pin_test.go` are
 byte-identical, so only its version constants move. Paths below that start with

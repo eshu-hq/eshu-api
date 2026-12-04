@@ -20,7 +20,7 @@ of these routes, and no `RouteClaim` for repositories exists in
 forward.
 
 Pins: `github.com/eshu-hq/eshu/go/coreserve` v0.8.1 (the
-pseudo-version of eshu-hq/eshu 89da78a4ad until the tag exists) and
+pseudo-version of eshu-hq/eshu 8de5177c20 until the tag exists) and
 `github.com/eshu-hq/eshu/go` v0.0.0-20261203190035-6c4ebd579a0a
 (`go.mod:8,36`; see "Re-census at coreserve v0.8.1" below). Gate 0 (L0 vehicle proof) shows the pinned full
 `coreserve.NewCoreServeMux` mounts all 12 repository routes
@@ -1352,7 +1352,7 @@ code change.
 ## Re-census at coreserve v0.8.1 (parent 6c4ebd579a0a)
 
 Taken against parent `v0.0.0-20261203190035-6c4ebd579a0a`
-(`go/coreserve` at eshu-hq/eshu 89da78a4ad, tag pending). Of the 47 pinned
+(`go/coreserve` at eshu-hq/eshu 8de5177c20, tag pending). Of the 47 pinned
 sources exactly one moved:
 `internal/storage/postgres/repository_freshness_sql.go`. The
 freshness resolve no longer runs `backfill.LatestGenerationCTE`

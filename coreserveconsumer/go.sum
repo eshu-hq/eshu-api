@@ -356,8 +356,8 @@ github.com/eshu-hq/eshu/go v0.0.0-20261203190035-6c4ebd579a0a h1:29+KXLEpFuKU6/6
 github.com/eshu-hq/eshu/go v0.0.0-20261203190035-6c4ebd579a0a/go.mod h1:HttTIEFsihcBJW7KERSjlJ+gmBE4D+XHNyDFdbXWtHA=
 github.com/eshu-hq/eshu/go/apilib v0.5.0 h1:TMeMczLZ5tBvUaEKiB5eQP7urtPCa9EViGd9KbNk5OQ=
 github.com/eshu-hq/eshu/go/apilib v0.5.0/go.mod h1:4Jf1OXsevL4cybLhejTkcCARDtDfSO1oitbvYCdR/ro=
-github.com/eshu-hq/eshu/go/coreserve v0.8.1-0.20261204135651-89da78a4ad0a h1:J24PI8aO66m495JB9iXuI5Kv6uemyURCNt1W8ZOAw7Q=
-github.com/eshu-hq/eshu/go/coreserve v0.8.1-0.20261204135651-89da78a4ad0a/go.mod h1:V6w1XJ6GQNYBP+Dk7rS5NjWqgDaHy2XtyrsrHNhLicQ=
+github.com/eshu-hq/eshu/go/coreserve v0.8.1-0.20261204144425-8de5177c206d h1:M8CEyJ/9tz7s9ih8Gdhy18qljUUfFWCHKxcE5zGJrwE=
+github.com/eshu-hq/eshu/go/coreserve v0.8.1-0.20261204144425-8de5177c206d/go.mod h1:V6w1XJ6GQNYBP+Dk7rS5NjWqgDaHy2XtyrsrHNhLicQ=
 github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1 h1:zAupu1Xw37qOoIGN42D9kPT7bwJkZKzS3j4vwWYD+Ew=
 github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1/go.mod h1:TJf4vKWkKms+yGGO9yQU3Ly7oo6OwVxxsp0bIFkLCsc=
 github.com/go-jose/go-jose/v4 v4.1.6 h1:sNRkftxFJxwsILiQukqp5z83QBSmntVwmgRY7AqBDO4=
