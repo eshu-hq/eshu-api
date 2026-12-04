@@ -34,8 +34,11 @@ const packageRegistryDependenciesTarget = "/api/v0/package-registry/dependencies
 const packageRegistryDependenciesFragment = "MATCH (d:PackageDependency)"
 
 // packageRegistryDependenciesCorpus is the (:PackageDependency) world:
-// two versions of one npm package (five dependencies, one optional, one
-// excluded, one with correlation anchors) and one pypi version.
+// two versions of one npm package (six dependencies, one optional, one
+// excluded, two with correlation anchors) and one pypi version. The
+// 2.0.0 version includes dep:app0:z, whose id sorts below every 1.0.0
+// id, so the cursor tests can tell a version-first keyset from an
+// id-first one.
 func packageRegistryDependenciesCorpus() []map[string]any {
 	dep := func(id, pkg, ver, version, target, ecosystem, name string, optional, excluded bool, anchors []string) map[string]any {
 		return map[string]any{
