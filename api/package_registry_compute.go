@@ -172,6 +172,8 @@ func (s *Server) WithPackageRegistryRequestBudget(d time.Duration) *Server {
 // pointing at its routed handler.
 func (s *Server) packageRegistryWaveTerminal(entry d4Route) http.HandlerFunc {
 	switch entry.Path {
+	case packageRegistryCorrelationsPath:
+		return s.servePackageRegistryCorrelationsRouted
 	case packageRegistryDependenciesPath:
 		return s.servePackageRegistryDependenciesRouted
 	case packageRegistryPackagesCountPath:
