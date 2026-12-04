@@ -1443,8 +1443,10 @@ With any flag on:
   from the `ESHU_GOVERNANCE_*` keys, as on the sibling muxes.
 - No flipped route reads the graph in PR1, so the
   `ESHU_API_GRAPH_READ_*` names are not read for these lanes.
-- Each local call runs under a 30 s budget; a library that has not
-  answered by then gets a 503 with `Retry-After: 1`.
+- Each local call runs under a 30 s budget. A stalled PostgreSQL leg
+  answers the library's fixed 500 when the budget cancels it; the seam
+  writes its own 503 with `Retry-After: 1` only when the library
+  returned without writing anything.
 
 PR1 flips only the four Postgres-only secrets/IAM GETs behind
 `ESHU_API_SECRETS_IAM_COMPUTE`. `posture-summary` (graph leg) and every

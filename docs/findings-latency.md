@@ -25,8 +25,8 @@ flag-ON local lane against the flag-OFF forward they replace.
 
 ## Measured (2026-12-04, shared host, load avg ~1.8–2.9)
 
-Source: b1393fb plus the bench file committed in 55ce1a9 (no production
-code changed between them).
+Source: the lane and bench code of the change that added this record
+(no production code changed between the measurement and the merge).
 
 Command:
 

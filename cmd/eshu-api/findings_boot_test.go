@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -279,4 +281,26 @@ func (c *countingFindingsSource) source() (*findingsReader, []string, error) {
 		return nil, c.missing, nil
 	}
 	return c.reader, nil, nil
+}
+
+// TestFindingsMuxReceivesTheFilteredGetenv pins the wiring, not just
+// the helper: the router construction keys the census probe observed
+// must never reach the unfiltered environment through the mux build.
+func TestFindingsMuxReceivesTheFilteredGetenv(t *testing.T) {
+	t.Parallel()
+
+	seen := map[string]bool{}
+	getenv := func(k string) string {
+		seen[k] = true
+		return ""
+	}
+	scoped := &coreserve.ScopedTokenAuth{EnforcementConfigured: true}
+	if _, err := buildFindingsMuxForFlag(scoped, getenv, "k", nil, nil, nil, slog.Default(), "flag"); err != nil {
+		t.Fatalf("buildFindingsMuxForFlag: %v", err)
+	}
+	for _, k := range []string{"ESHU_STATUS_SUMMARY_READ_ENABLED", "ESHU_INFRA_SEARCH_KEY_READ", "ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ"} {
+		if seen[k] {
+			t.Errorf("mux build read %q from the unfiltered environment", k)
+		}
+	}
 }

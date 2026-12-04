@@ -606,9 +606,12 @@ query. The request line files its dispatch outcome on the native lane
 under family `secrets_iam`: `local_ok` for every library answer except
 a `503`, `local_503` for the not-configured answer (no library, no
 probed reader), `local_retryable_503` when the 30 s request budget
-expires (`Retry-After: 1`) or the library's 503 carries
+expires with nothing written (`Retry-After: 1`) or the library's 503 carries
 `Retry-After`, and `denied` on the family authorizer's deny branch,
-with `core_latency_ms` 0. Its store span is one `postgresql/read` per
+with `core_latency_ms` 0. A PostgreSQL leg the budget cancels
+answers the library's fixed `500` and files `local_ok`, as on the
+sibling lanes; watch the status code and the `findings read` span
+duration for store stalls, not the outcome label. Its store span is one `postgresql/read` per
 statement the library runs (`findings read`, emitted at the pool
 connector; one per list request, none on a 401 or a local 503).
 Core's handlers also open their own route spans. The findings reader
