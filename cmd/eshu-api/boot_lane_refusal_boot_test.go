@@ -73,7 +73,7 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_CONTENT_FILES_READ_COMPUTE": "1",
 		"ESHU_API_CONTENT_READ_DSN":           ":::bogus:::",
 	},
-	// The content embedder leg refuses before any pool opens.
+	// The content embedder leg refuses before the content pool opens.
 	"content embedder": {
 		"ESHU_API_CONTENT_FILES_READ_COMPUTE": "1",
 		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER": "bogus",

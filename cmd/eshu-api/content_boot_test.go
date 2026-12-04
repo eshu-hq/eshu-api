@@ -135,7 +135,7 @@ func TestApplyContentComputeAnyFlagOpensTheLane(t *testing.T) {
 
 // TestApplyContentComputeRefusesInvalidEmbedder pins the ruling's
 // refusal: an invalid embedder with a content flag on refuses the boot
-// before any pool opens, naming the variable but never its value.
+// before the content pool opens, naming the variable but never its value.
 func TestApplyContentComputeRefusesInvalidEmbedder(t *testing.T) {
 	t.Parallel()
 

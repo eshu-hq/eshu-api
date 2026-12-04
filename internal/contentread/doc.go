@@ -7,11 +7,12 @@
 // 7397169629; record docs/decisions/content-census.md): one pool for
 // the seven content POSTs, handed to the pinned coreserve.NewCoreServeMux
 // as CoreServeDeps.DB, which builds core's content reader and
-// ContentHandler from it. No boot wiring lives here: the boot step that
-// opens this pool when any content compute flag is on, joins the
-// fourteenth and last poolbudget term, probes the role, and builds
-// the mux is cmd/eshu-api/content_boot.go; this package serves only behind those
-// flags, dark by default.
+// ContentHandler from it. No boot wiring lives here: the boot step is
+// cmd/eshu-api/content_boot.go. It opens this pool only when a content
+// compute flag is on, a shared key is configured and the DSN is set,
+// joins the fourteenth and last poolbudget term, probes the role, and
+// builds the mux only after a compatible probe. This package serves only
+// behind those flags, dark by default.
 //
 // The reads themselves are core's: the library mux runs core's content
 // handlers at the pinned parent, so this package keeps no copy of any

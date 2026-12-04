@@ -163,7 +163,8 @@ its check validates that thirteen-term prefix), and reuses an
 earlier lane's providers, the findings reader's included, before
 building its own.
 The content reader pool (`eshu-hq/eshu-api#400`-`#406`, any content
-compute flag on with a shared key) registers as `content_read`, adds 2
+compute flag on with a shared key and a set
+`ESHU_API_CONTENT_READ_DSN`) registers as `content_read`, adds 2
 at the default ceiling as the fourteenth and last term of the same
 joint primary-line check (55 of 33 at full sibling defaults; it
 validates the full sum), and reuses an earlier lane's providers, the

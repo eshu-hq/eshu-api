@@ -63,8 +63,8 @@ type contentMuxBuilder func(getenv func(string) string, apiKey string, db *sql.D
 //     pool source and the mux builder are never called, and every
 //     content route keeps its core forward byte-for-byte.
 //   - Any flag ON with an invalid embedder value refuses the boot
-//     before any pool opens (the library would refuse the same value
-//     at mux build).
+//     before the content pool opens (the library would refuse the same
+//     value at mux build).
 //   - ON with no shared key: no enforcement source (scoped resolution
 //     is excluded), so one error-level line names it and nothing
 //     opens. The wave gates answer 401 on every content route,
