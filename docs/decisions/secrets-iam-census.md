@@ -282,9 +282,11 @@ reach the local mux. PR1 should follow the sibling pattern.
 Flag and reader keys are dest's own: `ESHU_API_SECRETS_IAM_COMPUTE`,
 `ESHU_API_FINDINGS_READ_DSN`,
 `ESHU_API_FINDINGS_READ_MAX_CONNS`, and the existing
-`ESHU_API_GRAPH_READ_*` set. `graphread` is opened only for lanes
-that ask for it, so the posture-summary PR must add this flag to
-that set.
+`ESHU_API_GRAPH_READ_*` set. The graph source is opened by the
+first lane that asks the memoized `graphReadRuntime`
+(`cmd/eshu-api/graph_read_boot.go`), so the posture-summary lane
+must ask for it in its own boot step, as the repositories boot
+does.
 
 ## P1 empirical probe (v0.8.0)
 
