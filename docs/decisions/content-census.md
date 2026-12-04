@@ -2,8 +2,10 @@
 
 **Status** — design and census record. PR-1 built the pool, grants, probe and mount seam; PR-2
 flipped the three point reads dark (see "Point reads proof (PR-2)"); PR-3a flipped files and
-entities search dark (see `contracts/content-search-files-entities-compute.md`). No flag is enabled
-on any deployment. It records the binding design ruling ([eshu-api#69 comment
+entities search dark (see `contracts/content-search-files-entities-compute.md`); PR-3b flipped
+`dockerfile-installs/search` and `php-config/search` dark (see
+`contracts/content-search-dockerfile-php-compute.md`). No flag is enabled on any deployment. It
+records the binding design ruling ([eshu-api#69 comment
 7397169629](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7397169629)) and the read
 surface the later PRs must match. A later [ruling
 amendment](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7397641178) is recorded
