@@ -20,10 +20,9 @@
 // (internal/statusread), the impact reader pool
 // (internal/impactread), the repositories reader pool
 // (internal/repositoriesread), the findings reader pool
-// (internal/findingsread), and, as the last term, the
-// package-registry reader pool (internal/packageregistryread; 2 at
-// its default, making the boot's full default sum 53, twenty over the
-// share). The other reader lanes
+// (internal/findingsread), and, as the last term, the content reader
+// pool (internal/contentread; 2 at its default, making the boot's
+// full default sum 53, twenty over the share). The other reader lanes
 // (internal/adminread, internal/authread) size their replica line
 // with the same Budget and their own inputs.
 //
@@ -41,12 +40,11 @@
 // supply-chain reader pool, the supply-chain suppression writer pool,
 // the code-flow reader pool, the code-content reader pool, the status
 // reader pool, the impact reader pool, the repositories reader pool,
-// the findings reader pool, and the package-registry reader pool
-// split the same share too, 2 each at their defaults except
-// delta-union's 3.
+// the findings reader pool, and the content reader pool split the
+// same share too, 2 each at their defaults except delta-union's 3.
 // At full sibling defaults the thirteen consumers therefore demand
 // 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 53 per
-// replica, twenty over the 33 share:
+// replica (PrimaryDefaultDemand), twenty over the 33 share:
 // enabling all of them at once requires reducing
 // sibling primary-line pools by at least 20 first, or the boot
 // refuses. Next to the twelve auth
