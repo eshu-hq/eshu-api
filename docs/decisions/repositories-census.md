@@ -1398,11 +1398,15 @@ New passes: it did not JIT, and both versions sequentially scan only
 `ingestion_scopes`.
 
 Ten runs give no stable p95, so the live verdict uses the maximum as
-the bound: new/old is 0.03 in both cases.
+the bound: new/old is 0.03 for the canonical repository and 0.02 for
+the unknown one.
 
 Seeded stores (PostgreSQL 18.7, server defaults, 18,796 scopes, 40 runs
 each, on a shared host) do not all pass. Cells are old / new p95 in ms
 (ratio); bold is over 1.2. A ratio shown as 1.20 is under the limit.
+The scan clause passes in every cell: no plan of either statement scans
+`scope_generations` or `fact_records` sequentially. The new statement
+scans `ingestion_scopes` sequentially everywhere, the old one only at 8M.
 
 | Case | QA mix, 2M facts | QA mix, 8M facts | No vuln scopes, 2M | No vuln scopes, 8M |
 |---|---|---|---|---|
