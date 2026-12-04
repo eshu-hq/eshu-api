@@ -430,8 +430,9 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`. Each per-operation
   rows are NUL bytes PostgreSQL refuses.
 - Envelope negotiation: every corpus row runs twice in the library differential and the flipped
   route proof, plain and with `Accept: application/eshu.envelope+json`. At the pin, 200 and the
-  ambiguous-selector 409 answer the envelope; the point reads' 400, 404 and 500 stay plain whatever
-  `Accept` says. The `/api/v1/` alias runs one enveloped row per status.
+  ambiguous-selector 409 answer the envelope; the library's 400, 404 and 500 stay plain whatever
+  `Accept` says (the files/lines panic 500 is eshu-api's own writer, which does negotiate). The
+  `/api/v1/` alias runs one enveloped row per status.
 - Concurrency: `TestContentFlippedRoutesLive` replays every flipped route's rows, plain and
   enveloped, from 16 concurrent callers on the default reader pool under `-race`, matching each
   answer to the forward's.
