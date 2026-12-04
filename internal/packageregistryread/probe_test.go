@@ -194,6 +194,32 @@ func TestProbeQueryPinsPgCatalogJSONB(t *testing.T) {
 	}
 }
 
+// TestProbeQueryPinsTableRelkind pins the relkind predicate that
+// keeps a same-named view or other non-table census object from
+// probing compatible. TestProbeIncompatibleOnWrongRelkind scripts the
+// shaped=false row through the fake driver, so it proves only the
+// verdict mapping; the fake driver cannot evaluate SQL, so this pins
+// the statement text: relkind is limited to ordinary and partitioned
+// tables, and no view ('v'), materialized view ('m'), or foreign
+// table ('f') kind can join the list.
+func TestProbeQueryPinsTableRelkind(t *testing.T) {
+	const predicate = "c.relkind IN ('r', 'p')"
+	if got := strings.Count(probeQuery, "c.relkind IN ("); got != 1 {
+		t.Fatalf("probeQuery has %d relkind lists, want exactly 1", got)
+	}
+	if !strings.Contains(probeQuery, predicate) {
+		t.Fatalf("probeQuery lacks the table relkind predicate %q: a same-named view could probe compatible", predicate)
+	}
+	start := strings.Index(probeQuery, "c.relkind IN (")
+	end := start + strings.Index(probeQuery[start:], ")")
+	list := probeQuery[start : end+1]
+	for _, kind := range []string{"'v'", "'m'", "'f'"} {
+		if strings.Contains(list, kind) {
+			t.Fatalf("relkind predicate %q admits %s: only ordinary and partitioned tables may probe compatible", list, kind)
+		}
+	}
+}
+
 // TestProbeQueryGuardsAbsentSchema pins the existence guards around
 // the privilege functions: on PostgreSQL 18 has_schema_privilege
 // raises when the schema does not exist (and has_column_privilege
