@@ -151,8 +151,8 @@ removed in that bump.
 
   > No content search flag (`ESHU_API_CONTENT_FILES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_DOCKERFILE_INSTALLS_SEARCH_COMPUTE`, `ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE`) is turned on in any environment until eshu-api `main` pins a `go/coreserve` tag whose parent contains the eshu-hq/eshu#12063 fix, the log carve-out section and its test are removed in that bump, and the deployed build's boot probe answers compatible against the target database's migration ledger. Until then a shared-key caller can write `ERROR` records that quote a cursor integer.
 
-  The parent contains the fix and the section and its test are gone. Two
-  parts are still open: the pin must be the `go/coreserve/v0.8.2` tag
-  (this bump pins the pseudo-version of eshu-hq/eshu 7f408abfe3 until the
-  tag exists), and the deployed build's boot probe must answer
-  compatible against the target ledger (446 migrations).
+  This bump pins the `go/coreserve/v0.8.2` tag (eshu-hq/eshu
+  d798d26acc), whose parent contains the fix, and removes the section
+  and its test. Once it is on eshu-api `main`, the open part is the
+  deployed build's boot probe answering compatible against the target
+  database's ledger (446 migrations at this pin).
