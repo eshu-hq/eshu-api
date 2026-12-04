@@ -165,11 +165,13 @@ func (s *Server) WithPackageRegistryRequestBudget(d time.Duration) *Server {
 }
 
 // packageRegistryWaveTerminal picks the terminal for one
-// package_registry wave entry. The vehicle names no route, so every
-// entry keeps the core forward; each leaf adds one `case` per path
-// here, behind the flag, pointing at its routed handler.
+// package_registry wave entry. A row no leaf has named keeps the core
+// forward; each leaf adds one `case` per path here, behind the flag,
+// pointing at its routed handler.
 func (s *Server) packageRegistryWaveTerminal(entry d4Route) http.HandlerFunc {
 	switch entry.Path {
+	case packageRegistryPackagesCountPath:
+		return s.servePackageRegistryPackagesCountRouted
 	default:
 		return s.serveD4Terminated
 	}
