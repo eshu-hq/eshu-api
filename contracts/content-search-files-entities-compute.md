@@ -110,10 +110,58 @@ Each call records the dest lane span, the library `postgres.query` spans and the
 spans. Some library search lines go to `slog.Default` instead (see Default-logger lines). The
 canary scan reads `slog.Default` as well as the dest log, metrics and exported spans.
 
+## Latency
+
+`TestContentSearchLatencyTable` (manual, gated on `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane runs
+it). Host: 16-vCPU arm64, go1.26.11, throwaway CI-pinned PostgreSQL 18 on loopback, measured at
+commit `354eef4`, 1-minute load 1.1-1.3, other idle containers up. Two runs: run 1 local lane first,
+run 2 relay first (`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`). Each cell is run 1 / run 2: 50 warm-up
+calls, then 512 timed calls. Reference pool: 30 open / 10 idle.
+
+```sh
+ESHU_CONTENT_LATENCY_PG_DSN=... go test ./cmd/eshu-api/ \
+  -run '^TestContentSearchLatencyTable$' -count=1 -v
+```
+
+| op | request | max conns | callers | local p50 ms | local p95 ms | relay p50 ms | relay p95 ms | reader WaitCount | reader WaitDuration | ref WaitCount | ref MaxIdleClosed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| files/search | `{"repo_id":"repo-alpha","query":"hello"}` | 2 | 1 | 0.069 / 0.067 | 0.087 / 0.083 | 0.110 / 0.112 | 0.134 / 0.145 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| files/search | `{"repo_id":"repo-alpha","query":"hello"}` | 2 | 16 | 0.487 / 0.441 | 1.673 / 1.715 | 0.366 / 0.365 | 2.438 / 1.544 | 510 / 507 | 283.029ms / 276.397ms | 0 / 0 | 13 / 13 |
+| files/search | `{"repo_id":"repo-alpha","query":"hello"}` | 4 | 1 | 0.067 / 0.067 | 0.085 / 0.081 | 0.107 / 0.111 | 0.140 / 0.137 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| files/search | `{"repo_id":"repo-alpha","query":"hello"}` | 4 | 16 | 0.268 / 0.250 | 0.953 / 0.805 | 0.325 / 0.324 | 1.407 / 1.279 | 496 / 505 | 135.677ms / 124.073ms | 0 / 0 | 12 / 12 |
+| files/search | `{"query":"hello"}` | 2 | 1 | 1.016 / 0.998 | 1.131 / 1.084 | 1.032 / 1.017 | 1.167 / 1.130 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| files/search | `{"query":"hello"}` | 2 | 16 | 6.868 / 7.080 | 17.374 / 17.309 | 2.594 / 2.554 | 3.811 / 3.958 | 1021 / 1015 | 3.554165s / 3.617673s | 0 / 0 | 6 / 6 |
+| files/search | `{"query":"hello"}` | 4 | 1 | 1.004 / 0.998 | 1.123 / 1.108 | 1.010 / 1.010 | 1.153 / 1.124 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| files/search | `{"query":"hello"}` | 4 | 16 | 3.876 / 3.962 | 8.828 / 8.537 | 2.486 / 2.516 | 3.707 / 3.960 | 1000 / 1014 | 1.641243s / 1.666087s | 0 / 0 | 6 / 6 |
+| entities/search | `{"repo_id":"repo-alpha","query":"main"}` | 2 | 1 | 0.311 / 0.311 | 0.363 / 0.336 | 0.356 / 0.344 | 0.410 / 0.394 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| entities/search | `{"repo_id":"repo-alpha","query":"main"}` | 2 | 16 | 1.721 / 1.659 | 6.479 / 6.571 | 0.741 / 0.793 | 2.058 / 2.005 | 505 / 509 | 1.07315s / 1.040451s | 0 / 0 | 15 / 14 |
+| entities/search | `{"repo_id":"repo-alpha","query":"main"}` | 4 | 1 | 0.305 / 0.310 | 0.332 / 0.333 | 0.348 / 0.348 | 0.381 / 0.397 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| entities/search | `{"repo_id":"repo-alpha","query":"main"}` | 4 | 16 | 0.979 / 0.994 | 3.094 / 3.166 | 0.689 / 0.774 | 2.295 / 2.090 | 503 / 501 | 475.892ms / 480.771ms | 0 / 0 | 16 / 17 |
+| entities/search | `{"query":"main"}` | 2 | 1 | 0.971 / 0.999 | 1.068 / 1.135 | 1.009 / 1.001 | 1.134 / 1.115 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| entities/search | `{"query":"main"}` | 2 | 16 | 5.691 / 5.605 | 20.145 / 19.205 | 2.077 / 2.158 | 3.235 / 3.423 | 505 / 506 | 3.276385s / 3.430552s | 0 / 0 | 6 / 6 |
+| entities/search | `{"query":"main"}` | 4 | 1 | 0.960 / 0.964 | 1.090 / 1.082 | 0.997 / 0.993 | 1.134 / 1.081 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| entities/search | `{"query":"main"}` | 4 | 16 | 3.153 / 3.079 | 9.440 / 10.122 | 2.070 / 2.172 | 3.337 / 3.553 | 497 / 504 | 1.480174s / 1.465265s | 0 / 0 | 6 / 6 |
+| entities/search | `{"repo_id":"repo-alpha","query":"payment refund","rank_cursor":"start"}` | 2 | 1 | 0.296 / 0.297 | 0.329 / 0.339 | 0.344 / 0.360 | 0.372 / 0.409 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| entities/search | `{"repo_id":"repo-alpha","query":"payment refund","rank_cursor":"start"}` | 2 | 16 | 1.654 / 1.561 | 6.560 / 6.708 | 0.740 / 0.837 | 2.678 / 2.353 | 510 / 504 | 1.032587s / 1.006118s | 0 / 0 | 22 / 15 |
+| entities/search | `{"repo_id":"repo-alpha","query":"payment refund","rank_cursor":"start"}` | 4 | 1 | 0.297 / 0.299 | 0.324 / 0.332 | 0.335 / 0.352 | 0.361 / 0.383 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| entities/search | `{"repo_id":"repo-alpha","query":"payment refund","rank_cursor":"start"}` | 4 | 16 | 0.953 / 0.919 | 2.877 / 3.082 | 0.692 / 0.655 | 2.027 / 1.826 | 501 / 496 | 454.486ms / 454.151ms | 0 / 0 | 15 / 13 |
+
+Sequential calls: local p50 is lower than or equal to the relay's. At 16 callers on the default 2
+connections the local lane is slower than the relay on files and entities search (p50 higher in 18
+of 20 comparisons across 2 and 4 connections; worst cell p95 20.1 ms against 3.2 ms, unscoped
+entities search) and on dockerfile-installs and php-config p50; at 4 connections dockerfile-installs
+and php-config p50 is lower locally. The local lane queues on its reader pool; the reference pool
+(30 open, 10 idle) never waited. Loopback relay, tiny corpus, two runs: this says nothing about
+production latency.
+
+Unscoped files search acquires a reader connection twice per call, in sequence (search, then snippet
+re-read).
+
+Pool sizing: `eshu-hq/eshu-api#720`.
+
 ## Not proven
 
-- Latency and pool waits. `TestContentSearchLatencyTable` (manual, gated on
-  `ESHU_CONTENT_LATENCY_PG_DSN`) is the harness; no numbers are recorded yet.
+- Production latency and pool waits.
 - Whether the library's content search metrics are exported by eshu-api.
 - A `rank_cursor` 409 for `order_changed`; only `basis_changed` is driven.
 - Query plans, large corpora and any deployed environment.

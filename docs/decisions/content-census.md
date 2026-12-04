@@ -471,6 +471,8 @@ the line-range panic. It proves no grant, plan or live behavior.
   core at the same pin.
 - At 2 connections, unscoped searches (up to 10 s with `budget_ms`) can queue point reads.
 - File bodies are built in the eshu-api process. The `rank_cursor` window cache is per process.
+- Unscoped files search acquires a reader connection twice per call, in sequence (search, then snippet re-read).
+- Latency conditions for live enablement: https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563 (pool sizing: #720).
 - Deferred: scoped-token, OIDC-bearer and browser-session resolution (excluded; those classes keep
   relaying); any live-environment proof, deployment or flag enablement; the primary re-census and
   replica routing; apilib extraction and any eshu-hq/eshu change.
