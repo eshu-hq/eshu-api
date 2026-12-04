@@ -299,3 +299,19 @@ the claim; absolute figures are host-relative. Graph, Postgres, and
 selector catalog time are excluded and absolute numbers ride the
 deferred live proof (package-registry census, "Deferred live
 proof").
+
+## Package registry #250 dependency-chains (paired bench, dest-side only)
+
+`BenchmarkPackageRegistryDependencyChainsLocalRead` vs
+`BenchmarkPackageRegistryDependencyChainsRelayRead`
+(`api/package_registry_dependency_chains_bench_test.go`) pairs the
+flag-ON local lane against the flag-OFF forward for the flipped route
+(`GET /api/v0/package-registry/dependency-chains`) through the same
+production chain and the same fixed-body/stub-core isolation.
+Dest-side cost only, 2000 iterations x3: local cost about 7 times
+less than the relay on the development host (~6.2-6.4 us/op vs
+~45.5-46.1 us/op), so local ran below the relay bound. The ratio is
+the claim; absolute figures are host-relative. Graph, Postgres, and
+selector catalog time are excluded and absolute numbers ride the
+deferred live proof (package-registry census, "Deferred live
+proof").
