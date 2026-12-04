@@ -19,7 +19,7 @@ const contentFilesSearchPrefix = "/api/v0/content/files/search"
 // refused rank_cursor, LIKE metacharacters, store errors on a NUL byte,
 // malformed bodies, and the trailing-slash twin. Complete pages only:
 // the deterministic budget partial, the 100 ms lower bound, and the
-// index-not-ready answers are in content_search_budget_live_test.go.
+// index-not-ready answers are in content_search_degraded_live_test.go.
 // Rows that set budget_ms use the 10000 ms maximum so a slow runner
 // cannot turn them partial.
 var contentFilesSearchCorpus = contentOpCorpus{

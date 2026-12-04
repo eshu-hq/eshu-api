@@ -8,14 +8,17 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
-// searchOverflowNumber is a request integer past int4.
-const searchOverflowNumber = "4242424242"
+// searchOverflowNumber is a request integer past int4, the one the
+// entities corpus carries as a cursor start_line canary.
+const searchOverflowNumber = "4242424343"
 
 // searchOverflowExponent is the number as a float64 prints it, the form a
 // sink holds when the value was decoded into any before being formatted.
-const searchOverflowExponent = "4.242424242e+09"
+const searchOverflowExponent = "4.242424343e+09"
 
 // searchStoreErrorEvent names the bounded connector's log record, which
 // carries raw driver text.
@@ -28,18 +31,21 @@ const searchStoreErrorEvent = "postgres.store.error"
 // clamps it to the int32 range (the pinned library's
 // saturateCursorStartLine), and limit and offset are bounded in Go. Each
 // request answers the same flag off and flag on; flag on, none writes a
-// postgres.store.error record and the number reaches no log line, metric,
-// or exported span, as an integer or in exponent form; sinks are scanned
-// as raw text, never decoded. A NUL byte then makes the same server write that
-// record, so its absence above is not a blind sink. It needs
-// ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
-// live-postgres-content CI job selects it by name and fails on a skip.
+// postgres.store.error record and the number reaches no dest log line,
+// slog.Default line, metric, or exported span, as an integer or in
+// exponent form; sinks are scanned as raw text, never decoded, and each
+// span window must hold the call's own eshu-api.content.local span. A
+// NUL byte then makes the same server write that record, so its absence
+// above is not a blind sink. It needs ESHU_TEST_PG_DSN naming a
+// superuser on a throwaway cluster; the live-postgres-content CI job
+// selects it by name and fails on a skip.
 func TestContentSearchCursorOverflowLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
 		t.Skip("ESHU_TEST_PG_DSN unset: the content search cursor overflow needs a live database")
 	}
 	canary := recordCanarySpans(t)
+	defaultLog := captureDefaultLog(t)
 	h := newContentLive(t, base, contentBootEnv(map[string]string{contentEmbedderEnv: "hash"}))
 	sides := newContentSearchSides(t, h, "hash")
 
@@ -77,10 +83,19 @@ func TestContentSearchCursorOverflowLive(t *testing.T) {
 			on := sides.on[c.route]
 			for i, body := range c.bodies {
 				sides.same(t, c.route, body, "", c.status[i])
-				before := len(canary.ended(t, on.rt.tel))
+				before := len(sides.ended(t, canary))
+				logBefore := defaultLog.Len()
 				on.serve(contentLivePost(c.route, body))
-				spans := g6aSpanText(canary.ended(t, on.rt.tel)[before:])
-				for sink, text := range map[string]string{"log": on.logs.String(), "metrics": on.metrics(t), "spans": spans} {
+				window := sides.ended(t, canary)[before:]
+				if got := contentSpanCounts(window, c.route).local; got != 1 {
+					t.Errorf("POST %s %s: %d eshu-api.content.local spans in the scanned window, want 1", c.route, body, got)
+				}
+				spans := g6aSpanText(window)
+				sinks := map[string]string{
+					"dest log": on.logs.String(), "default log": defaultLog.String()[logBefore:],
+					"metrics": on.metrics(t), "spans": spans,
+				}
+				for sink, text := range sinks {
 					if strings.Contains(text, searchOverflowNumber) || strings.Contains(text, searchOverflowExponent) ||
 						strings.Contains(text, searchStoreErrorEvent) {
 						t.Errorf("POST %s %s: %s carries the number or a store-error record\n%s", c.route, body, sink, text)
@@ -94,4 +109,17 @@ func TestContentSearchCursorOverflowLive(t *testing.T) {
 			}
 		})
 	}
+}
+
+// ended flushes every flag-on dest's providers and returns every span
+// recorded so far. Each boot sets the otel global tracer provider and the
+// lane span takes it at call time, so one route's span can sit in the
+// batcher of another dest, the last one booted.
+func (s *contentSearchSides) ended(t *testing.T, canary *spanCanary) tracetest.SpanStubs {
+	t.Helper()
+	var spans tracetest.SpanStubs
+	for _, on := range s.on {
+		spans = canary.ended(t, on.rt.tel)
+	}
+	return spans
 }

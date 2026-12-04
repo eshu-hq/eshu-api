@@ -101,8 +101,10 @@ func captureDefaultLog(t *testing.T) *bytes.Buffer {
 //     answers 200 without snippets and logs one warning on
 //     slog.Default; with source_cache revoked the entity search answers
 //     500;
-//   - no request-body value reaches any log line, metric, or span
-//     exported during these paths.
+//   - none of the contentCanaryValues strings reaches a dest log line,
+//     slog.Default, the metrics, or an exported span. Other request
+//     values are not asserted absent: the library's partial line
+//     carries budget_ms.
 //
 // It needs ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster;
 // the live-postgres-content CI job selects it by name and fails on a
