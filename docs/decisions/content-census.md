@@ -319,7 +319,9 @@ Source facts at the pin:
   moves. With all seven off, no pool opens and no mux is built. Code rollback removes the mount seam
   and the twelfth budget term.
 
-## Proof checklist (required, none claimed yet)
+## Proof checklist (required; ticked by the last content PR)
+
+Boxes are ticked when the last content PR merges. This PR (shared boot) proves the fail-on-skip `live-postgres-content` job, the live library differential, grant necessity, the panic signals and flag-off.
 
 - [ ] Flags off: existing suites green; pool source and mux builder never called.
 - [ ] Flag on, shared key: zero core hits with core unreachable; store-query spans present.
