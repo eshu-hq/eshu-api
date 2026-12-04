@@ -1398,8 +1398,7 @@ New passes: it did not JIT, and both versions sequentially scan only
 `ingestion_scopes`.
 
 Seeded stores (PostgreSQL 18.7, server defaults, 18,796 scopes, 40 runs
-each) do not all pass, and the threshold holds only for the shape
-above:
+each) do not all pass:
 
 - QA scope mix, 8M facts: all six cases pass, within 0.4 ms at p95.
 - QA scope mix, 2M facts: four of six cases miss, by up to 1.6 ms.
