@@ -1397,16 +1397,25 @@ taken while an index build was running:
 New passes: it did not JIT, and both versions sequentially scan only
 `ingestion_scopes`.
 
+Ten runs give no stable p95, so the live verdict uses the maximum as
+the bound: new/old is 0.03 in both cases.
+
 Seeded stores (PostgreSQL 18.7, server defaults, 18,796 scopes, 40 runs
-each) do not all pass:
+each, on a shared host) do not all pass. Cells are old / new p95 in ms
+(ratio); bold is over 1.2. A ratio shown as 1.20 is under the limit.
 
-- QA scope mix, 8M facts: all six cases pass, within 0.4 ms at p95.
-- QA scope mix, 2M facts: four of six cases miss, by up to 1.6 ms.
-- No `vulnerability_intelligence` scopes, 8M facts: new is about three
-  times slower (54.7 against 17.4 ms p95), partly JIT compilation.
+| Case | QA mix, 2M facts | QA mix, 8M facts | No vuln scopes, 2M | No vuln scopes, 8M |
+|---|---|---|---|---|
+| canonical | 7.00 / 8.38 (1.20) | 16.25 / 16.76 (1.03) | 4.44 / 10.47 (**2.36**) | 17.35 / 54.67 (**3.15**) |
+| non-prefixed only | 6.86 / 8.47 (**1.23**) | 16.28 / 16.94 (1.04) | 4.68 / 10.47 (**2.24**) | 17.43 / 51.78 (**2.97**) |
+| unknown id | 5.69 / 5.64 (0.99) | 16.27 / 16.50 (1.01) | 3.31 / 3.43 (1.03) | 16.73 / 50.92 (**3.04**) |
+| many generations | 5.96 / 7.89 (**1.32**) | 16.60 / 16.67 (1.00) | 4.26 / 10.64 (**2.50**) | 17.63 / 52.35 (**2.97**) |
+| newer branch scope | 5.87 / 7.89 (**1.34**) | 16.31 / 16.65 (1.02) | 4.24 / 10.65 (**2.51**) | 17.40 / 51.06 (**2.94**) |
+| branch scope only | 5.96 / 7.25 (**1.22**) | 16.31 / 16.57 (1.02) | 4.41 / 10.34 (**2.34**) | 16.33 / 48.66 (**2.98**) |
 
-Both misses come from the second candidate arm. It reads all of
-`ingestion_scopes` (the 2M miss), and it has no bound (the third case).
+The misses come from the second candidate arm. It reads all of
+`ingestion_scopes` (the QA-mix 2M misses), and it has no bound (the
+stores with no vulnerability scopes).
 Its `CASE` predicate is also badly estimated, which can trigger JIT.
 The follow-up is upstream (eshu-hq/eshu#12137). A consumer whose store
 has many non-prefixed, non-vulnerability scopes should measure before
