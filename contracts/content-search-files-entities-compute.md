@@ -21,9 +21,12 @@ record at the current pin; the condition applies to their flags all the same.
 
 Enablement also requires: `ESHU_QUERY_PROFILE` is unset or `production` on core-api; otherwise every enveloped content answer differs from core's in `truth.profile`.
 
-Latency and pool condition: before any content flag goes on live, record the chosen
-`ESHU_API_CONTENT_READ_MAX_CONNS`, its pool-budget arithmetic and a harness run at expected peak
-concurrency on #69 ([ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563)). Do not enable
+Latency and pool condition: before any content flag goes on live, record on #69 the chosen
+`ESHU_API_CONTENT_READ_MAX_CONNS` with pool-budget arithmetic showing it fits after the read-only
+re-census, and a harness run at that ceiling, at expected peak concurrent content callers per
+replica, on a representative corpus, giving local and relay p50/p95 and reader
+`WaitCount`/`WaitDuration` per operation
+([ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563)). Do not enable
 `ESHU_API_CONTENT_FILES_SEARCH_COMPUTE` or `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE` at a ceiling
 where that run shows local p95 above the relay's unless the owner accepts that on #69.
 
@@ -119,9 +122,12 @@ canary scan reads `slog.Default` as well as the dest log, metrics and exported s
 ## Latency
 
 `TestContentSearchLatencyTable` (manual, gated on `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane runs
-it). Host: 16-vCPU arm64, go1.26.11, throwaway CI-pinned PostgreSQL 18 on loopback, measured on this
-change before its rebase onto main, with the same production code, 1-minute load 1.1-1.3, other idle
-containers up. Two runs: run 1 local lane first, run 2 relay first
+it). Host: 16-vCPU arm64, go1.26.11, throwaway CI-pinned PostgreSQL 18 on loopback, measured at an
+earlier commit of this branch, before later restacks; this leaf's own production code
+(`api/content_search_terminate.go`) is unchanged since, but the lower layer's boot code has changed
+(the findings reader now opens before the content reader, and the content joint check sums thirteen
+terms), so the binary is not the one measured; the cells were not re-measured. 1-minute load
+1.1-1.3, other idle containers up. Two runs: run 1 local lane first, run 2 relay first
 (`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`). Each cell is run 1 / run 2: 50 warm-up calls, then 512 timed
 calls. Reference pool: 30 open / 10 idle.
 
