@@ -55,5 +55,6 @@ var contentFilesLinesCorpus = contentOpCorpus{
 	canary: []string{
 		`{"repo_id":"repo-canary-5e1d","relative_path":"canary/path-9b2f.go","start_line":424242,"end_line":434343}`,
 		`{"repo_id":"canary-selector-3a7c","relative_path":"canary/path-9b2f.go","start_line":424242,"end_line":434343}`,
+		`{"repo_id":"repo-canary-5e1d\u0000","relative_path":"canary/path-9b2f.go","start_line":424242,"end_line":434343}`,
 	},
 }

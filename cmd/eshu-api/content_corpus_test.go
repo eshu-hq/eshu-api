@@ -28,7 +28,9 @@ type contentDifferentialCase struct {
 // operation's extra rows after the base corpus (nil when it needs
 // none), cases are its differential rows, and canary are request
 // bodies built from contentCanaryValues that the telemetry proof sends
-// once the route is flipped.
+// once the route is flipped. At least one canary body must take a
+// store error path (a NUL byte PostgreSQL refuses in a text parameter)
+// so the library's RecordError spans are scanned too.
 type contentOpCorpus struct {
 	route  string
 	seed   func(*testing.T, *retireLiveDB)

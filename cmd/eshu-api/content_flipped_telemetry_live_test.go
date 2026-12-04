@@ -19,15 +19,17 @@ import (
 // a canary proving no body values leak). For each route
 // contentLiveFlipped marks, a dest server built by the real boot path
 // (span sink: recordCanarySpans) serves one corpus hit and the route's
-// canary bodies from the library with the core origin unreachable.
+// canary bodies, error paths included, from the library with the core
+// origin unreachable.
 // Each call opens one eshu-api.content.local span labeled with the
 // route, the library exports its postgres.query spans through dest's
 // providers, the reader pool records its "content read" store spans
 // (internal/storespans, through the request context), the native
 // local_ok dispatch series counts the calls, and no
-// contentCanaryValues value reaches a log line, a metric, or a
-// dest-owned span. The pinned library's own spans are outside dest's
-// control (see TestContentFilesLinesPanicLive). It needs
+// contentCanaryValues value reaches a log line, a metric, or any span
+// exported while the route served, the library's own RecordError spans
+// included (store errors reach them bounded to a fixed message by
+// core's connector). It needs
 // ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
 // live-postgres-content CI job selects it by name and fails on a skip.
 func TestContentFlippedTelemetryLive(t *testing.T) {
@@ -45,7 +47,8 @@ func TestContentFlippedTelemetryLive(t *testing.T) {
 		flipped++
 		t.Run(c.route, func(t *testing.T) {
 			on := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "true"), coreDown: true})
-			before := contentSpanCounts(canary.ended(t, on.rt.tel), c.route)
+			earlier := canary.ended(t, on.rt.tel)
+			before := contentSpanCounts(earlier, c.route)
 			bodies := append([]string{firstContentCase(t, c, http.StatusOK).body}, c.canary...)
 			recorder := &api.RecordingStoreSpans{}
 			for _, body := range bodies {
@@ -57,6 +60,12 @@ func TestContentFlippedTelemetryLive(t *testing.T) {
 			}
 			spans := canary.ended(t, on.rt.tel)
 			after := contentSpanCounts(spans, c.route)
+			// Every span exported while this route served, the library's
+			// own included: its error paths call span.RecordError.
+			window := spans[len(earlier):]
+			if !strings.Contains(g6aSpanText(window), "exception.message=") {
+				t.Errorf("no canary body took a store error path for %s: the RecordError spans went unscanned", c.route)
+			}
 			if got := after.local - before.local; got != len(bodies) {
 				t.Errorf("eshu-api.content.local spans for %s = %d, want one per call (%d)", c.route, got, len(bodies))
 			}
@@ -76,9 +85,9 @@ func TestContentFlippedTelemetryLive(t *testing.T) {
 			if !strings.Contains(metrics, `eshu_api_dispatch_total{family="content",via="native",outcome="local_ok"}`) {
 				t.Errorf("metrics lack the native local_ok series\n%s", metrics)
 			}
-			owned := g6aSpanText(contentDestOwnedSpans(spans))
+			exported := g6aSpanText(window)
 			for _, value := range contentCanaryValues {
-				for sink, text := range map[string]string{"logs": on.logs.String(), "metrics": metrics, "dest-owned spans": owned} {
+				for sink, text := range map[string]string{"logs": on.logs.String(), "metrics": metrics, "spans": exported} {
 					if strings.Contains(text, value) {
 						t.Errorf("%s carry the request-body value %q\n%s", sink, value, text)
 					}

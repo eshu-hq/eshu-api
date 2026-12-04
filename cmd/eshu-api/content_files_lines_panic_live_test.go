@@ -6,12 +6,12 @@ package main
 import (
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 
 	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 // contentFilesLinesPanicRows are files lines requests inside the
@@ -28,7 +28,24 @@ var contentFilesLinesPanicRows = []string{
 	`{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":8,"end_line":1}`,
 	// start_line = split count on the unterminated file.
 	`{"repo_id":"repo-alpha","relative_path":"notes/plain.txt","start_line":3,"end_line":1}`,
+	// Distinctive line numbers on a long file, so the span scan can
+	// tell a leaked request value (or the panic's [546:313]) apart.
+	`{"repo_id":"repo-alpha","relative_path":"notes/long.txt","start_line":547,"end_line":313}`,
 }
+
+// contentPanicLeakMarkers are texts no exported span or log line may
+// carry after a contained panic: the panic value text and the long
+// row's request values and slice indices. The panic's Go type
+// (runtime.boundsError) is allowed on the lane log and the lane span's
+// eshu.panic.type attribute (panic containment ruling on
+// eshu-hq/eshu-api#403); any exception event, which is where the SDK
+// would put it alongside the value, fails separately.
+var contentPanicLeakMarkers = []string{
+	"slice bounds out of range", "547", "546", "313", "repo-alpha", "notes/long.txt", "src/main.go",
+}
+
+// contentLogTime matches the slog JSON timestamp field.
+var contentLogTime = regexp.MustCompile(`"time":"[^"]*"`)
 
 // contentLibraryPanicBody is the fixed local 500 message
 // (api/content_panic.go): it names no store, input, or panic text.
@@ -40,7 +57,10 @@ const contentLibraryPanicBody = "eshu-api: the content compute library failed to
 // carve-out: move the rows into the parity corpus). With the flag on,
 // the local lane answers the fixed 500 from the library with zero core
 // contact, one route-labeled counter increment, one error log, and one
-// span error per row, and no panic value text anywhere. With the flag
+// span error per row, and no span exported in that window, the
+// library's own included, carries an exception event, the panic value
+// text, or the request's line values (eshu-api's tracer provider does
+// not record panics). With the flag
 // off, the relay answers eshu-api's 503 "core is unavailable" (core's
 // net/http aborts the connection). Neither is a served result. It needs
 // ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
@@ -52,6 +72,13 @@ func TestContentFilesLinesPanicLive(t *testing.T) {
 	}
 	canary := recordCanarySpans(t)
 	h := newContentLive(t, base, contentBootEnv(map[string]string{contentEmbedderEnv: "hash"}))
+	var long strings.Builder
+	for i := 1; i <= 700; i++ {
+		long.WriteString("row\n")
+	}
+	h.db.exec(t, `INSERT INTO content_files (repo_id, relative_path, commit_sha, content, content_hash, line_count, language,
+    indexed_at, artifact_type)
+VALUES ('repo-alpha', 'notes/long.txt', 'c0ffee', $1, md5($1), 700, 'text', now(), NULL)`, long.String())
 	const route = "/api/v0/content/files/lines"
 
 	t.Run("the reference library panics on every carve-out row", func(t *testing.T) {
@@ -64,6 +91,7 @@ func TestContentFilesLinesPanicLive(t *testing.T) {
 
 	t.Run("flag on answers the fixed local 500 with zero core contact", func(t *testing.T) {
 		on := h.dest(t, contentDestOptions{env: onlyContentFlag(route, "true"), coreDown: true})
+		earlier := len(canary.ended(t, on.rt.tel))
 		for _, body := range contentFilesLinesPanicRows {
 			got, core, library := on.serve(contentLivePost(route, body))
 			if got.status != http.StatusInternalServerError || core != 0 || library != 1 || !strings.Contains(got.body, contentLibraryPanicBody) {
@@ -78,30 +106,43 @@ func TestContentFilesLinesPanicLive(t *testing.T) {
 		if n := strings.Count(logs, "content compute library panicked; contained"); n != len(contentFilesLinesPanicRows) {
 			t.Errorf("panic log lines = %d, want one per row (%d)\n%s", n, len(contentFilesLinesPanicRows), logs)
 		}
-		spans := canary.ended(t, on.rt.tel)
-		errored := 0
-		for _, s := range spans {
-			if s.Name == "eshu-api.content.local" && s.Status.Code == codes.Error {
+		// Every span exported while the flag-on lane served the panic
+		// rows, the library's own postgres.query spans included (the
+		// reference's spans before this window are not dest's).
+		window := canary.ended(t, on.rt.tel)[earlier:]
+		errored, messages := 0, 0
+		for _, span := range window {
+			if span.Name == "eshu-api.content.local" && span.Status.Code == codes.Error {
 				errored++
+			}
+			for _, ev := range span.Events {
+				if ev.Name == "exception" {
+					t.Errorf("span %s carries an exception event: a contained panic records no panic value", span.Name)
+				}
+				for _, kv := range ev.Attributes {
+					if kv.Key == "exception.message" {
+						messages++
+					}
+				}
 			}
 		}
 		if errored != len(contentFilesLinesPanicRows) {
 			t.Errorf("content spans with an error status = %d, want one per row (%d)", errored, len(contentFilesLinesPanicRows))
 		}
-		for _, leaked := range []string{"slice bounds out of range", "repo-alpha", "src/main.go", "notes/plain.txt"} {
-			if strings.Contains(logs, leaked) {
+		t.Logf("%d spans exported for %d panic rows, %d with exception.message", len(window), len(contentFilesLinesPanicRows), messages)
+		text := g6aSpanText(window)
+		// Log timestamps carry arbitrary millisecond digits: scan the
+		// log lines without them.
+		untimed := contentLogTime.ReplaceAllString(logs, `"time":""`)
+		for _, leaked := range contentPanicLeakMarkers {
+			if strings.Contains(untimed, leaked) {
 				t.Errorf("the logs carry %q: no panic value text or request value may reach them\n%s", leaked, logs)
 			}
-			if text := g6aSpanText(contentDestOwnedSpans(spans)); strings.Contains(text, leaked) {
-				t.Errorf("a dest-owned span carries %q: no panic value text or request value may reach it\n%s", leaked, text)
+			for _, line := range strings.Split(text, "\n") {
+				if strings.Contains(line, leaked) {
+					t.Errorf("an exported span carries %q: no panic value text or request value may reach spans\n%s", leaked, line)
+				}
 			}
-		}
-		// Open finding, not dest-owned: the pinned library's own
-		// postgres.query span (tracer from the otel global) gets the
-		// SDK's exception event with the panic value text when its
-		// deferred End runs during the panic.
-		if text := g6aSpanText(spans); strings.Contains(text, "slice bounds out of range") {
-			t.Logf("library-owned span carries the panic value text (open finding): %d spans", strings.Count(text, "exception.message="))
 		}
 	})
 
@@ -126,19 +167,4 @@ func contentReferencePanics(h *contentLive, path, body string) (panicked bool) {
 	}()
 	serveContentLive(h.reference, contentLivePost(path, body))
 	return false
-}
-
-// contentDestOwnedSpanNames are the spans dest itself opens around a
-// content library call: the lane span and the reader pool's store span.
-var contentDestOwnedSpanNames = map[string]bool{"eshu-api.content.local": true, "content read": true}
-
-// contentDestOwnedSpans keeps the dest-owned spans of spans.
-func contentDestOwnedSpans(spans tracetest.SpanStubs) tracetest.SpanStubs {
-	var out tracetest.SpanStubs
-	for _, s := range spans {
-		if contentDestOwnedSpanNames[s.Name] {
-			out = append(out, s)
-		}
-	}
-	return out
 }
