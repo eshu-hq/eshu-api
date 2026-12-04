@@ -78,13 +78,19 @@ The vehicle PR contains, and flips no route:
   census in coreserve's `AdminMutationGrant` vocabulary for
   `fact_records` (`fact_id`, `fact_kind`, `schema_version`,
   `payload`, `scope_id`, `generation_id`, `is_tombstone`),
-  `ingestion_scopes` (`scope_id`, `active_generation_id`),
+  `ingestion_scopes` (`active_generation_id`, `payload`, `scope_id`,
+  `scope_kind`; the vehicle granted only `scope_id` and
+  `active_generation_id`, and #248 added `payload` and `scope_kind`
+  for the repository-selector catalog read, so provision the role
+  from the four-column set),
   `scope_generations` (`scope_id`, `generation_id`, `status`) and
   `collector_instances` (`collector_kind`, `enabled`,
-  `deactivated_at`) taken from `correlations.go:214-246` and
-  `collector_list_readiness_postgres.go:28-34`, a dest-owned
-  presence/privilege/shape probe, and a digest pin over the 27
-  censused core files.
+  `deactivated_at`) taken from `correlations.go:214-246`,
+  `collector_list_readiness_postgres.go:28-34` and, for #248, the
+  Content catalog read in `content_reader_repository_catalog.go`, a
+  dest-owned presence/privilege/shape probe, and a digest pin over
+  the 32 censused core files (27 in the vehicle, five added by #248;
+  see the #248 outcome below).
 - The thirteenth term of the primary-line joint check
   (`cmd/eshu-api/package_registry_reader_boot.go`): it opens after
   the findings reader (the twelfth term) and validates the final full
