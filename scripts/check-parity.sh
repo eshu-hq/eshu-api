@@ -66,10 +66,9 @@ trap 'rm -rf "$tmpdir"' EXIT
 # github.com/eshu-hq/eshu/go/coreserve v0.8.2 — versioned, per-handler
 # mounts, no replace (re-pinned from v0.8.1 for parent 96d23482bb2d,
 # which embeds 446 migrations (eshu-hq/eshu-api#69); no names or
-# signatures change. Until the go/coreserve/v0.8.2 tag exists the pin is
-# the pseudo-version of eshu-hq/eshu 7f408abfe3, the head of the release
-# PR eshu-hq/eshu#12140; coreserve_want below holds the pinned version,
-# and at tag time it becomes v0.8.2. The v0.8.2 closure golden records
+# signatures change. The tag sits on eshu-hq/eshu d798d26acc, the merge
+# of the release PR eshu-hq/eshu#12140, and coreserve_want below holds
+# the pinned version. The v0.8.2 closure golden records
 # +0 packages vs v0.8.1, 486 package lines).
 # Everything else under
 # eshu-hq/eshu (go/internal
@@ -86,7 +85,7 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.8.2-0.20261204222833-7f408abfe3bd"
+  local coreserve_want="v0.8.2"
   local closure_golden="scripts/coreserve-v0.8.2-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2

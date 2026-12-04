@@ -1307,8 +1307,7 @@ engaged.
 ## Re-census at coreserve v0.8.2 (parent 96d23482bb2d)
 
 Taken against parent `v0.0.0-20261204204624-96d23482bb2d`
-(`go/coreserve` v0.8.2, the pseudo-version of eshu-hq/eshu 7f408abfe3
-until the `go/coreserve/v0.8.2` tag exists). One pinned source moved:
+(`go/coreserve` v0.8.2, tag on eshu-hq/eshu d798d26acc). One pinned source moved:
 `internal/storage/postgres/terraform/state/status.go`.
 `terraformStateRecentWarningsQuery` now reads
 `fact_kind = 'terraform_state_warning'` rows in a `warning_facts AS

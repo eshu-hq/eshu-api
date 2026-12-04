@@ -10,7 +10,7 @@ v0.8.1 (tag on eshu-hq/eshu 8de5177c20, parent
 6c4ebd579a0a): all 27 digest-pinned sources are byte-identical, so
 only the version constants in
 `internal/packageregistryread/grants_pin_test.go` move. Re-verified at coreserve
-v0.8.2 (pseudo-version of eshu-hq/eshu 7f408abfe3 until the `go/coreserve/v0.8.2` tag exists), parent 96d23482bb2d: of the 32
+v0.8.2 (tag on eshu-hq/eshu d798d26acc), parent 96d23482bb2d: of the 32
 digest-pinned sources only `internal/query/selector/selector.go`
 moved, and only in a comment, so no grant row changes. At this pin all seven rows
 still forward to the core origin (`api/d4_wave.go:117-123`, family

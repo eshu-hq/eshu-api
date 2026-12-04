@@ -9,7 +9,7 @@ Pins (`go.mod`): `coreserve` v0.8.0, `apilib` v0.5.0, upstream module
 Re-verified at `coreserve` v0.8.1 (parent `6c4ebd579a0a`): the sources
 digest-pinned in `internal/findingsread/grants_iac_pin_test.go` are
 byte-identical, so only its version constants move.
-Re-census at `coreserve` v0.8.2 (pseudo-version of eshu-hq/eshu 7f408abfe3 until the `go/coreserve/v0.8.2` tag exists), parent `96d23482bb2d`:
+Re-census at `coreserve` v0.8.2 (tag on eshu-hq/eshu d798d26acc), parent `96d23482bb2d`:
 three pinned sources moved and one file was added, none of them SQL.
 `doc.go` changed a comment only. `handler.go` bounds `POST
 /api/v0/iac/dead` (eshu-hq/eshu#12048): a body over 1 MiB or more than

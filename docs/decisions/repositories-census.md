@@ -20,7 +20,7 @@ of these routes, and no `RouteClaim` for repositories exists in
 forward.
 
 Pins: `github.com/eshu-hq/eshu/go/coreserve` v0.8.2 (the
-pseudo-version of eshu-hq/eshu 7f408abfe3 until the tag exists) and
+tag on eshu-hq/eshu d798d26acc) and
 `github.com/eshu-hq/eshu/go` v0.0.0-20261204204624-96d23482bb2d
 (`go.mod:8,37`; see "Re-census at coreserve v0.8.2" below). Gate 0 (L0 vehicle proof) shows the pinned full
 `coreserve.NewCoreServeMux` mounts all 12 repository routes
@@ -1428,8 +1428,7 @@ enabling the repositories flag.
 ## Re-census at coreserve v0.8.2 (parent 96d23482bb2d)
 
 Taken against parent `v0.0.0-20261204204624-96d23482bb2d`
-(`go/coreserve` v0.8.2, the pseudo-version of eshu-hq/eshu 7f408abfe3
-until the `go/coreserve/v0.8.2` tag exists). All 75 digest-pinned
+(`go/coreserve` v0.8.2, tag on eshu-hq/eshu d798d26acc). All 75 digest-pinned
 sources in `internal/repositoriesread/grants_pin_test.go` are
 byte-identical, so `grants.go` is unchanged and only the two version
 constants move. The freshness resolve SQL in

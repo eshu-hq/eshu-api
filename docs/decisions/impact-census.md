@@ -436,8 +436,8 @@ term in impact boot as last opener (45/33 at sibling defaults;
 the status lane's joint check becomes the eight-term prefix),
 and the boot inserts the impact reader before
 `applyImpactCompute`, after the status reader. The grant census
-was re-verified at the current pin (coreserve v0.8.2, the
-pseudo-version of eshu-hq/eshu 7f408abfe3 until the tag exists /
+was re-verified at the current pin (coreserve v0.8.2, tag on
+eshu-hq/eshu d798d26acc /
 eshu/go 96d23482bb2d, superseding the v0.8.1/6c4ebd5 census): all
 62 digest-pinned source files are
 byte-identical across the bump, so no grant row changed and
