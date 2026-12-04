@@ -144,11 +144,11 @@ canary scan reads `slog.Default` as well as the dest log, metrics and exported s
 ## Latency
 
 `TestContentSearchLatencyTable` (manual, gated on `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane runs
-it). Measured at commit `1ffa3b76f6fa52b6e5dd1f5cf1ea2498bca4d168`. Host: 16-vCPU arm64,
-go1.26.11, throwaway CI-pinned PostgreSQL 18.7 on loopback. The host was shared with other work:
-1-minute load 9.3 to 10.8 during run 1 and 10.8 to 9.8 during run 2. Two runs: run 1 local lane
-first, run 2 relay first (`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`). Each cell is run 1 / run 2: 50
-warm-up calls, then 512 timed calls. Reference pool: 30 open / 10 idle.
+it). Measured at commit `c710beb02f50ffbc14f9a11232bd849a3a377e93`. Host: 16-vCPU arm64,
+go1.26.11, throwaway CI-pinned PostgreSQL 18.7 on loopback, other idle containers up. 1-minute load
+2.0 to 1.9 during run 1 and 1.9 during run 2. Two runs: run 1 local lane first, run 2 relay first
+(`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`). Each cell is run 1 / run 2: 50 warm-up calls, then 512 timed
+calls. Reference pool: 30 open / 10 idle.
 
 ```sh
 ESHU_CONTENT_LATENCY_PG_DSN=... go test ./cmd/eshu-api/ \
@@ -157,35 +157,34 @@ ESHU_CONTENT_LATENCY_PG_DSN=... go test ./cmd/eshu-api/ \
 
 | op | request | max conns | callers | local p50 ms | local p95 ms | relay p50 ms | relay p95 ms | reader WaitCount | reader WaitDuration | ref WaitCount | ref MaxIdleClosed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| files/search | `{"repo_id":"repo-alpha","query":"hello"}` | 2 | 1 | 0.122 / 0.068 | 0.205 / 0.114 | 0.153 / 0.113 | 0.281 / 0.175 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
-| files/search | `{"repo_id":"repo-alpha","query":"hello"}` | 2 | 16 | 0.791 / 0.441 | 3.044 / 2.036 | 0.478 / 0.374 | 3.129 / 2.656 | 504 / 504 | 491.491ms / 297.602ms | 0 / 0 | 10 / 14 |
-| files/search | `{"repo_id":"repo-alpha","query":"hello"}` | 4 | 1 | 0.103 / 0.070 | 0.146 / 0.116 | 0.135 / 0.118 | 0.237 / 0.176 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
-| files/search | `{"repo_id":"repo-alpha","query":"hello"}` | 4 | 16 | 0.500 / 0.319 | 2.312 / 1.057 | 0.475 / 0.380 | 2.565 / 1.807 | 492 / 498 | 284.385ms / 160.459ms | 0 / 0 | 9 / 12 |
-| files/search | `{"query":"hello"}` | 2 | 1 | 1.284 / 1.095 | 1.646 / 1.383 | 1.199 / 1.104 | 1.494 / 1.384 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
-| files/search | `{"query":"hello"}` | 2 | 16 | 8.062 / 7.636 | 21.086 / 19.380 | 3.313 / 3.375 | 5.920 / 5.993 | 1015 / 1012 | 4.169612s / 3.905474s | 0 / 0 | 6 / 6 |
-| files/search | `{"query":"hello"}` | 4 | 1 | 1.160 / 1.104 | 1.528 / 1.453 | 1.249 / 1.110 | 1.656 / 1.398 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
-| files/search | `{"query":"hello"}` | 4 | 16 | 4.653 / 4.049 | 10.194 / 10.146 | 3.752 / 3.282 | 7.548 / 5.495 | 1005 / 1006 | 1.955702s / 1.790539s | 0 / 0 | 6 / 6 |
-| entities/search | `{"repo_id":"repo-alpha","query":"main"}` | 2 | 1 | 0.346 / 0.332 | 0.534 / 0.440 | 0.422 / 0.362 | 0.655 / 0.485 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
-| entities/search | `{"repo_id":"repo-alpha","query":"main"}` | 2 | 16 | 1.880 / 1.788 | 8.580 / 7.005 | 1.020 / 1.093 | 4.282 / 2.802 | 509 / 508 | 1.22316s / 1.132265s | 0 / 0 | 14 / 18 |
-| entities/search | `{"repo_id":"repo-alpha","query":"main"}` | 4 | 1 | 0.402 / 0.321 | 1.230 / 0.441 | 0.398 / 0.362 | 0.533 / 0.527 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
-| entities/search | `{"repo_id":"repo-alpha","query":"main"}` | 4 | 16 | 1.070 / 1.038 | 3.535 / 3.233 | 0.992 / 0.919 | 3.296 / 2.144 | 496 / 499 | 533.232ms / 500.962ms | 0 / 0 | 16 / 17 |
-| entities/search | `{"query":"main"}` | 2 | 1 | 1.335 / 0.994 | 2.280 / 1.144 | 1.567 / 1.053 | 4.070 / 1.244 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
-| entities/search | `{"query":"main"}` | 2 | 16 | 9.473 / 5.650 | 36.961 / 22.262 | 6.767 / 2.666 | 11.782 / 3.992 | 510 / 503 | 6.036131s / 3.412691s | 0 / 0 | 6 / 6 |
-| entities/search | `{"query":"main"}` | 4 | 1 | 1.168 / 0.978 | 1.449 / 1.057 | 1.188 / 1.034 | 1.490 / 1.172 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
-| entities/search | `{"query":"main"}` | 4 | 16 | 3.581 / 3.131 | 11.003 / 10.452 | 2.850 / 2.280 | 4.802 / 4.026 | 504 / 491 | 1.726316s / 1.515634s | 0 / 0 | 6 / 6 |
-| entities/search | `{"repo_id":"repo-alpha","query":"payment refund","rank_cursor":"start"}` | 2 | 1 | 0.312 / 0.294 | 0.402 / 0.332 | 0.378 / 0.348 | 0.496 / 0.393 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
-| entities/search | `{"repo_id":"repo-alpha","query":"payment refund","rank_cursor":"start"}` | 2 | 16 | 1.824 / 1.695 | 6.681 / 5.858 | 0.963 / 0.695 | 4.380 / 2.560 | 504 / 510 | 1.066198s / 1.011877s | 0 / 0 | 16 / 13 |
-| entities/search | `{"repo_id":"repo-alpha","query":"payment refund","rank_cursor":"start"}` | 4 | 1 | 0.314 / 0.294 | 0.426 / 0.323 | 0.401 / 0.341 | 0.754 / 0.393 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
-| entities/search | `{"repo_id":"repo-alpha","query":"payment refund","rank_cursor":"start"}` | 4 | 16 | 0.987 / 0.908 | 3.171 / 3.070 | 1.008 / 0.732 | 4.099 / 2.753 | 494 / 494 | 478.794ms / 440.013ms | 0 / 0 | 18 / 18 |
+| files/search | `{"repo_id":"repo-alpha","query":"hello"}` | 2 | 1 | 0.070 / 0.067 | 0.086 / 0.082 | 0.111 / 0.112 | 0.153 / 0.159 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| files/search | `{"repo_id":"repo-alpha","query":"hello"}` | 2 | 16 | 0.448 / 0.410 | 1.873 / 1.679 | 0.326 / 0.278 | 1.089 / 0.894 | 508 / 507 | 285.622ms / 262.143ms | 0 / 0 | 11 / 11 |
+| files/search | `{"repo_id":"repo-alpha","query":"hello"}` | 4 | 1 | 0.068 / 0.068 | 0.087 / 0.084 | 0.106 / 0.108 | 0.128 / 0.133 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| files/search | `{"repo_id":"repo-alpha","query":"hello"}` | 4 | 16 | 0.294 / 0.274 | 1.011 / 0.938 | 0.310 / 0.325 | 1.274 / 1.376 | 504 / 497 | 150.086ms / 135.61ms | 0 / 0 | 12 / 10 |
+| files/search | `{"query":"hello"}` | 2 | 1 | 1.008 / 1.016 | 1.088 / 1.107 | 1.035 / 1.022 | 1.132 / 1.109 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| files/search | `{"query":"hello"}` | 2 | 16 | 7.075 / 6.839 | 18.466 / 17.209 | 2.698 / 2.519 | 3.877 / 3.936 | 1021 / 1019 | 3.73857s / 3.414626s | 0 / 0 | 6 / 6 |
+| files/search | `{"query":"hello"}` | 4 | 1 | 1.010 / 1.014 | 1.117 / 1.106 | 1.040 / 1.041 | 1.171 / 1.167 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| files/search | `{"query":"hello"}` | 4 | 16 | 3.724 / 3.918 | 8.858 / 8.994 | 2.303 / 2.472 | 3.477 / 3.415 | 1007 / 1007 | 1.595956s / 1.677312s | 0 / 0 | 6 / 6 |
+| entities/search | `{"repo_id":"repo-alpha","query":"main"}` | 2 | 1 | 0.307 / 0.304 | 0.337 / 0.326 | 0.340 / 0.349 | 0.376 / 0.392 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| entities/search | `{"repo_id":"repo-alpha","query":"main"}` | 2 | 16 | 1.682 / 1.842 | 6.451 / 6.511 | 0.774 / 0.701 | 1.998 / 2.421 | 510 / 508 | 1.043956s / 1.079544s | 0 / 0 | 16 / 15 |
+| entities/search | `{"repo_id":"repo-alpha","query":"main"}` | 4 | 1 | 0.311 / 0.312 | 0.342 / 0.344 | 0.353 / 0.353 | 0.455 / 0.387 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| entities/search | `{"repo_id":"repo-alpha","query":"main"}` | 4 | 16 | 0.984 / 1.029 | 3.160 / 3.010 | 0.751 / 0.769 | 1.759 / 2.472 | 504 / 494 | 480.605ms / 493.593ms | 0 / 0 | 15 / 20 |
+| entities/search | `{"query":"main"}` | 2 | 1 | 0.978 / 0.981 | 1.049 / 1.058 | 1.012 / 1.049 | 1.078 / 1.147 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| entities/search | `{"query":"main"}` | 2 | 16 | 5.896 / 5.766 | 20.312 / 20.824 | 2.147 / 2.165 | 3.676 / 3.384 | 507 / 508 | 3.485882s / 3.362078s | 0 / 0 | 6 / 6 |
+| entities/search | `{"query":"main"}` | 4 | 1 | 0.980 / 0.985 | 1.037 / 1.068 | 1.014 / 1.008 | 1.105 / 1.104 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| entities/search | `{"query":"main"}` | 4 | 16 | 3.158 / 3.269 | 10.180 / 10.641 | 2.157 / 2.121 | 3.377 / 3.347 | 506 / 504 | 1.528945s / 1.577752s | 0 / 0 | 6 / 6 |
+| entities/search | `{"repo_id":"repo-alpha","query":"payment refund","rank_cursor":"start"}` | 2 | 1 | 0.293 / 0.293 | 0.316 / 0.315 | 0.344 / 0.353 | 0.378 / 0.379 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| entities/search | `{"repo_id":"repo-alpha","query":"payment refund","rank_cursor":"start"}` | 2 | 16 | 1.709 / 1.551 | 5.688 / 6.410 | 0.621 / 0.735 | 1.722 / 1.920 | 507 / 507 | 997.534ms / 1.021976s | 0 / 0 | 16 / 14 |
+| entities/search | `{"repo_id":"repo-alpha","query":"payment refund","rank_cursor":"start"}` | 4 | 1 | 0.295 / 0.294 | 0.328 / 0.316 | 0.336 / 0.344 | 0.370 / 0.374 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| entities/search | `{"repo_id":"repo-alpha","query":"payment refund","rank_cursor":"start"}` | 4 | 16 | 0.878 / 0.928 | 2.940 / 2.977 | 0.663 / 0.688 | 1.616 / 1.647 | 500 / 489 | 437.696ms / 452.849ms | 0 / 0 | 11 / 11 |
 
-Sequential calls: local p50 is lower than the relay's in 18 of 20 comparisons and local p95 in 17
-of 20; every exception but one p95 cell is in run 1. At 16 callers local p50 is higher than the
-relay's in 18 of 20 comparisons (10 of 10 on the default 2 connections, 8 of 10 on 4) and local p95
-in 15 of 20 (8 of 10 and 7 of 10). The worst local p95 is 37.0 ms against the relay's 11.8 ms
-(unscoped entities search, 2 connections, run 1; 22.3 ms against 4.0 ms in run 2). At 16 callers
-every local cell waited on its reader pool; no sequential cell did, and the reference pool (30
-open, 10 idle) never waited. Loopback relay, tiny corpus, a loaded host, two runs: this says
-nothing about production latency.
+Sequential calls: local p50 and p95 are lower than the relay's in all 20 comparisons of each. At 16
+callers local p50 and p95 are each higher than the relay's in 18 of 20 comparisons (10 of 10 on the
+default 2 connections, 8 of 10 on 4); the two exceptions of each are the repository-filtered files
+search on 4 connections. The worst local p95 is 20.8 ms against the relay's 3.4 ms (unscoped
+entities search, 2 connections, run 2; 20.3 ms against 3.7 ms in run 1). At 16 callers every local
+cell waited on its reader pool; no sequential cell did, and the reference pool (30 open, 10 idle)
+never waited. Loopback relay, tiny corpus, two runs: this says nothing about production latency.
 
 Unscoped files search that returns hits acquires a reader connection twice per call, in sequence (search,
 then snippet re-read).
