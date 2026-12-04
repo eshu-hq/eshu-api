@@ -4,6 +4,11 @@ Proof section for `eshu-hq/eshu-api#405` (`POST /api/v0/content/files/search`) a
 (`POST /api/v0/content/entities/search`), epic `#69`. Design record and proof checklist:
 `docs/decisions/content-census.md`. Relay contract: `contracts/content-search-termination.md`.
 
+Status: merged dark with proof; live enablement blocked.
+
+No log-only carve-out: a request integer past `int4`, cursor `start_line` included, writes no
+`postgres.store.error` record on either route (`TestContentSearchCursorOverflowLive`).
+
 ## What changes
 
 With `ESHU_API_CONTENT_FILES_SEARCH_COMPUTE` or `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE` on,
@@ -35,6 +40,7 @@ flag off (the forward to a reference core origin) and flag on with the core orig
 | `content` or `source_cache` revoked after boot | `TestContentSearchDegradedLive` |
 | `rank_cursor` start, resume across the flag, 409 `basis_changed`, unsupported; rerank off | `TestContentSearchRankWalkLive` and the corpus rows |
 | Spans, metrics, logs with request-body canaries | `TestContentFlippedTelemetryLive`, `TestContentSearchDegradedLive` |
+| Request integers past `int4`: parity, no store-error record, number absent from logs, metrics, spans | `TestContentSearchCursorOverflowLive` |
 | No governance-audit row | `TestContentMuxDepsCarryNoResolverOrAudit`; the live row counts are observations only |
 
 ## Library behaviour behind these rows
@@ -53,7 +59,9 @@ tests assert statuses and parity; the default and zero clamps are read from the 
 - A failed snippet re-read answers 200 without `match_snippet` and `match_line`.
 - The rank walk window is the first 200 lexical rows. A change inside it answers 409; a change past
   it leaves the cursor valid. A cursor minted on one side resumes on the other.
-- An unscoped entity cursor with `start_line` beyond `int4` answers 200, not an error.
+- An unscoped entity cursor with `start_line` beyond `int4` answers 200: the library clamps it to the
+  `int32` range before binding (`saturateCursorStartLine`, `internal/query/search/unscoped/entities.go`).
+  A files cursor naming `start_line` is 400 before any statement.
 
 ## Signals
 
