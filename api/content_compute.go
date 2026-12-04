@@ -75,7 +75,8 @@ type contentComputeRoute struct {
 	// authorizer and deny text.
 	search bool
 	// semantic marks a route whose rerank reads the semantic embedder:
-	// governed provider profiles in this process refuse it locally.
+	// governed provider profiles with no local embedder refuse it
+	// locally.
 	semantic bool
 }
 
@@ -133,9 +134,10 @@ type contentComputeHost struct {
 	// content pool. Nil is the unconfigured lane: armed routes answer
 	// the local 503 and never forward.
 	library http.Handler
-	// providerProfiles reports governed semantic provider profiles in
-	// this process's environment: the semantic search routes then
-	// answer the local 503 (the mux never sees the profiles).
+	// providerProfiles reports that the boot found governed semantic
+	// provider profiles with the local embedder unset or blank: the
+	// semantic search routes then answer the local 503 (the mux never
+	// sees the profiles).
 	providerProfiles bool
 	// budget overrides ContentRequestBudget when positive (tests).
 	budget time.Duration
@@ -186,8 +188,9 @@ func (s *Server) WithContentLibrary(h http.Handler) *Server {
 	return s
 }
 
-// WithContentProviderProfiles records whether governed semantic
-// provider profiles are configured in this process and returns the
+// WithContentProviderProfiles records whether the boot refused the
+// semantic searches (governed provider profiles configured with the
+// local embedder unset or blank; cmd/eshu-api decides) and returns the
 // server for chaining. True keeps the semantic search routes on the
 // local 503.
 func (s *Server) WithContentProviderProfiles(present bool) *Server {

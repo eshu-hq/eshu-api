@@ -16,15 +16,21 @@ import (
 )
 
 // Content boot (epic eshu-hq/eshu-api#69 content section, #400-#406;
-// binding ruling on #69, comment 7397169629; census
-// docs/decisions/content-census.md). The content lane builds its own
-// coreserve.NewCoreServeMux over the dedicated content reader pool
-// (content_reader_boot.go): Graph nil (no content leg reads the graph),
-// GovernanceAudit nil (the local lane appends no read-authz audit rows),
+// binding ruling on #69, comment 7397169629, and its amendment, comment
+// 7397641178; census docs/decisions/content-census.md). The content
+// lane builds its own coreserve.NewCoreServeMux over the dedicated
+// content reader pool (content_reader_boot.go): Graph nil (no content
+// leg reads the graph), GovernanceAudit nil (the local lane appends no
+// read-authz audit rows), no scoped-token or browser-session resolver,
 // the production profile core-api runs, and a getenv that mirrors only
 // the local embedder. Scoped resolution is excluded: scoped tokens,
 // OIDC bearers, and session cookies keep relaying at the wave gates, so
-// the mux judges only the shared key.
+// the mux judges only the shared key and performs no identity lookup.
+// That is the amendment's carve-out: core-api looks the shared key up
+// in its scoped-token chain first, so while its identity store is
+// unavailable or erroring, or when the key is also an issued scoped
+// token, core and the local lane answer differently, and parity claims
+// exclude those three cases.
 
 // contentEmbedderEnv is the one variable the content mux mirrors from
 // dest's environment: core's content handler builds its hybrid reranker
@@ -32,8 +38,11 @@ import (
 const contentEmbedderEnv = "ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER"
 
 // contentProviderProfilesEnv is the governed provider-profile registry.
-// It is never passed to the mux; a non-empty value turns the two
-// semantic searches (files, entities) into the local 503.
+// It is never passed to the mux. A non-empty value with the embedder
+// unset or blank turns the two semantic searches (files, entities)
+// into the local 503: there core would rerank through a governed
+// profile the local mux cannot see. With hash, local_hash, or
+// auto_hash both searches are served whatever the registry holds.
 const contentProviderProfilesEnv = "ESHU_SEMANTIC_PROVIDER_PROFILES_JSON"
 
 // contentQueryProfile is the profile core-api runs in deployment.
@@ -58,9 +67,10 @@ type contentMuxBuilder func(getenv func(string) string, apiKey string, db *sql.D
 //   - ON with no shared key: no enforcement source (scoped resolution
 //     is excluded), so one error-level line names it, nothing opens,
 //     and the ON routes answer the local 503.
-//   - ON with a provider-profile registry: one error-level line; files
-//     and entities search answer the local 503, the other routes are
-//     unaffected, and the registry never reaches the mux.
+//   - ON with a non-empty provider-profile registry and the embedder
+//     unset or blank: one error-level line; files and entities search
+//     answer the local 503, the other routes are unaffected. The
+//     registry never reaches the mux in any case.
 //   - ON asks source: invalid reader configuration or a primary-line
 //     overflow refuses the boot; a missing piece (no DSN, a probe that
 //     did not pass) logs one error-level line and builds no mux, so
@@ -84,10 +94,10 @@ func applyContentCompute(srv *api.Server, getenv func(string) string, apiKey str
 			"missing", "enforcement source (shared key)")
 		return nil
 	}
-	providerProfiles := strings.TrimSpace(getenv(contentProviderProfilesEnv)) != ""
-	if providerProfiles {
+	semanticRefused := contentSemanticSearchRefused(getenv)
+	if semanticRefused {
 		srv.WithContentProviderProfiles(true)
-		log.Error("content compute is on with governed semantic provider profiles; files and entities search answer the local 503",
+		log.Error("content compute is on with governed semantic provider profiles and no local embedder; files and entities search answer the local 503 (set "+contentEmbedderEnv+" to auto_hash on both deployments)",
 			"env", contentProviderProfilesEnv)
 	}
 	reader, missing, err := contentLaneReader(source)
@@ -97,7 +107,7 @@ func applyContentCompute(srv *api.Server, getenv func(string) string, apiKey str
 	if len(missing) > 0 {
 		log.Error("content compute is on but the content reads are unconfigured; ON routes answer the local 503",
 			"missing", strings.Join(missing, ", "))
-		log.Info("content compute lane wired", "library_ready", false, "provider_profiles", providerProfiles)
+		log.Info("content compute lane wired", "library_ready", false, "semantic_search_refused", semanticRefused)
 		return nil
 	}
 	mux, err := build(getenv, apiKey, reader.DB, reader.Instruments, log)
@@ -107,9 +117,17 @@ func applyContentCompute(srv *api.Server, getenv func(string) string, apiKey str
 	srv.WithContentLibrary(mux)
 	log.Info("content compute lane wired",
 		"library_ready", true,
-		"provider_profiles", providerProfiles,
+		"semantic_search_refused", semanticRefused,
 		"request_budget_ms", api.ContentRequestBudget.Milliseconds())
 	return nil
+}
+
+// contentSemanticSearchRefused reports the amended rule: the governed
+// provider-profile registry is non-empty and the local embedder is
+// unset or blank, both after trimming. Values are never logged.
+func contentSemanticSearchRefused(getenv func(string) string) bool {
+	return strings.TrimSpace(getenv(contentProviderProfilesEnv)) != "" &&
+		strings.TrimSpace(getenv(contentEmbedderEnv)) == ""
 }
 
 // contentEmbedderValid reports whether value is an embedder the pinned
@@ -139,11 +157,21 @@ func contentGateGetenv(getenv func(string) string) func(string) string {
 }
 
 // buildContentMux is the production contentMuxBuilder: the pinned
-// NewCoreServeMux over the content pool with Graph nil, GovernanceAudit
-// nil, the production profile, Governance from the unfiltered getenv,
-// and the shared key as the only enforcement source.
+// NewCoreServeMux over contentMuxDeps.
 func buildContentMux(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := coreserve.NewCoreServeMux(contentMuxDeps(getenv, apiKey, db, instruments, log))
+	if err != nil {
+		return nil, fmt.Errorf("content library mux: %w", err)
+	}
+	return mux, nil
+}
+
+// contentMuxDeps is the content mux wiring: the content pool, Graph
+// nil, GovernanceAudit nil, no scoped-token or browser-session
+// resolver (the carve-out), the production profile, Governance from the
+// unfiltered getenv, and the shared key as the only enforcement source.
+func contentMuxDeps(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) coreserve.CoreServeDeps {
+	return coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		Getenv:                    contentGateGetenv(getenv),
@@ -154,9 +182,5 @@ func buildContentMux(getenv func(string) string, apiKey string, db *sql.DB, inst
 		Instruments:               instruments,
 		Logger:                    log,
 		Profile:                   contentQueryProfile,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("content library mux: %w", err)
 	}
-	return mux, nil
 }

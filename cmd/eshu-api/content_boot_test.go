@@ -259,7 +259,8 @@ func TestApplyContentComputeWiresTheLibrary(t *testing.T) {
 }
 
 // TestApplyContentComputeProviderProfiles pins the ruling's rule: a
-// non-empty provider-profiles registry logs one error naming the
+// non-empty provider-profiles registry with the embedder unset logs
+// one error naming the
 // variable (never its value), the mux still builds for the other
 // routes, and the registry never reaches the mux's getenv.
 func TestApplyContentComputeProviderProfiles(t *testing.T) {
