@@ -115,6 +115,47 @@ aggregates first, then the graph-plus-readiness lists, then the
 correlation-store routes whose Content selector resolution needs
 its own census).
 
+## Deferred live proof (all package-registry leaves)
+
+Every flipped route is proven at the handler level: the real pinned
+coreserve library mux, driven through `Server.Handler`, against
+hermetic scripted stores (a scripted graph and a `database/sql`
+Postgres driver). No leaf has live-store proof, and no CI lane runs
+any. This section is the single record of what is outstanding, so a
+leaf outcome or PR description must point here rather than claim it.
+
+- **Readiness-probe SQL against a real role.** Run
+  `internal/packageregistryread.Probe` and `Open` against a throwaway
+  PostgreSQL with the least-privilege manifest from
+  `internal/packageregistryread.Grants`: it must return `compatible`,
+  name a revoked column as `incompatible`, return `absent` for a
+  missing table, and reject a same-named view. The `live-postgres` lane
+  runs `ESHU_TEST_PG_DSN` proofs under `-run Live` but does not select
+  this package, so a package-registry live test and its lane wiring
+  are still to be added.
+- **Collector readiness on an empty page.** The `collector_instances`
+  existence read behind `ready_zero_results` and `not_configured`
+  (packages, versions, dependencies, correlations) against a seeded
+  row, compared with the direct library mount.
+- **Correlation SQL semantics.** The active-generation join, tombstone
+  filter, keyset order and scope array filters that the scripted fact
+  fake does not emulate (correlations and dependency-chains), against
+  seeded `fact_records`, `ingestion_scopes` and `scope_generations`.
+- **Graph reads against Neo4j.** The packages, versions, dependencies
+  and grouped inventory Cypher, and the count aggregate, against a real
+  graph rather than the scripted fake.
+- **Latency.** Absolute numbers. The in-process benchmarks in
+  `docs/w5-latency.md` are dest-side only and exclude both stores; they
+  carry an ordering, not a wall-time claim.
+- **Deploy-time grant.** A role granted from the vehicle manifest probes
+  `incompatible` once #248 adds the `ingestion_scopes` columns, so the
+  role must be re-granted before the flag is enabled; no test can prove
+  the operator step.
+
+Until these run, the dark flag stays off by default and rollback is
+unsetting it; nothing here is a reason to enable it in a live
+environment.
+
 ## Deferred to the #248 census
 
 Whether `ResolveExactForAccess` reaches a Content read for a
