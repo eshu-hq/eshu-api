@@ -207,7 +207,9 @@ until its own leaf flips it behind `ESHU_API_IAC_DEAD_COMPUTE`.
   (scanner corpus), `api/iac_compute_pattern_test.go` (every registered
   pattern and slash twin to its terminal),
   `api/iac_compute_graph_status_test.go` (graph 503 with `Retry-After`,
-  504, and the fixed 500 through the real `QueryRunner`),
+  504, the fixed 500, and the fixed 500 for a budget that expires in
+  the graph leg, through the real `QueryRunner` derived as the boot
+  derives it),
   and `cmd/eshu-api/findings_iac_combined_live_test.go`
   (`TestIaCResourcesCombinedLive`: the real boot against PostgreSQL as
   the least-privilege role and Community Neo4j, in the dual-store

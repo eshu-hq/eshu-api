@@ -124,7 +124,7 @@ type findingsLanes struct {
 	findingsDBReady bool
 	// findingsGraphReady reports whether the library was built over an
 	// opened graph source, so graph-legged routes (secrets/IAM
-	// posture-summary) may reach it.
+	// posture-summary, IaC resources) may reach it.
 	findingsGraphReady bool
 	// findingsBudget bounds one library call. Zero is the
 	// FindingsRequestBudget default; tests shorten it.

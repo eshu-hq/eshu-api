@@ -267,10 +267,13 @@ fixtures only.
   (`writeError`).
 - Store text never reaches the client. A client cancel records 499.
   A reader fence or graph outage maps to 503 with `Retry-After`; a
-  graph deadline maps to 504 (`writeIaCReadFailure`). A PostgreSQL
-  deadline, including the seam's request budget, answers the fixed
-  500; the seam writes its own 503 only when the library wrote
-  nothing. Expiry during the ignored `ListRepositories` call or
+  graph deadline (the runner's own statement budget or a server-side
+  timeout) maps to 504 (`writeIaCReadFailure`). A caller deadline that
+  expires inside the graph leg, including the seam's request budget,
+  answers the fixed 500 "IaC resource graph read failed", as core
+  does. A PostgreSQL deadline, including the seam's request budget,
+  answers the fixed 500; the seam writes its own 503 only when the
+  library wrote nothing. Expiry during the ignored `ListRepositories` call or
   during `Analyze` can still answer 200.
 - Dead selector errors, including an ambiguous selector, are 400.
 - The graph errors resources sees come from `graphread.CoreGraphError`,
@@ -285,12 +288,19 @@ fixtures only.
   turns the first two into the 500, so a moved sentinel fails there.
 - Budget expiry inside the graph leg: possible. The PostgreSQL legs
   finish first, then the 30 s seam budget can run out during the
-  hydration statement. `QueryRunner` derives its read context from the
-  request context, so the expiry reaches it as its own deadline and is
-  faced as the bridged deadline verdict: the answer is 504. Core would
-  answer 500 for a raw `context.DeadlineExceeded`; the runner never
-  passes one through. The seam's 503 does not apply because the
-  library wrote. Proven by `TestIaCResourcesBudgetExpiresInsideTheGraphLeg`.
+  hydration statement. The findings runner is derived by
+  `graphread.QueryRunner.ForFindingsLane`, which applies core's
+  caller-deadline policy (`docs/decisions/secrets-iam-graph-errors.md`,
+  "Deadlines inside the graph leg"): the expired plain caller deadline
+  passes through as the raw `context.DeadlineExceeded`, which core's
+  handler maps to no status, so the answer is the fixed 500 "IaC
+  resource graph read failed", as core answers it. 504 stays only the
+  runner's own statement budget or a server-side timeout. The seam's
+  503 does not apply because the library wrote. The boot and the test
+  fakes derive the runner through the same method, so a fake cannot
+  drop the policy. Proven by
+  `TestIaCResourcesBudgetExpiresInsideTheGraphLeg`, which answers 504
+  when the policy is removed from `ForFindingsLane`.
 
 ## Consistency
 

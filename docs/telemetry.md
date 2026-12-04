@@ -663,7 +663,10 @@ census finding 4). Core's
 management store also opens its own `iac_management` store spans and
 its handlers their route spans through the global tracer. A PostgreSQL
 statement that outlives the 30 s budget answers the library's fixed
-500 (the library writes it), not the seam's 503. When the IaC flag is
+500 (the library writes it), not the seam's 503. A resources graph
+deadline (504, the runner's statement budget or a server-side timeout)
+and a budget that expires inside the graph leg (the fixed 500, as core)
+both file `local_ok`, like every non-503 library answer. When the IaC flag is
 on the boot also logs the graph step: `findings compute is on but the
 graph reads are unconfigured` (error, `missing` names
 `ESHU_API_GRAPH_READ_URI`) when the graph is absent.

@@ -236,8 +236,10 @@ func (g *iacGraphFake) statements() []string {
 	return append([]string(nil), g.stmts...)
 }
 
-// iacQueryRunner is the production QueryRunner over fake, derived with
-// the findings span name exactly as findingsOpenGraph derives it.
+// iacQueryRunner is the production QueryRunner over fake, derived by
+// graphread.QueryRunner.ForFindingsLane, the same derivation
+// findingsOpenGraph uses (findings span name and core's caller-deadline
+// policy).
 func iacQueryRunner(t testing.TB, fake *iacGraphFake) *graphread.QueryRunner {
 	t.Helper()
 	q, err := graphread.NewQueryRunner(fake, graphread.Config{
@@ -247,7 +249,7 @@ func iacQueryRunner(t testing.TB, fake *iacGraphFake) *graphread.QueryRunner {
 	if err != nil {
 		t.Fatalf("NewQueryRunner: %v", err)
 	}
-	return q.WithSpanName(graphread.FindingsSpanName)
+	return q.ForFindingsLane()
 }
 
 // iacSQLDB opens fake behind the production span connector, labeled

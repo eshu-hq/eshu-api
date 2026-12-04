@@ -48,6 +48,17 @@ func (q *QueryRunner) WithCoreCallerDeadline() *QueryRunner {
 	return &derived
 }
 
+// ForFindingsLane returns the findings lane's runner: q derived with
+// FindingsSpanName and core's caller-deadline policy
+// (WithCoreCallerDeadline), sharing q's sessions, slots semaphore, and
+// statement policy. It is the one derivation cmd/eshu-api's findings
+// boot and every findings test fake use, so a fake cannot drift from
+// the policy production serves under. q itself is not modified; a nil
+// q returns nil.
+func (q *QueryRunner) ForFindingsLane() *QueryRunner {
+	return q.WithSpanName(FindingsSpanName).WithCoreCallerDeadline()
+}
+
 // isCoreBoundedBudget reports whether ctx's expired deadline is core's
 // bounded graph-read budget rather than a plain caller deadline.
 // context.Cause resolves to the innermost expired deadline's own cause,

@@ -90,18 +90,21 @@ func TestIaCResourcesGraphUnclassifiedIsTheFixed500(t *testing.T) {
 
 // TestIaCResourcesBudgetExpiresInsideTheGraphLeg answers the arbiter's
 // question: the seam's request budget can expire while the graph
-// statement runs (the PG legs are already done). QueryRunner derives
-// its read context from the request context, so the expiry reaches it
-// as its own deadline and is faced as the bridged deadline verdict:
-// the answer is 504, not the 500 a raw context.DeadlineExceeded would
-// get from core, and not the seam's 503 (the library wrote).
+// statement runs (the PG legs are already done). The findings runner
+// (graphread.QueryRunner.ForFindingsLane, the one derivation boot and
+// this fake share) follows core's caller-deadline policy: an expired
+// plain caller deadline passes through as the raw
+// context.DeadlineExceeded, which core's handler maps to nothing, so
+// the answer is its fixed 500 "IaC resource graph read failed", as core
+// answers it. Not 504 (that is only the runner's own statement budget
+// or a server-side timeout) and not the seam's 503 (the library wrote).
 func TestIaCResourcesBudgetExpiresInsideTheGraphLeg(t *testing.T) {
 	t.Parallel()
 
 	start := time.Now()
 	code, body, _ := iacResourcesGraphStatus(t, &iacGraphFake{block: true}, 50*time.Millisecond)
-	if code != http.StatusGatewayTimeout {
-		t.Fatalf("budget expiry in the graph leg = %d %q, want 504", code, body)
+	if code != http.StatusInternalServerError || !strings.Contains(body, "IaC resource graph read failed") {
+		t.Fatalf("budget expiry in the graph leg = %d %q, want the fixed 500", code, body)
 	}
 	if elapsed := time.Since(start); elapsed > 2*time.Second {
 		t.Fatalf("returned after %v, want the budget to stop the graph statement", elapsed)

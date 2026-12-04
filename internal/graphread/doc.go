@@ -124,7 +124,7 @@
 //     cannot widen that window — the delta statement still fails fast
 //     past them. Every graph consumer shares these slots: a runner
 //     derived with WithSpanName or WithCoreCallerDeadline (the findings
-//     lane) is a copy over the same semaphore, so impact, repositories,
+//     lane, through ForFindingsLane) is a copy over the same semaphore, so impact, repositories,
 //     and findings statements queue on each other, and the delta-union
 //     Runner (and the status runner derived from it, Runner.StatusRunner)
 //     fails fast against all of them, inside the one per-replica cap.
@@ -143,7 +143,7 @@
 // expired read context is the deadline verdict and a canceled one stays a
 // cancel, because the driver's connectivity error does not unwrap to the
 // context error. A QueryRunner derived WithCoreCallerDeadline (the
-// findings lane) first consults the caller's context, as pinned core's
+// findings lane, through ForFindingsLane) first consults the caller's context, as pinned core's
 // reader does: an expired plain caller deadline returns the raw
 // context.DeadlineExceeded, which the pinned handlers answer with their
 // fixed 500, and only the runner's own statement budget, core's bounded
