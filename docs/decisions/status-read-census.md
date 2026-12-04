@@ -158,8 +158,10 @@ runtime opens before the impact and repositories readers in
 refuses the boot on overflow, as every earlier opener validates
 its prefix; the repositories lane's eleven-term check was then
 the final full-sum validation. (Since the findings drive PR1 the
-findings reader is the twelfth and last term: 51 of 33, eighteen
-over, and its check is the final one.) The over-share defaults are a
+findings reader is the twelfth term, and the content reader now
+opens after it as the thirteenth and last: 53 of 33, twenty over,
+and the content lane's check is the final one; see
+`content-census.md`.) The over-share defaults are a
 standing, previously disclosed condition: a read-only live census
 is still required before any primary-line pool is enabled live
 (`internal/poolbudget/primary.go` provenance), and this lane adds

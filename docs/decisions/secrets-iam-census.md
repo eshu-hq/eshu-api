@@ -457,9 +457,10 @@ Merging dark needs none of these; flag ON live needs all.
    PR1 placed the boot term after the repositories reader, as the
    twelfth term (`cmd/eshu-api/d4_lanes_boot.go`). The
    package-registry reader (#248-#254) opens after it as the
-   thirteenth and last term, so the full default sum is 53 of 33,
-   twenty over, and the findings check validates a twelve-term
-   prefix.
+   thirteenth term and the content reader (#400-#406) after that
+   as the fourteenth and last, so the full default sum is 55 of
+   33, twenty-two over, and the findings check validates a
+   twelve-term prefix.
 2. Migration set. The target database's migration ledger must
    match the pinned module's migration set. UNVERIFIED: no
    database was contacted.

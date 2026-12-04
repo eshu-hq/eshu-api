@@ -179,6 +179,10 @@ wiring and one adapter, not handlers.
   tenth term, repositories as the eleventh, the findings reader as the
   twelfth, and the package-registry reader as the thirteenth; the
   package-registry lane's check is now the final full-sum validator.
+  Correction (append-only, 2026-12-04): the content reader (#400-#406)
+  then joined as the fourteenth term; the content lane's check is now
+  the final full-sum validator, and the package-registry lane's check
+  validates a thirteen-term prefix.
 
 Leaf train (serialized on `api/impact_wave.go`, `api/server.go`,
 the boot chain, and this census — never parallel PRs):
