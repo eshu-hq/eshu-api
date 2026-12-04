@@ -212,6 +212,9 @@ until its own leaf flips it behind `ESHU_API_IAC_DEAD_COMPUTE`.
   others) and 401 for the rest, a refused connection on core-api's
   unbounded pool included. `TestFindingsLaneSkipsTheIdentityStoreCoreConsults`
   (`cmd/eshu-api/`) pins this over the pinned library.
+- One subtree answer differs while the flag is on and the graph is not
+  ready: `GET /api/v0/iac/resources/<anything>` answers the local 503,
+  where core answers 404. Read from the code; no test pins it.
 - Credentials: flag ON keeps the standing 401 for every credential but
   the shared key. There is no relay lane and no scoped-token path on
   these routes; the scoped-grant handler branches stay unreachable.
