@@ -130,6 +130,11 @@ func (w *packageRegistryCorrelationsWorld) serve(query string, args []driver.Nam
 // factRows emulates listPackageRegistryCorrelationsQuery for the
 // all-scopes caller: kind-bound, optional package, repository,
 // relationship-kind and keyset filters, fact_id order, LIMIT.
+//
+// This fake is not SQL proof. It ignores generation, tombstone and the
+// scope arrays: the active-generation join, is_tombstone filtering and
+// scope array filters are NOT emulated here and are covered by the
+// escrowed live proof.
 func (w *packageRegistryCorrelationsWorld) factRows(filter [4]string, limit int) [][]driver.Value {
 	var out [][]driver.Value
 	for _, fact := range w.facts {

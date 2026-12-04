@@ -734,7 +734,7 @@ forwarding.
   resolves the selector through
   `selector.ResolveForRequestWithAccess(h.Neo4j, h.Content, ...)`
   (67-78), reads the correlation store (93-105,
-  `correlations.go:214-246`, active-generation filter `:220-225`), and
+  `correlations.go:214-246`, active-generation filter `:216-225`), and
   attaches the collector readiness probe. The probe reads
   `collector_instances` only when the page is empty (125).
 - Content-leg finding (the deferred item). The library builds
