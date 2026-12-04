@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -30,10 +29,6 @@ const (
 	// contentStoreErrorKey is that record's driver-text attribute.
 	contentStoreErrorKey = "postgres_store.error"
 )
-
-// contentLogRecordTime matches the timestamp slog's JSON handler writes
-// first on each record. A later attribute or group named time stays.
-var contentLogRecordTime = regexp.MustCompile(`(?m)^\{"time":"[^"]*"`)
 
 // contentOverflowRequest is one carve-out request: body carries
 // contentOverflowLine as its cursor start_line and a distinct string
@@ -118,7 +113,7 @@ func TestContentStoreErrorLogCarveOutLive(t *testing.T) {
 				t.Errorf("POST %s %s: %d (core %d library %d) %s, want 200 from the library", request.route, request.body, got.status, core, library, got.body)
 			}
 			spans := g6aSpanText(canary.ended(t, on.rt.tel)[before:])
-			for sink, text := range map[string]string{"logs": contentUntimedLogs(on), "metrics": on.metrics(t), "spans": spans} {
+			for sink, text := range map[string]string{"logs": contentUntimedLogs(on.logs.String()), "metrics": on.metrics(t), "spans": spans} {
 				if strings.Contains(text, contentOverflowLine) || strings.Contains(text, contentStoreErrorEvent) {
 					t.Errorf("POST %s %s: %s carry the number or a store-error record\n%s", request.route, request.body, sink, text)
 				}
@@ -235,7 +230,7 @@ type contentLogLine struct {
 // slog writes integers and integer-valued floats of this size as plain
 // digits, so the text scan sees both.
 func contentLogOverflowCount(line contentLogLine) int {
-	count := strings.Count(contentLogRecordTime.ReplaceAllString(line.raw, `{"time":""`), contentOverflowLine)
+	count := strings.Count(contentUntimedLogs(line.raw), contentOverflowLine)
 	if line.fields["event_name"] == contentStoreErrorEvent {
 		text, _ := line.fields[contentStoreErrorKey].(string)
 		count -= strings.Count(text, contentOverflowLine)
@@ -260,12 +255,6 @@ func contentLogLines(t *testing.T, logs string) []contentLogLine {
 		t.Fatalf("scan logs: %v", err)
 	}
 	return out
-}
-
-// contentUntimedLogs is d's log text without the record timestamps,
-// whose digits are arbitrary.
-func contentUntimedLogs(d *contentDest) string {
-	return contentLogRecordTime.ReplaceAllString(d.logs.String(), `{"time":""`)
 }
 
 // TestContentLogOverflowCountSeesNumbers pins the carve-out's log scan on
