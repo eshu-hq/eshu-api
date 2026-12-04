@@ -139,7 +139,8 @@ type Server struct {
 	// the shared auth-context injector. Zero value is every lane OFF:
 	// the eleven mutation routes keep their write-through. The binary
 	// wires it at boot; it is read-only while serving.
-	adminMutation adminMutationHost
+	adminMutation  adminMutationHost
+	contentCompute contentComputeHost // content lane host (api/content_compute.go); zero value: every route OFF.
 	// draining is set once by BeginDrain (see api/drain.go) and turns
 	// every later /readyz into the not-ready draining verdict.
 	draining atomic.Bool
