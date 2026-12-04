@@ -153,6 +153,31 @@ func TestFindingsLocalGate(t *testing.T) {
 	}
 }
 
+// TestFindingsOnStillRequiresACoreOrigin pins the sibling-lane
+// convention the census states: flag ON makes zero core calls, but with
+// no core origin every flipped route answers the local 503 (no
+// Retry-After) before the library is touched, even with both stores
+// ready. Zero core calls is not core independence.
+func TestFindingsOnStillRequiresACoreOrigin(t *testing.T) {
+	t.Parallel()
+
+	for _, p := range append([]string{secretsIAMPostureSummaryPath}, secretsIAMFlippedPaths...) {
+		library := &countingLibrary{body: `{"local":true}`}
+		srv := NewServer("", skeletonTestKey).WithFindingsFlags(FindingsFlags{SecretsIAM: true}).
+			WithFindingsLibrary(library).WithFindingsDBReady(true).WithFindingsGraphReady(true)
+		rec := httptest.NewRecorder()
+		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, p+"?scope_id=S&limit=10"))
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "core origin is not configured") ||
+			rec.Header().Get("Retry-After") != "" {
+			t.Errorf("%s = %d %q Retry-After %q, want the unconfigured-origin 503 without Retry-After",
+				p, rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
+		}
+		if got := library.callCount(); got != 0 {
+			t.Errorf("%s: library calls = %d, want 0", p, got)
+		}
+	}
+}
+
 // TestFindingsGraphGate pins the graph half of the gate: a
 // graph-legged serve answers the not-configured 503 until the boot
 // reports the graph ready.
