@@ -67,14 +67,12 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`; corpora in
 ## Latency
 
 `TestContentEntityPagesLatencyTable` (manual, gated on `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane
-runs it). Host: 16-vCPU arm64, go1.26.11, throwaway CI-pinned PostgreSQL 18 on loopback, measured at
-an earlier commit of this branch, before later restacks; this leaf's own production code
-(`api/content_search_terminate.go`) is unchanged since, but the lower layer's boot code has changed
-(the findings and package-registry readers now open before the content reader, and the content
-joint check sums fourteen terms), so the binary is not the one measured; the cells were not re-measured. 1-minute load
-2.3-2.8, other idle containers up. Two runs: run 1 local lane first, run 2 relay first
-(`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`). Each cell is run 1 / run 2: 50 warm-up calls, then 512 timed
-calls. Reference pool: 30 open / 10 idle.
+runs it). Measured at commit `de6e267119f7`. Host: 16-vCPU
+arm64, go1.26.11, throwaway CI-pinned PostgreSQL 18 on loopback, other idle containers up.
+1-minute load 3.0 at the start of both runs and 2.9 at the end of the second (5-minute load 4.9-5.0),
+with no other test binary running when either started. Two runs: run 1 local lane first, run 2
+relay first (`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`). Each cell is run 1 / run 2: 50 warm-up calls,
+then 512 timed calls. Reference pool: 30 open / 10 idle.
 
 ```sh
 ESHU_CONTENT_LATENCY_PG_DSN=... go test ./cmd/eshu-api/ \
@@ -83,19 +81,23 @@ ESHU_CONTENT_LATENCY_PG_DSN=... go test ./cmd/eshu-api/ \
 
 | op | max conns | callers | local p50 ms | local p95 ms | relay p50 ms | relay p95 ms | reader WaitCount | reader WaitDuration | ref WaitCount | ref MaxIdleClosed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| dockerfile-installs/search | 2 | 1 | 0.064 / 0.062 | 0.082 / 0.077 | 0.109 / 0.108 | 0.144 / 0.141 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
-| dockerfile-installs/search | 2 | 16 | 0.416 / 0.393 | 1.453 / 1.603 | 0.266 / 0.311 | 1.748 / 1.399 | 510 / 508 | 251.126ms / 255.246ms | 0 / 0 | 12 / 13 |
-| dockerfile-installs/search | 4 | 1 | 0.063 / 0.064 | 0.077 / 0.078 | 0.108 / 0.106 | 0.140 / 0.128 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
-| dockerfile-installs/search | 4 | 16 | 0.242 / 0.272 | 0.895 / 0.978 | 0.293 / 0.297 | 1.099 / 1.340 | 501 / 497 | 128.994ms / 139.376ms | 0 / 0 | 10 / 12 |
-| php-config/search | 2 | 1 | 0.060 / 0.060 | 0.074 / 0.077 | 0.103 / 0.106 | 0.133 / 0.131 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
-| php-config/search | 2 | 16 | 0.400 / 0.424 | 1.486 / 1.380 | 0.293 / 0.230 | 1.139 / 0.689 | 499 / 509 | 242.034ms / 239.649ms | 0 / 0 | 12 / 6 |
-| php-config/search | 4 | 1 | 0.061 / 0.060 | 0.080 / 0.076 | 0.104 / 0.102 | 0.131 / 0.128 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
-| php-config/search | 4 | 16 | 0.266 / 0.247 | 0.850 / 0.822 | 0.345 / 0.305 | 1.465 / 1.583 | 500 / 497 | 129.809ms / 123.586ms | 0 / 0 | 12 / 11 |
+| dockerfile-installs/search | 2 | 1 | 0.063 / 0.062 | 0.078 / 0.076 | 0.106 / 0.108 | 0.142 / 0.150 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| dockerfile-installs/search | 2 | 16 | 0.381 / 0.401 | 1.486 / 1.560 | 0.273 / 0.281 | 1.874 / 1.347 | 509 / 508 | 239.385ms / 246.954ms | 0 / 0 | 9 / 10 |
+| dockerfile-installs/search | 4 | 1 | 0.063 / 0.063 | 0.080 / 0.077 | 0.107 / 0.104 | 0.133 / 0.128 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| dockerfile-installs/search | 4 | 16 | 0.293 / 0.255 | 0.942 / 0.867 | 0.309 / 0.340 | 1.263 / 1.174 | 504 / 492 | 138.879ms / 124.532ms | 0 / 0 | 10 / 10 |
+| php-config/search | 2 | 1 | 0.058 / 0.058 | 0.071 / 0.072 | 0.101 / 0.100 | 0.129 / 0.126 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| php-config/search | 2 | 16 | 0.407 / 0.383 | 1.459 / 1.424 | 0.321 / 0.306 | 1.399 / 1.819 | 510 / 502 | 241.983ms / 234.825ms | 0 / 0 | 10 / 10 |
+| php-config/search | 4 | 1 | 0.061 / 0.059 | 0.074 / 0.069 | 0.102 / 0.103 | 0.138 / 0.128 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| php-config/search | 4 | 16 | 0.246 / 0.253 | 0.899 / 0.834 | 0.303 / 0.305 | 1.496 / 1.375 | 491 / 492 | 129.503ms / 123.501ms | 0 / 0 | 11 / 11 |
 
-Sequential calls: local p50 is lower than the relay's on both routes at 2 and 4 connections. At 16
-callers on the default 2 connections the relay's p50 is lower than the local lane's on both routes;
-at 4 connections local p50 and p95 are lower on both. The local lane queues on its reader pool; the
-reference pool (30 open, 10 idle) never waited. Loopback relay, tiny corpus, two runs: this says
+Sequential calls: local p50 and p95 are lower than the relay's on both routes at 2 and 4
+connections. At 16 callers on 4 connections local p50 and p95 are also lower on both routes. At 16
+callers on the default 2 connections the relay's p50 is lower than the local lane's on both routes
+in both runs above, and the p95 order differs between runs. That p50 order is not stable: an earlier
+relay-first run at the same commit (1-minute load 1.9), left out of the table with its pair because
+the other run of that pair overlapped another test binary, had the relay higher there (p50 0.518
+against 0.420 ms and 0.557 against 0.409 ms). The local lane queues on its reader pool at 16
+callers; the reference pool (30 open, 10 idle) never waited. Loopback relay, tiny corpus: this says
 nothing about production latency.
 
 Pool sizing: `eshu-hq/eshu-api#720`.
