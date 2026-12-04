@@ -18,8 +18,10 @@ import (
 // only the shared key reaches a terminal, so flag ON keeps the standing
 // 401 for every other credential and adds no relay. The router is
 // untouched: iacWriteThrough (api/iac.go) asks iacPatternTerminal with
-// the pattern it matched. The slash twins ride the same terminal and
-// the library 404s them exactly as the core forward does.
+// the pattern it matched. The slash twins ride the same terminal. With
+// the reader (and, for resources, the graph) ready, the library 404s
+// them as the core forward does; while not ready, the seam answers the
+// local 503 before the library sees the path.
 
 // Flipped IaC route paths.
 const (
