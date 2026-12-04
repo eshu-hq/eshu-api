@@ -149,3 +149,20 @@ func TestSecretsIAMSummaryParityHead(t *testing.T) {
 		t.Fatal("the HEAD differential reached neither store: the parity is vacuous")
 	}
 }
+
+// TestIaCParityHead runs HEAD over the IaC lane's one flipped GET,
+// resources, and its slash twin. The four flipped POSTs register as
+// "POST ..." patterns, which ServeMux never matches to HEAD.
+func TestIaCParityHead(t *testing.T) {
+	t.Parallel()
+
+	fake, graph := iacSeed(), &iacGraphFake{}
+	runFindingsHeadDifferential(t, iacSeededMux(t, fake, graph), FindingsFlags{IaC: true}, []headCase{
+		{iacResourcesPath + "?limit=10", http.StatusOK},
+		{iacResourcesPath + "?limit=0", http.StatusBadRequest},
+		{iacResourcesPath + "/?limit=10", http.StatusNotFound},
+	})
+	if fake.queries.Load() == 0 || graph.calls.Load() == 0 {
+		t.Fatal("the HEAD differential reached neither store: the parity is vacuous")
+	}
+}

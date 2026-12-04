@@ -4,7 +4,8 @@
 package main
 
 // The findings lane's one auth difference from core, characterised
-// (contracts/d4-native-next.md and contracts/w8a-termination.md): core
+// (contracts/d4-native-next.md, contracts/w8a-termination.md, and
+// contracts/iac-read-admission.md): core
 // builds its auth chain over its database, so the chain resolves the
 // Bearer against the identity tables before the shared-key compare. The
 // lane builds its chain with no database. With the identity store
@@ -83,16 +84,18 @@ func TestFindingsLaneSkipsTheIdentityStoreCoreConsults(t *testing.T) {
 		if err != nil || core.Resolver == nil {
 			t.Fatalf("%s: core-shaped chain = %v, %v, want a resolver", name, core.Resolver, err)
 		}
-		for _, target := range []string{
-			"/api/v0/documentation/findings?scope_id=s1",
-			"/api/v0/secrets-iam/posture-gaps?scope_id=S&limit=10",
+		for _, call := range []struct{ method, target, body string }{
+			{http.MethodGet, "/api/v0/documentation/findings?scope_id=s1", ""},
+			{http.MethodGet, "/api/v0/secrets-iam/posture-gaps?scope_id=S&limit=10", ""},
+			{http.MethodPost, "/api/v0/iac/management-status", `{"account_id":"123456789012","arn":"arn:aws:s3:::bucket-a","limit":10}`},
 		} {
+			target := call.method + " " + call.target
 			serve := func(chain *coreserve.ScopedTokenAuth) *httptest.ResponseRecorder {
 				mux, err := buildFindingsMuxForFlag(chain, getenv, key, data, nil, nil, log, "flag")
 				if err != nil {
 					t.Fatalf("buildFindingsMuxForFlag: %v", err)
 				}
-				req := httptest.NewRequest(http.MethodGet, target, nil)
+				req := httptest.NewRequest(call.method, call.target, strings.NewReader(call.body))
 				req.Header.Set("Authorization", "Bearer "+key)
 				rec := httptest.NewRecorder()
 				mux.ServeHTTP(rec, req)

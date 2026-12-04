@@ -185,7 +185,33 @@ until its own leaf flips it behind `ESHU_API_IAC_DEAD_COMPUTE`.
   (`iacTerminal`). `iacWriteThrough` hands the request to it on the
   pattern the router matched (`r.Pattern`, route or slash twin);
   `api/router.go` and `RequireAuth` are unchanged. OFF is byte-for-byte
-  the write-through forward above.
+  the write-through forward above. These six routes are not D4 wave
+  entries, so `d4FamilyTerminal` (`api/d4_family_terminal.go`) never
+  sees them.
+- HEAD rides the GET pattern: Go's `ServeMux` matches HEAD to a
+  `GET ...` registration, so the resources flag switch serves HEAD too;
+  the four POST registrations never match HEAD. With the flag on, a
+  shared-key HEAD on resources is answered locally with the GET's
+  status, an empty body, and zero core calls. One framing difference
+  from the flag-off forward: the local answer carries `Content-Length`
+  when core served directly would, and the forward sends none.
+  `TestIaCParityHead` pins this.
+- One auth difference from core: core-api builds its auth chain over
+  its database (`cmd/core-api/main.go`,
+  `internal/core/auth/scoped_token.go`), so its middleware resolves the
+  Bearer against the identity tables before it compares the shared key
+  (`internal/query/auth.go`, `authMiddlewareWithRoutePolicy`; these
+  paths are in the pinned `github.com/eshu-hq/eshu/go` module). The
+  local lane builds its chain with no database
+  (`cmd/eshu-api/supplychain_boot.go`), so it has no such resolver.
+  When that identity lookup fails, core refuses a shared-key call and
+  the local lane still answers it. Core answers 503 `identity store
+  temporarily unavailable` for the failures it classes as an outage
+  (`internal/scopedtoken/identity.go`, `identityStoreOutageClass`:
+  SQLSTATE class 53, an expired deadline, or a bad connection, among
+  others) and 401 for the rest, a refused connection on core-api's
+  unbounded pool included. `TestFindingsLaneSkipsTheIdentityStoreCoreConsults`
+  (`cmd/eshu-api/`) pins this over the pinned library.
 - Credentials: flag ON keeps the standing 401 for every credential but
   the shared key. There is no relay lane and no scoped-token path on
   these routes; the scoped-grant handler branches stay unreachable.
@@ -206,6 +232,9 @@ until its own leaf flips it behind `ESHU_API_IAC_DEAD_COMPUTE`.
   outcomes, PostgreSQL deadline), `api/iac_compute_corpus_test.go`
   (scanner corpus), `api/iac_compute_pattern_test.go` (every registered
   pattern and slash twin to its terminal),
+  `api/findings_head_parity_test.go` (`TestIaCParityHead`),
+  `cmd/eshu-api/findings_identity_carveout_test.go` (the identity-store
+  difference),
   `api/iac_compute_graph_status_test.go` (graph 503 with `Retry-After`,
   504, the fixed 500, and the fixed 500 for a budget that expires in
   the graph leg, through the real `QueryRunner` derived as the boot
