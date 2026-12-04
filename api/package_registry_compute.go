@@ -26,8 +26,12 @@ import (
 // that route at servePackageRegistryLocalAs. Once a leaf flips a
 // route, ON never falls back to core on it: a missing library or an
 // unready store answers the local 503, never the relay (ADR-0002
-// binary ownership), and the library's own 500/503 shapes are never
-// reachable.
+// binary ownership). The readiness gate guarantees only that the boot
+// never hands the library a nil Graph or DB, so its unconfigured
+// fail-closed shapes are unreachable; once a flipped route is ready,
+// servePackageRegistryLocalAs passes the library's own request-time
+// responses through unchanged and rewrites only the silent-deadline
+// case.
 //
 // Readiness splits by store class: a graph-only route is handed to
 // the library iff the graph source opened (WithPackageRegistryGraphReady);

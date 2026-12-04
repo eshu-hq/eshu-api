@@ -215,7 +215,9 @@ Pool cost: one connection per request, held for 1–4 sequential
 statements. `findingsread` adds one term of 2 to the primary line.
 The primary line stood at 49 per replica against a share of 33; the
 term makes it 51 of 33 (`internal/poolbudget/primary.go`, added by the
-findings drive PR1). The term is shared by the lanes
+findings drive PR1). The package-registry reader (#248-#254) then
+joins as the thirteenth and last term, so the full default sum is 53
+of 33 (spare -20). The term is shared by the lanes
 that share the reader, so it is counted once.
 
 ## Error shapes
@@ -343,7 +345,9 @@ arbiter ruling as an upstream change; this drive does not make it.
 Dark merge is unblocked: flag OFF opens no pool.
 
 1. Pool budget: the primary line is over share (51 of 33 with the
-   findings reader, eighteen over). A read-only re-census must clear it.
+   findings reader, eighteen over; 53 of 33 with the package-registry
+   reader's thirteenth term, so the required reduction of sibling
+   pools is 20). A read-only re-census must clear it.
 2. Migration set: the target database's applied migrations must match
    the pinned library's set, read from the primary's ledger.
 3. Grant first, deploy second: the role and column grants exist before
