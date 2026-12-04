@@ -95,8 +95,18 @@ the content reader pool (`api/content_local.go`,
 piece answers the local 503, never a forward. The relay legs and the
 dest 401 do not change. The design record, the files/lines panic
 carve-out and the live proof list are in
-`docs/decisions/content-census.md`. Rollback for local compute is the
-flag.
+`docs/decisions/content-census.md`; the point-read latency results are
+in `docs/decisions/content-census-point-read-latency.md`. Rollback for
+local compute is the flag.
+
+Live enablement also requires core-api on the production profile
+(`ESHU_QUERY_PROFILE` unset or `production`): the content mux answers
+as `production` and never reads that variable, so with core on any
+other profile every enveloped answer differs from core's in
+`truth.profile`. eshu-api cannot see core's environment, so this is an
+enablement condition, not a runtime check. With any content flag on,
+an `ESHU_QUERY_PROFILE` in eshu-api's own environment that is neither
+blank nor `production` refuses boot.
 
 Declared header delta (proved by `TestContentFlippedRoutesLive`, its
 `v1 alias` and `sunset skew` subtests). On `/api/v0/` the flag-on answer
