@@ -308,13 +308,15 @@ parent list-subtree registration.
   shapes, dead-DB 500s at the first PG touchpoint per
   route, and failure-injection attribution proving each read
   stage answers its own fixed message with no backend text in
-  any body. The freshness `as_of` stamps the request instant
-  while the data `observed_at` is the generation observed time
-  read from PG per request, so the byte compare normalizes
-  those two fields and a dedicated test proves `as_of` is a
-  live request-instant RFC3339 and `observed_at` is a live
-  PG-read RFC3339 (a moved seed generation time moves the
-  response field) on the local leg.
+  any body. The freshness data `as_of` and truth
+  `observed_at` stamp the serving instant, so the byte compare
+  normalizes only those two, and only within two minutes of
+  now. The seeded data `observed_at`, the generation observed
+  time read from PG, compares verbatim. A dedicated test proves
+  on the local leg that `as_of` is a live request-instant
+  RFC3339, that truth `observed_at` equals it and is not older
+  than the run, and that a moved seed generation time moves the
+  data `observed_at`.
 - Hermetic graph dispatch: the graph fake answers every
   statement the list serve issues — page count, page window,
   the DEPENDS_ON cardinality probe, and the grouped edge read
