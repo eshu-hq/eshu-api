@@ -46,8 +46,17 @@ const contentEmbedderEnv = "ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER"
 // served whatever the registry holds.
 const contentProviderProfilesEnv = "ESHU_SEMANTIC_PROVIDER_PROFILES_JSON"
 
-// contentQueryProfile is the profile core-api runs in deployment.
+// contentQueryProfile is the only profile the content mux answers as;
+// core-api must run it too (ESHU_QUERY_PROFILE unset or production on
+// core-api). The mux never reads ESHU_QUERY_PROFILE (contentGateGetenv
+// withholds it). eshu-api cannot see core's environment, so that is an
+// enablement condition; the boot checks only its own: with a content
+// flag on, contentQueryProfileEnv neither blank nor production refuses.
 const contentQueryProfile = coreserve.QueryProfile("production")
+
+// contentQueryProfileEnv is the query-profile variable the boot checks
+// in eshu-api's own environment when a content flag is on.
+const contentQueryProfileEnv = "ESHU_QUERY_PROFILE"
 
 // contentMuxBuilder builds the content library mux. getenv is dest's
 // unfiltered environment (Governance derives from it); the builder
@@ -65,6 +74,11 @@ type contentMuxBuilder func(getenv func(string) string, apiKey string, db *sql.D
 //   - Any flag ON with an invalid embedder value refuses the boot
 //     before the content pool opens (the library would refuse the same
 //     value at mux build).
+//   - Any flag ON with ESHU_QUERY_PROFILE in eshu-api's environment
+//     neither blank nor production (after trimming) refuses the boot
+//     before the content pool opens: the content mux answers as
+//     production only. The error names the value; it is a profile
+//     name, not a credential.
 //   - ON with no shared key: no enforcement source (scoped resolution
 //     is excluded), so one error-level line names it and nothing
 //     opens. The wave gates answer 401 on every content route,
@@ -80,7 +94,8 @@ type contentMuxBuilder func(getenv func(string) string, apiKey string, db *sql.D
 //     route whose leaf has not merged keeps the core forward. With the
 //     reader, build runs over its pool.
 //
-// Values are never logged.
+// Values are never logged; the query-profile refusal is the one error
+// that quotes its value.
 func applyContentCompute(srv *api.Server, getenv func(string) string, apiKey string, source contentReaderSource, build contentMuxBuilder, log *slog.Logger) error {
 	srv.WithContentComputeFlags(getenv)
 	if !api.AnyContentComputeEnabled(getenv) {
@@ -91,6 +106,9 @@ func applyContentCompute(srv *api.Server, getenv func(string) string, apiKey str
 	}
 	if !contentEmbedderValid(getenv(contentEmbedderEnv)) {
 		return fmt.Errorf("eshu-api: content compute: invalid %s (want unset, hash, local_hash, or auto_hash)", contentEmbedderEnv)
+	}
+	if profile := getenv(contentQueryProfileEnv); !contentQueryProfileValid(profile) {
+		return fmt.Errorf("eshu-api: content compute: %s=%q in eshu-api's environment; the content lane answers as the production profile only (unset it or set production, and run core-api on production)", contentQueryProfileEnv, profile)
 	}
 	if apiKey == "" {
 		log.Error("content compute is on but there is no shared key; nothing opens and every content route answers 401",
@@ -123,6 +141,16 @@ func applyContentCompute(srv *api.Server, getenv func(string) string, apiKey str
 		"semantic_search_refused", semanticRefused,
 		"request_budget_ms", api.ContentRequestBudget.Milliseconds())
 	return nil
+}
+
+// contentQueryProfileValid reports whether value, after trimming, is
+// blank or the production profile the content mux answers as.
+func contentQueryProfileValid(value string) bool {
+	switch strings.TrimSpace(value) {
+	case "", string(contentQueryProfile):
+		return true
+	}
+	return false
 }
 
 // contentSemanticSearchRefused reports the amended rule: the governed
