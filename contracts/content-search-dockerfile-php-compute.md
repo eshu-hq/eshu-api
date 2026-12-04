@@ -88,8 +88,15 @@ the forward's: a fixed 500 on both sides.
 - **Point reads.** `files/read`, `files/lines` (`start_line` and
   `end_line` past `int4`) and `entities/read` do not share it: none passes
   a request integer to SQL.
-- **End.** An upstream fix, outside this repository. The proof asserts the
-  number IS in the record, so the pin bump that scrubs it turns the test
-  red and this section goes with it.
+- **End.** An upstream fix, outside this repository:
+  [eshu-hq/eshu#12063](https://github.com/eshu-hq/eshu/issues/12063). The
+  proof asserts the number IS in the record, so the pin bump that scrubs it
+  turns the test red and this section goes with it.
+- **Live enablement.** Binding
+  [eshu-api#69 ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7403888736),
+  verbatim; the fix is
+  [eshu-hq/eshu#12063](https://github.com/eshu-hq/eshu/issues/12063):
+
+  > No content search flag (`ESHU_API_CONTENT_FILES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_DOCKERFILE_INSTALLS_SEARCH_COMPUTE`, `ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE`) is turned on in any environment until eshu-api `main` pins a `go/coreserve` tag whose parent contains the eshu-hq/eshu#12063 fix, the log carve-out section and its test are removed in that bump, and the deployed build's boot probe answers compatible against the target database's migration ledger. Until then a shared-key caller can write `ERROR` records that quote a cursor integer.
 
 Proof: `TestContentStoreErrorLogCarveOutLive`.

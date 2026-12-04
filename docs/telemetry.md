@@ -589,8 +589,11 @@ encoding, and the record, at `ERROR` with an empty
 `postgres_store.sqlstate`, quotes the number in `postgres_store.error`.
 core-api's content pool at the pin is not bounded: on the forward core
 holds the number in a span exception event and writes no such record.
-Nothing else of the request is exposed. The carve-out, its proof and its
-end are in `contracts/content-search-dockerfile-php-compute.md`.
+Nothing else of the request is exposed. The carve-out, its proof, its
+end (the upstream fix,
+[eshu-hq/eshu#12063](https://github.com/eshu-hq/eshu/issues/12063)) and
+the live-enablement block are in
+`contracts/content-search-dockerfile-php-compute.md`.
 The flag-on acknowledgements lane (`eshu-hq/eshu-api#321`) writes the
 same line with `operation` `acknowledgements_query`: `items` is the
 record count and `truncated` is always false; its `stage` values are

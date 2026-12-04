@@ -5,10 +5,12 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -147,7 +149,7 @@ func assertContentOverflowCarveOut(t *testing.T, h *contentLive, canary *spanCan
 	}
 
 	records := 0
-	for _, record := range contentLogRecords(t, on) {
+	for _, record := range contentLogRecords(t, on.logs.String()) {
 		store := record["event_name"] == contentStoreErrorEvent
 		if store {
 			records++
@@ -158,13 +160,8 @@ func assertContentOverflowCarveOut(t *testing.T, h *contentLive, canary *spanCan
 				t.Errorf("postgres_store.error = %q, want the number; if the pin scrubs it, the carve-out ends", text)
 			}
 		}
-		for key, value := range record {
-			if key == "time" || (store && key == "postgres_store.error") {
-				continue
-			}
-			if strings.Contains(key+"="+fmt.Sprint(value), contentOverflowLine) {
-				t.Errorf("log attribute %s carries the number: %v", key, record)
-			}
+		for _, key := range contentLogOverflowKeys(record, store) {
+			t.Errorf("log attribute %s carries the number: %v", key, record)
 		}
 	}
 	if records != 1 {
@@ -216,15 +213,35 @@ func assertContentBoundedSpanErrors(t *testing.T, window tracetest.SpanStubs) {
 	}
 }
 
-// contentLogRecords decodes every JSON log line of d.
-func contentLogRecords(t *testing.T, d *contentDest) []map[string]any {
+// contentLogOverflowKeys lists the attributes of record that carry
+// contentOverflowLine, skipping time (arbitrary digits) and, on the
+// store record, the declared postgres_store.error.
+func contentLogOverflowKeys(record map[string]any, store bool) []string {
+	var keys []string
+	for key, value := range record {
+		if key == "time" || (store && key == "postgres_store.error") {
+			continue
+		}
+		if strings.Contains(key+"="+fmt.Sprint(value), contentOverflowLine) {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+// contentLogRecords decodes every JSON log line of logs. Numbers stay
+// json.Number, so an integer attribute prints its own digits at any
+// depth; a float64 decode would print 4242424242 as 4.242424242e+09.
+func contentLogRecords(t *testing.T, logs string) []map[string]any {
 	t.Helper()
 	var out []map[string]any
-	scanner := bufio.NewScanner(strings.NewReader(d.logs.String()))
+	scanner := bufio.NewScanner(strings.NewReader(logs))
 	scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	for scanner.Scan() {
 		var record map[string]any
-		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil {
+		decoder := json.NewDecoder(bytes.NewReader(scanner.Bytes()))
+		decoder.UseNumber()
+		if err := decoder.Decode(&record); err != nil {
 			t.Fatalf("log line is not JSON: %v: %s", err, scanner.Text())
 		}
 		out = append(out, record)
@@ -239,4 +256,28 @@ func contentLogRecords(t *testing.T, d *contentDest) []map[string]any {
 // are arbitrary.
 func contentUntimedLogs(d *contentDest) string {
 	return contentLogTime.ReplaceAllString(d.logs.String(), `"time":""`)
+}
+
+// TestContentLogOverflowKeysSeeNumbers pins the decode the carve-out's
+// log scan relies on: the number logged as a JSON integer, at the top
+// level or inside a group, is still found, and the skipped keys stay
+// skipped. A float64 decode prints 4.242424242e+09 and finds nothing.
+func TestContentLogOverflowKeysSeeNumbers(t *testing.T) {
+	logs := strings.Join([]string{
+		`{"time":"4242424242","level":"ERROR","msg":"m","cursor_start_line":4242424242}`,
+		`{"time":"","level":"ERROR","msg":"m","cursor":{"page":{"start_line":4242424242}}}`,
+		`{"time":"","level":"ERROR","msg":"m","lines":[1,4242424242]}`,
+		`{"time":"4242424242","level":"ERROR","msg":"m","event_name":"postgres.store.error","postgres_store.error":"4242424242"}`,
+	}, "\n")
+	records := contentLogRecords(t, logs)
+	want := [][]string{{"cursor_start_line"}, {"cursor"}, {"lines"}, nil}
+	if len(records) != len(want) {
+		t.Fatalf("records = %d, want %d", len(records), len(want))
+	}
+	for i, record := range records {
+		store := record["event_name"] == contentStoreErrorEvent
+		if got := contentLogOverflowKeys(record, store); !slices.Equal(got, want[i]) {
+			t.Errorf("record %d %v: keys %v, want %v", i, record, got, want[i])
+		}
+	}
 }
