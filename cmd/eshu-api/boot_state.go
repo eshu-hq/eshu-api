@@ -80,6 +80,10 @@ type boot struct {
 	// (documentation, secrets/IAM, and IaC families; findings drive);
 	// nil unless a findings flag is on.
 	findingsReader *findingsReaderRuntime
+	// packageRegistryReader is the package-registry reader runtime
+	// (epic #69, #248-#254); its pool is nil unless the ON lane
+	// opened it.
+	packageRegistryReader *packageRegistryReaderRuntime
 	// graphRead is the shared graph-read runtime (#169, #415);
 	// its source opens only when an ON lane (delta-union or
 	// impact) first asks, and registers the one graph_read

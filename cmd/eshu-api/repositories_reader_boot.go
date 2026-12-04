@@ -81,7 +81,10 @@ type repositoriesReaderRuntime struct {
 // seams. It must be built after the impact reader lane, whose pool
 // it budgets with, and before the findings reader lane: its joint
 // check validates its eleven-term primary-line prefix (the impact
-// lane's ten-term check becomes a prefix).
+// lane's ten-term check becomes a prefix). The findings reader opens
+// after it as the twelfth term and the package-registry reader
+// (package_registry_reader_boot.go) as the thirteenth, which validates
+// the final full sum.
 func newRepositoriesReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *repositoriesReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -116,8 +119,9 @@ func (rt *repositoriesReaderRuntime) source() (*repositoriesReader, []string, er
 //     reader, supply-chain suppression writer, code-flow reader,
 //     code-content reader, status reader, impact reader — plus this
 //     one. Overflow refuses the boot. The findings reader opens
-//     after this lane and validates the full twelve-term sum; this
-//     check validates its eleven-term prefix.
+//     after this lane as the twelfth term and the package-registry
+//     reader as the thirteenth, which validates the full
+//     thirteen-term sum; this check validates its eleven-term prefix.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting
