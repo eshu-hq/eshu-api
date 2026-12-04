@@ -80,7 +80,9 @@ Burst allowance: an unscoped search runs under a clock (the walk's work budget, 
 snippet re-read's statement timeout), so under load one of those rows may answer a declared budget
 partial, or the same page without snippets. The burst accepts only those two answers, only on
 unscoped 200 rows, logs how many it saw, and still requires each row to match the forward at least
-once (`content_flipped_burst_budget_test.go`).
+once. A partial counts only if its rows are an ordered prefix of the forward's page (a row may lack
+its snippet) and, when enveloped, its truth level is `partial`
+(`content_flipped_burst_budget_test.go`).
 
 ## Library behaviour behind these rows
 
