@@ -119,8 +119,9 @@ func contentPHPConfigCases() []contentDifferentialCase {
 }
 
 // contentPHPConfigCanary are the telemetry-proof bodies: every answer
-// class with request-body canary values, the decoded cursor fields and
-// the pgx encode error included.
+// class with request-body canary values, the decoded cursor fields
+// included. The pgx encode error is not here: it is the declared log
+// carve-out, pinned by TestContentStoreErrorLogCarveOutLive.
 func contentPHPConfigCanary() []string {
 	const name = "php_directive:canary-selector-3a7c"
 	body := func(rest, repo, path string, line int64) string {
@@ -137,7 +138,6 @@ func contentPHPConfigCanary() []string {
 		`{"directive":"canary-selector-3a7c","repo_id":"canary-selector-3a7c\u0000"}`,
 		`{"directive":"canary-selector-3a7c","repo_id":"repo-canary-5e1d\u0000"}`,
 		body("", "", `canary/path-9b2f.go\u0000`, 424242),
-		body("", "", "canary/path-9b2f.go", 4242424242),
 		body(`,"limit":2`, "repo-canary-5e1d", "canary/path-9b2f.go", 434343),
 		`{"directive":"canary/path-9b2f.go"}`,
 		`{"mode":"entity-canary-c4d2"}`,

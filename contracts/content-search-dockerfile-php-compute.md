@@ -53,7 +53,8 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`; corpora in
   observations.
 - Signals: `TestContentFlippedTelemetryLive` (lane span, library
   `postgres.query` spans, reader `content read` store spans, `local_ok`
-  series, request-body canaries over logs, metrics and spans).
+  series, request-body canaries over logs, metrics and spans). The one
+  exception is the log carve-out below.
 - Panics: no corpus row panics the pinned library on either route.
 
 ## Latency
@@ -62,11 +63,33 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`; corpora in
 `ESHU_CONTENT_LATENCY_PG_DSN`). No numbers are recorded here: a separate
 pass measures on a quiet machine.
 
-## Open
+## Log carve-out: a cursor `start_line` past `int4`
 
-- **Request value in a store-error log.** A cursor `start_line` past
-  `int4` fails in pgx argument encoding, and the library's bounded
-  connector logs the driver text, which quotes the value, in its
-  `postgres.store.error` record on eshu-api. Status, headers, body and
-  spans are unaffected. Awaiting a ruling;
-  `TestContentFlippedTelemetryLive` fails on both routes until then.
+Declared difference on the flag, logs only. Status, headers and body equal
+the forward's: a fixed 500 on both sides.
+
+- **Trigger.** A cursor `start_line` larger than 2147483647 on either
+  route (the dockerfile-installs cursor object, or the decoded php-config
+  cursor). pgx refuses to encode the argument, before PostgreSQL sees it.
+- **eshu-api, flag on.** The pinned bounded connector
+  (`coreserve.NewBoundedConnector`) writes one `postgres.store.error`
+  record at level `ERROR`, with an empty `postgres_store.sqlstate`, whose
+  `postgres_store.error` is the driver text and quotes the number. With no
+  SQLSTATE the connector cannot demote it to `WARN`, so a shared-key
+  caller can write `ERROR` records at will.
+- **core-api, the forward.** At the pin core-api's content pool is not
+  bounded (`cmd/core-api/main.go` opens `OpenPostgres`), so core holds the
+  same number in its `postgres.query` span exception event and writes no
+  store record.
+- **Bounds.** Only that integer is exposed. It appears in no other log
+  attribute or record, no metric and no exported span of eshu-api; span
+  error texts are the connector's `postgres store statement failed`; no
+  string value of the request reaches any of them.
+- **Point reads.** `files/read`, `files/lines` (`start_line` and
+  `end_line` past `int4`) and `entities/read` do not share it: none passes
+  a request integer to SQL.
+- **End.** An upstream fix, outside this repository. The proof asserts the
+  number IS in the record, so the pin bump that scrubs it turns the test
+  red and this section goes with it.
+
+Proof: `TestContentStoreErrorLogCarveOutLive`.

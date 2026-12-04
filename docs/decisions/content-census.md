@@ -7,9 +7,9 @@ on any deployment. It records the binding design ruling ([eshu-api#69 comment
 7397169629](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7397169629)) and the read
 surface the later PRs must match. A later [ruling
 amendment](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7397641178) is recorded
-verbatim in the sections it changes. The three point reads and files and entities search serve
-locally only with their flag on; dockerfile-installs and php-config search still relay to core. A
-lane that moves must diff against these tables and update them in the same change.
+verbatim in the sections it changes. All seven routes serve locally only with their flag on; with it
+off a route relays to core. A lane that moves must diff against these tables and update them in the
+same change.
 
 Correction (append-only, dated 2026-12-04): PR-1 has since built the pool, probe, flags, boot and
 mount seam, so "nothing in this record is built" no longer holds for those. No route is flipped,

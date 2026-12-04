@@ -580,6 +580,17 @@ successful step (`admin collector-failures primary-check`,
 reader pool also writes its own `postgres.store.error` record for a
 failed statement (statement head, SQLSTATE, truncated driver text), as
 on the writer lanes.
+The flag-on content lanes (`eshu-hq/eshu-api#69` content section) read
+through the same bounded connector, so a failed content statement writes
+that `postgres.store.error` record while span error texts stay fixed.
+One case carries a request value: on the dockerfile-installs and
+php-config searches a cursor `start_line` past `int4` fails argument
+encoding, and the record, at `ERROR` with an empty
+`postgres_store.sqlstate`, quotes the number in `postgres_store.error`.
+core-api's content pool at the pin is not bounded: on the forward core
+holds the number in a span exception event and writes no such record.
+Nothing else of the request is exposed. The carve-out, its proof and its
+end are in `contracts/content-search-dockerfile-php-compute.md`.
 The flag-on acknowledgements lane (`eshu-hq/eshu-api#321`) writes the
 same line with `operation` `acknowledgements_query`: `items` is the
 record count and `truncated` is always false; its `stage` values are
