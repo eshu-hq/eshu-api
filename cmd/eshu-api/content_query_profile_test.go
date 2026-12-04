@@ -24,27 +24,32 @@ import (
 // TestApplyContentComputeQueryProfile pins the boot check under ON:
 // blank (after trimming) and production proceed to the pool source
 // and the mux builder; every other value refuses with the ruling's
-// error before either is called.
+// error before either is called. The refusal also comes before the
+// missing-shared-key path, which would otherwise boot with a log line.
+// The match is case-sensitive, as core's profile parser is.
 func TestApplyContentComputeQueryProfile(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
 		value   string
+		apiKey  string
 		refused bool
 	}{
-		{"", false},
-		{" production ", false},
-		{"local_lightweight", true},
-		{"local_authoritative", true},
-		{"local_full_stack", true},
-		{"bogus", true},
+		{"", "key", false},
+		{" production ", "key", false},
+		{"local_lightweight", "key", true},
+		{"local_authoritative", "key", true},
+		{"local_full_stack", "key", true},
+		{"bogus", "key", true},
+		{"Production", "key", true},
+		{"local_authoritative", "", true},
 	} {
 		source := &countingContentSource{reader: &contentReader{DB: statusFakePool(t, 2)}}
 		builder := &countingContentBuilder{}
-		srv := api.NewServer("http://core.invalid", "key")
-		log, _ := jsonBootLog()
+		srv := api.NewServer("http://core.invalid", tc.apiKey)
+		log, logged := jsonBootLog()
 		env := contentBootEnv(map[string]string{contentQueryProfileEnv: tc.value})
-		err := applyContentCompute(srv, bootEnv(env), "key", source.source, builder.build, log)
+		err := applyContentCompute(srv, bootEnv(env), tc.apiKey, source.source, builder.build, log)
 		if !tc.refused {
 			if err != nil {
 				t.Fatalf("%q: err = %v, want the boot to proceed", tc.value, err)
@@ -60,6 +65,9 @@ func TestApplyContentComputeQueryProfile(t *testing.T) {
 		}
 		if source.calls != 0 || builder.calls != 0 {
 			t.Fatalf("%q: source %d, builder %d, want the refusal before either", tc.value, source.calls, builder.calls)
+		}
+		if strings.Contains(logged.String(), "unconfigured") {
+			t.Fatalf("%q: log %s, want the refusal without an unconfigured line", tc.value, logged.String())
 		}
 	}
 }
