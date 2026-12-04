@@ -139,6 +139,10 @@ func TestContentSearchRankWalkLive(t *testing.T) {
 			if !strings.Contains(got.body, "basis_changed") {
 				t.Errorf("accept %q: %s, want basis_changed", accept, got.body)
 			}
+			// The window 409 negotiates like the other rank refusals.
+			if enveloped := strings.Contains(got.body, `"error":{"code":"rank_cursor_basis_mismatch"`); enveloped != (accept != "") {
+				t.Errorf("accept %q: %s, want the envelope only when asked", accept, got.body)
+			}
 		}
 		if got := decodeContentRankPage(t, page("start", http.StatusOK).body); got.RankWalk.NextCursor == next {
 			t.Error("a restarted walk minted the refused cursor again")

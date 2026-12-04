@@ -232,8 +232,14 @@ func assertContentSearchIndexNotReady(t *testing.T, sides *contentSearchSides, c
 	scoped := `{"repo_id":"repo-search","query":"` + contentSearchCanary + `"}`
 	check := func(entities int) {
 		t.Helper()
+		plain := ""
 		for _, accept := range []string{"", contentSearchEnvelopeAccept} {
 			got := sides.sameSpanned(t, canary, contentFilesSearchPrefix, unscoped, accept, http.StatusServiceUnavailable)
+			if accept == "" {
+				plain = got.body
+			} else if got.body != plain {
+				t.Errorf("enveloped index-not-ready 503 = %s, want the plain %s: it never negotiates", got.body, plain)
+			}
 			if !strings.Contains(got.body, "content substring indexes are not ready") {
 				t.Errorf("unscoped files search = %s, want the index-not-ready text", got.body)
 			}
