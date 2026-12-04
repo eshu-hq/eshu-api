@@ -37,6 +37,31 @@ import (
 // contentLiveKey is the shared key both sides enforce.
 const contentLiveKey = "content-live-key"
 
+// The reference pool is sized like core-api's: core's
+// defaultPostgresMaxOpenConns and defaultPostgresMaxIdleConns,
+// go/internal/runtime/data_stores.go:22-23 at tag go/coreserve/v0.8.0.
+// database/sql's own default keeps 2 idle connections, so concurrent
+// callers would reconnect constantly and the relay side would measure
+// connection setup instead of core-api.
+const (
+	contentRefMaxOpenConns = 30
+	contentRefMaxIdleConns = 10
+)
+
+// openContentReferencePool opens the reference side's pool over dsn,
+// closed at cleanup.
+func openContentReferencePool(t *testing.T, dsn string) *sql.DB {
+	t.Helper()
+	pool, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open reference pool: %v", err)
+	}
+	t.Cleanup(func() { _ = pool.Close() })
+	pool.SetMaxOpenConns(contentRefMaxOpenConns)
+	pool.SetMaxIdleConns(contentRefMaxIdleConns)
+	return pool
+}
+
 // contentReadinessFunctions are the manifest's function signatures, as
 // GRANT/REVOKE targets.
 var contentReadinessFunctions = []string{
@@ -50,6 +75,7 @@ type contentLive struct {
 	db        *retireLiveDB
 	role      liveRole
 	reference http.Handler // the core-api-shaped library mux over the superuser pool
+	refDB     *sql.DB      // the reference mux's pool, sized like core-api's
 	library   http.Handler // the dest library mux the real boot path built over the role
 	server    http.Handler // the dest server (wave gates, seam, forwards)
 	coreHits  *atomic.Int32
@@ -71,11 +97,8 @@ func newContentLive(t *testing.T, base string, env map[string]string) *contentLi
 	role := db.createLoginRole(t, "cl", contentread.Grants())
 	h := &contentLive{db: db, role: role}
 
-	refDB, err := sql.Open("pgx", db.dsn("", "", map[string]string{"sslmode": "disable"}))
-	if err != nil {
-		t.Fatalf("open reference pool: %v", err)
-	}
-	t.Cleanup(func() { _ = refDB.Close() })
+	refDB := openContentReferencePool(t, db.dsn("", "", map[string]string{"sslmode": "disable"}))
+	h.refDB = refDB
 	refEnv := bootEnv(map[string]string{contentEmbedderEnv: env[contentEmbedderEnv]})
 	discard := slog.New(slog.DiscardHandler)
 	audit := coreserve.NewGovernanceAuditStore(refDB, nil, discard)

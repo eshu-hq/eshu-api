@@ -4,6 +4,7 @@
 package main
 
 import (
+	"database/sql"
 	"fmt"
 	"net/http"
 	"os"
@@ -31,8 +32,13 @@ var contentLatencyOps = []struct{ route, body string }{
 	{"/api/v0/content/entities/read", `{"entity_id":"content-entity-main"}`},
 }
 
-// Measurement shape: warm-up calls, then contentLatencySamples calls per
-// cell, sequential or spread over contentLatencyWorkers goroutines.
+// contentLatencyRelayFirstEnv set to "1" measures the relay lane before
+// the local lane, so repeat runs can alternate the order.
+const contentLatencyRelayFirstEnv = "ESHU_CONTENT_LATENCY_RELAY_FIRST"
+
+// Measurement shape: per cell, contentLatencyWarmup warm-up calls then
+// contentLatencySamples timed calls, both sequential or both spread over
+// the cell's callers (1 or contentLatencyWorkers goroutines).
 const (
 	contentLatencyWarmup  = 50
 	contentLatencySamples = 512
@@ -42,15 +48,18 @@ const (
 // TestContentPointReadsLatencyTable measures per-op p50 and p95 for the
 // local lane against the relay, with the reader pool at 2 and 4
 // connections, sequential and at contentLatencyWorkers concurrent
-// callers, and the reader pool's sql.DBStats WaitCount and WaitDuration
-// deltas per cell. It is a measurement, not a gate: it fails only when a
+// callers, and per cell the sql.DBStats deltas over the timed calls: the
+// reader pool's WaitCount and WaitDuration on the local lane, the
+// reference pool's WaitCount and MaxIdleClosed on the relay. It is a
+// measurement, not a gate: it fails only when a
 // call answers anything but 200 or the lane touches the wrong side. The
 // boundary is dest's ServeHTTP in process (request log included). The
 // local lane reads through the manifest role's reader pool; the relay
 // forwards over loopback HTTP to the reference library mux (core-api's
-// chain over an unbounded superuser pool), so relay numbers carry no
-// network and no core pool contention, and the relay never opens the
-// reader pool. The corpus is the small live-harness corpus. Run:
+// chain over a superuser pool sized like core-api's, see
+// contentRefMaxOpenConns), so relay numbers carry no network and no
+// load from other core traffic, and the relay never opens the reader
+// pool. The corpus is the small live-harness corpus. Run:
 //
 //	ESHU_CONTENT_LATENCY_PG_DSN=postgres://... go test ./cmd/eshu-api/ \
 //	  -run '^TestContentPointReadsLatencyTable$' -count=1 -v
@@ -60,16 +69,20 @@ func TestContentPointReadsLatencyTable(t *testing.T) {
 		t.Skip(contentLatencyDSNEnv + " unset: the latency table is a manual measurement")
 	}
 	h := newContentLive(t, base, contentBootEnv(map[string]string{contentEmbedderEnv: "hash"}))
-	t.Logf("| op | lane | max conns | callers | p50 ms | p95 ms | pool WaitCount | pool WaitDuration |")
-	t.Logf("| --- | --- | --- | --- | --- | --- | --- | --- |")
+	t.Logf("| op | lane | max conns | callers | p50 ms | p95 ms | reader WaitCount | reader WaitDuration | ref WaitCount | ref MaxIdleClosed |")
+	t.Logf("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+	lanes := []bool{true, false}
+	if os.Getenv(contentLatencyRelayFirstEnv) == "1" {
+		slices.Reverse(lanes)
+	}
 	for _, op := range contentLatencyOps {
 		for _, conns := range []int{2, 4} {
-			for _, local := range []bool{true, false} {
+			for _, local := range lanes {
 				env := onlyContentFlag(op.route, strconv.FormatBool(local))
 				env[contentread.MaxConnsEnv] = strconv.Itoa(conns)
 				d := h.dest(t, contentDestOptions{env: env, coreDown: local})
 				for _, callers := range []int{1, contentLatencyWorkers} {
-					t.Logf("%s", measureContentCell(t, d, op.route, op.body, local, conns, callers))
+					t.Logf("%s", measureContentCell(t, d, h.refDB, op.route, op.body, local, conns, callers))
 				}
 			}
 		}
@@ -77,7 +90,7 @@ func TestContentPointReadsLatencyTable(t *testing.T) {
 }
 
 // measureContentCell runs one cell and returns its table row.
-func measureContentCell(t *testing.T, d *contentDest, route, body string, local bool, conns, callers int) string {
+func measureContentCell(t *testing.T, d *contentDest, refDB *sql.DB, route, body string, local bool, conns, callers int) string {
 	t.Helper()
 	coreBefore, libraryBefore := d.coreHits.Load(), d.libraryHits.Load()
 	call := func() time.Duration {
@@ -91,40 +104,24 @@ func measureContentCell(t *testing.T, d *contentDest, route, body string, local 
 		}
 		return elapsed
 	}
-	for range contentLatencyWarmup {
-		call()
+	contentFanOut(callers, contentLatencyWarmup, call)
+	var reader sql.DBStats
+	if d.rt != nil && d.rt.db != nil {
+		reader = d.rt.db.Stats()
 	}
-	var waits [2]int64
-	var waitDur [2]time.Duration
+	ref := refDB.Stats()
+	samples := contentFanOut(callers, contentLatencySamples, call)
+	pool, poolDur := "n/a (reader pool not opened)", "n/a"
 	if d.rt != nil && d.rt.db != nil {
 		s := d.rt.db.Stats()
-		waits[0], waitDur[0] = s.WaitCount, s.WaitDuration
+		pool = strconv.FormatInt(s.WaitCount-reader.WaitCount, 10)
+		poolDur = (s.WaitDuration - reader.WaitDuration).Round(time.Microsecond).String()
 	}
-	samples := make([]time.Duration, 0, contentLatencySamples)
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	for w := range callers {
-		n := contentLatencySamples / callers
-		if w < contentLatencySamples%callers {
-			n++
-		}
-		wg.Go(func() {
-			local := make([]time.Duration, 0, n)
-			for range n {
-				local = append(local, call())
-			}
-			mu.Lock()
-			samples = append(samples, local...)
-			mu.Unlock()
-		})
-	}
-	wg.Wait()
-	pool := "n/a (reader pool not opened)"
-	poolDur := "n/a"
-	if d.rt != nil && d.rt.db != nil {
-		s := d.rt.db.Stats()
-		waits[1], waitDur[1] = s.WaitCount, s.WaitDuration
-		pool, poolDur = strconv.FormatInt(waits[1]-waits[0], 10), (waitDur[1] - waitDur[0]).Round(time.Microsecond).String()
+	refWaits, refClosed := "n/a", "n/a"
+	if !local {
+		s := refDB.Stats()
+		refWaits = strconv.FormatInt(s.WaitCount-ref.WaitCount, 10)
+		refClosed = strconv.FormatInt(s.MaxIdleClosed-ref.MaxIdleClosed, 10)
 	}
 	calls := int32(contentLatencyWarmup + contentLatencySamples)
 	wantCore, wantLibrary := int32(0), calls
@@ -139,9 +136,34 @@ func measureContentCell(t *testing.T, d *contentDest, route, body string, local 
 	if local {
 		lane = "local"
 	}
-	return fmt.Sprintf("| %s | %s | %d | %d | %.3f | %.3f | %s | %s |",
+	return fmt.Sprintf("| %s | %s | %d | %d | %.3f | %.3f | %s | %s | %s | %s |",
 		strings.TrimPrefix(route, "/api/v0/content/"), lane, conns, callers,
-		contentPercentileMS(samples, 50), contentPercentileMS(samples, 95), pool, poolDur)
+		contentPercentileMS(samples, 50), contentPercentileMS(samples, 95), pool, poolDur, refWaits, refClosed)
+}
+
+// contentFanOut runs total calls spread evenly over callers goroutines
+// and returns each call's duration.
+func contentFanOut(callers, total int, call func() time.Duration) []time.Duration {
+	samples := make([]time.Duration, 0, total)
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for w := range callers {
+		n := total / callers
+		if w < total%callers {
+			n++
+		}
+		wg.Go(func() {
+			mine := make([]time.Duration, 0, n)
+			for range n {
+				mine = append(mine, call())
+			}
+			mu.Lock()
+			samples = append(samples, mine...)
+			mu.Unlock()
+		})
+	}
+	wg.Wait()
+	return samples
 }
 
 // contentPercentileMS is the nearest-rank percentile p of sorted, in
