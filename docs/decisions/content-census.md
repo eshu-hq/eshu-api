@@ -1,12 +1,14 @@
 # Content census — design record for `POST /api/v0/content/*` (#400-#406)
 
-**Status** — design and census only. Nothing in this record is built, granted, enabled or proven
-live. It records the binding design ruling ([eshu-api#69 comment
+**Status** — design and census record. PR-1 built the pool, grants, probe and mount seam; PR-2
+flipped the three point reads dark (see "Point reads proof (PR-2)"). No flag is enabled on any
+deployment. It records the binding design ruling ([eshu-api#69 comment
 7397169629](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7397169629)) and the read
 surface the later PRs must match. A later [ruling
 amendment](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7397641178) is recorded
-verbatim in the sections it changes. All seven routes still relay to core. A lane that moves must
-diff against these tables and update them in the same change.
+verbatim in the sections it changes. The three point reads serve locally only with their flag on;
+the four searches still relay to core. A lane that moves must diff against these tables and update
+them in the same change.
 
 Correction (append-only, dated 2026-12-04): PR-1 has since built the pool, probe, flags, boot and
 mount seam, so "nothing in this record is built" no longer holds for those. No route is flipped,
@@ -63,11 +65,11 @@ is `eshu-hq/eshu-api#702`.
 
 The content mux keeps no scoped-token resolver and nil audit. Dark merge needs the text above in the census and each content PR body, plus the tests below.
 
-**Before any content flag is turned on live**, record on this issue: owner acceptance of the carve-out; a read-only check that the shared key's token hash is absent from the identity token table and the key is absent from `ESHU_SCOPED_TOKENS_FILE` on the target deployment; and whether operators alert on `DecisionUnavailable` rows or `eshu_dp_auth_identity_store_unavailable_total` for content traffic.
+**Before any content flag is turned on live**, record on this issue (`eshu-hq/eshu-api#69`): owner acceptance of the carve-out; a read-only check that the shared key's token hash is absent from the identity token table and the key is absent from `ESHU_SCOPED_TOKENS_FILE` on the target deployment; and whether operators alert on `DecisionUnavailable` rows or `eshu_dp_auth_identity_store_unavailable_total` for content traffic.
 
 "The tests below" are listed in "Proof checklist". At the pin, `Q/auth.go` runs the resolver before
-the shared-key compare. Sibling lanes that skip
-the lookup without declaring it are `eshu-hq/eshu-api#704`.
+the shared-key compare. Sibling lanes that skip the lookup without declaring it are
+`eshu-hq/eshu-api#704`.
 
 ### Dependency the ruling does not list
 
@@ -144,9 +146,10 @@ has the selector read above unless stated.
   file `start_line = line_count + 1` is **inside** the panic set. `end_line == start_line - 1`
   returns empty content and does not panic, and `start_line >= split count + 1` takes the empty
   branch.
-  Reproduced on v0.8.0 through `NewCoreServeMux` with `start_line` 5, `end_line` 2. Today the relay
-  answers eshu-api's 503 "core is unavailable" (`api/dispatch.go`, from the code; not run live).
-- Parity claim the lane must prove (not yet proven):
+  Reproduced on v0.8.0 through `NewCoreServeMux` with `start_line` 5, `end_line` 2. Live, the relay
+  answers eshu-api's 503 "core is unavailable": core's `net/http` aborts the connection
+  (`TestContentFilesLinesPanicLive`).
+- Parity claim (proven for the PR-2 matrix; see "Point reads proof (PR-2)"):
 
 > files/lines has differential parity on every matrix row except one declared carve-out. For `1 <= end_line <= start_line - 2` with `start_line` within the file, the pinned library panics. The relay answers eshu-api's 503 "core is unavailable"; the local lane answers a fixed 500. Neither is a served result. The carve-out ends when the pin carries the upstream fix.
 
@@ -261,10 +264,10 @@ after boot) maps to the library's fixed 500, not 503. Whether any deployment rev
 unverified.
 
 **Best-effort exception.** The unscoped files search re-reads snippets best-effort
-(`Q/content_reader_search_snippets.go`, lines 128-180). `content` is the one column only that
-re-read needs on this path. Without its `SELECT` (probe bypassed, or a revoke after boot), that
-request answers 200 with snippets omitted, a `search snippet enrichment degraded to omission` warn
-log and a span error, not 500.
+(`Q/content_reader_search_snippets.go`, lines 128-180). On this path, `content` is the only column
+that re-read needs. Without its `SELECT` (probe bypassed, or a revoke after boot), that request
+answers 200 with snippets omitted, a `search snippet enrichment degraded to omission` warn log and
+a span error, not 500.
 
 ## Pool budget block
 
@@ -364,6 +367,46 @@ Boxes are ticked when the last content PR merges. This PR (shared boot) proves t
 - [ ] The local lane appends no governance-audit row.
 - [ ] Flag off restores the forward byte for byte.
 - [ ] `live-postgres-content` runs and fails on skip.
+
+### Point reads proof (PR-2: #404, #403, #401)
+
+Live tests in `cmd/eshu-api`, run by `live-postgres-content`. Each per-operation corpus is
+`content_corpus_<op>_test.go`, and every row names its expected status.
+
+- Flags off: `TestContentFlippedRoutesLive` sets each flag to `false`. Each row forwards once,
+  matches a server with no content wiring byte for byte, and builds no library.
+- Flag on with core unreachable: the same test shows every row comes from the library, with zero
+  core contact and the same status, headers and body as the forward. Rollback is the exact inverse
+  of the flag.
+- Credentials: scoped token, OIDC bearer and session cookie relay once with core's bytes. No
+  credential and a junk cookie get the dest 401 with no core or library contact.
+- Unset DSN: the route answers the local 503 with no `Retry-After` and no forward.
+- No governance-audit row on the local lane: `TestContentFlippedRoutesLive` and
+  `TestContentDifferentialLive`.
+- Library differential: `TestContentDifferentialLive` covers success, 400 (malformed, empty,
+  wrong type, missing field), 404, selector forms (id, padded id, name, slug, canonical prefix), 409
+  ambiguous selector and line ranges. Line ranges cover clamps on both ends, `end_line ==
+  start_line - 1`, `start_line >= split count + 1`, `start_line = line_count + 1` inside a
+  newline-terminated file, the empty file, the unterminated file and the trailing-slash twin. The
+  pinned library mux does not register the twin, so both sides answer it 404.
+- Panic carve-out: `TestContentFilesLinesPanicLive` pins that the reference panics on four rows,
+  including `start_line = line_count + 1` on the newline-terminated file. On those rows the local
+  lane answers the fixed 500 with zero core contact, one counter row, one log line and one span
+  error each. Flag off answers the relay's 503.
+- Signals: `TestContentFlippedTelemetryLive` checks the lane span per call, the library's exported
+  `postgres.query` spans, the reader pool's `content read` store spans (`internal/storespans`,
+  recorded through the request context) and the native `local_ok` series. No request-body canary
+  value reaches logs, metrics or dest-owned spans.
+- **Open finding.** The pinned library's own `postgres.query` span (`get_file_lines`) takes its
+  tracer from the otel global, which dest installs. When `GetFileLines` panics, the SDK's `End`
+  adds an `exception` event whose message is the panic text, for example `slice bounds out of
+  range [4:2]`. Those indices echo request values. Dest's own log, span and counter carry no panic
+  text.
+- Not proven here: per-op p50/p95 local against relay, and pool waits at 2 and 4 connections. The
+  existing benches (`api/content_latency_test.go`) use a stub core. The measurement needs a live
+  bench over this harness: a dest server with one flag on against the counting reference listener,
+  with `ESHU_API_CONTENT_READ_MAX_CONNS` at 2 and 4, reading `sql.DBStats.WaitCount` and
+  `WaitDuration` from the reader pool.
 
 Added by the ruling amendment:
 

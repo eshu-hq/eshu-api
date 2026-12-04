@@ -83,6 +83,21 @@ contract section with rollback.
   there is no audit write to keep atomic; idempotency is the POST
   repeat check in the conformance matrix.
 
+## Local compute (dark, epic eshu-hq/eshu-api#69)
+
+Each of the 3 routes also has a content compute flag
+(`ESHU_API_CONTENT_FILES_READ_COMPUTE`, `ESHU_API_CONTENT_FILES_LINES_COMPUTE`,
+`ESHU_API_CONTENT_ENTITIES_READ_COMPUTE`; eshu-hq/eshu-api#404, #403,
+#401), off by default. Off is the forward above, byte for byte. On,
+the shared-key leg is answered by the pinned coreserve library mux over
+the content reader pool (`api/content_local.go`,
+`cmd/eshu-api/content_boot.go`). It makes zero core calls, and a missing
+piece answers the local 503, never a forward. The relay legs and the
+dest 401 do not change. The design record, the files/lines panic
+carve-out and the live proof list are in
+`docs/decisions/content-census.md`. Rollback for local compute is the
+flag.
+
 ## Per-family record
 
 Scope-honesty label (content family): the dest authorizer covers the
