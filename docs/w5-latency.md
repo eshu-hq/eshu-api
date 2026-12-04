@@ -253,3 +253,19 @@ only, 2000 iterations x3: local ~5.7-6.5 us/op vs relay ~44.3-45.4
 us/op, so local ran below the relay bound; graph and Postgres time
 are excluded and absolute numbers ride the escrowed live proof
 (package-registry census, #254 outcome).
+
+## Package registry #249 dependencies list (paired bench, dest-side only)
+
+`BenchmarkPackageRegistryDependenciesLocalRead` vs
+`BenchmarkPackageRegistryDependenciesRelayRead`
+(`api/package_registry_dependencies_bench_test.go`) pairs the flag-ON
+local lane against the flag-OFF forward for the flipped route (`GET
+/api/v0/package-registry/dependencies`) through the same production
+chain and the same fixed-body/stub-core isolation. Dest-side cost
+only, 2000 iterations x3: local cost about 5 to 11 times less than
+the relay, so local ran below the relay bound. The
+ratio is the claim. Absolute figures are host-relative (a development
+host measured local ~5.8-6.4 us/op vs relay ~45.2-46.4 us/op; a slower
+review host measured ~22-38 vs ~211-249 and kept the same ordering).
+Graph and Postgres time are excluded and absolute numbers ride the
+deferred live proof (package-registry census, "Deferred live proof").
