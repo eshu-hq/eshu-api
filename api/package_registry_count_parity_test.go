@@ -79,6 +79,24 @@ func TestPackageRegistryCountParity(t *testing.T) {
 	}
 }
 
+// TestPackageRegistryCountDispatchesEveryGraphStatement serves one
+// count through a caller-held fake and pins that both graph reads the
+// handler issues dispatch to a canned shape: the filtered total, then
+// the per-ecosystem rollup. An undispatched statement would 500 both
+// parity legs; this pins that the corpus exercises real rows instead.
+func TestPackageRegistryCountDispatchesEveryGraphStatement(t *testing.T) {
+	t.Parallel()
+	fake := newPackageRegistryFakeGraph(packageRegistrySeedPackages())
+	rec := servePackageRegistryIdentical(packageRegistryLibraryOver(t, nil, fake), packageRegistryCountTarget, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("count = %d %q, want the handler 200", rec.Code, rec.Body.String())
+	}
+	stmts := fake.statements()
+	if len(stmts) != 2 || !strings.Contains(stmts[0], "count(p) AS total") || !strings.Contains(stmts[1], "CASE WHEN p.ecosystem") {
+		t.Errorf("count issued %d statements %q, want the total then the ecosystem rollup", len(stmts), stmts)
+	}
+}
+
 // TestPackageRegistryCountParityEmptyCorpus pins the empty-result
 // shape: a graph with no (:Package) answers the zero 200 identically.
 func TestPackageRegistryCountParityEmptyCorpus(t *testing.T) {

@@ -120,8 +120,10 @@ func TestPackageRegistryCountDenyTelemetry(t *testing.T) {
 // back untouched, and the attached library is never entered.
 func TestPackageRegistryCountFlagOffIdentity(t *testing.T) {
 	t.Parallel()
-	core := &stubCore{status: http.StatusOK, body: `{"relayed":true,"n":42}`,
-		header: http.Header{"X-Core-Marker": []string{"core-origin"}}}
+	core := &stubCore{
+		status: http.StatusOK, body: `{"relayed":true,"n":42}`,
+		header: http.Header{"X-Core-Marker": []string{"core-origin"}},
+	}
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
 	library := &countingLibrary{body: `{"local":true}`}

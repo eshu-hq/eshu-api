@@ -43,7 +43,6 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/trace"
 
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -431,7 +430,7 @@ func packageRegistryDeadDB(t *testing.T) *sql.DB {
 // parent span the test puts in the request context.
 type packageRegistryLibrarySpans struct {
 	recorder *tracetest.SpanRecorder
-	tracer   trace.Tracer
+	provider *sdktrace.TracerProvider
 }
 
 var (
@@ -446,24 +445,24 @@ func installPackageRegistryLibrarySpans() *packageRegistryLibrarySpans {
 		recorder := tracetest.NewSpanRecorder()
 		provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 		otel.SetTracerProvider(provider)
-		packageRegistrySpans = &packageRegistryLibrarySpans{recorder: recorder, tracer: provider.Tracer("package-registry-leaf-test")}
+		packageRegistrySpans = &packageRegistryLibrarySpans{recorder: recorder, provider: provider}
 	})
 	return packageRegistrySpans
 }
 
 // withRequestScope returns req carrying a fresh parent span and the
 // trace id its library spans will share.
-func (o *packageRegistryLibrarySpans) withRequestScope(req *http.Request) (*http.Request, trace.TraceID, func()) {
-	ctx, span := o.tracer.Start(req.Context(), "package-registry-leaf-request")
-	return req.WithContext(ctx), span.SpanContext().TraceID(), func() { span.End() }
+func (o *packageRegistryLibrarySpans) withRequestScope(req *http.Request) (*http.Request, string, func()) {
+	ctx, span := o.provider.Tracer("package-registry-leaf-test").Start(req.Context(), "package-registry-leaf-request")
+	return req.WithContext(ctx), span.SpanContext().TraceID().String(), func() { span.End() }
 }
 
 // spanNamesFor lists the ended span names recorded under traceID,
 // excluding the scope's own parent span.
-func (o *packageRegistryLibrarySpans) spanNamesFor(traceID trace.TraceID) []string {
+func (o *packageRegistryLibrarySpans) spanNamesFor(traceID string) []string {
 	var names []string
 	for _, span := range o.recorder.Ended() {
-		if span.SpanContext().TraceID() == traceID {
+		if span.SpanContext().TraceID().String() == traceID {
 			names = append(names, span.Name())
 		}
 	}
