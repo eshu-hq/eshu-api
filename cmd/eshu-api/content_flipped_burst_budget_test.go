@@ -58,10 +58,11 @@ func contentBurstCutByClock(got, want contentAnswer) bool {
 }
 
 // contentBurstPartialOfExact reports whether the budget partial got can
-// be a cut of want. Both search routes promise that a partial's results
-// are an ordered prefix of the exact answer, so row i of got must be
-// row i of want, whole or without its snippet. got is enveloped exactly
-// when want is, and then declares truth level partial.
+// be a cut of want. A partial says truncated. Both search routes promise
+// that its results are an ordered prefix of the exact answer, so row i of
+// got must be row i of want, whole or without its snippet. The results key
+// is always present; the files route encodes zero rows as null. got is
+// enveloped exactly when want is, and then declares truth level partial.
 func contentBurstPartialOfExact(got, want string) bool {
 	var gotBody, wantBody struct {
 		Data  map[string]any `json:"data"`
@@ -76,9 +77,11 @@ func contentBurstPartialOfExact(got, want string) bool {
 	if (gotBody.Data != nil) != enveloped || enveloped && gotBody.Truth.Level != "partial" {
 		return false
 	}
-	gotRows, ok := contentPayload(got)["results"].([]any)
+	payload := contentPayload(got)
+	results, present := payload["results"]
+	gotRows, list := results.([]any)
 	wantRows, _ := contentPayload(want)["results"].([]any)
-	if !ok || len(gotRows) > len(wantRows) {
+	if payload["truncated"] != true || !present || results != nil && !list || len(gotRows) > len(wantRows) {
 		return false
 	}
 	for i, row := range gotRows {
@@ -152,9 +155,9 @@ func TestContentBurstBudgetBoundedRows(t *testing.T) {
 }
 
 // TestContentBurstCutByClock pins the only deviations the burst accepts
-// from a budget-bounded row: a declared budget partial whose rows are a
-// prefix of the exact page, or a page that differs by dropped snippets
-// alone, plain or enveloped.
+// from a budget-bounded row: a declared, truncated budget partial whose
+// rows are a prefix of the exact page, or a page that differs by dropped
+// snippets alone, plain or enveloped.
 func TestContentBurstCutByClock(t *testing.T) {
 	t.Parallel()
 
@@ -182,7 +185,7 @@ func TestContentBurstCutByClock(t *testing.T) {
 	}{
 		{"same page", full, full, false},
 		{"partial", answer(http.StatusOK, `{"results":[],"truncated":true,"partial":{"budget_ms":2000}}`), full, true},
-		{"enveloped partial", answer(http.StatusOK, `{"data":{"results":[],"partial":{"budget_ms":2000}},"error":null,"truth":{"level":"partial"}}`), enveloped, true},
+		{"enveloped partial", answer(http.StatusOK, `{"data":{"results":[],"truncated":true,"partial":{"budget_ms":2000}},"error":null,"truth":{"level":"partial"}}`), enveloped, true},
 		{"snippets omitted", answer(http.StatusOK, `{"results":[{"relative_path":"a"}],"truncated":false}`), full, true},
 		{"enveloped snippets omitted", answer(http.StatusOK, `{"data":{"results":[{"relative_path":"a"}],"truncated":false},"error":null,"truth":{"level":"exact"}}`), enveloped, true},
 		{"missing row", answer(http.StatusOK, `{"results":[],"truncated":false}`), full, false},
@@ -196,10 +199,15 @@ func TestContentBurstCutByClock(t *testing.T) {
 		{"partial skips a row", partial(rowB), two, false},
 		{"partial reordered", partial(rowB + "," + rowA), two, false},
 		{"partial extra row", partial(rowA + "," + rowB + "," + rowB), two, false},
-		{"partial without results", answer(http.StatusOK, `{"partial":{"budget_ms":2000}}`), two, false},
-		{"enveloped partial foreign row", envelope(`{"results":[{"relative_path":"z"}],"partial":{}}`, "partial"), enveloped, false},
-		{"enveloped partial at level exact", envelope(`{"results":[],"partial":{}}`, "exact"), enveloped, false},
-		{"enveloped answer, plain forward", envelope(`{"results":[],"partial":{}}`, "partial"), full, false},
+		{"partial without results", answer(http.StatusOK, `{"truncated":true,"partial":{"budget_ms":2000}}`), two, false},
+		{"empty partial, null results", answer(http.StatusOK, `{"results":null,"truncated":true,"partial":{}}`), two, true},
+		{"partial results not a list", answer(http.StatusOK, `{"results":{},"truncated":true,"partial":{}}`), two, false},
+		{"partial not truncated", answer(http.StatusOK, `{"results":[`+rowA+`],"truncated":false,"partial":{}}`), two, false},
+		{"partial without truncated", answer(http.StatusOK, `{"results":[],"partial":{}}`), two, false},
+		{"enveloped partial not truncated", envelope(`{"results":[],"truncated":false,"partial":{}}`, "partial"), enveloped, false},
+		{"enveloped partial foreign row", envelope(`{"results":[{"relative_path":"z"}],"truncated":true,"partial":{}}`, "partial"), enveloped, false},
+		{"enveloped partial at level exact", envelope(`{"results":[],"truncated":true,"partial":{}}`, "exact"), enveloped, false},
+		{"enveloped answer, plain forward", envelope(`{"results":[],"truncated":true,"partial":{}}`, "partial"), full, false},
 	} {
 		if got := contentBurstCutByClock(c.got, c.want); got != c.cut {
 			t.Errorf("%s: cut by clock = %v, want %v", c.name, got, c.cut)
