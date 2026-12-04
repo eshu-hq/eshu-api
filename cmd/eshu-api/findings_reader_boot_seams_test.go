@@ -397,6 +397,10 @@ func TestRepositoriesReaderPerReplicaConns(t *testing.T) {
 	if got := repositoriesReaderPerReplicaConns(b); got != 0 {
 		t.Fatalf("no lane = %d, want 0", got)
 	}
+	b.repositoriesReader = &repositoriesReaderRuntime{}
+	if got := repositoriesReaderPerReplicaConns(b); got != 0 {
+		t.Fatalf("lane without a pool = %d, want 0", got)
+	}
 	b.repositoriesReader = &repositoriesReaderRuntime{db: statusFakePool(t, 2)}
 	if got := repositoriesReaderPerReplicaConns(b); got != 2 {
 		t.Fatalf("open pool = %d, want the pool ceiling", got)

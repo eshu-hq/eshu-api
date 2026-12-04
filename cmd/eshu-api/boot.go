@@ -12,8 +12,6 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"github.com/eshu-hq/eshu-api/internal/authread"
-	"github.com/eshu-hq/eshu-api/internal/credresolver"
-	"github.com/eshu-hq/eshu-api/internal/sessionstore"
 )
 
 // build returns the production middleware chain over the dispatch
@@ -376,19 +374,15 @@ func (s *server) build() (*boot, error) {
 	if err := s.applyD4FamilyLanes(b, srv, graph, supplyChains); err != nil {
 		return fail(err)
 	}
-	if localAuthEnabled(os.Getenv) {
-		// The session store is genuinely absent in this lane: no
-		// session-pool construction has landed yet, so no
-		// *sessionstore.Store can be constructed. Pass a nil
-		// interface, never a typed-nil store, so cookie traffic
-		// takes the nil-store relay split. The later store wiring
-		// loads the secret-mapped ESHU_SESSION_DSN via
-		// sessionstore.LoadCredentialFromEnv (RoleSessionRW) and
-		// passes the live store here. (Unrelated: the work-items
-		// reader pool above is a different store on its own DSN.)
-		var sessions sessionstore.Resolver
-		res := credresolver.New(s.apiKey, sessions)
-		res.Enabled = true
+	// The content lane (#400-#406) rides dark behind seven flags; any
+	// ON opens the content reader pool, the thirteenth and last
+	// primary-line term (cmd/eshu-api/content_boot.go,
+	// cmd/eshu-api/content_reader_boot.go).
+	b.contentReader = newContentReaderRuntime(b, srv, os.Getenv, s.log)
+	if err := applyContentCompute(srv, os.Getenv, s.apiKey, b.contentReader.source, buildContentMux, s.log); err != nil {
+		return fail(err)
+	}
+	if res := localAuthResolver(os.Getenv, s.apiKey); res != nil {
 		srv.WithCredentialResolver(res)
 	}
 	b.handler = srv.Handler(api.V0SunsetFromEnv(os.Getenv))
