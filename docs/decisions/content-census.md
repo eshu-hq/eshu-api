@@ -275,13 +275,13 @@ a span error, not 500.
 - **Arithmetic** (`internal/poolbudget/primary.go`) — share is `(1000 - 873 - 60) / (1 + 1) = 33`
   per replica. Full-default demand before content is 53 across thirteen consumers (51 across twelve
   until the package-registry reader, `eshu-hq/eshu-api#705`, opened before content; 49 across eleven
-  until the findings reader, `eshu-hq/eshu-api#708`). Content adds the fourteenth term:
+  until the findings reader, `eshu-hq/eshu-api#708`). Content is the fourteenth term:
   `53 + 2 = 55` of 33, twenty-two over. Enabling everything at once is refused at boot.
-- PR-1 adds the term to `primary.go`, re-pins `budget_test.go`, and adds content demand to the joint
-  `SaturatingAdd` boot check. Content opens last, after the package-registry reader, so only its own
-  check sums all fourteen terms.
-  `internal/poolbudget/doc.go` and `budget_test.go` stopped at ten consumers and 47 (code-content
-  was missing); the same change fixes both.
+- PR-1 added the term to `primary.go`, re-pinned `budget_test.go`, and added content demand to the
+  joint `SaturatingAdd` boot check (`cmd/eshu-api/content_reader_boot.go`). Content opens last,
+  after the package-registry reader, so only its own check sums all fourteen terms. PR-1 also
+  brought `internal/poolbudget/doc.go` and `budget_test.go`, which had stopped at ten consumers and
+  47 (code-content was missing), up to every primary-line consumer; they now pin fourteen and 55.
 - Correction (append-only, dated 2026-12-04): this block is a design-time record. Code-content landed
   as the eighth term, not the twelfth. The primary line now records 53 at the thirteen defaults
   (26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2) against a share of 33, spare -20; the twelfth
@@ -433,57 +433,62 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`. Each per-operation
   reduces them to the fixed `postgres store statement failed`. The telemetry proof sends NUL-byte
   canary bodies that take that path and scans every exported span.
 - Latency and pool waits: `TestContentPointReadsLatencyTable` (manual, gated on
-  `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane runs it). One 200 row per op, 50 warm-up calls, then
-  512 calls per cell, sequential or over 16 goroutines. The clock covers dest's in-process
-  `ServeHTTP`, request log included. Local is the flag-on lane over the manifest role's reader
-  pool; relay is the flag-off forward over loopback HTTP to the counting reference listener (the
-  reference library mux in core-api's chain over an unbounded superuser pool), which never opens
-  the reader pool. Pool columns are the reader pool's `sql.DBStats` deltas for the timed calls.
-  Every call answered 200 from the expected side. A `log_statement=all` rerun logged 13,636
-  `execute` lines against 13,488 measured calls plus boot probes, so every call reached
-  PostgreSQL.
+  `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane runs it). One 200 row per op. Each cell makes 50
+  warm-up calls, then 512 timed calls, both sequential or both over 16 goroutines. The clock covers
+  dest's in-process `ServeHTTP`, request log included. Local is the flag-on lane over the manifest
+  role's reader pool. Relay is the flag-off forward over loopback HTTP to the counting reference
+  listener (the reference library mux in core-api's chain over a superuser pool sized like
+  core-api's: 30 open, 10 idle, core `go/internal/runtime/data_stores.go:22-23` at
+  `go/coreserve/v0.8.0`). The relay never opens the reader pool. Reader columns are the reader
+  pool's `sql.DBStats` deltas over the timed calls. `ref MaxIdleClosed` is the reference pool's
+  delta over the timed calls. Every call answered 200 from the expected side. A separate
+  `log_statement=all` run of the same harness code logged 13,488 content read statements (8,992 on
+  `content_files`, 4,496 on `content_entities`) for 13,488 calls (12,288 timed plus 1,200
+  warm-up), so every call reached PostgreSQL.
 
-  Run once at `01faee7` on an otherwise idle 16-vCPU Neoverse-V3 host (load average 0.5), against
-  `ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267a…` in Docker on loopback:
+  Two runs at `3e2cec2`, local lane first, then relay first
+  (`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`), on a quiet 16-vCPU Neoverse-V3 host (1-minute load
+  average under 0.9), PostgreSQL `ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267a…` in Docker
+  on loopback. The command is in the test's doc comment. Each table cell is run 1 / run 2.
 
-  ```bash
-  ESHU_CONTENT_LATENCY_PG_DSN='postgres://postgres:…@127.0.0.1:55715/postgres?sslmode=disable' \
-    CGO_CFLAGS=-std=gnu17 go test ./cmd/eshu-api/ -run '^TestContentPointReadsLatencyTable$' -count=1 -v
-  ```
+  | op | max conns | callers | local p50 ms | local p95 ms | relay p50 ms | relay p95 ms | reader WaitCount | reader WaitDuration | ref MaxIdleClosed |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | files/read | 2 | 1 | 0.046 / 0.045 | 0.060 / 0.052 | 0.085 / 0.086 | 0.142 / 0.123 | 0 / 0 | 0s / 0s | 0 / 0 |
+  | files/read | 2 | 16 | 0.301 / 0.287 | 1.271 / 1.158 | 0.264 / 0.289 | 1.428 / 2.120 | 505 / 501 | 193.512ms / 179.468ms | 13 / 14 |
+  | files/read | 4 | 1 | 0.045 / 0.045 | 0.064 / 0.053 | 0.083 / 0.082 | 0.120 / 0.107 | 0 / 0 | 0s / 0s | 0 / 0 |
+  | files/read | 4 | 16 | 0.183 / 0.191 | 0.614 / 0.557 | 0.259 / 0.227 | 1.220 / 1.045 | 496 / 499 | 91.285ms / 87.41ms | 10 / 11 |
+  | files/lines | 2 | 1 | 0.046 / 0.046 | 0.054 / 0.055 | 0.084 / 0.084 | 0.113 / 0.108 | 0 / 0 | 0s / 0s | 0 / 0 |
+  | files/lines | 2 | 16 | 0.294 / 0.270 | 1.142 / 0.963 | 0.259 / 0.230 | 0.812 / 1.948 | 509 / 505 | 197.33ms / 165.8ms | 10 / 12 |
+  | files/lines | 4 | 1 | 0.046 / 0.045 | 0.057 / 0.055 | 0.084 / 0.083 | 0.105 / 0.104 | 0 / 0 | 0s / 0s | 0 / 0 |
+  | files/lines | 4 | 16 | 0.169 / 0.207 | 0.517 / 0.652 | 0.248 / 0.219 | 0.867 / 0.871 | 498 / 497 | 81.486ms / 101.743ms | 11 / 9 |
+  | entities/read | 2 | 1 | 0.046 / 0.046 | 0.067 / 0.052 | 0.086 / 0.086 | 0.111 / 0.116 | 0 / 0 | 0s / 0s | 0 / 0 |
+  | entities/read | 2 | 16 | 0.265 / 0.297 | 1.092 / 1.255 | 0.259 / 0.262 | 2.050 / 1.137 | 508 / 509 | 168.985ms / 190.53ms | 11 / 9 |
+  | entities/read | 4 | 1 | 0.047 / 0.047 | 0.055 / 0.066 | 0.086 / 0.085 | 0.108 / 0.115 | 0 / 0 | 0s / 0s | 0 / 0 |
+  | entities/read | 4 | 16 | 0.205 / 0.166 | 0.639 / 0.538 | 0.258 / 0.249 | 0.916 / 1.047 | 491 / 498 | 94.383ms / 83.65ms | 10 / 10 |
 
-  | op | lane | max conns | callers | p50 ms | p95 ms | pool WaitCount | pool WaitDuration |
-  | --- | --- | --- | --- | --- | --- | --- | --- |
-  | files/read | local | 2 | 1 | 0.046 | 0.063 | 0 | 0s |
-  | files/read | local | 2 | 16 | 0.338 | 1.541 | 505 | 231.112ms |
-  | files/read | relay | 2 | 1 | 0.085 | 0.117 | n/a | n/a |
-  | files/read | relay | 2 | 16 | 0.289 | 7.683 | n/a | n/a |
-  | files/read | local | 4 | 1 | 0.044 | 0.052 | 0 | 0s |
-  | files/read | local | 4 | 16 | 0.226 | 1.110 | 493 | 139.43ms |
-  | files/read | relay | 4 | 1 | 0.084 | 0.111 | n/a | n/a |
-  | files/read | relay | 4 | 16 | 0.281 | 7.085 | n/a | n/a |
-  | files/lines | local | 2 | 1 | 0.045 | 0.054 | 0 | 0s |
-  | files/lines | local | 2 | 16 | 0.316 | 1.398 | 508 | 204.282ms |
-  | files/lines | relay | 2 | 1 | 0.083 | 0.102 | n/a | n/a |
-  | files/lines | relay | 2 | 16 | 0.370 | 7.675 | n/a | n/a |
-  | files/lines | local | 4 | 1 | 0.045 | 0.055 | 0 | 0s |
-  | files/lines | local | 4 | 16 | 0.193 | 1.071 | 499 | 130.223ms |
-  | files/lines | relay | 4 | 1 | 0.084 | 0.108 | n/a | n/a |
-  | files/lines | relay | 4 | 16 | 0.270 | 7.045 | n/a | n/a |
-  | entities/read | local | 2 | 1 | 0.047 | 0.057 | 0 | 0s |
-  | entities/read | local | 2 | 16 | 0.314 | 1.339 | 502 | 208.635ms |
-  | entities/read | relay | 2 | 1 | 0.084 | 0.106 | n/a | n/a |
-  | entities/read | relay | 2 | 16 | 0.339 | 7.897 | n/a | n/a |
-  | entities/read | local | 4 | 1 | 0.047 | 0.060 | 0 | 0s |
-  | entities/read | local | 4 | 16 | 0.192 | 1.059 | 501 | 129.238ms |
-  | entities/read | relay | 4 | 1 | 0.088 | 0.111 | n/a | n/a |
-  | entities/read | relay | 4 | 16 | 0.278 | 8.795 | n/a | n/a |
+  What this shows on this host:
 
-  What this shows: sequentially the local lane is about 0.04 ms faster at p50 on this host. At 16
-  callers almost every call waits for a reader connection (about 500 of 512), and the total wait
-  drops from about 200 ms at 2 connections to about 130 ms at 4. The relay's 16-caller p95 (7 to
-  9 ms) was not diagnosed here. Limits: one run, loopback relay with no network, a small corpus
-  (files under 1 KiB), an unbounded reference pool on the relay side, and both sides on one
-  PostgreSQL. It says nothing about production latency, large files, or a remote core-api.
+  - Sequential: the local lane is about 0.04 ms faster at p50 (0.045-0.047 ms against
+    0.082-0.086 ms), and its p95 is lower in all 12 comparisons.
+  - 16 callers, 4 reader connections: local p50 and p95 are lower in all 6 comparisons (p95
+    0.52-0.65 ms against 0.87-1.22 ms).
+  - 16 callers, 2 reader connections (the default): the local lane is not consistently faster.
+    Relay p50 is lower in 5 of 6 comparisons (relay 0.230-0.289 ms, local 0.265-0.301 ms). Local p95
+    is 0.96-1.27 ms and relay p95 0.81-2.12 ms; the relay's is lower in 2 of 6.
+  - Pool waits: each timed call acquires one reader connection (one statement, no selector lookup
+    for these requests), so `WaitCount` is the number of calls that waited: 491-509 of 512 at 16
+    callers, none sequentially. `WaitDuration`, summed over callers, is 166-197 ms at 2
+    connections and 81-102 ms at 4. The local lane queues on 2 or 4 connections; the reference
+    pool never waited (`WaitCount` 0 in every relay cell).
+  - The reference pool still closed 9-14 idle connections per 512 calls at 16 callers (16 callers,
+    10 idle), so the relay figures include that reconnect cost, as core-api's own defaults would
+    under this load. With `database/sql`'s default pool (2 idle), which an earlier version of this
+    harness used, a check run closed 92-108 per relay cell and relay p95 was 7.2-9.1 ms: that
+    earlier tail was the harness, not the relay.
+
+  Limits: two runs, loopback relay with no network, a small corpus (files under 1 KiB), no other
+  load on the reference pool, and both sides on one PostgreSQL. It says nothing about production
+  latency, large files, or a remote core-api.
 
 Added by the ruling amendment:
 
