@@ -182,6 +182,7 @@ func TestPackageRegistryCountOnUsesNoCore(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Fatalf("%s: = %d %q, want the local handler 200", target, rec.Code, rec.Body.String())
 			}
+			packageRegistryAssertBody(t, target, rec.Body.String(), `"total_packages":8`)
 			found := false
 			for _, span := range recorder.Snapshot() {
 				if span.Name == graphread.ImpactSpanName && span.System == storespans.StoreSystemNeo4j {

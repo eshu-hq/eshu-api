@@ -53,6 +53,7 @@ var packageRegistryCountInputs = []packageRegistryParityInput{
 	{"v1 alias", "/api/v1/package-registry/packages/count", ""},
 	{"v1 alias scoped", "/api/v1/package-registry/packages/count?ecosystem=pypi", ""},
 	{"v1 trailing slash", "/api/v1/package-registry/packages/count/", ""},
+	{"subtree probe", packageRegistryCountTarget + "/probe", ""},
 }
 
 // TestPackageRegistryCountParity pins the corpus over the seeded
