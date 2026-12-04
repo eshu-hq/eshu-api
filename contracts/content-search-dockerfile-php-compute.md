@@ -141,18 +141,23 @@ removed in that bump.
   text: `driver error text withheld; types=...`. The number reaches no
   log, metric or exported span.
 - **Proof.** Both routes' telemetry canaries carry that cursor, so
-  `TestContentFlippedTelemetryLive` fails if the number reaches any log
-  line, metric or exported span. At the v0.8.1 parent it fails on both
+  `TestContentFlippedTelemetryLive` fails if the number reaches any dest
+  log line, metric or exported span. At the v0.8.1 parent it fails on both
   routes (`logs carry the request-body value "424242"`); at v0.8.2 it
   passes. `TestContentOverflowStoreRecordLive` pins the record itself:
   exactly one `postgres.store.error` per request, `WARN`, empty
   SQLSTATE, text starting `driver error text withheld; types=`. At the
   v0.8.1 parent it fails on both routes (level `ERROR`, the number in
-  the text). `TestContentPointReadOverflowLive` is the proof for the
-  point reads below.
+  the text). It also fails if the 500 body carries the number or a
+  string value of the request, or if a span `exception.message` in the
+  call's window is not the connector's fixed `postgres store statement
+  failed` (the handler may prefix it).
+  `TestContentPointReadOverflowLive` is the proof for the point reads
+  below.
 - **Point reads.** `files/read`, `files/lines` (`start_line` and
   `end_line` past `int4`) and `entities/read` write no store record, and
-  the number reaches no log, metric or span.
+  the number reaches no dest log line, `slog.Default` line, metric or
+  span.
 - **Live enablement.** Binding
   [eshu-api#69 ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7403888736),
   verbatim:

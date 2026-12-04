@@ -11,6 +11,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 // contentOverflowLine is a request integer past int4, and
@@ -69,49 +71,74 @@ func TestContentOverflowScanSeesNumbers(t *testing.T) {
 
 // contentPointOverflowRequests send a number past int4 to every point
 // read, in start_line and end_line where the route takes them and as an
-// ignored field elsewhere.
-var contentPointOverflowRequests = []struct{ route, body string }{
-	{"/api/v0/content/files/read", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":4242424242,"end_line":4242424242}`},
-	{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":4242424242,"end_line":4242424242}`},
-	{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":1,"end_line":4242424242}`},
-	{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":4242424242}`},
-	{"/api/v0/content/entities/read", `{"entity_id":"content-entity-main","start_line":4242424242,"end_line":4242424242}`},
+// ignored field elsewhere. nul is a body whose NUL byte makes the same
+// route's statement fail.
+var contentPointOverflowRequests = []struct{ route, body, nul string }{
+	{"/api/v0/content/files/read", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":4242424242,"end_line":4242424242}`, contentPointNULFile},
+	{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":4242424242,"end_line":4242424242}`, contentPointNULFile},
+	{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":1,"end_line":4242424242}`, contentPointNULFile},
+	{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":4242424242}`, contentPointNULFile},
+	{"/api/v0/content/entities/read", `{"entity_id":"content-entity-main","start_line":4242424242,"end_line":4242424242}`, `{"entity_id":"content-entity-main\u0000"}`},
 }
+
+// contentPointNULFile is the file point reads' NUL-byte body.
+const contentPointNULFile = `{"repo_id":"repo-alpha","relative_path":"src/main.go\u0000"}`
 
 // TestContentPointReadOverflowLive proves the point reads never leak a
 // request integer past int4: each flag-on request answers 200 from the
 // library with core unreachable, writes no postgres.store.error record,
-// and the number reaches no dest log line, metric, or span exported in
-// its window, which must hold the call's own eshu-api.content.local
-// span. It needs ESHU_TEST_PG_DSN naming a superuser on a throwaway
-// cluster; the live-postgres-content CI job selects it by name and fails
-// on a skip.
+// and the number reaches no dest log line, slog.Default line, metric, or
+// span exported in its window. So the absence checks are not blind, the
+// window must hold the call's own eshu-api.content.local span and a
+// library postgres.query span, the dest log must hold the call's request
+// line, a NUL byte must then make the same server write the store-error
+// record, and a line written to slog.Default must reach its capture. It
+// needs ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
+// live-postgres-content CI job selects it by name and fails on a skip.
 func TestContentPointReadOverflowLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
 		t.Skip("ESHU_TEST_PG_DSN unset: the point read overflow needs a live database")
 	}
 	canary := recordCanarySpans(t)
+	defaultLog := captureDefaultLog(t)
 	h := newContentLive(t, base, contentBootEnv(map[string]string{contentEmbedderEnv: "hash"}))
 
+	const control = "content point read default log control"
 	for _, request := range contentPointOverflowRequests {
 		on := h.dest(t, contentDestOptions{env: onlyContentFlag(request.route, "true"), coreDown: true})
 		before := len(canary.ended(t, on.rt.tel))
+		logBefore, defaultBefore := on.logs.Len(), defaultLog.Len()
 		got, core, library := on.serve(contentLivePost(request.route, request.body))
 		if got.status != http.StatusOK || core != 0 || library != 1 {
 			t.Errorf("POST %s %s: %d (core %d library %d) %s, want 200 from the library", request.route, request.body, got.status, core, library, got.body)
 		}
 		window := canary.ended(t, on.rt.tel)[before:]
-		if n := contentSpanCounts(window, request.route).local; n != 1 {
-			t.Errorf("POST %s %s: %d eshu-api.content.local spans in the scanned window, want 1", request.route, request.body, n)
+		if n := contentSpanCounts(window, request.route); n.local != 1 || n.query == 0 {
+			t.Errorf("POST %s %s: %d eshu-api.content.local and %d postgres.query spans in the scanned window, want 1 and at least 1", request.route, request.body, n.local, n.query)
+		}
+		if lines := on.logs.String()[logBefore:]; !strings.Contains(lines, `"msg":"api request"`) {
+			t.Errorf("POST %s %s: the scanned log lacks the call's request line: %q", request.route, request.body, lines)
 		}
 		sinks := map[string]string{
-			"logs": contentUntimedLogs(on.logs.String()), "metrics": on.metrics(t), "spans": g6aSpanText(window),
+			"logs":        contentUntimedLogs(on.logs.String()),
+			"default log": contentUntimedLogs(defaultLog.String()[defaultBefore:]),
+			"metrics":     on.metrics(t),
+			"spans":       g6aSpanText(window),
 		}
 		for sink, text := range sinks {
 			if contentCarriesOverflow(text) || strings.Contains(text, searchStoreErrorEvent) {
 				t.Errorf("POST %s %s: %s carry the number or a store-error record\n%s", request.route, request.body, sink, text)
 			}
+		}
+
+		on.serve(contentLivePost(request.route, request.nul))
+		if !strings.Contains(on.logs.String(), searchStoreErrorEvent) {
+			t.Errorf("POST %s %s wrote no %s record: the absence checks above prove nothing\n%s", request.route, request.nul, searchStoreErrorEvent, on.logs)
+		}
+		slog.Default().Info(control)
+		if !strings.Contains(defaultLog.String()[defaultBefore:], control) {
+			t.Errorf("POST %s %s: slog.Default no longer reaches its capture, so its scan proves nothing", request.route, request.body)
 		}
 	}
 }
@@ -119,43 +146,62 @@ func TestContentPointReadOverflowLive(t *testing.T) {
 // TestContentOverflowStoreRecordLive pins the record a cursor start_line
 // past int4 still writes on the dockerfile-installs and php-config
 // searches: the fixed 500 from the library, equal to the forward's in
-// status, headers and body, and exactly one postgres.store.error record, at WARN (the callers must not be able to
-// write ERROR records), with no SQLSTATE and the driver text withheld.
-// TestContentFlippedTelemetryLive proves the number reaches no sink. It
-// needs ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
+// status, headers and body, and exactly one postgres.store.error record,
+// at WARN (the callers must not be able to write ERROR records), with no
+// SQLSTATE and the driver text withheld. The 500 body carries neither
+// the number nor a string value of the request, and the span errors stay
+// the connector's fixed text (assertContentBoundedSpanErrors).
+// TestContentFlippedTelemetryLive proves the number reaches no dest log
+// line, metric, or span. It needs ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
 // live-postgres-content CI job selects it by name and fails on a skip.
 func TestContentOverflowStoreRecordLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
 		t.Skip("ESHU_TEST_PG_DSN unset: the overflow store record needs a live database")
 	}
+	canary := recordCanarySpans(t)
 	h := newContentLive(t, base, contentBootEnv(map[string]string{contentEmbedderEnv: "hash"}))
 
 	const name, repo, path, entity = "canary-selector-3a7c", "repo-canary-5e1d", "canary/path-9b2f.go", "entity-canary-c4d2"
 	const line = 4242424242
-	for _, c := range []struct{ route, body, message string }{
+	cursor := contentPHPCursor("php_directive:"+name, repo, repo, path, line, entity)
+	for _, c := range []struct {
+		route, body, message string
+		values               []string // request strings the 500 body must not echo
+	}{
 		{
 			contentDockerfileInstallsPath,
 			contentDockerfileCursorBody(path, repo, repo, path, line, entity),
 			"Dockerfile install search failed",
+			[]string{path, repo, entity, contentDockerfileBasis(path, repo)},
 		},
 		{
 			contentPHPConfigPath,
-			`{"directive":"` + name + `","repo_id":"` + repo + `","limit":2,"cursor":"` +
-				contentPHPCursor("php_directive:"+name, repo, repo, path, line, entity) + `"}`,
+			`{"directive":"` + name + `","repo_id":"` + repo + `","limit":2,"cursor":"` + cursor + `"}`,
 			"content entity search failed",
+			[]string{name, repo, path, entity, cursor},
 		},
 	} {
 		t.Run(c.route, func(t *testing.T) {
 			off := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "false")})
 			on := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "true"), coreDown: true})
 			want, forwarded, _ := off.serve(contentLivePost(c.route, c.body))
+			before := len(canary.ended(t, on.rt.tel))
 			got, core, library := on.serve(contentLivePost(c.route, c.body))
+			assertContentBoundedSpanErrors(t, canary.ended(t, on.rt.tel)[before:])
 			if got.status != http.StatusInternalServerError || !strings.Contains(got.body, c.message) || core != 0 || library != 1 {
 				t.Fatalf("POST %s: %d (core %d library %d) %s, want the fixed 500 %q from the library", c.route, got.status, core, library, got.body, c.message)
 			}
 			if d := diffContentAnswers(got, want); forwarded != 1 || d != "" {
 				t.Errorf("POST %s: %d core hits on the forward, want 1; ON differs from it: %s", c.route, forwarded, d)
+			}
+			if contentCarriesOverflow(got.body) {
+				t.Errorf("response carries the number: %s", got.body)
+			}
+			for _, value := range c.values {
+				if strings.Contains(got.body, value) {
+					t.Errorf("response carries the request value %q: %s", value, got.body)
+				}
 			}
 			records := 0
 			for raw := range strings.Lines(on.logs.String()) {
@@ -178,5 +224,36 @@ func TestContentOverflowStoreRecordLive(t *testing.T) {
 				t.Errorf("%s records = %d, want exactly 1\n%s", searchStoreErrorEvent, records, on.logs)
 			}
 		})
+	}
+}
+
+// contentBoundedStoreText is the bounded connector's fixed error text.
+const contentBoundedStoreText = "postgres store statement failed"
+
+// assertContentBoundedSpanErrors requires exactly one library
+// postgres.query span in window to record the connector's fixed text,
+// and every exception message in window to end with it (the handler
+// wraps the error with its own fixed prefix).
+func assertContentBoundedSpanErrors(t *testing.T, window tracetest.SpanStubs) {
+	t.Helper()
+	store := 0
+	for _, span := range window {
+		for _, event := range span.Events {
+			for _, kv := range event.Attributes {
+				if kv.Key != "exception.message" {
+					continue
+				}
+				text := kv.Value.AsString()
+				if span.Name == "postgres.query" && text == contentBoundedStoreText {
+					store++
+				}
+				if !strings.HasSuffix(text, contentBoundedStoreText) {
+					t.Errorf("span %s exception.message = %q, want the fixed %q", span.Name, text, contentBoundedStoreText)
+				}
+			}
+		}
+	}
+	if store != 1 {
+		t.Errorf("postgres.query spans recording %q = %d, want 1", contentBoundedStoreText, store)
 	}
 }

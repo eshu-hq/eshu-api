@@ -55,9 +55,10 @@ a comment, so no grant changes. That parent contains the eshu-hq/eshu#12068 log 
 dockerfile-installs and php-config store-error record no longer quotes a cursor `start_line` past
 `int4`, so the log carve-out section and its test are removed in this bump and the overflow cursor
 joins the telemetry canaries (`contracts/content-search-dockerfile-php-compute.md`). Once this pin is
-on `main`, the live enablement of the four content search flags waits only on a compatible boot
-probe against the target ledger. The files/lines panic carve-out (eshu-hq/eshu#12041)
-is unchanged: `TestContentFilesLinesPanicLive` still passes at this pin.
+on `main`, of the ruled condition for live enablement of the four content search flags only a
+compatible boot probe against the target ledger remains; the profile and latency/pool conditions
+(`contracts/content-search-files-entities-compute.md`) still apply. The files/lines panic carve-out
+(eshu-hq/eshu#12041) is unchanged: `TestContentFilesLinesPanicLive` still passes at this pin.
 
 ## Design ruling (binding)
 

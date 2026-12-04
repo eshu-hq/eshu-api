@@ -85,4 +85,6 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`. Each per-operation
 - Error-path spans: the library calls `span.RecordError` on store errors. Core's bounded connector
   reduces them to the fixed `postgres store statement failed`. The telemetry proof sends NUL-byte
   canary bodies that take that path and scans every exported span.
+  `TestContentOverflowStoreRecordLive` pins the fixed text on the past-`int4` 500 of the
+  dockerfile-installs and php-config searches.
 - Latency and pool waits: `TestContentPointReadsLatencyTable` results are in [`content-census-point-read-latency.md`](content-census-point-read-latency.md).
