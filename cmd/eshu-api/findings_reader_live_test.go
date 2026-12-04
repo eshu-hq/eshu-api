@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+
+	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/findingsread"
+)
+
+// TestFindingsReaderLive is the findings reader lane's least-privilege
+// live proof (findings drive PR1, secrets/IAM family): a scratch
+// database bootstrapped by core at the pinned parent and one login role
+// holding only findingsread.Grants (plus the schema probe rows every
+// reader fixture grants). Through the real boot (applyFindingsLanes:
+// reader runtime, probe, library mux, seam) the role serves all four
+// flipped secrets/IAM routes over seeded facts, honoring the active
+// generation, tombstones, filters, anchors, and paging. The manifest
+// is sufficient (every route 200s) and necessary (revoking any one
+// census column turns a served route into the fixed 500), and the role
+// holds no write privilege and no column outside the census. A revoked
+// column probes incompatible and a renamed table probes absent. It
+// needs ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
+// live-postgres CI job selects it by name and fails on a skip.
+func TestFindingsReaderLive(t *testing.T) {
+	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
+	if base == "" {
+		t.Skip("ESHU_TEST_PG_DSN unset: the findings reader proof needs a live database")
+	}
+	db := newRetireLiveDB(t, base)
+	grants := append(findingsread.Grants(), coreserve.AdminMutationSchemaProbeGrants()...)
+	role := db.createLoginRole(t, "fr", grants)
+	seedFindingsLive(t, db)
+
+	handler := findingsLiveServer(t, db, role)
+
+	t.Run("boot probes compatible and serves every route as the role", func(t *testing.T) {
+		for target, want := range findingsLiveTargets() {
+			rec := findingsLiveServe(handler, target)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s = %d %q, want 200", target, rec.Code, rec.Body.String())
+			}
+			for _, w := range want.contains {
+				if !strings.Contains(rec.Body.String(), w) {
+					t.Errorf("%s = %q, want it to contain %q", target, rec.Body.String(), w)
+				}
+			}
+			for _, w := range want.excludes {
+				if strings.Contains(rec.Body.String(), w) {
+					t.Errorf("%s = %q, must not contain %q (superseded, tombstoned, or filtered)", target, rec.Body.String(), w)
+				}
+			}
+		}
+	})
+
+	t.Run("granted columns read and everything else is 42501", func(t *testing.T) {
+		granted := []string{
+			`SELECT fact_id, fact_kind, generation_id, is_tombstone, payload, scope_id FROM fact_records`,
+			`SELECT active_generation_id, scope_id FROM ingestion_scopes`,
+			`SELECT generation_id, scope_id, status FROM scope_generations`,
+		}
+		denied := []string{
+			`SELECT stable_fact_key FROM fact_records`,
+			`SELECT source_uri FROM fact_records`,
+			`SELECT payload FROM ingestion_scopes`,
+			`SELECT source_key FROM ingestion_scopes`,
+			`SELECT trigger_kind FROM scope_generations`,
+			`SELECT payload FROM scope_generations`,
+			`SELECT count(*) FROM content_files`,
+		}
+		for table, column := range map[string]string{
+			"fact_records": "payload", "ingestion_scopes": "scope_id", "scope_generations": "status",
+		} {
+			denied = append(denied,
+				`SELECT * FROM `+table,
+				`INSERT INTO `+table+` DEFAULT VALUES`,
+				`UPDATE `+table+` SET `+column+` = `+column,
+				`DELETE FROM `+table,
+				`TRUNCATE `+table)
+		}
+		for _, mode := range readerPlanCacheModes {
+			for _, q := range granted {
+				if got := db.sqlStateAsMode(t, role, mode, q); got != "" {
+					t.Fatalf("[%s] granted read %.60q = %s, want success", mode, q, got)
+				}
+			}
+			for _, q := range denied {
+				if got := db.sqlStateAsMode(t, role, mode, q); got != sqlStateDenied {
+					t.Errorf("[%s] %s as the reader = %q, want %s", mode, q, got, sqlStateDenied)
+				}
+			}
+		}
+	})
+
+	t.Run("every census column is necessary", func(t *testing.T) {
+		requireFindingsColumnNecessity(t, db, role, handler)
+	})
+
+	t.Run("revoked column probes incompatible", func(t *testing.T) {
+		short := withoutColumn(grants, "scope_generations", coreserve.AdminMutationPrivilegeSelect, "status")
+		weakRole := db.createLoginRole(t, "fv", short)
+		roleDB, err := sql.Open("pgx", db.roleDSN(weakRole, "auto"))
+		if err != nil {
+			t.Fatalf("open role pool: %v", err)
+		}
+		t.Cleanup(func() { _ = roleDB.Close() })
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		report, err := findingsread.Probe(ctx, roleDB)
+		if err != nil || report.Verdict != findingsread.VerdictIncompatible {
+			t.Fatalf("Probe = (%v, %v), want incompatible on the revoked column", report, err)
+		}
+		if len(report.Missing) != 1 || report.Missing[0] != "scope_generations.status" {
+			t.Fatalf("Missing = %v, want [scope_generations.status]", report.Missing)
+		}
+	})
+
+	// Destructive: runs last. Renaming the table away turns the role's
+	// probe absent (to_regclass resolves the census name, which is gone)
+	// without failing on dependents the full core schema adds.
+	t.Run("renamed table probes absent", func(t *testing.T) {
+		db.exec(t, `ALTER TABLE public.scope_generations RENAME TO scope_generations_absent_probe`)
+		roleDB, err := sql.Open("pgx", db.roleDSN(role, "auto"))
+		if err != nil {
+			t.Fatalf("open role pool: %v", err)
+		}
+		t.Cleanup(func() { _ = roleDB.Close() })
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		report, err := findingsread.Probe(ctx, roleDB)
+		if err != nil || report.Verdict != findingsread.VerdictAbsent {
+			t.Fatalf("Probe = (%v, %v), want absent on the renamed table", report, err)
+		}
+		if len(report.Missing) != 1 || report.Missing[0] != "table scope_generations" {
+			t.Fatalf("Missing = %v, want [table scope_generations]", report.Missing)
+		}
+	})
+}
+
+// findingsLiveServer boots the findings lanes as the real binary does,
+// with the secrets/IAM flag on and the role's DSN, and returns the
+// server's full handler. It fails unless the probe passed.
+func findingsLiveServer(t *testing.T, db *retireLiveDB, role liveRole) http.Handler {
+	t.Helper()
+	log, logs := bootLog()
+	srv := api.NewServer("http://core.invalid", "key")
+	b := &boot{api: srv}
+	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
+	env := bootEnv(map[string]string{
+		api.SecretsIAMComputeEnvVar: "1",
+		findingsread.DSNEnv:         db.roleDSN(role, "auto"),
+	})
+	if err := applyFindingsLanes(b, srv, env, "key", newGraphReadRuntime(b, env), &supplyChainChainSource{}, log); err != nil {
+		t.Fatalf("applyFindingsLanes: %v", err)
+	}
+	if !strings.Contains(logs.String(), `"db_ready":true`) || !strings.Contains(logs.String(), "findings schema probe passed") {
+		t.Fatalf("boot logs = %s, want a passed probe and db_ready=true", logs.String())
+	}
+	reader, missing, err := b.findingsReader.source()
+	if err != nil || len(missing) != 0 || reader == nil {
+		t.Fatalf("source = (%v, %v, %v), want the probed reader", reader, missing, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var user string
+	var inRecovery bool
+	if err := reader.DB.QueryRowContext(ctx, `SELECT current_user, pg_is_in_recovery()`).Scan(&user, &inRecovery); err != nil {
+		t.Fatalf("identity query: %v", err)
+	}
+	if user != role.name || inRecovery {
+		t.Fatalf("session = user %q in_recovery %v, want the reader role on the primary", user, inRecovery)
+	}
+	return srv.Handler(api.V0SunsetFromEnv(bootEnv(nil)))
+}
+
+// findingsLiveServe issues one shared-key GET.
+func findingsLiveServe(handler http.Handler, target string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req.Header.Set("Authorization", "Bearer key")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+// Seeded identifiers: scope S has an active generation (served) and a
+// superseded one (never served); scope T is a second active scope that
+// scope-anchored reads must not see.
+const (
+	findingsLiveScope      = "findings-live-scope-s"
+	findingsLiveOtherScope = "findings-live-scope-t"
+)
+
+// seedFindingsLive plants the scopes, generations, and facts.
+func seedFindingsLive(t *testing.T, db *retireLiveDB) {
+	t.Helper()
+	now := time.Now().UTC()
+	for _, s := range []struct{ scope, active, stale string }{
+		{findingsLiveScope, "gen-s-active", "gen-s-stale"},
+		{findingsLiveOtherScope, "gen-t-active", ""},
+	} {
+		db.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
+			partition_key, observed_at, ingested_at, status, active_generation_id)
+			VALUES ($1, 'reducer', 'eshu', $1, 'reducer', $1, $2, $2, 'active', NULL)`, s.scope, now)
+		db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+			VALUES ($1, $2, 'test', $3, $3, 'active')`, s.active, s.scope, now)
+		if s.stale != "" {
+			db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+				VALUES ($1, $2, 'test', $3, $3, 'superseded')`, s.stale, s.scope, now.Add(-time.Hour))
+		}
+		db.exec(t, `UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = $2`, s.active, s.scope)
+	}
+	fact := func(id, scope, gen, kind string, tombstone bool, payload string) {
+		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
+			source_fact_key, observed_at, ingested_at, is_tombstone, payload)
+			VALUES ($1, $2, $3, $4, $1, 'eshu', $1, $5, $5, $6, $7::jsonb)`, id, scope, gen, kind, now, tombstone, payload)
+	}
+	const (
+		chains = "reducer_secrets_iam_identity_trust_chain"
+		obs    = "reducer_secrets_iam_privilege_posture_observation"
+		paths  = "reducer_secrets_iam_secret_access_path"
+		gaps   = "reducer_secrets_iam_posture_gap"
+	)
+	fact("fl-chain-a", findingsLiveScope, "gen-s-active", chains, false, `{"state":"exact","workload_object_id":"wl-1","service_account_join_key":"sa-1","iam_role_fingerprint":"role-1"}`)
+	fact("fl-chain-b", findingsLiveScope, "gen-s-active", chains, false, `{"state":"partial","workload_object_id":"wl-2"}`)
+	fact("fl-chain-stale", findingsLiveScope, "gen-s-stale", chains, false, `{"state":"exact"}`)
+	fact("fl-chain-tomb", findingsLiveScope, "gen-s-active", chains, true, `{"state":"exact"}`)
+	fact("fl-chain-other", findingsLiveOtherScope, "gen-t-active", chains, false, `{"state":"exact"}`)
+	fact("fl-obs-a", findingsLiveScope, "gen-s-active", obs, false, `{"risk_type":"external_trust","severity":"high","state":"open"}`)
+	fact("fl-obs-b", findingsLiveScope, "gen-s-active", obs, false, `{"risk_type":"wildcard","severity":"low","state":"open"}`)
+	fact("fl-path-a", findingsLiveScope, "gen-s-active", paths, false, `{"chain_id":"fl-chain-a","vault_mount_join_key":"kv-1","state":"exact"}`)
+	fact("fl-path-b", findingsLiveScope, "gen-s-active", paths, false, `{"chain_id":"fl-chain-b","state":"partial"}`)
+	fact("fl-gap-a", findingsLiveScope, "gen-s-active", gaps, false, `{"gap_type":"missing_binding","service_account_join_key":"sa-1","state":"open"}`)
+	fact("fl-gap-b", findingsLiveScope, "gen-s-active", gaps, false, `{"gap_type":"stale_role","state":"open"}`)
+}
+
+// findingsLiveWant is what one served target must and must not carry.
+type findingsLiveWant struct{ contains, excludes []string }
+
+// findingsLiveTargets is the live serve set: every route scope-anchored,
+// each with a payload filter or a non-scope anchor, and a truncated page.
+func findingsLiveTargets() map[string]findingsLiveWant {
+	const base = "/api/v0/secrets-iam/"
+	s := "scope_id=" + findingsLiveScope
+	return map[string]findingsLiveWant{
+		base + "identity-trust-chains?" + s + "&limit=10":                        {[]string{"fl-chain-a", "fl-chain-b"}, []string{"fl-chain-stale", "fl-chain-tomb", "fl-chain-other"}},
+		base + "identity-trust-chains?" + s + "&limit=1":                         {[]string{"fl-chain-a", `"truncated":true`, `"after_chain_id":"fl-chain-a"`}, []string{"fl-chain-b"}},
+		base + "identity-trust-chains?workload_object_id=wl-2&limit=10":          {[]string{"fl-chain-b"}, []string{"fl-chain-a"}},
+		base + "privilege-posture-observations?" + s + "&severity=low&limit=10":  {[]string{"fl-obs-b"}, []string{"fl-obs-a"}},
+		base + "privilege-posture-observations?observation_id=fl-obs-a&limit=10": {[]string{"fl-obs-a"}, []string{"fl-obs-b"}},
+		base + "secret-access-paths?" + s + "&limit=10":                          {[]string{"fl-path-a", "fl-path-b"}, nil},
+		base + "secret-access-paths?vault_mount_join_key=kv-1&limit=10":          {[]string{"fl-path-a"}, []string{"fl-path-b"}},
+		base + "posture-gaps?" + s + "&after_gap_id=fl-gap-a&limit=10":           {[]string{"fl-gap-b"}, []string{"fl-gap-a"}},
+		base + "posture-gaps?service_account_join_key=sa-1&limit=10":             {[]string{"fl-gap-a"}, []string{"fl-gap-b"}},
+	}
+}
+
+// requireFindingsColumnNecessity proves every census column of the
+// secrets/IAM manifest is necessary, not merely granted: revoke one
+// column from the reader role and the served routes must observably
+// degrade (status or body differs from the unrevoked baseline). The
+// assertion is serve-level, never probe-level, so a consistently
+// widened census (manifest, pin, and fixture agreeing on a column
+// nothing reads) fails here. Re-granting restores the baseline.
+func requireFindingsColumnNecessity(t *testing.T, db *retireLiveDB, role liveRole, handler http.Handler) {
+	t.Helper()
+	targets := make([]string, 0)
+	for target := range findingsLiveTargets() {
+		targets = append(targets, target)
+	}
+	type outcome struct {
+		code int
+		body string
+	}
+	serve := func(target string) outcome {
+		rec := findingsLiveServe(handler, target)
+		return outcome{rec.Code, rec.Body.String()}
+	}
+	baseline := map[string]outcome{}
+	for _, target := range targets {
+		baseline[target] = serve(target)
+		if baseline[target].code != http.StatusOK {
+			t.Fatalf("baseline %s = %d %q, want 200 before sweeping", target, baseline[target].code, baseline[target].body)
+		}
+	}
+	swept := 0
+	for _, g := range findingsread.SecretsIAMGrants() {
+		if g.Kind != coreserve.AdminMutationObjectTable {
+			continue
+		}
+		for _, column := range g.Columns {
+			swept++
+			db.exec(t, fmt.Sprintf(`REVOKE SELECT (%q) ON TABLE "public".%q FROM %q`, column, g.Table, role.name))
+			degraded := 0
+			for _, target := range targets {
+				if got := serve(target); got != baseline[target] {
+					degraded++
+					if got.code != http.StatusInternalServerError || !strings.Contains(got.body, "query failed") {
+						t.Errorf("%s.%s revoked: %s = %d %q, want the fixed 500", g.Table, column, target, got.code, got.body)
+					}
+				}
+			}
+			db.exec(t, fmt.Sprintf(`GRANT SELECT (%q) ON TABLE "public".%q TO %q`, column, g.Table, role.name))
+			if degraded == 0 {
+				t.Errorf("%s.%s: every target served byte-identically without the grant; the census grants a column nothing reads", g.Table, column)
+			}
+			for _, target := range targets {
+				if got := serve(target); got != baseline[target] {
+					t.Fatalf("%s.%s: baseline not restored for %s: %d %q", g.Table, column, target, got.code, got.body)
+				}
+			}
+		}
+	}
+	if swept != 11 {
+		t.Fatalf("swept %d census columns, want the 11 of the secrets/IAM census", swept)
+	}
+	t.Logf("column necessity sweep: swept %d census columns over %d targets", swept, len(targets))
+}
