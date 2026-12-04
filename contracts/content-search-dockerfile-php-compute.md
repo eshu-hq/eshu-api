@@ -59,9 +59,37 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`; corpora in
 
 ## Latency
 
-`TestContentEntityPagesLatencyTable` (manual, gated on
-`ESHU_CONTENT_LATENCY_PG_DSN`). No numbers are recorded here: a separate
-pass measures on a quiet machine.
+`TestContentEntityPagesLatencyTable` (manual, gated on `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane
+runs it). Host: 16-vCPU arm64, go1.26.11, throwaway CI-pinned PostgreSQL 18 on loopback, measured at
+commit `173f958`, 1-minute load 2.3-2.8, other idle containers up. Two runs: run 1 local lane first,
+run 2 relay first (`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`). Each cell is run 1 / run 2: 50 warm-up
+calls, then 512 timed calls. Reference pool: 30 open / 10 idle.
+
+```sh
+ESHU_CONTENT_LATENCY_PG_DSN=... go test ./cmd/eshu-api/ \
+  -run '^TestContentEntityPagesLatencyTable$' -count=1 -v
+```
+
+| op | max conns | callers | local p50 ms | local p95 ms | relay p50 ms | relay p95 ms | reader WaitCount | reader WaitDuration | ref WaitCount | ref MaxIdleClosed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| dockerfile-installs/search | 2 | 1 | 0.064 / 0.062 | 0.082 / 0.077 | 0.109 / 0.108 | 0.144 / 0.141 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| dockerfile-installs/search | 2 | 16 | 0.416 / 0.393 | 1.453 / 1.603 | 0.266 / 0.311 | 1.748 / 1.399 | 510 / 508 | 251.126ms / 255.246ms | 0 / 0 | 12 / 13 |
+| dockerfile-installs/search | 4 | 1 | 0.063 / 0.064 | 0.077 / 0.078 | 0.108 / 0.106 | 0.140 / 0.128 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| dockerfile-installs/search | 4 | 16 | 0.242 / 0.272 | 0.895 / 0.978 | 0.293 / 0.297 | 1.099 / 1.340 | 501 / 497 | 128.994ms / 139.376ms | 0 / 0 | 10 / 12 |
+| php-config/search | 2 | 1 | 0.060 / 0.060 | 0.074 / 0.077 | 0.103 / 0.106 | 0.133 / 0.131 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| php-config/search | 2 | 16 | 0.400 / 0.424 | 1.486 / 1.380 | 0.293 / 0.230 | 1.139 / 0.689 | 499 / 509 | 242.034ms / 239.649ms | 0 / 0 | 12 / 6 |
+| php-config/search | 4 | 1 | 0.061 / 0.060 | 0.080 / 0.076 | 0.104 / 0.102 | 0.131 / 0.128 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
+| php-config/search | 4 | 16 | 0.266 / 0.247 | 0.850 / 0.822 | 0.345 / 0.305 | 1.465 / 1.583 | 500 / 497 | 129.809ms / 123.586ms | 0 / 0 | 12 / 11 |
+
+Sequential calls: local p50 is lower than or equal to the relay's. At 16 callers on the default 2
+connections the local lane is slower than the relay on files and entities search (p50 higher in 18
+of 20 comparisons across 2 and 4 connections; worst cell p95 20.1 ms against 3.2 ms, unscoped
+entities search) and on dockerfile-installs and php-config p50; at 4 connections dockerfile-installs
+and php-config p50 is lower locally. The local lane queues on its reader pool; the reference pool
+(30 open, 10 idle) never waited. Loopback relay, tiny corpus, two runs: this says nothing about
+production latency.
+
+Pool sizing: `eshu-hq/eshu-api#720`.
 
 ## Log carve-out: a cursor `start_line` past `int4`
 
