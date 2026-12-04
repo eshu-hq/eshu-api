@@ -119,7 +119,9 @@ func TestDocumentationPatternsPinTheirTerminals(t *testing.T) {
 		}
 		patterns[got] = true
 		// routes() registers one gated handler for an entry and its
-		// slash twin, so the twin's terminal is its entry's terminal.
+		// slash twin when it has one, so a twin's terminal is its
+		// entry's terminal (count and inventory have none; their slash
+		// spellings resolve to the findings twin above).
 		entry, ok := entries[strings.TrimSuffix(got, "/")]
 		if !ok {
 			t.Errorf("%s (%s): no D4 wave entry owns the pattern", path, got)

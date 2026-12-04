@@ -133,6 +133,7 @@ unlike the list route.
 Proofs, in `api/`:
 `TestDocumentationSelectorClaimsExactlyTheSixRoutes`,
 `TestDocumentationPatternsPinTheirTerminals`,
+`TestServeD4TerminatedIgnoresDocumentationPatterns`,
 `TestDocumentationSwitchLeavesOtherD4FamiliesForwarding`,
 `TestDocumentationFlagOffForwardsByteForByte`,
 `TestFindingsOnStillRequiresACoreOrigin`,

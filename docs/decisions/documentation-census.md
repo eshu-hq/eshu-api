@@ -124,7 +124,11 @@ verdicts stay core's, on the relay.
   `serveD4Terminated`. `api/repositories_compute.go` stays untouched.
 - `api/router.go` needs no edit: its D4 wave loop is family-agnostic and
   calls `d4FamilyTerminal` for every entry, registering one gated
-  handler for each route and its slash twin. The documentation leaf
+  handler for each route and, except for the two `d4SlashSkip`
+  literals (`findings/count` and `findings/inventory`), its slash twin.
+  Those two have no twin of their own: their slash spellings fall under
+  the findings list's twin (`findings/`) and reach the findings switch.
+  The documentation leaf
   edits `api/d4_family_terminal.go` (the one `case`) and the findings
   boot wiring (`cmd/eshu-api/findings_boot.go`), so it is not blocked
   on PR #699.

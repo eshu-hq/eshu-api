@@ -15,8 +15,9 @@ import "net/http"
 // flag switch through the per-route selector below. No route has a
 // graph leg.
 //
-// routes() registers one gated handler for an entry and its slash
-// twin, so the registration a request matches decides the spellings it
+// routes() registers one gated handler for an entry and, except for
+// the two d4SlashSkip literals (count and inventory), its slash twin,
+// so the registration a request matches decides the spellings it
 // serves: the findings list's slash twin carries findings/,
 // findings/count/, findings/inventory/, and any unmatched path under
 // findings/; the facts list's carries facts/*. The library answers
@@ -70,8 +71,9 @@ func (s *Server) documentationTerminal(path string) http.HandlerFunc {
 }
 
 // The routed terminals are the flag switches: OFF serves the D4 core
-// forward untouched (serveD4Terminated); ON serves the local lane. The two branches stay textually separate so the census can
-// certify the ON lane core-free.
+// forward untouched (serveD4Terminated); ON serves the local lane.
+// The two branches stay textually separate so the census can certify
+// the ON lane core-free.
 
 func (s *Server) serveDocumentationPacketFreshnessRouted(w http.ResponseWriter, r *http.Request) {
 	if s.findingsFlags.Documentation {
