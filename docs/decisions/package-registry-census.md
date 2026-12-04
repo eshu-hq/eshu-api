@@ -579,3 +579,118 @@ inventory, and #251 packages), the same shape as #251; the other three
   `docs/w5-latency.md`; absolute numbers ride live proof.
 - Read-only: the flipped path performs no writes.
 - Rollback: unset the flag. No data migrates.
+
+## Outcome (#249 dependencies list)
+
+#249 flips `GET /api/v0/package-registry/dependencies` behind
+`ESHU_API_PACKAGE_REGISTRY_COMPUTE`: one `case` in
+`packageRegistryWaveTerminal` (`api/package_registry_compute.go`),
+with the leaf code in `api/package_registry_compute_dependencies.go`
+(`servePackageRegistryDependenciesRouted`,
+`servePackageRegistryDependenciesLocal`). It is the third Graph + PG
+leaf (after #251 and #254) and the fifth flipped route of the family
+(after #252 count, #253 inventory, #251 packages, and #254 versions);
+the other two (`correlations`, `dependency-chains`) keep forwarding.
+
+- Store class: graph + PG, `needsDB=true`. The pinned handler
+  (`internal/query/package/registry/dependencies_handler.go`,
+  `listDependencies`) reads one page with `Neo4j.Run`
+  (`DependenciesCypher`: `(:PackageDependency)-[:DEPENDS_ON_PACKAGE]->(:Package)`,
+  selected by `package_id` or `version_id`, windowed by the
+  `(after_version_id, after_dependency_id)` cursor pair, ordered
+  `version_id`, `uid`, `LIMIT limit+1`), then attaches the collector
+  readiness envelope through `CollectorReadiness`
+  (`attachCollectorListReadiness`, `dependencies_handler.go:105`).
+  `collectorListReadiness` (`collector_readiness.go`) consults the
+  probe only on an EMPTY page; a non-empty page is classified
+  `ready_with_results` without it. Unlike packages there is no second
+  graph read: no version-count statement exists on this route.
+- Required parameters (handler order, all answered before any store
+  read): `limit` (1..200), at least one of `package_id` or
+  `version_id`, and `after_version_id` / `after_dependency_id` either
+  both present or both absent; each violation is a 400. When both
+  selectors are given the Cypher filters on both.
+- Why `needsDB=true`: same as #251. With no pool the library still
+  mounts this route and its readiness store errors, which the handler
+  turns into a 200 `readiness_unavailable` body where core, with a
+  pool, answers `ready_zero_results` or `not_configured`. Readiness
+  therefore requires `graphReady` AND `dbReady`; an unready pool is the
+  local 503, never a library answer
+  (`TestPackageRegistryDependenciesReadiness/db_unready` pins the
+  poolless library's `readiness_unavailable` 200 as the premise, then
+  proves the gate keeps it off the wire with zero library contact).
+- Grants: the only Postgres statement on this route is the readiness
+  probe over `collector_instances`, already in the vehicle grant
+  manifest (`internal/packageregistryread/grants.go`), so this leaf
+  changes no grant, no probe, and no pin. The shared key is the
+  all-scopes caller, so `packageRegistryDependenciesGate`
+  (`scoped_gates.go`) falls through its `access.Scoped()` check: the
+  `version_id` to owning-package anchor resolution and the scoped
+  correlation reads are never entered on this lane.
+- Boot posture unchanged (this leaf does not touch
+  `cmd/eshu-api/package_registry_boot.go`, `internal/packageregistryread`,
+  `server.go`, or `boot.go`).
+- Twins: no package-registry row is in `d4SlashSkip`, so
+  `/dependencies/` is registered on the same gated terminal. The
+  library mounts the exact path only, so the slash spelling answers
+  the library's local 404, byte-identical to the core forward (parity
+  corpus); `/api/v1/...` rides the alias middleware to the same
+  result.
+- Parity (`api/package_registry_dependencies_parity_test.go`, scripted
+  Postgres world from `api/package_registry_pg_helpers_test.go`, the
+  graph answered through the shared fake's `extra` hook): ON through
+  the lane vs the pinned library mounted directly behind the same
+  middleware, and the flag-OFF forward to a core origin running that
+  library vs ON, with per-leg core-origin counting. Corpus: both
+  Accepts; by `package_id`, by `version_id`, both together; truncation
+  at limit 1 and 2 with `next_cursor`, exact fit with none, max limit
+  200; the cursor pair mid-version, across versions, and past the end;
+  the ignored unknown parameter; the 400 shapes (missing, zero,
+  negative, over-max, non-numeric `limit`; no selector; either cursor
+  half alone; cursor without selector); the empty page over three
+  Postgres worlds (collector configured -> `ready_zero_results`, not
+  configured or another kind only -> `not_configured`, probe failure ->
+  the library's `readiness_unavailable` 200 with no backend text); a
+  graph read failure answering the fixed 500 and a deadline answering
+  the shared 5xx verdict; trailing-slash twin and v1 alias. Status,
+  every handler-set header, and the body compare exactly; no clock
+  field needed normalizing.
+- No Postgres on non-empty pages: the non-empty and 400 rows run over
+  a world whose collector is configured and assert zero readiness
+  probes and zero Postgres statements recorded; the zero-core serve
+  asserts one probe on the empty page and none on the non-empty one.
+- Deny: foreign and session credentials relay to core explicitly;
+  junk and no credential take the standing 401 with zero core
+  contact; the library is never entered by a non-shared-key class
+  (`TestPackageRegistryDependenciesDenyMatrix`, all four spellings).
+  The authorizer allow and deny observations and the matching dispatch
+  outcomes are pinned in `TestPackageRegistryDependenciesDenyTelemetry`.
+- Flag-OFF identity: every spelling forwards exactly once and returns
+  the core status, header, and body untouched, library never entered
+  (`TestPackageRegistryDependenciesFlagOffIdentity`, plus the vehicle
+  matrix, which now holds two unflipped rows to the forward and OFF
+  to all seven).
+- Zero-core: `RouteClaim{shared-key}` for
+  `Server.servePackageRegistryDependenciesLocal` with
+  `AssertNoCorePath`, plus the runtime proof (core counter, stub core,
+  and `http.DefaultTransport` tripwire all zero on the real library
+  serve).
+- Budget and readiness: a library that never answers under a short
+  budget answers the fixed 503 with `Retry-After: 1`, zero core
+  contact, dispatch filed as `local_retryable_503`; unready graph,
+  unready pool, and absent library answer the not-configured 503
+  (`local_503`), library untouched.
+- Telemetry: no new metric or span. `dispatchOutcome` is filed from the
+  written answer, the family authorizer observation rides
+  `servePackageRegistryLocalAs`, and the library span
+  `query.package_registry_dependencies` plus the dest's
+  `graphread.impact_graph_query` neo4j store span are the local
+  evidence. The library's Postgres probe emits no dest store span.
+- Latency (`api/package_registry_dependencies_bench_test.go`, 2000
+  iterations x3, dest-side only, fixed-body library vs stub core):
+  local 5.8-6.4 us/op vs relay 45.2-46.4 us/op. See
+  `docs/w5-latency.md`; absolute numbers ride live proof.
+- Read-only: the flipped path performs no writes; the library runs one
+  read-only graph query and one read-only existence probe.
+- Rollback: unset the flag. No data migrates; the forward returns byte
+  for byte (OFF leg of the dual differential).
