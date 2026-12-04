@@ -75,11 +75,11 @@
 #   excludes the family with -skip. Same gate as run-test; a
 #   ci-complete need.
 # - `live-impact` (census L8, epic eshu-hq/eshu-api#69) runs the combined
-#   impact live proof (cmd/eshu-api TestImpactCombinedLive) dual-store
-#   like live-postgres-status: its own throwaway PostgreSQL and Community
-#   Neo4j services, both live envs, under -race, failing on any skip.
-#   live-postgres excludes the proof (no graph there). Same gate as
-#   run-test; a ci-complete need.
+#   dual-store live proofs (cmd/eshu-api Test*CombinedLive: impact and
+#   secrets/IAM posture-summary) like live-postgres-status: its own
+#   throwaway PostgreSQL and Community Neo4j services, both live envs,
+#   under -race, failing on any skip. live-postgres excludes them (no
+#   graph there). Same gate as run-test; a ci-complete need.
 # - `auth-g2-fixtures` (eshu-hq/eshu-api#514 auth-G2 L1) runs the
 #   cmd/eshu-api TestFixture_AuthG2* differential suites (dest boot vs a
 #   reference coreserve mux on the pinned core DDL) against its own

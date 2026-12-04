@@ -71,7 +71,7 @@ stub core. Target `?scope_id=S`.
 
 ### Measured (2026-12-04, shared host, load avg ~18.6–19.8)
 
-Source: 9674818 plus the bench in the commit that adds this section
+Source: 1accd74 plus the bench in the commit that adds this section
 (no production code changed between them). The host was heavily
 loaded by other runs, so spread is wide; three alternating
 local/relay rounds of `-benchtime=2000x -count=3` from one compiled
