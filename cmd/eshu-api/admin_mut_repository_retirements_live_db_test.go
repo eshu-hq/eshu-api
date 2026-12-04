@@ -166,24 +166,6 @@ func rrEntry(t *testing.T, a skipAnswer) map[string]any {
 	return entry
 }
 
-// rrEntries returns every retirements entry of the answer.
-func rrEntries(t *testing.T, a skipAnswer) []map[string]any {
-	t.Helper()
-	raw, ok := a.body["retirements"].([]any)
-	if !ok || len(raw) == 0 {
-		t.Fatalf("answer has no retirements entry: %d %s", a.code, a.raw)
-	}
-	entries := make([]map[string]any, 0, len(raw))
-	for _, item := range raw {
-		entry, ok := item.(map[string]any)
-		if !ok {
-			t.Fatalf("entry is not an object: %v", item)
-		}
-		entries = append(entries, entry)
-	}
-	return entries
-}
-
 // rrTombstone reads the tombstone row for repo: state, phase, and the
 // rows_deleted ledger rendered as text (the ledger is a JSONB merge of
 // per-step counts, not a scalar).
