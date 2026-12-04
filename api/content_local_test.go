@@ -206,7 +206,7 @@ func TestContentLocalRefusesForeignRequests(t *testing.T) {
 	rec := httptest.NewRecorder()
 	f.srv.serveContentLocalAs(rec, contentAuthedPost(contentFilesReadPath+"/", `{}`, "application/json"), true, route)
 	if rec.Code != http.StatusOK || len(f.library.hits()) != 1 {
-		t.Fatalf("trailing-slash twin = %d, want the library (core's mux answers the twin in core-api)", rec.Code)
+		t.Fatalf("trailing-slash twin = %d, want the library (it answers the twin with core-api's own 404)", rec.Code)
 	}
 }
 
@@ -254,5 +254,47 @@ func TestContentLocalTerminalOutsideTheTable(t *testing.T) {
 	h(httptest.NewRecorder(), contentAuthedPost("/api/v0/content/files/list", `{}`, "application/json"))
 	if forwards != 1 || len(f.library.hits()) != 0 {
 		t.Fatalf("foreign path: forwards %d, library %d, want the forward only", forwards, len(f.library.hits()))
+	}
+}
+
+// TestContentLocalSubtreeAnswersCoreNotFound pins subtree parity for
+// every route in the table: the wave registers each route's
+// trailing-slash twin as a subtree pattern, so POST <route>/x and
+// <route>/x/y reach the route's terminal. Core's mux has no pattern for
+// them and answers net/http's standard 404, which the flag-off forward
+// relays; the flag-on lane answers those same bytes locally and never
+// reaches the library or the core. Every route's lane is driven
+// directly (so a search leaf inherits the proof before it flips), and a
+// flipped route is also driven through the production handler.
+func TestContentLocalSubtreeAnswersCoreNotFound(t *testing.T) {
+	t.Parallel()
+
+	want := httptest.NewRecorder()
+	http.NotFound(want, httptest.NewRequest(http.MethodPost, "/", nil))
+	for _, route := range contentComputeRoutes {
+		for _, path := range []string{route.path + "/x", route.path + "/x/y"} {
+			f := newContentComputeFixture(t, contentFixtureOptions{flags: map[string]string{route.envVar: "true"}, coreUnreachable: true})
+			lane := httptest.NewRecorder()
+			f.srv.contentLocalTerminal(route.path, func(http.ResponseWriter, *http.Request) {
+				t.Errorf("POST %s ran the forward with the flag on", path)
+			})(lane, contentAuthedPost(path, `{}`, "application/json"))
+			answers := map[string]*httptest.ResponseRecorder{"lane": lane}
+			if contentRouteFlipped[route.path] {
+				answers["handler"] = f.post(path, `{}`)
+			}
+			for via, rec := range answers {
+				if rec.Code != want.Code || rec.Body.String() != want.Body.String() {
+					t.Fatalf("POST %s (%s) = %d %q, want core's %d %q", path, via, rec.Code, rec.Body.String(), want.Code, want.Body.String())
+				}
+				for _, h := range []string{"Content-Type", "X-Content-Type-Options"} {
+					if got := rec.Header().Values(h); len(got) != 1 || got[0] != want.Header().Get(h) {
+						t.Fatalf("POST %s (%s) %s = %v, want %q", path, via, h, got, want.Header().Get(h))
+					}
+				}
+			}
+			if n := len(f.library.hits()); n != 0 {
+				t.Fatalf("POST %s reached the library %d times, want 0", path, n)
+			}
+		}
 	}
 }

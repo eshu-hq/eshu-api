@@ -93,12 +93,12 @@ func (s *Server) serveContentLocalAs(w http.ResponseWriter, r *http.Request, all
 	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
 	switch {
 	case !contentLibraryRequest(r, route):
-		// Defense in depth: the wave registers only the route and its
-		// twin, so this is unreachable through routes(); it keeps any
-		// future registration slip from handing the library a request
-		// outside the seven content POSTs.
-		writeError(sw, r, http.StatusNotFound, http.StatusText(http.StatusNotFound),
-			"eshu-api: unknown content compute route; no core routes are served")
+		// The wave registers each route's trailing-slash twin as a
+		// subtree pattern, so POST <route>/x arrives here. Core's mux
+		// has no pattern for it and answers net/http's standard 404,
+		// which the flag-off forward relays; answer the same bytes and
+		// never hand the library a request outside the content POSTs.
+		http.NotFound(sw, r)
 	case route.semantic && s.contentCompute.providerProfiles:
 		writeError(sw, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: content "+route.op+" compute is not configured: governed semantic provider profiles are not served locally")
@@ -122,9 +122,9 @@ func (s *Server) serveContentLocalAs(w http.ResponseWriter, r *http.Request, all
 }
 
 // contentLibraryRequest reports whether r may reach the library on
-// route: a POST on the route's exact path or its registered
-// trailing-slash twin (core-api's own mux answers the twin, so the
-// library answers it here too).
+// route: a POST on the route's exact path or its trailing-slash twin.
+// Core-api's mux (the library mux) has no twin pattern and answers the
+// twin with its own 404; the library answers it here the same way.
 func contentLibraryRequest(r *http.Request, route contentComputeRoute) bool {
 	if r.Method != http.MethodPost {
 		return false
