@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 
+	"go.opentelemetry.io/otel"
+
 	"github.com/eshu-hq/eshu-api/internal/contentread"
 )
 
@@ -76,6 +78,20 @@ func (s *contentSearchSides) same(t *testing.T, route, body, accept string, want
 	return on
 }
 
+// sameSpanned is same, and also fails unless the calls exported exactly
+// one eshu-api.content.local span for route, so a later scan of the
+// exported spans covers the flag-on call: a lane span taken from a shut
+// down otel global is dropped, and the scan would pass blind.
+func (s *contentSearchSides) sameSpanned(t *testing.T, canary *spanCanary, route, body, accept string, want int) contentAnswer {
+	t.Helper()
+	before := len(s.ended(t, canary))
+	got := s.same(t, route, body, accept, want)
+	if n := contentSpanCounts(s.ended(t, canary)[before:], route).local; n != 1 {
+		t.Errorf("POST %s %s (accept %q): %d eshu-api.content.local spans in the scanned window, want 1", route, body, accept, n)
+	}
+	return got
+}
+
 // captureDefaultLog replaces slog.Default for the test: the pinned
 // library writes its search warnings and partial lines there, not to the
 // logger dest hands the mux.
@@ -111,7 +127,8 @@ func captureDefaultLog(t *testing.T) *bytes.Buffer {
 //   - none of the contentCanaryValues strings reaches a dest log line,
 //     slog.Default, the metrics, or an exported span. Other request
 //     values are not asserted absent: the library's partial line
-//     carries budget_ms.
+//     carries budget_ms. Each flag-on call's span window must hold its
+//     own eshu-api.content.local span, so the span scan is not blind.
 //
 // It needs ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster;
 // the live-postgres-content CI job selects it by name and fails on a
@@ -127,14 +144,14 @@ func TestContentSearchDegradedLive(t *testing.T) {
 	sides := newContentSearchSides(t, h, "hash")
 
 	t.Run("budget spent under a table lock answers the same 200 partial", func(t *testing.T) {
-		assertContentSearchBudgetPartial(t, sides)
+		assertContentSearchBudgetPartial(t, sides, canary)
 	})
 	t.Run("grants revoked after boot degrade as the library does", func(t *testing.T) {
 		assertContentSearchRevoked(t, h, canary, defaultLog)
 	})
 	// Last: it leaves the substring indexes broken.
 	t.Run("substring indexes not ready answer the same 503", func(t *testing.T) {
-		assertContentSearchIndexNotReady(t, sides)
+		assertContentSearchIndexNotReady(t, sides, canary)
 	})
 
 	// The canary scan below covers the library's own partial line only
@@ -169,7 +186,7 @@ func assertContentSearchCanaryFree(t *testing.T, route string, on *contentDest, 
 // each content table while the unscoped search reads it, so every walk
 // statement ends on its statement_timeout and the page is partial on
 // every side.
-func assertContentSearchBudgetPartial(t *testing.T, sides *contentSearchSides) {
+func assertContentSearchBudgetPartial(t *testing.T, sides *contentSearchSides, canary *spanCanary) {
 	t.Helper()
 	for _, c := range []struct {
 		route, table, body string
@@ -192,7 +209,7 @@ func assertContentSearchBudgetPartial(t *testing.T, sides *contentSearchSides) {
 			t.Fatalf("lock %s: %v", c.table, err)
 		}
 		for _, accept := range []string{"", contentSearchEnvelopeAccept} {
-			got := sides.same(t, c.route, c.body, accept, http.StatusOK)
+			got := sides.sameSpanned(t, canary, c.route, c.body, accept, http.StatusOK)
 			for _, want := range c.want {
 				if !strings.Contains(got.body, want) {
 					t.Errorf("POST %s %s (accept %q) under lock = %s, want %s", c.route, c.body, accept, got.body, want)
@@ -209,21 +226,21 @@ func assertContentSearchBudgetPartial(t *testing.T, sides *contentSearchSides) {
 }
 
 // assertContentSearchIndexNotReady drives both readiness checks.
-func assertContentSearchIndexNotReady(t *testing.T, sides *contentSearchSides) {
+func assertContentSearchIndexNotReady(t *testing.T, sides *contentSearchSides, canary *spanCanary) {
 	t.Helper()
 	unscoped := `{"query":"` + contentSearchCanary + `"}`
 	scoped := `{"repo_id":"repo-search","query":"` + contentSearchCanary + `"}`
 	check := func(entities int) {
 		t.Helper()
 		for _, accept := range []string{"", contentSearchEnvelopeAccept} {
-			got := sides.same(t, contentFilesSearchPrefix, unscoped, accept, http.StatusServiceUnavailable)
+			got := sides.sameSpanned(t, canary, contentFilesSearchPrefix, unscoped, accept, http.StatusServiceUnavailable)
 			if !strings.Contains(got.body, "content substring indexes are not ready") {
 				t.Errorf("unscoped files search = %s, want the index-not-ready text", got.body)
 			}
-			sides.same(t, contentEntitiesSearchPrefix, unscoped, accept, entities)
+			sides.sameSpanned(t, canary, contentEntitiesSearchPrefix, unscoped, accept, entities)
 		}
-		sides.same(t, contentFilesSearchPrefix, scoped, "", http.StatusOK)
-		sides.same(t, contentEntitiesSearchPrefix, scoped, "", http.StatusOK)
+		sides.sameSpanned(t, canary, contentFilesSearchPrefix, scoped, "", http.StatusOK)
+		sides.sameSpanned(t, canary, contentEntitiesSearchPrefix, scoped, "", http.StatusOK)
 	}
 	sides.h.db.exec(t, `UPDATE content_substring_index_state SET state = 'building'`)
 	check(http.StatusServiceUnavailable)
@@ -235,9 +252,14 @@ func assertContentSearchIndexNotReady(t *testing.T, sides *contentSearchSides) {
 
 // assertContentSearchRevoked boots a flag-on server over its own
 // manifest role, then revokes one column: the boot probe has passed, so
-// the failure surfaces at request time.
+// the failure surfaces at request time. Each boot points the otel global
+// tracer at its own provider, which the subtest cleanup shuts down;
+// cleanup points the global back at the provider live before, so later
+// lane spans are still exported.
 func assertContentSearchRevoked(t *testing.T, h *contentLive, canary *spanCanary, defaultLog *bytes.Buffer) {
 	t.Helper()
+	live := otel.GetTracerProvider()
+	t.Cleanup(func() { otel.SetTracerProvider(live) })
 	for i, c := range []struct {
 		route, table, column, body string
 		status                     int
@@ -264,6 +286,9 @@ func assertContentSearchRevoked(t *testing.T, h *contentLive, canary *spanCanary
 			t.Errorf("POST %s: server %d %q, bare library over the same role %d %q", c.route, got.status, got.body, short.status, short.body)
 		}
 		window := canary.ended(t, on.rt.tel)[spansBefore:]
+		if n := contentSpanCounts(window, c.route).local; n != 1 {
+			t.Errorf("POST %s without %s.%s: %d eshu-api.content.local spans in the scanned window, want 1", c.route, c.table, c.column, n)
+		}
 		if !strings.Contains(g6aSpanText(window), "exception.message=") {
 			t.Errorf("POST %s without %s.%s recorded no span error", c.route, c.table, c.column)
 		}
