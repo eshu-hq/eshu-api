@@ -158,10 +158,17 @@ of 33 at full sibling defaults; its check validates that twelve-term
 prefix), and reuses an earlier lane's providers before building its
 own. The package-registry reader pool (#248-#254, its compute flag
 on) registers as `package_registry_read`, adds 2 at the default
-ceiling as the thirteenth and last term (53 of 33 at full sibling
-defaults; its check is the final full-sum validation), and reuses an
+ceiling as the thirteenth term (53 of 33 at full sibling defaults;
+its check validates that thirteen-term prefix), and reuses an
 earlier lane's providers, the findings reader's included, before
 building its own.
+The content reader pool (`eshu-hq/eshu-api#400`-`#406`, any content
+compute flag on with a shared key) registers as `content_read`, adds 2
+at the default ceiling as the fourteenth and last term of the same
+joint primary-line check (55 of 33 at full sibling defaults; it
+validates the full sum), and reuses an earlier lane's providers, the
+findings and package-registry readers' included, before building its
+own.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity

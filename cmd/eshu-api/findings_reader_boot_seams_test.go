@@ -6,9 +6,10 @@ package main
 // Findings reader runtime seams (epic eshu-hq/eshu-api#69
 // findings drive PR1): the memoized source, the twelve-term
 // primary-line budget (this lane is the twelfth term, so it validates
-// the twelve-term prefix; the package-registry reader opens after it
-// and validates the full sum), the probe policy and its closed reasons, the
-// telemetry reuse order, and the boot refusals. Mirrors the
+// the twelve-term prefix; the package-registry and content readers
+// open after it, and the content reader validates the full sum), the
+// probe policy and its closed reasons, the telemetry reuse order, and
+// the boot refusals. Mirrors the
 // repositories reader suite (repositories_reader_boot_seams_test.go)
 // with the repositories reader as the twelfth term's predecessor.
 

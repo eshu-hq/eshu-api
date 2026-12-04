@@ -263,10 +263,12 @@ log and a span error, not 500.
 
 - **Ceilings** — default 2, minimum 2, primary line. Design values, not measured.
 - **Arithmetic** (`internal/poolbudget/primary.go`) — share is `(1000 - 873 - 60) / (1 + 1) = 33`
-  per replica. Full-default demand before content was 49 across eleven consumers. Content adds the twelfth
-  term: `49 + 2 = 51` of 33, eighteen over. Enabling everything at once is refused at boot.
+  per replica. Full-default demand before content is 51 across twelve consumers (49 across eleven
+  until the findings reader, `eshu-hq/eshu-api#708`, opened before content). Content adds the
+  thirteenth term: `51 + 2 = 53` of 33, twenty over. Enabling everything at once is refused at boot.
 - PR-1 adds the term to `primary.go`, re-pins `budget_test.go`, and adds content demand to the joint
-  `SaturatingAdd` boot check. Content opens last, so only its own check sums all twelve terms.
+  `SaturatingAdd` boot check. Content opens last, after the findings reader, so only its own check
+  sums all thirteen terms.
   `internal/poolbudget/doc.go` and `budget_test.go` stopped at ten consumers and 47 (code-content
   was missing); the same change fixes both.
 - Correction (append-only, dated 2026-12-04): this block is a design-time record. Code-content landed
@@ -317,7 +319,7 @@ Source facts at the pin:
   explicit.
 - Rollback inverse: flag off forwards again byte for byte. No data migrates and no other family
   moves. With all seven off, no pool opens and no mux is built. Code rollback removes the mount seam
-  and the twelfth budget term.
+  and the thirteenth budget term.
 
 ## Proof checklist (required; ticked by the last content PR)
 
