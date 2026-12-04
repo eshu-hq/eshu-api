@@ -214,16 +214,34 @@ type packageRegistryPGStmt struct {
 func (s *packageRegistryPGStmt) Close() error  { return nil }
 func (s *packageRegistryPGStmt) NumInput() int { return -1 }
 
+// Exec records the statement text before failing, so an accidental
+// write shows up in a leaf's statements()-is-empty assertion.
 func (s *packageRegistryPGStmt) Exec([]driver.Value) (driver.Result, error) {
+	w := s.conn.world
+	w.mu.Lock()
+	w.stmts = append(w.stmts, s.query)
+	w.mu.Unlock()
 	return nil, fmt.Errorf("package registry pg fake: writes are not supported")
 }
 
+// Query is the context-free fallback; database/sql prefers
+// QueryContext below, so it only runs for a driver caller without one.
 func (s *packageRegistryPGStmt) Query(args []driver.Value) (driver.Rows, error) {
+	return s.QueryContext(context.Background(), packageRegistryNamedValues(args))
+}
+
+// QueryContext threads the caller's context into the conn read, so a
+// cancelled context fails the prepared path the same as the direct one.
+func (s *packageRegistryPGStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+	return s.conn.QueryContext(ctx, s.query, args)
+}
+
+func packageRegistryNamedValues(args []driver.Value) []driver.NamedValue {
 	named := make([]driver.NamedValue, len(args))
 	for i, v := range args {
 		named[i] = driver.NamedValue{Ordinal: i + 1, Value: v}
 	}
-	return s.conn.QueryContext(context.Background(), s.query, named)
+	return named
 }
 
 // packageRegistryPGTx lets read-only snapshot transactions open.
@@ -249,4 +267,30 @@ func (r *packageRegistryPGRows) Next(dest []driver.Value) error {
 	copy(dest, r.vals[r.pos])
 	r.pos++
 	return nil
+}
+
+// TestPackageRegistryPGHelperRecordsExecAndHonorsContext pins that the
+// fake records a write attempt before refusing it and that the
+// prepared read path sees a cancelled caller context.
+func TestPackageRegistryPGHelperRecordsExecAndHonorsContext(t *testing.T) {
+	t.Parallel()
+	world := newPackageRegistryPGWorld()
+	db := packageRegistryPGDB(t, world)
+	const write = "INSERT INTO x VALUES (1)"
+	if _, err := db.ExecContext(context.Background(), write); err == nil {
+		t.Fatal("Exec err = nil, want the writes-not-supported failure")
+	}
+	if stmts := world.statements(); len(stmts) != 1 || stmts[0] != write {
+		t.Errorf("statements = %q, want the recorded Exec %q", stmts, write)
+	}
+	stmt, err := db.PrepareContext(context.Background(), "SELECT 1")
+	if err != nil {
+		t.Fatalf("prepare: %v", err)
+	}
+	defer func() { _ = stmt.Close() }()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := stmt.QueryContext(ctx); err == nil {
+		t.Error("prepared QueryContext on a cancelled context err = nil, want context.Canceled")
+	}
 }

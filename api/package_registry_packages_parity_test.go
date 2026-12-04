@@ -244,8 +244,9 @@ func TestPackageRegistryPackagesParity(t *testing.T) {
 // ready_zero_results, not configured answers not_configured, and a
 // failing probe answers the library's own readiness_unavailable 200.
 // Each leg compares the lane to the direct mount (and to the core
-// forward) byte for byte, and the probe ran exactly once per empty
-// request on the library path.
+// forward) byte for byte. The exactly-one-probe-per-empty-request
+// count is not asserted here (the differential serves each row more
+// than once); it is pinned in TestPackageRegistryPackagesOnUsesNoCore.
 func TestPackageRegistryPackagesParityEmptyPageReadiness(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
