@@ -80,9 +80,9 @@ var contentLiveFlipped = map[string]bool{
 	"/api/v0/content/entities/search": true,
 
 	// Dockerfile-installs and php-config search (leaf PR-3b: #400, #406).
-	"/api/v0/content/dockerfile-installs/search": false,
+	"/api/v0/content/dockerfile-installs/search": true,
 
-	"/api/v0/content/php-config/search": false,
+	"/api/v0/content/php-config/search": true,
 }
 
 // flattenContentCorpora concatenates the rows of corpora in order.
