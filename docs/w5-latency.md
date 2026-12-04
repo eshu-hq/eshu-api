@@ -227,3 +227,16 @@ relay ~44.3-45.0 us/op, so local ran below the relay bound; absolute
 numbers ride the escrowed live proof (package-registry census, #253
 outcome). An earlier run under host load read 8.1-13.1 vs 76.5-85.2
 us/op; the paired ratio held.
+
+## Package registry #251 packages list (paired bench, dest-side only)
+
+`BenchmarkPackageRegistryPackagesLocalRead` vs
+`BenchmarkPackageRegistryPackagesRelayRead`
+(`api/package_registry_packages_bench_test.go`) pairs the flag-ON
+local lane against the flag-OFF forward for the flipped route (`GET
+/api/v0/package-registry/packages`) through the same production
+chain and the same fixed-body/stub-core isolation. Dest-side cost
+only, 2000 iterations x3: local ~5.9-6.5 us/op vs relay ~44.6-45.6
+us/op, so local ran below the relay bound; graph and Postgres time
+are excluded and absolute numbers ride the escrowed live proof
+(package-registry census, #251 outcome).

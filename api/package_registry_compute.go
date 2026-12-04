@@ -19,12 +19,15 @@ import (
 // untouched d4ReadGate — the repositories shape
 // (api/repositories_compute.go).
 //
-// This is the vehicle: it flips nothing. Flag OFF (default) and flag
-// ON both leave every package-registry row on serveD4Terminated, the
-// core forward, and the library is never touched. Each leaf later
-// adds one `case` per path in packageRegistryWaveTerminal, pointing
-// that route at servePackageRegistryLocalAs. Once a leaf flips a
-// route, ON never falls back to core on it: a missing library or an
+// The lane started as a vehicle that flipped nothing; each leaf then
+// added one `case` per path in packageRegistryWaveTerminal, pointing
+// that route at servePackageRegistryLocalAs. Flag OFF (default)
+// leaves every package-registry row on serveD4Terminated, the core
+// forward, and the library is never touched. Flag ON serves only the
+// rows in that switch (the flip set pinned in
+// api/package_registry_flipset_test.go); every other row still
+// forwards. Once a leaf flips a route, ON never falls back to core
+// on it: a missing library or an
 // unready store answers the local 503, never the relay (ADR-0002
 // binary ownership). The readiness gate guarantees only that the boot
 // never hands the library a nil Graph or DB, so its unconfigured
@@ -173,6 +176,8 @@ func (s *Server) packageRegistryWaveTerminal(entry d4Route) http.HandlerFunc {
 		return s.servePackageRegistryPackagesCountRouted
 	case packageRegistryPackagesInventoryPath:
 		return s.servePackageRegistryPackagesInventoryRouted
+	case packageRegistryPackagesPath:
+		return s.servePackageRegistryPackagesRouted
 	default:
 		return s.serveD4Terminated
 	}

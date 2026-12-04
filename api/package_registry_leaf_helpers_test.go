@@ -356,7 +356,15 @@ func assertPackageRegistryParity(t *testing.T, name string, got, want *httptest.
 // cannot pass. fake is the shared scripted graph.
 func runPackageRegistryDualDifferential(t *testing.T, route string, inputs []packageRegistryParityInput, fake *packageRegistryFakeGraph) {
 	t.Helper()
-	library := packageRegistryLibraryOver(t, nil, fake)
+	runPackageRegistryDualDifferentialOver(t, route, inputs, packageRegistryLibraryOver(t, nil, fake))
+}
+
+// runPackageRegistryDualDifferentialOver is the same two legs over a
+// caller-built library: a PG-legged leaf builds it over its scripted
+// Postgres world (api/package_registry_pg_helpers_test.go) and its
+// graph fake.
+func runPackageRegistryDualDifferentialOver(t *testing.T, route string, inputs []packageRegistryParityInput, library http.Handler) {
+	t.Helper()
 	h := newPackageRegistryHarness(t, library, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(h.srv.instrumented(viaNative, library)), DefaultV0Sunset)

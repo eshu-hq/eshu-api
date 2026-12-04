@@ -164,9 +164,9 @@ func TestPackageRegistryTerminalSeamKeepsRepositories(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Body.String() != `{"repos":true}` {
 		t.Errorf("repositories list: %d %s, want the repositories library answer", rec.Code, rec.Body.String())
 	}
-	rec = serveRepositoriesGet(handler, "/api/v0/package-registry/packages")
+	rec = serveRepositoriesGet(handler, "/api/v0/package-registry/dependency-chains")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-		t.Errorf("package-registry packages: %d %s, want the forwarded core answer", rec.Code, rec.Body.String())
+		t.Errorf("package-registry dependency-chains: %d %s, want the forwarded core answer", rec.Code, rec.Body.String())
 	}
 	if repos.callCount() != 1 || pkgs.callCount() != 0 || core.hits != 1 {
 		t.Errorf("repos=%d pkgs=%d core=%d, want 1/0/1", repos.callCount(), pkgs.callCount(), core.hits)
