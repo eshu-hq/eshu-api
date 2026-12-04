@@ -240,3 +240,16 @@ only, 2000 iterations x3: local ~5.9-6.5 us/op vs relay ~44.6-45.6
 us/op, so local ran below the relay bound; graph and Postgres time
 are excluded and absolute numbers ride the escrowed live proof
 (package-registry census, #251 outcome).
+
+## Package registry #254 versions list (paired bench, dest-side only)
+
+`BenchmarkPackageRegistryVersionsLocalRead` vs
+`BenchmarkPackageRegistryVersionsRelayRead`
+(`api/package_registry_versions_bench_test.go`) pairs the flag-ON
+local lane against the flag-OFF forward for the flipped route (`GET
+/api/v0/package-registry/versions`) through the same production
+chain and the same fixed-body/stub-core isolation. Dest-side cost
+only, 2000 iterations x3: local ~5.7-6.5 us/op vs relay ~44.3-45.4
+us/op, so local ran below the relay bound; graph and Postgres time
+are excluded and absolute numbers ride the escrowed live proof
+(package-registry census, #254 outcome).
