@@ -7,6 +7,9 @@ import (
 	"io"
 	"log/slog"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/findingsread"
 )
 
 // bootLaneRefusalSeeds drive build() legs that refuse the boot: one
@@ -48,6 +51,13 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 	"repositories": {
 		"ESHU_API_REPOSITORIES_COMPUTE":  "1",
 		"ESHU_API_REPOSITORIES_READ_DSN": ":::bogus:::",
+	},
+	"findings": {
+		api.SecretsIAMComputeEnvVar:     "1",
+		findingsread.DSNEnv:             ":::bogus:::",
+		"ESHU_API_STATUS_COMPUTE":       "",
+		"ESHU_API_IMPACT_COMPUTE":       "",
+		"ESHU_API_REPOSITORIES_COMPUTE": "",
 	},
 }
 
