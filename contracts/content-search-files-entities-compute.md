@@ -40,6 +40,15 @@ byte for byte. Scoped tokens, OIDC bearers and session cookies keep relaying; no
 junk cookie keep the dest 401. Subtree spellings (`<route>/x`) answer core's `404 page not found`
 on both sides. Rollback is the flag; no data migrates.
 
+The content reader pool opens only with a content flag on, a valid local embedder value, a blank or
+`production` `ESHU_QUERY_PROFILE`, a shared key and a set `ESHU_API_CONTENT_READ_DSN`; the library
+mux is built only after the boot probe reports the role compatible. With a content flag on, an
+invalid embedder value or an `ESHU_QUERY_PROFILE` in eshu-api's environment that is neither blank
+nor `production` refuses boot. With no shared key every content route answers 401. With a non-empty
+`ESHU_SEMANTIC_PROVIDER_PROFILES_JSON` and the embedder unset or blank, a flipped ON route here
+answers the local 503. The pool is the fourteenth primary-line term (demand 55 of a share of 33 at
+the sibling defaults).
+
 The declared header delta (`Sunset`, `/api/v1/`) and framing delta
 (`Content-Length`/`Transfer-Encoding`) in `contracts/content-point-reads-wave.md` apply to these
 two routes unchanged. `TestContentSearchFlagChangeAltersOnlyFraming` pins the framing delta for
@@ -55,6 +64,8 @@ flag off (the forward to a reference core origin) and flag on with the core orig
 | Flags off; flag on with zero core hits; relayed credentials; 401s; unset DSN; subtree; `/api/v1/` and `Sunset` skew | `TestContentFlippedRoutesLive`, over the corpus rows of both routes |
 | No other path reaches the library handler | `TestContentSeamFlippedRoutesOnly`, `TestContentLocalSubtreeAnswersCoreNotFound` |
 | Library differential: success, 400, 404, 409, 500, selectors, repository sets, limit, offset, cursor, truncation, trailing slash | `TestContentDifferentialLive` with `content_corpus_files_search_test.go` and `content_corpus_entities_search_test.go` |
+| Every row again with the envelope `Accept`: 200, the ambiguous 409 and `rank_cursor` 400s enveloped, every other status the plain bytes | `TestContentDifferentialLive`, `TestContentFlippedRoutesLive` (`content_envelope_live_test.go`) |
+| 16 concurrent callers on the default pool, under `-race`, get the forward's answers (allowance below) | `TestContentFlippedRoutesLive` (`content_flipped_burst_live_test.go`) |
 | Grant sufficiency and per-column necessity; rerank equivalence across embedder values | `TestContentDifferentialLive` (`assertContentRequestNecessity`, `assertContentRerankEquivalence`) |
 | Deterministic budget partial, plain and enveloped | `TestContentSearchDegradedLive` |
 | Substring indexes not ready: 503 on both sides | `TestContentSearchDegradedLive` |
@@ -64,6 +75,12 @@ flag off (the forward to a reference core origin) and flag on with the core orig
 | Spans, metrics, logs with request-body canaries | `TestContentFlippedTelemetryLive`, `TestContentSearchDegradedLive` |
 | Request integers past `int4`: parity, no store-error record, number absent from logs, metrics, spans | `TestContentSearchCursorOverflowLive` |
 | No governance-audit row | `TestContentMuxDepsCarryNoResolverOrAudit`; the live row counts are observations only |
+
+Burst allowance: an unscoped search runs under a clock (the walk's work budget, and on files the
+snippet re-read's statement timeout), so under load one of those rows may answer a declared budget
+partial, or the same page without snippets. The burst accepts only those two answers, only on
+unscoped 200 rows, logs how many it saw, and still requires each row to match the forward at least
+once (`content_flipped_burst_budget_test.go`).
 
 ## Library behaviour behind these rows
 
@@ -79,6 +96,9 @@ tests assert statuses and parity; the default and zero clamps are read from the 
 - The unscoped files search checks both substring readiness functions, and entities only the first:
   with the lowercase trigram index dropped, files answers 503 and entities 200.
 - A failed snippet re-read answers 200 without `match_snippet` and `match_line`.
+- With the envelope `Accept`, 200, the ambiguous-selector 409 and the `rank_cursor` refusals
+  (400 and the window 409) are enveloped. Every other 400, the 404, the 500 and the
+  index-not-ready 503 answer the same bytes as without it.
 - The rank walk window is the first 200 lexical rows. A change inside it answers 409; a change past
   it leaves the cursor valid. A cursor minted on one side resumes on the other.
 - An unscoped entity cursor with `start_line` beyond `int4` answers 200: the library clamps it to the

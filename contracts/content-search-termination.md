@@ -53,6 +53,16 @@ core judges them on the forwarded call.
   inside RequireAuth, keyless callers keep the 401, and no
   public-registration change rides this lane.
 
+## Local compute (dark, epic eshu-hq/eshu-api#69)
+
+`files/search` and `entities/search` each have a content compute flag
+(`ESHU_API_CONTENT_FILES_SEARCH_COMPUTE`,
+`ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE`; eshu-hq/eshu-api#405, #402),
+off by default. Off is the forward above, byte for byte. On, the
+shared-key leg of that route no longer reaches core:
+`contracts/content-search-files-entities-compute.md` is the record. The
+other two search routes always forward on this build.
+
 ## D0 / wiring evidence
 
 - `TestContentSearchWaveFrozen`: the wave is exactly the four pinned

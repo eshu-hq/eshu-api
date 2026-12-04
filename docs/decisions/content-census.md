@@ -1,14 +1,15 @@
 # Content census — design record for `POST /api/v0/content/*` (#400-#406)
 
 **Status** — design and census record. PR-1 built the pool, grants, probe and mount seam; PR-2
-flipped the three point reads dark (see "Point reads proof (PR-2)"). No flag is enabled on any
-deployment. It records the binding design ruling ([eshu-api#69 comment
+flipped the three point reads dark (see "Point reads proof (PR-2)"); PR-3a flipped files and
+entities search dark (see `contracts/content-search-files-entities-compute.md`). No flag is enabled
+on any deployment. It records the binding design ruling ([eshu-api#69 comment
 7397169629](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7397169629)) and the read
 surface the later PRs must match. A later [ruling
 amendment](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7397641178) is recorded
-verbatim in the sections it changes. The three point reads serve locally only with their flag on;
-the four searches still relay to core. A lane that moves must diff against these tables and update
-them in the same change.
+verbatim in the sections it changes. The three point reads and files and entities search serve
+locally only with their flag on; dockerfile-installs and php-config search still relay to core. A
+lane that moves must diff against these tables and update them in the same change.
 
 Correction (append-only, dated 2026-12-04): PR-1 has since built the pool, probe, flags, boot and
 mount seam, so "nothing in this record is built" no longer holds for those. No route is flipped,
@@ -21,6 +22,12 @@ route is flipped, all seven still relay to core" above no longer holds for `file
 `files/lines` and `entities/read`. With its flag on, each answers a shared-key request locally (or
 the local 503 for a missing piece) and never forwards it. The four searches still relay to core.
 Live enablement is still blocked.
+
+Correction (append-only, dated 2026-12-04, PR-3a): `files/search` and `entities/search` are now
+flipped too, so "The four searches still relay to core" above no longer holds for those two. With
+its flag on, each answers a shared-key request locally (or the local 503 for a missing piece) and
+never forwards it. `dockerfile-installs/search` and `php-config/search` still relay to core. Live
+enablement is still blocked.
 
 **Pins** (`go.mod`) — `github.com/eshu-hq/eshu/go/coreserve v0.8.0` and `github.com/eshu-hq/eshu/go`
 `v0.0.0-20261202222436-ee2db95fe2ec`. Source paths below are relative to the second module; `Q/`
