@@ -42,10 +42,13 @@ Anything marked UNVERIFIED was not proven from code or from the probe.
   below. A failed gate defers only that leaf. The blocker is then an
   upstream bound in eshu-hq/eshu. No destination-side concurrency cap
   or queue.
-- Wiring needs no `api/router.go` edit: the D4 wave loop is
-  family-agnostic and calls `d4FamilyTerminal`. The IaC leaf adds one
-  `case` in `api/d4_family_terminal.go` and the boot wiring in
-  `cmd/eshu-api/d4_lanes_boot.go`, so it is not blocked on PR #699.
+- Wiring needs no `api/router.go` edit. The six routes are not D4 wave
+  entries, so `d4FamilyTerminal` never sees them: they register inside
+  `RequireAuth` on `iacWriteThrough` (`api/iac.go`), which hands a
+  request to the IaC selector (`api/findings_iac.go`) by the pattern the
+  router matched. The boot wiring is the findings boot
+  (`cmd/eshu-api/findings_boot.go`), so the lane is not blocked on PR
+  #699.
 
 ## Read or mutation
 
@@ -267,14 +270,40 @@ fixtures only.
   (`writeError`).
 - Store text never reaches the client. A client cancel records 499.
   A reader fence or graph outage maps to 503 with `Retry-After`; a
-  graph deadline maps to 504 (`writeIaCReadFailure`). A PostgreSQL
-  deadline, including the seam's request budget, answers the fixed
-  500; the seam writes its own 503 only when the library wrote
-  nothing. Expiry during the ignored `ListRepositories` call or
+  graph deadline (the runner's own statement budget or a server-side
+  timeout) maps to 504 (`writeIaCReadFailure`). A caller deadline that
+  expires inside the graph leg, including the seam's request budget,
+  answers the fixed 500 "IaC resource graph read failed", as core
+  does. A PostgreSQL deadline, including the seam's request budget,
+  answers the fixed 500; the seam writes its own 503 only when the
+  library wrote nothing. Expiry during the ignored `ListRepositories` call or
   during `Analyze` can still answer 200.
 - Dead selector errors, including an ambiguous selector, are 400.
 - The graph errors resources sees come from `graphread.CoreGraphError`,
   which matches core's sentinels by text.
+- Arbiter ruling (resources live claim): this `CoreGraphError` text
+  bridge is accepted for `GET /api/v0/iac/resources`. Three tests run
+  through the real pinned handler and a real `graphread.QueryRunner`
+  and are its drift guard on every coreserve or parent pin bump
+  (`api/iac_compute_graph_status_test.go`): graph unavailable answers
+  503 with `Retry-After`, graph deadline answers 504, and an
+  unclassified failure answers the fixed 500. Changing the bridge text
+  turns the first two into the 500, so a moved sentinel fails there.
+- Budget expiry inside the graph leg: possible. The PostgreSQL legs
+  finish first, then the 30 s seam budget can run out during the
+  hydration statement. The findings runner is derived by
+  `graphread.QueryRunner.ForFindingsLane`, which applies core's
+  caller-deadline policy (`docs/decisions/secrets-iam-graph-errors.md`,
+  "Deadlines inside the graph leg"): the expired plain caller deadline
+  passes through as the raw `context.DeadlineExceeded`, which core's
+  handler maps to no status, so the answer is the fixed 500 "IaC
+  resource graph read failed", as core answers it. 504 stays only the
+  runner's own statement budget or a server-side timeout. The seam's
+  503 does not apply because the library wrote. The boot and the test
+  fakes derive the runner through the same method, so a fake cannot
+  drop the policy. Proven by
+  `TestIaCResourcesBudgetExpiresInsideTheGraphLeg`, which answers 504
+  when the policy is removed from `ForFindingsLane`.
 
 ## Consistency
 
@@ -363,6 +392,45 @@ Each flip leaf adds one selector case per route, a `RouteClaim` zero-core
 entry, a differential suite, and trailing-slash parity. Rollback is
 the flag: off restores the forward, with no data migration.
 
+## Implementation status (L1–L6)
+
+Landed dark behind `ESHU_API_IAC_COMPUTE` for resources and the four
+management POSTs; dead (L7) is not started and keeps its forward.
+
+- L1: `internal/findingsread/grants_iac.go` with its digest pin
+  (`grants_iac_pin_test.go`). It is the union above minus the dead-only
+  rows: no `content_files`, no `iac_reachability_rows`, and
+  `ingestion_scopes` carries only `active_generation_id` and
+  `scope_id` (`payload` and `scope_kind` serve the dead repository
+  catalog alone).
+- L2–L5: one selector case per route in `api/findings_iac.go`.
+  `iacWriteThrough` (`api/iac.go`) hands the request to it on the
+  pattern the router matched (`r.Pattern`), so `api/router.go` and
+  `RequireAuth` are unchanged. `api/iac_compute_pattern_test.go` pins
+  every registered IaC pattern and slash twin to its terminal.
+  The db-ready gate covers all five; the graph-ready gate covers
+  resources alone.
+- L6: `TestIaCResourcesCombinedLive`
+  (`cmd/eshu-api/findings_iac_combined_live_test.go`, on the shared
+  findings dual-store harness, live-impact job) boots the real binary
+  against PostgreSQL and Community Neo4j. It proves the role sufficient
+  for all five routes and every one of its 25 IaC columns necessary,
+  including the `infra_resource_entity_dirty_repos.repo_id` grant
+  (without it the `NOT EXISTS (SELECT 1 ...)` probe is `42501` and
+  resources answers the fixed 500), and the graph leg for all three
+  labels.
+- Finding 4 is answered for the span name: `findingsOpenGraph` derives
+  the findings mux's runner with `graphread.FindingsSpanName`
+  (`graphread.findings_graph_query`, from the posture-summary leaf), so
+  IaC reads no longer look like impact reads. The four slots stay
+  shared with the impact lane by design. Finding 5 is answered: the pool
+  connector emits one `findings read` span per statement for every
+  store the library builds from `CoreServeDeps.DB`, inventory and
+  reachability included.
+- Measured: a PostgreSQL statement that outlives the request budget
+  answers the library's fixed 500 on all five routes
+  (`TestIaCPostgresDeadline`).
+
 ## Findings against the ruling
 
 None overturns it. Each needs an answer in the leaf named.
@@ -400,7 +468,11 @@ None overturns it. Each needs an answer in the leaf named.
    UNVERIFIED for any deployment.
 4. **Query plans and timings** on production-size data are UNVERIFIED,
    notably the not-ready inventory CTE and the drift count.
-5. **Graph config** for resources, as for the other graph lanes.
+5. **Graph config** for resources, as for the other graph lanes. The
+   shared graph credential is extended to resources by owner consent
+   recorded at
+   https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7398694517,
+   for the QA environment only, not production.
 
 ## Rollback
 

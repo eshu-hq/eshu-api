@@ -218,3 +218,39 @@ func TestQueryRunner_WithCoreCallerDeadlineDerives(t *testing.T) {
 	_, err = base.Run(ctx, "MATCH (n) RETURN n", nil)
 	wantDeadlineFace(t, err)
 }
+
+// TestForFindingsLaneAppliesSpanNameAndCallerDeadlinePolicy pins the
+// one findings derivation the boot and every findings test fake share:
+// the findings span name plus core's caller-deadline policy, on the
+// source's own sessions and slots. A plain caller deadline that expires
+// before the statement returns the raw context.DeadlineExceeded.
+func TestForFindingsLaneAppliesSpanNameAndCallerDeadlinePolicy(t *testing.T) {
+	t.Parallel()
+
+	var nilRunner *QueryRunner
+	if got := nilRunner.ForFindingsLane(); got != nil {
+		t.Fatalf("nil ForFindingsLane = %v, want nil", got)
+	}
+
+	src, err := NewSource(&fakeFactory{}, smallConfig(t))
+	if err != nil {
+		t.Fatalf("NewSource: %v", err)
+	}
+	base := src.QueryRunner()
+	derived := base.ForFindingsLane()
+	if derived == base || base.callerDeadlineRaw || base.storeSpanName() != ImpactSpanName {
+		t.Fatal("ForFindingsLane must return a new runner and leave the source unchanged")
+	}
+	if !derived.callerDeadlineRaw || derived.storeSpanName() != FindingsSpanName {
+		t.Fatalf("derived span %q policy %v, want %q with the core caller-deadline policy",
+			derived.storeSpanName(), derived.callerDeadlineRaw, FindingsSpanName)
+	}
+	if derived.slots != src.query.slots || derived.sessions != base.sessions {
+		t.Fatal("derived runner must share the source's slots and sessions")
+	}
+
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	_, err = derived.Run(ctx, "MATCH (n) RETURN n", nil)
+	wantRawDeadline(t, err)
+}

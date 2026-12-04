@@ -37,9 +37,10 @@ const graphReadPoolCloser = "graph_read"
 // Consent set: only lanes whose use of the shared graph-read
 // credential has a recorded owner sign-off may ask
 // (internal/graphread/doc.go, "Security boundary"). The findings lane
-// asks under ESHU_API_SECRETS_IAM_COMPUTE alone (findingsNeedsGraph),
-// for the posture-summary grant section (eshu-hq/eshu-api#271), under
-// the owner consent recorded at
+// asks under ESHU_API_SECRETS_IAM_COMPUTE, for the posture-summary grant
+// section (eshu-hq/eshu-api#271), or ESHU_API_IAC_COMPUTE, for
+// GET /api/v0/iac/resources (eshu-hq/eshu-api#230) (findingsNeedsGraph),
+// under the owner consent recorded at
 // https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7398694517,
 // which covers the QA environment only, not production. Its runner is
 // the shared QueryRunner with the findings span name and core's

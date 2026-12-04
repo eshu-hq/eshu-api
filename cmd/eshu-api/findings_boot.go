@@ -21,8 +21,9 @@ import (
 // docs/decisions/secrets-iam-census.md and its binding arbiter
 // ruling). One mux serves the documentation, secrets/IAM, and IaC
 // families over one reader pool (findings_reader_boot.go) and, for the
-// graph-legged secrets/IAM posture-summary route, the shared graphread
-// runtime — no second driver, no second semaphore. The mux shares the boot's scoped-token chain with
+// graph-legged routes (secrets/IAM posture-summary and IaC resources),
+// the shared graphread runtime — no second driver, no second semaphore.
+// The mux shares the boot's scoped-token chain with
 // the sibling muxes, so it judges credentials identically;
 // GovernanceAudit stays nil, so the local lane appends no read-authz
 // audit rows. Later family PRs extend this file and their own
@@ -65,7 +66,8 @@ func applyFindingsLanes(b *boot, srv *api.Server, getenv func(string) string, ap
 //     no graph or reader pool opens; flipped routes answer the local
 //     503.
 //   - The graph step runs only when an ON family has a flipped
-//     graph-legged route (findingsNeedsGraph: the secrets/IAM flag),
+//     graph-legged route (findingsNeedsGraph: the secrets/IAM or IaC
+//     flag),
 //     before the reader, so an invalid graph config refuses before any
 //     pool opens. Absent graph config leaves the graph not-ready: the
 //     graph-legged route answers the local 503 while the PG-only routes
@@ -125,20 +127,24 @@ func applyFindingsCompute(srv *api.Server, getenv func(string) string, apiKey st
 
 // findingsNeedsGraph reports whether an ON family has a flipped
 // graph-legged route: secrets/IAM posture-summary reads the
-// GRANTS_ACCESS_TO edges (eshu-hq/eshu-api#271). The documentation
-// family and the IaC flags flip no graph-legged route yet, so they
-// alone never touch the graph runtime. ESHU_API_SECRETS_IAM_COMPUTE is
+// GRANTS_ACCESS_TO edges (eshu-hq/eshu-api#271), and the IaC flag flips
+// GET /api/v0/iac/resources, whose hydration reads the Terraform nodes
+// (eshu-hq/eshu-api#230). The documentation family and the dead flag
+// flip no graph-legged route, so they alone never touch the graph
+// runtime. ESHU_API_SECRETS_IAM_COMPUTE and ESHU_API_IAC_COMPUTE are
 // therefore in the set of flags that may open the shared graph-read
 // credential (internal/graphread/doc.go, "Security boundary";
 // cmd/eshu-api/graph_read_boot.go).
-func findingsNeedsGraph(flags api.FindingsFlags) bool { return flags.SecretsIAM }
+func findingsNeedsGraph(flags api.FindingsFlags) bool { return flags.SecretsIAM || flags.IaC }
 
 // findingsOpenGraph opens the shared graph runtime when need is set:
 // invalid graph config refuses the boot under flag; absent graph config
 // logs the missing piece and leaves the graph not-ready (graph-legged
 // routes answer the local 503). Unneeded never asks the runtime. The
-// runner it returns is the shared QueryRunner derived with the findings
-// span name and core's caller-deadline policy: it shares the source's one
+// runner it returns is the shared QueryRunner derived by
+// graphread.QueryRunner.ForFindingsLane (the findings span name and
+// core's caller-deadline policy; the findings test fakes derive theirs
+// the same way): it shares the source's one
 // slots semaphore with the impact and repositories lanes and with the
 // delta-union Runner (and the status runner derived from it), so the
 // per-replica graph cap is unchanged and the lanes contend for the same
@@ -161,7 +167,7 @@ func findingsOpenGraph(graph *graphReadRuntime, need bool, flag string, log *slo
 			return nil, false, fmt.Errorf("eshu-api: findings compute (%s): %w", flag, err)
 		}
 		if source != nil {
-			return source.QueryRunner().WithSpanName(graphread.FindingsSpanName).WithCoreCallerDeadline(), true, nil
+			return source.QueryRunner().ForFindingsLane(), true, nil
 		}
 	}
 	log.Error("findings compute is on but the graph reads are unconfigured; graph-legged routes answer the local 503",

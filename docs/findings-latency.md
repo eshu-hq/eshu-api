@@ -169,3 +169,70 @@ not a production speed-up. Not measured: PostgreSQL time on populated
 data (up to four statements per request; census "Not verified"),
 including how `findings/count` and `findings/inventory` grow with
 retained generations, and pool wait on the shared findings pool.
+
+## IaC (`ESHU_API_IAC_COMPUTE`)
+
+Issues #230, #411–#414; census `docs/decisions/iac-census.md`. Same
+method as the secrets/IAM list routes under [Method](#method), with
+these differences:
+
+- Chain: `Server.Handler` → `RequireAuth` → IaC route terminal →
+  findings seam → library (no wave gate on these routes).
+- Local leg (`BenchmarkIaCFindingsLocalRead`,
+  `api/iac_compute_bench_test.go`): the library over the scripted
+  database (`iacSeed`: three candidates, ready read model, three drift
+  findings) and the production `QueryRunner` over an in-process
+  session double that hydrates the candidate page. Resources runs two
+  SQL statements and one graph statement; each POST runs two SQL
+  statements. No PostgreSQL, no Neo4j, no network.
+- Relay leg (`BenchmarkIaCFindingsRelayRead`): flag OFF, the IaC
+  write-through forward to the in-process stub core.
+- Requests: `iacValidRequests` (resources `?limit=10`; each POST with an
+  account and ARN body).
+
+### Measured (2026-12-04, shared 16-core host, load avg 3.0–3.7)
+
+Source: the lane as dispatched from `iacWriteThrough` on `r.Pattern`,
+with the findings runner derived by
+`graphread.QueryRunner.ForFindingsLane`, on the `main` that includes the
+documentation lane and the package-registry versions route. One-minute
+load was 3.7 at the start, 3.6 between the runs and 3.0 at the end.
+
+Run A, five runs per leg, median:
+
+```bash
+go test ./api/ -run '^$' -bench 'BenchmarkIaCFindings(Local|Relay)Read' -benchtime=2000x -count=5 -benchmem
+```
+
+Run B, three alternating relay-then-local passes (`-count=1` each),
+median.
+
+| Route | Local A | Relay A | Ratio A | Local B | Relay B | Ratio B |
+|---|---|---|---|---|---|---|
+| `resources` | 41.5 µs | 42.2 µs | 0.99 | 41.9 µs | 42.3 µs | 0.99 |
+| `unmanaged-resources` | 38.4 µs | 44.5 µs | 0.86 | 38.6 µs | 44.7 µs | 0.86 |
+| `management-status` | 32.6 µs | 44.4 µs | 0.73 | 32.7 µs | 44.0 µs | 0.74 |
+| `management-status/explain` | 32.4 µs | 44.6 µs | 0.73 | 32.1 µs | 44.3 µs | 0.72 |
+| `terraform-import-plan/candidates` | 42.5 µs | 44.7 µs | 0.95 | 42.5 µs | 44.4 µs | 0.96 |
+
+Allocations (run A): local 300–371 allocs/op (~33–43 KB), relay 126–140
+allocs/op (~49–50 KB).
+
+Every ratio is under the 1.50 budget in both runs. Run-to-run spread
+was at most 3% on the local leg and 4% on the relay leg. Resources sits
+at about 1.0: the local leg does the most work there (two SQL statements
+plus the graph hydration through the runner and the session double)
+while the stub core does none, so local and relay cost the same
+in-process. The import plan is next closest (HCL rendering). The other
+three routes run below 1.0. The claim is that the seam adds no pathology, not that the
+local leg is faster on every route. As above, no production wall-time
+claim rides these numbers.
+
+### Not measured
+
+- PostgreSQL time on populated data: the not-ready inventory CTE and
+  the drift count are the census's named plan risks (UNVERIFIED).
+- Neo4j hydration time on a production-size graph.
+- Pool wait on the shared findings pool (default 2) under mixed
+  secrets/IAM and IaC load, and graph slot wait shared with the impact,
+  repositories, delta-union, and posture-summary legs.

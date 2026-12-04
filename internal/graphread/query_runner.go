@@ -49,8 +49,8 @@ const ImpactSpanName = "graphread.impact_graph_query"
 
 // FindingsSpanName is the store span name of the findings lane's
 // graph leg (the secrets/IAM posture-summary grant section,
-// eshu-hq/eshu-api#271), recorded by the runner WithSpanName derives
-// for that lane. Fixed text, like ImpactSpanName.
+// eshu-hq/eshu-api#271, and the IaC resources hydration, #230),
+// recorded by the runner ForFindingsLane derives for that lane. Fixed text, like ImpactSpanName.
 const FindingsSpanName = "graphread.findings_graph_query"
 
 // Core public graph-read texts (pin querycontract/graphreaderr.go).

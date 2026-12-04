@@ -164,6 +164,89 @@ in-tree removal in this lane:
 the arbiter ruling precedes satellite consumption per the Compare
 gap-04 standing.
 
+## Flag-ON local lane (findings drive)
+
+`ESHU_API_IAC_COMPUTE` (dark by default, read once at boot;
+eshu-hq/eshu-api#230, #411–#414; census
+`docs/decisions/iac-census.md`) amends the relay posture above for
+five of the six routes when it is on: `GET /api/v0/iac/resources`,
+`POST /api/v0/iac/unmanaged-resources`,
+`POST /api/v0/iac/management-status`,
+`POST /api/v0/iac/management-status/explain`, and
+`POST /api/v0/iac/terraform-import-plan/candidates` stop forwarding and
+are served locally by the pinned coreserve library mux (v0.8.0) over
+the shared findings reader pool (`internal/findingsread`, column-level
+SELECT grants in `grants_iac.go`) and, for resources only, the shared
+graph `QueryRunner` (`internal/graphread`). `POST /api/v0/iac/dead`
+keeps the write-through forward and its content reads stay core-side
+until its own leaf flips it behind `ESHU_API_IAC_DEAD_COMPUTE`.
+
+- Selector: one case per route in `api/findings_iac.go`
+  (`iacTerminal`). `iacWriteThrough` hands the request to it on the
+  pattern the router matched (`r.Pattern`, route or slash twin);
+  `api/router.go` and `RequireAuth` are unchanged. OFF is byte-for-byte
+  the write-through forward above. These six routes are not D4 wave
+  entries, so `d4FamilyTerminal` (`api/d4_family_terminal.go`) never
+  sees them.
+- HEAD rides the GET pattern: Go's `ServeMux` matches HEAD to a
+  `GET ...` registration, so the resources flag switch serves HEAD too;
+  the four POST registrations never match HEAD. With the flag on, a
+  shared-key HEAD on resources is answered locally with the GET's
+  status, an empty body, and zero core calls. One framing difference
+  from the flag-off forward: the local answer carries `Content-Length`
+  when core served directly would, and the forward sends none.
+  `TestIaCParityHead` pins this.
+- One auth difference from core: core-api builds its auth chain over
+  its database (`cmd/core-api/main.go`,
+  `internal/core/auth/scoped_token.go`), so its middleware resolves the
+  Bearer against the identity tables before it compares the shared key
+  (`internal/query/auth.go`, `authMiddlewareWithRoutePolicy`; these
+  paths are in the pinned `github.com/eshu-hq/eshu/go` module). The
+  local lane builds its chain with no database
+  (`cmd/eshu-api/supplychain_boot.go`), so it has no such resolver.
+  When that identity lookup fails, core refuses a shared-key call and
+  the local lane still answers it. Core answers 503 `identity store
+  temporarily unavailable` for the failures it classes as an outage
+  (`internal/scopedtoken/identity.go`, `identityStoreOutageClass`:
+  SQLSTATE class 53, an expired deadline, or a bad connection, among
+  others) and 401 for the rest, a refused connection on core-api's
+  unbounded pool included. `TestFindingsLaneSkipsTheIdentityStoreCoreConsults`
+  (`cmd/eshu-api/`) pins this over the pinned library.
+- One subtree answer differs while the flag is on and the graph is not
+  ready: `GET /api/v0/iac/resources/<anything>` answers the local 503,
+  where core answers 404. Read from the code; no test pins it.
+- Credentials: flag ON keeps the standing 401 for every credential but
+  the shared key. There is no relay lane and no scoped-token path on
+  these routes; the scoped-grant handler branches stay unreachable.
+- Readiness: the seam answers the local not-configured 503 before the
+  library whenever the findings reader was not probed compatible (a
+  nil-DB library panics on four of these routes), and on resources
+  whenever the graph was not opened. ON never falls back to core.
+- What the destination now reads directly: the `Run`,
+  `SearchActive`, `Summary`, `ListUnmanagedCloudResources`, and
+  `CountUnmanagedCloudResources` legs of the pins above, through the
+  library's own stores. The contract shapes are unchanged; only the
+  host serving them moves. Rollback is the flag: off restores the
+  forward, with no data migration.
+- Proof: `api/iac_compute_zero_test.go` (zero-core claims, auth gate,
+  readiness 503s, tripwire), `api/iac_compute_parity_test.go`
+  (differential parity against the standalone library and the OFF
+  forward), `api/iac_compute_ops_test.go` (replica safety, dispatch
+  outcomes, PostgreSQL deadline), `api/iac_compute_corpus_test.go`
+  (scanner corpus), `api/iac_compute_pattern_test.go` (every registered
+  pattern and slash twin to its terminal),
+  `api/findings_head_parity_test.go` (`TestIaCParityHead`),
+  `cmd/eshu-api/findings_identity_carveout_test.go` (the identity-store
+  difference),
+  `api/iac_compute_graph_status_test.go` (graph 503 with `Retry-After`,
+  504, the fixed 500, and the fixed 500 for a budget that expires in
+  the graph leg, through the real `QueryRunner` derived as the boot
+  derives it),
+  and `cmd/eshu-api/findings_iac_combined_live_test.go`
+  (`TestIaCResourcesCombinedLive`: the real boot against PostgreSQL as
+  the least-privilege role and Community Neo4j, in the dual-store
+  live-impact job).
+
 ## Enforcement
 
 `TestIaCReadAdmissionContractIsVersioned` pins the version and the

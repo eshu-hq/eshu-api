@@ -8,7 +8,9 @@ package api
 // gate, the request budget, and the dispatch outcomes. The flipped
 // routes are the five secrets/IAM GETs (four PG-only, posture-summary
 // PG plus graph). The documentation routes flip on their D4 entries
-// (documentation_lane_test.go); every IaC route keeps forwarding.
+// (documentation_lane_test.go) and the IaC routes inside RequireAuth
+// (iac_compute_pattern_test.go); POST /api/v0/iac/dead keeps
+// forwarding.
 
 import (
 	"net/http"
@@ -79,8 +81,9 @@ func TestFindingsFlagsParseLikeSiblings(t *testing.T) {
 // the W8a wave table: exactly the five secrets/IAM GETs reach the
 // findings lane; every other wave entry keeps its existing terminal.
 // The documentation selector claims only D4 entries
-// (TestDocumentationSelectorClaimsExactlyTheSixRoutes); the IaC
-// selector is empty.
+// (TestDocumentationSelectorClaimsExactlyTheSixRoutes), and the IaC
+// selector claims no W8a path (its routes sit in RequireAuth, pinned by
+// TestIaCSelectorIsOneCasePerRoute).
 func TestFindingsSelectorFlipsExactlyTheFiveRoutes(t *testing.T) {
 	t.Parallel()
 
@@ -106,7 +109,7 @@ func TestFindingsSelectorFlipsExactlyTheFiveRoutes(t *testing.T) {
 		t.Errorf("wave entries claimed = %d, want %d", claimed, len(flipped))
 	}
 	for _, p := range []string{
-		"/api/v0/iac/resources", "/api/v0/iac/dead",
+		"/api/v0/iac/dead",
 	} {
 		if srv.findingsTerminal(p) != nil {
 			t.Errorf("%s: claimed by the findings selector, want the existing forward", p)

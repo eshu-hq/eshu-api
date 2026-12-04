@@ -228,12 +228,12 @@ func TestFindingsOpenGraphStep(t *testing.T) {
 	t.Parallel()
 
 	for flags, want := range map[api.FindingsFlags]bool{
-		{}:                    false,
-		{Documentation: true}: false,
-		{IaC: true}:           false,
-		{IaCDead: true}:       false,
-		{Documentation: true, IaC: true, IaCDead: true}: false,
-		{SecretsIAM: true}: true,
+		{}:                                   false,
+		{Documentation: true}:                false,
+		{IaCDead: true}:                      false,
+		{Documentation: true, IaCDead: true}: false,
+		{SecretsIAM: true}:                   true,
+		{IaC: true}:                          true,
 		{Documentation: true, SecretsIAM: true, IaC: true, IaCDead: true}: true,
 	} {
 		if got := findingsNeedsGraph(flags); got != want {

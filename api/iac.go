@@ -73,7 +73,23 @@ var iacResourcesRoutes = []string{
 // semantics stay core-owned. Governance audit stays core-side on
 // forwarded requests — these read handlers emit no audit in core and
 // dest emits none, so there is no audit gap on these routes.
+//
+// The findings IaC lane (ESHU_API_IAC_COMPUTE, api/findings_iac.go)
+// hooks in here, on the pattern the router matched: a flipped route's
+// pattern (or its slash twin) hands the request to that route's routed
+// terminal, whose OFF branch is iacForward below. Every other pattern
+// (dead included) forwards. The router and RequireAuth are unchanged.
 func (s *Server) iacWriteThrough(w http.ResponseWriter, r *http.Request) {
+	if h := s.iacPatternTerminal(r.Pattern); h != nil {
+		h(w, r)
+		return
+	}
+	s.iacForward(w, r)
+}
+
+// iacForward is the write-through forward itself: the request crosses
+// to the same core route with the caller bytes intact.
+func (s *Server) iacForward(w http.ResponseWriter, r *http.Request) {
 	if s.core == nil {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,

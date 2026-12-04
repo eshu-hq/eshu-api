@@ -55,9 +55,11 @@ Core answers 504 only for its own statement budget, its bounded
 graph-read budget, or a server-side transaction timeout.
 
 Arbiter ruling (binding): dest mirrors core on the findings lane. The
-findings runner is the shared `QueryRunner` derived
-`WithSpanName(graphread.FindingsSpanName).WithCoreCallerDeadline()`
-(`cmd/eshu-api/findings_boot.go`). Its `classifyCore` consults the
+findings runner is the shared `QueryRunner` derived by
+`graphread.QueryRunner.ForFindingsLane`
+(`WithSpanName(graphread.FindingsSpanName).WithCoreCallerDeadline()`),
+which `cmd/eshu-api/findings_boot.go` and the secrets/IAM and IaC test
+fakes all call, so a fake cannot drift from the served policy. Its `classifyCore` consults the
 caller's context first, as core does: an expired plain caller deadline
 returns the raw `context.DeadlineExceeded`, and the pinned handler
 writes the same fixed 500 as core. A deadline whose cause is core's
