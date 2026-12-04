@@ -468,10 +468,10 @@ the other four keep forwarding.
   columns already in the vehicle grant manifest
   (`internal/packageregistryread/grants.go`); no grant, probe, or pin
   changes. The shared key is the all-scopes caller, so
-  `packageRegistryVersionsGate` (empty-grant short-circuit, scoped
-  anchor resolution through the correlation store) never routes past
-  its first two checks and the scoped branch is never entered; the
-  lane touches only the graph and the one probe table.
+  `packageRegistryVersionsGate` returns false at its `!access.Scoped()`
+  check, so the scoped anchor resolution through the correlation
+  store is never entered; the lane touches only the graph and the one
+  probe table.
 - Boot posture unchanged (no edit to
   `cmd/eshu-api/package_registry_boot.go`, `internal/packageregistryread`,
   `server.go`, or `boot.go`).
