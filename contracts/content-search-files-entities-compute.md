@@ -154,8 +154,8 @@ and php-config p50 is lower locally. The local lane queues on its reader pool; t
 (30 open, 10 idle) never waited. Loopback relay, tiny corpus, two runs: this says nothing about
 production latency.
 
-Unscoped files search acquires a reader connection twice per call, in sequence (search, then snippet
-re-read).
+Unscoped files search that returns hits acquires a reader connection twice per call, in sequence (search,
+then snippet re-read).
 
 Pool sizing: `eshu-hq/eshu-api#720`.
 
