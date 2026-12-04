@@ -21,8 +21,8 @@ import (
 // docs/decisions/secrets-iam-census.md and its binding arbiter
 // ruling). One mux serves the documentation, secrets/IAM, and IaC
 // families over one reader pool (findings_reader_boot.go) and, for the
-// graph-legged routes a later PR flips, the shared graphread runtime —
-// no second driver. The mux shares the boot's scoped-token chain with
+// graph-legged secrets/IAM posture-summary route, the shared graphread
+// runtime — no second driver, no second semaphore. The mux shares the boot's scoped-token chain with
 // the sibling muxes, so it judges credentials identically;
 // GovernanceAudit stays nil, so the local lane appends no read-authz
 // audit rows. Later family PRs extend this file and their own
@@ -65,8 +65,11 @@ func applyFindingsLanes(b *boot, srv *api.Server, getenv func(string) string, ap
 //     no graph or reader pool opens; flipped routes answer the local
 //     503.
 //   - The graph step runs only when an ON family has a flipped
-//     graph-legged route (findingsNeedsGraph; none in PR1), before the
-//     reader, so an invalid graph config refuses before any pool opens.
+//     graph-legged route (findingsNeedsGraph: the secrets/IAM flag),
+//     before the reader, so an invalid graph config refuses before any
+//     pool opens. Absent graph config leaves the graph not-ready: the
+//     graph-legged route answers the local 503 while the PG-only routes
+//     still serve.
 //   - DB is the findings reader's own probed pool. Invalid reader
 //     configuration or a primary-line overflow refuses the boot. With a
 //     missing piece (no DSN, a probe that did not pass) one error-level
@@ -121,15 +124,23 @@ func applyFindingsCompute(srv *api.Server, getenv func(string) string, apiKey st
 }
 
 // findingsNeedsGraph reports whether an ON family has a flipped
-// graph-legged route. None does in PR1: the four flipped secrets/IAM
-// GETs are PG-only. The posture-summary PR returns flags.SecretsIAM
-// here (and adds the flag to the graphread consent set).
-func findingsNeedsGraph(api.FindingsFlags) bool { return false }
+// graph-legged route: secrets/IAM posture-summary reads the
+// GRANTS_ACCESS_TO edges (eshu-hq/eshu-api#271). The documentation
+// family and the IaC flags flip no graph-legged route yet, so they
+// alone never touch the graph runtime. ESHU_API_SECRETS_IAM_COMPUTE is
+// therefore in the set of flags that may open the shared graph-read
+// credential (internal/graphread/doc.go, "Security boundary";
+// cmd/eshu-api/graph_read_boot.go).
+func findingsNeedsGraph(flags api.FindingsFlags) bool { return flags.SecretsIAM }
 
 // findingsOpenGraph opens the shared graph runtime when need is set:
 // invalid graph config refuses the boot under flag; absent graph config
 // logs the missing piece and leaves the graph not-ready (graph-legged
-// routes answer the local 503). Unneeded never asks the runtime.
+// routes answer the local 503). Unneeded never asks the runtime. The
+// runner it returns is the shared QueryRunner derived with the findings
+// span name: it shares the source's one slots semaphore with the impact
+// and code lanes (so the per-replica graph cap is unchanged and the
+// lanes queue on each other), and only its store span name differs.
 func findingsOpenGraph(graph *graphReadRuntime, need bool, flag string, log *slog.Logger) (coreserve.GraphQuery, bool, error) {
 	if !need {
 		return nil, false, nil
@@ -144,7 +155,7 @@ func findingsOpenGraph(graph *graphReadRuntime, need bool, flag string, log *slo
 			return nil, false, fmt.Errorf("eshu-api: findings compute (%s): %w", flag, err)
 		}
 		if source != nil {
-			return source.QueryRunner(), true, nil
+			return source.QueryRunner().WithSpanName(graphread.FindingsSpanName), true, nil
 		}
 	}
 	log.Error("findings compute is on but the graph reads are unconfigured; graph-legged routes answer the local 503",
@@ -207,7 +218,8 @@ func findingsGateGetenv(getenv func(string) string) func(string) string {
 // buildFindingsMuxForFlag builds the findings coreserve mux: DB the
 // probed findings reader pool (nil on the missing-reader build, whose
 // PG-legged routes the seam keeps on the local 503), Graph the shared
-// QueryRunner (nil unless a graph-legged route is flipped), Profile and
+// QueryRunner (nil unless an ON family flips a graph-legged route and
+// the graph is configured), Profile and
 // GraphBackend the pin deployment values, Getenv the census allow-list,
 // Governance from the unfiltered getenv like the siblings,
 // GovernanceAudit explicitly nil. flag names the lane in a refusal.

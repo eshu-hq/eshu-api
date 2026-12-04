@@ -8,10 +8,15 @@
 // GET /api/v0/admin/delta-union/completeness, the pinned apilib
 // DeltaUnionGraphRunner port), and the general QueryRunner for the
 // impact read family (eshu-hq/eshu-api#415 pilot, the pinned coreserve
-// GraphQuery port). cmd/eshu-api opens the shared source only when a
-// compute flag that needs it is on (ESHU_API_DELTA_UNION_COMPUTE or
-// ESHU_API_IMPACT_COMPUTE, both dark by default): both flags off, this
-// package is never loaded or opened, and it has zero runtime effect.
+// GraphQuery port). The findings lane reuses that QueryRunner for the
+// secrets/IAM posture-summary grant section (eshu-hq/eshu-api#271),
+// derived with its own store span name (WithSpanName,
+// FindingsSpanName) on the same slots. cmd/eshu-api opens the shared
+// source only when a compute flag that needs it is on (among them
+// ESHU_API_DELTA_UNION_COMPUTE, ESHU_API_IMPACT_COMPUTE, and
+// ESHU_API_SECRETS_IAM_COMPUTE, all dark by default): with every such
+// flag off, this package is never loaded or opened, and it has zero
+// runtime effect.
 // The delta route that mounts its runner adds request-level admission
 // and a 30 s deadline around the checker (api/delta_union_store.go);
 // the impact seam supplies its own whole-request budget
@@ -30,6 +35,16 @@
 // that scope: a recorded owner sign-off extending it to the impact read
 // routes is required before any impact flag-ON live claim (dark merge
 // needs no consent: flag OFF opens nothing).
+//
+// The shared credential is also extended to GET
+// /api/v0/secrets-iam/posture-summary under ESHU_API_SECRETS_IAM_COMPUTE
+// (eshu-hq/eshu-api#271): the owner granted that consent for the
+// findings drive (epic #69), recorded here. It covers that one route's
+// five read-only GRANTS_ACCESS_TO aggregate statements, which run
+// behind the runtime write-token scanner below; the other four
+// secrets/IAM routes never touch the graph. The Community caveat above
+// still holds: ops-prod needs its own Community user before any
+// flag-ON there.
 //
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a
@@ -53,9 +68,11 @@
 //     On Community this scanner is the only in-process write barrier for
 //     the QueryRunner, so it fails closed on scanner doubt, never open.
 //     The recorded-statement corpus in the api package records
-//     statements from the real handlers for all 13 operations over
-//     shaped rows (shared-key requests), including the
-//     data-conditional legs those rows unlock, and asserts each one
+//     statements from the real handlers for all 13 impact operations
+//     over shaped rows (shared-key requests), including the
+//     data-conditional legs those rows unlock, and the five secrets/IAM
+//     posture-summary grant statements
+//     (api/secretsiam_summary_corpus_test.go), and asserts each one
 //     scans clean; statements behind PG-first legs and scoped-caller
 //     variants render nothing there and are not proven (the census
 //     Proof section names the closures).
@@ -91,7 +108,11 @@
 //     take the slot between two repositories and fail an in-flight walk
 //     part-way; impact waiters never hold a slot while waiting, so they
 //     cannot widen that window — the delta statement still fails fast
-//     past them.
+//     past them. Every QueryRunner consumer shares these slots: a
+//     runner derived with WithSpanName (the findings lane) is a copy
+//     over the same semaphore, so impact, code, and findings statements
+//     queue on each other inside the one per-replica cap; only their
+//     span names differ.
 //
 // # Configuration
 //

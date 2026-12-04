@@ -18,6 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
 // TestFindingsReaderLive is the findings reader lane's least-privilege
@@ -25,11 +26,14 @@ import (
 // database bootstrapped by core at the pinned parent and one login role
 // holding only findingsread.Grants (plus the schema probe rows every
 // reader fixture grants). Through the real boot (applyFindingsLanes:
-// reader runtime, probe, library mux, seam) the role serves all four
+// reader runtime, probe, library mux, seam) the role serves all five
 // flipped secrets/IAM routes over seeded facts, honoring the active
-// generation, tombstones, filters, anchors, and paging. The manifest
-// is sufficient (every route 200s) and necessary (revoking any one
-// census column turns a served route into the fixed 500), and the role
+// generation, tombstones, filters, anchors, and paging; posture-summary
+// runs its five GROUP BY statements as the role (its graph leg rides a
+// fake graph session factory here: the graph store's live proof is the
+// graph lanes' job). The manifest is sufficient (every route 200s) and
+// necessary (revoking any one census column turns a served route into
+// the fixed 500), and the role
 // holds no write privilege and no column outside the census. A revoked
 // column probes incompatible and a renamed table probes absent. It
 // needs ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
@@ -62,6 +66,13 @@ func TestFindingsReaderLive(t *testing.T) {
 					t.Errorf("%s = %q, must not contain %q (superseded, tombstoned, or filtered)", target, rec.Body.String(), w)
 				}
 			}
+		}
+	})
+
+	t.Run("posture-summary without a graph answers the local 503", func(t *testing.T) {
+		rec := findingsLiveServe(findingsLiveServerWithGraph(t, db, role, nil), findingsLiveSummaryTarget)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "findings compute is not configured") {
+			t.Fatalf("summary without a graph = %d %q, want the local 503", rec.Code, rec.Body.String())
 		}
 	})
 
@@ -150,23 +161,40 @@ func TestFindingsReaderLive(t *testing.T) {
 }
 
 // findingsLiveServer boots the findings lanes as the real binary does,
-// with the secrets/IAM flag on and the role's DSN, and returns the
-// server's full handler. It fails unless the probe passed.
+// with the secrets/IAM flag on, the role's DSN, and a graph-read
+// configuration whose sessions are an empty fake (the summary's grant
+// section answers zero counts), and returns the server's full handler.
+// It fails unless the probe passed and both stores are ready.
 func findingsLiveServer(t *testing.T, db *retireLiveDB, role liveRole) http.Handler {
+	t.Helper()
+	return findingsLiveServerWithGraph(t, db, role, &fakeGraphFactory{})
+}
+
+// findingsLiveServerWithGraph is findingsLiveServer over graph; a nil
+// graph boots with no graph configuration (graph not ready).
+func findingsLiveServerWithGraph(t *testing.T, db *retireLiveDB, role liveRole, graph *fakeGraphFactory) http.Handler {
 	t.Helper()
 	log, logs := bootLog()
 	srv := api.NewServer("http://core.invalid", "key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	env := bootEnv(map[string]string{
+	vars := map[string]string{
 		api.SecretsIAMComputeEnvVar: "1",
 		findingsread.DSNEnv:         db.roleDSN(role, "auto"),
-	})
-	if err := applyFindingsLanes(b, srv, env, "key", newGraphReadRuntime(b, env), &supplyChainChainSource{}, log); err != nil {
+	}
+	if graph != nil {
+		vars = graphEnv(vars)
+		delete(vars, api.DeltaUnionComputeEnvVar)
+	}
+	env := bootEnv(vars)
+	runtime := newGraphReadRuntime(b, env)
+	runtime.openSource = func(cfg graphread.Config) (*graphread.Source, error) { return graphread.NewSource(graph, cfg) }
+	if err := applyFindingsLanes(b, srv, env, "key", runtime, &supplyChainChainSource{}, log); err != nil {
 		t.Fatalf("applyFindingsLanes: %v", err)
 	}
-	if !strings.Contains(logs.String(), `"db_ready":true`) || !strings.Contains(logs.String(), "findings schema probe passed") {
-		t.Fatalf("boot logs = %s, want a passed probe and db_ready=true", logs.String())
+	wantGraph := fmt.Sprintf(`"graph_ready":%t`, graph != nil)
+	if !strings.Contains(logs.String(), `"db_ready":true`) || !strings.Contains(logs.String(), "findings schema probe passed") || !strings.Contains(logs.String(), wantGraph) {
+		t.Fatalf("boot logs = %s, want a passed probe, db_ready=true, and %s", logs.String(), wantGraph)
 	}
 	reader, missing, err := b.findingsReader.source()
 	if err != nil || len(missing) != 0 || reader == nil {
@@ -201,6 +229,9 @@ const (
 	findingsLiveScope      = "findings-live-scope-s"
 	findingsLiveOtherScope = "findings-live-scope-t"
 )
+
+// findingsLiveSummaryTarget is the posture-summary GET for scope S.
+const findingsLiveSummaryTarget = "/api/v0/secrets-iam/posture-summary?scope_id=" + findingsLiveScope
 
 // seedFindingsLive plants the scopes, generations, and facts.
 func seedFindingsLive(t *testing.T, db *retireLiveDB) {
@@ -263,6 +294,16 @@ func findingsLiveTargets() map[string]findingsLiveWant {
 		base + "secret-access-paths?vault_mount_join_key=kv-1&limit=10":          {[]string{"fl-path-a"}, []string{"fl-path-b"}},
 		base + "posture-gaps?" + s + "&after_gap_id=fl-gap-a&limit=10":           {[]string{"fl-gap-b"}, []string{"fl-gap-a"}},
 		base + "posture-gaps?service_account_join_key=sa-1&limit=10":             {[]string{"fl-gap-a"}, []string{"fl-gap-b"}},
+		// Superseded, tombstoned, and other-scope facts would turn the
+		// exact chain bucket into a count above 1.
+		findingsLiveSummaryTarget: {[]string{
+			`"identity_trust_chains_by_state":[{"bucket":"exact","count":1},{"bucket":"partial","count":1}]`,
+			`"privilege_observations_by_risk_type":[{"bucket":"external_trust","count":1},{"bucket":"wildcard","count":1}]`,
+			`"privilege_observations_by_severity":[{"bucket":"high","count":1},{"bucket":"low","count":1}]`,
+			`"secret_access_paths_by_state":[{"bucket":"exact","count":1},{"bucket":"partial","count":1}]`,
+			`"posture_gaps_by_gap_type":[{"bucket":"missing_binding","count":1},{"bucket":"stale_role","count":1}]`,
+			`"total_grants":0`,
+		}, nil},
 	}
 }
 

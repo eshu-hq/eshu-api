@@ -7,7 +7,8 @@ package main
 // OFF boot that opens nothing, the enforcement guard, the missing-DSN
 // degraded boot (local 503, never the relay, never a nil-DB library),
 // the ready reader, the filtered Getenv, and the graph step the
-// posture-summary PR switches on.
+// secrets/IAM flag switches on (findings_graph_boot_test.go holds the
+// posture-summary graph boot proofs).
 
 import (
 	"bytes"
@@ -162,7 +163,8 @@ func TestApplyFindingsComputeMissingDSNServesLocal503(t *testing.T) {
 
 // TestApplyFindingsComputeReadyReaderWiresDBReady pins that a probed
 // reader lends its pool to the mux (db_ready=true) and a missing piece
-// leaves the PG legs unready; the graph is never asked in PR1.
+// leaves the PG legs unready. The secrets/IAM flag asks the graph
+// config; with none set the graph stays not-ready and nothing opens.
 func TestApplyFindingsComputeReadyReaderWiresDBReady(t *testing.T) {
 	t.Parallel()
 
@@ -186,8 +188,8 @@ func TestApplyFindingsComputeReadyReaderWiresDBReady(t *testing.T) {
 			if !strings.Contains(logs.String(), tc.want) || !strings.Contains(logs.String(), `"graph_ready":false`) {
 				t.Errorf("logs = %s, want %s and graph_ready=false", logs.String(), tc.want)
 			}
-			if tc.src.calls != 1 || graph.loadBuilt || graph.source != nil {
-				t.Errorf("source calls %d, graph load %v: want one source call and no graph ask", tc.src.calls, graph.loadBuilt)
+			if tc.src.calls != 1 || !graph.loadBuilt || graph.openBuilt || graph.source != nil {
+				t.Errorf("source calls %d, graph load %v open %v: want one source call, the config read, no open", tc.src.calls, graph.loadBuilt, graph.openBuilt)
 			}
 		})
 	}
@@ -217,16 +219,26 @@ func TestFindingsGateGetenvIsTheCensusAllowList(t *testing.T) {
 	}
 }
 
-// TestFindingsOpenGraphStep pins the graph step the posture-summary PR
-// switches on: unneeded never asks the graph; needed with an invalid
-// config refuses under the flag without echoing the password; needed
-// and absent leaves the graph not-ready; needed and configured opens
-// the shared source.
+// TestFindingsOpenGraphStep pins the graph step: only the secrets/IAM
+// flag needs the graph; unneeded never asks the graph; needed with an
+// invalid config refuses under the flag without echoing the password;
+// needed and absent leaves the graph not-ready; needed and configured
+// opens the shared source.
 func TestFindingsOpenGraphStep(t *testing.T) {
 	t.Parallel()
 
-	if findingsNeedsGraph(api.FindingsFlags{Documentation: true, SecretsIAM: true, IaC: true, IaCDead: true}) {
-		t.Fatal("no flipped findings route needs the graph in PR1")
+	for flags, want := range map[api.FindingsFlags]bool{
+		{}:                    false,
+		{Documentation: true}: false,
+		{IaC: true}:           false,
+		{IaCDead: true}:       false,
+		{Documentation: true, IaC: true, IaCDead: true}: false,
+		{SecretsIAM: true}: true,
+		{Documentation: true, SecretsIAM: true, IaC: true, IaCDead: true}: true,
+	} {
+		if got := findingsNeedsGraph(flags); got != want {
+			t.Errorf("findingsNeedsGraph(%+v) = %v, want %v", flags, got, want)
+		}
 	}
 	log := discardLog()
 	get := bootEnv(graphEnv(map[string]string{graphread.EnvDatabase: "system"}))
