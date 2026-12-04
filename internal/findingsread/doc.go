@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package findingsread owns the findings reader pool and the
+// least-privilege grant manifest of its role (epic eshu-hq/eshu-api#69,
+// findings drive PR1; census docs/decisions/secrets-iam-census.md and
+// the binding arbiter ruling recorded there): one pool shared by the
+// documentation, secrets/IAM, and IaC read families' Postgres legs,
+// handed to the pinned coreserve library mux as CoreServeDeps.DB. No
+// boot wiring lives here: the boot step that opens this pool, joins it
+// as the last poolbudget term, and hands the handle to the findings mux
+// is cmd/eshu-api/findings_reader_boot.go; this package serves only
+// behind the four findings compute flags, dark by default.
+//
+// The reads themselves are core's: the library mux runs core's
+// handlers at the pinned parent, so this package keeps no copy of any
+// query. What the host owns here:
+//
+//   - The pool. One lazily connecting, primary-pinned *sql.DB opened
+//     through adminwrite.OpenPinnedWith, so the superuser, standby, and
+//     read-only refusals and the forced search_path=public have one
+//     implementation, exactly as the sibling reader packages. No
+//     replica routing without proof: the boot probe must judge the
+//     primary. Connect errors are a ConnectError with fixed text and a
+//     closed reason. Every statement emits one "findings read"
+//     postgresql/read store span through its own context.
+//   - The grant manifest (Grants) and boot probe (Probe). Grants is the
+//     deterministic column union of one manifest per family
+//     (grants_secretsiam.go today), rendered only through
+//     coreserve.AdminMutationGrant.Statement. Probe is the dest-owned
+//     presence, privilege, and minimal-shape probe with compatible,
+//     incompatible, and absent verdicts. Each family manifest has its
+//     own digest-pin test over the core files its census rests on, and
+//     asserts the parent and coreserve module versions by name, so any
+//     bump or edit to those files fails a test here until the family is
+//     re-censused.
+//
+// The role reads fact payloads (fact_records.payload), so provision it
+// knowing it can read reducer secrets/IAM posture facts. It is not a
+// general fact-read role, and no other lane may ride this pool.
+package findingsread

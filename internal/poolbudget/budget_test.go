@@ -345,6 +345,28 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if err := PrimaryLine(31 + 2).Validate(); err != nil {
 		t.Fatalf("reduced siblings 31 + repositories 2 = 999 must pass: %v", err)
 	}
+	// Findings drive PR1 (epic eshu-hq/eshu-api#69): the findings
+	// reader pool (default 2) joins as the last primary-line term,
+	// after the repositories reader and the code-content reader the
+	// ten-consumer count above omits. With every sibling at its
+	// default the boot's full sum is 49; the findings reader makes it
+	// 51 of 33 (1035), eighteen over. The findings source validates
+	// the full sum as the last opener; the repositories check becomes
+	// a prefix.
+	if got := PrimaryLine(51).Total(); got != 1035 {
+		t.Fatalf("all twelve defaults total = %d, want 1035", got)
+	}
+	if err := PrimaryLine(49 + 2).Validate(); err == nil {
+		t.Fatal("eleven defaults 49 + findings reader 2 = 1035 must refuse")
+	}
+	if spare := PrimaryPerReplicaShare() - 51; spare != -18 {
+		t.Fatalf("share left after all twelve defaults = %d, want -18", spare)
+	}
+	// A boot reduced to fit the share (31 siblings + findings 2 =
+	// 33) passes at 999.
+	if err := PrimaryLine(31 + 2).Validate(); err != nil {
+		t.Fatalf("reduced siblings 31 + findings 2 = 999 must pass: %v", err)
+	}
 }
 
 // TestPrimaryPerReplicaShare pins the share every primary-line pool

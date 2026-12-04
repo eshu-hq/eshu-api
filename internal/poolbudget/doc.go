@@ -17,8 +17,11 @@
 // (internal/supplywrite), the code-flow reader pool
 // (internal/codeflowread), the status reader pool
 // (internal/statusread), the impact reader pool
-// (internal/impactread), and the repositories reader pool
-// (internal/repositoriesread). The other reader lanes
+// (internal/impactread), the repositories reader pool
+// (internal/repositoriesread), and, as the last term, the findings
+// reader pool (internal/findingsread; 2 at its default, making the
+// boot's full default sum 51, eighteen over the share). The other
+// reader lanes
 // (internal/adminread, internal/authread) size their replica line
 // with the same Budget and their own inputs.
 //
