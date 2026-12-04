@@ -87,6 +87,10 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 			`SELECT 1 FROM infra_resource_entity_dirty_repos`,
 			`SELECT fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_system FROM fact_records`,
 			`SELECT generation_id, ingested_at, scope_id, status FROM scope_generations`,
+			// The role holds the findings union (findingsread.Grants), and
+			// the documentation family grants ingestion_scopes.payload. It
+			// is still dead-only for IaC (findingsread.IaCGrants omits it).
+			`SELECT payload FROM ingestion_scopes`,
 		}
 		denied := []string{
 			`SELECT environment FROM infra_resource_entities`,
@@ -96,7 +100,6 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 			`SELECT cursor FROM infra_resource_entity_reconcile_cursor`,
 			`SELECT count(*) FROM iac_reachability_rows`,
 			`SELECT count(*) FROM content_files`,
-			`SELECT payload FROM ingestion_scopes`,
 			`SELECT scope_kind FROM ingestion_scopes`,
 		}
 		for table, column := range map[string]string{
