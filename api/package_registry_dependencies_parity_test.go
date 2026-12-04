@@ -138,6 +138,7 @@ var packageRegistryDependenciesNonEmpty = []packageRegistryParityInput{
 	{"trailing slash envelope", packageRegistryDependenciesTarget + "/?package_id=pkg:npm/app&limit=5", EnvelopeMIME},
 	{"v1 alias", "/api/v1/package-registry/dependencies?package_id=pkg:npm/app&limit=5", ""},
 	{"v1 trailing slash", "/api/v1/package-registry/dependencies/?package_id=pkg:npm/app&limit=5", ""},
+	{"subtree probe", packageRegistryDependenciesTarget + "/probe?package_id=pkg:npm/app&limit=5", ""},
 }
 
 // packageRegistryDependenciesInvalid are the parameter-validation 400s
