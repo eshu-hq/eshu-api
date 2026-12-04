@@ -201,8 +201,8 @@ func (s *server) build() (*boot, error) {
 	// content pool once (cmd/eshu-api/code_stores_boot.go); OFF
 	// everywhere opens nothing. It runs after the code-flow lanes,
 	// whose pool its joint check budgets with, and before the
-	// status reader, whose joint check sums its demand; the findings
-	// lane's check is the final full-sum validation.
+	// status reader, whose joint check sums its demand; the
+	// package-registry lane's check is the final full-sum validation.
 	codeStores := newCodeStoresRuntime(b, srv, os.Getenv, s.log)
 	b.codeStores = codeStores
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
@@ -341,7 +341,7 @@ func (s *server) build() (*boot, error) {
 	}
 	// #394 secrets lane (dark): ON mounts core's hardcoded-secrets route over the
 	// shared content reader; runs after shared stores, before the status reader
-	// (nine-term prefix; the findings lane's twelve-term check is final).
+	// (nine-term prefix; the package-registry lane's thirteen-term check is final).
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -355,9 +355,9 @@ func (s *server) build() (*boot, error) {
 	// otherwise — and the shared-key class serves locally
 	// (cmd/eshu-api/status_boot.go,
 	// cmd/eshu-api/status_reader_boot.go). It runs before the
-	// impact and repositories readers, so its joint primary-line
-	// check validates its nine-term prefix; the findings
-	// lane's check below is the final full-sum
+	// impact, repositories, findings, and package-registry readers,
+	// so its joint primary-line check validates its nine-term
+	// prefix; the package-registry lane's check is the final full-sum
 	// validation.
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders
@@ -369,39 +369,11 @@ func (s *server) build() (*boot, error) {
 	if err := applyStatusComputeChained(srv, os.Getenv, s.apiKey, statusReaders.source, supplyChains, statusGraphs.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The impact lane (L3 vehicle + #415 pilot, L5-head reader)
-	// rides dark behind its own flag. ON builds the
-	// impact-specific library mux over the shared graph source
-	// and the impact reader pool its runtime probed ready
-	// (cmd/eshu-api/impact_boot.go,
-	// cmd/eshu-api/impact_reader_boot.go). It runs after the
-	// status reader, whose pool it budgets with as the tenth
-	// primary-line term, and before the repositories reader,
-	// whose joint check validates the eleven-term prefix.
-	impactReaders := newImpactReaderRuntime(b, srv, os.Getenv, s.log)
-	b.impactReader = impactReaders
-	if err := applyImpactCompute(srv, os.Getenv, s.apiKey, graph, impactReaders.source, supplyChains, s.log); err != nil {
-		return fail(err)
-	}
-	// The repositories lane (repositories wave L0) rides dark
-	// behind its own flag. ON builds the repositories-specific
-	// library mux over the shared graph source and the
-	// repositories reader pool its runtime probed ready
-	// (cmd/eshu-api/repositories_boot.go,
-	// cmd/eshu-api/repositories_reader_boot.go). It runs after
-	// the impact reader, whose pool it budgets with as the eleventh
-	// primary-line term, and before the findings lanes.
-	repositoriesReaders := newRepositoriesReaderRuntime(b, srv, os.Getenv, s.log)
-	b.repositoriesReader = repositoriesReaders
-	if err := applyRepositoriesCompute(srv, os.Getenv, s.apiKey, graph, repositoriesReaders.source, supplyChains, s.log); err != nil {
-		return fail(err)
-	}
-	// The findings lanes (documentation, secrets/IAM, IaC; findings
-	// drive) ride dark behind four flags over one shared mux and one
-	// reader pool (cmd/eshu-api/findings_boot.go). They run after the
-	// repositories reader: the findings reader is the last
-	// primary-line term, so its joint check is the final full sum.
-	if err := applyFindingsLanes(b, srv, os.Getenv, s.apiKey, graph, supplyChains, s.log); err != nil {
+	// The D4 family lanes (impact, repositories, findings) share the
+	// graph source and the scoped-token chain; applyD4FamilyLanes
+	// (cmd/eshu-api/d4_lanes_boot.go) wires them in that order after
+	// the status reader and before localAuth.
+	if err := s.applyD4FamilyLanes(b, srv, graph, supplyChains); err != nil {
 		return fail(err)
 	}
 	if localAuthEnabled(os.Getenv) {

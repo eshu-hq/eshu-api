@@ -114,11 +114,16 @@ verdicts stay core's, on the relay.
 - `coreserve.NewCoreServeMux` at the pinned v0.8.0. No upstream PR.
 - A per-route selector, one `case` per route, behind the untouched
   `d4ReadGate`.
-- A new `api/d4_terminal.go` dispatcher picks the documentation switch
-  and otherwise delegates to `d4RepositoriesTerminal`.
-  `api/repositories_compute.go` stays untouched.
-- The wiring is blocked until PR #699 merges, because `api/router.go:173`
-  must change and that PR edits `api/router.go`.
+- A documentation family adds one `case` for its family in
+  `d4FamilyTerminal` (`api/d4_family_terminal.go`, called from
+  `api/router.go`), switching to its own wave terminal. The switch
+  already routes repositories to `repositoriesWaveTerminal` and
+  package_registry to `packageRegistryWaveTerminal`, and everything else
+  to `serveD4Terminated`. `api/repositories_compute.go` stays untouched.
+- `api/router.go` needs no edit: its D4 wave loop is family-agnostic and
+  calls `d4FamilyTerminal` for every entry. The documentation leaf edits
+  `api/d4_family_terminal.go` (the one `case`) and the boot wiring
+  (`cmd/eshu-api/d4_lanes_boot.go`), so it is not blocked on PR #699.
 - One mux shared with the iac and secrets-iam lanes.
 - `GovernanceAudit` nil. The local lane appends no read-authz rows;
   relayed classes keep core's audit.
@@ -210,7 +215,9 @@ Pool cost: one connection per request, held for 1–4 sequential
 statements. `findingsread` adds one term of 2 to the primary line.
 The primary line stood at 49 per replica against a share of 33; the
 term makes it 51 of 33 (`internal/poolbudget/primary.go`, added by the
-findings drive PR1). The term is shared by the lanes
+findings drive PR1). The package-registry reader (#248-#254) then
+joins as the thirteenth and last term, so the full default sum is 53
+of 33 (spare -20). The term is shared by the lanes
 that share the reader, so it is counted once.
 
 ## Error shapes
@@ -296,12 +303,12 @@ headers, and body byte-equal.
 ## Leaves
 
 Order is proposed here, not ruled. Leaves serialize on
-`api/d4_terminal.go`, the boot chain, and this record.
+`api/d4_family_terminal.go`, the boot chain, and this record.
 
 | Leaf | Scope | Gate |
 |---|---|---|
 | L0 | this census | none |
-| L1 | dispatcher and `grants_documentation.go` on the shared seam; every route still forwards | the secrets-iam seam PR, and PR #699 merged |
+| L1 | dispatcher and `grants_documentation.go` on the shared seam; every route still forwards | the secrets-iam seam PR (the d4FamilyTerminal seam lands with the package-registry vehicle (#705); no #699 dependency) |
 | L2 | #217 inventory, then #216 count (aggregate store, fact rows only) | L1 |
 | L3 | #218 packet and #213 freshness (single statement, 403/404) | L1 |
 | L4 | #215 findings (also moves the `findings/*` slash spellings) | L1 |
@@ -338,7 +345,9 @@ arbiter ruling as an upstream change; this drive does not make it.
 Dark merge is unblocked: flag OFF opens no pool.
 
 1. Pool budget: the primary line is over share (51 of 33 with the
-   findings reader, eighteen over). A read-only re-census must clear it.
+   findings reader, eighteen over; 53 of 33 with the package-registry
+   reader's thirteenth term, so the required reduction of sibling
+   pools is 20). A read-only re-census must clear it.
 2. Migration set: the target database's applied migrations must match
    the pinned library's set, read from the primary's ledger.
 3. Grant first, deploy second: the role and column grants exist before

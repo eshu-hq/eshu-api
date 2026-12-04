@@ -345,13 +345,16 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 		t.Fatalf("reduced siblings 31 + repositories 2 = 999 must pass: %v", err)
 	}
 	// Findings drive PR1 (epic eshu-hq/eshu-api#69): the findings
-	// reader pool (default 2) joins as the last primary-line term,
+	// reader pool (default 2) joins as the twelfth primary-line term,
 	// after the repositories reader and the code-content reader the
 	// ten-consumer count above leaves out. With every sibling at its
-	// default the boot's full sum is 49; the findings reader makes it
-	// 51 of 33 (1035), eighteen over. The findings source validates
-	// the full sum as the last opener; the repositories check becomes
-	// a prefix.
+	// default the eleven-term sum is 49 (1031); the findings reader
+	// makes it 51 of 33 (1035), eighteen over. The findings source
+	// validates this twelve-term prefix; the package-registry step
+	// below adds the last term.
+	if got := PrimaryLine(49).Total(); got != 1031 {
+		t.Fatalf("all eleven defaults total = %d, want 1031", got)
+	}
 	if got := PrimaryLine(51).Total(); got != 1035 {
 		t.Fatalf("all twelve defaults total = %d, want 1035", got)
 	}
@@ -365,6 +368,31 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	// 33) passes at 999.
 	if err := PrimaryLine(31 + 2).Validate(); err != nil {
 		t.Fatalf("reduced siblings 31 + findings 2 = 999 must pass: %v", err)
+	}
+	// Package registry vehicle (epic eshu-hq/eshu-api#69, #248-#254):
+	// the package-registry reader pool (default 2) joins as the
+	// thirteenth and last primary-line term, after the findings
+	// reader. With the package-registry reader the full default set
+	// is 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 53 of
+	// 33 (1039), twenty over. The package-registry source validates
+	// the full thirteen-term sum as the last opener; the findings
+	// source's twelve-term check becomes a prefix.
+	if got := PrimaryLine(53).Total(); got != 1039 {
+		t.Fatalf("all thirteen defaults total = %d, want 1039", got)
+	}
+	if err := PrimaryLine(51 + 2).Validate(); err == nil {
+		t.Fatal("twelve defaults 51 + package registry reader 2 = 1039 must refuse")
+	}
+	if spare := PrimaryPerReplicaShare() - 53; spare != -20 {
+		t.Fatalf("share left after all thirteen defaults = %d, want -20", spare)
+	}
+	// A boot reduced to fit the share (31 siblings + package registry
+	// 2 = 33) passes at 999; one connection more refuses.
+	if err := PrimaryLine(31 + 2).Validate(); err != nil {
+		t.Fatalf("reduced siblings 31 + package registry 2 = 999 must pass: %v", err)
+	}
+	if err := PrimaryLine(31 + 2 + 1).Validate(); err == nil {
+		t.Fatal("reduced siblings 31 + package registry 2 + 1 must refuse")
 	}
 }
 

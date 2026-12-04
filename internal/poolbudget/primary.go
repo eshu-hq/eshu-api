@@ -10,11 +10,12 @@ package poolbudget
 // supply-chain reader pool, the supply-chain suppression writer
 // pool, the code-flow reader pool, the code-content reader pool,
 // the status reader pool, the impact reader pool, the
-// repositories reader pool, and the findings reader pool) sizes
-// against PrimaryLine, and the boot validates their summed
-// per-replica demand. At the sibling defaults that sum is
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 51 per replica,
-// eighteen over the 33 share below.
+// repositories reader pool, the findings reader pool, and the
+// package-registry reader pool) sizes against PrimaryLine, and the
+// boot validates their summed per-replica demand. At the sibling
+// defaults that sum is
+// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 53 per
+// replica, twenty over the 33 share below.
 //
 // Provenance, recorded so the next census can replace the numbers:
 //   - 1000 is the QA primary's max_connections after the eshu#11301
@@ -50,14 +51,14 @@ const (
 // PrimaryPerReplicaShare is the largest summed per-replica demand the
 // live primary line admits: (PrimaryServerMaxConnections -
 // PrimaryStandingFleet - PrimaryHeadroom) / (PrimaryMaxReplicas +
-// PrimarySurgeReplicas), 33 today. All twelve primary-line consumers
+// PrimarySurgeReplicas), 33 today. All thirteen primary-line consumers
 // (authwrite, adminwrite, the delta-union reader, the collector-failure
 // reader, the supply-chain reader, the supply-chain suppression
 // writer, the code-flow reader, the code-content reader, the status
-// reader, the impact reader, the repositories reader, and the
-// findings reader — 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 =
-// 51 at their defaults) split it, so the full set at defaults does
-// not fit.
+// reader, the impact reader, the repositories reader, the findings
+// reader, and the package-registry reader — 26 + 4 + 3 +
+// 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 53 at their defaults)
+// split it, so the full set at defaults does not fit.
 func PrimaryPerReplicaShare() int {
 	return (PrimaryServerMaxConnections - PrimaryStandingFleet - PrimaryHeadroom) /
 		(PrimaryMaxReplicas + PrimarySurgeReplicas)

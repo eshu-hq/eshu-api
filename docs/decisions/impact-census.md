@@ -175,6 +175,10 @@ wiring and one adapter, not handlers.
   whose joint check is the final full-sum validation) and before
   localAuth; impact adds no term to that sum in this PR, so the
   status lane's check stays the full-sum validator.
+  Correction (append-only, 2026-12-04): impact later joined as the
+  tenth term, repositories as the eleventh, the findings reader as the
+  twelfth, and the package-registry reader as the thirteenth; the
+  package-registry lane's check is now the final full-sum validator.
 
 Leaf train (serialized on `api/impact_wave.go`, `api/server.go`,
 the boot chain, and this census — never parallel PRs):

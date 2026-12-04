@@ -267,6 +267,11 @@ log and a span error, not 500.
   `SaturatingAdd` boot check, including the checks of lanes that boot after it.
   `internal/poolbudget/doc.go` and `budget_test.go` still stop at ten consumers and 47 (code-content
   is missing); fix both in the same change.
+- Correction (append-only, dated 2026-12-04): this block is a design-time record. Code-content landed
+  as the eighth term, not the twelfth. The primary line now records 53 at the thirteen defaults
+  (26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2) against a share of 33, spare -20; the twelfth
+  term is the findings reader and the thirteenth the package-registry reader. The "49 across eleven
+  consumers" and "`49 + 2 = 51`" figures above no longer describe the current line.
 - **Live enablement is blocked** on the read-only re-census (`SHOW max_connections`,
   `pg_stat_activity` fleet counts at peak; see `code-flow-census.md`). 1000 and 873 are stale QA
   numbers.

@@ -42,8 +42,10 @@ Anything marked UNVERIFIED was not proven from code or from the probe.
   below. A failed gate defers only that leaf. The blocker is then an
   upstream bound in eshu-hq/eshu. No destination-side concurrency cap
   or queue.
-- Wiring is blocked on peer PR #699 (open at this census; it touches
-  `api/router.go`).
+- Wiring needs no `api/router.go` edit: the D4 wave loop is
+  family-agnostic and calls `d4FamilyTerminal`. The IaC leaf adds one
+  `case` in `api/d4_family_terminal.go` and the boot wiring in
+  `cmd/eshu-api/d4_lanes_boot.go`, so it is not blocked on PR #699.
 
 ## Read or mutation
 
@@ -350,7 +352,7 @@ request. Five runs; compare medians.
 |---|---|---|
 | L0 | this census | none |
 | L1 | `grants_iac.go` + digest pin, added to the shared `internal/findingsread` | the secrets-iam seam PR, which creates the package, probe and `poolbudget` term |
-| L2 | shared mux, `ESHU_API_IAC_COMPUTE`, selector, db-ready seam; pilot unmanaged (#414) | L1, #699 |
+| L2 | shared mux, `ESHU_API_IAC_COMPUTE`, selector, db-ready seam; pilot unmanaged (#414) | L1 |
 | L3 | status, explain (#411, #412) | L2 |
 | L4 | tfplan (#413) | L2 |
 | L5 | resources (#230): graph-ready seam, scanner corpus | L2 |
@@ -388,8 +390,10 @@ None overturns it. Each needs an answer in the leaf named.
    DSN, then set a flag.
 2. **Pool budget.** `internal/poolbudget/primary.go` records 51
    connections per replica against a share of 33, the findings
-   term's 2 included (eighteen over). A read-only census of the primary is required before
-   enabling any pool.
+   term's 2 included (eighteen over). The package-registry reader's
+   thirteenth term adds 2 more, making 53 (twenty over), so the
+   required reduction of sibling pools is 20. A read-only census of
+   the primary is required before enabling any pool.
 3. **Tables present.** `iac_reachability_rows` (migration 016) and the
    `infra_resource_entit*` tables (migration 109) must exist in the
    target database, and the read-model backfill state should be known.

@@ -49,8 +49,9 @@ Recorded as dispatched to this census; later PRs are bound by it.
 - PR train: PR1 is the shared seam plus the four PG-only GETs;
   posture-summary follows. PR1 creates the shared mux, the
   `internal/findingsread` package, its boot probe and its pool term;
-  the documentation and IaC families depend on it. PR #699 blocks
-  their route flips, not PR1.
+  the documentation and IaC families depend on it. Their route flips
+  add a `case` in `api/d4_family_terminal.go` and need no
+  `api/router.go` edit, so PR #699 blocks neither them nor PR1.
 - The boot probe judges the union of every grant manifest compiled
   into the binary, whatever flags are on.
 
@@ -445,7 +446,11 @@ Merging dark needs none of these; flag ON live needs all.
    49 before PR1 plus the findings reader's default 2. Live
    enablement needs a re-census or a smaller set of enabled pools.
    PR1 placed the boot term after the repositories reader, as the
-   last opener (`cmd/eshu-api/boot.go`).
+   twelfth term (`cmd/eshu-api/d4_lanes_boot.go`). The
+   package-registry reader (#248-#254) opens after it as the
+   thirteenth and last term, so the full default sum is 53 of 33,
+   twenty over, and the findings check validates a twelve-term
+   prefix.
 2. Migration set. The target database's migration ledger must
    match the pinned module's migration set. UNVERIFIED: no
    database was contacted.

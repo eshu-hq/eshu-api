@@ -152,9 +152,10 @@ reader pool, not handlers.
 - A per-route terminal selector behind the untouched
   `d4ReadGate` (pattern:
   `api/impact_compute.go:150-186`). The D4 loop calls
-  `d4RepositoriesTerminal`, which returns the repositories
-  switch only for `Family == "repositories"` wave entries and
-  the untouched `serveD4Terminated` for every other D4 row; the
+  `d4FamilyTerminal`, which returns the repositories
+  switch for `Family == "repositories"` wave entries, the
+  package_registry switch for `Family == "package_registry"`,
+  and the untouched `serveD4Terminated` for every other D4 row; the
   repositories switch (`repositoriesWaveTerminal`) flips only
   the routes its leaf names — in L0 it names none, so the seam
   is provably inert. The `/catalog` row shares the
@@ -206,6 +207,13 @@ reader pool, not handlers.
   before localAuth; the repositories lane's ten-term check
   becomes the final full-sum validator.
 
+Correction (append-only, 2026-12-04): the findings reader has since
+landed as the twelfth term and the package-registry reader as the
+thirteenth term and the final full-sum validator
+(`cmd/eshu-api/package_registry_reader_boot.go`). The repositories lane
+is the eleventh term and its check is a prefix; the next pool term goes
+after the package-registry reader.
+
 Leaf train (serialized on `api/d4_wave.go`, `api/server.go`,
 the boot chain, and this census — author-parallel only where
 new files are disjoint, merges strictly serial with
@@ -244,7 +252,7 @@ rebase-on-main before each push):
   (`contracts/upstream/repositories_read_admission*.go`,
   `scripts/check-parity.sh` `SRC_SHA_REPOSITORIESREADS`
   block); story pin untouched, never cited, never extended.
-- Seam: D4 loop routes through `d4RepositoriesTerminal`;
+- Seam: D4 loop routes through `d4FamilyTerminal`;
   inert for non-repositories rows and byte-identical with the
   flag OFF (pinned by the L0 OFF-leg test); the empty
   repositories switch routes nothing local yet.

@@ -152,9 +152,15 @@ prefix; later openers extend the sum), and reuses an earlier lane's
 providers before building its own.
 The findings reader pool (findings drive PR1, any of the four findings
 compute flags on) registers as `findings_read`, adds 2 at the default
-ceiling as the twelfth and last term of the same joint primary-line
-check (51 of 33 at full sibling defaults), and reuses an earlier
-lane's providers before building its own.
+ceiling as the twelfth term of the same joint primary-line check (51
+of 33 at full sibling defaults; its check validates that twelve-term
+prefix), and reuses an earlier lane's providers before building its
+own. The package-registry reader pool (#248-#254, its compute flag
+on) registers as `package_registry_read`, adds 2 at the default
+ceiling as the thirteenth and last term (53 of 33 at full sibling
+defaults; its check is the final full-sum validation), and reuses an
+earlier lane's providers, the findings reader's included, before
+building its own.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity

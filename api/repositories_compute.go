@@ -15,9 +15,9 @@ import (
 // Repositories flag-gated local compute (epic #69, repositories
 // wave L0, census docs/decisions/repositories-census.md): the 10
 // D4 repositories GETs keep their wave entries (api/d4_wave.go)
-// and the D4 loop picks their terminals through
-// d4RepositoriesTerminal, behind the untouched d4ReadGate — the
-// impact shape (api/impact_compute.go).
+// and the D4 loop picks their terminals through d4FamilyTerminal
+// (api/d4_family_terminal.go), behind the untouched d4ReadGate — the impact
+// shape (api/impact_compute.go).
 //
 // Flag OFF (default) is byte-for-byte today's behavior: every
 // terminal is serveD4Terminated, the core forward, and the
@@ -150,25 +150,6 @@ func (s *Server) WithRepositoriesGraphReady(ready bool) *Server {
 func (s *Server) WithRepositoriesDBReady(ready bool) *Server {
 	s.repositoriesDBReady = ready
 	return s
-}
-
-// d4RepositoriesTerminal picks the terminal behind the D4 wave gate
-// for one wave entry. Only Family == "repositories" entries reach
-// the repositories switch; every other D4 row keeps the untouched
-// core forward, so the seam is provably inert for the cicd,
-// documentation, infra, package_registry, evidence,
-// investigation_workflows, and playbooks families. The
-// repositories switch is the only place a repositories route can
-// reach the local lane: L1 names the two PG legs there
-// (#257 list, #264 freshness), L2 the branches leg (#260), L3
-// the three content-A legs, L4 the three content-B legs; the
-// catalog row is never named, and every other repositories entry
-// keeps the core forward until its leaf flips it.
-func (s *Server) d4RepositoriesTerminal(entry d4Route) http.HandlerFunc {
-	if entry.Family != "repositories" {
-		return s.serveD4Terminated
-	}
-	return s.repositoriesWaveTerminal(entry)
 }
 
 // repositoriesWaveTerminal picks the terminal for one repositories
