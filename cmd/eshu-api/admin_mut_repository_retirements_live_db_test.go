@@ -166,6 +166,24 @@ func rrEntry(t *testing.T, a skipAnswer) map[string]any {
 	return entry
 }
 
+// rrEntries returns every retirements entry of the answer.
+func rrEntries(t *testing.T, a skipAnswer) []map[string]any {
+	t.Helper()
+	raw, ok := a.body["retirements"].([]any)
+	if !ok || len(raw) == 0 {
+		t.Fatalf("answer has no retirements entry: %d %s", a.code, a.raw)
+	}
+	entries := make([]map[string]any, 0, len(raw))
+	for _, item := range raw {
+		entry, ok := item.(map[string]any)
+		if !ok {
+			t.Fatalf("entry is not an object: %v", item)
+		}
+		entries = append(entries, entry)
+	}
+	return entries
+}
+
 // rrTombstone reads the tombstone row for repo: state, phase, and the
 // rows_deleted ledger rendered as text (the ledger is a JSONB merge of
 // per-step counts, not a scalar).
@@ -182,6 +200,13 @@ WHERE repo_id = $1 AND readmitted_at IS NULL`, repo).Scan(&state, &phase, &ledge
 func rrTombstones(t *testing.T, db *retireLiveDB, repo string) int {
 	t.Helper()
 	return db.count(t, `SELECT count(*) FROM repository_retirements WHERE repo_id = $1`, repo)
+}
+
+// rrOpenOrComplete counts the rows rrTombstone can read for repo: open
+// or completed, never readmitted.
+func rrOpenOrComplete(t *testing.T, db *retireLiveDB, repo string) int {
+	t.Helper()
+	return db.count(t, `SELECT count(*) FROM repository_retirements WHERE repo_id = $1 AND readmitted_at IS NULL`, repo)
 }
 
 // rrText runs a superuser single-text query.

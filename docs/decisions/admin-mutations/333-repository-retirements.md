@@ -406,9 +406,12 @@ concurrency proofs at the pin).
   the scope half stays exact.
 - Overlapping different-key sets serialize on the open-tombstone
   index (observed winners 1 of 2): the loser 500s on the bounded
-  already-open signal, never deadlocks, and every repo converges via
-  same-key retries (a repo stranded by a gone sibling converges on a
-  subset retry under its own key). Zero 40P01 throughout.
+  already-open signal, or 400s ("no repository matched") when it
+  resolves after the winner purged a shared repo. It never deadlocks.
+  Every repo a 202 names has its tombstone, and every repo converges
+  on subset retries under one of the two keys (a loser that stopped at
+  its first contested repo leaves no row for the rest). Zero 40P01
+  throughout.
 - While `LOCK TABLE fact_work_items IN EXCLUSIVE MODE` is held, a
   retirement answers gracefully (no 40P01, no leaked internals) and
   the same key completes after release with recovery after commit.

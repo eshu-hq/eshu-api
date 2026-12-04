@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -112,28 +113,48 @@ func requireRRLaneContention(t *testing.T, db *retireLiveDB, writer, audit liveR
 	}
 	wg2.Wait()
 	// Overlapping different-key sets serialize on the open-tombstone
-	// index (one winner per repo; the loser 500s on the bounded
-	// already-open signal), never deadlock. Every repo then converges:
-	// each original key retried on the surviving repos completes its
-	// open rows, and a repo stranded by a gone sibling converges on a
-	// subset retry under its own key.
+	// index (one winner per repo), never deadlock. The loser 500s on
+	// the bounded already-open signal, or, when it resolves after the
+	// winner purged a shared repo, 400s naming the unmatched selector.
+	// Every repo a 202 reports must really be marked. Every repo then
+	// converges on subset retries under either key; only a repo no 202
+	// named can still be without a row.
 	won := 0
+	reported := map[string]string{}
 	for _, a := range overlap {
-		switch a.code {
-		case http.StatusAccepted:
-			if entry := rrEntry(t, a); entry["outcome"] != "completed" && entry["outcome"] != "blocked" {
-				t.Fatalf("overlap 202 entry = %v, want completed or blocked", entry)
+		switch {
+		case a.code == http.StatusAccepted:
+			entries := rrEntries(t, a)
+			if len(entries) != 2 {
+				t.Fatalf("overlap 202 names %d repos, want both selectors: %s", len(entries), a.raw)
+			}
+			for _, entry := range entries {
+				id, _ := entry["repository_id"].(string)
+				outcome, _ := entry["outcome"].(string)
+				if id == "" || (outcome != "completed" && outcome != "blocked") {
+					t.Fatalf("overlap 202 entry = %v, want a repository completed or blocked", entry)
+				}
+				if reported[id] != "completed" {
+					reported[id] = outcome
+				}
 			}
 			won++
-		case http.StatusInternalServerError:
-		case http.StatusBadRequest:
-			// A late loser can find its repos already purged by the winner.
+		case a.code == http.StatusInternalServerError:
+		case a.code == http.StatusBadRequest && strings.Contains(a.raw, "no repository matched"):
 		default:
-			t.Fatalf("overlap answer = %d %s, want 202, the serializing 500, or a late 400", a.code, a.raw)
+			t.Fatalf("overlap answer = %d %s, want 202, the serializing 500, or the post-purge 400", a.code, a.raw)
 		}
 	}
 	if won < 1 {
 		t.Fatalf("no overlapping request completed: %v %v", overlap[0].raw, overlap[1].raw)
+	}
+	for id, outcome := range reported {
+		if rrOpenOrComplete(t, db, id) == 0 {
+			t.Fatalf("202 reported %s %s but wrote no tombstone", id, outcome)
+		}
+		if state, _, _ := rrTombstone(t, db, id); outcome == "completed" && state != "complete" {
+			t.Fatalf("202 reported %s completed, tombstone state = %q", id, state)
+		}
 	}
 	for _, s := range []rrSeed{r1, r2, r3} {
 		rrConvergeRepo(t, replicas[0], db, s, []string{"o-key-a", "o-key-b"})
@@ -165,7 +186,7 @@ func rrLedgerScopes(t *testing.T, ledger string) string {
 func rrConvergeRepo(t *testing.T, h http.Handler, db *retireLiveDB, s rrSeed, keys []string) {
 	t.Helper()
 	for round := range 4 {
-		if rrTombstones(t, db, s.repo) > 0 {
+		if rrOpenOrComplete(t, db, s.repo) > 0 {
 			if state, _, _ := rrTombstone(t, db, s.repo); state == "complete" {
 				return
 			}
