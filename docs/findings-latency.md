@@ -140,27 +140,29 @@ differences:
   forward to an in-process stub core.
 - One handler-valid target per route (`documentationRouteTargets`).
 
-Measured 2026-12-04 on the pre-rebase branch (commit e08a794 plus the
-bench file, before the rebase onto the posture-summary change; not
-re-measured on the rebased tree), shared host, load average 7–9:
+Measured 2026-12-04 at commit 591d160 (the lane rebased onto the
+posture-summary change, routed through `d4FamilyTerminal`), shared host,
+load average 21–23:
 
 ```bash
-go test ./api/ -run '^$' -bench 'BenchmarkDocumentation(Local|Relay)Read' -benchtime=2000x -count=5
+go test ./api/ -run '^$' -bench 'BenchmarkDocumentation(Local|Relay)Read' -benchtime=2000x -count=5 -benchmem
 ```
 
 | Route | Local median | Relay median | Ratio |
 |---|---|---|---|
-| `evidence-packets/{packet_id}/freshness` | 10.7 µs | 46.9 µs | 0.23 |
-| `facts` | 18.0 µs | 45.4 µs | 0.40 |
-| `findings` | 17.4 µs | 45.5 µs | 0.38 |
-| `findings/count` | 16.5 µs | 46.1 µs | 0.36 |
-| `findings/inventory` | 12.8 µs | 45.8 µs | 0.28 |
-| `findings/{finding_id}/evidence-packet` | 10.7 µs | 46.8 µs | 0.23 |
+| `evidence-packets/{packet_id}/freshness` | 16.4 µs | 68.8 µs | 0.24 |
+| `facts` | 27.6 µs | 60.2 µs | 0.46 |
+| `findings` | 27.6 µs | 70.2 µs | 0.39 |
+| `findings/count` | 25.8 µs | 68.4 µs | 0.38 |
+| `findings/inventory` | 19.7 µs | 66.7 µs | 0.30 |
+| `findings/{finding_id}/evidence-packet` | 16.7 µs | 70.2 µs | 0.24 |
 
-Allocations: local 89–174 allocs/op (~12–22 KB), relay 127–129
-allocs/op (~49 KB). Run-to-run spread on the local leg was 3–37% (the
-host was loaded); every ratio stays under the 1.50 bound by a wide
-margin even at the slowest local run.
+Allocations: local 88–173 allocs/op (~12–22 KB), relay 126–129
+allocs/op (~49 KB). Run-to-run spread on the local leg was 20–47% (the
+host was heavily loaded, so absolute times are higher than the earlier
+pre-rebase run at load 7–9 and are not comparable to it); every ratio
+stays under the 1.50 bound by a wide margin even at the slowest local
+run (worst 0.57).
 
 The same reading applies: the ratio shows the seam adds no pathology,
 not a production speed-up. Not measured: PostgreSQL time on populated
