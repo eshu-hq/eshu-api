@@ -220,7 +220,9 @@ family and the sibling of the #252 pilot: one `case` in
 with the leaf code in `api/package_registry_compute_inventory.go`
 (`servePackageRegistryPackagesInventoryRouted`,
 `servePackageRegistryPackagesInventoryLocal`) and the path added to
-`packageRegistryFlippedPaths`. The other five keep forwarding.
+`packageRegistryFlippedPaths`. It builds on #252: the flip set is now
+two paths (`packages/count` from #252, `packages/inventory` from #253)
+and the other five keep forwarding.
 
 - Store class: graph-only. The pinned handler
   (`internal/query/package/registry/aggregates_handler.go`,
