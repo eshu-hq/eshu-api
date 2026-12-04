@@ -29,6 +29,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
+	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
 
 // errFindingsSeamBoom is the fixed seam failure the
@@ -255,24 +256,26 @@ func TestFindingsReaderSourceRefusals(t *testing.T) {
 	}
 }
 
-// TestFindingsReaderTwelveTermBoundary pins the full primary-line
-// sum at the share: 12 + 3 + 2 + 2 + 2 + 2 + 0 + 2 + 2 + 2 + 4 = 33
-// still wires the pool (the code-content lane opened nothing here).
+// TestFindingsReaderTwelveTermBoundary pins the findings lane's
+// twelve-term primary-line prefix at the share: auth 4 + adminwrite 6 +
+// delta-union 3 + collector-failure 2 + supply-chain 2 + suppression
+// 2 + code-flow 2 + code-content 2 + status 2 + impact 2 +
+// repositories 2 + findings 4 = 33 still wires the pool (the content
+// lane validates the full sum). Every term is nonzero, so dropping any
+// one of the twelve logs a smaller total.
 func TestFindingsReaderTwelveTermBoundary(t *testing.T) {
 	t.Parallel()
 
-	rt, b, _, _, _ := newTestFindingsReaderRuntime(t, findingsReaderEnv(map[string]string{findingsread.MaxConnsEnv: "4"}))
-	b.adminMutation = &adminMutationRuntime{perReplicaConns: 12}
-	b.deltaUnionPerReplicaConns = 3
-	b.collectorFailureReader = &collectorFailureReaderRuntime{db: statusFakePool(t, 2)}
-	b.supplyChainReader = &supplyChainReaderRuntime{db: statusFakePool(t, 2)}
-	b.supplyChainSuppressionWriter = &supplyChainSuppressionWriterRuntime{db: statusFakePool(t, 2)}
-	b.codeFlowReader = &codeFlowReaderRuntime{db: statusFakePool(t, 2)}
-	b.statusReader = &statusReaderRuntime{db: statusFakePool(t, 2)}
-	b.impactReader = &impactReaderRuntime{db: statusFakePool(t, 2)}
-	b.repositoriesReader = &repositoriesReaderRuntime{db: statusFakePool(t, 2)}
+	rt, b, logs, _, _ := newTestFindingsReaderRuntime(t, findingsReaderEnv(map[string]string{findingsread.MaxConnsEnv: "4"}))
+	contentPredecessors{auth: 4, writer: 6, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2}.attach(t, b)
 	if reader, missing, err := rt.source(); err != nil || reader == nil || len(missing) != 0 {
 		t.Fatalf("source = (%v, %v, %v), want the twelve-term sum of 33 to pass", reader, missing, err)
+	}
+	// The log carries the fleet connection total, so it pins the sum
+	// at the share: any dropped or shrunk term logs a smaller one.
+	want := fmt.Sprintf(`"primary_line_total":%d}`, poolbudget.PrimaryLine(33).Total())
+	if !strings.Contains(logs.String(), want) {
+		t.Fatalf("logs lack %s:\n%s", want, logs.String())
 	}
 }
 
