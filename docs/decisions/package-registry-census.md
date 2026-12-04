@@ -533,7 +533,7 @@ the other four keep forwarding.
   evidence.
 - Latency (`api/package_registry_versions_bench_test.go`, 2000
   iterations x3, dest-side only, fixed-body library vs stub core):
-  local 5.7-6.5 us/op vs relay 45.1-45.4 us/op. See
+  local 5.7-6.5 us/op vs relay 44.3-45.4 us/op. See
   `docs/w5-latency.md`; absolute numbers ride live proof.
 - Read-only: the flipped path performs no writes.
 - Rollback: unset the flag. No data migrates.

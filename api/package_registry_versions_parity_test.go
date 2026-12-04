@@ -79,6 +79,19 @@ func newPackageRegistryVersionsGraph(corpus map[string][]map[string]any) *packag
 		if !strings.Contains(cypher, packageRegistryVersionsRowsFragment) {
 			return nil, false
 		}
+		// A missing or non-int limit means the caller drifted from the
+		// pinned shape: decline the statement so the shared fake fails
+		// closed with its no-canned-response error instead of serving
+		// an empty page.
+		var limit int
+		switch v := params["limit"].(type) {
+		case int:
+			limit = v
+		case int64:
+			limit = int(v)
+		default:
+			return nil, false
+		}
 		id, _ := params["package_id"].(string)
 		rows := append([]map[string]any(nil), corpus[id]...)
 		sort.SliceStable(rows, func(i, j int) bool {
@@ -90,7 +103,7 @@ func newPackageRegistryVersionsGraph(corpus map[string][]map[string]any) *packag
 			}
 			return false
 		})
-		if limit := intParam(params, "limit"); limit >= 0 && len(rows) > limit {
+		if limit >= 0 && len(rows) > limit {
 			rows = rows[:limit]
 		}
 		return rows, true
