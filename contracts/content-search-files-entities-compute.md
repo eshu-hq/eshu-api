@@ -9,6 +9,16 @@ Status: merged dark with proof; live enablement blocked.
 No log-only carve-out: a request integer past `int4`, cursor `start_line` included, writes no
 `postgres.store.error` record on either route (`TestContentSearchCursorOverflowLive`).
 
+## Live enablement
+
+Ruled condition for all four content search flags, verbatim from
+<https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7403888736>:
+
+> No content search flag (`ESHU_API_CONTENT_FILES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_DOCKERFILE_INSTALLS_SEARCH_COMPUTE`, `ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE`) is turned on in any environment until eshu-api `main` pins a `go/coreserve` tag whose parent contains the eshu-hq/eshu#12063 fix, the log carve-out section and its test are removed in that bump, and the deployed build's boot probe answers compatible against the target database's migration ledger. Until then a shared-key caller can write `ERROR` records that quote a cursor integer.
+
+Upstream defect: <https://github.com/eshu-hq/eshu/issues/12063>. These two routes emit no such
+record at the current pin; the condition applies to their flags all the same.
+
 ## What changes
 
 With `ESHU_API_CONTENT_FILES_SEARCH_COMPUTE` or `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE` on,

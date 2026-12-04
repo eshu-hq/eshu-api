@@ -13,6 +13,10 @@ import (
 // searchOverflowNumber is a request integer past int4.
 const searchOverflowNumber = "4242424242"
 
+// searchOverflowExponent is the number as a float64 prints it, the form a
+// sink holds when the value was decoded into any before being formatted.
+const searchOverflowExponent = "4.242424242e+09"
+
 // searchStoreErrorEvent names the bounded connector's log record, which
 // carries raw driver text.
 const searchStoreErrorEvent = "postgres.store.error"
@@ -25,7 +29,8 @@ const searchStoreErrorEvent = "postgres.store.error"
 // saturateCursorStartLine), and limit and offset are bounded in Go. Each
 // request answers the same flag off and flag on; flag on, none writes a
 // postgres.store.error record and the number reaches no log line, metric,
-// or exported span. A NUL byte then makes the same server write that
+// or exported span, as an integer or in exponent form; sinks are scanned
+// as raw text, never decoded. A NUL byte then makes the same server write that
 // record, so its absence above is not a blind sink. It needs
 // ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
 // live-postgres-content CI job selects it by name and fails on a skip.
@@ -76,7 +81,8 @@ func TestContentSearchCursorOverflowLive(t *testing.T) {
 				on.serve(contentLivePost(c.route, body))
 				spans := g6aSpanText(canary.ended(t, on.rt.tel)[before:])
 				for sink, text := range map[string]string{"log": on.logs.String(), "metrics": on.metrics(t), "spans": spans} {
-					if strings.Contains(text, searchOverflowNumber) || strings.Contains(text, searchStoreErrorEvent) {
+					if strings.Contains(text, searchOverflowNumber) || strings.Contains(text, searchOverflowExponent) ||
+						strings.Contains(text, searchStoreErrorEvent) {
 						t.Errorf("POST %s %s: %s carries the number or a store-error record\n%s", c.route, body, sink, text)
 					}
 				}
