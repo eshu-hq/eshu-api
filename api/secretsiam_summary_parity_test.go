@@ -84,12 +84,24 @@ func TestSecretsIAMSummaryStatusClasses(t *testing.T) {
 		"pg failure": {&secretsIAMFakeDB{fail: true}, &secretsIAMGraphFake{}, secretsIAMPostureSummaryTarget, http.StatusInternalServerError, []string{
 			`posture summary query failed`,
 		}, false, 0},
-		"graph unavailable": {secretsIAMSummarySeed(), &secretsIAMGraphFake{runErr: &graphread.ReadError{Sentinel: apilibadmin.ErrGraphUnavailable, Reason: "connectivity"}},
-			secretsIAMPostureSummaryTarget, http.StatusServiceUnavailable, []string{`graph temporarily unavailable`}, true, 2},
-		"graph deadline": {secretsIAMSummarySeed(), &secretsIAMGraphFake{runErr: &graphread.ReadError{Sentinel: apilibadmin.ErrGraphReadDeadline, Reason: "deadline"}},
-			secretsIAMPostureSummaryTarget, http.StatusGatewayTimeout, []string{`graph query exceeded its deadline`}, false, 1},
-		"graph unclassified": {secretsIAMSummarySeed(), &secretsIAMGraphFake{runErr: canary},
-			secretsIAMPostureSummaryTarget, http.StatusInternalServerError, []string{`S3 external-principal grant posture query failed`}, false, 1},
+		"graph unavailable": {
+			secretsIAMSummarySeed(), &secretsIAMGraphFake{runErr: &graphread.ReadError{Sentinel: apilibadmin.ErrGraphUnavailable, Reason: "connectivity"}},
+			secretsIAMPostureSummaryTarget, http.StatusServiceUnavailable,
+			[]string{`graph temporarily unavailable`},
+			true, 2,
+		},
+		"graph deadline": {
+			secretsIAMSummarySeed(), &secretsIAMGraphFake{runErr: &graphread.ReadError{Sentinel: apilibadmin.ErrGraphReadDeadline, Reason: "deadline"}},
+			secretsIAMPostureSummaryTarget, http.StatusGatewayTimeout,
+			[]string{`graph query exceeded its deadline`},
+			false, 1,
+		},
+		"graph unclassified": {
+			secretsIAMSummarySeed(), &secretsIAMGraphFake{runErr: canary},
+			secretsIAMPostureSummaryTarget, http.StatusInternalServerError,
+			[]string{`S3 external-principal grant posture query failed`},
+			false, 1,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
