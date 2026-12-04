@@ -113,9 +113,9 @@ func TestApplyContentComputeOffReadsOnlyTheFlags(t *testing.T) {
 	}
 }
 
-// TestApplyContentComputeAnyFlagOpensTheLane pins "any on opens the
-// shared pool and mux": each single flag on calls the source and the
-// builder exactly once.
+// TestApplyContentComputeAnyFlagOpensTheLane pins that any one flag
+// wires the lane: with a shared key and a working source, each single
+// flag on calls the source and the builder exactly once.
 func TestApplyContentComputeAnyFlagOpensTheLane(t *testing.T) {
 	t.Parallel()
 
