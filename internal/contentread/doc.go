@@ -9,8 +9,9 @@
 // as CoreServeDeps.DB, which builds core's content reader and
 // ContentHandler from it. No boot wiring lives here: the boot step is
 // cmd/eshu-api/content_boot.go. It opens this pool only when a content
-// compute flag is on, the local embedder value is valid, a shared key is
-// configured and the DSN is set. Before opening it, the boot checks the
+// compute flag is on, the local embedder value is valid,
+// ESHU_QUERY_PROFILE is blank or production, a shared key is configured
+// and the DSN is set. Before opening it, the boot checks the
 // fourteenth and last poolbudget term; after opening it, the boot probes
 // the role and builds the mux only after a compatible probe. This package
 // serves only behind those flags, dark by default.

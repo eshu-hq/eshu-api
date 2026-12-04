@@ -7,8 +7,8 @@ package main
 // census docs/decisions/content-census.md): the content mux answers as
 // the production profile only. With a content flag on, an
 // ESHU_QUERY_PROFILE in eshu-api's own environment that is neither
-// blank nor production refuses the boot before any pool opens; all
-// flags off never read the variable.
+// blank nor production refuses the boot before the content pool opens;
+// all flags off never read the variable.
 
 import (
 	"encoding/json"

@@ -114,9 +114,10 @@ func ContentComputeEnvVars() []string {
 
 // AnyContentComputeEnabled reports whether any content compute flag is
 // on. The boot reads it once: all OFF opens nothing and builds no mux.
-// With any ON, a valid embedder and a shared key, the boot asks for the
-// shared content reader; the pool opens only with a set DSN, and the mux
-// is built only after a compatible probe.
+// With any ON, a valid embedder, a blank or production query profile and
+// a shared key, the boot asks for the shared content reader; the pool
+// opens only with a set DSN, and the mux is built only after a
+// compatible probe.
 func AnyContentComputeEnabled(getenv func(string) string) bool {
 	for _, r := range contentComputeRoutes {
 		if codeFlowComputeEnabled(getenv, r.envVar) {

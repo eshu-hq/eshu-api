@@ -16,6 +16,12 @@ all seven still relay to core, and live enablement is still blocked. Where this 
 answers a local 503, that holds only for a flipped ON route; an unflipped route keeps the forward.
 With no shared key every content route answers 401 at the wave gate, flipped or not.
 
+Correction (append-only, dated 2026-12-04, PR-2): the three point reads are now flipped, so "No
+route is flipped, all seven still relay to core" above no longer holds for `files/read`,
+`files/lines` and `entities/read`. With its flag on, each answers a shared-key request locally (or
+the local 503 for a missing piece) and never forwards it. The four searches still relay to core.
+Live enablement is still blocked.
+
 **Pins** (`go.mod`) — `github.com/eshu-hq/eshu/go/coreserve v0.8.0` and `github.com/eshu-hq/eshu/go`
 `v0.0.0-20261202222436-ee2db95fe2ec`. Source paths below are relative to the second module; `Q/`
 means `internal/query/`.
@@ -34,8 +40,9 @@ means `internal/query/`.
    2, minimum 2), primary-pinned via `adminwrite.OpenPinnedWith`, `search_path=public`. The
    code-content pool is not reused: it is graph-coupled and over-granted.
 3. **Flags.** One per operation; the lane has one shared pool and mux. With any one on, a valid embedder,
-   a shared key and a set DSN open the pool, and the mux is built only after a compatible probe.
-   `1`/`true` parsing, canonical list pinned by test. A flag whose leaf has not merged keeps the forward.
+   a blank or `production` query profile, a shared key and a set DSN open the pool, and the mux is
+   built only after a compatible probe. `1`/`true` parsing, canonical list pinned by test. A flag
+   whose leaf has not merged keeps the forward.
 4. **Env.** Replaced by the amendment; see "Env mirroring".
 5. **PRs.** PR-0 this census. PR-1 pool, grants, probe, flags, boot, mount seam (no route flipped),
    `live-postgres-content` CI job, budget arithmetic. Then in parallel: PR-2 point reads (#404,
@@ -282,9 +289,9 @@ a span error, not 500.
   `53 + 2 = 55` of 33, twenty-two over. Enabling everything at once is refused at boot.
 - PR-1 added the term to `primary.go`, re-pinned `budget_test.go`, and added content demand to the
   joint `SaturatingAdd` boot check (`cmd/eshu-api/content_reader_boot.go`). Content opens last,
-  after the package-registry reader, so only its own check sums all fourteen terms. PR-1 also
-  brought `internal/poolbudget/doc.go` and `budget_test.go`, which had stopped at ten consumers and
-  47 (code-content was missing), up to every primary-line consumer; they now pin fourteen and 55.
+  after the package-registry reader, so only its own check sums all fourteen terms. The census
+  found `internal/poolbudget/doc.go` and `budget_test.go` stopped at ten consumers and 47
+  (code-content was missing); they now cover every primary-line consumer and pin fourteen and 55.
 - Correction (append-only, dated 2026-12-04): this block is a design-time record. Code-content landed
   as the eighth term, not the twelfth. The primary line now records 53 at the thirteen defaults
   (26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2) against a share of 33, spare -20; the twelfth
