@@ -55,6 +55,7 @@ func packageRegistryDependenciesCorpus() []map[string]any {
 		dep("dep:app1:a", "pkg:npm/app", "ver:app@1.0.0", "1.0.0", "pkg:npm/left-pad", "npm", "left-pad", false, false, nil),
 		dep("dep:app1:b", "pkg:npm/app", "ver:app@1.0.0", "1.0.0", "pkg:npm/is-odd", "npm", "is-odd", true, false, []string{"repo:acme/app"}),
 		dep("dep:app1:c", "pkg:npm/app", "ver:app@1.0.0", "1.0.0", "pkg:npm/lodash", "npm", "lodash", false, true, nil),
+		dep("dep:app0:z", "pkg:npm/app", "ver:app@2.0.0", "2.0.0", "pkg:npm/semver", "npm", "semver", false, false, nil),
 		dep("dep:app2:a", "pkg:npm/app", "ver:app@2.0.0", "2.0.0", "pkg:npm/left-pad", "npm", "left-pad", false, false, nil),
 		dep("dep:app2:b", "pkg:npm/app", "ver:app@2.0.0", "2.0.0", "pkg:npm/chalk", "npm", "chalk", false, false, []string{"repo:acme/app", "repo:acme/lib"}),
 		dep("dep:web1:a", "pkg:pypi/web", "ver:web@0.1", "0.1", "pkg:pypi/requests", "pypi", "requests", false, false, nil),

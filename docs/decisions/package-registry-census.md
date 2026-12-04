@@ -689,8 +689,11 @@ the other two (`correlations`, `dependency-chains`) keep forwarding.
   evidence. The library's Postgres probe emits no dest store span.
 - Latency (`api/package_registry_dependencies_bench_test.go`, 2000
   iterations x3, dest-side only, fixed-body library vs stub core):
-  local 5.8-6.4 us/op vs relay 45.2-46.4 us/op. See
-  `docs/w5-latency.md`; absolute numbers ride live proof.
+  local cost about 5 to 11 times less than the relay on two hosts
+  (5.8-6.4 vs 45.2-46.4 us/op on one, ~22-38 vs ~211-249 on a slower
+  one); the ordering is the claim, absolute figures are host-relative.
+  See `docs/w5-latency.md`; absolute numbers ride the deferred live
+  proof.
 - Read-only: the flipped path performs no writes; the library runs one
   read-only graph query and one read-only existence probe.
 - Rollback: unset the flag. No data migrates; the forward returns byte

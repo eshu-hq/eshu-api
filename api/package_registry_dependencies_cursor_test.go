@@ -13,6 +13,10 @@ package api
 //	OR (d.version_id = $after_version_id AND d.uid > $after_dependency_id)
 //
 // ordered by (version_id, uid).
+//
+// The corpus holds a later-version row (dep:app0:z) whose dependency id
+// sorts below the earlier version's ids, so a keyset that compares the
+// dependency id before the version id drops it and these lists fail.
 
 import (
 	"encoding/json"
@@ -67,8 +71,8 @@ func TestPackageRegistryDependenciesCursorPageContent(t *testing.T) {
 		truncated bool
 		next      string
 	}{
-		{"cursor next page", app + "&limit=2&after_version_id=ver:app@1.0.0&after_dependency_id=dep:app1:b", []string{"dep:app1:c", "dep:app2:a"}, true, "dep:app2:a"},
-		{"cursor across versions", app + "&limit=5&after_version_id=ver:app@1.0.0&after_dependency_id=dep:app1:c", []string{"dep:app2:a", "dep:app2:b"}, false, ""},
+		{"cursor next page", app + "&limit=2&after_version_id=ver:app@1.0.0&after_dependency_id=dep:app1:b", []string{"dep:app1:c", "dep:app0:z"}, true, "dep:app0:z"},
+		{"cursor across versions", app + "&limit=5&after_version_id=ver:app@1.0.0&after_dependency_id=dep:app1:c", []string{"dep:app0:z", "dep:app2:a", "dep:app2:b"}, false, ""},
 		{"cursor single row", app + "&limit=1&after_version_id=ver:app@1.0.0&after_dependency_id=dep:app1:a", []string{"dep:app1:b"}, true, "dep:app1:b"},
 		{"cursor past the end", packageRegistryDependenciesTarget + "?package_id=pkg:pypi/web&limit=5&after_version_id=ver:web@0.1&after_dependency_id=dep:web1:a", []string{}, false, ""},
 	} {
@@ -98,7 +102,7 @@ func TestPackageRegistryDependenciesCursorPageWalk(t *testing.T) {
 	t.Parallel()
 	graph := newPackageRegistryDependenciesGraph(packageRegistryDependenciesCorpus())
 	library, _ := packageRegistryDependenciesLibrary(t, newPackageRegistryPGWorld(packageRegistryCollectorKind), graph)
-	want := []string{"dep:app1:a", "dep:app1:b", "dep:app1:c", "dep:app2:a", "dep:app2:b"}
+	want := []string{"dep:app1:a", "dep:app1:b", "dep:app1:c", "dep:app0:z", "dep:app2:a", "dep:app2:b"}
 	for _, limit := range []string{"1", "2", "3", "5"} {
 		t.Run("limit "+limit, func(t *testing.T) {
 			t.Parallel()
