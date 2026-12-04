@@ -1352,7 +1352,7 @@ code change.
 ## Re-census at coreserve v0.8.1 (parent 6c4ebd579a0a)
 
 Taken against parent `v0.0.0-20261203190035-6c4ebd579a0a`
-(`go/coreserve` v0.8.1, tag on eshu-hq/eshu 8de5177c20). Of the 47 pinned
+(`go/coreserve` v0.8.1, tag on eshu-hq/eshu 8de5177c20). Of the 75 pinned
 sources exactly one moved:
 `internal/storage/postgres/repository_freshness_sql.go`. The
 freshness resolve no longer runs `backfill.LatestGenerationCTE`
@@ -1376,3 +1376,38 @@ both run this parent.
 
 The sources the L6 story flip pins on top of these are byte-identical
 at the new parent.
+
+### Freshness resolve measurement (2026-12-04)
+
+Stop threshold: new p95 at most old p95 x 1.2, and no new sequential
+scan on `scope_generations` or `fact_records`. Old is the v0.8.0
+statement, new is the v0.8.1 statement, both as prepared statements.
+
+Live, read-only, on the consumer's QA store (PostgreSQL 18.6, `jit`
+on at its default threshold, about 38.3M facts, 14,979 generations;
+818 git-repository scopes, 17,902 `vulnerability_intelligence`, 77
+others). Ten timed runs after two warm-up runs, median / max in ms,
+taken while an index build was running:
+
+| Case | Old | New | Shared buffers old / new |
+|---|---|---|---|
+| one canonical repository | 389.6 / 410.9 | 10.5 / 11.1 | 110,238 / 5,697 |
+| unknown repository | 385.7 / 442.6 | 9.5 / 10.1 | 110,238 / 5,675 |
+
+New passes: it did not JIT, and both versions sequentially scan only
+`ingestion_scopes`.
+
+Seeded stores (PostgreSQL 18.7, server defaults, 18,796 scopes, 40 runs
+each) do not all pass, and the threshold holds only for the shape
+above:
+
+- QA scope mix, 8M facts: all six cases pass, within 0.4 ms at p95.
+- QA scope mix, 2M facts: four of six cases miss, by up to 1.6 ms.
+- No `vulnerability_intelligence` scopes, 8M facts: new is about three
+  times slower (54.7 against 17.4 ms p95), partly JIT compilation.
+
+The cause of the two misses is the second candidate arm: it is
+unbounded, and its `CASE` predicate is badly estimated. The fix belongs
+upstream (eshu-hq/eshu#12137). A consumer whose store has many
+non-prefixed, non-vulnerability scopes should measure before enabling
+the repositories flag.
