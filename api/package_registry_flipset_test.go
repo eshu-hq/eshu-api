@@ -16,6 +16,7 @@ var packageRegistryFlippedPaths = map[string]bool{
 	packageRegistryPackagesCountPath:     true, // #252
 	packageRegistryPackagesInventoryPath: true, // #253
 	packageRegistryPackagesPath:          true, // #251
+	packageRegistryVersionsPath:          true, // #254
 }
 
 // TestPackageRegistryFlipSetNamesWaveRows pins the flip set against
@@ -41,7 +42,7 @@ func TestPackageRegistryFlipSetNamesWaveRows(t *testing.T) {
 			t.Errorf("flipped path %s is not a package_registry wave row", path)
 		}
 	}
-	if len(packageRegistryFlippedPaths) != 3 {
-		t.Errorf("flip set holds %d paths, want exactly the #252 count, #253 inventory, and #251 packages paths", len(packageRegistryFlippedPaths))
+	if len(packageRegistryFlippedPaths) != 4 {
+		t.Errorf("flip set holds %d paths, want exactly the #252 count, #253 inventory, #251 packages, and #254 versions paths", len(packageRegistryFlippedPaths))
 	}
 }
