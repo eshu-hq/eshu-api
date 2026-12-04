@@ -71,8 +71,11 @@ type packageRegistryLane struct {
 	// graph source. False keeps flipped calls on the local 503.
 	graphReady bool
 	// dbReady reports whether the library was built over a probed
-	// package-registry reader pool. PG-legged flipped routes wait on
-	// it; graph-only routes never do.
+	// package-registry reader pool. In this vehicle the library is
+	// built only when both graph and pool are ready, so a missing
+	// pool is the local 503 on every route; needsDB is the per-route
+	// gate a flipped route will use once the boot may build the mux
+	// without a pool.
 	dbReady bool
 	// budget bounds one library call. Zero is
 	// PackageRegistryRequestBudget; tests shorten it.
@@ -136,8 +139,10 @@ func (s *Server) WithPackageRegistryGraphReady(ready bool) *Server {
 // built over a probed package-registry reader pool, so the PG-legged
 // flipped routes may be handed to it, and returns the server for
 // chaining. Default (zero value) is not ready: flag-ON PG-legged
-// calls answer the local 503 before the library is touched, while
-// graph-only routes keep serving from the same library.
+// calls answer the local 503 before the library is touched. The
+// vehicle boot builds the library only with both graph and pool, so
+// a missing pool is the local 503 on every package-registry route;
+// the per-route needsDB split exists for leaves that relax that.
 func (s *Server) WithPackageRegistryDBReady(ready bool) *Server {
 	s.packageRegistry.dbReady = ready
 	return s

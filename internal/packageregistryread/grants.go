@@ -32,8 +32,11 @@ import (
 //     relationship_kind, candidate_repository_ids) are JSONB path
 //     reads, so the payload column is the only grant they need.
 //   - Collector readiness (collector_list_readiness_postgres.go,
-//     collectorConfiguredQuery, behind the five other package
-//     registry reads that gate a list on a configured collector):
+//     collectorConfiguredQuery, behind the four package
+//     registry reads that gate a list on a configured collector:
+//     packages, versions, dependencies, and correlations;
+//     dependency-chains has no readiness caller and the count and
+//     inventory routes never touch PG):
 //     collector_instances (collector_kind, enabled, deactivated_at).
 //
 // Probe semantics are at-least and additive. The vehicle names only
