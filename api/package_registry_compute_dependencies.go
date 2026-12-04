@@ -6,8 +6,8 @@ package api
 import "net/http"
 
 // Package-registry #249 dependencies list flip (epic #69, census
-// docs/decisions/package-registry-census.md, #249 section): the third
-// flipped route of the family and the second Graph + PG leaf. The
+// docs/decisions/package-registry-census.md, #249 section): the fifth
+// flipped route of the family and the third Graph + PG leaf. The
 // pinned handler (internal/query/package/registry/dependencies_handler.go
 // listDependencies) reads the package-native dependency rows over the
 // (:PackageDependency)-[:DEPENDS_ON_PACKAGE]->(:Package) graph through
