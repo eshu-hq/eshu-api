@@ -18,10 +18,14 @@ import (
 // (scoped tokens, OIDC bearers, browser sessions) relay explicitly —
 // core judges, core bytes come back untouched, dest invents no 401,
 // 403, 404, or 500 for them; credential-less callers get the
-// standing dest 401. The only dest-synthesized errors on the
-// terminated path are the gate 401, the future-resolver family 403,
-// and the permanent local 503 when no core origin is configured
-// (never Retry-After).
+// standing dest 401. The dest-synthesized errors on the terminated
+// path are the gate 401, the future-resolver family 403, and the
+// permanent local 503 when no core origin is configured (never
+// Retry-After). A route a findings selector serves locally (the
+// secrets/IAM GETs behind ESHU_API_SECRETS_IAM_COMPUTE,
+// api/findings_lanes.go) adds two: the local 503 when the findings
+// library or a store it needs is not ready (no Retry-After), and the
+// request-budget expiry 503 with Retry-After: 1.
 //
 // Cookie rule (D2 follow-up lesson, shared with the D3/D4/D6 gates):
 // only session-cookie-shaped credentials relay. A Cookie header

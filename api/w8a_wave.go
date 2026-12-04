@@ -130,7 +130,10 @@ var w8aWave = []w8aRoute{
 // ESHU_API_STATUS_COMPUTE (serveStatusGovernanceRouted, see
 // api/status_governance_compute.go), as does hosted-readiness
 // since PR5 (serveStatusHostedReadinessRouted, see
-// api/status_graph_compute.go); every other entry keeps
+// api/status_graph_compute.go). The five secrets/IAM GETs go
+// through findingsTerminal's selector, which serves them locally
+// behind ESHU_API_SECRETS_IAM_COMPUTE (api/secretsiam_compute.go)
+// and forwards them with the flag off. Every other entry keeps
 // serveW8aTerminated.
 func (s *Server) registerW8aWave(mux *http.ServeMux) {
 	for _, entry := range w8aWave {
