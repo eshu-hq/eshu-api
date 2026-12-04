@@ -397,11 +397,15 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`. Each per-operation
   `postgres.query` spans, the reader pool's `content read` store spans (`internal/storespans`,
   recorded through the request context) and the native `local_ok` series. No request-body canary
   value reaches logs, metrics or dest-owned spans.
-- **Open finding.** The pinned library's own `postgres.query` span (`get_file_lines`) takes its
-  tracer from the otel global, which dest installs. When `GetFileLines` panics, the SDK's `End`
-  adds an `exception` event whose message is the panic text, for example `slice bounds out of
-  range [4:2]`. Those indices echo request values. Dest's own log, span and counter carry no panic
-  text.
+- Panic signals in exported spans: the pinned library's own `postgres.query` span takes its tracer
+  from the otel global, which dest installs. Without `sdktrace.WithoutPanicRecording()` on eshu-api's
+  tracer provider, the SDK's `End` records the panic as an `exception` event with the panic text,
+  for example `slice bounds out of range [4:2]`, whose indices echo request values. The ruling sets
+  that option (in PR #714). `TestContentFilesLinesPanicLive` fails on any exception event, panic
+  text or request line value in any span exported while the local lane served the panic rows.
+- Error-path spans: the library calls `span.RecordError` on store errors. Core's bounded connector
+  reduces them to the fixed `postgres store statement failed`. The telemetry proof sends NUL-byte
+  canary bodies that take that path and scans every exported span.
 - Not proven here: per-op p50/p95 local against relay, and pool waits at 2 and 4 connections. The
   existing benches (`api/content_latency_test.go`) use a stub core. The measurement needs a live
   bench over this harness: a dest server with one flag on against the counting reference listener,
