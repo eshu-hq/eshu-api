@@ -120,8 +120,10 @@ verdicts stay core's, on the relay.
   already routes repositories to `repositoriesWaveTerminal` and
   package_registry to `packageRegistryWaveTerminal`, and everything else
   to `serveD4Terminated`. `api/repositories_compute.go` stays untouched.
-- The wiring is blocked until PR #699 merges, because `api/router.go:173`
-  must change and that PR edits `api/router.go`.
+- `api/router.go` needs no edit: its D4 wave loop is family-agnostic and
+  calls `d4FamilyTerminal` for every entry. The documentation leaf edits
+  `api/d4_family_terminal.go` (the one `case`) and the boot wiring
+  (`cmd/eshu-api/d4_lanes_boot.go`), so it is not blocked on PR #699.
 - One mux shared with the iac and secrets-iam lanes.
 - `GovernanceAudit` nil. The local lane appends no read-authz rows;
   relayed classes keep core's audit.
@@ -304,7 +306,7 @@ Order is proposed here, not ruled. Leaves serialize on
 | Leaf | Scope | Gate |
 |---|---|---|
 | L0 | this census | none |
-| L1 | dispatcher and `grants_documentation.go` on the shared seam; every route still forwards | the secrets-iam seam PR, and PR #699 merged |
+| L1 | dispatcher and `grants_documentation.go` on the shared seam; every route still forwards | the secrets-iam seam PR (the d4FamilyTerminal seam lands with the package-registry vehicle (#705); no #699 dependency) |
 | L2 | #217 inventory, then #216 count (aggregate store, fact rows only) | L1 |
 | L3 | #218 packet and #213 freshness (single statement, 403/404) | L1 |
 | L4 | #215 findings (also moves the `findings/*` slash spellings) | L1 |

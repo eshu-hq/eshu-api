@@ -49,8 +49,9 @@ Recorded as dispatched to this census; later PRs are bound by it.
 - PR train: PR1 is the shared seam plus the four PG-only GETs;
   posture-summary follows. PR1 creates the shared mux, the
   `internal/findingsread` package, its boot probe and its pool term;
-  the documentation and IaC families depend on it. PR #699 blocks
-  their route flips, not PR1.
+  the documentation and IaC families depend on it. Their route flips
+  add a `case` in `api/d4_family_terminal.go` and need no
+  `api/router.go` edit, so PR #699 blocks neither them nor PR1.
 - The boot probe judges the union of every grant manifest compiled
   into the binary, whatever flags are on.
 
