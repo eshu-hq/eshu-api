@@ -42,8 +42,10 @@ var packageRegistryTargets = []string{
 // skipFlipped, rows in packageRegistryFlippedPaths are skipped (their
 // shared-key class answers locally behind the flag, pinned per leaf);
 // every other row is still held to the forward, so a leaf cannot
-// weaken the matrix for a row it did not flip.
-func checkPackageRegistryStillForwards(t *testing.T, handler http.Handler, core *stubCore, library *countingLibrary, skipFlipped bool) {
+// weaken the matrix for a row it did not flip. It returns how many
+// rows it held to the forward and how many it skipped, so a caller
+// can assert the split and never pass on an empty set.
+func checkPackageRegistryStillForwards(t *testing.T, handler http.Handler, core *stubCore, library *countingLibrary, skipFlipped bool) (forwarded, skipped int) {
 	t.Helper()
 	base := library.callCount()
 	rows := 0
@@ -53,8 +55,10 @@ func checkPackageRegistryStillForwards(t *testing.T, handler http.Handler, core 
 		}
 		rows++
 		if skipFlipped && packageRegistryFlippedPaths[entry.Path] {
+			skipped++
 			continue
 		}
+		forwarded++
 		targets := []string{entry.Path}
 		if !d4SlashSkip[entry.Method+" "+entry.Path] {
 			targets = append(targets, entry.Path+"/")
@@ -76,6 +80,7 @@ func checkPackageRegistryStillForwards(t *testing.T, handler http.Handler, core 
 	if got := library.callCount() - base; got != 0 {
 		t.Errorf("library calls = %d new, want 0: no unflipped route reaches the library", got)
 	}
+	return forwarded, skipped
 }
 
 func packageRegistryForwardHarness(t *testing.T, compute bool) (http.Handler, *stubCore, *countingLibrary) {
@@ -126,24 +131,82 @@ func TestPackageRegistryComputeFlagParses(t *testing.T) {
 func TestPackageRegistryVehicleFlagOffIsByteIdentical(t *testing.T) {
 	t.Parallel()
 	handler, core, library := packageRegistryForwardHarness(t, false)
-	checkPackageRegistryStillForwards(t, handler, core, library, false)
+	forwarded, skipped := checkPackageRegistryStillForwards(t, handler, core, library, false)
+	if forwarded != len(packageRegistryTargets) || skipped != 0 {
+		t.Errorf("flag OFF held %d rows to the forward and skipped %d, want all %d held and none skipped", forwarded, skipped, len(packageRegistryTargets))
+	}
 }
 
 // TestPackageRegistryVehicleFlagOnForwardsUnflippedRows pins the seam
 // state: flag ON, library attached, both stores ready, and every row
 // no leaf has flipped still forwards to core with zero library
 // contact. Flipped rows are skipped here and pinned by their own
-// leaf suite.
+// leaf suite. With the last leaf (#250) all seven rows are flipped,
+// so this matrix has no unflipped row left to hold: the last leaf
+// removed the interim "an unflipped row still forwards while both
+// flags are on" case. The test therefore also asserts the skip set
+// is exactly the whole wave table, so it cannot pass vacuously on an
+// empty set if a row is ever added to the wave without a flip.
+// TestPackageRegistryFlagOnLeavesOtherFamiliesForwarding keeps the
+// forward case alive for the family picker's default arm.
 func TestPackageRegistryVehicleFlagOnForwardsUnflippedRows(t *testing.T) {
 	t.Parallel()
 	handler, core, library := packageRegistryForwardHarness(t, true)
-	checkPackageRegistryStillForwards(t, handler, core, library, true)
+	forwarded, skipped := checkPackageRegistryStillForwards(t, handler, core, library, true)
+	if skipped != len(packageRegistryTargets) {
+		t.Errorf("skipped %d rows, want all %d package_registry wave rows flipped", skipped, len(packageRegistryTargets))
+	}
+	if want := len(packageRegistryTargets) - len(packageRegistryFlippedPaths); forwarded != want {
+		t.Errorf("held %d rows to the forward, want %d unflipped rows", forwarded, want)
+	}
+}
+
+// TestPackageRegistryFlagOnLeavesOtherFamiliesForwarding pins the
+// family picker's default arm: with the package-registry flag ON and
+// both stores ready, a D4 row of another family (documentation,
+// cicd) is untouched by the package-registry lane. It still reaches
+// serveD4Terminated, the core forward, exactly once per spelling and
+// never reaches the package-registry library.
+func TestPackageRegistryFlagOnLeavesOtherFamiliesForwarding(t *testing.T) {
+	t.Parallel()
+	handler, core, library := packageRegistryForwardHarness(t, true)
+	targets := []string{
+		"/api/v0/documentation/facts",
+		"/api/v0/ci-cd/run-correlations",
+	}
+	for _, path := range targets {
+		var family string
+		for _, entry := range d4Wave {
+			if entry.Path == path {
+				family = entry.Family
+			}
+		}
+		if family == "" || family == "package_registry" || family == "repositories" {
+			t.Fatalf("%s: wave family %q, want a family other than package_registry or repositories", path, family)
+		}
+		for _, target := range []string{path, path + "/"} {
+			before := core.hits
+			rec := serveRepositoriesGet(handler, target)
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
+				t.Errorf("%s: %d %s, want the forwarded core answer", target, rec.Code, rec.Body.String())
+			}
+			if core.hits != before+1 {
+				t.Errorf("%s: core hits %d -> %d, want one forward", target, before, core.hits)
+			}
+		}
+	}
+	if got := library.callCount(); got != 0 {
+		t.Errorf("package-registry library calls = %d, want 0 for other families", got)
+	}
 }
 
 // TestPackageRegistryTerminalSeamKeepsRepositories pins the repointed
 // family picker: with both flags ON, a repositories flipped route
-// still answers the repositories library and a package-registry row
-// still forwards.
+// answers the repositories library and a package-registry flipped
+// route answers the package-registry library, neither one crossing
+// into the other's library or into core. dependency-chains (#250) is
+// the package-registry row: every row of the family is flipped once
+// all seven leaves land, so no still-forwarding row remains to use.
 func TestPackageRegistryTerminalSeamKeepsRepositories(t *testing.T) {
 	t.Parallel()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
@@ -165,11 +228,11 @@ func TestPackageRegistryTerminalSeamKeepsRepositories(t *testing.T) {
 		t.Errorf("repositories list: %d %s, want the repositories library answer", rec.Code, rec.Body.String())
 	}
 	rec = serveRepositoriesGet(handler, "/api/v0/package-registry/dependency-chains")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-		t.Errorf("package-registry dependency-chains: %d %s, want the forwarded core answer", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK || rec.Body.String() != `{"pkgs":true}` {
+		t.Errorf("package-registry dependency-chains: %d %s, want the package-registry library answer", rec.Code, rec.Body.String())
 	}
-	if repos.callCount() != 1 || pkgs.callCount() != 0 || core.hits != 1 {
-		t.Errorf("repos=%d pkgs=%d core=%d, want 1/0/1", repos.callCount(), pkgs.callCount(), core.hits)
+	if repos.callCount() != 1 || pkgs.callCount() != 1 || core.hits != 0 {
+		t.Errorf("repos=%d pkgs=%d core=%d, want 1/1/0", repos.callCount(), pkgs.callCount(), core.hits)
 	}
 }
 

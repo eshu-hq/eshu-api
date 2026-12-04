@@ -21,13 +21,13 @@ import (
 //
 // The lane started as a vehicle that flipped nothing; each leaf then
 // added one `case` per path in packageRegistryWaveTerminal, pointing
-// that route at servePackageRegistryLocalAs. Flag OFF (default)
-// leaves every package-registry row on serveD4Terminated, the core
-// forward, and the library is never touched. Flag ON serves only the
-// rows in that switch (the flip set pinned in
-// api/package_registry_flipset_test.go); every other row still
-// forwards. Once a leaf flips a route, ON never falls back to core
-// on it: a missing library or an
+// that route at servePackageRegistryLocalAs. All seven rows are now
+// flipped (#252, #253, #251, #254, #249, #248, #250; the flip set is
+// pinned in api/package_registry_flipset_test.go), so with the flag
+// ON no package-registry row forwards for the shared-key class. Flag
+// OFF (default) leaves every row on serveD4Terminated, the core
+// forward, and the library is never touched. Once a leaf flips a
+// route, ON never falls back to core on it: a missing library or an
 // unready store answers the local 503, never the relay (ADR-0002
 // binary ownership). The readiness gate guarantees only that the boot
 // never hands the library a nil Graph or DB, so its unconfigured
@@ -80,10 +80,9 @@ type packageRegistryLane struct {
 	// dbReady reports whether the library was built over a probed
 	// package-registry reader pool. The boot builds the library only
 	// when both graph and pool are ready, so a missing pool leaves
-	// every flipped route on the local 503. A route no leaf has
-	// flipped still forwards to core; needsDB is the per-route gate a
-	// flipped route uses once the boot may build the mux without a
-	// pool.
+	// every flipped route on the local 503. Every route is flipped
+	// now; needsDB is the per-route gate a flipped route uses once the
+	// boot may build the mux without a pool.
 	dbReady bool
 	// budget bounds one library call. Zero is
 	// PackageRegistryRequestBudget; tests shorten it.
@@ -149,10 +148,10 @@ func (s *Server) WithPackageRegistryGraphReady(ready bool) *Server {
 // chaining. Default (zero value) is not ready: flag-ON PG-legged
 // calls answer the local 503 before the library is touched. The
 // boot builds the library only with both graph and pool, so a
-// missing pool leaves every flipped route on the local 503. A route
-// no leaf has flipped still forwards to core, so each leaf's flip is
-// what turns a missing piece into the local 503; the per-route
-// needsDB split exists for leaves that relax the both-pieces build.
+// missing pool leaves every flipped route on the local 503. Each
+// leaf's flip is what turned a missing piece into the local 503, and
+// all seven routes are flipped; the per-route needsDB split exists
+// for a later change that relaxes the both-pieces build.
 func (s *Server) WithPackageRegistryDBReady(ready bool) *Server {
 	s.packageRegistry.dbReady = ready
 	return s
@@ -176,6 +175,8 @@ func (s *Server) packageRegistryWaveTerminal(entry d4Route) http.HandlerFunc {
 		return s.servePackageRegistryCorrelationsRouted
 	case packageRegistryDependenciesPath:
 		return s.servePackageRegistryDependenciesRouted
+	case packageRegistryDependencyChainsPath:
+		return s.servePackageRegistryDependencyChainsRouted
 	case packageRegistryPackagesCountPath:
 		return s.servePackageRegistryPackagesCountRouted
 	case packageRegistryPackagesInventoryPath:

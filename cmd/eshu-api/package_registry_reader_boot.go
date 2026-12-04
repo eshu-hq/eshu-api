@@ -30,8 +30,10 @@ const packageRegistryProbeRole = "package registry reader"
 
 // packageRegistryReader is what one ready reader hands the
 // package-registry mux build: the reader pool (CoreServeDeps.DB,
-// from which the library builds the correlation store and the
-// collector-readiness store) and the lane telemetry's
+// from which the library builds the correlation store, the
+// collector-readiness store, and the Content store the repository
+// selector reads; see internal/packageregistryread/doc.go) and the
+// lane telemetry's
 // Instruments (CoreServeDeps.Instruments, so store-query spans
 // emit on the boot's providers — the supply-chain wiring).
 type packageRegistryReader struct {
@@ -156,9 +158,9 @@ func (rt *packageRegistryReaderRuntime) packageRegistryPrimaryLine(own int) []pr
 //     verdict serves; any other outcome is a missing piece, so
 //     every flipped PG-legged route answers the local 503 until the
 //     next restart. The library mux is built only with both graph
-//     and this probed pool; a route no leaf has flipped still
-//     forwards to core, and each leaf's flip is what turns the
-//     missing piece into the local 503. The
+//     and this probed pool; every package-registry route is
+//     flipped (all seven leaves), so a missing piece turns each of
+//     them into the local 503, never a forward. The
 //     graph-only count and inventory routes are not exempt until a
 //     leaf builds the mux with a nil DB and proves they never touch
 //     PG.

@@ -24,13 +24,15 @@ import (
 //
 //   - Correlation read (package/registry/correlations.go,
 //     listPackageRegistryCorrelationsQuery, behind the correlations
-//     route): fact_records (fact_id, fact_kind, schema_version,
+//     route and, twice per request, the dependency-chains route):
+//     fact_records (fact_id, fact_kind, schema_version,
 //     payload, scope_id, generation_id, is_tombstone) joined to
 //     ingestion_scopes (scope_id, active_generation_id) and
 //     scope_generations (scope_id, generation_id, status). The
 //     payload subfields (package_id, repository_id,
-//     relationship_kind, candidate_repository_ids) are JSONB path
-//     reads, so the payload column is the only grant they need.
+//     relationship_kind, candidate_repository_ids) and the
+//     package_ids and relationship_kinds array filters are JSONB
+//     path reads, so the payload column is the only grant they need.
 //   - Collector readiness (collector_list_readiness_postgres.go,
 //     collectorConfiguredQuery, behind the four package
 //     registry reads that gate a list on a configured collector:
@@ -40,9 +42,10 @@ import (
 //     collector_instances (collector_kind, enabled, deactivated_at).
 //   - Repository selector catalog (content_reader_repository_catalog.go
 //     MatchRepositories, reached from selector/selector.go
-//     ResolveExactForAccess behind the correlations route for any
-//     repository_id value that is not a canonical id; added by the
-//     #248 leaf): ingestion_scopes (scope_id, scope_kind, payload).
+//     ResolveExactForAccess behind the correlations and
+//     dependency-chains routes for any repository_id value that is
+//     not a canonical id; added by the #248 leaf, unchanged by #250):
+//     ingestion_scopes (scope_id, scope_kind, payload).
 //     The id, name, path, local_path, remote_url, and repo_slug
 //     subfields are JSONB path reads of payload. The library builds
 //     this Content store from the same pool (serve_router.go), so the

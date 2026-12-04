@@ -15,6 +15,7 @@ import "testing"
 var packageRegistryFlippedPaths = map[string]bool{
 	packageRegistryCorrelationsPath:      true, // #248
 	packageRegistryDependenciesPath:      true, // #249
+	packageRegistryDependencyChainsPath:  true, // #250
 	packageRegistryPackagesCountPath:     true, // #252
 	packageRegistryPackagesInventoryPath: true, // #253
 	packageRegistryPackagesPath:          true, // #251
@@ -25,8 +26,9 @@ var packageRegistryFlippedPaths = map[string]bool{
 // the wave: every flipped path is a package_registry GET wave row,
 // no row carries a d4SlashSkip entry (so every flipped path's
 // trailing-slash twin is registered on the same gated terminal and
-// answers the library, never core), and the unflipped remainder is
-// the vehicle forward set.
+// answers the library, never core), and the flip set is the whole
+// wave table: with #250 the last leaf, no package_registry row is
+// left to forward.
 func TestPackageRegistryFlipSetNamesWaveRows(t *testing.T) {
 	t.Parallel()
 	wave := map[string]bool{}
@@ -44,7 +46,12 @@ func TestPackageRegistryFlipSetNamesWaveRows(t *testing.T) {
 			t.Errorf("flipped path %s is not a package_registry wave row", path)
 		}
 	}
-	if len(packageRegistryFlippedPaths) != 6 {
-		t.Errorf("flip set holds %d paths, want exactly the #252 count, #253 inventory, #251 packages, #254 versions, #249 dependencies, and #248 correlations paths", len(packageRegistryFlippedPaths))
+	for path := range wave {
+		if !packageRegistryFlippedPaths[path] {
+			t.Errorf("wave row %s is not flipped; every package_registry route is flipped once #250 lands", path)
+		}
+	}
+	if len(packageRegistryFlippedPaths) != 7 {
+		t.Errorf("flip set holds %d paths, want exactly the #252 count, #253 inventory, #251 packages, #254 versions, #249 dependencies, #250 dependency-chains, and #248 correlations paths", len(packageRegistryFlippedPaths))
 	}
 }

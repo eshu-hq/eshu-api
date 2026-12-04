@@ -867,3 +867,124 @@ forwarding.
   only `Grants` serving this route against live Postgres and the
   graph) is listed in "Deferred live proof (all package-registry
   leaves)".
+
+## Outcome (#250 dependency-chains)
+
+#250 flips `GET /api/v0/package-registry/dependency-chains` behind
+`ESHU_API_PACKAGE_REGISTRY_COMPUTE`: one `case` in
+`packageRegistryWaveTerminal` (`api/package_registry_compute.go`),
+with the leaf code in
+`api/package_registry_compute_dependency_chains.go`
+(`servePackageRegistryDependencyChainsRouted`,
+`servePackageRegistryDependencyChainsLocal`). It is the seventh and
+last flipped route, stacked on the #248 correlations leaf. The flip
+set now holds all seven paths (#252, #253, #251, #254, #249, #248,
+#250), so every `package_registry` wave row answers the shared-key
+class locally behind the flag and none forwards for that class;
+foreign and session credentials still relay.
+
+- Store class: graph + PG + Content, `needsDB=true`. The pinned
+  handler (`internal/query/package/registry/dependency_chains_handler.go`
+  `listDependencyChains`, lines 48-146) answers the 400s first
+  (`limit` at 60-63, missing `repository_id` at 64-68; `package_id`
+  is not a selector here). The shared key resolves `AllScopes`
+  (`querycontract/repository_authz_context.go:26-27`), so the
+  empty-access branch (70-73) is never taken. The handler resolves the
+  selector through `selector.ResolveForRequestWithAccess(h.Neo4j,
+  h.Content, ...)` (74-85), the same call and the same Content and
+  graph legs as #248. It then runs `ResolvePackageDependencyChains`
+  (110, `dependency_chains.go:121-187`), which reads the correlation
+  store twice through `listPackageRegistryCorrelationsQuery`
+  (`correlations.go:214-246`): the consumption page anchored on the
+  resolved repository with `relationship_kind = 'consumption'`, the
+  `after_correlation_id` keyset, and limit+1 (`dependency_chains.go:136-143`);
+  then, only when that page has rows, one batched read over the sorted
+  distinct consumed package ids with `relationship_kind` in
+  (`publication`, `ownership`) and limit 201 (`dependency_chains.go:199-215`).
+- Readiness: none. Neither `dependency_chains_handler.go` nor
+  `dependency_chains.go` references `CollectorReadiness`; the empty
+  page (`dependency_chains.go:147-153`, and the access-empty page at
+  `dependency_chains_handler.go:148-165`) carries no readiness block.
+  `collector_instances` is never read on this route. The parity and
+  runtime tests assert zero readiness probes on every row.
+- Grants: no change. The two correlation reads run the same SQL as
+  #248 (`fact_records` `fact_id`, `fact_kind`, `schema_version`,
+  `payload`, `scope_id`, `generation_id`, `is_tombstone`;
+  `ingestion_scopes` `scope_id`, `active_generation_id`;
+  `scope_generations` `scope_id`, `generation_id`, `status`). The
+  `package_ids` and `relationship_kinds` array filters (`$9`, `$10`)
+  are JSONB path reads of `payload`. The selector catalog read is the
+  #248 `ingestion_scopes` (`scope_id`, `scope_kind`, `payload`) read.
+  Every column is already in `internal/packageregistryread.Grants`,
+  and `dependency_chains.go` and `dependency_chains_handler.go` are
+  already in the 32-file digest pin (the handler also in
+  `legDispatchSources`), so the manifest and the pin are unchanged.
+- Boot posture unchanged (`cmd/eshu-api`, `server.go`, and `boot.go`
+  untouched).
+- Why `needsDB=true`: a poolless library answers a canonical-id
+  request with a 500, because its correlation store has no database.
+  It also skips the catalog leg for a name selector, because its
+  `Content` is nil. `TestPackageRegistryDependencyChainsReadiness/db_unready`
+  pins the 500 as the premise, then proves the gate answers the local
+  503 on every spelling and selector form with no library contact.
+  Mutating the leaf to `needsDB=false` fails that test.
+- Parity (`api/package_registry_dependency_chains_parity_test.go`,
+  with the scripted world in
+  `api/package_registry_dependency_chains_world_test.go`, which reuses
+  the #248 catalog arm and graph fake). Each leg runs the library over
+  the same world: the consumption and publisher facts, the Content
+  catalog, and the graph `(:Repository)` nodes. The ON lane is
+  compared to the direct mount, and the flag-OFF forward to a core
+  origin running that library is compared to ON. The corpus covers a
+  canonical `repository:` and a `repo-` id; a catalog name, path, and
+  padded name; a graph-only name; the publisher self-reference and
+  ambiguity; a publisher with no repository; the keyset cursor with
+  `next_cursor`, a window the typed decode empties (`truncated` and
+  the cursor come from the raw fetch), and the last page; max limit
+  200; an ignored `package_id`; the publisher cap
+  (`publishers_truncated` over 201 publication facts); both Accepts;
+  the trailing-slash twin; and the v1 alias. It covers the 400s
+  (missing, zero, negative, over-max, non-numeric `limit`; missing or
+  blank `repository_id`; `package_id` alone), the selector 404s
+  (unknown repository; scope id with no graph match), the selector
+  409s (catalog and graph ambiguity), and the empty page per selector
+  form. Store errors: the consumption read and the publisher read
+  each fail as the fixed 500 `package dependency chain query failed`
+  (an empty page never runs the publisher read and still answers
+  200); the catalog read fails as the fixed selector 500 only for a
+  selector that reaches it; the graph selector read fails as the
+  fixed 500; a graph deadline answers its 5xx verdict. No error case
+  leaks backend text. `TestPackageRegistryDependencyChainsSelectorLegs`
+  pins which legs each selector form reaches and the exact arguments
+  of both correlation reads.
+- Deny, flag-OFF identity, zero-core, budget
+  (`api/package_registry_dependency_chains_zero_test.go`): the same
+  matrix as #248 on all four spellings. `RouteClaim{shared-key}` for
+  `Server.servePackageRegistryDependencyChainsLocal` is asserted with
+  `AssertNoCorePath`, and the runtime proof keeps the core counter,
+  the stub core, and the `http.DefaultTransport` tripwire at zero
+  while the catalog and correlation reads hit the local Postgres
+  world and the neo4j store span appears only for the graph-fallback
+  selector.
+- Vehicle seam test: `TestPackageRegistryTerminalSeamKeepsRepositories`
+  used `dependency-chains` as its still-forwarding row. No row of the
+  family forwards once all seven leaves land, so it now asserts that
+  `dependency-chains` answers the package-registry library while a
+  repositories route answers the repositories library, with no core
+  contact.
+- Telemetry: no new metric or span. The library span
+  `query.package_registry_dependency_chains` is observed on the ON
+  leg. The dispatch outcome and the family authorizer observation
+  ride `servePackageRegistryLocalAs`.
+- Latency (`api/package_registry_dependency_chains_bench_test.go`,
+  2000 iterations x3, dest side only, fixed-body library against stub
+  core): local cost about 7 times less than the relay on the
+  development host (6.2-6.4 vs 45.5-46.1 us/op); the ordering is the
+  claim, absolute figures are host-relative. See `docs/w5-latency.md`.
+  Absolute numbers depend on the deferred live proof.
+- Read-only: the flipped path performs no writes.
+- Rollback: unset the flag. No data migrates.
+- Not closed here: the live least-privilege proof (a role holding
+  only `Grants` serving this route against live Postgres and the
+  graph) is listed in "Deferred live proof (all package-registry
+  leaves)".
