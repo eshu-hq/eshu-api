@@ -69,8 +69,9 @@ The vehicle PR contains, and flips no route:
   source and the probed reader pool, and only when both are
   present. A missing piece leaves the library nil, so a flipped
   route answers its own local 503, never a nil-dependency mux
-  handed to the library. No route is flipped in this vehicle, so
-  nothing answers that 503 yet.
+  handed to the library. No route is flipped in the vehicle PR, so
+  nothing answered that 503 there; the first leaf to flip a route
+  (#252, below) is the first to answer it.
 - `internal/packageregistryread`: lazily connecting primary-pinned
   pool (`ESHU_API_PACKAGE_REGISTRY_READ_DSN`,
   `ESHU_API_PACKAGE_REGISTRY_READ_MAX_CONNS`, default 2), grant
@@ -123,3 +124,89 @@ the probe is at-least and additive, so the #248 leaf adds those
 columns to `internal/packageregistryread.Grants` and re-pins if its
 census finds a Content read. Until then `correlations` and
 `dependency-chains` must not flip.
+
+## Outcome (#252 packages/count, pilot leaf)
+
+#252 flips `GET /api/v0/package-registry/packages/count` behind
+`ESHU_API_PACKAGE_REGISTRY_COMPUTE`: one `case` in
+`packageRegistryWaveTerminal` (`api/package_registry_compute.go`),
+with the leaf code in `api/package_registry_compute_count.go`
+(`servePackageRegistryPackagesCountRouted`,
+`servePackageRegistryPackagesCountLocal`). It is the first flipped
+route of the family; the other six keep forwarding.
+
+- Store class: graph-only. The pinned handler
+  (`internal/query/package/registry/aggregates_handler.go`) reads
+  `Aggregates.CountPackageRegistryPackages` over `(:Package)` (two
+  graph reads: the filtered total and the per-ecosystem rollup) and
+  nothing else; `needsDB=false`, so readiness requires `graphReady`
+  only. The library's own `query.package_registry_aggregate` span and
+  the dest's `graphread.impact_graph_query` neo4j store span are the
+  local evidence.
+- Boot posture unchanged (this leaf does not touch
+  `cmd/eshu-api/package_registry_boot.go` or the pool): the library
+  mux exists only when the boot built it over both the graph and the
+  probed reader pool, so in a deployment without the pool the route
+  still answers the local 503. The seam is ready for relaxing that
+  later; this leaf proves the route never reads Postgres by serving
+  every spelling over a deliberately dead DB handle and getting the
+  handler 200 (`TestPackageRegistryCountOnUsesNoCore`), and that an
+  unready reader flag still serves when a library is attached
+  (`TestPackageRegistryCountReadiness`). Relaxing the boot remains a
+  separate decision with its own evidence.
+- Twins: no package-registry row is in `d4SlashSkip`, so
+  `/packages/count/` is registered on the same gated terminal. The
+  library mounts the exact path only, so the slash spelling answers the
+  library's local 404, byte-identical to the core forward (parity
+  corpus); `/api/v1/...` rides the alias middleware to the same result.
+- Parity (`api/package_registry_count_parity_test.go`): ON through
+  the lane vs the pinned library mounted directly behind the same
+  middleware over one scripted graph, and the flag-OFF forward to a
+  core origin running that library vs ON, with per-leg core-origin
+  counting so a stuck switch cannot pass. Corpus: default, both
+  Accepts, each of the five scope filters, padded value, combined and
+  contradicting scope, no-match and empty-corpus zero 200s, the closed
+  visibility enum 400 (including case), ignored inventory params,
+  trailing-slash twin, v1 alias; graph failures (total read, ecosystem
+  rollup) answer the fixed 500 with no backend text, and a graph
+  deadline answers its shared 5xx verdict. Status, every handler-set
+  header, and the body compare exactly; no clock field needed
+  normalizing.
+- Deny: foreign and session credentials relay to core explicitly;
+  junk and no credential take the standing 401 with zero core contact;
+  the library is never entered by a non-shared-key class
+  (`TestPackageRegistryCountDenyMatrix`, all four spellings). The
+  authorizer allow (shared key) and deny (non-all-scopes caller on the
+  local seam) observations and the matching dispatch outcomes are
+  pinned in `TestPackageRegistryCountDenyTelemetry`.
+- Flag-OFF identity: every spelling forwards exactly once and returns
+  the core status, header, and body untouched, library never entered
+  (`TestPackageRegistryCountFlagOffIdentity`, plus the narrowed vehicle
+  matrix, which still holds the six unflipped rows to the forward and
+  OFF to all seven).
+- Zero-core: `RouteClaim{shared-key}` for
+  `Server.servePackageRegistryPackagesCountLocal` with
+  `AssertNoCorePath`, plus the runtime proof (core counter, stub core,
+  and `http.DefaultTransport` tripwire all zero on the real library
+  serve).
+- Budget: a library that never answers under a short budget answers
+  the fixed 503 with `Retry-After: 1`, zero core contact, dispatch
+  filed as `local_retryable_503` from the answer written; unready graph
+  and absent library answer the not-configured 503 (`local_503`).
+- Telemetry: no new metric or span. `dispatchOutcome` is filed from the
+  written answer, the family authorizer observation rides
+  `servePackageRegistryLocalAs`, and the library span is observed on
+  the ON leg.
+- Latency (`api/package_registry_count_bench_test.go`, 2000
+  iterations x3, dest-side only, fixed-body library vs stub core):
+  local 5.8-6.4 us/op vs relay 44.4-45.5 us/op. See
+  `docs/w5-latency.md`; absolute numbers ride live proof.
+- Read-only: the flipped path performs no writes; the pinned count
+  store runs two read-only graph queries.
+- Rollback: unset the flag. No data migrates; the forward returns byte
+  for byte (OFF leg of the dual differential).
+- Reusable scaffolding for the sibling leaves lives in
+  `api/package_registry_leaf_helpers_test.go` (scripted graph fake,
+  direct-mount builder, ON-lane harness, dual differential runner,
+  library span observer). Each leaf adds its path to
+  `packageRegistryFlippedPaths` (`api/package_registry_flipset_test.go`).

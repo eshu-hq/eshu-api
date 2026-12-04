@@ -7,9 +7,10 @@ package api
 // flag, the family-scoped terminal picker, and the local lane's
 // testable core (unconfigured origin, family deny, graph/db
 // readiness gates, budget expiry, dispatch outcome). The vehicle
-// flips nothing: all seven package-registry wave rows keep the core
-// forward with the flag ON and the library ready. Each leaf later
-// adds one case per path and its own parity proof.
+// flips nothing; every row not listed in packageRegistryFlippedPaths
+// (api/package_registry_flipset_test.go) keeps the core forward with
+// the flag ON and the library ready. Each leaf adds one case per path,
+// its flip-set entry, and its own parity proof.
 
 import (
 	"net/http"
@@ -37,8 +38,12 @@ var packageRegistryTargets = []string{
 // checkPackageRegistryStillForwards pins that every package-registry
 // wave row, on its exact spelling and trailing-slash twin, forwards
 // to core exactly once and never reaches the attached library, so
-// the flag-ON and flag-OFF handlers answer identically.
-func checkPackageRegistryStillForwards(t *testing.T, handler http.Handler, core *stubCore, library *countingLibrary) {
+// the flag-ON and flag-OFF handlers answer identically. With
+// skipFlipped, rows in packageRegistryFlippedPaths are skipped (their
+// shared-key class answers locally behind the flag, pinned per leaf);
+// every other row is still held to the forward, so a leaf cannot
+// weaken the matrix for a row it did not flip.
+func checkPackageRegistryStillForwards(t *testing.T, handler http.Handler, core *stubCore, library *countingLibrary, skipFlipped bool) {
 	t.Helper()
 	base := library.callCount()
 	rows := 0
@@ -47,6 +52,9 @@ func checkPackageRegistryStillForwards(t *testing.T, handler http.Handler, core 
 			continue
 		}
 		rows++
+		if skipFlipped && packageRegistryFlippedPaths[entry.Path] {
+			continue
+		}
 		targets := []string{entry.Path}
 		if !d4SlashSkip[entry.Method+" "+entry.Path] {
 			targets = append(targets, entry.Path+"/")
@@ -66,7 +74,7 @@ func checkPackageRegistryStillForwards(t *testing.T, handler http.Handler, core 
 		t.Fatalf("package_registry wave rows = %d, want %d", rows, len(packageRegistryTargets))
 	}
 	if got := library.callCount() - base; got != 0 {
-		t.Errorf("library calls = %d new, want 0: the vehicle flips no route", got)
+		t.Errorf("library calls = %d new, want 0: no unflipped route reaches the library", got)
 	}
 }
 
@@ -113,20 +121,23 @@ func TestPackageRegistryComputeFlagParses(t *testing.T) {
 }
 
 // TestPackageRegistryVehicleFlagOffIsByteIdentical pins the rollback
-// inverse: flag OFF serves all seven rows through the core forward.
+// inverse: flag OFF serves all seven rows, flipped ones included,
+// through the core forward.
 func TestPackageRegistryVehicleFlagOffIsByteIdentical(t *testing.T) {
 	t.Parallel()
 	handler, core, library := packageRegistryForwardHarness(t, false)
-	checkPackageRegistryStillForwards(t, handler, core, library)
+	checkPackageRegistryStillForwards(t, handler, core, library, false)
 }
 
-// TestPackageRegistryVehicleFlagOnStillForwardsEverything pins the
-// vehicle seam state: flag ON, library attached, both stores ready,
-// and all seven rows still forward to core with zero library contact.
-func TestPackageRegistryVehicleFlagOnStillForwardsEverything(t *testing.T) {
+// TestPackageRegistryVehicleFlagOnForwardsUnflippedRows pins the seam
+// state: flag ON, library attached, both stores ready, and every row
+// no leaf has flipped still forwards to core with zero library
+// contact. Flipped rows are skipped here and pinned by their own
+// leaf suite.
+func TestPackageRegistryVehicleFlagOnForwardsUnflippedRows(t *testing.T) {
 	t.Parallel()
 	handler, core, library := packageRegistryForwardHarness(t, true)
-	checkPackageRegistryStillForwards(t, handler, core, library)
+	checkPackageRegistryStillForwards(t, handler, core, library, true)
 }
 
 // TestPackageRegistryTerminalSeamKeepsRepositories pins the repointed
