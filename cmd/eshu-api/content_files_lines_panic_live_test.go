@@ -50,8 +50,16 @@ var contentPanicLeakMarkers = []string{
 // row's start_line, so that row is inside the file.
 const contentLongFileLines = 654400
 
-// contentLogTime matches the slog JSON timestamp field.
-var contentLogTime = regexp.MustCompile(`"time":"[^"]*"`)
+// contentLogTime matches the slog JSON record timestamp: the leading
+// field of each line. It is anchored so a user attribute also named
+// "time" keeps its value and stays inside the leak scan.
+var contentLogTime = regexp.MustCompile(`(?m)^\{"time":"[^"]*"`)
+
+// contentUntimedLogs returns slog JSON log lines with their record
+// timestamps blanked, so the leak scan never matches timestamp digits.
+func contentUntimedLogs(logs string) string {
+	return contentLogTime.ReplaceAllString(logs, `{"time":""`)
+}
 
 // contentLibraryPanicBody is the fixed local 500 message
 // (api/content_panic.go): it names no store, input, or panic text.
@@ -139,7 +147,7 @@ VALUES ('repo-alpha', 'notes/long.txt', 'c0ffee', $1, md5($1), $2, 'text', now()
 		text := g6aSpanText(window)
 		// Log timestamps carry arbitrary millisecond digits: scan the
 		// log lines without them.
-		untimed := contentLogTime.ReplaceAllString(logs, `"time":""`)
+		untimed := contentUntimedLogs(logs)
 		for _, leaked := range contentPanicLeakMarkers {
 			if strings.Contains(untimed, leaked) {
 				t.Errorf("the logs carry %q: no panic value text or request value may reach them\n%s", leaked, logs)
