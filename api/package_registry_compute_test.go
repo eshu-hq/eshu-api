@@ -142,8 +142,11 @@ func TestPackageRegistryVehicleFlagOnForwardsUnflippedRows(t *testing.T) {
 
 // TestPackageRegistryTerminalSeamKeepsRepositories pins the repointed
 // family picker: with both flags ON, a repositories flipped route
-// still answers the repositories library and a package-registry row
-// still forwards.
+// answers the repositories library and a package-registry flipped
+// route answers the package-registry library, neither one crossing
+// into the other's library or into core. dependency-chains (#250) is
+// the package-registry row: every row of the family is flipped once
+// all seven leaves land, so no still-forwarding row remains to use.
 func TestPackageRegistryTerminalSeamKeepsRepositories(t *testing.T) {
 	t.Parallel()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
@@ -165,11 +168,11 @@ func TestPackageRegistryTerminalSeamKeepsRepositories(t *testing.T) {
 		t.Errorf("repositories list: %d %s, want the repositories library answer", rec.Code, rec.Body.String())
 	}
 	rec = serveRepositoriesGet(handler, "/api/v0/package-registry/dependency-chains")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-		t.Errorf("package-registry dependency-chains: %d %s, want the forwarded core answer", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK || rec.Body.String() != `{"pkgs":true}` {
+		t.Errorf("package-registry dependency-chains: %d %s, want the package-registry library answer", rec.Code, rec.Body.String())
 	}
-	if repos.callCount() != 1 || pkgs.callCount() != 0 || core.hits != 1 {
-		t.Errorf("repos=%d pkgs=%d core=%d, want 1/0/1", repos.callCount(), pkgs.callCount(), core.hits)
+	if repos.callCount() != 1 || pkgs.callCount() != 1 || core.hits != 0 {
+		t.Errorf("repos=%d pkgs=%d core=%d, want 1/1/0", repos.callCount(), pkgs.callCount(), core.hits)
 	}
 }
 
