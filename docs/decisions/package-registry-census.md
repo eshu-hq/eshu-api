@@ -379,8 +379,8 @@ keep forwarding.
   limit 200, a row with no uid filed as an identity issue; the
   ignored `cursor` and unknown parameters; the 400 shapes (missing,
   zero, negative, over-max, non-numeric `limit`; `name` without
-  `ecosystem`; no anchor); the empty page over three Postgres worlds
-  (collector configured -> `ready_zero_results`, not configured or
+  `ecosystem`; no anchor); the empty page over four Postgres worlds, three
+  verdicts (collector configured -> `ready_zero_results`, not configured or
   another kind only -> `not_configured`, probe failure -> the
   library's `readiness_unavailable` 200 with no backend text); page
   read, version-count read, and deadline graph failures answering the
