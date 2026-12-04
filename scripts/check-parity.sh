@@ -66,10 +66,9 @@ trap 'rm -rf "$tmpdir"' EXIT
 # github.com/eshu-hq/eshu/go/coreserve v0.8.1 — versioned, per-handler
 # mounts, no replace (re-pinned from v0.8.0 for parent 6c4ebd579a0a,
 # which embeds 439 migrations, the row count of the QA ledger
-# (eshu-hq/eshu-api#69); no names or signatures change. Until the
-# go/coreserve/v0.8.1 tag exists the pin is the pseudo-version of
-# eshu-hq/eshu 8de5177c20, held in coreserve_want below; swapping it
-# for the tag is a one-line edit here. The v0.8.1 closure golden records +1
+# (eshu-hq/eshu-api#69); no names or signatures change. The tag sits
+# on eshu-hq/eshu 8de5177c20, and coreserve_want below holds the pinned
+# version. The v0.8.1 closure golden records +1
 # package vs v0.8.0, 486 package lines: internal/storage/postgres/wake,
 # the transactional pg_notify wake; its listener can dial PostgreSQL,
 # but only core's cmd binaries call it).
@@ -88,7 +87,7 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.8.1-0.20261204144425-8de5177c206d"
+  local coreserve_want="v0.8.1"
   local closure_golden="scripts/coreserve-v0.8.1-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2

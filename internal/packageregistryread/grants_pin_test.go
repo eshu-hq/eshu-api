@@ -108,7 +108,7 @@ var legDispatchSources = []string{
 // so re-pinning is always a reviewed census act.
 const (
 	pinnedParentVersion    = "v0.0.0-20261203190035-6c4ebd579a0a"
-	pinnedCoreserveVersion = "v0.8.1-0.20261204144425-8de5177c206d"
+	pinnedCoreserveVersion = "v0.8.1"
 )
 
 // TestPinnedDispatchSourcesPresent pins that every leg-dispatch

@@ -5,7 +5,7 @@ go 1.26.11
 require (
 	github.com/beevik/etree v1.8.1
 	github.com/eshu-hq/eshu/go/apilib v0.5.0
-	github.com/eshu-hq/eshu/go/coreserve v0.8.1-0.20261204144425-8de5177c206d
+	github.com/eshu-hq/eshu/go/coreserve v0.8.1
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/neo4j/neo4j-go-driver/v5 v5.28.6
 	github.com/prometheus/client_golang v1.25.0

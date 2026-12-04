@@ -1276,7 +1276,7 @@ here.
 ## Re-census at coreserve v0.8.1 (parent 6c4ebd579a0a)
 
 Taken against parent `v0.0.0-20261203190035-6c4ebd579a0a`
-(`go/coreserve` at eshu-hq/eshu 8de5177c20, tag pending). Three pinned sources
+(`go/coreserve` v0.8.1, tag on eshu-hq/eshu 8de5177c20). Three pinned sources
 moved:
 
 - `status_queries.go`: `generationTransitionsQuery` picks the five
