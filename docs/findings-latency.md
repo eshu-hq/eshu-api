@@ -1,4 +1,4 @@
-# Findings lane latency (secrets/IAM)
+# Findings lane latency (secrets/IAM, documentation)
 
 Findings drive (epic `eshu-hq/eshu-api#69`, issues #269–#273; census
 `docs/decisions/secrets-iam-census.md`). This records the dest-side
@@ -118,3 +118,49 @@ on the shared graph slots.
   repositories, or delta-union lanes (the delta-union runner and the
   status runner derived from it) hold the shared cap is not measured
   either.
+
+## Documentation (eshu-hq/eshu-api#213–#218)
+
+Census `docs/decisions/documentation-census.md`. Same method as the
+secrets/IAM list routes under [Method](#method), with these
+differences:
+
+- Chain: `Server.Handler` → D4 wave gate → `serveD4Terminated`'s
+  pattern switch → findings seam → terminal.
+- Local leg (`BenchmarkDocumentationLocalRead`,
+  `api/documentation_bench_test.go`): flag ON, the pinned library mux
+  over the in-process zero-row database (`documentationFakeDB`; the
+  count total answers one zero) behind the production span connector.
+  Answers are the empty 200s and the 404 packets, so this leg measures
+  the seam and the handler plus encode, not row decode.
+- Relay leg (`BenchmarkDocumentationRelayRead`): flag OFF, the D4
+  forward to an in-process stub core.
+- One handler-valid target per route (`documentationRouteTargets`).
+
+Measured 2026-12-04 on the pre-rebase branch (commit e08a794 plus the
+bench file, before the rebase onto the posture-summary change; not
+re-measured on the rebased tree), shared host, load average 7–9:
+
+```bash
+go test ./api/ -run '^$' -bench 'BenchmarkDocumentation(Local|Relay)Read' -benchtime=2000x -count=5
+```
+
+| Route | Local median | Relay median | Ratio |
+|---|---|---|---|
+| `evidence-packets/{packet_id}/freshness` | 10.7 µs | 46.9 µs | 0.23 |
+| `facts` | 18.0 µs | 45.4 µs | 0.40 |
+| `findings` | 17.4 µs | 45.5 µs | 0.38 |
+| `findings/count` | 16.5 µs | 46.1 µs | 0.36 |
+| `findings/inventory` | 12.8 µs | 45.8 µs | 0.28 |
+| `findings/{finding_id}/evidence-packet` | 10.7 µs | 46.8 µs | 0.23 |
+
+Allocations: local 89–174 allocs/op (~12–22 KB), relay 127–129
+allocs/op (~49 KB). Run-to-run spread on the local leg was 3–37% (the
+host was loaded); every ratio stays under the 1.50 bound by a wide
+margin even at the slowest local run.
+
+The same reading applies: the ratio shows the seam adds no pathology,
+not a production speed-up. Not measured: PostgreSQL time on populated
+data (up to four statements per request; census "Not verified"),
+including how `findings/count` and `findings/inventory` grow with
+retained generations, and pool wait on the shared findings pool.
