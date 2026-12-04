@@ -10,44 +10,76 @@ generic proxy). The Compare POST (`POST
 its gap-04 lane and W8a only re-verifies it (see
 `contracts/compare-termination.md`).
 
-## Amendment: four secrets/IAM reads can serve locally
+## Amendment: five secrets/IAM reads can serve locally
 
-Findings drive PR1 (epic `eshu-hq/eshu-api#69`), under the binding
-arbiter ruling in `docs/decisions/secrets-iam-census.md`, gives four
-wave rows a second terminal behind `ESHU_API_SECRETS_IAM_COMPUTE`
-(default off, read once at boot):
+Findings drive PR1 and the posture-summary leaf
+(`eshu-hq/eshu-api#271`; epic `eshu-hq/eshu-api#69`), under the
+binding arbiter ruling in `docs/decisions/secrets-iam-census.md`,
+give five wave rows a second terminal behind
+`ESHU_API_SECRETS_IAM_COMPUTE` (default off, read once at boot):
 
 - `GET /api/v0/secrets-iam/identity-trust-chains`
 - `GET /api/v0/secrets-iam/posture-gaps`
 - `GET /api/v0/secrets-iam/privilege-posture-observations`
 - `GET /api/v0/secrets-iam/secret-access-paths`
+- `GET /api/v0/secrets-iam/posture-summary`
 
-With the flag on, a shared-key call to one of these PG-only GETs is
-answered by the pinned `coreserve` library mux over the findings
-reader pool (`internal/findingsread`), with zero core calls. It never
-falls back to core: an unmounted library or an unprobed reader
-answers the local 503. The call keeps the one family authorizer
-judgment and runs under a 30 s request budget.
+With the flag on, a shared-key call to one of these GETs is answered
+by the pinned `coreserve` library mux over the findings reader pool
+(`internal/findingsread`), with zero core calls. The first four are
+PG-only. `posture-summary` also has a graph leg: its S3 grant-posture
+section is read through the shared read-only graph adapter
+(`internal/graphread`, `ESHU_API_GRAPH_READ_*`), so it needs both the
+reader and the graph ready. The lane never falls back to core. Zero
+core calls is not core independence: like the sibling lanes it still
+requires a configured core origin. The call keeps the one family
+authorizer judgment and runs under a 30 s request budget.
+
+Errors on the local terminal:
+
+- No core origin configured: the local 503, no `Retry-After`.
+- Library not mounted, reader not probed, or (`posture-summary` only)
+  graph not ready: the local 503, no `Retry-After`.
+- The request budget expires and the library returned without writing:
+  the 503 with `Retry-After: 1`. A PostgreSQL leg the budget cancels
+  answers the library's fixed 500 instead.
+- A caller deadline (the 30 s budget, or the library's own 10 s bound
+  on the grant statements) that expires inside the graph leg: the
+  library's fixed 500, as core does. A graph 504 means only the
+  runner's own statement budget or a server-side timeout, and an
+  unavailable graph answers the library's 503 with `Retry-After`
+  (`docs/decisions/secrets-iam-graph-errors.md`).
 
 Everything below that states the forward model, core-side authz
 re-judging, unmodified core bytes, or exactly one core call per
-terminated call still holds for these four with the flag off, and for
+terminated call still holds for these five with the flag off, and for
 foreign credential classes either way: they relay to core, and
 credential-less callers keep the 401. This amendment moves no other
-wave row. Of the other twelve, governance and hosted-readiness have
+wave row. Of the other eleven, governance and hosted-readiness have
 their own switch under `ESHU_API_STATUS_COMPUTE`
-(`docs/decisions/status-read-census.md`); the other ten, including
-secrets/IAM `posture-summary`, keep the forward model only.
+(`docs/decisions/status-read-census.md`); the other nine keep the
+forward model only.
 
-Proofs: `TestFindingsSelectorFlipsExactlyTheFourRoutes`,
+Proofs, in `api/`: `TestFindingsSelectorFlipsExactlyTheFiveRoutes`,
 `TestFindingsFlagOffForwardsByteForByte`,
-`TestZeroCore_SecretsIAMClaims`, `TestSecretsIAMProofRead`,
-`TestSecretsIAMOnUsesNoDefaultClient`,
+`TestFindingsOnStillRequiresACoreOrigin`, `TestFindingsGraphGate`;
+for the four list reads `TestZeroCore_SecretsIAMClaims`,
+`TestSecretsIAMProofRead`, `TestSecretsIAMOnUsesNoDefaultClient`,
 `TestSecretsIAMNotReadyNeverRelays`, `TestSecretsIAMParityShaped`,
-and `TestSecretsIAMParityRelayClasses` (all in `api/`). Rollback is
-unsetting the flag; no data migrates. Merging the lane does not
-authorize live enablement: the census "Live-enablement blockers"
-still apply.
+and `TestSecretsIAMParityRelayClasses`; for `posture-summary`
+`TestZeroCore_SecretsIAMPostureSummaryClaim`,
+`TestSecretsIAMSummaryProofRead`,
+`TestSecretsIAMSummaryNotReadyNeverRelays`,
+`TestSecretsIAMSummaryFlagOffForwards`,
+`TestSecretsIAMSummaryParityShaped`,
+`TestSecretsIAMSummaryStatusClasses`,
+`TestSecretsIAMSummaryParityRelayClasses`,
+`TestSecretsIAMSummaryBudgetExpiresInGraphLeg`, and
+`TestSecretsIAMSummaryHandlerBoundExpiresInGraphLeg`. The dual-store
+live proof is `TestSecretsIAMSummaryCombinedLive` (`cmd/eshu-api/`).
+Rollback is unsetting the flag; no data migrates. Merging the lane
+does not authorize live enablement: the census "Live-enablement
+blockers" still apply.
 
 ## Pins
 
@@ -62,7 +94,9 @@ merge and `e504e328a7`):
   external-principal grant leg stays OUT and unpinned; core blends
   it on the forwarded call from the handler's own `GrantPosture`
   handle (nil-safe: the section omits instead of failing the
-  rollup).
+  rollup). On the flag-on local terminal the pinned library handler
+  blends it over the dest graph adapter instead (see the amendment
+  above); the pin still does not cover it.
 - `StatusGovernanceReadAdmission v0`, recorded in
   `contracts/status-governance-read-admission.md` at the core merge
   (`eshu-hq/eshu#10538`): covers the governance row's Summary leg;
@@ -109,7 +143,7 @@ proven forward model only (dest caller gate + family authorizer +
 bounded no-retry/no-redirect `forwardToCore`,
 credential/body/negotiation intact, core re-judges authz atomically,
 core bytes unmodified). The flag-on local terminals are the
-exceptions: the four secrets/IAM reads in the amendment above, and the
+exceptions: the five secrets/IAM reads in the amendment above, and the
 two status rows under their own census.
 
 ## Serving

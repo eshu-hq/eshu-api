@@ -1,9 +1,11 @@
 # Findings lane latency (secrets/IAM)
 
-Findings drive PR1 (epic `eshu-hq/eshu-api#69`, issues #269, #270,
-#272, #273; census `docs/decisions/secrets-iam-census.md`). This
-records the dest-side cost of the four flipped secrets/IAM GETs on the
-flag-ON local lane against the flag-OFF forward they replace.
+Findings drive (epic `eshu-hq/eshu-api#69`, issues #269–#273; census
+`docs/decisions/secrets-iam-census.md`). This records the dest-side
+cost of the five flipped secrets/IAM GETs on the flag-ON local lane
+against the flag-OFF forward they replace. "Method", "Measured", and
+"Reading the numbers" cover the four PG-only list routes (PR1);
+`posture-summary` has its own section.
 
 ## Method
 

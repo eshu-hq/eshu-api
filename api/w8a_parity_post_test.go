@@ -96,8 +96,9 @@ func TestW8aPostTerminatedMatchesRelayByteForByte(t *testing.T) {
 //
 //   - posture-summary with the S3 grant section present AND the
 //     graph-read-error mapping (503/504): the OUT grant leg blends
-//     core-side on the forwarded call, so the terminated lane must
-//     carry the blended section without distortion.
+//     core-side on the forwarded call (flag off, the forward terminal
+//     this test drives), so that lane must carry the blended section
+//     without distortion.
 //   - semantic pending_search_vector truth-freshness cause: the
 //     freshness cause rides the 200 payload.
 //   - terraform FindingFilter double guard (zero-row page) AND

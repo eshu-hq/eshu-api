@@ -3,8 +3,10 @@
 
 package api
 
-// Secrets/IAM zero-core proof (findings drive PR1): the static claim
-// per flipped route under AssertNoCorePath, the runtime P-READ proof
+// Secrets/IAM zero-core proof for the four PG-only list routes
+// (findings drive PR1; posture-summary's proofs are in
+// secretsiam_summary_zero_test.go): the static claim
+// per flipped list route under AssertNoCorePath, the runtime P-READ proof
 // through the real library over the production span connector (one
 // "findings read" span per list, none on a denial), a positive control
 // on the same counter, the relay-preservation gate pins, and the
@@ -18,7 +20,7 @@ import (
 )
 
 // TestZeroCore_SecretsIAMClaims is the static zero-core half: each
-// flipped route's local terminal reaches no core sink.
+// flipped list route's local terminal reaches no core sink.
 func TestZeroCore_SecretsIAMClaims(t *testing.T) {
 	t.Parallel()
 
@@ -30,7 +32,7 @@ func TestZeroCore_SecretsIAMClaims(t *testing.T) {
 	})
 }
 
-// TestSecretsIAMProofRead is the runtime P-READ proof per flipped
+// TestSecretsIAMProofRead is the runtime P-READ proof per flipped list
 // route: shared-key ON success emits exactly one findings postgresql
 // read span with zero core calls; the credential-less and wrong-key
 // denials are span-silent with zero core calls.
@@ -86,7 +88,7 @@ func TestSecretsIAMProofPositiveControl(t *testing.T) {
 	}
 }
 
-// TestSecretsIAMFlagOnRelayPreservation pins, per flipped route, that
+// TestSecretsIAMFlagOnRelayPreservation pins, per flipped list route, that
 // flag ON does not move the gate: non-key Bearers and session cookies
 // relay, junk cookies and credential-less calls keep the standing 401
 // with zero core contact, and the library is never asked.
@@ -137,7 +139,7 @@ func TestSecretsIAMFlagOnRelayPreservation(t *testing.T) {
 }
 
 // TestSecretsIAMNotReadyNeverRelays pins flag ON with the lane not
-// ready: every flipped route and its slash twin answers the local 503
+// ready: every flipped list route and its slash twin answers the local 503
 // with zero core contact and an untouched library.
 func TestSecretsIAMNotReadyNeverRelays(t *testing.T) {
 	t.Parallel()

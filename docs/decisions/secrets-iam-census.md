@@ -198,10 +198,11 @@ RETURN count(*) AS total
 The last statement repeats twice more with `rel.is_cross_account`
 and `rel.is_service_principal` in place of `rel.is_public`.
 
-The posture-summary leaf must add all five to the scanner corpus.
-`graphread.QueryRunner` names every span `graphread.impact_graph_query`
-and shares its slots with the impact lane, so that leaf must also give
-this lane its own span name.
+The posture-summary leaf adds all five to the scanner corpus
+(`api/secretsiam_summary_corpus_test.go`). It shares the
+`graphread.QueryRunner` slots with the impact lane and records its own
+span name, `graphread.findings_graph_query`; the impact lane keeps
+`graphread.impact_graph_query`.
 
 All five pass the dest write-token scanner
 (`graphread.WriteFindings` returned no findings; the relationship
@@ -229,8 +230,12 @@ counts are attached to the response, and the truth basis becomes
 | server has no configured key | dest 401 | same |
 
 A Bearer header wins over a cookie. With no core origin, today's
-relay and terminate paths answer a local 503; the ON lane must not
-depend on a core origin.
+relay and terminate paths answer a local 503, and so does the ON lane
+(`serveFindingsLocalAs`, the sibling-lane convention): it makes zero
+core-origin calls for a request but still requires a configured core
+origin. That is not core independence; the binary also refuses to
+start without `--core-base-url`. Pinned by
+`TestFindingsOnStillRequiresACoreOrigin`.
 
 Planned zero-core proof: one `RouteClaim{Pattern: "GET
 /api/v0/secrets-iam/<route>", Handler: <local terminal>,

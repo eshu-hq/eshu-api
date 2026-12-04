@@ -24,8 +24,14 @@ import (
 // Retry-After). A route a findings selector serves locally (the
 // secrets/IAM GETs behind ESHU_API_SECRETS_IAM_COMPUTE,
 // api/findings_lanes.go) adds two: the local 503 when the findings
-// library or a store it needs is not ready (no Retry-After), and the
-// request-budget expiry 503 with Retry-After: 1.
+// library or a store it needs is not ready (no Retry-After; the
+// posture-summary route needs the graph as well as the reader), and
+// the request-budget expiry 503 with Retry-After: 1, written only when
+// the library returned without writing. Everything else there is the
+// library's own answer, including the fixed 500 for a caller deadline
+// inside the posture-summary graph leg, as core answers it
+// (docs/decisions/secrets-iam-graph-errors.md). The status rows' own
+// flag-on errors are in docs/decisions/status-read-census.md.
 //
 // Cookie rule (D2 follow-up lesson, shared with the D3/D4/D6 gates):
 // only session-cookie-shaped credentials relay. A Cookie header

@@ -18,8 +18,9 @@ import (
 	"testing"
 )
 
-// secretsIAMConcurrencyTargets is a mixed set across the four routes:
-// pages, truncation, and a 400.
+// secretsIAMConcurrencyTargets is a mixed set across the four list
+// routes: pages, truncation, and a 400. posture-summary's concurrency
+// proof is TestSecretsIAMSummaryConcurrentAndReplicaSafe.
 func secretsIAMConcurrencyTargets() []string {
 	var out []string
 	for _, p := range secretsIAMFlippedPaths {
