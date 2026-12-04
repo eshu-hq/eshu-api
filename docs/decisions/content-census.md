@@ -31,9 +31,9 @@ means `internal/query/`.
    `eshu_api_content_read`, `ESHU_API_CONTENT_READ_DSN`, `ESHU_API_CONTENT_READ_MAX_CONNS` (default
    2, minimum 2), primary-pinned via `adminwrite.OpenPinnedWith`, `search_path=public`. The
    code-content pool is not reused: it is graph-coupled and over-granted.
-3. **Flags.** One per operation; the lane has one shared pool and mux. With any one on, a shared key
-   and a set DSN open the pool, and the mux is built only after a compatible probe. `1`/`true` parsing,
-   canonical list pinned by test. A flag whose leaf has not merged keeps the forward.
+3. **Flags.** One per operation; the lane has one shared pool and mux. With any one on, a valid embedder,
+   a shared key and a set DSN open the pool, and the mux is built only after a compatible probe.
+   `1`/`true` parsing, canonical list pinned by test. A flag whose leaf has not merged keeps the forward.
 4. **Env.** Replaced by the amendment; see "Env mirroring".
 5. **PRs.** PR-0 this census. PR-1 pool, grants, probe, flags, boot, mount seam (no route flipped),
    `live-postgres-content` CI job, budget arithmetic. Then in parallel: PR-2 point reads (#404,

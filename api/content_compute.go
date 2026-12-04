@@ -25,7 +25,7 @@ import (
 // over the content reader pool (cmd/eshu-api/content_boot.go) and
 // makes zero core calls; a missing piece answers the local 503 and
 // never forwards (ADR-0002 binary ownership). A flag whose leaf has
-// not merged arms nothing: its route switch line still names the
+// not merged serves nothing locally: its route switch line still names the
 // forward. Rollback for every route is its one boolean.
 //
 // The host holds no lock, cache, or retry: the library owns the

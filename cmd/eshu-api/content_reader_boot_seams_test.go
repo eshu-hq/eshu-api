@@ -42,7 +42,8 @@ func (c *contentProbeCalls) probe(context.Context, *sql.DB) (contentread.Report,
 	return c.report, c.err
 }
 
-// contentReaderDSN never resolves: the pool never dials at boot.
+// contentReaderDSN never resolves: Open does not dial, and these tests
+// fake the boot probe, the one step that would.
 const contentReaderDSN = "postgres://content_role:pw@127.0.0.1:1/eshu?sslmode=disable"
 
 func contentReaderEnv(extra map[string]string) func(string) string {

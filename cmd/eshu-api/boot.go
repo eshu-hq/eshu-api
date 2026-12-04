@@ -379,9 +379,9 @@ func (s *server) build() (*boot, error) {
 		return fail(err)
 	}
 	// The content lane (#400-#406) rides dark behind seven flags; any
-	// ON wires the lane, and with a shared key and a set DSN it opens
-	// the content reader pool, the fourteenth and last primary-line
-	// term, after the package-registry reader
+	// ON wires the lane, and with a valid embedder, a shared key and a
+	// set DSN it opens the content reader pool, the fourteenth and last
+	// primary-line term, after the package-registry reader
 	// (cmd/eshu-api/content_boot.go,
 	// cmd/eshu-api/content_reader_boot.go).
 	b.contentReader = newContentReaderRuntime(b, srv, os.Getenv, s.log)

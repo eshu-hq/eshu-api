@@ -21,9 +21,11 @@ import (
 // lane per replica. The ceilings are design defaults, not measured values.
 const (
 	// DSNEnv names the reader role's connection string (a secret). It is
-	// read only when a content compute flag is on.
+	// read only when the boot asks for the content reader: a content
+	// compute flag on, a valid embedder, and a shared key.
 	DSNEnv = "ESHU_API_CONTENT_READ_DSN"
-	// MaxConnsEnv names the pool ceiling. It is refused without DSNEnv.
+	// MaxConnsEnv names the pool ceiling. LoadConfig refuses it without
+	// DSNEnv.
 	MaxConnsEnv = "ESHU_API_CONTENT_READ_MAX_CONNS"
 	// DefaultMaxConns is the ceiling when MaxConnsEnv is unset.
 	DefaultMaxConns = 2
@@ -90,7 +92,7 @@ func (c Config) LogValue() slog.Value {
 
 // LoadConfig reads DSNEnv and MaxConnsEnv. A nil getenv reads the process
 // environment. An unset DSN is an absent configuration, not an error: the
-// boot reports it as the store-backed routes' missing piece. The boot
+// boot reports it as the store-backed routes' missing piece. LoadConfig
 // refuses MaxConnsEnv without a DSN, a DSN pgx cannot parse, and a ceiling
 // that is not an integer from MinMaxConns to the primary's
 // max_connections. No error echoes an environment value or wraps pgx parse
