@@ -316,8 +316,9 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if spare := PrimaryPerReplicaShare() - 45; spare != -12 {
 		t.Fatalf("share left after all nine defaults = %d, want -12", spare)
 	}
-	// The impact reader alone is 937; a boot reduced to fit the
-	// share (31 siblings + impact 2 = 33) passes at 999.
+	// The impact reader alone totals 937 (2 per replica x 2
+	// replicas + 873 + 60); a boot reduced to fit the share
+	// (31 siblings + impact 2 = 33) passes at 999.
 	if got := PrimaryLine(2).Total(); got != 937 {
 		t.Fatalf("impact reader alone total = %d, want 937", got)
 	}
@@ -339,8 +340,9 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if spare := PrimaryPerReplicaShare() - 47; spare != -14 {
 		t.Fatalf("share left after all ten defaults = %d, want -14", spare)
 	}
-	// The repositories reader alone is 937; a boot reduced to fit
-	// the share (31 siblings + repositories 2 = 33) passes at 999.
+	// The repositories reader alone totals 937 (2 per replica x 2
+	// replicas + 873 + 60); a boot reduced to fit the share
+	// (31 siblings + repositories 2 = 33) passes at 999.
 	if err := PrimaryLine(31 + 2).Validate(); err != nil {
 		t.Fatalf("reduced siblings 31 + repositories 2 = 999 must pass: %v", err)
 	}
@@ -385,8 +387,9 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemand(); spare != -20 {
 		t.Fatalf("share left after the documented default demand = %d, want -20", spare)
 	}
-	// The content reader alone is 937; a boot reduced to fit the
-	// share (31 siblings + content 2 = 33) passes at 999.
+	// The content reader alone totals 937 (2 per replica x 2
+	// replicas + 873 + 60); a boot reduced to fit the share
+	// (31 siblings + content 2 = 33) passes at 999.
 	if err := PrimaryLine(31 + 2).Validate(); err != nil {
 		t.Fatalf("reduced siblings 31 + content 2 = 999 must pass: %v", err)
 	}

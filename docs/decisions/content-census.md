@@ -263,12 +263,12 @@ log and a span error, not 500.
 
 - **Ceilings** — default 2, minimum 2, primary line. Design values, not measured.
 - **Arithmetic** (`internal/poolbudget/primary.go`) — share is `(1000 - 873 - 60) / (1 + 1) = 33`
-  per replica. Full-default demand is 49 today across eleven consumers. Content adds the twelfth
+  per replica. Full-default demand before content was 49 across eleven consumers. Content adds the twelfth
   term: `49 + 2 = 51` of 33, eighteen over. Enabling everything at once is refused at boot.
 - PR-1 adds the term to `primary.go`, re-pins `budget_test.go`, and adds content demand to the joint
   `SaturatingAdd` boot check, including the checks of lanes that boot after it.
-  `internal/poolbudget/doc.go` and `budget_test.go` still stop at ten consumers and 47 (code-content
-  is missing); fix both in the same change.
+  `internal/poolbudget/doc.go` and `budget_test.go` stopped at ten consumers and 47 (code-content
+  was missing); the same change fixes both.
 - Correction (append-only, dated 2026-12-04): this block is a design-time record. Code-content landed
   as the eighth term, not the twelfth. The primary line now records 53 at the thirteen defaults
   (26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2) against a share of 33, spare -20; the twelfth
