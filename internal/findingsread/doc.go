@@ -8,9 +8,10 @@
 // documentation, secrets/IAM, and IaC read families' Postgres legs,
 // handed to the pinned coreserve library mux as CoreServeDeps.DB. No
 // boot wiring lives here: the boot step that opens this pool, joins it
-// as the last poolbudget term, and hands the handle to the findings mux
-// is cmd/eshu-api/findings_reader_boot.go; this package serves only
-// behind the four findings compute flags, dark by default.
+// as the twelfth primary-line poolbudget term (the content reader opens
+// after it as the thirteenth and last), and hands the handle to the
+// findings mux is cmd/eshu-api/findings_reader_boot.go; this package
+// serves only behind the four findings compute flags, dark by default.
 //
 // The reads themselves are core's: the library mux runs core's
 // handlers at the pinned parent, so this package keeps no copy of any
