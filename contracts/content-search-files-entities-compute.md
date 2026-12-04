@@ -125,8 +125,8 @@ canary scan reads `slog.Default` as well as the dest log, metrics and exported s
 it). Host: 16-vCPU arm64, go1.26.11, throwaway CI-pinned PostgreSQL 18 on loopback, measured at an
 earlier commit of this branch, before later restacks; this leaf's own production code
 (`api/content_search_terminate.go`) is unchanged since, but the lower layer's boot code has changed
-(the findings reader now opens before the content reader, and the content joint check sums thirteen
-terms), so the binary is not the one measured; the cells were not re-measured. 1-minute load
+(the findings and package-registry readers now open before the content reader, and the content
+joint check sums fourteen terms), so the binary is not the one measured; the cells were not re-measured. 1-minute load
 1.1-1.3, other idle containers up. Two runs: run 1 local lane first, run 2 relay first
 (`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`). Each cell is run 1 / run 2: 50 warm-up calls, then 512 timed
 calls. Reference pool: 30 open / 10 idle.
