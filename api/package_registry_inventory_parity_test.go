@@ -55,7 +55,7 @@ var packageRegistryInventoryInputs = []packageRegistryParityInput{
 	{"offset past end", packageRegistryInventoryTarget + "?offset=50", ""},
 	{"offset at max", packageRegistryInventoryTarget + "?offset=10000", ""},
 	{"limit at max", packageRegistryInventoryTarget + "?limit=500", ""},
-	{"next offset capped", packageRegistryInventoryTarget + "?limit=1&offset=10000", ""},
+	{"limit one at max offset", packageRegistryInventoryTarget + "?limit=1&offset=10000", ""},
 	{"ecosystem filter", packageRegistryInventoryTarget + "?ecosystem=npm&group_by=registry", ""},
 	{"registry filter", packageRegistryInventoryTarget + "?registry=pypi.org&group_by=visibility", ""},
 	{"namespace filter", packageRegistryInventoryTarget + "?namespace=%40acme&group_by=ecosystem", ""},
@@ -164,7 +164,8 @@ func TestPackageRegistryInventoryValidationNeverReadsGraph(t *testing.T) {
 
 // TestPackageRegistryInventoryParityEmptyCorpus pins the empty-result
 // shape: a graph with no (:Package) answers the zero-bucket 200
-// identically, and a limit-1 page over it is not truncated.
+// identically for the default, group_by, and limit-2 rows (the
+// inputs[:12] slice), and the default page over it is not truncated.
 func TestPackageRegistryInventoryParityEmptyCorpus(t *testing.T) {
 	t.Parallel()
 	fake := newPackageRegistryFakeGraph(nil)

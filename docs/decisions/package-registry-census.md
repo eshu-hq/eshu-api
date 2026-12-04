@@ -254,7 +254,10 @@ with the leaf code in `api/package_registry_compute_inventory.go`
   Corpus: default and both Accepts, every `group_by` dimension (empty
   and padded value), the `limit`/`offset` page window (truncation with
   `next_offset`, second and last page, exact fit, offset past the end,
-  both bounds, `next_offset` suppressed at the offset cap), the five
+  both bounds, and a `limit=1&offset=10000` row that exercises
+  offset-past-the-end only: the seed has 5 buckets, so the library's
+  `next_offset` suppression at the offset cap is not reached by this
+  corpus), the five
   scope filters alone and combined, no-match and empty-corpus zero
   buckets, ignored unknown parameters, every 400 shape (`group_by`
   enum and case, visibility enum and case, limit text/zero/negative/over
