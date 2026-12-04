@@ -42,10 +42,13 @@ Anything marked UNVERIFIED was not proven from code or from the probe.
   below. A failed gate defers only that leaf. The blocker is then an
   upstream bound in eshu-hq/eshu. No destination-side concurrency cap
   or queue.
-- Wiring needs no `api/router.go` edit: the D4 wave loop is
-  family-agnostic and calls `d4FamilyTerminal`. The IaC leaf adds one
-  `case` in `api/d4_family_terminal.go` and the boot wiring in
-  `cmd/eshu-api/d4_lanes_boot.go`, so it is not blocked on PR #699.
+- Wiring needs no `api/router.go` edit. The six routes are not D4 wave
+  entries, so `d4FamilyTerminal` never sees them: they register inside
+  `RequireAuth` on `iacWriteThrough` (`api/iac.go`), which hands a
+  request to the IaC selector (`api/findings_iac.go`) by the pattern the
+  router matched. The boot wiring is the findings boot
+  (`cmd/eshu-api/findings_boot.go`), so the lane is not blocked on PR
+  #699.
 
 ## Read or mutation
 

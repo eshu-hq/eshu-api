@@ -8,7 +8,9 @@ package api
 // gate, the request budget, and the dispatch outcomes. The flipped
 // routes are the five secrets/IAM GETs (four PG-only, posture-summary
 // PG plus graph). The documentation routes flip on their D4 entries
-// (documentation_lane_test.go); every IaC route keeps forwarding.
+// (documentation_lane_test.go) and the IaC routes inside RequireAuth
+// (iac_compute_pattern_test.go); POST /api/v0/iac/dead keeps
+// forwarding.
 
 import (
 	"net/http"
