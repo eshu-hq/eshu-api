@@ -443,8 +443,9 @@ keep forwarding.
 with the leaf code in `api/package_registry_compute_versions.go`
 (`servePackageRegistryVersionsRouted`,
 `servePackageRegistryVersionsLocal`). It is the second Graph + PG leaf
-and the third flipped route of the family, the same shape as #251;
-the other four keep forwarding.
+and the fourth flipped route of the family (after #252 count, #253
+inventory, and #251 packages), the same shape as #251; the other three
+(`correlations`, `dependency-chains`, `dependencies`) keep forwarding.
 
 - Store class: graph + PG, `needsDB=true`. The pinned handler
   (`internal/query/package/registry/handler.go`, `listVersions`)
@@ -512,7 +513,7 @@ the other four keep forwarding.
 - Flag-OFF identity: every spelling forwards exactly once and returns
   the core status, header, and body untouched, library never entered
   (`TestPackageRegistryVersionsFlagOffIdentity`, plus the vehicle
-  matrix, now holding four unflipped rows to the forward and OFF to
+  matrix, now holding three unflipped rows to the forward and OFF to
   all seven).
 - Zero-core: `RouteClaim{shared-key}` for
   `Server.servePackageRegistryVersionsLocal` with `AssertNoCorePath`,
