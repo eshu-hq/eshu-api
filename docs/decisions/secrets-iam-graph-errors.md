@@ -79,7 +79,12 @@ So on posture-summary:
   A 504 is possible only when the server's transaction-timeout error
   wins the race against the parent check, on both sides.
 - The runner policy is pinned in
-  `internal/graphread/query_runner_deadline_test.go` and the boot
+  `internal/graphread/query_runner_deadline_test.go` and
+  `internal/graphread/query_runner_parent_test.go` (rows returned
+  after the caller ended are dropped for the caller's verdict, a
+  caller cancel stays the raw `context.Canceled`, the runner's own
+  budget expiring in the slot wait is the 504 face, and a text guard
+  on core's bounded-budget cause), and the boot
   wiring in `TestFindingsOpenGraphKeepsCallerDeadlineRaw`
   (`cmd/eshu-api/findings_graph_boot_test.go`).
 

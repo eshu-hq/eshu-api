@@ -219,8 +219,15 @@ func newQueryRunnerWithSlots(sessions SessionFactory, cfg Config, slots chan str
 // the control surface: scanner, context state, read context,
 // concurrency slot, then the driver — a refused statement or a
 // dead context returns before any wait, and a leg that out-waits
-// its budget returns the bridged deadline face, all before any
-// session is opened. Unlike the delta Runner it derives its own
+// its own statement budget returns the bridged deadline face, all
+// before any session is opened. On a runner derived
+// WithCoreCallerDeadline a leg whose plain caller deadline expires
+// first (waiting or running) returns that raw caller deadline
+// instead, and a caller cancel returns the raw context.Canceled, as
+// core's reader does; that runner also drops rows an attempt returns
+// after the caller ended and answers the caller's verdict, because
+// core consults the parent before the attempt's result. Unlike the
+// delta Runner it derives its own
 // 10 s bound, so a caller context without a deadline is served,
 // never refused; the bound is derived before slot acquisition
 // so the bounded wait consumes the statement budget (ruling
@@ -255,6 +262,9 @@ func (q *QueryRunner) Run(ctx context.Context, cypher string, params map[string]
 		var rows []map[string]any
 		rows, err = q.attempt(readCtx, cypher, params)
 		if err == nil {
+			if parentErr := ctx.Err(); q.callerDeadlineRaw && parentErr != nil {
+				return nil, q.classifyCore(ctx, readCtx, parentErr)
+			}
 			return rows, nil
 		}
 		err = q.classifyCore(ctx, readCtx, err)

@@ -28,7 +28,11 @@ const coreTextBoundedBudget = "bounded graph read budget expired"
 // caller deadline has expired it returns that raw context.DeadlineExceeded
 // (pin neo4j read policy, TestNeo4jReaderParentDeadlineDoesNotRecordPolicyDeadlineOutcome
 // and its siblings), which no handler maps to 504, so the handler answers
-// its fixed 500. Only the reader's own statement budget, core's bounded
+// its fixed 500. A caller cancel is likewise the raw context.Canceled,
+// and rows an attempt returns after the caller ended are dropped for the
+// caller's verdict (TestNeo4jReaderParentDeadlineWinsIfBackendReturnsRowsAfterCancellation,
+// TestNeo4jReaderParentCancellationWinsWithoutOpeningRetry). Only the
+// reader's own statement budget, core's bounded
 // graph-read budget (coreTextBoundedBudget cause), or a server-side
 // timeout is the 504 deadline verdict. The findings lane derives its
 // runner here (arbiter ruling, docs/decisions/secrets-iam-graph-errors.md,
@@ -58,8 +62,11 @@ func isCoreBoundedBudget(ctx context.Context) bool {
 // (the read context, or parent itself before one is derived).
 //
 // Under the core caller-deadline policy (WithCoreCallerDeadline) the
-// parent is consulted first, as core does: an expired plain caller
-// deadline returns the raw context.DeadlineExceeded. Otherwise, and on
+// parent is consulted first, as core's graphReadResult does: an expired
+// plain caller deadline returns the raw context.DeadlineExceeded and a
+// caller cancel the raw context.Canceled (pin neo4j_read_policy.go;
+// only core's bounded budget falls through to the deadline face).
+// Otherwise, and on
 // the default runner always, the read context decides: an expired read
 // context is the deadline verdict (keeping a server Neo.* code when the
 // failure carried one); a canceled one stays a cancel.
@@ -71,7 +78,7 @@ func isCoreBoundedBudget(ctx context.Context) bool {
 // unrecognized becomes the failed face. Driver text never survives: only
 // the bridged text, reason, and code do.
 func (q *QueryRunner) classifyCore(parent, ctx context.Context, err error) error {
-	if parentErr := parent.Err(); q.callerDeadlineRaw && errors.Is(parentErr, context.DeadlineExceeded) && !isCoreBoundedBudget(parent) {
+	if parentErr := parent.Err(); q.callerDeadlineRaw && parentErr != nil && !isCoreBoundedBudget(parent) {
 		return parentErr
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
