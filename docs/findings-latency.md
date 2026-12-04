@@ -111,4 +111,4 @@ on the shared graph slots.
 - posture-summary graph time on real `GRANTS_ACCESS_TO` data (no live
   Neo4j proof in this leaf; the edge count in a real deployment is
   UNVERIFIED, census "Graph leg"), and graph slot wait when the impact
-  or code lanes hold the shared cap.
+  or repositories lanes hold the shared cap.

@@ -110,9 +110,9 @@
 //     cannot widen that window — the delta statement still fails fast
 //     past them. Every QueryRunner consumer shares these slots: a
 //     runner derived with WithSpanName (the findings lane) is a copy
-//     over the same semaphore, so impact, code, and findings statements
-//     queue on each other inside the one per-replica cap; only their
-//     span names differ.
+//     over the same semaphore, so impact, repositories, and findings
+//     statements queue on each other inside the one per-replica cap;
+//     only their span names differ.
 //
 // # Configuration
 //

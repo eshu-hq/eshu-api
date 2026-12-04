@@ -139,7 +139,7 @@ func findingsNeedsGraph(flags api.FindingsFlags) bool { return flags.SecretsIAM 
 // routes answer the local 503). Unneeded never asks the runtime. The
 // runner it returns is the shared QueryRunner derived with the findings
 // span name: it shares the source's one slots semaphore with the impact
-// and code lanes (so the per-replica graph cap is unchanged and the
+// and repositories lanes (so the per-replica graph cap is unchanged and the
 // lanes queue on each other), and only its store span name differs.
 func findingsOpenGraph(graph *graphReadRuntime, need bool, flag string, log *slog.Logger) (coreserve.GraphQuery, bool, error) {
 	if !need {

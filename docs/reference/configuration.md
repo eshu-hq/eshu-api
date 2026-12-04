@@ -1450,7 +1450,7 @@ With any flag on:
   names (for `posture-summary`, `eshu-hq/eshu-api#271`); the other three
   flags never touch the graph. The lane reuses the boot's one shared
   graph source, so its five grant statements share the per-replica
-  graph statement cap with the impact and code lanes. Absent graph
+  graph statement cap with the impact and repositories lanes. Absent graph
   config leaves `posture-summary` on the not-configured 503 while the
   other four routes serve; an invalid one refuses the boot. The shared
   graph credential is extended to this route by recorded owner consent
