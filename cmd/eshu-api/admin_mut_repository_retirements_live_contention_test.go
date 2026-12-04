@@ -126,8 +126,10 @@ func requireRRLaneContention(t *testing.T, db *retireLiveDB, writer, audit liveR
 			}
 			won++
 		case http.StatusInternalServerError:
+		case http.StatusBadRequest:
+			// A late loser can find its repos already purged by the winner.
 		default:
-			t.Fatalf("overlap answer = %d %s, want 202 or the serializing 500", a.code, a.raw)
+			t.Fatalf("overlap answer = %d %s, want 202, the serializing 500, or a late 400", a.code, a.raw)
 		}
 	}
 	if won < 1 {
@@ -157,12 +159,16 @@ func rrLedgerScopes(t *testing.T, ledger string) string {
 // rrConvergeRepo drives one repo to complete: each known key retried on
 // the repo alone resumes its open rows, and a key with no open row and
 // intact scopes opens and completes it. At most one key owns an open
-// row per repo, so this terminates.
+// row per repo, so this terminates. A repo can have no row at all: a
+// losing request stops at its first contested repo and marks nothing
+// after it, so a missing row means "not complete yet", not a failure.
 func rrConvergeRepo(t *testing.T, h http.Handler, db *retireLiveDB, s rrSeed, keys []string) {
 	t.Helper()
 	for round := range 4 {
-		if state, _, _ := rrTombstone(t, db, s.repo); state == "complete" {
-			return
+		if rrTombstones(t, db, s.repo) > 0 {
+			if state, _, _ := rrTombstone(t, db, s.repo); state == "complete" {
+				return
+			}
 		}
 		advanced := false
 		for _, key := range keys {
