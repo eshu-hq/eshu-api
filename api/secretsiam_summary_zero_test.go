@@ -264,15 +264,40 @@ func TestSecretsIAMSummaryConcurrentAndReplicaSafe(t *testing.T) {
 	}
 }
 
+// secretsIAMGrantPostureFailed is the pinned handler's fixed 500 text
+// for a failed grant-posture read (pin secrets/handler_tracing.go).
+const secretsIAMGrantPostureFailed = "secrets/IAM S3 external-principal grant posture query failed"
+
+// assertSecretsIAMGraphLegDeadline500 checks the answer core gives when
+// a plain caller deadline expires inside the graph leg: the handler's
+// fixed grant-posture 500, never the 504 graph-deadline envelope and
+// never the seam's budget 503, after one stalled statement and no core
+// call.
+func assertSecretsIAMGraphLegDeadline500(t *testing.T, rec *httptest.ResponseRecorder, graph *secretsIAMGraphFake, core *stubCore, counter *CoreCallCounter) {
+	t.Helper()
+	body := rec.Body.String()
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(body, secretsIAMGrantPostureFailed) {
+		t.Fatalf("deadline in the graph leg = %d %q, want the fixed grant-posture 500", rec.Code, body)
+	}
+	if strings.Contains(body, "graph query exceeded its deadline") || strings.Contains(body, "request budget") || rec.Header().Get("Retry-After") != "" {
+		t.Errorf("answer %q (Retry-After %q) carries the 504 face or the seam budget 503, want the library's 500 alone", body, rec.Header().Get("Retry-After"))
+	}
+	if stmts, _ := graph.recorded(); len(stmts) != 1 {
+		t.Errorf("graph statements = %d, want 1 (the first stalls past the deadline)", len(stmts))
+	}
+	if core.hits != 0 {
+		t.Errorf("core hits = %d, want 0", core.hits)
+	}
+	counter.AssertZero(t, "secrets-iam summary deadline in the graph leg")
+}
+
 // TestSecretsIAMSummaryBudgetExpiresInGraphLeg pins what the lane
 // answers when the seam's request budget expires inside the graph leg
-// (docs/decisions/secrets-iam-graph-errors.md): the shared QueryRunner
-// faces the expired read context as the bridged deadline verdict, the
-// pinned handler writes its 504 graph-deadline envelope, and because
-// the library wrote, the seam's own budget 503 does not fire. Pinned
-// core answers a caller deadline inside its reader with a raw
-// context.DeadlineExceeded, which the handler turns into its fixed 500:
-// that divergence is recorded in that file, not hidden here.
+// (docs/decisions/secrets-iam-graph-errors.md, "Deadlines inside the
+// graph leg"): the findings runner keeps a plain caller deadline raw,
+// as pinned core's reader does, so the handler writes its fixed
+// grant-posture 500; because the library wrote, the seam's own budget
+// 503 does not fire.
 func TestSecretsIAMSummaryBudgetExpiresInGraphLeg(t *testing.T) {
 	t.Parallel()
 
@@ -280,17 +305,23 @@ func TestSecretsIAMSummaryBudgetExpiresInGraphLeg(t *testing.T) {
 	srv, handler, core, counter := secretsIAMServer(t, secretsIAMSummaryMux(t, secretsIAMSummarySeed(), graph), true)
 	srv.findingsBudget = 50 * time.Millisecond
 	rec := serveSecretsIAMIdentical(handler, secretsIAMPostureSummaryTarget, "", nil)
-	if rec.Code != http.StatusGatewayTimeout || !strings.Contains(rec.Body.String(), "graph query exceeded its deadline") {
-		t.Fatalf("budget expiry in the graph leg = %d %q, want the 504 graph-deadline envelope", rec.Code, rec.Body.String())
+	assertSecretsIAMGraphLegDeadline500(t, rec, graph, core, counter)
+}
+
+// TestSecretsIAMSummaryHandlerBoundExpiresInGraphLeg pins the same 500
+// under the default 30 s seam budget: the pinned grant-posture store
+// bounds its five statements with a plain 10 s deadline of its own,
+// which expires first (the runner's 10 s statement budget is derived
+// after it, so it never fires first) and stays raw.
+func TestSecretsIAMSummaryHandlerBoundExpiresInGraphLeg(t *testing.T) {
+	t.Parallel()
+
+	graph := &secretsIAMGraphFake{stall: true}
+	_, handler, core, counter := secretsIAMServer(t, secretsIAMSummaryMux(t, secretsIAMSummarySeed(), graph), true)
+	start := time.Now()
+	rec := serveSecretsIAMIdentical(handler, secretsIAMPostureSummaryTarget, "", nil)
+	if elapsed := time.Since(start); elapsed < 9*time.Second || elapsed > 20*time.Second {
+		t.Fatalf("answer after %v, want the handler's 10 s bound", elapsed)
 	}
-	if strings.Contains(rec.Body.String(), "request budget") || rec.Header().Get("Retry-After") != "" {
-		t.Errorf("answer %q (Retry-After %q) carries the seam budget 503, want the library's 504 alone", rec.Body.String(), rec.Header().Get("Retry-After"))
-	}
-	if stmts, _ := graph.recorded(); len(stmts) != 1 {
-		t.Errorf("graph statements = %d, want 1 (the first stalls past the budget)", len(stmts))
-	}
-	if core.hits != 0 {
-		t.Errorf("core hits = %d, want 0", core.hits)
-	}
-	counter.AssertZero(t, "secrets-iam summary budget expiry in the graph leg")
+	assertSecretsIAMGraphLegDeadline500(t, rec, graph, core, counter)
 }

@@ -112,5 +112,7 @@ on the shared graph slots.
   dual-store live proof (`TestSecretsIAMSummaryCombinedLive`) proves the
   five statements and their value types on a real Neo4j over a
   four-edge seed, not their latency; the edge count in a real deployment
-  is UNVERIFIED (census "Graph leg"). Graph slot wait when the impact
-  or repositories lanes hold the shared cap is not measured either.
+  is UNVERIFIED (census "Graph leg"). Graph slot wait when the impact,
+  repositories, or delta-union lanes (the delta-union runner and the
+  status runner derived from it) hold the shared cap is not measured
+  either.

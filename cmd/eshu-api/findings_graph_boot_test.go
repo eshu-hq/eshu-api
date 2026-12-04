@@ -12,11 +12,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -174,5 +176,38 @@ func TestApplyFindingsComputeAbsentGraphKeepsSummaryOn503(t *testing.T) {
 	rec := findingsServeSummary(srv, "key")
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "findings compute is not configured") {
 		t.Fatalf("summary = %d %q, want the local not-configured 503", rec.Code, rec.Body.String())
+	}
+}
+
+// TestFindingsOpenGraphKeepsCallerDeadlineRaw pins the booted findings
+// runner's deadline policy (docs/decisions/secrets-iam-graph-errors.md,
+// "Deadlines inside the graph leg"): an expired plain caller deadline
+// comes back as a raw context.DeadlineExceeded, as pinned core's reader
+// returns it, while the impact runner on the same source keeps the
+// bridged deadline face. Neither opens a session.
+func TestFindingsOpenGraphKeepsCallerDeadlineRaw(t *testing.T) {
+	t.Parallel()
+
+	get := bootEnv(graphEnv(map[string]string{api.SecretsIAMComputeEnvVar: "1"}))
+	fake := &fakeGraphFactory{}
+	graph, _ := findingsFakeGraphRuntime(&boot{}, get, fake)
+	q, ready, err := findingsOpenGraph(graph, true, api.SecretsIAMComputeEnvVar, discardLog())
+	if err != nil || !ready || q == nil {
+		t.Fatalf("findingsOpenGraph = (%v, %v, %v), want the findings runner", q, ready, err)
+	}
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+
+	var coreErr *graphread.CoreGraphError
+	_, err = q.Run(ctx, "MATCH (n) RETURN count(n) AS total", nil)
+	if !errors.Is(err, context.DeadlineExceeded) || errors.As(err, &coreErr) {
+		t.Fatalf("findings runner err = %v (%T), want a raw context.DeadlineExceeded", err, err)
+	}
+	_, err = graph.source.QueryRunner().Run(ctx, "MATCH (n) RETURN count(n) AS total", nil)
+	if !errors.As(err, &coreErr) || err.Error() != "graph query exceeded its deadline" {
+		t.Fatalf("impact runner err = %v (%T), want the bridged deadline face", err, err)
+	}
+	if opened, _, _ := fake.counts(); opened != 0 {
+		t.Fatalf("sessions opened = %d, want 0", opened)
 	}
 }

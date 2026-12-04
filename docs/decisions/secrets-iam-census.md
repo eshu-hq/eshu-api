@@ -394,11 +394,12 @@ without `scope_id`, answer 403
 | 403 | handler | `{"detail":"scope is outside the scoped token grant","error":"Forbidden"}` | yes |
 | 500 | store failure | `{"detail":"<fixed message>","error":"Internal Server Error"}` | yes |
 | 503 | graph unavailable, `Retry-After` | shared graph-read envelope | no (code) |
-| 504 | graph deadline (dest; core answers 500 for a caller deadline, see `secrets-iam-graph-errors.md`) | shared graph-read envelope | no (code) |
+| 504 | graph deadline: the runner's own statement budget or a server-side transaction timeout only | shared graph-read envelope | no (code) |
 | 499 | caller canceled | written by the shared failure helper | no (code) |
 | 501 / 503 | unsupported profile, nil store | contract error | no; unreachable with this wiring |
 | 503 | dest: flag ON, lane not ready | `backend_unavailable`, no `Retry-After` | no (dest) |
 | 500 | request budget expired during a PG leg | the library's fixed 500; the seam writes its 503 only when the library wrote nothing | no (code) |
+| 500 | caller deadline (seam budget or the handler's 10 s bound) expired in the graph leg | the fixed grant-posture 500, as core (`secrets-iam-graph-errors.md`) | no (code) |
 
 Fixed 500 messages: `secrets/IAM identity trust chain query
 failed`, `… privilege posture observation query failed`,
@@ -411,8 +412,8 @@ requested.
 Graph 503/504 depend on the `graphread.CoreGraphError` text
 bridge (`internal/graphread/query_runner.go`).
 
-The arbiter ruling on that bridge, and the graph-leg deadline
-divergence (dest 504, core 500), are recorded in
+The arbiter rulings on that bridge and on deadlines inside the graph
+leg (dest mirrors core's caller-deadline 500) are recorded in
 [secrets-iam-graph-errors.md](secrets-iam-graph-errors.md).
 
 ## Consistency, pool cost, bounds
@@ -427,7 +428,8 @@ divergence (dest 504, core 500), are recorded in
 - Pool cost per request: lists use one connection for one
   statement. posture-summary uses one connection at a time for
   five sequential statements, then one graph slot at a time for
-  five statements on the shared `graphread` semaphore. The
+  five statements on the shared `graphread` semaphore (shared with
+  the impact, repositories, and delta-union lanes). The
   shared-key auth path issued no SQL in the probe (exactly one
   statement per list request).
 - The findings pool (default 2) is shared with documentation and
@@ -459,17 +461,24 @@ Merging dark needs none of these; flag ON live needs all.
 3. Grant first. The role and column grants above must exist before
    the DSN and flag are set; a boot probe must refuse an
    incompatible or absent schema.
-4. posture-summary only: recorded owner sign-off extending the
-   shared graph credential to this route
-   (`internal/graphread/doc.go`, security boundary; recorded there by
-   the #271 leaf). The graph error sentinel follow-up no longer gates
-   this route: the arbiter ruling in `secrets-iam-graph-errors.md` accepts
-   the text bridge, with the status-class tests as the drift guard on
-   every pin bump. Still open: the graph-timeout divergence (dest 504,
-   core 500), same file.
+4. posture-summary only: owner consent extending the shared graph
+   credential to this route, recorded at
+   https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7398694517
+   (also cited in `internal/graphread/doc.go`, security boundary). It
+   covers the QA environment only, not production; a production
+   flag-ON needs a new consent. The graph error sentinel follow-up no
+   longer gates this route: the arbiter ruling in
+   `secrets-iam-graph-errors.md` accepts the text bridge, with the
+   status-class tests as the drift guard on every pin bump. The
+   graph-leg deadline answer now matches core (fixed 500), same file.
 5. Query plan check for the non-scope anchors on populated data.
 6. Live shared-key proof with the flag ON (PG, and PG plus graph
    for posture-summary).
+7. posture-summary only: graph slot contention under concurrent
+   impact/summary load. The summary's five statements share the one
+   per-replica `graphread` slot cap with the impact, repositories,
+   and delta-union lanes; measure the queueing on the target before
+   flag ON.
 
 ## Not verified
 

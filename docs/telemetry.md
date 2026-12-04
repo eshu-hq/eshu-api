@@ -621,8 +621,10 @@ on the family authorizer's deny branch, with `core_latency_ms` 0. A
 PostgreSQL leg the budget cancels answers the library's fixed `500` and
 files `local_ok`, as on the sibling lanes; watch the status code and
 the `findings read` span duration for store stalls, not the outcome
-label. A `posture-summary` graph deadline (504) files `local_ok`, like
-every non-503 library answer. Its store spans are one `postgresql/read` per
+label. A `posture-summary` graph deadline (504, the runner's statement
+budget or a server-side timeout) and a caller deadline in the graph leg
+(the fixed 500, as core) both file `local_ok`, like every non-503
+library answer. Its store spans are one `postgresql/read` per
 statement the library runs (`findings read`, emitted at the pool
 connector; one per list request, five per `posture-summary`) and, for
 `posture-summary`, one `neo4j/read` `graphread.findings_graph_query`

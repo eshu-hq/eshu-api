@@ -6,11 +6,8 @@ package graphread
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
-
-	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
@@ -91,6 +88,16 @@ const (
 // through the real pinned handler and this runner
 // (api/secretsiam_summary_parity_test.go), which must run on every
 // coreserve pin bump.
+//
+// DEFER (eshu-hq/eshu-api#713, impact/repositories caller-deadline
+// parity): pinned core consults the parent context first and answers a
+// plain caller deadline in the graph leg with its fixed 500; the default
+// runner bridges it to the 504 deadline face. The findings lane already
+// opts into core's order (WithCoreCallerDeadline). Parent-first must
+// become the default for the impact and repositories lanes before their
+// flag-ON live claim, and every test that pins a 504 for a plain caller
+// deadline (api TestImpactQueuedLegDeadline504ByteEqual) re-derived
+// against core.
 type CoreGraphError struct {
 	text string
 	// Reason is one of the closed reason labels.
@@ -143,6 +150,10 @@ type QueryRunner struct {
 	// spanName is the store span name; empty is ImpactSpanName, so
 	// every runner built before per-lane names keeps its span.
 	spanName string
+	// callerDeadlineRaw selects core's caller-deadline policy (see
+	// WithCoreCallerDeadline); false keeps the bridged deadline face
+	// for every expired deadline (the impact default).
+	callerDeadlineRaw bool
 }
 
 // WithSpanName returns a runner that records name as its store span
@@ -226,7 +237,7 @@ func (q *QueryRunner) Run(ctx context.Context, cypher string, params map[string]
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, q.classifyCore(ctx, err)
+		return nil, q.classifyCore(ctx, ctx, err)
 	}
 
 	readCtx, cancel := context.WithTimeout(ctx, q.readTimeout)
@@ -236,7 +247,7 @@ func (q *QueryRunner) Run(ctx context.Context, cypher string, params map[string]
 	case q.slots <- struct{}{}:
 		defer func() { <-q.slots }()
 	case <-readCtx.Done():
-		return nil, q.classifyCore(readCtx, readCtx.Err())
+		return nil, q.classifyCore(ctx, readCtx, readCtx.Err())
 	}
 
 	var err error
@@ -246,7 +257,7 @@ func (q *QueryRunner) Run(ctx context.Context, cypher string, params map[string]
 		if err == nil {
 			return rows, nil
 		}
-		err = q.classifyCore(readCtx, err)
+		err = q.classifyCore(ctx, readCtx, err)
 		if attempt >= maxReadAttempts || !isCoreUnavailable(err) {
 			return nil, err
 		}
@@ -254,7 +265,7 @@ func (q *QueryRunner) Run(ctx context.Context, cypher string, params map[string]
 		select {
 		case <-readCtx.Done():
 			timer.Stop()
-			return nil, q.classifyCore(readCtx, readCtx.Err())
+			return nil, q.classifyCore(ctx, readCtx, readCtx.Err())
 		case <-timer.C:
 		}
 	}
@@ -315,51 +326,6 @@ func (q *QueryRunner) attempt(readCtx context.Context, cypher string, params map
 		Name:      q.storeSpanName(),
 	})
 	return session.Run(readCtx, cypher, params, txTimeout)
-}
-
-// classifyCore maps a read failure onto the bridged core face.
-// The session layer already classified driver failures into a
-// neutral ReadError (sentinel + closed reason + Neo.* code, see
-// mapDriverError); the delta Runner keeps mapping those to the
-// apilib verdicts while this runner re-faces the same verdict
-// for core's handlers. The read context is consulted first, as
-// core does: an expired read context is the deadline verdict
-// (keeping a server Neo.* code when the failure carried one); a
-// canceled one stays a cancel. Anything unrecognized becomes the
-// failed face. Driver text never survives: only the bridged
-// text, reason, and code do.
-func (q *QueryRunner) classifyCore(ctx context.Context, err error) error {
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		var inner *ReadError
-		code := ""
-		if errors.As(err, &inner) {
-			code = inner.Code
-		}
-		return &CoreGraphError{text: coreTextDeadline, Reason: reasonDeadline, Code: code}
-	}
-	if errors.Is(ctx.Err(), context.Canceled) || errors.Is(err, context.Canceled) {
-		return fmt.Errorf("graphread: read canceled: %w", context.Canceled)
-	}
-	var bridged *CoreGraphError
-	if errors.As(err, &bridged) {
-		return bridged
-	}
-	var read *ReadError
-	reason, code := reasonUnclassified, ""
-	if errors.As(err, &read) {
-		reason, code = read.Reason, read.Code
-	}
-	switch {
-	case errors.Is(err, apilibadmin.ErrGraphReadDeadline), errors.Is(err, context.DeadlineExceeded):
-		return &CoreGraphError{text: coreTextDeadline, Reason: reasonDeadline, Code: code}
-	case errors.Is(err, apilibadmin.ErrGraphUnavailable), errors.Is(err, apilibadmin.ErrReaderRetryable):
-		if reason == reasonUnclassified {
-			reason = reasonTransient
-		}
-		return &CoreGraphError{text: coreTextUnavailable, Reason: reason, Code: code}
-	default:
-		return &CoreGraphError{text: coreTextFailed, Reason: reason, Code: code}
-	}
 }
 
 // Source is the one shared graph-read source (ruling Q1.7): one

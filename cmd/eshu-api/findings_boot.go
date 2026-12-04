@@ -138,9 +138,15 @@ func findingsNeedsGraph(flags api.FindingsFlags) bool { return flags.SecretsIAM 
 // logs the missing piece and leaves the graph not-ready (graph-legged
 // routes answer the local 503). Unneeded never asks the runtime. The
 // runner it returns is the shared QueryRunner derived with the findings
-// span name: it shares the source's one slots semaphore with the impact
-// and repositories lanes (so the per-replica graph cap is unchanged and the
-// lanes queue on each other), and only its store span name differs.
+// span name and core's caller-deadline policy: it shares the source's one
+// slots semaphore with the impact and repositories lanes and with the
+// delta-union Runner (and the status runner derived from it), so the
+// per-replica graph cap is unchanged and the lanes contend for the same
+// slots. Only its store span name and its caller-deadline answer differ:
+// a plain caller deadline that expires in the graph leg stays a raw
+// context.DeadlineExceeded, as pinned core's reader returns it, so the
+// handler answers its fixed 500 (docs/decisions/secrets-iam-graph-errors.md,
+// "Deadlines inside the graph leg").
 func findingsOpenGraph(graph *graphReadRuntime, need bool, flag string, log *slog.Logger) (coreserve.GraphQuery, bool, error) {
 	if !need {
 		return nil, false, nil
@@ -155,7 +161,7 @@ func findingsOpenGraph(graph *graphReadRuntime, need bool, flag string, log *slo
 			return nil, false, fmt.Errorf("eshu-api: findings compute (%s): %w", flag, err)
 		}
 		if source != nil {
-			return source.QueryRunner().WithSpanName(graphread.FindingsSpanName), true, nil
+			return source.QueryRunner().WithSpanName(graphread.FindingsSpanName).WithCoreCallerDeadline(), true, nil
 		}
 	}
 	log.Error("findings compute is on but the graph reads are unconfigured; graph-legged routes answer the local 503",

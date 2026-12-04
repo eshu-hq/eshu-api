@@ -1450,11 +1450,20 @@ With any flag on:
   names (for `posture-summary`, `eshu-hq/eshu-api#271`); the other three
   flags never touch the graph. The lane reuses the boot's one shared
   graph source, so its five grant statements share the per-replica
-  graph statement cap with the impact and repositories lanes. Absent graph
-  config leaves `posture-summary` on the not-configured 503 while the
-  other four routes serve; an invalid one refuses the boot. The shared
-  graph credential is extended to this route by recorded owner consent
+  graph statement cap with the impact and repositories lanes and with
+  the delta-union runner (and the status runner derived from it). Absent
+  graph config leaves `posture-summary` on the not-configured 503 while
+  the other four routes serve; an invalid one refuses the boot. The
+  shared graph credential is extended to this route by owner consent
+  recorded at
+  https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7398694517,
+  for the QA environment only, not production
   (`internal/graphread` package doc, "Security boundary").
+- A caller deadline (the 30 s budget, or the library's own 10 s bound
+  on the grant statements) that expires inside the graph leg answers
+  the library's fixed 500, as core does; 504 means only the runner's
+  own statement budget or a server-side timeout
+  (`docs/decisions/secrets-iam-graph-errors.md`).
 - Each local call runs under a 30 s budget. A stalled PostgreSQL leg
   answers the library's fixed 500 when the budget cancels it; the seam
   writes its own 503 with `Retry-After: 1` only when the library

@@ -38,9 +38,12 @@ const graphReadPoolCloser = "graph_read"
 // credential has a recorded owner sign-off may ask
 // (internal/graphread/doc.go, "Security boundary"). The findings lane
 // asks under ESHU_API_SECRETS_IAM_COMPUTE alone (findingsNeedsGraph),
-// for the posture-summary grant section (eshu-hq/eshu-api#271); its
-// runner is the shared QueryRunner with the findings span name, on the
-// same slots.
+// for the posture-summary grant section (eshu-hq/eshu-api#271), under
+// the owner consent recorded at
+// https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7398694517,
+// which covers the QA environment only, not production. Its runner is
+// the shared QueryRunner with the findings span name and core's
+// caller-deadline policy, on the same slots.
 type graphReadRuntime struct {
 	b      *boot
 	getenv func(string) string

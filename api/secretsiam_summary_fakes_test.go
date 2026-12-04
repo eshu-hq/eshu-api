@@ -164,7 +164,8 @@ func secretsIAMGraphShape(cypher string) []map[string]any {
 }
 
 // secretsIAMGraphRunner is the real QueryRunner over fake, derived
-// with the findings span name as cmd/eshu-api derives it.
+// with the findings span name and core's caller-deadline policy, as
+// cmd/eshu-api derives it.
 func secretsIAMGraphRunner(t testing.TB, fake *secretsIAMGraphFake) *graphread.QueryRunner {
 	t.Helper()
 	q, err := graphread.NewQueryRunner(fake, graphread.Config{
@@ -174,7 +175,7 @@ func secretsIAMGraphRunner(t testing.TB, fake *secretsIAMGraphFake) *graphread.Q
 	if err != nil {
 		t.Fatalf("NewQueryRunner: %v", err)
 	}
-	return q.WithSpanName(graphread.FindingsSpanName)
+	return q.WithSpanName(graphread.FindingsSpanName).WithCoreCallerDeadline()
 }
 
 // secretsIAMGraphMux builds the pinned library mux over db and graph
