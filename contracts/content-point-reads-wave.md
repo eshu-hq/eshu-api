@@ -83,6 +83,64 @@ contract section with rollback.
   there is no audit write to keep atomic; idempotency is the POST
   repeat check in the conformance matrix.
 
+## Local compute (dark, epic eshu-hq/eshu-api#69)
+
+Each of the 3 routes also has a content compute flag
+(`ESHU_API_CONTENT_FILES_READ_COMPUTE`, `ESHU_API_CONTENT_FILES_LINES_COMPUTE`,
+`ESHU_API_CONTENT_ENTITIES_READ_COMPUTE`; eshu-hq/eshu-api#404, #403,
+#401), off by default. Off is the forward above, byte for byte. On,
+the shared-key leg is answered by the pinned coreserve library mux over
+the content reader pool (`api/content_local.go`,
+`cmd/eshu-api/content_boot.go`). It makes zero core calls, and a missing
+piece answers the local 503, never a forward. The relay legs and the
+dest 401 do not change. The design record, the files/lines panic
+carve-out and the live proof list are in
+`docs/decisions/content-census.md`; the point-read latency results are
+in `docs/decisions/content-census-point-read-latency.md`. Rollback for
+local compute is the flag.
+
+Live enablement also requires core-api on the production profile
+(`ESHU_QUERY_PROFILE` unset or `production`): the content mux answers
+as `production` and never reads that variable, so with core on any
+other profile every enveloped answer differs from core's in
+`truth.profile`. eshu-api cannot see core's environment, so this is an
+enablement condition, not a runtime check. With any content flag on,
+an `ESHU_QUERY_PROFILE` in eshu-api's own environment that is neither
+blank nor `production` refuses boot.
+
+Latency and pool condition: before any content flag goes on live,
+record on #69 the chosen `ESHU_API_CONTENT_READ_MAX_CONNS` with
+pool-budget arithmetic showing it fits after the read-only re-census,
+and a harness run at that ceiling, at expected peak concurrent content
+callers per replica, on a representative corpus, giving local and
+relay p50/p95 and reader `WaitCount`/`WaitDuration` per operation
+([ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563)).
+
+Declared header delta (proved by `TestContentFlippedRoutesLive`, its
+`v1 alias` and `sunset skew` subtests). On `/api/v0/` the flag-on answer
+is the flag-off forward byte for byte, `Deprecation: true` and `Sunset`
+included, only while `ESHU_API_V0_SUNSET_DATE` is identical on core-api
+and eshu-api or unset on both, with no surrounding whitespace: the
+forward relays core-api's `Sunset`, the local lane answers eshu-api's.
+On `/api/v1/` status and body match, but the forward relays core-api's
+`Deprecation: true` and `Sunset` while the local lane carries neither,
+so `/api/v1/` callers lose both headers when a flag goes on. Follow-up:
+`eshu-hq/eshu-api#715`. Subtree spellings (`<route>/x`) answer core's
+standard `404 page not found` on both sides, the local lane with no
+core or library contact.
+
+Declared framing delta (proved by
+`TestContentFlagChangeAltersOnlyFraming`). In this contract "byte for
+byte" covers status, body and every response header except the
+message-framing fields `Content-Length` and `Transfer-Encoding` (`Date`,
+which differs between any two responses, is not compared either). The
+forward flushes as it relays and drops core's length
+(`api/dispatch.go`), so over HTTP/1.1 it answers `Transfer-Encoding:
+chunked` with no `Content-Length`. The local lane does not flush, so
+net/http frames it as it frames core-api's own answer: `Content-Length`
+for small bodies, chunked for large ones. On this axis a flag change
+changes framing and nothing else.
+
 ## Per-family record
 
 Scope-honesty label (content family): the dest authorizer covers the

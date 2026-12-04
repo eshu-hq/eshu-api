@@ -90,7 +90,11 @@ func (s *Server) serveContentTerminatedAs(w http.ResponseWriter, r *http.Request
 
 // contentTerminatedHandler selects the terminated handler for one
 // Wave-2 route: the file-content leg, the file line-range leg, or the
-// entity-content leg. Any other route fails closed with 404 instead of
+// entity-content leg. Each leg sits behind its content compute flag
+// (contentLocalTerminal, api/content_local.go): OFF, the default, is
+// the forward below byte for byte; ON serves the shared-key caller
+// from the local content library with zero core calls (leaf PR-2:
+// eshu-hq/eshu-api#404, #403, #401). Any other route fails closed with 404 instead of
 // silently riding a leg: routes() only passes contentWave entries, so
 // a future table add without a handler here (and in the mirror test)
 // breaks loudly. Lives here (not in routes()) so the shared router
@@ -98,11 +102,11 @@ func (s *Server) serveContentTerminatedAs(w http.ResponseWriter, r *http.Request
 func (s *Server) contentTerminatedHandler(route string) func(http.ResponseWriter, *http.Request) {
 	switch route {
 	case contentFilesReadPath:
-		return s.serveContentTerminated
+		return s.contentLocalTerminal(contentFilesReadPath, s.serveContentTerminated)
 	case contentFilesLinesPath:
-		return s.serveContentTerminated
+		return s.contentLocalTerminal(contentFilesLinesPath, s.serveContentTerminated)
 	case contentEntitiesReadPath:
-		return s.serveContentTerminated
+		return s.contentLocalTerminal(contentEntitiesReadPath, s.serveContentTerminated)
 	default:
 		return s.serveContentUnknownRouteTerminated
 	}

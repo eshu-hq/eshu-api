@@ -171,8 +171,8 @@ func TestContentReaderLive(t *testing.T) {
 			db.exec(t, "DROP VIEW public."+table)
 			db.exec(t, "ALTER TABLE public."+table+"_live_base RENAME TO "+table)
 		}()
-		// The role holds every census grant, the view's rendered by
-		// name, so only the relation kind can fail the probe.
+		// The role holds every census grant and the view carries the
+		// table's name, so only the relation kind can fail the probe.
 		r := db.createLoginRole(t, "crv", grants)
 		report, err := contentProbeAs(t, db, r)
 		if err != nil || report.Verdict != contentread.VerdictIncompatible || !slices.Equal(report.Missing, []string{"table " + table}) {
