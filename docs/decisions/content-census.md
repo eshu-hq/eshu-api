@@ -363,6 +363,7 @@ Boxes are ticked when the last content PR merges. This PR (shared boot) proves t
 
 Each leaf claims the rows for its own routes in its own proof section. The point reads claim theirs
 in "Point reads proof (PR-2)" below; the boxes stay open until every leaf has claimed them.
+Files and entities search claim theirs in `contracts/content-search-files-entities-compute.md`.
 
 - [ ] Flags off: existing suites green; pool source and mux builder never called.
 - [ ] Flag on, shared key: zero core hits with core unreachable; store-query spans present.
