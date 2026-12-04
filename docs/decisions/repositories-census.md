@@ -1352,7 +1352,7 @@ code change.
 ## Re-census at coreserve v0.8.1 (parent 6c4ebd579a0a)
 
 Taken against parent `v0.0.0-20261203190035-6c4ebd579a0a`
-(`go/coreserve` v0.8.1, tag on eshu-hq/eshu 8de5177c20). Of the 47 pinned
+(`go/coreserve` v0.8.1, tag on eshu-hq/eshu 8de5177c20). Of the 75 pinned
 sources exactly one moved:
 `internal/storage/postgres/repository_freshness_sql.go`. The
 freshness resolve no longer runs `backfill.LatestGenerationCTE`
@@ -1376,3 +1376,51 @@ both run this parent.
 
 The sources the L6 story flip pins on top of these are byte-identical
 at the new parent.
+
+### Freshness resolve measurement (2026-12-04)
+
+Stop threshold: new p95 at most old p95 x 1.2, and no new sequential
+scan on `scope_generations` or `fact_records`. Old is the v0.8.0
+statement, new is the v0.8.1 statement, both as prepared statements.
+
+Live, read-only, on the consumer's QA store (PostgreSQL 18.6, `jit`
+on at its default threshold, about 38.3M facts, 14,979 generations;
+818 git-repository scopes, 17,902 `vulnerability_intelligence`, 77
+others). Ten timed runs after two warm-up runs, median / max in ms,
+taken while an index build was running:
+
+| Case | Old | New | Shared buffers old / new |
+|---|---|---|---|
+| one canonical repository | 389.6 / 410.9 | 10.5 / 11.1 | 110,238 / 5,697 |
+| unknown repository | 385.7 / 442.6 | 9.5 / 10.1 | 110,238 / 5,675 |
+
+New passes: it did not JIT, and both versions sequentially scan only
+`ingestion_scopes`.
+
+Ten runs give no stable p95, so the live verdict uses the maximum as
+the bound: new/old is 0.03 for the canonical repository and 0.02 for
+the unknown one.
+
+Seeded stores (PostgreSQL 18.7, server defaults, 18,796 scopes, 40 runs
+each, on a shared host) do not all pass. Cells are old / new p95 in ms
+(ratio); bold is over 1.2. A ratio shown as 1.20 is under the limit.
+The scan clause passes in every cell: no plan of either statement scans
+`scope_generations` or `fact_records` sequentially. The new statement
+scans `ingestion_scopes` sequentially everywhere, the old one only at 8M.
+
+| Case | QA mix, 2M facts | QA mix, 8M facts | No vuln scopes, 2M | No vuln scopes, 8M |
+|---|---|---|---|---|
+| canonical | 7.00 / 8.38 (1.20) | 16.25 / 16.76 (1.03) | 4.44 / 10.47 (**2.36**) | 17.35 / 54.67 (**3.15**) |
+| non-prefixed only | 6.86 / 8.47 (**1.23**) | 16.28 / 16.94 (1.04) | 4.68 / 10.47 (**2.24**) | 17.43 / 51.78 (**2.97**) |
+| unknown id | 5.69 / 5.64 (0.99) | 16.27 / 16.50 (1.01) | 3.31 / 3.43 (1.03) | 16.73 / 50.92 (**3.04**) |
+| many generations | 5.96 / 7.89 (**1.32**) | 16.60 / 16.67 (1.00) | 4.26 / 10.64 (**2.50**) | 17.63 / 52.35 (**2.97**) |
+| newer branch scope | 5.87 / 7.89 (**1.34**) | 16.31 / 16.65 (1.02) | 4.24 / 10.65 (**2.51**) | 17.40 / 51.06 (**2.94**) |
+| branch scope only | 5.96 / 7.25 (**1.22**) | 16.31 / 16.57 (1.02) | 4.41 / 10.34 (**2.34**) | 16.33 / 48.66 (**2.98**) |
+
+The misses come from the second candidate arm. It reads all of
+`ingestion_scopes` (the QA-mix 2M misses), and it has no bound (the
+stores with no vulnerability scopes).
+Its `CASE` predicate is also badly estimated, which can trigger JIT.
+The follow-up is upstream (eshu-hq/eshu#12137). A consumer whose store
+has many non-prefixed, non-vulnerability scopes should measure before
+enabling the repositories flag.
