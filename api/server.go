@@ -76,9 +76,8 @@ type Server struct {
 	authG6dLibrary http.Handler
 	authG7aLibrary http.Handler
 	authG7bLibrary http.Handler
-	// authG2Budget bounds one flag-ON G2 library call (see
-	// api/auth_g2_budget.go). Zero is the AuthG2RequestBudget default;
-	// tests shorten it.
+	// authG2Budget bounds one flag-ON G2 library call (api/auth_g2_budget.go);
+	// zero is the AuthG2RequestBudget default and tests shorten it.
 	authG2Budget time.Duration
 	// bootstrapMode is the deployment-config bootstrap_mode echo
 	// the flag-ON setup-state lane answers on its 200 (see
@@ -492,6 +491,7 @@ type Server struct {
 	// already-opened graph stores. Nil is the unconfigured lane:
 	// flag-ON calls answer the local 503 and never forward.
 	codeCallChainCompareHandler http.Handler
+	findingsLanes               // documentation, secrets/IAM, and IaC compute state (api/findings_lanes.go)
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.
