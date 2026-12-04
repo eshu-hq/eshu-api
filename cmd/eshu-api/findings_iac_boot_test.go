@@ -3,11 +3,11 @@
 
 package main
 
-// IaC findings boot (eshu-hq/eshu-api#230): ESHU_API_IAC_COMPUTE is the
-// only findings flag whose flipped routes include a graph-legged one
-// (GET /api/v0/iac/resources), so it alone asks the shared graph
-// runtime: configured graph opens the shared source and wires
-// graph_ready; absent graph leaves resources on the local 503.
+// IaC findings boot (eshu-hq/eshu-api#230): ESHU_API_IAC_COMPUTE flips a
+// graph-legged route (GET /api/v0/iac/resources), so like the secrets/IAM
+// flag it asks the shared graph runtime: a configured graph opens the
+// shared source and wires graph_ready; an absent graph leaves resources on
+// the local 503.
 
 import (
 	"bytes"
