@@ -426,7 +426,15 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`. Each per-operation
   subtest checks the library 401 parity on every route. Line ranges cover clamps on both ends, `end_line ==
   start_line - 1`, `start_line >= split count + 1`, `start_line = line_count + 1` inside a
   newline-terminated file, the empty file, the unterminated file and the trailing-slash twin. The
-  pinned library mux does not register the twin, so both sides answer it 404.
+  pinned library mux does not register the twin, so both sides answer it 404. The point reads' 500
+  rows are NUL bytes PostgreSQL refuses.
+- Envelope negotiation: every corpus row runs twice in the library differential and the flipped
+  route proof, plain and with `Accept: application/eshu.envelope+json`. At the pin, 200 and the
+  ambiguous-selector 409 answer the envelope; the point reads' 400, 404 and 500 stay plain whatever
+  `Accept` says. The `/api/v1/` alias runs one enveloped row per status.
+- Concurrency: `TestContentFlippedRoutesLive` replays every flipped route's rows, plain and
+  enveloped, from 16 concurrent callers on the default reader pool under `-race`, matching each
+  answer to the forward's.
 - Panic carve-out: `TestContentFilesLinesPanicLive` pins that the reference panics on five rows,
   including `start_line = line_count + 1` on the newline-terminated file. On those rows the local
   lane answers the fixed 500 with zero core contact, one counter row, one log line and one span

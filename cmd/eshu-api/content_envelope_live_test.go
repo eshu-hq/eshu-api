@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"encoding/json"
+	"maps"
+	"net/http"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/eshu-hq/eshu-api/api"
+)
+
+// Envelope-negotiation proofs for the content live suite. The pinned
+// handlers choose the response shape per request from the Accept
+// header: a 200 (querycontract.WriteSuccess) and an ambiguous-selector
+// 409 (selector.WriteAmbiguousError) answer the envelope, while the
+// point reads' 400, 404 and 500 go through querycontract.WriteError (the
+// 500 by way of tracing.WriteServerFailure), which never negotiates.
+// Both shapes carry the same Content-Type, so the body shape is what
+// tells them apart.
+
+// contentJSONType is the Content-Type of every JSON content answer,
+// enveloped or not.
+const contentJSONType = "application/json; charset=utf-8"
+
+// contentEnvelopeStatuses are the statuses each flipped point read must
+// exercise with the envelope Accept. The entities read takes no
+// repository selector, so it has no 409. A route not listed here owes
+// at least a 200.
+var contentEnvelopeStatuses = map[string][]int{
+	"/api/v0/content/files/read": {
+		http.StatusOK, http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusInternalServerError,
+	},
+	"/api/v0/content/files/lines": {
+		http.StatusOK, http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusInternalServerError,
+	},
+	"/api/v0/content/entities/read": {
+		http.StatusOK, http.StatusBadRequest, http.StatusNotFound, http.StatusInternalServerError,
+	},
+}
+
+// contentEnvelopePost is contentLivePost asking for the envelope.
+func contentEnvelopePost(path, body string) *http.Request {
+	req := contentLivePost(path, body)
+	req.Header.Set("Accept", api.EnvelopeMIME)
+	return req
+}
+
+// contentEnvelopeRows is the first canonical-path row of c for each
+// status, and fails t when a status the route owes has no row.
+func contentEnvelopeRows(t *testing.T, c contentOpCorpus) []contentDifferentialCase {
+	t.Helper()
+	byStatus := map[int]contentDifferentialCase{}
+	for _, tc := range c.cases {
+		if _, seen := byStatus[tc.want]; !seen && tc.path == c.route {
+			byStatus[tc.want] = tc
+		}
+	}
+	required, listed := contentEnvelopeStatuses[c.route]
+	if !listed {
+		required = []int{http.StatusOK}
+	}
+	for _, status := range required {
+		if _, ok := byStatus[status]; !ok {
+			t.Errorf("%s has no %d row for the envelope proof", c.route, status)
+		}
+	}
+	rows := make([]contentDifferentialCase, 0, len(byStatus))
+	for _, status := range slices.Sorted(maps.Keys(byStatus)) {
+		rows = append(rows, byStatus[status])
+	}
+	return rows
+}
+
+// assertContentEnvelopeShape checks the answer to an envelope request
+// against the plain answer to the same row. A 200 and a 409 must be the
+// envelope (exactly data, error and truth); every other status must be
+// the plain answer, byte for byte.
+func assertContentEnvelopeShape(t *testing.T, tc contentDifferentialCase, enveloped, plain contentAnswer) {
+	t.Helper()
+	label := "POST " + tc.path + " " + tc.body
+	if enveloped.status != tc.want || plain.status != tc.want {
+		t.Errorf("%s: enveloped %d, plain %d, want %d", label, enveloped.status, plain.status, tc.want)
+		return
+	}
+	if tc.want != http.StatusOK && tc.want != http.StatusConflict {
+		if d := diffContentAnswers(enveloped, plain); d != "" {
+			t.Errorf("%s: a %d never negotiates the envelope, yet it differs from the plain answer: %s", label, tc.want, d)
+		}
+		return
+	}
+	if got := enveloped.headers.Get("Content-Type"); got != contentJSONType {
+		t.Errorf("%s: enveloped Content-Type = %q, want %q", label, got, contentJSONType)
+	}
+	var body map[string]any
+	if err := json.Unmarshal([]byte(enveloped.body), &body); err != nil {
+		t.Errorf("%s: enveloped body is not a JSON object: %v: %s", label, err, enveloped.body)
+		return
+	}
+	if keys := slices.Sorted(maps.Keys(body)); !slices.Equal(keys, []string{"data", "error", "truth"}) {
+		t.Errorf("%s: enveloped body keys = %v, want data, error, truth: %s", label, keys, enveloped.body)
+		return
+	}
+	if tc.want == http.StatusConflict {
+		errBody, _ := body["error"].(map[string]any)
+		if body["data"] != nil || errBody["code"] != "ambiguous" || errBody["capability"] != "code_search.content_search" {
+			t.Errorf("%s: enveloped 409 = %s, want a null data and the ambiguous error", label, enveloped.body)
+		}
+		return
+	}
+	var data any
+	if err := json.Unmarshal([]byte(plain.body), &data); err != nil {
+		t.Errorf("%s: plain body is not JSON: %v: %s", label, err, plain.body)
+		return
+	}
+	truth, _ := body["truth"].(map[string]any)
+	if body["error"] != nil || truth["profile"] != "production" || !reflect.DeepEqual(body["data"], data) {
+		t.Errorf("%s: enveloped 200 = %s, want a null error, the production truth, and the plain payload as data", label, enveloped.body)
+	}
+}
+
+// envelopedDifferential is libraryDifferential with the envelope
+// Accept on both sides; it returns the reference answer.
+func (h *contentLive) envelopedDifferential(t *testing.T, tc contentDifferentialCase) contentAnswer {
+	t.Helper()
+	want := contentAnswerOf(serveContentLive(h.reference, contentEnvelopePost(tc.path, tc.body)))
+	got := contentAnswerOf(serveContentLive(h.library, contentEnvelopePost(tc.path, tc.body)))
+	if d := diffContentAnswers(got, want); d != "" {
+		t.Errorf("POST %s %s with the envelope Accept: dest library differs from the reference: %s", tc.path, tc.body, d)
+	}
+	return want
+}
+
+// assertContentFlippedRow sends tc, built by post, to a server with no
+// content wiring and to the flag-off and flag-on servers, asserts one
+// forward off, the library alone on, and the same bytes from all three,
+// and returns the flag-on answer.
+func assertContentFlippedRow(t *testing.T, bare, off, on *contentDest, tc contentDifferentialCase, post func(path, body string) *http.Request) contentAnswer {
+	t.Helper()
+	accept := post(tc.path, tc.body).Header.Get("Accept")
+	want, _, _ := bare.serve(post(tc.path, tc.body))
+	gotOff, offCore, offLibrary := off.serve(post(tc.path, tc.body))
+	gotOn, onCore, onLibrary := on.serve(post(tc.path, tc.body))
+	if offCore != 1 || offLibrary != 0 {
+		t.Errorf("OFF POST %s %s (Accept %q): core %d library %d, want the one forward", tc.path, tc.body, accept, offCore, offLibrary)
+	}
+	if d := diffContentAnswers(gotOff, want); d != "" || gotOff.status != tc.want {
+		t.Errorf("OFF POST %s %s (Accept %q) = %d, want %d byte for byte as no wiring: %s", tc.path, tc.body, accept, gotOff.status, tc.want, d)
+	}
+	if onCore != 0 || onLibrary != 1 {
+		t.Errorf("ON POST %s %s (Accept %q): core %d library %d, want the library only", tc.path, tc.body, accept, onCore, onLibrary)
+	}
+	if d := diffContentAnswers(gotOn, gotOff); d != "" {
+		t.Errorf("ON POST %s %s (Accept %q) = %d, differs from the forward: %s", tc.path, tc.body, accept, gotOn.status, d)
+	}
+	assertContentV0Deprecation(t, "OFF", tc.path, gotOff)
+	assertContentV0Deprecation(t, "ON", tc.path, gotOn)
+	return gotOn
+}

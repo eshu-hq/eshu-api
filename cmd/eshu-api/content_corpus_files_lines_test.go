@@ -11,7 +11,8 @@ import "net/http"
 // the empty notes/empty.txt (split count 1): ranges, both clamps, the
 // empty-range branches (end_line == start_line - 1 and start_line >=
 // split count + 1), start_line = line_count + 1 on the terminated file
-// (inside the file: one empty segment), selector errors, malformed
+// (inside the file: one empty segment), selector errors (a failed lookup
+// 500 on a NUL byte included), malformed
 // bodies, and the trailing-slash twin. The panic carve-out rows
 // (1 <= end_line <= start_line - 2 inside the file) are not here: the
 // reference panics on them, so TestContentFilesLinesPanicLive pins them.
@@ -44,6 +45,7 @@ var contentFilesLinesCorpus = contentOpCorpus{
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"missing.go","start_line":1,"end_line":2}`, http.StatusNotFound},
 		{"/api/v0/content/files/lines", `{"repo_id":"no-such-repo","relative_path":"src/main.go","start_line":1,"end_line":2}`, http.StatusNotFound},
 		{"/api/v0/content/files/lines", `{"repo_id":"twin","relative_path":"src/main.go","start_line":1,"end_line":2}`, http.StatusConflict},
+		{"/api/v0/content/files/lines", `{"repo_id":"alpha\u0000","relative_path":"src/main.go","start_line":1,"end_line":2}`, http.StatusInternalServerError},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","start_line":1,"end_line":2}`, http.StatusBadRequest},
 		{"/api/v0/content/files/lines", `{"relative_path":"src/main.go","start_line":1,"end_line":2}`, http.StatusBadRequest},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":"2"}`, http.StatusBadRequest},

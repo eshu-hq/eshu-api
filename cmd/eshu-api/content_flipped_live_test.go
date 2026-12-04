@@ -31,6 +31,12 @@ var contentLocal401Credentials = []struct{ name, header, value string }{
 // contentLiveFlipped marks, over its own corpus, through dest servers
 // built by the real boot path over the manifest role:
 //
+//   - every row runs twice, plain and with the envelope Accept; the
+//     envelope proofs below hold for both shapes
+//     (content_envelope_live_test.go);
+//   - concurrent callers across the flipped routes, on the default
+//     reader pool, get the forward's answers
+//     (content_flipped_burst_live_test.go);
 //   - flag off (the flag set to "false": the rollback state) forwards
 //     every row to core once, never builds the library, and answers
 //     byte for byte what a server with no content wiring answers;
@@ -81,6 +87,9 @@ func TestContentFlippedRoutesLive(t *testing.T) {
 	if flipped == 0 {
 		t.Fatal("no content route is flipped: this proof covers nothing")
 	}
+	t.Run("concurrent callers across the flipped routes get the forward's answers", func(t *testing.T) {
+		assertContentConcurrentBurst(t, h)
+	})
 }
 
 // assertContentFlippedRoute runs the per-route proof for corpus c.
@@ -94,24 +103,11 @@ func assertContentFlippedRoute(t *testing.T, h *contentLive, bare *contentDest, 
 
 	t.Run("flag off forwards; flag on answers the same bytes locally with core unreachable", func(t *testing.T) {
 		for _, tc := range c.cases {
-			want, _, _ := bare.serve(contentLivePost(tc.path, tc.body))
-			gotOff, offCore, offLibrary := off.serve(contentLivePost(tc.path, tc.body))
-			gotOn, onCore, onLibrary := on.serve(contentLivePost(tc.path, tc.body))
-			if offCore != 1 || offLibrary != 0 {
-				t.Errorf("OFF POST %s %s: core %d library %d, want the one forward", tc.path, tc.body, offCore, offLibrary)
-			}
-			if d := diffContentAnswers(gotOff, want); d != "" || gotOff.status != tc.want {
-				t.Errorf("OFF POST %s %s = %d, want %d byte for byte as no wiring: %s", tc.path, tc.body, gotOff.status, tc.want, d)
-			}
-			if onCore != 0 || onLibrary != 1 {
-				t.Errorf("ON POST %s %s: core %d library %d, want the library only", tc.path, tc.body, onCore, onLibrary)
-			}
-			if d := diffContentAnswers(gotOn, gotOff); d != "" {
-				t.Errorf("ON POST %s %s = %d, differs from the forward: %s", tc.path, tc.body, gotOn.status, d)
-			}
-			assertContentV0Deprecation(t, "OFF", tc.path, gotOff)
-			assertContentV0Deprecation(t, "ON", tc.path, gotOn)
+			plain := assertContentFlippedRow(t, bare, off, on, tc, contentLivePost)
+			enveloped := assertContentFlippedRow(t, bare, off, on, tc, contentEnvelopePost)
+			assertContentEnvelopeShape(t, tc, enveloped, plain)
 		}
+		contentEnvelopeRows(t, c) // fails when a status the route owes has no row
 		metrics := on.metrics(t)
 		for _, absent := range []string{`via="relay"`, `outcome="core_`} {
 			if strings.Contains(metrics, absent) {

@@ -102,25 +102,38 @@ func contentV1Rows(t *testing.T, c contentOpCorpus) []contentDifferentialCase {
 func assertContentV1Delta(t *testing.T, off, on *contentDest, c contentOpCorpus) {
 	t.Helper()
 	for _, tc := range contentV1Rows(t, c) {
-		path := contentV1Path(tc.path)
-		gotOff, offCore, offLibrary := off.serve(contentLivePost(path, tc.body))
-		gotOn, onCore, onLibrary := on.serve(contentLivePost(path, tc.body))
-		if offCore != 1 || offLibrary != 0 || onCore != 0 || onLibrary != 1 {
-			t.Errorf("POST %s: OFF core %d library %d, ON core %d library %d; want the forward OFF and the library ON", path, offCore, offLibrary, onCore, onLibrary)
-		}
-		if gotOff.status != tc.want || gotOn.status != gotOff.status || gotOn.body != gotOff.body {
-			t.Errorf("POST %s %s: OFF %d %q, ON %d %q, want %d and equal bodies", path, tc.body, gotOff.status, gotOff.body, gotOn.status, gotOn.body, tc.want)
-		}
-		if d, s := gotOff.headers.Values("Deprecation"), gotOff.headers.Values("Sunset"); len(d) != 1 || d[0] != "true" || len(s) != 1 || s[0] != api.DefaultV0Sunset {
-			t.Errorf("OFF POST %s: Deprecation %q Sunset %q, want core-api's true and %q", path, d, s, api.DefaultV0Sunset)
-		}
-		if d, s := gotOn.headers.Values("Deprecation"), gotOn.headers.Values("Sunset"); len(d) != 0 || len(s) != 0 {
-			t.Errorf("ON POST %s: Deprecation %q Sunset %q, want neither", path, d, s)
-		}
-		if d := diffContentAnswers(gotOn, withoutDeprecation(gotOff)); d != "" {
-			t.Errorf("POST %s: ON differs from OFF beyond Deprecation and Sunset: %s", path, d)
-		}
+		assertContentV1Row(t, off, on, tc, contentLivePost)
 	}
+	for _, tc := range contentEnvelopeRows(t, c) {
+		enveloped := assertContentV1Row(t, off, on, tc, contentEnvelopePost)
+		plain, _, _ := on.serve(contentLivePost(contentV1Path(tc.path), tc.body))
+		assertContentEnvelopeShape(t, tc, enveloped, plain)
+	}
+}
+
+// assertContentV1Row checks one row, built by post, on the /api/v1/
+// alias and returns the flag-on answer.
+func assertContentV1Row(t *testing.T, off, on *contentDest, tc contentDifferentialCase, post func(path, body string) *http.Request) contentAnswer {
+	t.Helper()
+	path := contentV1Path(tc.path)
+	gotOff, offCore, offLibrary := off.serve(post(path, tc.body))
+	gotOn, onCore, onLibrary := on.serve(post(path, tc.body))
+	if offCore != 1 || offLibrary != 0 || onCore != 0 || onLibrary != 1 {
+		t.Errorf("POST %s: OFF core %d library %d, ON core %d library %d; want the forward OFF and the library ON", path, offCore, offLibrary, onCore, onLibrary)
+	}
+	if gotOff.status != tc.want || gotOn.status != gotOff.status || gotOn.body != gotOff.body {
+		t.Errorf("POST %s %s: OFF %d %q, ON %d %q, want %d and equal bodies", path, tc.body, gotOff.status, gotOff.body, gotOn.status, gotOn.body, tc.want)
+	}
+	if d, s := gotOff.headers.Values("Deprecation"), gotOff.headers.Values("Sunset"); len(d) != 1 || d[0] != "true" || len(s) != 1 || s[0] != api.DefaultV0Sunset {
+		t.Errorf("OFF POST %s: Deprecation %q Sunset %q, want core-api's true and %q", path, d, s, api.DefaultV0Sunset)
+	}
+	if d, s := gotOn.headers.Values("Deprecation"), gotOn.headers.Values("Sunset"); len(d) != 0 || len(s) != 0 {
+		t.Errorf("ON POST %s: Deprecation %q Sunset %q, want neither", path, d, s)
+	}
+	if d := diffContentAnswers(gotOn, withoutDeprecation(gotOff)); d != "" {
+		t.Errorf("POST %s: ON differs from OFF beyond Deprecation and Sunset: %s", path, d)
+	}
+	return gotOn
 }
 
 // assertContentSunsetSkew pins the skew rule behind the enablement

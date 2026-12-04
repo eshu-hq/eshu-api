@@ -32,7 +32,8 @@ func contentRefusedPost(tc contentDifferentialCase, auth string) *http.Request {
 // corpus row (content_corpus_*_test.go, one file per operation) with
 // the same status, headers, and body (timing values normalized) as a
 // reference library mux wired like core-api over the superuser pool,
-// so the manifest is sufficient for the corpus. The audit subtest opens
+// so the manifest is sufficient for the corpus, and again with the
+// envelope Accept. The audit subtest opens
 // its own window over the whole corpus and the refused calls: the dest
 // side appends no governance-audit row while the reference appends one
 // denied read_authorization row per 401 (core-api audits the denial;
@@ -70,6 +71,24 @@ func TestContentDifferentialLive(t *testing.T) {
 				t.Errorf("POST %s %s: reference = %d, want %d (the corpus must exercise this outcome)", tc.path, tc.body, want.status, tc.want)
 			}
 			t.Logf("POST %s %s -> %d (dest %d)", tc.path, tc.body, want.status, got.status)
+		}
+	})
+
+	t.Run("library matches the reference with the envelope Accept", func(t *testing.T) {
+		for _, c := range contentCorpora {
+			if contentLiveFlipped[c.route] {
+				contentEnvelopeRows(t, c) // fails when a status the route owes has no row
+			}
+		}
+		for _, tc := range contentDifferentialCases {
+			want := h.envelopedDifferential(t, tc)
+			if want.status != tc.want {
+				t.Errorf("POST %s %s with the envelope Accept: reference = %d, want %d", tc.path, tc.body, want.status, tc.want)
+			}
+			if contentLiveFlipped[contentCaseRoute(tc)] {
+				plain := contentAnswerOf(serveContentLive(h.reference, contentLivePost(tc.path, tc.body)))
+				assertContentEnvelopeShape(t, tc, want, plain)
+			}
 		}
 	})
 
