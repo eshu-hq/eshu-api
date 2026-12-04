@@ -58,6 +58,10 @@ var toolPins = map[string]string{
 	"actionlint-sha256":      actionlintSHA256,
 	"gosec-fail-on-findings": "${{ github.event_name == 'schedule' }}",
 	"image-context":          ".",
+	// The reusable builds the runner's own platform (amd64); this second
+	// build crosses to linux/arm64 so the amd64-to-arm64 release direction
+	// runs before main, not first on the release runner.
+	"image-command": "docker buildx build --platform linux/arm64 .",
 }
 
 var (

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -55,18 +56,49 @@ func dockerRun(t *testing.T, marker string) string {
 	return found[0]
 }
 
+// glibcArtifacts are the glibc files a static cgo link can pull in. Each one
+// must resolve to the target's multiarch libc6-dev, never to the unpatched
+// libc6-dev-*-cross copy, which the cross compiler searches first.
+var glibcArtifacts = []string{"crt1.o", "crti.o", "crtn.o", "libc.a", "libm.a", "libpthread.a", "libdl.a", "libresolv.a", "librt.a"}
+
+// checkedGlibc returns the files a stub run asked dpkg to attribute.
+func checkedGlibc(calls string) []string {
+	var out []string
+	for _, line := range strings.Split(calls, "\n") {
+		if path, ok := strings.CutPrefix(line, "dpkg -S "); ok {
+			out = append(out, filepath.Base(path))
+		}
+	}
+	return out
+}
+
 // runStubbed runs a RUN script under sh with a PATH that holds only recording
-// stubs, so nothing real is installed, removed, or compiled. It returns the
-// stub call log and the exit error.
+// stubs, so nothing real is installed, removed, or compiled. The compiler
+// stubs resolve every file under /usr/lib/stub; dpkg attributes each path to
+// $STUB_OWNER, except $STUB_FOREIGN (owned by the cross libc) and
+// $STUB_UNOWNED (owned by nothing). It returns the stub call log and the exit
+// error.
 func runStubbed(t *testing.T, script string, env ...string) (string, error) {
 	t.Helper()
 
 	dir := t.TempDir()
 	log := filepath.Join(dir, "calls.log")
+	compiler := `echo "/usr/lib/stub/${1#-print-file-name=}"`
 	for name, body := range map[string]string{
 		"apt-get": `echo "apt-get $*" >> "$STUB_LOG"`,
 		"rm":      `:`,
 		"go":      `echo "go GOOS=$GOOS GOARCH=$GOARCH CC=$CC CGO_ENABLED=$CGO_ENABLED CGO_CFLAGS=$CGO_CFLAGS $*" >> "$STUB_LOG"`,
+		"dpkg": `echo "dpkg $*" >> "$STUB_LOG"
+[ "$1" = -S ] || exit 0
+case "$2" in
+  */"${STUB_FOREIGN:-none}") echo "libc6-dev-arm64-cross: $2" ;;
+  */"${STUB_UNOWNED:-none}") echo "dpkg-query: no path found matching pattern $2" >&2; exit 1 ;;
+  *) echo "$STUB_OWNER: $2" ;;
+esac`,
+		"dpkg-query":            `echo "2.36-9+deb12u14"`,
+		"readlink":              `echo "$2"`,
+		"x86_64-linux-gnu-gcc":  compiler,
+		"aarch64-linux-gnu-gcc": compiler,
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil {
 			t.Fatal(err)
@@ -113,34 +145,37 @@ func TestDockerfileBuildStageRunsOnTheBuildPlatform(t *testing.T) {
 }
 
 // TestDockerfileInstallsCrossToolchainOnlyWhenCrossing runs the real install
-// script: a native build touches no package manager, a cross build installs
-// the matching compiler and target libc, and anything else is refused.
+// script and pins its whole call sequence: a native build touches no package
+// manager; a cross build registers the target architecture before refreshing
+// the index (else the target libc has no candidate), then installs the
+// matching compiler and the target's multiarch libc6-dev, without the
+// recommended libc6-dev-*-cross; anything else is refused.
 func TestDockerfileInstallsCrossToolchainOnlyWhenCrossing(t *testing.T) {
 	t.Parallel()
 
 	script := dockerRun(t, "apt-get install")
+	cross := func(arch, gcc string) string {
+		return "dpkg --add-architecture " + arch + "\n" +
+			"apt-get update -qq\n" +
+			"apt-get install -y -qq --no-install-recommends " + gcc + " libc6-dev:" + arch + "\n"
+	}
 	for name, tc := range map[string]struct {
 		build, target string
-		packages      []string
+		calls         string
 		fails         bool
 	}{
 		"native amd64":       {build: "amd64", target: "amd64"},
 		"native arm64":       {build: "arm64", target: "arm64"},
-		"amd64 to arm64":     {build: "amd64", target: "arm64", packages: []string{"gcc-aarch64-linux-gnu", "libc6-dev-arm64-cross"}},
-		"arm64 to amd64":     {build: "arm64", target: "amd64", packages: []string{"gcc-x86-64-linux-gnu", "libc6-dev-amd64-cross"}},
+		"amd64 to arm64":     {build: "amd64", target: "arm64", calls: cross("arm64", "gcc-aarch64-linux-gnu")},
+		"arm64 to amd64":     {build: "arm64", target: "amd64", calls: cross("amd64", "gcc-x86-64-linux-gnu")},
 		"unsupported target": {build: "amd64", target: "riscv64", fails: true},
 	} {
 		calls, err := runStubbed(t, script, "BUILDARCH="+tc.build, "TARGETARCH="+tc.target)
 		if failed := err != nil; failed != tc.fails {
 			t.Errorf("%s: script error = %v, want failure %v", name, err, tc.fails)
 		}
-		if len(tc.packages) == 0 && calls != "" {
-			t.Errorf("%s: want no package manager calls, got %q", name, calls)
-		}
-		for _, pkg := range tc.packages {
-			if !strings.Contains(calls, "apt-get install") || !strings.Contains(calls, pkg) {
-				t.Errorf("%s: want %s installed, got %q", name, pkg, calls)
-			}
+		if calls != tc.calls {
+			t.Errorf("%s: package manager calls =\n%s\nwant\n%s", name, calls, tc.calls)
 		}
 	}
 }
@@ -155,7 +190,7 @@ func TestDockerfileCompilesForTheTargetPlatform(t *testing.T) {
 		"amd64": "x86_64-linux-gnu-gcc",
 		"arm64": "aarch64-linux-gnu-gcc",
 	} {
-		calls, err := runStubbed(t, script, "TARGETOS=linux", "TARGETARCH="+arch)
+		calls, err := runStubbed(t, script, "TARGETOS=linux", "TARGETARCH="+arch, "STUB_OWNER=libc6-dev:"+arch)
 		if err != nil {
 			t.Fatalf("%s: compile script: %v", arch, err)
 		}
@@ -168,7 +203,43 @@ func TestDockerfileCompilesForTheTargetPlatform(t *testing.T) {
 			}
 		}
 	}
-	if _, err := runStubbed(t, script, "TARGETOS=linux", "TARGETARCH=riscv64"); err == nil {
+	if _, err := runStubbed(t, script, "TARGETOS=linux", "TARGETARCH=riscv64", "STUB_OWNER=libc6-dev:riscv64"); err == nil {
 		t.Error("compile script must refuse an unsupported target")
+	}
+}
+
+// TestDockerfileLinksTheTargetsPatchedGlibc runs the real compile script
+// against stub package ownership: every glibc file the static link can pull
+// in must belong to libc6-dev:$TARGETARCH (the patched multiarch package, the
+// same version the native build links), or the build stops before go build.
+func TestDockerfileLinksTheTargetsPatchedGlibc(t *testing.T) {
+	t.Parallel()
+
+	script := dockerRun(t, "go build")
+	for _, arch := range []string{"amd64", "arm64"} {
+		base := []string{"TARGETOS=linux", "TARGETARCH=" + arch}
+		calls, err := runStubbed(t, script, append(base, "STUB_OWNER=libc6-dev:"+arch)...)
+		if err != nil {
+			t.Fatalf("%s: multiarch glibc refused: %v", arch, err)
+		}
+		if got := checkedGlibc(calls); !slices.Equal(got, glibcArtifacts) {
+			t.Errorf("%s: checked glibc files %v, want %v", arch, got, glibcArtifacts)
+		}
+		refused := map[string][]string{
+			"another arch's libc6-dev": {"STUB_OWNER=libc6-dev:riscv64"},
+			"an unowned libc.a":        {"STUB_OWNER=libc6-dev:" + arch, "STUB_UNOWNED=libc.a"},
+		}
+		for _, file := range glibcArtifacts {
+			refused["cross-libc "+file] = []string{"STUB_OWNER=libc6-dev:" + arch, "STUB_FOREIGN=" + file}
+		}
+		for name, env := range refused {
+			calls, err := runStubbed(t, script, append(base, env...)...)
+			if err == nil {
+				t.Errorf("%s: %s: compile script linked it, want refusal", arch, name)
+			}
+			if strings.Contains(calls, "go GOOS=") {
+				t.Errorf("%s: %s: go build ran despite the refusal: %q", arch, name, calls)
+			}
+		}
 	}
 }

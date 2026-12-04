@@ -15,6 +15,13 @@
 # BuildKit, which supplies the platform ARGs. The cross packages are not
 # version-pinned: they come from the pinned base's Debian release.
 #
+# The target libc is the multiarch libc6-dev:$TARGETARCH, the same
+# patched package (and, by Multi-Arch: same, the same version) the native
+# build links, not libc6-dev-*-cross, which bookworm never patches
+# (2.36-8cross1). The cross compiler searches the -cross directory
+# first, so the compile step proves each static glibc file resolves to
+# libc6-dev:$TARGETARCH and stops the build otherwise.
+#
 # CGO is required for the tree-sitter parser bindings the coreserve
 # closure drags in (package parser); without it the build constraints
 # exclude every Go file in those packages. netgo and osusergo keep
@@ -33,12 +40,13 @@ ARG TARGETARCH
 RUN set -eu; \
     if [ "$TARGETARCH" != "$BUILDARCH" ]; then \
       case "$TARGETARCH" in \
-        amd64) packages="gcc-x86-64-linux-gnu libc6-dev-amd64-cross" ;; \
-        arm64) packages="gcc-aarch64-linux-gnu libc6-dev-arm64-cross" ;; \
+        amd64) gcc=gcc-x86-64-linux-gnu ;; \
+        arm64) gcc=gcc-aarch64-linux-gnu ;; \
         *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
       esac; \
+      dpkg --add-architecture "$TARGETARCH"; \
       apt-get update -qq; \
-      apt-get install -y -qq --no-install-recommends $packages; \
+      apt-get install -y -qq --no-install-recommends "$gcc" "libc6-dev:$TARGETARCH"; \
       rm -rf /var/lib/apt/lists/*; \
     fi
 COPY . .
@@ -48,6 +56,15 @@ RUN set -eu; \
       arm64) cc=aarch64-linux-gnu-gcc ;; \
       *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
     esac; \
+    for file in crt1.o crti.o crtn.o libc.a libm.a libpthread.a libdl.a libresolv.a librt.a; do \
+      path=$(readlink -f "$("$cc" -print-file-name="$file")"); \
+      owner=$(dpkg -S "$path") || { echo "$file resolves to $path, owned by no package" >&2; exit 1; }; \
+      owner=${owner%%: *}; \
+      if [ "$owner" != "libc6-dev:$TARGETARCH" ]; then \
+        echo "$file resolves to $path from $owner, want libc6-dev:$TARGETARCH" >&2; exit 1; \
+      fi; \
+    done; \
+    echo "static glibc: libc6-dev:$TARGETARCH $(dpkg-query -W -f='${Version}' "libc6-dev:$TARGETARCH")"; \
     GOOS="$TARGETOS" GOARCH="$TARGETARCH" CC="$cc" CGO_ENABLED=1 CGO_CFLAGS=-std=gnu17 go build -trimpath -tags 'netgo osusergo' -ldflags '-extldflags "-static"' -o /out/eshu-api ./cmd/eshu-api
 
 FROM gcr.io/distroless/static:nonroot@sha256:18f4cc26c9ffa7f20a359298be7deadac5c607c8e03a02b8119f1a5fc2f82c99

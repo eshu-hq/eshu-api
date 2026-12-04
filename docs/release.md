@@ -90,7 +90,9 @@ Run it by hand from the branch: Actions, `release`, Run workflow. The
 dispatch builds the image for `linux/amd64` only, still cross-compiles
 both release binaries, and skips login, push, attestations, SBOM, scan,
 and the Release, so it proves the Dockerfile, the binary build, and
-workflow syntax without publishing anything.
+workflow syntax without publishing anything. It cannot prove the arm64
+image: that half cross-compiles from the amd64 build stage, and the PR
+and main `image` lane is what builds it (`linux/arm64`, no push).
 
 ## Release history
 
