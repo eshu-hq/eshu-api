@@ -49,6 +49,7 @@ flag off (the forward to a reference core origin) and flag on with the core orig
 | Substring indexes not ready: 503 on both sides | `TestContentSearchDegradedLive` |
 | `content` or `source_cache` revoked after boot | `TestContentSearchDegradedLive` |
 | `rank_cursor` start, resume across the flag, 409 `basis_changed`, unsupported; rerank off | `TestContentSearchRankWalkLive` and the corpus rows |
+| The library lines on the default logger, with closed attribute sets | `TestContentSearchDefaultLoggerLive` |
 | Spans, metrics, logs with request-body canaries | `TestContentFlippedTelemetryLive`, `TestContentSearchDegradedLive` |
 | Request integers past `int4`: parity, no store-error record, number absent from logs, metrics, spans | `TestContentSearchCursorOverflowLive` |
 | No governance-audit row | `TestContentMuxDepsCarryNoResolverOrAudit`; the live row counts are observations only |
@@ -73,14 +74,39 @@ tests assert statuses and parity; the default and zero clamps are read from the 
   `int32` range before binding (`saturateCursorStartLine`, `internal/query/search/unscoped/entities.go`).
   A files cursor naming `start_line` is 400 before any statement.
 
+## Default-logger lines
+
+At this pin the core serve mux does not pass its logger to the content reader
+(`internal/query/serve_router.go` applies `WithInstruments` and no `WithUnscopedSearch`), so these
+library lines bypass eshu-api's JSON logger. They go to the process default logger, which eshu-api
+does not replace: plain text on stderr.
+
+| Message (level) | Attributes | Source in `internal/query` |
+| --- | --- | --- |
+| `unscoped content search returned a partial result` (INFO) | `event_name` = `content_search.unscoped_partial`, `reason`, `budget_ms`, `elapsed_ms`, `overrun_ms`, `rows_scanned_in_order`, `rows_matched`, `documents_not_searched`, `tail_ran`, `tail_cancelled`, `progressed`, `steps_cancelled`, `ended_in` | `search/unscoped/telemetry.go` |
+| `unscoped entity search returned a partial result` (INFO) | `event_name` = `content_search.unscoped_entity_partial` and the same keys without `documents_not_searched` | `search/unscoped/telemetry.go` |
+| `search snippet enrichment degraded to omission` (WARN) | `snippet_rows`, `snippet_enriched`, `error`. Not written when the re-read ends on its statement timeout | `content_reader_search_snippets.go` |
+| `scoped_search_context_deadline` (WARN) | `operation`, `pattern_class`, `elapsed_ms`, `limit`, `offset`. A repository-filtered search that ends past the request deadline | `content_reader_search_page.go` |
+
+None carries the search pattern. `budget_ms`, `limit` and `offset` reflect request values.
+
+The snippet line's `error` is not driver text in eshu-api: its content reader pool is bounded
+(`coreserve.NewBoundedConnector`), so a driver failure reads as a fixed text such as
+`postgres store statement failed`, and the driver detail goes to the `postgres.store.error` record
+on the logger eshu-api configures. core-api writes the same lines to its default logger, but at
+this pin it opens its pool with `runtime.OpenPostgres`, which does not bound errors, so its snippet
+line carries the raw driver text. Whether that text can quote a request value is not proven.
+
+Collect stderr and match these lines by message. Upstream:
+<https://github.com/eshu-hq/eshu/issues/12069>; it names the first and third rows only, and the
+fourth calls `slog.Default` directly, so passing the mux logger down would not move it.
+`TestContentSearchDefaultLoggerLive` pins the four rows.
+
 ## Signals
 
 Each call records the dest lane span, the library `postgres.query` spans and the reader pool store
-spans. The pinned library writes its own search lines (`content_search.unscoped_partial` and
-`search snippet enrichment degraded to omission`) to `slog.Default`, not to the logger the mux is
-built with, and eshu-api calls no `slog.SetDefault`, so they do not reach the logger eshu-api
-configures. The canary scan reads `slog.Default` as well as the dest log, metrics and exported
-spans.
+spans. Some library search lines go to `slog.Default` instead (see Default-logger lines). The
+canary scan reads `slog.Default` as well as the dest log, metrics and exported spans.
 
 ## Not proven
 

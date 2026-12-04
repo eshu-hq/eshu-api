@@ -9,6 +9,7 @@ package main
 
 import (
 	"bytes"
+	"log"
 	"log/slog"
 	"net/http"
 	"os"
@@ -80,10 +81,16 @@ func (s *contentSearchSides) same(t *testing.T, route, body, accept string, want
 // logger dest hands the mux.
 func captureDefaultLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
-	log, buf := jsonBootLog()
-	previous := slog.Default()
-	slog.SetDefault(log)
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	logger, buf := jsonBootLog()
+	previous, writer, flags := slog.Default(), log.Writer(), log.Flags()
+	slog.SetDefault(logger)
+	t.Cleanup(func() {
+		slog.SetDefault(previous)
+		// SetDefault pointed the log package at logger, and restoring the
+		// original default handler does not point it back.
+		log.SetOutput(writer)
+		log.SetFlags(flags)
+	})
 	return buf
 }
 
