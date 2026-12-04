@@ -95,7 +95,8 @@ func TestApplyFindingsComputeSecretsIAMOpensTheSharedGraph(t *testing.T) {
 
 // TestApplyFindingsLanesGraphOnlyUnderSecretsIAM pins that a complete
 // graph environment is never read or opened by the documentation or
-// IaC flags alone, and is opened under the secrets/IAM flag.
+// dead flags alone, and is opened under the secrets/IAM flag and the
+// IaC flag (GET /api/v0/iac/resources, eshu-hq/eshu-api#230).
 func TestApplyFindingsLanesGraphOnlyUnderSecretsIAM(t *testing.T) {
 	t.Parallel()
 
@@ -104,7 +105,7 @@ func TestApplyFindingsLanesGraphOnlyUnderSecretsIAM(t *testing.T) {
 		open bool
 	}{
 		{api.DocumentationComputeEnvVar, false},
-		{api.IaCComputeEnvVar, false},
+		{api.IaCComputeEnvVar, true},
 		{api.IaCDeadComputeEnvVar, false},
 		{api.SecretsIAMComputeEnvVar, true},
 	} {

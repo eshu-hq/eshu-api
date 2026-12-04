@@ -9,14 +9,15 @@
 // DeltaUnionGraphRunner port), and the general QueryRunner for the
 // impact read family (eshu-hq/eshu-api#415 pilot, the pinned coreserve
 // GraphQuery port). The findings lane reuses that QueryRunner for the
-// secrets/IAM posture-summary grant section (eshu-hq/eshu-api#271),
-// derived with its own store span name (WithSpanName,
-// FindingsSpanName) on the same slots. cmd/eshu-api opens the shared
-// source only when a compute flag that needs it is on (among them
-// ESHU_API_DELTA_UNION_COMPUTE, ESHU_API_IMPACT_COMPUTE, and
-// ESHU_API_SECRETS_IAM_COMPUTE, all dark by default): with every such
-// flag off, this package is never loaded or opened, and it has zero
-// runtime effect.
+// secrets/IAM posture-summary grant section (eshu-hq/eshu-api#271) and
+// the IaC resources hydration (eshu-hq/eshu-api#230), derived with its
+// own store span name (WithSpanName, FindingsSpanName) on the same
+// slots. cmd/eshu-api opens the shared source only when a compute flag
+// that needs it is on (among them ESHU_API_DELTA_UNION_COMPUTE,
+// ESHU_API_IMPACT_COMPUTE, ESHU_API_SECRETS_IAM_COMPUTE, and
+// ESHU_API_IAC_COMPUTE, all dark by default): with every such flag
+// off, this package is never loaded or opened, and it has zero runtime
+// effect.
 // The delta route that mounts its runner adds request-level admission
 // and a 30 s deadline around the checker (api/delta_union_store.go);
 // the impact seam supplies its own whole-request budget
@@ -47,6 +48,17 @@
 // the other four secrets/IAM routes never touch the graph. A flag-ON in
 // production needs a new owner consent, and the Community caveat above
 // still holds: ops-prod needs its own Community user first.
+//
+// The shared credential is likewise extended to GET
+// /api/v0/iac/resources under ESHU_API_IAC_COMPUTE
+// (eshu-hq/eshu-api#230): the owner granted that consent for the
+// findings drive (docs/decisions/iac-census.md), recorded here. It
+// covers that route's one hydration statement per request, rendered for
+// one of three closed labels (TerraformResource, TerraformModule,
+// TerraformDataSource) as a MATCH ... RETURN read; all three renderings
+// join the recorded-statement scanner corpus
+// (api/iac_compute_corpus_test.go). The Community caveat holds here
+// too.
 //
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a

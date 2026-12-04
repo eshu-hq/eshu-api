@@ -125,13 +125,15 @@ func applyFindingsCompute(srv *api.Server, getenv func(string) string, apiKey st
 
 // findingsNeedsGraph reports whether an ON family has a flipped
 // graph-legged route: secrets/IAM posture-summary reads the
-// GRANTS_ACCESS_TO edges (eshu-hq/eshu-api#271). The documentation
-// family and the IaC flags flip no graph-legged route yet, so they
-// alone never touch the graph runtime. ESHU_API_SECRETS_IAM_COMPUTE is
+// GRANTS_ACCESS_TO edges (eshu-hq/eshu-api#271), and the IaC flag flips
+// GET /api/v0/iac/resources, whose hydration reads the Terraform nodes
+// (eshu-hq/eshu-api#230). The documentation family and the dead flag
+// flip no graph-legged route, so they alone never touch the graph
+// runtime. ESHU_API_SECRETS_IAM_COMPUTE and ESHU_API_IAC_COMPUTE are
 // therefore in the set of flags that may open the shared graph-read
 // credential (internal/graphread/doc.go, "Security boundary";
 // cmd/eshu-api/graph_read_boot.go).
-func findingsNeedsGraph(flags api.FindingsFlags) bool { return flags.SecretsIAM }
+func findingsNeedsGraph(flags api.FindingsFlags) bool { return flags.SecretsIAM || flags.IaC }
 
 // findingsOpenGraph opens the shared graph runtime when need is set:
 // invalid graph config refuses the boot under flag; absent graph config
