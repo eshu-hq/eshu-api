@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and the lane's execution rest on, at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261203190035-6c4ebd579a0a,
-// coreserve v0.8.1 — both versions asserted in TestPinnedCensusSource):
+// (github.com/eshu-hq/eshu/go v0.0.0-20261204204624-96d23482bb2d,
+// coreserve v0.8.2 — both versions asserted in TestPinnedCensusSource):
 // the serve wiring that builds the content reader and ContentHandler
 // from CoreServeDeps.DB (serve_router.go); every non-test file of the
 // content handler package, which decides which store method each of
@@ -54,7 +54,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/content_reader_search_page.go":                                                  "2ca3b131e5bb05fe1ebbe3ed27ef3ffa45855a92ec557290fc77433d68439c66",
 	"internal/query/content_reader_search_snippets.go":                                              "0bed7a19ec64d5158a5a312ed1206e600162683accb0ff2c7ddadb908116ed2e",
 	"internal/query/contentread/content_entity_authz.go":                                            "7968deb4808b178004d1c5de6b109ca50241f081a3c04c08a5a5ec7a967e1257",
-	"internal/query/contentread/content_handler.go":                                                 "0d5f9ea197e0c9d5d90cb0d92bf587825bb60580414d9689226fa05ef445d501",
+	"internal/query/contentread/content_handler.go":                                                 "d609db1b44a07a4cd4b825f183c85d0a324876085095725e429fd9ca8316b96d",
 	"internal/query/contentread/content_handler_rerank.go":                                          "a0725b16247589d784f3c09259e1ec301b470b66bf47633245cc1532fe857911",
 	"internal/query/contentread/content_hybrid_rerank.go":                                           "e0decae2290998a43fbef4100d944145352ec34ebd97d7efd44e43f02f316674",
 	"internal/query/contentread/content_types.go":                                                   "6b0b3ebe1f1920f3c963801546fa5838dbc405723642f6f6d9397f80a14ac78c",
@@ -93,8 +93,8 @@ var pinnedCensusSources = map[string]string{
 // version assertions make every bump fail here by name, so re-pinning
 // is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261203190035-6c4ebd579a0a"
-	pinnedCoreserveVersion = "v0.8.1"
+	pinnedParentVersion    = "v0.0.0-20261204204624-96d23482bb2d"
+	pinnedCoreserveVersion = "v0.8.2-0.20261204222833-7f408abfe3bd"
 )
 
 // TestPinnedCensusSource fails when the linked core module's content

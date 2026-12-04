@@ -48,6 +48,17 @@ Re-verified at `coreserve` v0.8.1 (parent `6c4ebd579a0a`): the 37 sources digest
 version constants move. That parent predates the log fix in eshu-hq/eshu#12068, so the content
 search live-enablement condition below is unchanged.
 
+Re-verified at `coreserve` v0.8.2 (the pseudo-version of eshu-hq/eshu 7f408abfe3 until the tag
+exists; parent `96d23482bb2d`): of the 42 sources digest-pinned in
+`internal/contentread/grants_pin_test.go` only `Q/contentread/content_handler.go` moved, and only in
+a comment, so no grant changes. That parent contains the eshu-hq/eshu#12068 log fix: the
+dockerfile-installs and php-config store-error record no longer quotes a cursor `start_line` past
+`int4`, so the log carve-out section and its test are removed in this bump and the overflow cursor
+joins the telemetry canaries (`contracts/content-search-dockerfile-php-compute.md`). The live
+enablement of the four content search flags still waits on the `go/coreserve/v0.8.2` tag and a
+compatible boot probe on the target ledger. The files/lines panic carve-out (eshu-hq/eshu#12041)
+is unchanged: `TestContentFilesLinesPanicLive` still passes at this pin.
+
 ## Design ruling (binding)
 
 1. **Seam.** Mount the seven exact `POST` paths through the pinned `coreserve.NewCoreServeMux`, the

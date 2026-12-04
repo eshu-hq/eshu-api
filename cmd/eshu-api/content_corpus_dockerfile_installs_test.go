@@ -119,9 +119,11 @@ func contentDockerfileCases() []contentDifferentialCase {
 
 // contentDockerfileCanary are the telemetry-proof bodies: every answer
 // class (hit, 404, 400, selector 500, store 500) with request-body
-// canary values, the cursor fields included. The pgx encode error is not
-// here: it is the declared log carve-out, pinned by
-// TestContentStoreErrorLogCarveOutLive.
+// canary values, the cursor fields included. A cursor start_line past
+// int4 fails pgx argument encoding; since the v0.8.2 parent
+// (eshu-hq/eshu#12068) the connector's postgres.store.error record
+// withholds the driver text that quoted it, so that body is a plain
+// canary here and the former log carve-out is gone.
 func contentDockerfileCanary() []string {
 	return []string{
 		`{"package":"canary/path-9b2f.go","repo_id":"repo-canary-5e1d"}`,
@@ -129,6 +131,7 @@ func contentDockerfileCanary() []string {
 		`{"package":"canary/path-9b2f.go","repo_id":"canary-selector-3a7c\u0000"}`,
 		`{"package":"canary/path-9b2f.go","repo_ids":["repo-canary-5e1d\u0000"]}`,
 		contentDockerfileCursorBody("canary/path-9b2f.go", "repo-canary-5e1d", "repo-canary-5e1d", `canary/path-9b2f.go\u0000`, 424242, "entity-canary-c4d2"),
+		contentDockerfileCursorBody("canary/path-9b2f.go", "repo-canary-5e1d", "repo-canary-5e1d", "canary/path-9b2f.go", 4242424242, "entity-canary-c4d2"),
 		`{"package":"canary-selector-3a7c","limit":424242}`,
 		`{"package":"canary/path-9b2f.go with spaces","repo_id":"repo-canary-5e1d"}`,
 		`{"package":"canary/path-9b2f.go","cursor":{"basis":"canary-selector-3a7c","repo_id":"repo-canary-5e1d","relative_path":"canary/path-9b2f.go","start_line":434343,"entity_id":"entity-canary-c4d2"}}`,
