@@ -22,4 +22,5 @@ var contentEntitiesReadCorpus = contentOpCorpus{
 		{"/api/v0/content/entities/read", ``, http.StatusBadRequest},
 		{"/api/v0/content/entities/read/", `{"entity_id":"content-entity-main"}`, http.StatusNotFound},
 	},
+	canary: []string{`{"entity_id":"entity-canary-c4d2"}`},
 }

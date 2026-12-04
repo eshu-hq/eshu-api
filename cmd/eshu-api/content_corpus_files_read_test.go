@@ -38,6 +38,10 @@ var contentFilesReadCorpus = contentOpCorpus{
 		{"/api/v0/content/files/read", `{"repo_id":"   ","relative_path":"src/main.go"}`, http.StatusNotFound},
 		{"/api/v0/content/files/read/", `{"repo_id":"repo-alpha","relative_path":"src/main.go"}`, http.StatusNotFound},
 	},
+	canary: []string{
+		`{"repo_id":"repo-canary-5e1d","relative_path":"canary/path-9b2f.go"}`,
+		`{"repo_id":"canary-selector-3a7c","relative_path":"canary/path-9b2f.go"}`,
+	},
 }
 
 // contentPointFiles are the point-read fixtures beyond the base corpus:

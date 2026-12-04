@@ -41,7 +41,8 @@ type contentDest struct {
 	library     http.Handler // nil when the boot built none
 	libraryHits *atomic.Int32
 	coreHits    *atomic.Int32
-	logs        *bytes.Buffer // boot and telemetry log lines
+	logs        *bytes.Buffer         // boot and telemetry log lines
+	rt          *contentReaderRuntime // nil when bare
 }
 
 // dest builds one more dest server over h's database whose core origin
@@ -74,6 +75,7 @@ func (h *contentLive) dest(t *testing.T, opts contentDestOptions) *contentDest {
 		b := &boot{api: srv}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 		rt := newContentReaderRuntime(b, srv, getenv, log)
+		d.rt = rt
 		build := func(getenv func(string) string, apiKey string, pool *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
 			mux, err := buildContentMux(getenv, apiKey, pool, instruments, log)
 			if err != nil {
@@ -93,9 +95,19 @@ func (h *contentLive) dest(t *testing.T, opts contentDestOptions) *contentDest {
 	return d
 }
 
-// serve runs req through the dest server and reports the answer with
-// the core and library hits it caused.
+// contentDestCorrelationID is the caller correlation id every dest
+// request carries. Dest echoes a caller value and mints a random one
+// otherwise, so a fixed caller value keeps dest answers comparable
+// byte for byte without widening the ruling's normalization list.
+const contentDestCorrelationID = "content-live-correlation"
+
+// serve runs req through the dest server (with the fixed caller
+// correlation id unless req names one) and reports the answer with the
+// core and library hits it caused.
 func (d *contentDest) serve(req *http.Request) (contentAnswer, int32, int32) {
+	if req.Header.Get("X-Correlation-ID") == "" {
+		req.Header.Set("X-Correlation-ID", contentDestCorrelationID)
+	}
 	core, library := d.coreHits.Load(), d.libraryHits.Load()
 	got := contentAnswerOf(serveContentLive(d.handler, req))
 	return got, d.coreHits.Load() - core, d.libraryHits.Load() - library

@@ -52,4 +52,8 @@ var contentFilesLinesCorpus = contentOpCorpus{
 		{"/api/v0/content/files/lines", `[`, http.StatusBadRequest},
 		{"/api/v0/content/files/lines/", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":2,"end_line":5}`, http.StatusNotFound},
 	},
+	canary: []string{
+		`{"repo_id":"repo-canary-5e1d","relative_path":"canary/path-9b2f.go","start_line":424242,"end_line":434343}`,
+		`{"repo_id":"canary-selector-3a7c","relative_path":"canary/path-9b2f.go","start_line":424242,"end_line":434343}`,
+	},
 }

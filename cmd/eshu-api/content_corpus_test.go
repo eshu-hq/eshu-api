@@ -26,11 +26,20 @@ type contentDifferentialCase struct {
 // contentOpCorpus is one operation's corpus: route is the canonical
 // wave path (a row may use its trailing-slash twin), seed plants the
 // operation's extra rows after the base corpus (nil when it needs
-// none), and cases are its differential rows.
+// none), cases are its differential rows, and canary are request
+// bodies built from contentCanaryValues that the telemetry proof sends
+// once the route is flipped.
 type contentOpCorpus struct {
-	route string
-	seed  func(*testing.T, *retireLiveDB)
-	cases []contentDifferentialCase
+	route  string
+	seed   func(*testing.T, *retireLiveDB)
+	cases  []contentDifferentialCase
+	canary []string
+}
+
+// contentCanaryValues are request-body values no dest log line,
+// metric, or dest-owned span may carry (TestContentFlippedTelemetryLive).
+var contentCanaryValues = []string{
+	"repo-canary-5e1d", "canary-selector-3a7c", "canary/path-9b2f.go", "entity-canary-c4d2", "424242", "434343",
 }
 
 // contentCorpora lists every operation's corpus in wave order; each
@@ -114,6 +123,9 @@ func TestContentCorporaCoverEveryRoute(t *testing.T) {
 		}
 		if len(c.cases) == 0 {
 			t.Errorf("%s has no rows", c.route)
+		}
+		if contentLiveFlipped[c.route] && len(c.canary) == 0 {
+			t.Errorf("%s is flipped but has no canary bodies for the telemetry proof", c.route)
 		}
 		for _, tc := range c.cases {
 			if contentCaseRoute(tc) != c.route || tc.want == 0 {
