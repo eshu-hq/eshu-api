@@ -114,15 +114,29 @@ func TestContentLocalWithoutOrigin(t *testing.T) {
 // TestContentLocalProviderProfilesRefuseSemanticSearch pins the env
 // mirroring rule: with governed provider profiles in this process, the
 // files and entities searches answer the local 503 (never the library,
-// never a forward), while every other route still serves locally.
+// never a forward), while every other route still serves locally. The
+// semantic set is the two literal paths, not the table's own flag, so
+// flipping one route's semantic flag fails here.
 func TestContentLocalProviderProfilesRefuseSemanticSearch(t *testing.T) {
 	t.Parallel()
 
+	wantSemantic := map[string]bool{
+		"/api/v0/content/files/search":    true,
+		"/api/v0/content/entities/search": true,
+	}
+	seen := 0
 	for _, route := range contentComputeRoutes {
+		semantic := wantSemantic[route.path]
+		if route.semantic != semantic {
+			t.Fatalf("%s: semantic = %v, want %v (only files and entities search rerank)", route.path, route.semantic, semantic)
+		}
+		if semantic {
+			seen++
+		}
 		f := newContentComputeFixture(t, contentFixtureOptions{providerProfiles: true})
 		rec := httptest.NewRecorder()
 		f.srv.serveContentLocalAs(rec, contentAuthedPost(route.path, `{}`, "application/json"), true, route)
-		if route.semantic {
+		if semantic {
 			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "semantic provider profiles") {
 				t.Fatalf("%s: profiles = %d %q, want the local 503", route.path, rec.Code, rec.Body.String())
 			}
@@ -134,6 +148,9 @@ func TestContentLocalProviderProfilesRefuseSemanticSearch(t *testing.T) {
 		if rec.Code != http.StatusOK || len(f.library.hits()) != 1 {
 			t.Fatalf("%s: non-semantic route = %d, want the library answer", route.path, rec.Code)
 		}
+	}
+	if seen != len(wantSemantic) {
+		t.Fatalf("semantic routes in the table = %d, want %d", seen, len(wantSemantic))
 	}
 }
 

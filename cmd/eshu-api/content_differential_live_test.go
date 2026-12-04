@@ -54,8 +54,15 @@ var contentDifferentialCases = []contentDifferentialCase{
 // builds over a role holding exactly contentread.Grants answers every
 // case with the same status, headers, and body (timing values
 // normalized) as a reference library mux wired like core-api over the
-// superuser pool, so the manifest is sufficient for the corpus; the
-// dest side appends no governance-audit row. Withholding any one
+// superuser pool, so the manifest is sufficient for the corpus. Across
+// the match and 401 subtests the dest side appends no governance-audit
+// row while the reference appends one denied read_authorization row per
+// 401 (core-api audits the denial; the local lane does not). That count
+// is an observation over this corpus, not the guarantee: the manifest
+// role holds no INSERT, so even a wired appender would write nothing
+// here. The wiring guarantee that the dest mux carries no audit
+// appender is TestContentMuxDepsCarryNoResolverOrAudit.
+// Withholding any one
 // manifest piece is named by the boot probe and, with the probe
 // bypassed, fails a corpus request with 500 (the unscoped files search
 // snippet re-read only omits its snippets). Libraries built with hash,
@@ -78,8 +85,15 @@ func TestContentDifferentialLive(t *testing.T) {
 		t.Fatalf("the real boot path did not build the library over the manifest role:\n%s", h.logs.String())
 	}
 
-	t.Run("library matches the reference and appends no audit row", func(t *testing.T) {
-		before := h.db.count(t, `SELECT count(*) FROM governance_audit_events`)
+	// The audit window opens before the match subtest and closes after
+	// the 401 subtest, so both the served and the refused calls fall
+	// inside it. referenceRows counts what the reference appends around
+	// its own 401 calls; every other row in the window would be dest's.
+	auditBefore := h.db.count(t, `SELECT count(*) FROM governance_audit_events`)
+	refusedAuth := []string{"", "Bearer wrong"}
+	referenceRows := 0
+
+	t.Run("library matches the reference", func(t *testing.T) {
 		for _, tc := range contentDifferentialCases {
 			got := contentAnswerOf(serveContentLive(h.library, contentLivePost(tc.path, tc.body)))
 			want := h.libraryDifferential(t, tc.path, tc.body)
@@ -88,19 +102,18 @@ func TestContentDifferentialLive(t *testing.T) {
 			}
 			t.Logf("POST %s %s -> %d (dest %d)", tc.path, tc.body, want.status, got.status)
 		}
-		if after := h.db.count(t, `SELECT count(*) FROM governance_audit_events`); after != before {
-			t.Errorf("governance audit rows %d -> %d across dest library calls, want unchanged", before, after)
-		}
 	})
 
 	t.Run("library enforces the shared key", func(t *testing.T) {
-		for _, auth := range []string{"", "Bearer wrong"} {
+		for _, auth := range refusedAuth {
 			req := contentLivePost("/api/v0/content/files/read", `{"repo_id":"repo-alpha","relative_path":"src/main.go"}`)
 			req.Header.Del("Authorization")
 			if auth != "" {
 				req.Header.Set("Authorization", auth)
 			}
+			rowsBefore := h.db.count(t, `SELECT count(*) FROM governance_audit_events`)
 			want := contentAnswerOf(serveContentLive(h.reference, req.Clone(req.Context())))
+			referenceRows += h.db.count(t, `SELECT count(*) FROM governance_audit_events`) - rowsBefore
 			req = contentLivePost("/api/v0/content/files/read", `{"repo_id":"repo-alpha","relative_path":"src/main.go"}`)
 			req.Header.Del("Authorization")
 			if auth != "" {
@@ -110,6 +123,17 @@ func TestContentDifferentialLive(t *testing.T) {
 			if got.status != http.StatusUnauthorized || diffContentAnswers(got, want) != "" {
 				t.Errorf("auth %q: dest %d, reference %d, diff %q: want the same 401", auth, got.status, want.status, diffContentAnswers(got, want))
 			}
+		}
+	})
+
+	t.Run("dest appends no audit row across the match and 401 subtests (wiring guarantee: TestContentMuxDepsCarryNoResolverOrAudit)", func(t *testing.T) {
+		after := h.db.count(t, `SELECT count(*) FROM governance_audit_events`)
+		// The reference rows prove the count sees an appended row.
+		if referenceRows != len(refusedAuth) {
+			t.Errorf("reference appended %d audit rows on %d 401s, want one each", referenceRows, len(refusedAuth))
+		}
+		if dest := after - auditBefore - referenceRows; dest != 0 {
+			t.Errorf("governance audit rows %d -> %d with %d from the reference: dest appended %d, want 0", auditBefore, after, referenceRows, dest)
 		}
 	})
 

@@ -160,6 +160,25 @@ func TestContentReaderLive(t *testing.T) {
 			t.Fatalf("built %d, logs %s: want no library (every ON route answers the local 503)", built, logs.String())
 		}
 	})
+
+	// Runs last: it swaps a census table for a same-named view for its
+	// duration and restores the table before it returns.
+	t.Run("a same-named view in place of a census table probes incompatible", func(t *testing.T) {
+		const table = "content_substring_index_state"
+		db.exec(t, "ALTER TABLE public."+table+" RENAME TO "+table+"_live_base")
+		db.exec(t, "CREATE VIEW public."+table+" AS SELECT * FROM public."+table+"_live_base")
+		defer func() {
+			db.exec(t, "DROP VIEW public."+table)
+			db.exec(t, "ALTER TABLE public."+table+"_live_base RENAME TO "+table)
+		}()
+		// The role holds every census grant, the view's rendered by
+		// name, so only the relation kind can fail the probe.
+		r := db.createLoginRole(t, "crv", grants)
+		report, err := contentProbeAs(t, db, r)
+		if err != nil || report.Verdict != contentread.VerdictIncompatible || !slices.Equal(report.Missing, []string{"table " + table}) {
+			t.Fatalf("view in place of %s: Probe = (%+v, %v), want incompatible naming only the table", table, report, err)
+		}
+	})
 }
 
 // contentRuntimeSource runs one real reader runtime over dsn and returns
@@ -186,14 +205,7 @@ func assertContentWithheld(t *testing.T, db *retireLiveDB, short []coreserve.Adm
 	if got := db.sqlStateAs(t, r, q); got != sqlStateDenied {
 		t.Errorf("without %s: %s = %q, want %s", want, q, got, sqlStateDenied)
 	}
-	pool, err := sql.Open("pgx", db.roleDSN(r, "auto"))
-	if err != nil {
-		t.Fatalf("open role pool: %v", err)
-	}
-	defer func() { _ = pool.Close() }()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	report, err := contentread.Probe(ctx, pool)
+	report, err := contentProbeAs(t, db, r)
 	if err != nil || report.Verdict != contentread.VerdictIncompatible || !slices.Contains(report.Missing, want) {
 		t.Errorf("without %s: Probe = (%+v, %v), want incompatible naming it", want, report, err)
 	}
@@ -205,4 +217,17 @@ func withoutGrantRow(grants []coreserve.AdminMutationGrant, row coreserve.AdminM
 	return slices.DeleteFunc(slices.Clone(grants), func(g coreserve.AdminMutationGrant) bool {
 		return g.Kind == row.Kind && g.Schema == row.Schema && g.Table == row.Table && g.Privilege == row.Privilege
 	})
+}
+
+// contentProbeAs runs contentread.Probe on a fresh pool logged in as r.
+func contentProbeAs(t *testing.T, db *retireLiveDB, r liveRole) (contentread.Report, error) {
+	t.Helper()
+	pool, err := sql.Open("pgx", db.roleDSN(r, "auto"))
+	if err != nil {
+		t.Fatalf("open role pool: %v", err)
+	}
+	defer func() { _ = pool.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return contentread.Probe(ctx, pool)
 }
