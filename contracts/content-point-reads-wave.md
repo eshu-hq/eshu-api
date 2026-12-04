@@ -108,6 +108,11 @@ enablement condition, not a runtime check. With any content flag on,
 an `ESHU_QUERY_PROFILE` in eshu-api's own environment that is neither
 blank nor `production` refuses boot.
 
+Latency and pool condition: before any content flag goes on live,
+record the chosen `ESHU_API_CONTENT_READ_MAX_CONNS`, its pool-budget
+arithmetic and a harness run at expected peak concurrency on #69
+([ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563)).
+
 Declared header delta (proved by `TestContentFlippedRoutesLive`, its
 `v1 alias` and `sunset skew` subtests). On `/api/v0/` the flag-on answer
 is the flag-off forward byte for byte, `Deprecation: true` and `Sunset`

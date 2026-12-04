@@ -68,6 +68,8 @@ The content mux keeps no scoped-token resolver and nil audit. Dark merge needs t
 **Before any content flag is turned on live**, record on this issue (`eshu-hq/eshu-api#69`): owner acceptance of the carve-out; a read-only check that the shared key's token hash is absent from the identity token table and the key is absent from `ESHU_SCOPED_TOKENS_FILE` on the target deployment; and whether operators alert on `DecisionUnavailable` rows or `eshu_dp_auth_identity_store_unavailable_total` for content traffic.
 Also record that core-api runs the production profile (`ESHU_QUERY_PROFILE` unset or `production`); see "Env mirroring".
 
+Latency and pool condition: before any content flag goes on live, record the chosen `ESHU_API_CONTENT_READ_MAX_CONNS`, its pool-budget arithmetic and a harness run at expected peak concurrency on #69 ([ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563)).
+
 "The tests below" are listed in "Proof checklist". At the pin, `Q/auth.go` runs the resolver before
 the shared-key compare. Sibling lanes that skip the lookup without declaring it are
 `eshu-hq/eshu-api#704`.
