@@ -156,8 +156,10 @@ over the share; this lane's default 2 makes 51. The status
 runtime opens before the impact and repositories readers in
 `boot()`, so its joint check validates its nine-term prefix and
 refuses the boot on overflow, as every earlier opener validates
-its prefix; the repositories lane's eleven-term check is the
-final full-sum validation. The over-share defaults are a
+its prefix; the repositories lane's eleven-term check was then
+the final full-sum validation. (Since the findings drive PR1 the
+findings reader is the twelfth and last term: 51 of 33, eighteen
+over, and its check is the final one.) The over-share defaults are a
 standing, previously disclosed condition: a read-only live census
 is still required before any primary-line pool is enabled live
 (`internal/poolbudget/primary.go` provenance), and this lane adds

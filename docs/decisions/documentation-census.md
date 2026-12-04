@@ -208,8 +208,9 @@ resolve the same `TimeZone` as core's.
 
 Pool cost: one connection per request, held for 1–4 sequential
 statements. `findingsread` adds one term of 2 to the primary line.
-`internal/poolbudget/primary.go` records 49 per replica against a share
-of 33; adding the term makes 51 of 33. The term is shared by the lanes
+The primary line stood at 49 per replica against a share of 33; the
+term makes it 51 of 33 (`internal/poolbudget/primary.go`, added by the
+findings drive PR1). The term is shared by the lanes
 that share the reader, so it is counted once.
 
 ## Error shapes
@@ -336,8 +337,8 @@ arbiter ruling as an upstream change; this drive does not make it.
 
 Dark merge is unblocked: flag OFF opens no pool.
 
-1. Pool budget: the primary line is already over share (49 of 33,
-   51 with this reader). A read-only re-census must clear it.
+1. Pool budget: the primary line is over share (51 of 33 with the
+   findings reader, eighteen over). A read-only re-census must clear it.
 2. Migration set: the target database's applied migrations must match
    the pinned library's set, read from the primary's ledger.
 3. Grant first, deploy second: the role and column grants exist before

@@ -440,12 +440,12 @@ claim.
 
 Merging dark needs none of these; flag ON live needs all.
 
-1. Pool budget. The primary line already totals 49 per replica
-   against a share of 33 (`internal/poolbudget/primary.go`). The
-   findings reader's default 2 makes it 51. Live enablement needs
-   a re-census or a smaller set of enabled pools. The boot term
-   belongs after the repositories reader, the current last opener
-   (`cmd/eshu-api/boot.go`).
+1. Pool budget. The primary line totals 51 per replica against a
+   share of 33 (`internal/poolbudget/primary.go`), eighteen over:
+   49 before PR1 plus the findings reader's default 2. Live
+   enablement needs a re-census or a smaller set of enabled pools.
+   PR1 placed the boot term after the repositories reader, as the
+   last opener (`cmd/eshu-api/boot.go`).
 2. Migration set. The target database's migration ledger must
    match the pinned module's migration set. UNVERIFIED: no
    database was contacted.

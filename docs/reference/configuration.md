@@ -1372,9 +1372,10 @@ Flag on:
   (`ESHU_API_REPOSITORIES_READ_DSN`, role
   `eshu_api_repositories_read`) when the lane built one in this boot;
   otherwise no Postgres handle. L0 builds the reader and joins the
-  eleventh primary-line term (share 33 per replica; full defaults 49,
-  spare -16 — enablement needs a reduced sibling pool or a fresh
-  census, and only configured pools count). Graph-only flipped routes
+  eleventh of twelve primary-line terms (share 33 per replica; the
+  findings reader is the twelfth and last; full defaults 51, spare
+  -18 — enablement needs reduced sibling pools or a fresh census,
+  and only configured pools count). Graph-only flipped routes
   serve without the reader; Postgres-legged flipped routes answer the
   not-configured 503 until its probe passes.
 - The pooled role holds the L0+L2 census grants

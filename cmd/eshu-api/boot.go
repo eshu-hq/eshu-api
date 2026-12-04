@@ -201,8 +201,8 @@ func (s *server) build() (*boot, error) {
 	// content pool once (cmd/eshu-api/code_stores_boot.go); OFF
 	// everywhere opens nothing. It runs after the code-flow lanes,
 	// whose pool its joint check budgets with, and before the
-	// status reader, whose joint check sums its demand into the
-	// final full-sum validation.
+	// status reader, whose joint check sums its demand; the findings
+	// lane's check is the final full-sum validation.
 	codeStores := newCodeStoresRuntime(b, srv, os.Getenv, s.log)
 	b.codeStores = codeStores
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
@@ -314,8 +314,7 @@ func (s *server) build() (*boot, error) {
 	// imports-investigate route over the already-opened graph handle
 	// plus the guarded content pool, or answers the dest local 503
 	// when a piece is missing. It runs before the status reader,
-	// whose joint check sums its demand into the final full-sum
-	// validation.
+	// whose joint check sums its demand.
 	if err := applyCodeImportsInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -324,8 +323,7 @@ func (s *server) build() (*boot, error) {
 	// call-graph-metrics route over the already-opened graph handle
 	// plus the guarded content pool, or answers the dest local 503
 	// when a piece is missing. It runs before the status reader,
-	// whose joint check sums its demand into the final full-sum
-	// validation.
+	// whose joint check sums its demand.
 	if err := applyCodeCallGraphMetricsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -337,14 +335,13 @@ func (s *server) build() (*boot, error) {
 	// routes-callers route over the already-opened graph handle
 	// plus the guarded content pool, or answers the dest local 503
 	// when a piece is missing. It runs before the status reader,
-	// whose joint check sums its demand into the final full-sum
-	// validation.
+	// whose joint check sums its demand.
 	if err := applyCodeRouteCallersCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
 	// #394 secrets lane (dark): ON mounts core's hardcoded-secrets route over the
 	// shared content reader; runs after shared stores, before the status reader
-	// (nine-term prefix; repositories lane's eleven-term check is final).
+	// (nine-term prefix; the findings lane's twelve-term check is final).
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -359,7 +356,7 @@ func (s *server) build() (*boot, error) {
 	// (cmd/eshu-api/status_boot.go,
 	// cmd/eshu-api/status_reader_boot.go). It runs before the
 	// impact and repositories readers, so its joint primary-line
-	// check validates its nine-term prefix; the repositories
+	// check validates its nine-term prefix; the findings
 	// lane's check below is the final full-sum
 	// validation.
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
@@ -380,8 +377,7 @@ func (s *server) build() (*boot, error) {
 	// cmd/eshu-api/impact_reader_boot.go). It runs after the
 	// status reader, whose pool it budgets with as the tenth
 	// primary-line term, and before the repositories reader,
-	// whose eleven-term joint check becomes the final full-sum
-	// validation.
+	// whose joint check validates the eleven-term prefix.
 	impactReaders := newImpactReaderRuntime(b, srv, os.Getenv, s.log)
 	b.impactReader = impactReaders
 	if err := applyImpactCompute(srv, os.Getenv, s.apiKey, graph, impactReaders.source, supplyChains, s.log); err != nil {
@@ -394,7 +390,7 @@ func (s *server) build() (*boot, error) {
 	// (cmd/eshu-api/repositories_boot.go,
 	// cmd/eshu-api/repositories_reader_boot.go). It runs after
 	// the impact reader, whose pool it budgets with as the eleventh
-	// and last primary-line term, and before localAuth.
+	// primary-line term, and before the findings lanes.
 	repositoriesReaders := newRepositoriesReaderRuntime(b, srv, os.Getenv, s.log)
 	b.repositoriesReader = repositoriesReaders
 	if err := applyRepositoriesCompute(srv, os.Getenv, s.apiKey, graph, repositoriesReaders.source, supplyChains, s.log); err != nil {

@@ -76,7 +76,7 @@ func fakePoolDemand(t *testing.T, n int) *sql.DB {
 }
 
 // TestCodeFlowFullSumIncludesSuppressionWriter pins the seventh
-// term at the code-flow reader's full-sum check (the pattern
+// term at the code-flow reader's joint check (the pattern
 // extended exactly): adminwrite 29 + the opened suppression
 // writer pool's 2 + the code-flow pool's 2 = 33 wires the lane,
 // while one more writer connection — the identical demand with

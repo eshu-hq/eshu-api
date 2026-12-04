@@ -147,9 +147,9 @@ ceiling to the same joint primary-line check, and reuses the auth
 library's or the mutation lanes' providers before building its own.
 The code-flow reader pool (`eshu-hq/eshu-api#383`, any code-flow
 compute flag on) registers as `code_flow_read`, adds 2 at the default ceiling to
-the same joint primary-line check (it opens last, so its check
-validates the full sum), and reuses an earlier lane's providers
-before building its own.
+the same joint primary-line check (it validates its seven-term
+prefix; later openers extend the sum), and reuses an earlier lane's
+providers before building its own.
 The findings reader pool (findings drive PR1, any of the four findings
 compute flags on) registers as `findings_read`, adds 2 at the default
 ceiling as the twelfth and last term of the same joint primary-line
