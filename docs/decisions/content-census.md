@@ -369,8 +369,9 @@ Source facts at the pin:
 Boxes are ticked when the last content PR merges. This PR (shared boot) proves the fail-on-skip `live-postgres-content` job, the live differential harness over the shared-boot corpus, grant necessity, the panic signals and flag-off.
 
 Each leaf claims the rows for its own routes in its own proof section. The point reads claim theirs
-in "Point reads proof (PR-2)" below; the boxes stay open until every leaf has claimed them.
-Files and entities search claim theirs in `contracts/content-search-files-entities-compute.md`.
+in "Point reads proof (PR-2)" below. Files and entities search claim theirs in
+`contracts/content-search-files-entities-compute.md`, dockerfile-installs and php-config search in
+`contracts/content-search-dockerfile-php-compute.md`. The boxes stay open until every leaf has claimed them.
 
 - [ ] Flags off: existing suites green; pool source and mux builder never called.
 - [ ] Flag on, shared key: zero core hits with core unreachable; store-query spans present.
