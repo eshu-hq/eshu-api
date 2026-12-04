@@ -1322,10 +1322,10 @@ code change.
   granted tables — no third table, so no STOP. A role
   holding only the extended set probes compatible.
 - Pool/routing: L6 joins no new pool term — the
-  repositories reader pool already joined as the tenth
-  term at L0 (47/33 refusal, spare -14, unchanged) — and
-  claims no read replica; every PG leg reads the probed
-  primary-pinned pool.
+  repositories reader pool already joined at L0 (now the
+  eleventh term per the append-only correction above,
+  unchanged by L6) — and claims no read replica; every PG
+  leg reads the probed primary-pinned pool.
 - Rollback: flag OFF is byte-for-byte today's forward,
   pinned by the OFF leg of the dual differential (per-leg
   forward counting) and the unchanged OFF vehicle test.
