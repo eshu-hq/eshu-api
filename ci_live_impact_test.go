@@ -10,19 +10,21 @@ import (
 
 // impactCombinedDSNLine is the live-impact step env line that
 // sets the live DSN, pointed at that job's own service
-// container. The combined impact proof (TestImpactCombinedLive)
-// runs in this dual-store job so it carries its own 5-minute
-// cmd/eshu-api binary clock, the supply-chain and status
-// siblings' arrangement; no other lane can run it (live-postgres
-// has no graph and excludes it, live-neo4j has no database).
+// container. The combined dual-store proofs (Test*CombinedLive:
+// the impact proof TestImpactCombinedLive and the findings proofs,
+// first TestSecretsIAMSummaryCombinedLive) run in this job so they
+// carry their own 5-minute cmd/eshu-api binary clock, the
+// supply-chain and status siblings' arrangement; no other lane can
+// run them (live-postgres has no graph and excludes them,
+// live-neo4j has no database).
 const impactCombinedDSNLine = "          " + liveDSNEnv + ": postgres://postgres:impactcombined@localhost:5432/postgres?sslmode=disable\n"
 
-// TestLiveImpactJobShape pins the census-L8 combined lane: it
+// TestLiveImpactJobShape pins the combined dual-store lane: it
 // needs the classifier, runs on the run-test gate, gets the same
 // digest-pinned throwaway PostgreSQL as quarantine-fixtures plus
 // the live-neo4j job's pinned Community service, points both
-// live envs only at those containers, and runs only the combined
-// proof under -race with the C standard pin.
+// live envs only at those containers, and runs only the
+// Test*CombinedLive proofs under -race with the C standard pin.
 // TestLivePostgresRegistersEveryProof and
 // TestLiveNeo4jRegistersEveryProof register the proof here.
 func TestLiveImpactJobShape(t *testing.T) {
@@ -58,8 +60,8 @@ func TestLiveImpactJobShape(t *testing.T) {
 	for _, want := range []string{
 		"set -euo pipefail",
 		"pkgs=(./cmd/eshu-api/)",
-		`listing="$(go test -race "${pkgs[@]}" -list '^TestImpactCombinedLive$')"`,
-		`go test -race "${pkgs[@]}" -run '^TestImpactCombinedLive$' -count=1 -timeout 5m -v`,
+		`listing="$(go test -race "${pkgs[@]}" -list '^Test.*CombinedLive$')"`,
+		`go test -race "${pkgs[@]}" -run '^Test.*CombinedLive$' -count=1 -timeout 5m -v`,
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("live-impact run lacks %q", want)
@@ -73,12 +75,15 @@ func TestLiveImpactJobShape(t *testing.T) {
 func TestLiveImpactFailOnSkip(t *testing.T) {
 	t.Parallel()
 
-	proofs := []string{"TestImpactCombinedLive"}
-	allPass := "=== RUN   TestImpactCombinedLive\n--- PASS: TestImpactCombinedLive (5.80s)\nPASS\nok  \tcmd/eshu-api\t6.9s\n"
+	proofs := []string{"TestImpactCombinedLive", "TestSecretsIAMSummaryCombinedLive"}
+	allPass := "=== RUN   TestImpactCombinedLive\n--- PASS: TestImpactCombinedLive (5.80s)\n" +
+		"=== RUN   TestSecretsIAMSummaryCombinedLive\n--- PASS: TestSecretsIAMSummaryCombinedLive (2.10s)\nPASS\nok  \tcmd/eshu-api\t9.1s\n"
 	runLaneScriptCases(t, "live-impact", []laneScriptCase{
-		{name: "the proof passes", listed: proofs, log: allPass, wantOK: true},
+		{name: "every proof passes", listed: proofs, log: allPass, wantOK: true},
 		{name: "proof skips", listed: proofs, log: strings.Replace(allPass, "--- PASS: TestImpactCombinedLive", "--- SKIP: TestImpactCombinedLive", 1)},
+		{name: "findings proof skips", listed: proofs, log: strings.Replace(allPass, "--- PASS: TestSecretsIAMSummaryCombinedLive", "--- SKIP: TestSecretsIAMSummaryCombinedLive", 1)},
 		{name: "proof absent from log", listed: proofs, log: strings.Replace(allPass, "--- PASS: TestImpactCombinedLive (5.80s)\n", "", 1)},
+		{name: "second proof absent from log", listed: proofs, log: strings.Replace(allPass, "--- PASS: TestSecretsIAMSummaryCombinedLive (2.10s)\n", "", 1)},
 		{name: "no proof listed", listed: nil, log: allPass},
 		{name: "go test fails", listed: proofs, log: allPass, code: 1},
 	})

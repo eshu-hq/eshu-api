@@ -108,7 +108,9 @@ on the shared graph slots.
   blocker).
 - Pool wait under contention on the shared findings pool (default 2).
 - Cold-client latency.
-- posture-summary graph time on real `GRANTS_ACCESS_TO` data (no live
-  Neo4j proof in this leaf; the edge count in a real deployment is
-  UNVERIFIED, census "Graph leg"), and graph slot wait when the impact
-  or repositories lanes hold the shared cap.
+- posture-summary graph time on real `GRANTS_ACCESS_TO` data. The
+  dual-store live proof (`TestSecretsIAMSummaryCombinedLive`) proves the
+  five statements and their value types on a real Neo4j over a
+  four-edge seed, not their latency; the edge count in a real deployment
+  is UNVERIFIED (census "Graph leg"). Graph slot wait when the impact
+  or repositories lanes hold the shared cap is not measured either.

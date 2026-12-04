@@ -30,8 +30,8 @@ import (
 // flipped secrets/IAM routes over seeded facts, honoring the active
 // generation, tombstones, filters, anchors, and paging; posture-summary
 // runs its five GROUP BY statements as the role (its graph leg rides a
-// fake graph session factory here: the graph store's live proof is the
-// graph lanes' job). The manifest is sufficient (every route 200s) and
+// fake graph session factory here; TestSecretsIAMSummaryCombinedLive
+// runs it on a real Neo4j in the dual-store lane). The manifest is sufficient (every route 200s) and
 // necessary (revoking any one census column turns a served route into
 // the fixed 500), and the role
 // holds no write privilege and no column outside the census. A revoked
@@ -236,10 +236,20 @@ const findingsLiveSummaryTarget = "/api/v0/secrets-iam/posture-summary?scope_id=
 // seedFindingsLive plants the scopes, generations, and facts.
 func seedFindingsLive(t *testing.T, db *retireLiveDB) {
 	t.Helper()
+	seedFindingsLiveScopes(t, db, findingsLiveScope, findingsLiveOtherScope)
+}
+
+// seedFindingsLiveScopes plants the seed under the given scope ids: in
+// scope the active and superseded generations with every fact below,
+// in other one active generation with one fact scope-anchored reads
+// must not see. The dual-store proofs pass run-unique ids so their
+// graph seed can share a disposable Neo4j without colliding.
+func seedFindingsLiveScopes(t *testing.T, db *retireLiveDB, scope, other string) {
+	t.Helper()
 	now := time.Now().UTC()
 	for _, s := range []struct{ scope, active, stale string }{
-		{findingsLiveScope, "gen-s-active", "gen-s-stale"},
-		{findingsLiveOtherScope, "gen-t-active", ""},
+		{scope, "gen-s-active", "gen-s-stale"},
+		{other, "gen-t-active", ""},
 	} {
 		db.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
 			partition_key, observed_at, ingested_at, status, active_generation_id)
@@ -252,10 +262,10 @@ func seedFindingsLive(t *testing.T, db *retireLiveDB) {
 		}
 		db.exec(t, `UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = $2`, s.active, s.scope)
 	}
-	fact := func(id, scope, gen, kind string, tombstone bool, payload string) {
+	fact := func(id, scopeID, gen, kind string, tombstone bool, payload string) {
 		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
 			source_fact_key, observed_at, ingested_at, is_tombstone, payload)
-			VALUES ($1, $2, $3, $4, $1, 'eshu', $1, $5, $5, $6, $7::jsonb)`, id, scope, gen, kind, now, tombstone, payload)
+			VALUES ($1, $2, $3, $4, $1, 'eshu', $1, $5, $5, $6, $7::jsonb)`, id, scopeID, gen, kind, now, tombstone, payload)
 	}
 	const (
 		chains = "reducer_secrets_iam_identity_trust_chain"
@@ -263,17 +273,17 @@ func seedFindingsLive(t *testing.T, db *retireLiveDB) {
 		paths  = "reducer_secrets_iam_secret_access_path"
 		gaps   = "reducer_secrets_iam_posture_gap"
 	)
-	fact("fl-chain-a", findingsLiveScope, "gen-s-active", chains, false, `{"state":"exact","workload_object_id":"wl-1","service_account_join_key":"sa-1","iam_role_fingerprint":"role-1"}`)
-	fact("fl-chain-b", findingsLiveScope, "gen-s-active", chains, false, `{"state":"partial","workload_object_id":"wl-2"}`)
-	fact("fl-chain-stale", findingsLiveScope, "gen-s-stale", chains, false, `{"state":"exact"}`)
-	fact("fl-chain-tomb", findingsLiveScope, "gen-s-active", chains, true, `{"state":"exact"}`)
-	fact("fl-chain-other", findingsLiveOtherScope, "gen-t-active", chains, false, `{"state":"exact"}`)
-	fact("fl-obs-a", findingsLiveScope, "gen-s-active", obs, false, `{"risk_type":"external_trust","severity":"high","state":"open"}`)
-	fact("fl-obs-b", findingsLiveScope, "gen-s-active", obs, false, `{"risk_type":"wildcard","severity":"low","state":"open"}`)
-	fact("fl-path-a", findingsLiveScope, "gen-s-active", paths, false, `{"chain_id":"fl-chain-a","vault_mount_join_key":"kv-1","state":"exact"}`)
-	fact("fl-path-b", findingsLiveScope, "gen-s-active", paths, false, `{"chain_id":"fl-chain-b","state":"partial"}`)
-	fact("fl-gap-a", findingsLiveScope, "gen-s-active", gaps, false, `{"gap_type":"missing_binding","service_account_join_key":"sa-1","state":"open"}`)
-	fact("fl-gap-b", findingsLiveScope, "gen-s-active", gaps, false, `{"gap_type":"stale_role","state":"open"}`)
+	fact("fl-chain-a", scope, "gen-s-active", chains, false, `{"state":"exact","workload_object_id":"wl-1","service_account_join_key":"sa-1","iam_role_fingerprint":"role-1"}`)
+	fact("fl-chain-b", scope, "gen-s-active", chains, false, `{"state":"partial","workload_object_id":"wl-2"}`)
+	fact("fl-chain-stale", scope, "gen-s-stale", chains, false, `{"state":"exact"}`)
+	fact("fl-chain-tomb", scope, "gen-s-active", chains, true, `{"state":"exact"}`)
+	fact("fl-chain-other", other, "gen-t-active", chains, false, `{"state":"exact"}`)
+	fact("fl-obs-a", scope, "gen-s-active", obs, false, `{"risk_type":"external_trust","severity":"high","state":"open"}`)
+	fact("fl-obs-b", scope, "gen-s-active", obs, false, `{"risk_type":"wildcard","severity":"low","state":"open"}`)
+	fact("fl-path-a", scope, "gen-s-active", paths, false, `{"chain_id":"fl-chain-a","vault_mount_join_key":"kv-1","state":"exact"}`)
+	fact("fl-path-b", scope, "gen-s-active", paths, false, `{"chain_id":"fl-chain-b","state":"partial"}`)
+	fact("fl-gap-a", scope, "gen-s-active", gaps, false, `{"gap_type":"missing_binding","service_account_join_key":"sa-1","state":"open"}`)
+	fact("fl-gap-b", scope, "gen-s-active", gaps, false, `{"gap_type":"stale_role","state":"open"}`)
 }
 
 // findingsLiveWant is what one served target must and must not carry.
