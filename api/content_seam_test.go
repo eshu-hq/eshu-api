@@ -27,9 +27,9 @@ var contentRouteFlipped = map[string]bool{
 	contentEntitiesSearchPath: true,
 
 	// Dockerfile-installs and php-config search (leaf PR-3b: #400, #406).
-	contentDockerfileInstallsSearchPath: false,
+	contentDockerfileInstallsSearchPath: true,
 
-	contentPHPConfigSearchPath: false,
+	contentPHPConfigSearchPath: true,
 }
 
 // TestContentSeamFlippedRoutesOnly drives the production handler with

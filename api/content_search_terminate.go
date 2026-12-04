@@ -109,9 +109,9 @@ func (s *Server) contentSearchTerminatedHandler(route string) func(http.Response
 	case contentEntitiesSearchPath:
 		return s.contentLocalTerminal(contentEntitiesSearchPath, s.serveContentSearchTerminated)
 	case contentDockerfileInstallsSearchPath:
-		return s.serveContentSearchTerminated
+		return s.contentLocalTerminal(contentDockerfileInstallsSearchPath, s.serveContentSearchTerminated)
 	case contentPHPConfigSearchPath:
-		return s.serveContentSearchTerminated
+		return s.contentLocalTerminal(contentPHPConfigSearchPath, s.serveContentSearchTerminated)
 	default:
 		return s.serveContentSearchUnknownRouteTerminated
 	}
