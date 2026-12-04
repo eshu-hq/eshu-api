@@ -81,6 +81,23 @@ the flag-off forward: the local answer carries `Content-Length` when
 core served directly would, and the forward sends none.
 `TestDocumentationParityHead` pins this.
 
+One auth difference from core: core-api builds its auth chain over its
+database (`cmd/core-api/main.go`, `internal/core/auth/scoped_token.go`),
+so its middleware resolves the Bearer against the identity tables
+before it compares the shared key (`internal/query/auth.go`,
+`authMiddlewareWithRoutePolicy`; these paths are in the pinned
+`github.com/eshu-hq/eshu/go` module). The local lane builds its chain
+with no database (`cmd/eshu-api/supplychain_boot.go`), so it has no
+such resolver. When that identity lookup fails, core refuses a
+shared-key call and the local lane still answers it. Core answers 503
+`identity store temporarily unavailable` for the failures it classes as
+an outage (`internal/scopedtoken/identity.go`,
+`identityStoreOutageClass`: SQLSTATE class 53, an expired deadline, or
+a bad connection, among others) and 401 for the rest, a refused
+connection on core-api's unbounded pool included.
+`TestFindingsLaneSkipsTheIdentityStoreCoreConsults` (`cmd/eshu-api/`)
+pins this over the pinned library.
+
 Errors on the local terminal:
 
 - No core origin configured: the local 503, no `Retry-After`.
