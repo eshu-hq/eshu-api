@@ -47,6 +47,12 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`; corpora in
   a cursor carried to another query, repeats every corpus row under the
   envelope `Accept` header, and finds no opaque cursor in logs, metrics or
   spans.
+- Envelope and concurrency: `TestContentFlippedRoutesLive` runs every row
+  plain and with the envelope `Accept`. The 200 and the ambiguous 409 come
+  back enveloped; the 400, 404 and 500 equal the plain answer. It then
+  replays every flipped route's rows, both shapes, from 16 concurrent
+  callers on the default reader pool. Neither route has a time budget or a
+  partial answer, so no row is excluded.
 - Wire framing: `TestContentEntityPageSearchesAlterOnlyFraming`.
 - No governance-audit row: the wiring guarantee is
   `TestContentMuxDepsCarryNoResolverOrAudit`; the live counts are

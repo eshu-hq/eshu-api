@@ -29,6 +29,12 @@ its flag on, each answers a shared-key request locally (or the local 503 for a m
 never forwards it. `dockerfile-installs/search` and `php-config/search` still relay to core. Live
 enablement is still blocked.
 
+Correction (append-only, dated 2026-12-04, PR-3b): `dockerfile-installs/search` and
+`php-config/search` are now flipped too, so "`dockerfile-installs/search` and `php-config/search`
+still relay to core" above no longer holds. All seven routes are flipped: with its flag on, each
+answers a shared-key request locally (or the local 503 for a missing piece) and never forwards it.
+Live enablement is still blocked.
+
 **Pins** (`go.mod`) — `github.com/eshu-hq/eshu/go/coreserve v0.8.0` and `github.com/eshu-hq/eshu/go`
 `v0.0.0-20261202222436-ee2db95fe2ec`. Source paths below are relative to the second module; `Q/`
 means `internal/query/`.

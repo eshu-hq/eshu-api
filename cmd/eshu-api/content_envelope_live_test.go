@@ -20,8 +20,9 @@ import (
 // header: a 200 (querycontract.WriteSuccess), an ambiguous-selector
 // 409 (selector.WriteAmbiguousError) and a rank_cursor refusal
 // (rank.WriteError: 400 rank_cursor_unsupported or rank_cursor_invalid)
-// answer the envelope, while every other 400, the 404s and the 500s go
-// through querycontract.WriteError (the 500 by way of
+// answer the envelope, while every other 400, the 404s and the 500s,
+// the point reads' and entity-page searches' included, go through
+// querycontract.WriteError (the 500 by way of
 // tracing.WriteServerFailure), which never negotiates. Both shapes carry
 // the same Content-Type, so the body shape is what tells them apart.
 
@@ -47,6 +48,12 @@ var contentEnvelopeStatuses = map[string][]int{
 		http.StatusOK, http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusInternalServerError,
 	},
 	"/api/v0/content/entities/search": {
+		http.StatusOK, http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusInternalServerError,
+	},
+	"/api/v0/content/dockerfile-installs/search": {
+		http.StatusOK, http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusInternalServerError,
+	},
+	"/api/v0/content/php-config/search": {
 		http.StatusOK, http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusInternalServerError,
 	},
 }
