@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+)
+
+// contentDifferentialCase is one request the differential replays on
+// both sides; want pins the reference status so the corpus exercises
+// real hits, not only matching errors.
+type contentDifferentialCase struct {
+	path, body string
+	want       int
+}
+
+// contentDifferentialCases covers every content route: hits, misses,
+// malformed bodies, line ranges, scoped and unscoped searches (the
+// unscoped walks run the readiness functions as the role), and the
+// trailing-slash twin core's own mux answers.
+var contentDifferentialCases = []contentDifferentialCase{
+	{"/api/v0/content/files/read", `{"repo_id":"repo-alpha","relative_path":"src/main.go"}`, http.StatusOK},
+	{"/api/v0/content/files/read", `{"repo_id":"repo-alpha","relative_path":"missing.go"}`, http.StatusNotFound},
+	{"/api/v0/content/files/read", `{"repo_id":`, http.StatusBadRequest},
+	{"/api/v0/content/files/read", `{"repo_id":"repo-alpha"}`, http.StatusBadRequest},
+	{"/api/v0/content/files/read/", `{"repo_id":"repo-alpha","relative_path":"src/main.go"}`, 0},
+	{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":2,"end_line":5}`, http.StatusOK},
+	{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":0,"end_line":999}`, 0},
+	{"/api/v0/content/entities/read", `{"entity_id":"content-entity-main"}`, http.StatusOK},
+	{"/api/v0/content/entities/read", `{"entity_id":"content-entity-missing"}`, http.StatusNotFound},
+	{"/api/v0/content/files/search", `{"repo_id":"repo-alpha","pattern":"hello"}`, http.StatusOK},
+	{"/api/v0/content/files/search", `{"pattern":"hello"}`, 0},
+	{"/api/v0/content/files/search", `{"repo_id":"repo-alpha","pattern":"hello","limit":1}`, http.StatusOK},
+	{"/api/v0/content/entities/search", `{"repo_id":"repo-alpha","pattern":"main"}`, http.StatusOK},
+	{"/api/v0/content/entities/search", `{"pattern":"main"}`, 0},
+	{"/api/v0/content/dockerfile-installs/search", `{"repo_id":"repo-alpha"}`, 0},
+	{"/api/v0/content/php-config/search", `{"repo_id":"repo-alpha"}`, 0},
+}
+
+// TestContentDifferentialLive is the content lane's live differential
+// harness proof (epic eshu-hq/eshu-api#69 content section; ruling on
+// #69, comment 7397169629). The dest library mux the real boot path
+// builds over a role holding exactly contentread.Grants answers every
+// case with the same status, headers, and body (timing values
+// normalized) as a reference library mux wired like core-api over the
+// superuser pool, so the manifest is sufficient for the corpus; the
+// dest side appends no governance-audit row. Through the dest server
+// with every flag on, no route is flipped yet (PR-1), so each content
+// POST still forwards to core exactly once and answers what core
+// answers. Leaves extend the corpus and add the zero-core-hit check for
+// the routes they flip. It needs ESHU_TEST_PG_DSN naming a superuser on
+// a throwaway cluster; the live-postgres-content CI job selects it by
+// name and fails on a skip.
+func TestContentDifferentialLive(t *testing.T) {
+	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
+	if base == "" {
+		t.Skip("ESHU_TEST_PG_DSN unset: the content differential needs a live database")
+	}
+	h := newContentLive(t, base, contentBootEnv(map[string]string{contentEmbedderEnv: "hash"}))
+	if h.library == nil || !strings.Contains(h.logs.String(), `"library_ready":true`) {
+		t.Fatalf("the real boot path did not build the library over the manifest role:\n%s", h.logs.String())
+	}
+
+	t.Run("library matches the reference and appends no audit row", func(t *testing.T) {
+		before := h.db.count(t, `SELECT count(*) FROM governance_audit_events`)
+		for _, tc := range contentDifferentialCases {
+			got := contentAnswerOf(serveContentLive(h.library, contentLivePost(tc.path, tc.body)))
+			want := h.libraryDifferential(t, tc.path, tc.body)
+			if tc.want != 0 && want.status != tc.want {
+				t.Errorf("POST %s %s: reference = %d, want %d (the corpus must exercise this outcome)", tc.path, tc.body, want.status, tc.want)
+			}
+			t.Logf("POST %s %s -> %d (dest %d)", tc.path, tc.body, want.status, got.status)
+		}
+		if after := h.db.count(t, `SELECT count(*) FROM governance_audit_events`); after != before {
+			t.Errorf("governance audit rows %d -> %d across dest library calls, want unchanged", before, after)
+		}
+	})
+
+	t.Run("library enforces the shared key", func(t *testing.T) {
+		for _, auth := range []string{"", "Bearer wrong"} {
+			req := contentLivePost("/api/v0/content/files/read", `{"repo_id":"repo-alpha","relative_path":"src/main.go"}`)
+			req.Header.Del("Authorization")
+			if auth != "" {
+				req.Header.Set("Authorization", auth)
+			}
+			want := contentAnswerOf(serveContentLive(h.reference, req.Clone(req.Context())))
+			req = contentLivePost("/api/v0/content/files/read", `{"repo_id":"repo-alpha","relative_path":"src/main.go"}`)
+			req.Header.Del("Authorization")
+			if auth != "" {
+				req.Header.Set("Authorization", auth)
+			}
+			got := contentAnswerOf(serveContentLive(h.library, req))
+			if got.status != http.StatusUnauthorized || diffContentAnswers(got, want) != "" {
+				t.Errorf("auth %q: dest %d, reference %d, diff %q: want the same 401", auth, got.status, want.status, diffContentAnswers(got, want))
+			}
+		}
+	})
+
+	t.Run("unflipped routes keep the forward with every flag on", func(t *testing.T) {
+		for _, tc := range contentDifferentialCases {
+			if strings.HasSuffix(tc.path, "/") {
+				continue
+			}
+			hits := h.coreHits.Load()
+			got := contentAnswerOf(serveContentLive(h.server, contentLivePost(tc.path, tc.body)))
+			want := contentAnswerOf(serveContentLive(h.reference, contentLivePost(tc.path, tc.body)))
+			if n := h.coreHits.Load() - hits; n != 1 {
+				t.Errorf("POST %s: %d core hits, want exactly the one forward (no leaf has flipped it)", tc.path, n)
+			}
+			if got.status != want.status || got.body != want.body {
+				t.Errorf("POST %s %s: server %d %q, core %d %q", tc.path, tc.body, got.status, got.body, want.status, want.body)
+			}
+		}
+	})
+}

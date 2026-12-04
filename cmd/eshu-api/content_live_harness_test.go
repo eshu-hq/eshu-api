@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+// Content live harness (epic eshu-hq/eshu-api#69 content section;
+// ruling on #69, comment 7397169629). Shared by every content leaf:
+// one scratch database bootstrapped by core at the pinned parent and
+// seeded with a small content corpus, a login role built from exactly
+// contentread.Grants, a reference library mux wired the way core-api
+// wires it (superuser pool, governance audit appender, production
+// profile), and the dest library and server built through the real
+// boot path (newContentReaderRuntime + applyContentCompute +
+// buildContentMux) over the manifest-only role. The dest server's core
+// origin is the reference mux behind an HTTP listener that counts every
+// hit, so a leaf can prove a flipped route never reaches core.
+
+import (
+	"bytes"
+	"database/sql"
+	"io"
+	"log/slog"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+
+	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/contentread"
+)
+
+// contentLiveKey is the shared key both sides enforce.
+const contentLiveKey = "content-live-key"
+
+// contentReadinessFunctions are the manifest's function signatures, as
+// GRANT/REVOKE targets.
+var contentReadinessFunctions = []string{
+	"public.eshu_require_content_substring_indexes_ready()",
+	"public.eshu_content_substring_indexes_valid()",
+	"public.eshu_require_content_lower_trgm_index_ready()",
+}
+
+// contentLive is one seeded scratch database with both sides built.
+type contentLive struct {
+	db        *retireLiveDB
+	role      liveRole
+	reference http.Handler // the core-api-shaped library mux over the superuser pool
+	library   http.Handler // the dest library mux the real boot path built over the role
+	server    http.Handler // the dest server (wave gates, seam, forwards)
+	coreHits  *atomic.Int32
+	logs      *bytes.Buffer
+}
+
+// newContentLive builds the harness: env is the dest boot environment
+// (the content flags; the DSN is supplied here), and both sides share
+// the embedder value in env, as live enablement requires.
+func newContentLive(t *testing.T, base string, env map[string]string) *contentLive {
+	t.Helper()
+	db := newRetireLiveDB(t, base)
+	// EXECUTE defaults to PUBLIC: revoke it so every role's EXECUTE
+	// comes from its manifest, as the census requires.
+	for _, fn := range contentReadinessFunctions {
+		db.exec(t, "REVOKE EXECUTE ON FUNCTION "+fn+" FROM PUBLIC")
+	}
+	seedContentCorpus(t, db)
+	role := db.createLoginRole(t, "cl", contentread.Grants())
+	h := &contentLive{db: db, role: role, coreHits: &atomic.Int32{}}
+
+	refDB, err := sql.Open("pgx", db.dsn("", "", map[string]string{"sslmode": "disable"}))
+	if err != nil {
+		t.Fatalf("open reference pool: %v", err)
+	}
+	t.Cleanup(func() { _ = refDB.Close() })
+	refEnv := bootEnv(map[string]string{contentEmbedderEnv: env[contentEmbedderEnv]})
+	discard := slog.New(slog.DiscardHandler)
+	audit := coreserve.NewGovernanceAuditStore(refDB, nil, discard)
+	reference, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+		DB:                        refDB,
+		Getenv:                    refEnv,
+		APIKey:                    contentLiveKey,
+		AuthEnforcementConfigured: true,
+		Governance:                coreserve.GovernanceStatusConfigFromEnv(refEnv, true),
+		GovernanceAudit:           coreserve.NewGovernanceAuditAppender(audit),
+		Logger:                    discard,
+		Profile:                   contentQueryProfile,
+	})
+	if err != nil {
+		t.Fatalf("reference mux: %v", err)
+	}
+	h.reference = reference
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.coreHits.Add(1)
+		reference.ServeHTTP(w, r)
+	}))
+	t.Cleanup(core.Close)
+
+	vars := maps.Clone(env)
+	vars[contentread.DSNEnv] = db.roleDSN(role, "auto")
+	getenv := bootEnv(vars)
+	log, logs := jsonBootLog()
+	h.logs = logs
+	srv := api.NewServer(core.URL, contentLiveKey).WithTelemetry(api.NewTelemetry(log))
+	b := &boot{api: srv}
+	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
+	rt := newContentReaderRuntime(b, srv, getenv, log)
+	build := func(getenv func(string) string, apiKey string, pool *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+		mux, err := buildContentMux(getenv, apiKey, pool, instruments, log)
+		h.library = mux
+		return mux, err
+	}
+	if err := applyContentCompute(srv, getenv, contentLiveKey, rt.source, build, log); err != nil {
+		t.Fatalf("applyContentCompute: %v", err)
+	}
+	h.server = srv.Handler(api.V0SunsetFromEnv(bootEnv(nil)))
+	return h
+}
+
+// seedContentCorpus plants one repository scope, three files, and two
+// entities: enough for a hit, a miss, a selector, a Dockerfile install,
+// and a PHP config read. Leaves extend it in their own files.
+func seedContentCorpus(t *testing.T, db *retireLiveDB) {
+	t.Helper()
+	db.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,
+    observed_at, ingested_at, status, payload)
+VALUES ('repository:alpha', 'repository', 'git', 'alpha', 'git', 'alpha', now(), now(), 'active',
+    '{"repo_id":"repo-alpha","name":"alpha","repo_slug":"eshu/alpha"}'::jsonb)`)
+	for _, f := range []struct{ path, content, language, artifact string }{
+		{"src/main.go", "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"hello content\")\n}\n", "go", ""},
+		{"Dockerfile", "FROM alpine:3.20\nRUN apk add --no-cache curl git\n", "dockerfile", "dockerfile"},
+		{"config/php.ini", "memory_limit = 256M\nupload_max_filesize = 8M\n", "ini", ""},
+	} {
+		lines := strings.Count(f.content, "\n")
+		var artifact any
+		if f.artifact != "" {
+			artifact = f.artifact
+		}
+		db.exec(t, `INSERT INTO content_files (repo_id, relative_path, commit_sha, content, content_hash, line_count, language,
+    indexed_at, artifact_type)
+VALUES ('repo-alpha', $1, 'c0ffee', $2, md5($2), $3, $4, now(), $5)`, f.path, f.content, lines, f.language, artifact)
+	}
+	db.exec(t, `INSERT INTO content_entities (entity_id, repo_id, relative_path, entity_type, entity_name, start_line, end_line,
+    language, source_cache, metadata, indexed_at)
+VALUES ('content-entity-main', 'repo-alpha', 'src/main.go', 'function', 'main', 5, 7, 'go',
+        E'func main() {\n\tfmt.Println("hello content")\n}', '{"signature":"func main()"}'::jsonb, now()),
+       ('content-entity-pkg', 'repo-alpha', 'src/main.go', 'package', 'main', 1, 1, 'go', 'package main', '{}'::jsonb, now())`)
+	db.exec(t, `ANALYZE content_files, content_entities, ingestion_scopes`)
+}
+
+// contentLivePost is one authenticated JSON POST.
+func contentLivePost(path, body string) *http.Request {
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+contentLiveKey)
+	return req
+}
+
+// serve runs req against h and returns the recorded answer.
+func serveContentLive(h http.Handler, req *http.Request) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+// The volatile values the differential normalizes: the ruling's
+// elapsed_ms and overrun_ms in bodies and every Server-Timing duration,
+// plus the per-request random correlation_id core's auth chain stamps
+// on its 401 body (a 32-hex value on both sides; the ruling's list
+// omits it, and only its shape is compared).
+var (
+	contentTimingField  = regexp.MustCompile(`"(elapsed_ms|overrun_ms)":\s*-?[0-9.]+`)
+	contentTimingDur    = regexp.MustCompile(`dur=[0-9.]+`)
+	contentCorrelation  = regexp.MustCompile(`"correlation_id":"[0-9a-f]{32}"`)
+	contentCorrelationZ = `"correlation_id":"` + strings.Repeat("0", 32) + `"`
+)
+
+// normalizeContentBody zeroes the volatile timing fields and the
+// random correlation id.
+func normalizeContentBody(body string) string {
+	body = contentTimingField.ReplaceAllString(body, `"$1":0`)
+	return contentCorrelation.ReplaceAllString(body, contentCorrelationZ)
+}
+
+// normalizeContentHeaders drops Date and zeroes Server-Timing durations.
+func normalizeContentHeaders(h http.Header) http.Header {
+	out := h.Clone()
+	out.Del("Date")
+	for i, v := range out.Values("Server-Timing") {
+		out["Server-Timing"][i] = contentTimingDur.ReplaceAllString(v, "dur=0")
+	}
+	return out
+}
+
+// contentAnswer is one normalized response.
+type contentAnswer struct {
+	status  int
+	headers http.Header
+	body    string
+}
+
+func contentAnswerOf(rec *httptest.ResponseRecorder) contentAnswer {
+	body, _ := io.ReadAll(rec.Result().Body)
+	return contentAnswer{status: rec.Code, headers: normalizeContentHeaders(rec.Header()), body: normalizeContentBody(string(body))}
+}
+
+// diffContentAnswers names the first difference between got and want,
+// or "" when they match on status, headers, and body.
+func diffContentAnswers(got, want contentAnswer) string {
+	if got.status != want.status {
+		return "status " + http.StatusText(got.status) + " vs " + http.StatusText(want.status)
+	}
+	keys := slices.Sorted(maps.Keys(got.headers))
+	if wantKeys := slices.Sorted(maps.Keys(want.headers)); !slices.Equal(keys, wantKeys) {
+		return "header names " + strings.Join(keys, ",") + " vs " + strings.Join(wantKeys, ",")
+	}
+	for _, k := range keys {
+		if !slices.Equal(got.headers[k], want.headers[k]) {
+			return "header " + k + ": " + strings.Join(got.headers[k], ";") + " vs " + strings.Join(want.headers[k], ";")
+		}
+	}
+	if got.body != want.body {
+		return "body " + got.body + " vs " + want.body
+	}
+	return ""
+}
+
+// libraryDifferential sends one request to the dest library (manifest
+// role) and to the reference (superuser), and fails on any difference.
+// It returns the reference answer for further assertions.
+func (h *contentLive) libraryDifferential(t *testing.T, path, body string) contentAnswer {
+	t.Helper()
+	if h.library == nil {
+		t.Fatalf("the real boot path built no library: %s", h.logs.String())
+	}
+	want := contentAnswerOf(serveContentLive(h.reference, contentLivePost(path, body)))
+	got := contentAnswerOf(serveContentLive(h.library, contentLivePost(path, body)))
+	if d := diffContentAnswers(got, want); d != "" {
+		t.Errorf("POST %s %s: dest library differs from the reference: %s", path, body, d)
+	}
+	return want
+}

@@ -33,7 +33,11 @@ fail-on-skip), `live-impact` (the combined dual-store proofs
 `TestSecretsIAMSummaryCombinedLive` — on their own clock: the real
 boot flag-ON over the job's own throwaway PostgreSQL and Community
 Neo4j services, zero core-origin calls, flag-OFF forward
-control; same fail-on-skip),
+control; same fail-on-skip), `live-postgres-content` (the content
+proofs `TestContent*Live` on their own clock — the content reader
+role built from exactly `contentread.Grants`, per-column and
+per-function necessity, and the real boot path's library against a
+reference library mux; same fail-on-skip),
 `live-postgres-supplychain-sweeps`
 (the impact column-necessity sweep alone on its own clock; same
 fail-on-skip), `auth-g2-fixtures` (the `cmd/eshu-api`
@@ -109,11 +113,11 @@ drift unnoticed.
 | PR changes | Lanes that run |
 | --- | --- |
 | Docs only | no lane, `ci-complete` succeeds |
-| Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `gosec`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `live-impact`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`, `live-neo4j`, plus `parity` for everything but `.golangci.yml` (the parity row) |
-| Fixtures and docs tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`, `contracts/*.md`, `docs/provenance.md`, the parity scripts) | `test`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `live-impact`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures` |
+| Go sources (`**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`) | `lint`, `test`, `race` (+ coverage artifact), `gosec`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `live-impact`, `live-postgres-content`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`, `live-neo4j`, plus `parity` for everything but `.golangci.yml` (the parity row) |
+| Fixtures and docs tests read (`testdata/**`, `**/*.json`, `**/*.yaml`/`yml`, `**/*.example.*`, `contracts/upstream/**`, `contracts/*.md`, `docs/provenance.md`, the parity scripts) | `test`, `coreserve-consumer`, `quarantine-fixtures`, `live-postgres`, `live-postgres-supplychain`, `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`, `live-postgres-status`, `live-impact`, `live-postgres-content`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`, `auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures` |
 | Shell scripts (`**/*.sh`) | `shell` (the parity scripts also run the fixtures and parity rows) |
 | Parity inputs: `contracts/upstream/**`, `scripts/check-parity.sh`, `scripts/check-parity-selftest.sh`, `scripts/parity.d/**`, `docs/provenance.md`, `**/*.go`, `go.mod`, `go.sum`, `openapi/components.json`, `contracts/content-search-read-admission.md`, `contracts/code-search-read-admission.md` | `parity` (each file also runs the other rows it matches) |
-| `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`quarantine-fixtures`/`live-postgres`/`live-postgres-supplychain`/`live-postgres-supplychain-impact`/`live-postgres-supplychain-sweeps`/`live-postgres-status`/`live-impact`/`auth-g2-fixtures`/`auth-g3-fixtures`/`auth-g4-fixtures`/`auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`/`live-neo4j` to prove the lanes still work |
+| `.github/workflows/**` | `actionlint`, plus `lint`/`test`/`race`/`parity`/`image`/`govulncheck`/`gosec`/`coreserve-consumer`/`quarantine-fixtures`/`live-postgres`/`live-postgres-supplychain`/`live-postgres-supplychain-impact`/`live-postgres-supplychain-sweeps`/`live-postgres-status`/`live-impact`/`live-postgres-content`/`auth-g2-fixtures`/`auth-g3-fixtures`/`auth-g4-fixtures`/`auth-g5a-fixtures`/`auth-g5b-fixtures`/`auth-g6a-fixtures`/`auth-g6b-fixtures`/`auth-g6c-fixtures`/`auth-g6d-fixtures`/`auth-g7a-fixtures`/`auth-g7b-fixtures`/`live-neo4j` to prove the lanes still work |
 
 
 | `Dockerfile`, `.dockerignore` | `image` (build only, no push) |
@@ -126,7 +130,7 @@ counts the `.go` ones, so a pin-only PR runs every lane that reads the
 pinned copies: `test`, `coreserve-consumer`, `quarantine-fixtures`,
 `live-postgres`, `live-postgres-supplychain`,
 `live-postgres-supplychain-impact`, `live-postgres-supplychain-sweeps`,
-`live-postgres-status`, `live-impact`,
+`live-postgres-status`, `live-impact`, `live-postgres-content`,
 `auth-g2-fixtures`, `auth-g3-fixtures`,
 `auth-g4-fixtures` `auth-g5a-fixtures`, `auth-g5b-fixtures`,
 `auth-g6a-fixtures`, `auth-g6b-fixtures`, `auth-g6c-fixtures`,
@@ -165,7 +169,8 @@ does not run them; CI runs them in `live-postgres` (the supply-chain
 family in its siblings `live-postgres-supplychain`,
 `live-postgres-supplychain-impact` and
 `live-postgres-supplychain-sweeps`, the status family in
-`live-postgres-status`, the combined impact proof in
+`live-postgres-status`, the content family in
+`live-postgres-content`, the combined impact proof in
 `live-impact` — that one also needs the disposable Neo4j
 below). To run them locally
 against a disposable PostgreSQL (the DSN user must be a superuser: the
@@ -180,10 +185,10 @@ CGO_CFLAGS=-std=gnu17 go test -race -count=1 -run Live -v \
 docker rm -f eshu-api-pg
 ```
 
-CI pins the eighteen PostgreSQL lanes (`quarantine-fixtures`, `live-postgres`,
+CI pins the nineteen PostgreSQL lanes (`quarantine-fixtures`, `live-postgres`,
 `live-postgres-supplychain`, `live-postgres-supplychain-impact`,
 `live-postgres-supplychain-sweeps`, `live-postgres-status`,
-`live-impact`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`,
+`live-impact`, `live-postgres-content`, `auth-g2-fixtures`, `auth-g3-fixtures`, `auth-g4-fixtures`,
 `auth-g5a-fixtures`, `auth-g5b-fixtures`, `auth-g6a-fixtures`,
 `auth-g6b-fixtures`, `auth-g6c-fixtures`, `auth-g6d-fixtures`,
 `auth-g7a-fixtures`,

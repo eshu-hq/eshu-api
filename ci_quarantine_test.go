@@ -168,8 +168,8 @@ func TestQuarantineFixturesFailOnSkip(t *testing.T) {
 }
 
 // postgresLanes are the jobs that start the pinned PostgreSQL service
-// container; the ci.yml header names the same eighteen.
-var postgresLanes = []string{"quarantine-fixtures", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures"}
+// container; the ci.yml header names the same nineteen.
+var postgresLanes = []string{"quarantine-fixtures", "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact", "live-postgres-content", "auth-g2-fixtures", "auth-g3-fixtures", "auth-g4-fixtures", "auth-g5a-fixtures", "auth-g5b-fixtures", "auth-g6a-fixtures", "auth-g6b-fixtures", "auth-g6c-fixtures", "auth-g6d-fixtures", "auth-g7a-fixtures", "auth-g7b-fixtures"}
 
 // TestPostgresLanesShareOnePinnedImage keeps the header's claim true: every
 // PostgreSQL lane carries the same digest pin exactly once, and the header

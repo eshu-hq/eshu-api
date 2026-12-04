@@ -217,20 +217,33 @@ func TestProbeQueryPinsPgCatalogJSONB(t *testing.T) {
 	}
 }
 
-// TestProbeQueryGuardsAbsentSchema pins the existence guards around
-// the privilege functions: on PostgreSQL 18 has_schema_privilege
-// raises when the schema does not exist (and has_column_privilege
-// when the column does not), which would file a failed probe instead
-// of the closed-vocabulary missing rows the Report contract names.
-// The fake driver cannot evaluate SQL, so this pins the statement
-// text.
-func TestProbeQueryGuardsAbsentSchema(t *testing.T) {
+// TestProbeQueryResolvesByCatalogOID pins how the probe names
+// objects: every census schema, table, column, and function resolves
+// through world-readable pg_catalog joins to an OID, and the privilege
+// functions take that OID. On PostgreSQL 18 a schema-qualified text
+// name (to_regclass, to_regprocedure, or the text forms of the
+// has_*_privilege functions) raises "permission denied for schema"
+// when the role lacks USAGE, and has_schema_privilege, has_column_privilege,
+// and has_function_privilege raise on an absent object, so a
+// name-resolving probe would file a failed probe where the Report
+// contract names the missing schema, table, column, or function
+// (settled live by TestContentReaderLive). The fake driver cannot
+// evaluate SQL, so this pins the statement text.
+func TestProbeQueryResolvesByCatalogOID(t *testing.T) {
+	for _, banned := range []string{"to_regclass(", "to_regprocedure(", "has_schema_privilege(want.", "has_column_privilege(want.", "has_function_privilege('"} {
+		if strings.Contains(probeQuery, banned) {
+			t.Errorf("probeQuery resolves a name with %q: it raises without schema USAGE", banned)
+		}
+	}
 	for _, want := range []string{
-		"CASE WHEN EXISTS (\n           SELECT 1\n           FROM pg_catalog.pg_namespace AS n\n           WHERE n.nspname = want.schema_name\n       ) THEN has_schema_privilege(want.schema_name, 'USAGE')\n            ELSE FALSE\n       END",
-		"WHEN NOT EXISTS (\n           SELECT 1\n           FROM pg_catalog.pg_attribute AS a",
+		"has_schema_privilege(n.oid, 'USAGE')",
+		"has_column_privilege(rel.relid, a.attnum, 'SELECT')",
+		"has_function_privilege(p.oid, 'EXECUTE')",
+		"FROM unnest($4::text[]) AS fn(signature)",
+		"pg_catalog.pg_get_function_identity_arguments(pr.oid)",
 	} {
 		if !strings.Contains(probeQuery, want) {
-			t.Fatalf("probeQuery lacks the existence guard %q: an absent schema or column must file missing, never raise", want)
+			t.Errorf("probeQuery lacks %q", want)
 		}
 	}
 }
@@ -280,24 +293,6 @@ func TestProbeIncompatibleOnAbsentFunction(t *testing.T) {
 	slices.Sort(want)
 	if !slices.Equal(report.Missing, want) {
 		t.Fatalf("Missing = %v, want every absent function", report.Missing)
-	}
-}
-
-// TestProbeQueryChecksFunctionExecute pins the function half of the
-// probe statement: every manifest function is judged by
-// has_function_privilege EXECUTE behind a to_regprocedure existence
-// guard, both over the same $4 signature list, so an absent function
-// files a missing row instead of raising. The fake driver cannot
-// evaluate SQL, so this pins the statement text.
-func TestProbeQueryChecksFunctionExecute(t *testing.T) {
-	for _, want := range []string{
-		"FROM unnest($4::text[]) AS fn(signature)",
-		"to_regprocedure('public.' || fn.signature) IS NOT NULL",
-		"CASE WHEN to_regprocedure('public.' || fn.signature) IS NULL THEN FALSE\n            ELSE has_function_privilege('public.' || fn.signature, 'EXECUTE')",
-	} {
-		if !strings.Contains(probeQuery, want) {
-			t.Fatalf("probeQuery lacks %q", want)
-		}
 	}
 }
 
