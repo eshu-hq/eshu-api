@@ -876,13 +876,12 @@ forwarding.
 with the leaf code in
 `api/package_registry_compute_dependency_chains.go`
 (`servePackageRegistryDependencyChainsRouted`,
-`servePackageRegistryDependencyChainsLocal`). It is the last leaf of
-the family in the leaf order. In this branch the flip set holds four
-paths (#252, #251, #248, #250); #253, #254, and #249 are parallel
-branches that each add one flip-set line and one `case`. With all
-seven leaves landed, every `package_registry` wave row answers the
-shared-key class locally behind the flag and none forwards for that
-class; foreign and session credentials still relay.
+`servePackageRegistryDependencyChainsLocal`). It is the seventh and
+last flipped route, stacked on the #248 correlations leaf. The flip
+set now holds all seven paths (#252, #253, #251, #254, #249, #248,
+#250), so every `package_registry` wave row answers the shared-key
+class locally behind the flag and none forwards for that class;
+foreign and session credentials still relay.
 
 - Store class: graph + PG + Content, `needsDB=true`. The pinned
   handler (`internal/query/package/registry/dependency_chains_handler.go`

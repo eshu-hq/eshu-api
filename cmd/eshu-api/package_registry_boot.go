@@ -39,8 +39,10 @@ const (
 // (package_registry_reader_boot.go) is the thirteenth primary-line
 // term, so its joint check validates the thirteen-term prefix and the
 // content reader's check is the final full-sum validation. The
-// vehicle added the lane without flipping a route: wiring it changes
-// no answer until a leaf adds a route to packageRegistryWaveTerminal.
+// vehicle added the lane without flipping a route; all seven routes
+// are now flipped through packageRegistryWaveTerminal, so with the
+// flag ON the family answers locally and nothing in it forwards for
+// the shared-key class.
 //
 //   - OFF (default): only the flag is read; nothing is built, the
 //     graph source is never asked, and the family keeps its core
