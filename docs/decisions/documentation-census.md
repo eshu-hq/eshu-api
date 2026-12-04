@@ -313,24 +313,20 @@ headers, and body byte-equal.
 
 ## Leaves
 
-Order is proposed here, not ruled. All six flip in one change behind
-one flag: one `documentation` case in `d4FamilyTerminal`
-(`api/d4_family_terminal.go`) and its per-route selector in
-`api/findings_documentation.go`.
+All six flip in one change behind one flag: one `documentation` case in
+`d4FamilyTerminal` (`api/d4_family_terminal.go`) and its per-route
+selector in `api/findings_documentation.go`. There are no further
+per-route leaves.
 
-| Leaf | Scope | Gate |
+| Step | Scope | State |
 |---|---|---|
-| L0 | this census | none |
-| L1 | the `documentation` case in `d4FamilyTerminal` and `grants_documentation.go` on the shared seam | the secrets-iam seam PR |
-| L2 | #217 inventory, then #216 count (aggregate store, fact rows only) | L1 |
-| L3 | #218 packet and #213 freshness (single statement, 403/404) | L1 |
-| L4 | #215 findings (also moves the `findings/*` slash spellings) | L1 |
-| L5 | #214 facts (silent-degradation case) | L1 |
+| L0 | this census | done |
+| L1 | the six flips (#213–#218), the `documentation` case, and `grants_documentation.go` on the shared seam | in the documentation lane change |
 
-Each flip needs: its `case`; `AssertNoCorePath` with the shared-key
-`RouteClaim`; runtime zero-core evidence; the differential above;
-foreign-class relay and flag-OFF byte identity; a paired bench; and a
-dest-side `postgresql`/`read` store span.
+Re-flipping or closing any of the six needs: runtime zero-core evidence,
+the differential above, foreign-class relay and flag-OFF byte identity, a
+paired bench, a flag-ON live shared-key proof, and a dest-side
+`postgresql`/`read` store span.
 
 The span is not free from the library. Its content reader emits OTEL
 `postgres.query` spans for the main reads, but the aggregate store
