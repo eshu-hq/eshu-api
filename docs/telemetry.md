@@ -578,8 +578,10 @@ error text never do. Its store spans are one `postgresql/read` per
 successful step (`admin collector-failures primary-check`,
 `admin collector-failures read`). Core's bounded connector on the
 reader pool also writes its own `postgres.store.error` record for a
-failed statement (statement head, SQLSTATE, truncated driver text), as
-on the writer lanes.
+failed statement (statement head, SQLSTATE, driver text truncated), as
+on the writer lanes. Since coreserve v0.8.2 (eshu-hq/eshu#12068) that
+text is withheld for a SQLSTATE class 22 error and for a failure that is
+neither a server error nor a connect error.
 The flag-on content lanes (`eshu-hq/eshu-api#69` content section) read
 through the same bounded connector, so a failed content statement writes
 that `postgres.store.error` record while span error texts stay fixed.
