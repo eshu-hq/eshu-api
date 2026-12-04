@@ -83,11 +83,12 @@
 # - `live-postgres-content` (epic eshu-hq/eshu-api#69 content section,
 #   #400-#406) runs the cmd/eshu-api TestContent*Live proofs (the
 #   manifest-only content reader role: probe sufficiency, per-column
-#   and per-function 42501 necessity, superuser and standby refusals, no
-#   write privilege; and the differential of the real boot path against
-#   a reference library mux) against its own throwaway PostgreSQL, under
-#   -race, failing on any skip. live-postgres excludes the family with
-#   -skip. Same gate as run-test; a ci-complete need.
+#   and per-function 42501 necessity, superuser and read-only primary
+#   refusals (standby is hermetic), no write privilege; and the
+#   differential of the real boot path against a reference library
+#   mux) against its own throwaway PostgreSQL, under -race, failing on
+#   any skip. live-postgres excludes the family with -skip. Same gate
+#   as run-test; a ci-complete need.
 # - `auth-g2-fixtures` (eshu-hq/eshu-api#514 auth-G2 L1) runs the
 #   cmd/eshu-api TestFixture_AuthG2* differential suites (dest boot vs a
 #   reference coreserve mux on the pinned core DDL) against its own
@@ -1019,11 +1020,11 @@ jobs:
     # TestContent*Live) build the content reader role from exactly
     # internal/contentread.Grants on a throwaway PostgreSQL and prove the
     # probe, the per-column and per-function necessity (42501), the
-    # superuser and standby refusals, no write privilege, and the
-    # differential of the real boot path against a reference library
-    # mux. They run here on their own binary clock, under -race, failing
-    # on any skip; live-postgres excludes the family. Same gate as
-    # run-test; a ci-complete need.
+    # superuser and read-only primary refusals (standby is hermetic),
+    # no write privilege, and the differential of the real boot path
+    # against a reference library mux. They run here on their own
+    # binary clock, under -race, failing on any skip; live-postgres
+    # excludes the family. Same gate as run-test; a ci-complete need.
     needs: [changes]
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.go == 'true' || needs.changes.outputs.fixtures == 'true' || needs.changes.outputs.misc == 'true' || needs.changes.outputs.workflows == 'true'))
     runs-on: ubuntu-latest
