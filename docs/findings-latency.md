@@ -190,19 +190,17 @@ these differences:
 - Requests: `iacValidRequests` (resources `?limit=10`; each POST with an
   account and ARN body).
 
-### Measured (2026-12-04, shared host, load avg 7.7–14.9)
+### Measured (2026-12-04, shared 16-core host, load avg 2.7–3.1)
 
-Source: the IaC lane as first committed (2a2c643, since rewritten on
-this unpushed branch; measured from the working tree before that
-commit). That build mounted the selector from the router. The
-committed lane instead dispatches from `iacWriteThrough` on
-`r.Pattern`: one more string trim and at most six string compares per
-request on both legs. These numbers were not re-run after that change.
+Source: commit 5891d3c on this branch (the lane as dispatched from
+`iacWriteThrough` on `r.Pattern`, with the findings runner derived by
+`graphread.QueryRunner.ForFindingsLane`). The host was quiet for both
+runs: one-minute load 3.1 at the start, 2.7 at the end.
 
 Run A, five runs per leg, median:
 
 ```bash
-go test ./api/ -run '^$' -bench 'BenchmarkIaCFindings(Local|Relay)Read' -benchtime=2000x -count=5
+go test ./api/ -run '^$' -bench 'BenchmarkIaCFindings(Local|Relay)Read' -benchtime=2000x -count=5 -benchmem
 ```
 
 Run B, three alternating relay-then-local passes (`-count=1` each),
@@ -210,23 +208,25 @@ median.
 
 | Route | Local A | Relay A | Ratio A | Local B | Relay B | Ratio B |
 |---|---|---|---|---|---|---|
-| `resources` | 65.4 µs | 71.1 µs | 0.92 | 58.8 µs | 69.0 µs | 0.85 |
-| `unmanaged-resources` | 59.4 µs | 78.8 µs | 0.75 | 55.0 µs | 77.9 µs | 0.71 |
-| `management-status` | 45.4 µs | 98.9 µs | 0.46 | 46.0 µs | 71.6 µs | 0.64 |
-| `management-status/explain` | 41.1 µs | 109.4 µs | 0.38 | 48.0 µs | 74.8 µs | 0.64 |
-| `terraform-import-plan/candidates` | 64.9 µs | 80.1 µs | 0.81 | 69.3 µs | 76.8 µs | 0.90 |
+| `resources` | 42.3 µs | 42.1 µs | 1.00 | 43.0 µs | 43.2 µs | 1.00 |
+| `unmanaged-resources` | 39.9 µs | 45.3 µs | 0.88 | 39.8 µs | 45.5 µs | 0.87 |
+| `management-status` | 33.1 µs | 46.0 µs | 0.72 | 33.2 µs | 44.9 µs | 0.74 |
+| `management-status/explain` | 33.2 µs | 47.2 µs | 0.70 | 32.9 µs | 44.6 µs | 0.74 |
+| `terraform-import-plan/candidates` | 43.4 µs | 46.0 µs | 0.94 | 43.3 µs | 45.1 µs | 0.96 |
 
-Allocations (run A): local 297–367 allocs/op (~33–42 KB), relay 123–137
-allocs/op (~49 KB).
+Allocations (run A): local 300–369 allocs/op (~33–41 KB), relay 126–140
+allocs/op (~49–50 KB).
 
-Every ratio is under the 1.50 budget in both runs. The host was busy
-(other agents' test runs): run-to-run spread reached 27% on the local
-leg and 80% on the relay leg, so the per-route numbers are only good
-to about that band. The ratio stays below 1.0 in both runs on every
-route, which is the claim: the seam adds no pathology. Resources and
-the import plan sit closest to 1.0 because the library does the most
-work there (graph hydration and HCL rendering) while the stub core does
-none. As above, no production wall-time claim rides these numbers.
+Every ratio is under the 1.50 budget in both runs. Run-to-run spread
+was at most 11% on the local leg (one `unmanaged-resources` outlier;
+3% otherwise) and 5% on the relay leg. Resources sits at 1.0: the
+local leg does the most work there (two SQL statements plus the graph
+hydration through the runner and the session double) while the stub
+core does none, so local and relay cost the same in-process. The
+import plan is next closest (HCL rendering). The other three routes run
+below 1.0. The claim is that the seam adds no pathology, not that the
+local leg is faster on every route. As above, no production wall-time
+claim rides these numbers.
 
 ### Not measured
 
