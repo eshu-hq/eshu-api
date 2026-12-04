@@ -145,13 +145,14 @@ removed in that bump.
   line, metric or exported span. At the v0.8.1 parent it fails on both
   routes (`logs carry the request-body value "424242"`); at v0.8.2 it
   passes. `TestContentOverflowStoreRecordLive` pins the record itself:
-  exactly one per request, `WARN`, empty SQLSTATE, text withheld. At the
+  exactly one `postgres.store.error` per request, `WARN`, empty
+  SQLSTATE, text starting `driver error text withheld; types=`. At the
   v0.8.1 parent it fails on both routes (level `ERROR`, the number in
-  the text).
+  the text). `TestContentPointReadOverflowLive` is the proof for the
+  point reads below.
 - **Point reads.** `files/read`, `files/lines` (`start_line` and
   `end_line` past `int4`) and `entities/read` write no store record, and
-  the number reaches no log, metric or span:
-  `TestContentPointReadOverflowLive`.
+  the number reaches no log, metric or span.
 - **Live enablement.** Binding
   [eshu-api#69 ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7403888736),
   verbatim:
