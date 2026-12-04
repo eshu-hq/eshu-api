@@ -60,6 +60,7 @@ var packageRegistryChainsAnswered = []packageRegistryParityInput{
 	{"trailing slash envelope", packageRegistryChainsTarget + "/?repository_id=billing&limit=10", EnvelopeMIME},
 	{"v1 alias", "/api/v1/package-registry/dependency-chains?repository_id=billing&limit=10", ""},
 	{"v1 trailing slash", "/api/v1/package-registry/dependency-chains/?repository_id=billing&limit=10", ""},
+	{"subtree probe", packageRegistryChainsTarget + "/probe?repository_id=billing&limit=10", ""},
 }
 
 // packageRegistryChainsEmpty are 200 rows whose consumption page is
