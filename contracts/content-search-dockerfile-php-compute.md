@@ -67,7 +67,9 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`; corpora in
 ## Latency
 
 `TestContentEntityPagesLatencyTable` (manual, gated on `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane
-runs it). Measured at commit `de6e267119f7`. Host: 16-vCPU
+runs it). Measured at commit `de6e267119f7`, before this branch was rebased; no non-test Go
+file of this leaf has changed since (its non-test Go patch is identical), and `main` gained the
+files and entities search flip underneath it. The cells were not re-measured. Host: 16-vCPU
 arm64, go1.26.11, throwaway CI-pinned PostgreSQL 18 on loopback, other idle containers up.
 1-minute load 3.0 at the start of both runs and 2.9 at the end of the second (5-minute load 4.9-5.0),
 with no other test binary running when either started. Two runs: run 1 local lane first, run 2

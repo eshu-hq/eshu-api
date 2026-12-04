@@ -35,7 +35,9 @@ Correction (append-only, dated 2026-12-04, PR-3b): `dockerfile-installs/search` 
 `php-config/search` are now flipped too, so "`dockerfile-installs/search` and `php-config/search`
 still relay to core" above no longer holds. All seven routes are flipped: with its flag on, each
 answers a shared-key request locally (or the local 503 for a missing piece) and never forwards it.
-Live enablement is still blocked.
+Live enablement of every content flag stays blocked until the "Live enablement" conditions in
+`contracts/content-search-files-entities-compute.md` and
+`contracts/content-search-dockerfile-php-compute.md` and the primary re-census are met.
 
 **Pins** (`go.mod`) — `github.com/eshu-hq/eshu/go/coreserve v0.8.0` and `github.com/eshu-hq/eshu/go`
 `v0.0.0-20261202222436-ee2db95fe2ec`. Source paths below are relative to the second module; `Q/`
@@ -376,99 +378,44 @@ Source facts at the pin:
 
 Boxes are ticked when the last content PR merges. This PR (shared boot) proves the fail-on-skip `live-postgres-content` job, the live differential harness over the shared-boot corpus, grant necessity, the panic signals and flag-off.
 
-Each leaf claims the rows for its own routes in its own proof section. The point reads claim theirs
-in "Point reads proof (PR-2)" below. Files and entities search claim theirs in
+Each leaf claims the rows for its own routes in its own proof section: the point reads in
+"Point reads proof (PR-2)" below, files and entities search in
 `contracts/content-search-files-entities-compute.md`, dockerfile-installs and php-config search in
-`contracts/content-search-dockerfile-php-compute.md`. The boxes stay open until every leaf has claimed them.
+`contracts/content-search-dockerfile-php-compute.md`. The last content PR ticked the boxes; the
+evidence for each, and why one stays open, is in
+[`content-census-proof.md`](content-census-proof.md).
 
-- [ ] Flags off: existing suites green; pool source and mux builder never called.
-- [ ] Flag on, shared key: zero core hits with core unreachable; store-query spans present.
-- [ ] Scoped token, OIDC bearer, session cookie still relay; no credential and junk cookie keep the
+- [x] Flags off: existing suites green; pool source and mux builder never called.
+- [x] Flag on, shared key: zero core hits with core unreachable; store-query spans present.
+- [x] Scoped token, OIDC bearer, session cookie still relay; no credential and junk cookie keep the
       local 401.
-- [ ] No other path reaches the content library handler.
-- [ ] Live differential on status, headers, body: success, 400, 404, selector errors, denials, line
+- [x] No other path reaches the content library handler.
+- [x] Live differential on status, headers, body: success, 400, 404, selector errors, denials, line
       clamps, empty ranges, limit, offset, cursor, truncated, budget partials, rerank on and off,
       `rank_cursor` start, resume, 409 and unsupported, trailing slash. Normalize only `elapsed_ms`,
       `overrun_ms`, `Server-Timing` values. The three shared-key identity-lookup cases are excluded.
-- [ ] Grants sufficient; no write privilege. The necessity sweep, per column and function, asserts
+- [x] Grants sufficient; no write privilege. The necessity sweep, per column and function, asserts
       the probe verdict naming the missing object and, with the probe bypassed, a request-time 500
       (42501). Exception: `content` on the unscoped files search answers 200 with snippets omitted
       and the warn log.
-- [ ] Local 503, never a forward: unset DSN, superuser, standby, and (via the boot probe) missing
+- [x] Local 503, never a forward: unset DSN, superuser, standby, and (via the boot probe) missing
       grant and revoked `EXECUTE`.
-- [ ] Panic carve-out: a test pins that the reference mux panics, so a fixed pin fails it; the local
+- [x] Panic carve-out: a test pins that the reference mux panics, so a fixed pin fails it; the local
       lane answers the fixed 500 with zero core hits; flag off answers the relay's 503.
-- [ ] `end_line == start_line - 1` and `start_line >= split count + 1` are in the parity matrix.
-- [ ] On a newline-terminated file, `start_line = line_count + 1` with
+- [x] `end_line == start_line - 1` and `start_line >= split count + 1` are in the parity matrix.
+- [x] On a newline-terminated file, `start_line = line_count + 1` with
       `1 <= end_line <= start_line - 2` is tested as a panic carve-out case.
-- [ ] A recovered panic emits one log, span error and counter with no panic value text; a panic after
+- [x] A recovered panic emits one log, span error and counter with no panic value text; a panic after
       the first write aborts the connection.
-- [ ] Per-op p50/p95 local against relay; pool waits at 2 and 4 connections.
+- [x] Per-op p50/p95 local against relay; pool waits at 2 and 4 connections.
 - [ ] Spans, metrics, logs, with a canary proving no body values leak.
-- [ ] The local lane appends no governance-audit row.
-- [ ] Flag off restores the forward byte for byte.
-- [ ] `live-postgres-content` runs and fails on skip.
+- [x] The local lane appends no governance-audit row.
+- [x] Flag off restores the forward byte for byte.
+- [x] `live-postgres-content` runs and fails on skip.
 
 ### Point reads proof (PR-2: #404, #403, #401)
 
-Live tests in `cmd/eshu-api`, run by `live-postgres-content`. Each per-operation corpus is
-`content_corpus_<op>_test.go`, and every row names its expected status.
-
-- Flags off: `TestContentFlippedRoutesLive` sets each flag to `false`. Each row forwards once,
-  matches a server with no content wiring byte for byte, and builds no library.
-- Flag on with core unreachable: the same test shows every row comes from the library, with zero
-  core contact and the same status, headers and body as the forward, `Deprecation: true` and
-  `Sunset` asserted on both (framing excepted: see "Declared framing delta" in
-  `contracts/content-point-reads-wave.md`). Rollback is the exact inverse of the flag for `/api/v0/`
-  with equal `ESHU_API_V0_SUNSET_DATE` only; see the declared delta under "Env mirroring".
-- Subtree spellings: the wave registers each twin as a subtree pattern, so `POST <route>/x` and
-  `<route>/x/y` reach the local lane. It answers core's standard `404 page not found` (net/http's
-  `text/plain` body and `X-Content-Type-Options: nosniff`) without reaching the library, byte for
-  byte what the forward relays (framing excepted: see "Declared framing delta" in
-  `contracts/content-point-reads-wave.md`) (`TestContentFlippedRoutesLive` subtree subtest,
-  `TestContentDifferentialLive` every-flag-on subtest, `TestContentLocalSubtreeAnswersCoreNotFound`
-  for every route in the table, search routes included).
-- Credentials: scoped token, OIDC bearer and session cookie relay once with core's bytes. No
-  credential and a junk cookie get the dest 401 with no core or library contact.
-- Unset DSN: the route answers the local 503 with no `Retry-After` and no forward.
-- No governance-audit row on the local lane: the guarantee is
-  `TestContentMuxDepsCarryNoResolverOrAudit` (the dest mux is built with no audit appender). The
-  live counts in `TestContentFlippedRoutesLive` and `TestContentDifferentialLive` are observations
-  only: the manifest role holds no `INSERT`, so a wired appender would pass them too.
-- Library differential: `TestContentDifferentialLive` covers success, 400 (malformed, empty,
-  wrong type, missing field), 404, selector forms (id, padded id, name, slug, the `repo_name`,
-  `path` and `local_path` payload keys, the `repository:` and `repo://` canonical prefixes, which
-  run no lookup), a `remote_url` selector that does not match (404), a failed selector lookup
-  (500, a NUL byte PostgreSQL refuses), 409 ambiguous selector and line ranges. Its shared-key
-  subtest checks the library 401 parity on every route. Line ranges cover clamps on both ends, `end_line ==
-  start_line - 1`, `start_line >= split count + 1`, `start_line = line_count + 1` inside a
-  newline-terminated file, the empty file, the unterminated file and the trailing-slash twin. The
-  pinned library mux does not register the twin, so both sides answer it 404. The point reads' 500
-  rows are NUL bytes PostgreSQL refuses.
-- Envelope negotiation: every corpus row runs twice in the library differential and the flipped
-  route proof, plain and with `Accept: application/eshu.envelope+json`. At the pin, 200 and the
-  ambiguous-selector 409 answer the envelope; the library's 400, 404 and 500 stay plain whatever
-  `Accept` says (the files/lines panic 500 is eshu-api's own writer, which does negotiate). The
-  `/api/v1/` alias runs one enveloped row per status.
-- Concurrency: `TestContentFlippedRoutesLive` replays every flipped route's rows, plain and
-  enveloped, from 16 concurrent callers on the default reader pool under `-race`, matching each
-  answer to the forward's.
-- Panic carve-out: `TestContentFilesLinesPanicLive` pins that the reference panics on five rows,
-  including `start_line = line_count + 1` on the newline-terminated file. On those rows the local
-  lane answers the fixed 500 with zero core contact, one counter row, one log line and one span
-  error each. Flag off answers the relay's 503.
-- Signals: `TestContentFlippedTelemetryLive` checks the lane span per call, the library's exported
-  `postgres.query` spans, the reader pool's `content read` store spans (`internal/storespans`,
-  recorded through the request context) and the native `local_ok` series. No request-body canary
-  value reaches logs, metrics or any span exported while the route served.
-- Panic signals in exported spans: the pinned library's own `postgres.query` span ends under the
-  panic (see "Panic containment" for the tracer provider setting). `TestContentFilesLinesPanicLive`
-  fails on any exception event, panic text or request line value in any span exported while the
-  local lane served the panic rows.
-- Error-path spans: the library calls `span.RecordError` on store errors. Core's bounded connector
-  reduces them to the fixed `postgres store statement failed`. The telemetry proof sends NUL-byte
-  canary bodies that take that path and scans every exported span.
-- Latency and pool waits: `TestContentPointReadsLatencyTable` results are in [`content-census-point-read-latency.md`](content-census-point-read-latency.md).
+The list is in [`content-census-proof.md`](content-census-proof.md#point-reads-proof-pr-2-404-403-401).
 
 Added by the ruling amendment:
 
