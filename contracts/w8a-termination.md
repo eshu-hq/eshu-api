@@ -10,6 +10,45 @@ generic proxy). The Compare POST (`POST
 its gap-04 lane and W8a only re-verifies it (see
 `contracts/compare-termination.md`).
 
+## Amendment: four secrets/IAM reads can serve locally
+
+Findings drive PR1 (epic `eshu-hq/eshu-api#69`), under the binding
+arbiter ruling in `docs/decisions/secrets-iam-census.md`, gives four
+wave rows a second terminal behind `ESHU_API_SECRETS_IAM_COMPUTE`
+(default off, read once at boot):
+
+- `GET /api/v0/secrets-iam/identity-trust-chains`
+- `GET /api/v0/secrets-iam/posture-gaps`
+- `GET /api/v0/secrets-iam/privilege-posture-observations`
+- `GET /api/v0/secrets-iam/secret-access-paths`
+
+With the flag on, a shared-key call to one of these PG-only GETs is
+answered by the pinned `coreserve` library mux over the findings
+reader pool (`internal/findingsread`), with zero core calls. It never
+falls back to core: an unmounted library or an unprobed reader
+answers the local 503. The call keeps the one family authorizer
+judgment and runs under a 30 s request budget.
+
+Everything below that states the forward model, core-side authz
+re-judging, unmodified core bytes, or exactly one core call per
+terminated call still holds for these four with the flag off, and for
+foreign credential classes either way: they relay to core, and
+credential-less callers keep the 401. This amendment moves no other
+wave row. Of the other twelve, governance and hosted-readiness have
+their own switch under `ESHU_API_STATUS_COMPUTE`
+(`docs/decisions/status-read-census.md`); the other ten, including
+secrets/IAM `posture-summary`, keep the forward model only.
+
+Proofs: `TestFindingsSelectorFlipsExactlyTheFourRoutes`,
+`TestFindingsFlagOffForwardsByteForByte`,
+`TestZeroCore_SecretsIAMClaims`, `TestSecretsIAMProofRead`,
+`TestSecretsIAMOnUsesNoDefaultClient`,
+`TestSecretsIAMNotReadyNeverRelays`, `TestSecretsIAMParityShaped`,
+and `TestSecretsIAMParityRelayClasses` (all in `api/`). Rollback is
+unsetting the flag; no data migrates. Merging the lane does not
+authorize live enablement: the census "Live-enablement blockers"
+still apply.
+
 ## Pins
 
 Seven deliberate core pins, each recorded byte-identical at the core
@@ -63,16 +102,20 @@ packet, and the suppressions mutation stay relay (or on their tier-C
 lane) with per-route reasons. (`GET /api/v0/iac/resources`
 terminated natively in the W3 lane on its supplemental SearchActive
 pin — see `contracts/iac-read-admission.md`.) The G-a absorption is
-pinned by `TestW8aWaveNeverAbsorbsGraphMetrics`. No direct-store serving (no
-`*WithReadStore`/`*WithQueryer` satisfier) rides this lane: the
-transport is the proven forward model only (dest caller gate +
-family authorizer + bounded no-retry/no-redirect `forwardToCore`,
+pinned by `TestW8aWaveNeverAbsorbsGraphMetrics`. The forward terminal
+(`serveW8aTerminated`) does no direct-store serving (no
+`*WithReadStore`/`*WithQueryer` satisfier): its transport is the
+proven forward model only (dest caller gate + family authorizer +
+bounded no-retry/no-redirect `forwardToCore`,
 credential/body/negotiation intact, core re-judges authz atomically,
-core bytes unmodified).
+core bytes unmodified). The flag-on local terminals are the
+exceptions: the four secrets/IAM reads in the amendment above, and the
+two status rows under their own census.
 
 ## Serving
 
-- Shared-key (`AllScopes`) callers terminate on the native lane:
+- Shared-key (`AllScopes`) callers on the forward terminal terminate
+  on the native lane:
   the family authorizer (`authorizeW8aSharedKey`) runs first, then
   the call crosses the versioned port transport (`forwardToCore` on
   the native lane) with method, path, query, body, negotiation

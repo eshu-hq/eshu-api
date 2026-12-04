@@ -305,8 +305,8 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	// pool (default 2) joins as the ninth primary-line consumer.
 	// The eight sibling defaults (26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 =
 	// 43) already refuse; with the impact reader the full default
-	// set is 45 of 33 (1023), twelve over. The impact source
-	// validates the full nine-term sum as the last opener.
+	// set is 45 of 33 (1023), twelve over. This step leaves out
+	// the code-content reader; the findings step below adds it.
 	if got := PrimaryLine(45).Total(); got != 1023 {
 		t.Fatalf("all nine defaults total = %d, want 1023", got)
 	}
@@ -328,9 +328,8 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	// the repositories reader pool (default 2) joins as the tenth
 	// primary-line consumer. The nine sibling defaults (45) already
 	// refuse; with the repositories reader the full default set is
-	// 47 of 33 (1027), fourteen over. The repositories source
-	// validates the full ten-term sum as the last opener; the
-	// impact source's nine-term check becomes a prefix.
+	// 47 of 33 (1027), fourteen over. This step leaves out the
+	// code-content reader too.
 	if got := PrimaryLine(47).Total(); got != 1027 {
 		t.Fatalf("all ten defaults total = %d, want 1027", got)
 	}
@@ -344,6 +343,28 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	// the share (31 siblings + repositories 2 = 33) passes at 999.
 	if err := PrimaryLine(31 + 2).Validate(); err != nil {
 		t.Fatalf("reduced siblings 31 + repositories 2 = 999 must pass: %v", err)
+	}
+	// Findings drive PR1 (epic eshu-hq/eshu-api#69): the findings
+	// reader pool (default 2) joins as the last primary-line term,
+	// after the repositories reader and the code-content reader the
+	// ten-consumer count above leaves out. With every sibling at its
+	// default the boot's full sum is 49; the findings reader makes it
+	// 51 of 33 (1035), eighteen over. The findings source validates
+	// the full sum as the last opener; the repositories check becomes
+	// a prefix.
+	if got := PrimaryLine(51).Total(); got != 1035 {
+		t.Fatalf("all twelve defaults total = %d, want 1035", got)
+	}
+	if err := PrimaryLine(49 + 2).Validate(); err == nil {
+		t.Fatal("eleven defaults 49 + findings reader 2 = 1035 must refuse")
+	}
+	if spare := PrimaryPerReplicaShare() - 51; spare != -18 {
+		t.Fatalf("share left after all twelve defaults = %d, want -18", spare)
+	}
+	// A boot reduced to fit the share (31 siblings + findings 2 =
+	// 33) passes at 999.
+	if err := PrimaryLine(31 + 2).Validate(); err != nil {
+		t.Fatalf("reduced siblings 31 + findings 2 = 999 must pass: %v", err)
 	}
 }
 

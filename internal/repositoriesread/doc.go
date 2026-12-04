@@ -10,7 +10,7 @@
 // retirement readers, and the manifest dependency store from it
 // (pin serve_router.go). It mirrors internal/impactread. No boot
 // wiring lives here: the boot step that opens this pool, joins
-// the tenth poolbudget term, and hands the handle to the
+// the eleventh poolbudget term, and hands the handle to the
 // repositories mux is
 // cmd/eshu-api/repositories_reader_boot.go; this package serves
 // only behind the repositories compute flag, dark by default.

@@ -60,8 +60,8 @@ type codeFlowReaderRuntime struct {
 // newCodeFlowReaderRuntime returns a runtime over the production
 // seams. It must be built after the supply-chain reader lane,
 // whose pool it budgets with, and before the status reader lane,
-// whose joint check sums its demand into the full primary-line
-// sum.
+// whose joint check sums its demand into the next primary-line
+// prefix.
 func newCodeFlowReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *codeFlowReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -127,8 +127,9 @@ func (rt *codeFlowReaderRuntime) source() (http.Handler, []string, error) {
 //     reader, supply-chain suppression writer — plus this one, in
 //     one SaturatingAdd sum against PrimaryLine().Validate().
 //     Overflow refuses the boot. The code-stores runtime opens after
-//     this lane, then the status reader, then the impact and
-//     repositories readers toward the full eleven-term demand.
+//     this lane, then the status reader, then the impact,
+//     repositories, and findings readers toward the full
+//     twelve-term demand.
 //     This check validates its seven-term prefix, as every
 //     earlier opener validated its own.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned
@@ -251,7 +252,7 @@ func (rt *codeFlowReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
 // demand of the supply-chain suppression writer pool the boot
 // opened, read from the pool's own ceiling; zero when that lane
 // opened nothing. The writer runtime publishes it this way for
-// this lane's full-sum check, exactly as the reader does below.
+// this lane's joint check, exactly as the reader does below.
 func supplyChainSuppressionWriterPerReplicaConns(b *boot) int {
 	if b == nil || b.supplyChainSuppressionWriter == nil || b.supplyChainSuppressionWriter.db == nil {
 		return 0

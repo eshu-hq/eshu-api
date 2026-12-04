@@ -91,8 +91,8 @@ type codeStoresRuntime struct {
 // newCodeStoresRuntime returns a runtime over the production
 // seams. It is built after the code-flow lanes, whose pool its
 // joint check budgets with, and before the status reader lane,
-// whose joint check sums its demand into the final full-sum
-// validation.
+// whose joint check sums its demand; the findings reader lane
+// validates the final full sum.
 func newCodeStoresRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *codeStoresRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -155,10 +155,10 @@ func (rt *codeStoresRuntime) source() (http.Handler, *codeStores, []string, erro
 //     (no primary-line pool open yet, or none while the content
 //     DSN is unset) skips the check — there is no demand to
 //     refuse. The status reader opens after this lane, then the
-//     impact and repositories readers toward the repositories
-//     lane's final full-sum validation; this check validates
-//     its eight-term prefix, as every earlier opener validated
-//     its own. The graph handle's MaxConns joins
+//     impact, repositories, and findings readers toward the
+//     findings lane's final full-sum validation; this check
+//     validates its eight-term prefix, as every earlier opener
+//     validated its own. The graph handle's MaxConns joins
 //     NO primary-line sum: it sizes the Neo4j driver, not Postgres
 //     (its upstream default is 100, which would refuse every boot
 //     on this line); it is logged and exposed for the fleet
@@ -368,7 +368,7 @@ func applyCodeStoresCompute(srv *api.Server, getenv func(string) string, source 
 // codeContentReaderPerReplicaConns is the per-replica demand of the
 // code-content reader pool the boot opened, read from the pool's
 // own ceiling; zero when that lane opened nothing. The status
-// reader sums it into its final full-sum check, exactly as the
+// reader sums it into its joint check, exactly as the
 // code-flow reader does below.
 func codeContentReaderPerReplicaConns(b *boot) int {
 	if b == nil || b.codeStores == nil || b.codeStores.stores == nil || b.codeStores.stores.contentDB == nil {

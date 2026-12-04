@@ -386,9 +386,9 @@ None overturns it. Each needs an answer in the leaf named.
 
 1. **Grant first.** Create the role and the grants above, then set the
    DSN, then set a flag.
-2. **Pool budget.** `internal/poolbudget/primary.go` records 49
-   connections per replica against a share of 33. The findings term
-   adds 2. A read-only census of the primary is required before
+2. **Pool budget.** `internal/poolbudget/primary.go` records 51
+   connections per replica against a share of 33, the findings
+   term's 2 included (eighteen over). A read-only census of the primary is required before
    enabling any pool.
 3. **Tables present.** `iac_reachability_rows` (migration 016) and the
    `infra_resource_entit*` tables (migration 109) must exist in the
