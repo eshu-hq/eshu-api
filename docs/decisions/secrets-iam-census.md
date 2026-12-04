@@ -459,8 +459,9 @@ Merging dark needs none of these; flag ON live needs all.
    incompatible or absent schema.
 4. posture-summary only: recorded owner sign-off extending the
    shared graph credential to this route
-   (`internal/graphread/doc.go`, security boundary), and the graph
-   error sentinel follow-up named under "Error shapes".
+   (`internal/graphread/doc.go`, security boundary; recorded there by
+   the #271 leaf), and the graph error sentinel follow-up named under
+   "Error shapes".
 5. Query plan check for the non-scope anchors on populated data.
 6. Live shared-key proof with the flag ON (PG, and PG plus graph
    for posture-summary).

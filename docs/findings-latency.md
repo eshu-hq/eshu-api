@@ -1,4 +1,4 @@
-# Findings lane latency (secrets/IAM, PR1)
+# Findings lane latency (secrets/IAM)
 
 Findings drive PR1 (epic `eshu-hq/eshu-api#69`, issues #269, #270,
 #272, #273; census `docs/decisions/secrets-iam-census.md`). This
@@ -56,6 +56,51 @@ PostgreSQL statement on the findings pool, and production relay time
 adds core's own handler plus the same statement. No production
 wall-time number rides these results.
 
+## posture-summary (`#271`)
+
+Same metric boundary and relay leg. The local leg
+(`BenchmarkSecretsIAMSummaryLocalRead`) runs the real library over
+the scripted database (`secretsIAMSummarySeed`: five GROUP BY answers)
+and the real `graphread.QueryRunner` on fake sessions (five grant
+statements: scanner, slot, read context, span), derived with the
+findings span name as the boot derives it. The relay leg
+(`BenchmarkSecretsIAMSummaryRelayRead`) is the flag-OFF forward to the
+stub core. Target `?scope_id=S`.
+
+### Measured (2026-12-04, shared host, load avg ~18.6–19.8)
+
+Source: 9674818 plus the bench in the commit that adds this section
+(no production code changed between them). The host was heavily
+loaded by other runs, so spread is wide; three alternating
+local/relay rounds of `-benchtime=2000x -count=3` from one compiled
+test binary:
+
+```bash
+go test -c -o api.test ./api/
+./api.test -test.run '^$' -test.bench 'BenchmarkSecretsIAMSummaryLocalRead$' -test.benchtime=2000x -test.count=3
+./api.test -test.run '^$' -test.bench 'BenchmarkSecretsIAMSummaryRelayRead$' -test.benchtime=2000x -test.count=3
+```
+
+| Round | Local median | Relay median | Ratio |
+|---|---|---|---|
+| 1 | 90.6 µs | 63.5 µs | 1.43 |
+| 2 | 105.3 µs | 75.3 µs | 1.40 |
+| 3 | 96.1 µs | 101.9 µs | 0.94 |
+
+Allocations: local 621–622 allocs/op (~55 KB), relay 128–129 allocs/op
+(~49 KB). Every round stays under the sibling 1.50 bound, but the
+margin is thin and the loaded host makes the upper rounds the ones to
+trust. Re-measure on a quiet host before any flag-ON decision.
+
+The local leg costs more than the list routes (about 18 µs) because it
+runs ten store calls, not one: five summary statements and five graph
+statements, each graph statement with its own scanner pass, read
+context, and slot acquisition. Relay time here excludes core's own
+handler, which runs the same ten statements, so the ratio again shows
+only that the seam adds no pathology. Production local time adds five
+PostgreSQL round trips on the findings pool and five Neo4j round trips
+on the shared graph slots.
+
 ## Not measured
 
 - PostgreSQL time for the four statements on populated data (census
@@ -63,3 +108,7 @@ wall-time number rides these results.
   blocker).
 - Pool wait under contention on the shared findings pool (default 2).
 - Cold-client latency.
+- posture-summary graph time on real `GRANTS_ACCESS_TO` data (no live
+  Neo4j proof in this leaf; the edge count in a real deployment is
+  UNVERIFIED, census "Graph leg"), and graph slot wait when the impact
+  or code lanes hold the shared cap.

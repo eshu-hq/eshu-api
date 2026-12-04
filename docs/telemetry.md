@@ -533,7 +533,9 @@ statement (`admin delta-union primary-check`, `active-generations`,
 `graphread.delta_union_graph_files` per repository read.
 The flag-on impact lane's graph reads file
 `graphread.impact_graph_query` (`neo4j`/`read`) once per
-driver statement attempt.
+driver statement attempt. The flag-on secrets/IAM posture-summary
+graph leg files `graphread.findings_graph_query` (`neo4j`/`read`)
+the same way, on the same shared runner and statement cap.
 A flag-on admin mutation lane adds one `admin mutation lane request`
 line per request, keyed on the same correlation ID. It carries
 `operation`, `result` (the counter label), `status`, `duration_ms`, and
@@ -606,20 +608,26 @@ sibling reader lanes. The code-flow reader pool logs
 mutation probe lines with `role` `code-flow reader`. Its gauges
 and `eshu_api_db_pool_connect_failures_total` register under
 `pool="code_flow_read"`.
-The flag-on findings lanes (findings drive PR1: the four
-Postgres-only secrets/IAM GETs) add no log line of their own per
+The flag-on findings lanes (findings drive: the five secrets/IAM
+GETs) add no log line of their own per
 query. The request line files its dispatch outcome on the native lane
 under family `secrets_iam`: `local_ok` for every library answer except
 a `503`, `local_503` for the not-configured answer (no library, no
-probed reader), `local_retryable_503` when the 30 s request budget
-expires with nothing written (`Retry-After: 1`) or the library's 503 carries
-`Retry-After`, and `denied` on the family authorizer's deny branch,
-with `core_latency_ms` 0. A PostgreSQL leg the budget cancels
-answers the library's fixed `500` and files `local_ok`, as on the
-sibling lanes; watch the status code and the `findings read` span
-duration for store stalls, not the outcome label. Its store span is one `postgresql/read` per
+probed reader, or no graph for `posture-summary`),
+`local_retryable_503` when the 30 s request budget expires with nothing
+written (`Retry-After: 1`) or the library's 503 carries `Retry-After`
+(the graph-unavailable answer of `posture-summary` does), and `denied`
+on the family authorizer's deny branch, with `core_latency_ms` 0. A
+PostgreSQL leg the budget cancels answers the library's fixed `500` and
+files `local_ok`, as on the sibling lanes; watch the status code and
+the `findings read` span duration for store stalls, not the outcome
+label. A `posture-summary` graph deadline (504) files `local_ok`, like
+every non-503 library answer. Its store spans are one `postgresql/read` per
 statement the library runs (`findings read`, emitted at the pool
-connector; one per list request, none on a 401 or a local 503).
+connector; one per list request, five per `posture-summary`) and, for
+`posture-summary`, one `neo4j/read` `graphread.findings_graph_query`
+per graph statement attempt (five on success; none on a 401 or a local
+503).
 Core's handlers also open their own route spans. The findings reader
 pool logs `findings reader pool configured` with `per_replica_conns`
 and `primary_line_total` at boot; its schema probe logs `findings

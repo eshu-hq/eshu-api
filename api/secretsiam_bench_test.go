@@ -65,3 +65,38 @@ func BenchmarkSecretsIAMRelayRead(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkSecretsIAMSummaryLocalRead measures the flag-ON summary
+// (#271): five GROUP BY statements on the scripted database and five
+// grant statements through the real graphread QueryRunner (scanner,
+// slot, span) on fake sessions. Graph server time is excluded like PG
+// time.
+func BenchmarkSecretsIAMSummaryLocalRead(b *testing.B) {
+	library := secretsIAMSummaryMux(b, secretsIAMSummarySeed(), &secretsIAMGraphFake{})
+	_, handler, core, _ := secretsIAMServer(b, library, true)
+	if rec := secretsIAMBenchGet(b, handler, secretsIAMPostureSummaryTarget); rec.Code != http.StatusOK || core.hits != 0 {
+		b.Fatalf("warmup local = %d with %d core hits, want the local 200", rec.Code, core.hits)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		secretsIAMBenchGet(b, handler, secretsIAMPostureSummaryTarget)
+	}
+}
+
+// BenchmarkSecretsIAMSummaryRelayRead measures the flag-OFF summary
+// forward through the same chain.
+func BenchmarkSecretsIAMSummaryRelayRead(b *testing.B) {
+	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
+	upstream := newLingerServer(b, core.handler())
+	b.Cleanup(upstream.Close)
+	handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	if rec := secretsIAMBenchGet(b, handler, secretsIAMPostureSummaryTarget); rec.Code != http.StatusOK || core.hits != 1 {
+		b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		secretsIAMBenchGet(b, handler, secretsIAMPostureSummaryTarget)
+	}
+}
