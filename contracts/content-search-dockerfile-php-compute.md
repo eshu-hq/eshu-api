@@ -60,10 +60,11 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`; corpora in
 ## Latency
 
 `TestContentEntityPagesLatencyTable` (manual, gated on `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane
-runs it). Host: 16-vCPU arm64, go1.26.11, throwaway CI-pinned PostgreSQL 18 on loopback, measured at
-commit `173f958`, 1-minute load 2.3-2.8, other idle containers up. Two runs: run 1 local lane first,
-run 2 relay first (`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`). Each cell is run 1 / run 2: 50 warm-up
-calls, then 512 timed calls. Reference pool: 30 open / 10 idle.
+runs it). Host: 16-vCPU arm64, go1.26.11, throwaway CI-pinned PostgreSQL 18 on loopback, measured on
+this change before its rebase onto main, with the same production code, 1-minute load 2.3-2.8, other
+idle containers up. Two runs: run 1 local lane first, run 2 relay first
+(`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`). Each cell is run 1 / run 2: 50 warm-up calls, then 512 timed
+calls. Reference pool: 30 open / 10 idle.
 
 ```sh
 ESHU_CONTENT_LATENCY_PG_DSN=... go test ./cmd/eshu-api/ \
@@ -81,13 +82,11 @@ ESHU_CONTENT_LATENCY_PG_DSN=... go test ./cmd/eshu-api/ \
 | php-config/search | 4 | 1 | 0.061 / 0.060 | 0.080 / 0.076 | 0.104 / 0.102 | 0.131 / 0.128 | 0 / 0 | 0s / 0s | 0 / 0 | 0 / 0 |
 | php-config/search | 4 | 16 | 0.266 / 0.247 | 0.850 / 0.822 | 0.345 / 0.305 | 1.465 / 1.583 | 500 / 497 | 129.809ms / 123.586ms | 0 / 0 | 12 / 11 |
 
-Sequential calls: local p50 is lower than or equal to the relay's. At 16 callers on the default 2
-connections the local lane is slower than the relay on files and entities search (p50 higher in 18
-of 20 comparisons across 2 and 4 connections; worst cell p95 20.1 ms against 3.2 ms, unscoped
-entities search) and on dockerfile-installs and php-config p50; at 4 connections dockerfile-installs
-and php-config p50 is lower locally. The local lane queues on its reader pool; the reference pool
-(30 open, 10 idle) never waited. Loopback relay, tiny corpus, two runs: this says nothing about
-production latency.
+Sequential calls: local p50 is lower than the relay's on both routes at 2 and 4 connections. At 16
+callers on the default 2 connections the relay's p50 is lower than the local lane's on both routes;
+at 4 connections local p50 and p95 are lower on both. The local lane queues on its reader pool; the
+reference pool (30 open, 10 idle) never waited. Loopback relay, tiny corpus, two runs: this says
+nothing about production latency.
 
 Pool sizing: `eshu-hq/eshu-api#720`.
 
@@ -128,5 +127,10 @@ the forward's: a fixed 500 on both sides.
   > No content search flag (`ESHU_API_CONTENT_FILES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_DOCKERFILE_INSTALLS_SEARCH_COMPUTE`, `ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE`) is turned on in any environment until eshu-api `main` pins a `go/coreserve` tag whose parent contains the eshu-hq/eshu#12063 fix, the log carve-out section and its test are removed in that bump, and the deployed build's boot probe answers compatible against the target database's migration ledger. Until then a shared-key caller can write `ERROR` records that quote a cursor integer.
 
   `ESHU_QUERY_PROFILE` is unset or `production` on core-api; otherwise every enveloped content answer differs from core's in `truth.profile`.
+
+  Latency and pool condition: before any content flag goes on live, record
+  the chosen `ESHU_API_CONTENT_READ_MAX_CONNS`, its pool-budget arithmetic
+  and a harness run at expected peak concurrency on #69
+  ([ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563)).
 
 Proof: `TestContentStoreErrorLogCarveOutLive`.
