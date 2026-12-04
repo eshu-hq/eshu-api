@@ -77,16 +77,19 @@ func TestFindingsReaderLive(t *testing.T) {
 	})
 
 	t.Run("granted columns read and everything else is 42501", func(t *testing.T) {
+		// The role holds the family union (secrets/IAM and
+		// documentation), so the granted set is the union's columns.
 		granted := []string{
-			`SELECT fact_id, fact_kind, generation_id, is_tombstone, payload, scope_id FROM fact_records`,
-			`SELECT active_generation_id, scope_id FROM ingestion_scopes`,
+			`SELECT fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_record_id, source_system, source_uri FROM fact_records`,
+			`SELECT active_generation_id, payload, scope_id, source_key, status FROM ingestion_scopes`,
 			`SELECT generation_id, scope_id, status FROM scope_generations`,
 		}
 		denied := []string{
 			`SELECT stable_fact_key FROM fact_records`,
-			`SELECT source_uri FROM fact_records`,
-			`SELECT payload FROM ingestion_scopes`,
-			`SELECT source_key FROM ingestion_scopes`,
+			`SELECT ingested_at FROM fact_records`,
+			`SELECT source_fact_key FROM fact_records`,
+			`SELECT partition_key FROM ingestion_scopes`,
+			`SELECT collector_kind FROM ingestion_scopes`,
 			`SELECT trigger_kind FROM scope_generations`,
 			`SELECT payload FROM scope_generations`,
 			`SELECT count(*) FROM content_files`,

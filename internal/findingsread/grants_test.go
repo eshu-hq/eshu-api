@@ -70,13 +70,53 @@ func TestSecretsIAMGrantsRenderTheCensus(t *testing.T) {
 	}
 }
 
-// TestGrantsIsTheFamilyUnion pins the role manifest at this PR: only
-// the secrets/IAM family has landed, so the union renders exactly
-// its census. A later family's manifest widens this set in its own
-// PR, with its own pin.
-func TestGrantsIsTheFamilyUnion(t *testing.T) {
-	want := slices.Clone(secretsIAMWant)
+// documentationWant is the census rendering of the documentation
+// family (docs/decisions/documentation-census.md "Grant manifest"):
+// USAGE on public plus column-level SELECT on the 18 columns Q1–Q13
+// reference anywhere in their bodies.
+var documentationWant = []string{
+	`GRANT SELECT ("active_generation_id", "payload", "scope_id", "source_key", "status") ON TABLE "public"."ingestion_scopes" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "source_record_id", "source_system", "source_uri") ON TABLE "public"."fact_records" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("generation_id", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_findings_read"`,
+	`GRANT USAGE ON SCHEMA "public" TO "eshu_api_findings_read"`,
+}
+
+// TestDocumentationGrantsRenderTheCensus pins the documentation family
+// manifest: every row renders through core's Statement and the
+// rendered set is the census exactly.
+func TestDocumentationGrantsRenderTheCensus(t *testing.T) {
+	want := slices.Clone(documentationWant)
 	slices.Sort(want)
+	if got := renderAll(t, DocumentationGrants()); !slices.Equal(got, want) {
+		t.Fatalf("documentation grants =\n%v\nwant\n%v", got, want)
+	}
+	for _, g := range DocumentationGrants() {
+		if g.Kind == coreserve.AdminMutationObjectTable && !slices.IsSorted(g.Columns) {
+			t.Errorf("table %s: columns %v are not sorted", g.Table, g.Columns)
+		}
+	}
+}
+
+// unionWant is the role manifest with the secrets/IAM and
+// documentation families landed: documentation's columns are a
+// superset of secrets/IAM's on every shared table, so the union renders
+// the documentation census.
+var unionWant = documentationWant
+
+// TestGrantsIsTheFamilyUnion pins the role manifest at this PR: the
+// secrets/IAM and documentation families have landed, so the union is
+// their column union. A later family's manifest widens this set in its
+// own PR, with its own pin.
+func TestGrantsIsTheFamilyUnion(t *testing.T) {
+	want := slices.Clone(unionWant)
+	slices.Sort(want)
+	names := []string{}
+	for _, family := range familyManifests() {
+		names = append(names, family.name)
+	}
+	if !slices.Equal(names, []string{"secrets-iam", "documentation"}) {
+		t.Fatalf("landed families = %v, want [secrets-iam documentation]", names)
+	}
 	if got := renderAll(t, Grants()); !slices.Equal(got, want) {
 		t.Fatalf("Grants =\n%v\nwant\n%v", got, want)
 	}
@@ -150,7 +190,7 @@ func TestUnionGrantsIsADeterministicColumnUnion(t *testing.T) {
 // cannot widen the census the probe and fixture read.
 func TestGrantsReturnsADeepCopy(t *testing.T) {
 	for name, get := range map[string]func() []coreserve.AdminMutationGrant{
-		"Grants": Grants, "SecretsIAMGrants": SecretsIAMGrants,
+		"Grants": Grants, "SecretsIAMGrants": SecretsIAMGrants, "DocumentationGrants": DocumentationGrants,
 	} {
 		got := get()
 		for i := range got {
