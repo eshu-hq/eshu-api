@@ -4,7 +4,7 @@
 package main
 
 // Content reader runtime seams (epic eshu-hq/eshu-api#69 content
-// section): the memoized source, the thirteen-term primary-line budget
+// section): the memoized source, the fourteen-term primary-line budget
 // (this lane opens last, so it validates the full sum), the probe
 // policy and its closed reasons, the telemetry reuse order, and the
 // boot refusals. Mirrors the repositories reader suite
@@ -205,21 +205,27 @@ func TestContentReaderSourceRefusals(t *testing.T) {
 		"joint over share": {
 			map[string]string{contentread.MaxConnsEnv: "8"},
 			contentPredecessors{writer: 16, collector: 4, supply: 2, suppression: 2, codeFlow: 2, status: 2, impact: 2},
-			"auth 0 + adminwrite 16 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 2 + impact reader 2 + repositories reader 0 + findings reader 0 + content reader 8",
+			"auth 0 + adminwrite 16 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 2 + impact reader 2 + repositories reader 0 + findings reader 0 + package registry reader 0 + content reader 8",
 		},
 		// Without the repositories term this sum is exactly the 33
-		// share; its 2 connections tip the thirteen-term sum over.
+		// share; its 2 connections tip the fourteen-term sum over.
 		"repositories tips the sum": {
 			map[string]string{contentread.MaxConnsEnv: "2"},
 			contentPredecessors{writer: 14, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2},
-			"+ impact reader 2 + repositories reader 2 + findings reader 0 + content reader 2",
+			"+ impact reader 2 + repositories reader 2 + findings reader 0 + package registry reader 0 + content reader 2",
 		},
-		// The same 33 without the findings term; the findings reader,
-		// which opens just before this lane, tips it over.
+		// The same 33 without the findings term, which tips it over.
 		"findings tips the sum": {
 			map[string]string{contentread.MaxConnsEnv: "2"},
 			contentPredecessors{writer: 14, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, findings: 2},
-			"+ repositories reader 0 + findings reader 2 + content reader 2",
+			"+ repositories reader 0 + findings reader 2 + package registry reader 0 + content reader 2",
+		},
+		// The same 33; the package-registry term, opened just before
+		// this lane, tips it over.
+		"package registry tips the sum": {
+			map[string]string{contentread.MaxConnsEnv: "2"},
+			contentPredecessors{writer: 14, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, packageRegistry: 2},
+			"+ findings reader 0 + package registry reader 2 + content reader 2",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -238,10 +244,10 @@ func TestContentReaderSourceRefusals(t *testing.T) {
 // contentPredecessors is the per-replica demand of every earlier
 // primary-line pool, attached to a test boot as fake pools.
 type contentPredecessors struct {
-	auth, writer, delta, collector, supply int
-	suppression                            int
-	codeFlow, codeContent, status, impact  int
-	repositories, findings                 int
+	auth, writer, delta, collector, supply  int
+	suppression                             int
+	codeFlow, codeContent, status, impact   int
+	repositories, findings, packageRegistry int
 }
 
 func (p contentPredecessors) attach(t *testing.T, b *boot) {
@@ -294,22 +300,25 @@ func (p contentPredecessors) attach(t *testing.T, b *boot) {
 	if p.findings > 0 {
 		b.findingsReader = &findingsReaderRuntime{db: statusFakePool(t, p.findings)}
 	}
+	if p.packageRegistry > 0 {
+		b.packageRegistryReader = &packageRegistryReaderRuntime{db: statusFakePool(t, p.packageRegistry)}
+	}
 }
 
-// TestContentReaderThirteenTermBoundary pins the full primary-line
-// sum at the share, in boot order: auth 4 + adminwrite 6 +
+// TestContentReaderFourteenTermBoundary pins the full primary-line
+// sum at the share, in boot order: auth 4 + adminwrite 4 +
 // delta-union 3 + collector-failure 2 + supply-chain 2 + suppression
 // 2 + code-flow 2 + code-content 2 + status 2 + impact 2 +
-// repositories 2 + findings 2 + content 2 = 33 still wires the pool.
-// Every term is nonzero, so dropping any one of the thirteen logs a
-// smaller total.
-func TestContentReaderThirteenTermBoundary(t *testing.T) {
+// repositories 2 + findings 2 + package registry 2 + content 2 = 33
+// still wires the pool. Every term is nonzero, so dropping any one of
+// the fourteen logs a smaller total.
+func TestContentReaderFourteenTermBoundary(t *testing.T) {
 	t.Parallel()
 
 	rt, b, logs, _, _ := newTestContentReaderRuntime(t, contentReaderEnv(nil))
-	contentPredecessors{auth: 4, writer: 6, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2, findings: 2}.attach(t, b)
+	contentPredecessors{auth: 4, writer: 4, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2, findings: 2, packageRegistry: 2}.attach(t, b)
 	if reader, missing, err := rt.source(); err != nil || reader == nil || len(missing) != 0 {
-		t.Fatalf("source = (%v, %v, %v), want the thirteen-term sum of 33 to pass", reader, missing, err)
+		t.Fatalf("source = (%v, %v, %v), want the fourteen-term sum of 33 to pass", reader, missing, err)
 	}
 	// The log carries the fleet connection total, so it pins the sum
 	// at the share: any dropped or shrunk term logs a smaller one.
@@ -377,6 +386,9 @@ func TestContentReaderReusesBootTelemetry(t *testing.T) {
 			b.repositoriesReader = &repositoriesReaderRuntime{tel: tel}
 		},
 		"findings reader": func(b *boot, tel *telemetry) { b.findingsReader = &findingsReaderRuntime{tel: tel} },
+		"package registry reader": func(b *boot, tel *telemetry) {
+			b.packageRegistryReader = &packageRegistryReaderRuntime{tel: tel}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -430,6 +442,26 @@ func TestContentReaderBootRefusals(t *testing.T) {
 			t.Fatalf("err = %v, want the telemetry refusal", err)
 		}
 	})
+}
+
+func TestPackageRegistryReaderPerReplicaConns(t *testing.T) {
+	t.Parallel()
+
+	if got := packageRegistryReaderPerReplicaConns(nil); got != 0 {
+		t.Fatalf("nil boot = %d, want 0", got)
+	}
+	b := &boot{}
+	if got := packageRegistryReaderPerReplicaConns(b); got != 0 {
+		t.Fatalf("no lane = %d, want 0", got)
+	}
+	b.packageRegistryReader = &packageRegistryReaderRuntime{}
+	if got := packageRegistryReaderPerReplicaConns(b); got != 0 {
+		t.Fatalf("lane without a pool = %d, want 0", got)
+	}
+	b.packageRegistryReader = &packageRegistryReaderRuntime{db: statusFakePool(t, 2)}
+	if got := packageRegistryReaderPerReplicaConns(b); got != 2 {
+		t.Fatalf("open pool = %d, want the pool ceiling", got)
+	}
 }
 
 func TestContentLaneReader(t *testing.T) {

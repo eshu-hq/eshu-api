@@ -69,10 +69,10 @@ type contentReaderRuntime struct {
 }
 
 // newContentReaderRuntime returns a runtime over the production seams.
-// It must be built after the findings reader lane, whose pool it
-// budgets with: it opens last among the reader lanes, so its joint
-// check validates the final full thirteen-term primary-line sum (the
-// findings lane's twelve-term check becomes a prefix).
+// It must be built after the package-registry reader lane, whose pool
+// it budgets with: it opens last among the reader lanes, so its joint
+// check validates the final full fourteen-term primary-line sum (the
+// package-registry lane's thirteen-term check becomes a prefix).
 func newContentReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *contentReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -98,7 +98,7 @@ func (rt *contentReaderRuntime) source() (*contentReader, []string, error) {
 
 // contentPrimaryLine returns the primary-line terms the boot opened
 // before this lane, in open order, plus this lane's ceiling last: the
-// full thirteen-term sum, because the content reader opens last.
+// full fourteen-term sum, because the content reader opens last.
 func (rt *contentReaderRuntime) contentPrimaryLine(own int) []primaryLineTerm {
 	writers := 0
 	if m := rt.b.adminMutation; m != nil {
@@ -117,6 +117,7 @@ func (rt *contentReaderRuntime) contentPrimaryLine(own int) []primaryLineTerm {
 		{"impact reader", impactReaderPerReplicaConns(rt.b)},
 		{"repositories reader", repositoriesReaderPerReplicaConns(rt.b)},
 		{"findings reader", findingsReaderPerReplicaConns(rt.b)},
+		{"package registry reader", packageRegistryReaderPerReplicaConns(rt.b)},
 		{"content reader", own},
 	}
 }
@@ -130,9 +131,10 @@ func (rt *contentReaderRuntime) contentPrimaryLine(own int) []primaryLineTerm {
 //     delta-union reader, collector-failure reader, supply-chain
 //     reader, supply-chain suppression writer, code-flow reader,
 //     code-content reader, status reader, impact reader, repositories
-//     reader, findings reader — plus this one. Overflow refuses the
-//     boot. This lane opens last, so it validates the full
-//     thirteen-term sum; every earlier opener validates its prefix.
+//     reader, findings reader, package-registry reader — plus this
+//     one. Overflow refuses the boot. This lane opens last, so it
+//     validates the full fourteen-term sum; every earlier opener
+//     validates its prefix.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting
@@ -240,9 +242,9 @@ func probeContentRole(ctx context.Context, probe func(context.Context, *sql.DB) 
 // the supply-chain reader's, else the supply-chain suppression
 // writer's, else the code-flow reader's, else the code-stores
 // runtime's, else the status reader's, else the impact reader's, else
-// the repositories reader's, else the findings reader's, and otherwise
-// builds lane-owned providers whose closer it records. owned reports
-// the last case.
+// the repositories reader's, else the findings reader's, else the
+// package-registry reader's, and otherwise builds lane-owned providers
+// whose closer it records. owned reports the last case.
 func (rt *contentReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
 	if lib := rt.b.libraryAuth; lib != nil && lib.telemetry != nil {
 		return lib.telemetry, false, nil
@@ -277,6 +279,9 @@ func (rt *contentReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
 	if fr := rt.b.findingsReader; fr != nil && fr.tel != nil {
 		return fr.tel, false, nil
 	}
+	if pr := rt.b.packageRegistryReader; pr != nil && pr.tel != nil {
+		return pr.tel, false, nil
+	}
 	tel, err := rt.buildTelemetry(rt.getenv, rt.log)
 	if err != nil {
 		return nil, false, fmt.Errorf("otel providers: %w", err)
@@ -300,4 +305,15 @@ func contentLaneReader(source contentReaderSource) (*contentReader, []string, er
 		missing = []string{"content reader (source returned none)"}
 	}
 	return reader, missing, nil
+}
+
+// packageRegistryReaderPerReplicaConns is the per-replica demand of
+// the package-registry reader pool the boot opened, read from the
+// pool's own ceiling so the content joint check needs no second
+// config load; zero when the package-registry lane opened no pool.
+func packageRegistryReaderPerReplicaConns(b *boot) int {
+	if b == nil || b.packageRegistryReader == nil || b.packageRegistryReader.db == nil {
+		return 0
+	}
+	return b.packageRegistryReader.db.Stats().MaxOpenConnections
 }

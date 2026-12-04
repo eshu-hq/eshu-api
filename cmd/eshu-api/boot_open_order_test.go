@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/failureread"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/impactread"
+	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
 	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
 	"github.com/eshu-hq/eshu-api/internal/statusread"
 	"github.com/eshu-hq/eshu-api/internal/supplyread"
@@ -56,6 +57,7 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 	{"impact reader", api.ImpactComputeEnvVar, impactread.DSNEnv, impactread.MaxConnsEnv, "impact_read", nil},
 	{"repositories reader", api.RepositoriesComputeEnvVar, repositoriesread.DSNEnv, repositoriesread.MaxConnsEnv, "repositories_read", nil},
 	{"findings reader", api.SecretsIAMComputeEnvVar, findingsread.DSNEnv, findingsread.MaxConnsEnv, "findings_read", nil},
+	{"package registry reader", api.PackageRegistryComputeEnvVar, packageregistryread.DSNEnv, packageregistryread.MaxConnsEnv, "package_registry_read", nil},
 	{"content reader", api.ContentFilesReadComputeEnvVar, contentread.DSNEnv, contentread.MaxConnsEnv, "content_read", nil},
 }
 
