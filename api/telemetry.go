@@ -6,6 +6,7 @@ package api
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"sync"
 	"time"
 )
@@ -60,6 +61,9 @@ type telemetrySnapshot struct {
 
 	// terminalFailureReads is by operation, then result.
 	terminalFailureReads map[string]map[string]uint64
+
+	// contentPanics is by content route path.
+	contentPanics map[string]uint64
 }
 
 // Telemetry is the in-process destination signal registry behind
@@ -114,6 +118,11 @@ type Telemetry struct {
 	// terminal-failure read by closed operation and result (see
 	// api/terminal_failure_reads_observe.go).
 	terminalFailureReads map[string]map[string]uint64
+
+	// contentPanics files one count per contained content library
+	// panic by route path (see api/content_panic.go). Allocated on
+	// first use.
+	contentPanics map[string]uint64
 }
 
 // NewTelemetry builds a registry that logs request lines through
@@ -324,6 +333,9 @@ func (t *Telemetry) snapshot() telemetrySnapshot {
 			copied[result] = count
 		}
 		snap.terminalFailureReads[operation] = copied
+	}
+	if len(t.contentPanics) > 0 {
+		snap.contentPanics = maps.Clone(t.contentPanics)
 	}
 	snap.auditDrops = t.auditDrops
 	snap.auditDroppedEvents = t.auditDroppedEvents

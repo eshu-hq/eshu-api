@@ -128,9 +128,10 @@ func (rt *codeFlowReaderRuntime) source() (http.Handler, []string, error) {
 //     one SaturatingAdd sum against PrimaryLine().Validate().
 //     Overflow refuses the boot. The code-stores runtime opens after
 //     this lane, then the status reader, then the impact,
-//     repositories, findings, and package-registry readers toward
-//     the full thirteen-term demand. This check validates its
-//     seven-term prefix, as every earlier opener validated its own.
+//     repositories, findings, package-registry, and content readers
+//     toward the full fourteen-term demand.
+//     This check validates its seven-term prefix, as every
+//     earlier opener validated its own.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned
 //     providers whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector (inside

@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package contentread owns the content reader pool and the
+// least-privilege grant manifest of its role (epic eshu-hq/eshu-api#69
+// content section, #400-#406; binding ruling on #69, comment
+// 7397169629; record docs/decisions/content-census.md): one pool for
+// the seven content POSTs, handed to the pinned coreserve.NewCoreServeMux
+// as CoreServeDeps.DB, which builds core's content reader and
+// ContentHandler from it. No boot wiring lives here: the boot step is
+// cmd/eshu-api/content_boot.go. It opens this pool only when a content
+// compute flag is on, the local embedder value is valid, a shared key is
+// configured and the DSN is set. Before opening it, the boot checks the
+// fourteenth and last poolbudget term; after opening it, the boot probes
+// the role and builds the mux only after a compatible probe. This package
+// serves only behind those flags, dark by default.
+//
+// The reads themselves are core's: the library mux runs core's content
+// handlers at the pinned parent, so this package keeps no copy of any
+// query. What the host owns here:
+//
+//   - The pool. One lazily connecting, primary-pinned *sql.DB opened
+//     through adminwrite.OpenPinnedWith, so the superuser, standby, and
+//     read-only refusals and the forced search_path=public have one
+//     implementation. The pin forces no read-only session: write
+//     refusal rests on the grants alone (the live proof checks it).
+//     Every statement emits one "content read" postgresql/read span
+//     (codeflowread's connector shape). Connect errors are a
+//     ConnectError with fixed text and a closed reason, counted by the
+//     boot on the content_read pool label. The code-content pool is
+//     not reused: it is graph-coupled and over-granted for this family.
+//   - The grant manifest (Grants) and boot probe (Probe). coreserve
+//     v0.8.0 exports no content-read manifest, so the rows are
+//     dest-authored in core's grant vocabulary: column SELECT on
+//     content_files, content_entities, ingestion_scopes, and
+//     content_substring_index_state, plus EXECUTE on all three
+//     readiness functions, including
+//     eshu_require_content_lower_trgm_index_ready, which the
+//     code-content manifest omits. Probe is the dest-owned presence,
+//     privilege, and minimal-shape probe with compatible, incompatible,
+//     and absent verdicts. grants_pin_test.go digest-pins every core
+//     file the census rests on and asserts the parent and coreserve
+//     module versions by name, so any bump or edit fails a test here
+//     until the legs are re-censused.
+//
+// Live enablement stays blocked on the read-only primary re-census
+// (internal/poolbudget): the content reader is the fourteenth and
+// last primary-line term, and the full default demand (55) does not
+// fit the 33 share.
+package contentread

@@ -5,9 +5,10 @@ package main
 
 // Package-registry reader runtime seams (epic eshu-hq/eshu-api#69,
 // #248-#254): the memoized source, the thirteen-term primary-line
-// budget (this lane opens last, after the findings reader, so it is
-// the final full-sum validator), the probe policy and its closed reasons, the
-// telemetry reuse order, and the boot refusals. Mirrors the
+// budget (this lane opens after the findings reader and before the
+// content reader, so it validates the thirteen-term prefix), the
+// probe policy and its closed reasons, the telemetry reuse order, and
+// the boot refusals. Mirrors the
 // repositories reader suite (repositories_reader_boot_seams_test.go).
 
 import (
@@ -260,11 +261,12 @@ func TestPackageRegistryReaderSourceRefusals(t *testing.T) {
 	}
 }
 
-// TestPackageRegistryReaderThirteenTermBoundary pins the full
-// primary-line sum at the share: 10 + 3 + 2 + 2 + 2 + 2 + 0 + 2 +
-// 2 + 2 + 2 + 4 = 33 still wires the pool (the auth and code-content
-// lanes opened nothing here), and the final full-sum validator sees
-// every term, the findings reader's included.
+// TestPackageRegistryReaderThirteenTermBoundary pins the
+// thirteen-term primary-line prefix at the share: 10 + 3 + 2 + 2 +
+// 2 + 2 + 0 + 2 + 2 + 2 + 2 + 4 = 33 still wires the pool (the auth
+// and code-content lanes opened nothing here), and this prefix check
+// sees every earlier term, the findings reader's included (the
+// content lane validates the full sum).
 func TestPackageRegistryReaderThirteenTermBoundary(t *testing.T) {
 	t.Parallel()
 

@@ -91,7 +91,7 @@ type codeStoresRuntime struct {
 // newCodeStoresRuntime returns a runtime over the production
 // seams. It is built after the code-flow lanes, whose pool its
 // joint check budgets with, and before the status reader lane,
-// whose joint check sums its demand; the findings reader lane
+// whose joint check sums its demand; the content reader lane
 // validates the final full sum.
 func newCodeStoresRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *codeStoresRuntime {
 	if log == nil {
@@ -155,8 +155,8 @@ func (rt *codeStoresRuntime) source() (http.Handler, *codeStores, []string, erro
 //     (no primary-line pool open yet, or none while the content
 //     DSN is unset) skips the check — there is no demand to
 //     refuse. The status reader opens after this lane, then the
-//     impact, repositories, findings, and package-registry readers
-//     toward the package-registry lane's final full-sum validation;
+//     impact, repositories, findings, package-registry, and content
+//     readers toward the content lane's final full-sum validation;
 //     this check validates its eight-term prefix, as every earlier
 //     opener validated its own. The graph handle's MaxConns joins
 //     NO primary-line sum: it sizes the Neo4j driver, not Postgres

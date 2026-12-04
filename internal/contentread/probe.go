@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package contentread
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"slices"
+	"strings"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+)
+
+// The boot schema probe is dest-owned, exactly as in
+// internal/impactread and internal/repositoriesread: core's grant
+// vocabulary for the manifest, a dest-owned privilege-and-presence
+// probe over the census, and the digest pin in grants_pin_test.go
+// forcing a re-census on a bump. coreserve's ProbeAdminMutationSchema
+// is not used: it also judges the migration ledger (a role reading
+// only content tables has no business holding eshu_schema_migrations)
+// and refuses any column outside its generated shape catalog. If a
+// later coreserve pin exports a content manifest with a probe that
+// judges exactly it, this probe retires in favor of core's.
+
+// Verdict is the closed boot-probe outcome vocabulary.
+type Verdict string
+
+const (
+	// VerdictCompatible means every census table and column exists
+	// and the session role holds every census privilege.
+	VerdictCompatible Verdict = "compatible"
+	// VerdictIncompatible means the census tables exist but a column
+	// or a privilege is missing: the role is misprovisioned for the
+	// schema that is there.
+	VerdictIncompatible Verdict = "incompatible"
+	// VerdictAbsent means a census table does not exist: the schema
+	// the lane reads is not present (behind the pinned migrations
+	// or the wrong database).
+	VerdictAbsent Verdict = "absent"
+)
+
+// Report is one probe outcome. Missing names only census tables,
+// columns, and functions (a closed vocabulary from Grants and
+// censusFunctions), never driver text, a role name, or DSN text, so
+// the boot may log and surface it.
+type Report struct {
+	// Verdict is the closed outcome.
+	Verdict Verdict
+	// Missing lists, sorted, "schema <name>" for a missing USAGE
+	// privilege, "table <name>" for an absent table or a mis-shaped
+	// census object (relkind outside 'r'/'p'),
+	// "<table>.<column>" for an absent column, a missing SELECT, or
+	// a payload/metadata column that is not pg_catalog.jsonb, and
+	// "function <signature>" for a census function that is absent
+	// or whose EXECUTE the session role does not hold. Names are
+	// unqualified for public objects and schema-qualified
+	// ("table <schema>.<table>", "<schema>.<table>.<column>") for
+	// any other census schema, so the closed vocabulary stays
+	// unambiguous; census functions live only in public, so their
+	// bare signatures are unambiguous. Per-column rows of an absent
+	// or mis-shaped table are suppressed: the table row already
+	// files the verdict.
+	Missing []string
+}
+
+// censusFunctions returns the zero-argument signatures of the
+// manifest's function rows, in manifest order: the readiness functions
+// the content store SQL executes as the reader role (grants.go). The
+// probe judges EXECUTE on each, the same way it judges schema USAGE,
+// because EXECUTE defaults to PUBLIC and a later REVOKE ... FROM
+// PUBLIC would otherwise surface only at request time.
+func censusFunctions() []string {
+	var out []string
+	for _, g := range grants {
+		if g.Kind == coreserve.AdminMutationObjectFunction {
+			out = append(out, g.Table+"("+strings.Join(g.Columns, ", ")+")")
+		}
+	}
+	return out
+}
+
+// probeQuery reads, in one statement over the reader's own session,
+// the schema USAGE verdict, the session role's EXECUTE on each census
+// function (censusFunctions, the $4 signature list), and, per census
+// table and column, presence in pg_catalog (world-readable, so a
+// least-privilege role can judge absence), the session role's SELECT
+// privilege, and a minimal shape verdict: a census table must be a
+// table (relkind 'r' or 'p', never a same-named view), and every
+// payload or metadata column must be pg_catalog.jsonb — the namespace
+// is part of the check, because a same-named user domain (public.jsonb
+// over text) would otherwise probe compatible and only fail at request
+// time, where the store SQL's jsonb operators do not exist on the
+// domain. The $1-$3 triples are (schema, table, column) rows from
+// censusColumns; the result carries one row per triple plus sentinel
+// rows for each census schema, each table, and each census function.
+// Display names stay unqualified in public and qualify with the schema
+// anywhere else.
+//
+// Every object resolves to an OID through pg_catalog joins, and the
+// privilege functions take that OID: on PostgreSQL 18 a
+// schema-qualified text name (to_regclass, to_regprocedure, or the text
+// forms of has_*_privilege) raises "permission denied for schema" when
+// the role lacks USAGE, and the privilege functions raise on an absent
+// object, so a name-resolving probe would file a failed probe where the
+// Report contract names the missing piece (settled live by
+// TestContentReaderLive). A function matches on its name plus
+// pg_get_function_identity_arguments, so the manifest's zero-argument
+// signatures ("name()") compare exactly.
+const probeQuery = `
+WITH want AS (
+    SELECT w.schema_name, w.table_name, w.column_name
+    FROM unnest($1::text[], $2::text[], $3::text[]) AS w(schema_name, table_name, column_name)
+),
+rel AS (
+    SELECT DISTINCT want.schema_name, want.table_name, c.oid AS relid, c.relkind
+    FROM want
+    LEFT JOIN pg_catalog.pg_namespace AS n ON n.nspname = want.schema_name
+    LEFT JOIN pg_catalog.pg_class AS c ON c.relnamespace = n.oid AND c.relname = want.table_name
+)
+SELECT DISTINCT 'schema', want.schema_name, TRUE,
+       COALESCE((
+           SELECT has_schema_privilege(n.oid, 'USAGE')
+           FROM pg_catalog.pg_namespace AS n
+           WHERE n.nspname = want.schema_name
+       ), FALSE), TRUE
+FROM want
+UNION ALL
+SELECT 'function', fn.signature,
+       p.oid IS NOT NULL,
+       COALESCE(has_function_privilege(p.oid, 'EXECUTE'), FALSE), TRUE
+FROM unnest($4::text[]) AS fn(signature)
+LEFT JOIN LATERAL (
+    SELECT pr.oid
+    FROM pg_catalog.pg_proc AS pr
+    JOIN pg_catalog.pg_namespace AS n ON n.oid = pr.pronamespace
+    WHERE n.nspname = 'public'
+      AND pr.proname || '(' || pg_catalog.pg_get_function_identity_arguments(pr.oid) || ')' = fn.signature
+) AS p ON TRUE
+UNION ALL
+SELECT 'table',
+       CASE WHEN rel.schema_name = 'public' THEN rel.table_name
+            ELSE rel.schema_name || '.' || rel.table_name END,
+       rel.relid IS NOT NULL, TRUE,
+       COALESCE(rel.relkind IN ('r', 'p'), FALSE)
+FROM rel
+UNION ALL
+SELECT 'column',
+       CASE WHEN want.schema_name = 'public' THEN want.table_name || '.' || want.column_name
+            ELSE want.schema_name || '.' || want.table_name || '.' || want.column_name END,
+       a.attnum IS NOT NULL,
+       CASE WHEN a.attnum IS NULL THEN FALSE
+            ELSE has_column_privilege(rel.relid, a.attnum, 'SELECT')
+       END,
+       CASE WHEN want.column_name NOT IN ('payload', 'metadata') THEN TRUE
+            ELSE COALESCE(t.typname = 'jsonb' AND t.typnamespace = 'pg_catalog'::regnamespace, FALSE)
+       END
+FROM want
+JOIN rel ON rel.schema_name = want.schema_name AND rel.table_name = want.table_name
+LEFT JOIN pg_catalog.pg_attribute AS a
+       ON a.attrelid = rel.relid AND a.attname = want.column_name AND NOT a.attisdropped
+LEFT JOIN pg_catalog.pg_type AS t ON t.oid = a.atttypid
+`
+
+// censusColumns flattens the table rows of Grants to parallel
+// (schema, table, column) slices in manifest order.
+func censusColumns() (schemas, tables, columns []string) {
+	for _, g := range grants {
+		if g.Kind != coreserve.AdminMutationObjectTable {
+			continue
+		}
+		for _, c := range g.Columns {
+			schemas = append(schemas, g.Schema)
+			tables = append(tables, g.Table)
+			columns = append(columns, c)
+		}
+	}
+	return schemas, tables, columns
+}
+
+// Probe judges the database behind db against Grants in one
+// statement as the pool's own role. A run failure (connect,
+// timeout, driver) returns the error for the boot's closed-reason
+// policy; the cause stays wrapped, so a ConnectError's Reason
+// remains visible through errors.As. A nil db is refused.
+func Probe(ctx context.Context, db *sql.DB) (Report, error) {
+	if db == nil {
+		return Report{}, fmt.Errorf("contentread: probe needs a reader pool")
+	}
+	schemas, tables, columns := censusColumns()
+	functions := censusFunctions()
+	rows, err := db.QueryContext(ctx, probeQuery, textArray(schemas), textArray(tables), textArray(columns), textArray(functions))
+	if err != nil {
+		return Report{}, fmt.Errorf("contentread: probe query: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	type probeRow struct {
+		kind, name               string
+		present, granted, shaped bool
+	}
+	var found []probeRow
+	for rows.Next() {
+		var row probeRow
+		if err := rows.Scan(&row.kind, &row.name, &row.present, &row.granted, &row.shaped); err != nil {
+			return Report{}, fmt.Errorf("contentread: probe scan: %w", err)
+		}
+		found = append(found, row)
+	}
+	if err := rows.Err(); err != nil {
+		return Report{}, fmt.Errorf("contentread: probe rows: %w", err)
+	}
+	// One row per census schema, one per census column, one per
+	// census table, one per census function: a short read is a
+	// failed probe, never compatible.
+	if want := censusSchemaCount() + len(columns) + censusTableCount() + len(functions); len(found) != want {
+		return Report{}, fmt.Errorf("contentread: probe read %d rows, want %d", len(found), want)
+	}
+	// Tables first, regardless of row order: an absent or mis-shaped
+	// table files one table row and suppresses every per-column row
+	// of that table, which adds no signal.
+	report := Report{Verdict: VerdictCompatible}
+	suppressed := map[string]bool{}
+	for _, row := range found {
+		switch {
+		case row.kind == "schema" && !row.granted:
+			report.Missing = append(report.Missing, "schema "+row.name)
+		case row.kind == "function" && (!row.present || !row.granted):
+			// An absent function files incompatible, not absent:
+			// VerdictAbsent is reserved for a missing census table
+			// (the wrong database or a schema behind the pinned
+			// migrations wholesale, which the same migration's
+			// state table already files).
+			report.Missing = append(report.Missing, "function "+row.name)
+		case row.kind == "table" && !row.present:
+			report.Missing = append(report.Missing, "table "+row.name)
+			suppressed[row.name] = true
+			report.Verdict = VerdictAbsent
+		case row.kind == "table" && !row.shaped:
+			report.Missing = append(report.Missing, "table "+row.name)
+			suppressed[row.name] = true
+		}
+	}
+	for _, row := range found {
+		if row.kind != "column" {
+			continue
+		}
+		// The display name is "<table>.<column>" in public and
+		// "<schema>.<table>.<column>" anywhere else; the table
+		// display name that keys suppression is everything before
+		// the final column segment.
+		table := row.name
+		if i := strings.LastIndex(row.name, "."); i >= 0 {
+			table = row.name[:i]
+		}
+		if suppressed[table] {
+			continue
+		}
+		if !row.present || !row.granted || !row.shaped {
+			report.Missing = append(report.Missing, row.name)
+		}
+	}
+	if report.Verdict != VerdictAbsent && len(report.Missing) > 0 {
+		report.Verdict = VerdictIncompatible
+	}
+	slices.Sort(report.Missing)
+	report.Missing = slices.Compact(report.Missing)
+	return report, nil
+}
+
+// censusSchemaCount is the number of distinct schemas the census
+// table rows live in (the schema sentinel rows the probe reads).
+func censusSchemaCount() int {
+	seen := map[string]bool{}
+	for _, g := range grants {
+		if g.Kind == coreserve.AdminMutationObjectTable {
+			seen[g.Schema] = true
+		}
+	}
+	return len(seen)
+}
+
+// censusTableCount is the number of table rows in Grants.
+func censusTableCount() int {
+	n := 0
+	for _, g := range grants {
+		if g.Kind == coreserve.AdminMutationObjectTable {
+			n++
+		}
+	}
+	return n
+}
+
+// textArray renders values as a one-dimensional text[] literal for
+// the pgx stdlib driver's parameter encoder. The values are census
+// constants (table and column names), never caller input.
+func textArray(values []string) string {
+	var b strings.Builder
+	b.WriteString("{")
+	for i, v := range values {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		b.WriteString(v)
+	}
+	b.WriteString("}")
+	return b.String()
+}

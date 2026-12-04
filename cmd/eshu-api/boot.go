@@ -12,8 +12,6 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/adminread"
 	"github.com/eshu-hq/eshu-api/internal/authread"
-	"github.com/eshu-hq/eshu-api/internal/credresolver"
-	"github.com/eshu-hq/eshu-api/internal/sessionstore"
 )
 
 // build returns the production middleware chain over the dispatch
@@ -201,8 +199,9 @@ func (s *server) build() (*boot, error) {
 	// content pool once (cmd/eshu-api/code_stores_boot.go); OFF
 	// everywhere opens nothing. It runs after the code-flow lanes,
 	// whose pool its joint check budgets with, and before the
-	// status reader, whose joint check sums its demand; the
-	// package-registry lane's check is the final full-sum validation.
+	// status reader, whose joint check sums its demand into its
+	// own prefix of the primary line; the content lane's check is
+	// the final full-sum validation.
 	codeStores := newCodeStoresRuntime(b, srv, os.Getenv, s.log)
 	b.codeStores = codeStores
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
@@ -314,7 +313,8 @@ func (s *server) build() (*boot, error) {
 	// imports-investigate route over the already-opened graph handle
 	// plus the guarded content pool, or answers the dest local 503
 	// when a piece is missing. It runs before the status reader,
-	// whose joint check sums its demand.
+	// whose joint check sums its demand into its own prefix of the
+	// primary line.
 	if err := applyCodeImportsInvestigateCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -323,7 +323,8 @@ func (s *server) build() (*boot, error) {
 	// call-graph-metrics route over the already-opened graph handle
 	// plus the guarded content pool, or answers the dest local 503
 	// when a piece is missing. It runs before the status reader,
-	// whose joint check sums its demand.
+	// whose joint check sums its demand into its own prefix of the
+	// primary line.
 	if err := applyCodeCallGraphMetricsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -335,13 +336,14 @@ func (s *server) build() (*boot, error) {
 	// routes-callers route over the already-opened graph handle
 	// plus the guarded content pool, or answers the dest local 503
 	// when a piece is missing. It runs before the status reader,
-	// whose joint check sums its demand.
+	// whose joint check sums its demand into its own prefix of the
+	// primary line.
 	if err := applyCodeRouteCallersCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
 	// #394 secrets lane (dark): ON mounts core's hardcoded-secrets route over the
 	// shared content reader; runs after shared stores, before the status reader
-	// (nine-term prefix; the package-registry lane's thirteen-term check is final).
+	// (nine-term prefix; the content lane's fourteen-term check is final).
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -357,7 +359,7 @@ func (s *server) build() (*boot, error) {
 	// cmd/eshu-api/status_reader_boot.go). It runs before the
 	// impact, repositories, findings, and package-registry readers,
 	// so its joint primary-line check validates its nine-term
-	// prefix; the package-registry lane's check is the final full-sum
+	// prefix; the content lane's check below is the final full-sum
 	// validation.
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders
@@ -369,26 +371,24 @@ func (s *server) build() (*boot, error) {
 	if err := applyStatusComputeChained(srv, os.Getenv, s.apiKey, statusReaders.source, supplyChains, statusGraphs.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The D4 family lanes (impact, repositories, findings) share the
-	// graph source and the scoped-token chain; applyD4FamilyLanes
-	// (cmd/eshu-api/d4_lanes_boot.go) wires them in that order after
-	// the status reader and before localAuth.
+	// The D4 family lanes (impact, repositories, findings, package
+	// registry) share the graph source and the scoped-token chain;
+	// applyD4FamilyLanes (cmd/eshu-api/d4_lanes_boot.go) wires them in
+	// that order after the status reader and before the content lane.
 	if err := s.applyD4FamilyLanes(b, srv, graph, supplyChains); err != nil {
 		return fail(err)
 	}
-	if localAuthEnabled(os.Getenv) {
-		// The session store is genuinely absent in this lane: no
-		// session-pool construction has landed yet, so no
-		// *sessionstore.Store can be constructed. Pass a nil
-		// interface, never a typed-nil store, so cookie traffic
-		// takes the nil-store relay split. The later store wiring
-		// loads the secret-mapped ESHU_SESSION_DSN via
-		// sessionstore.LoadCredentialFromEnv (RoleSessionRW) and
-		// passes the live store here. (Unrelated: the work-items
-		// reader pool above is a different store on its own DSN.)
-		var sessions sessionstore.Resolver
-		res := credresolver.New(s.apiKey, sessions)
-		res.Enabled = true
+	// The content lane (#400-#406) rides dark behind seven flags; any
+	// ON wires the lane, and with a valid embedder, a shared key and a
+	// set DSN it opens the content reader pool, the fourteenth and last
+	// primary-line term, after the package-registry reader
+	// (cmd/eshu-api/content_boot.go,
+	// cmd/eshu-api/content_reader_boot.go).
+	b.contentReader = newContentReaderRuntime(b, srv, os.Getenv, s.log)
+	if err := applyContentCompute(srv, os.Getenv, s.apiKey, b.contentReader.source, buildContentMux, s.log); err != nil {
+		return fail(err)
+	}
+	if res := localAuthResolver(os.Getenv, s.apiKey); res != nil {
 		srv.WithCredentialResolver(res)
 	}
 	b.handler = srv.Handler(api.V0SunsetFromEnv(os.Getenv))

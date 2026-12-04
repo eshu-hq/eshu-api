@@ -201,9 +201,10 @@ func TestImpactReaderSourceRefusals(t *testing.T) {
 	}
 }
 
-// TestImpactReaderTenTermBoundary pins the full primary-line sum
-// at the share: 16 + 3 + 2 + 2 + 2 + 2 + 0 + 2 + 4 = 33 still
-// wires the pool (the code-content lane opened nothing here).
+// TestImpactReaderTenTermBoundary pins the ten-term primary-line
+// prefix at the share: 0 + 16 + 3 + 2 + 2 + 2 + 2 + 0 + 2 + 4 = 33
+// still wires the pool (the auth library and code-content lanes
+// opened nothing here).
 func TestImpactReaderTenTermBoundary(t *testing.T) {
 	t.Parallel()
 

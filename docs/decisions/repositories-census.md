@@ -205,7 +205,7 @@ reader pool, not handlers.
 - Boot inserts after the last reader lane (the impact reader,
   whose joint check is the final full-sum validation) and
   before localAuth; the repositories lane's ten-term check
-  becomes the final full-sum validator.
+  becomes the final full-sum validator. (Both bullets were true when written; the content reader now opens last and validates the fourteen-term sum, see `content-census.md`.)
 
 Correction (append-only, 2026-12-04): the findings reader has since
 landed as the twelfth term and the package-registry reader as the
@@ -213,6 +213,11 @@ thirteenth term and the final full-sum validator
 (`cmd/eshu-api/package_registry_reader_boot.go`). The repositories lane
 is the eleventh term and its check is a prefix; the next pool term goes
 after the package-registry reader.
+
+Correction (append-only, 2026-12-04): the content reader (#400-#406) is
+that next term, the fourteenth and the final full-sum validator
+(`cmd/eshu-api/content_reader_boot.go`); the package-registry check is
+now a thirteen-term prefix.
 
 Leaf train (serialized on `api/d4_wave.go`, `api/server.go`,
 the boot chain, and this census — author-parallel only where

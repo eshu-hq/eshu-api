@@ -8,6 +8,12 @@ amendment](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7397641178
 verbatim in the sections it changes. All seven routes still relay to core. A lane that moves must
 diff against these tables and update them in the same change.
 
+Correction (append-only, dated 2026-12-04): PR-1 has since built the pool, probe, flags, boot and
+mount seam, so "nothing in this record is built" no longer holds for those. No route is flipped,
+all seven still relay to core, and live enablement is still blocked. Where this record says a route
+answers a local 503, that holds only for a flipped ON route; an unflipped route keeps the forward.
+With no shared key every content route answers 401 at the wave gate, flipped or not.
+
 **Pins** (`go.mod`) — `github.com/eshu-hq/eshu/go/coreserve v0.8.0` and `github.com/eshu-hq/eshu/go`
 `v0.0.0-20261202222436-ee2db95fe2ec`. Source paths below are relative to the second module; `Q/`
 means `internal/query/`.
@@ -25,8 +31,9 @@ means `internal/query/`.
    `eshu_api_content_read`, `ESHU_API_CONTENT_READ_DSN`, `ESHU_API_CONTENT_READ_MAX_CONNS` (default
    2, minimum 2), primary-pinned via `adminwrite.OpenPinnedWith`, `search_path=public`. The
    code-content pool is not reused: it is graph-coupled and over-granted.
-3. **Flags.** One per operation; any one on opens the shared pool and mux. `1`/`true` parsing,
-   canonical list pinned by test. A flag whose leaf has not merged keeps the forward.
+3. **Flags.** One per operation; the lane has one shared pool and mux. With any one on, a valid embedder,
+   a shared key and a set DSN open the pool, and the mux is built only after a compatible probe.
+   `1`/`true` parsing, canonical list pinned by test. A flag whose leaf has not merged keeps the forward.
 4. **Env.** Replaced by the amendment; see "Env mirroring".
 5. **PRs.** PR-0 this census. PR-1 pool, grants, probe, flags, boot, mount seam (no route flipped),
    `live-postgres-content` CI job, budget arithmetic. Then in parallel: PR-2 point reads (#404,
@@ -45,8 +52,10 @@ Recorded on `eshu-hq/eshu-api#403`:
 seven ops: recover; if nothing was written, answer a fixed local 500 in the standard envelope, else
 abort the connection. The fixed message names no store, input or panic text. Emit one error log,
 one span error and one counter increment labelled by route only; the log carries the panic's Go
-type and stack frames, not the panic value text. No dest-side range check and no pin bump. Other
-lanes' missing recovery is `eshu-hq/eshu-api#702`.
+type and stack frames, not the panic value text. The `internal/otelsdk` tracer provider records no
+SDK panic exception event on any span, so a library span ending under a panic carries no
+SDK-recorded panic value. No dest-side range check and no pin bump. Other lanes' missing recovery
+is `eshu-hq/eshu-api#702`.
 
 ### Shared-key identity lookup (binding ruling amendment)
 
@@ -261,17 +270,24 @@ log and a span error, not 500.
 
 - **Ceilings** — default 2, minimum 2, primary line. Design values, not measured.
 - **Arithmetic** (`internal/poolbudget/primary.go`) — share is `(1000 - 873 - 60) / (1 + 1) = 33`
-  per replica. Full-default demand is 49 today across eleven consumers. Content adds the twelfth
-  term: `49 + 2 = 51` of 33, eighteen over. Enabling everything at once is refused at boot.
+  per replica. Full-default demand before content is 53 across thirteen consumers (51 across twelve
+  until the package-registry reader, `eshu-hq/eshu-api#705`, opened before content; 49 across eleven
+  until the findings reader, `eshu-hq/eshu-api#708`). Content adds the fourteenth term:
+  `53 + 2 = 55` of 33, twenty-two over. Enabling everything at once is refused at boot.
 - PR-1 adds the term to `primary.go`, re-pins `budget_test.go`, and adds content demand to the joint
-  `SaturatingAdd` boot check, including the checks of lanes that boot after it.
-  `internal/poolbudget/doc.go` and `budget_test.go` still stop at ten consumers and 47 (code-content
-  is missing); fix both in the same change.
+  `SaturatingAdd` boot check. Content opens last, after the package-registry reader, so only its own
+  check sums all fourteen terms.
+  `internal/poolbudget/doc.go` and `budget_test.go` stopped at ten consumers and 47 (code-content
+  was missing); the same change fixes both.
 - Correction (append-only, dated 2026-12-04): this block is a design-time record. Code-content landed
   as the eighth term, not the twelfth. The primary line now records 53 at the thirteen defaults
   (26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2) against a share of 33, spare -20; the twelfth
   term is the findings reader and the thirteenth the package-registry reader. The "49 across eleven
   consumers" and "`49 + 2 = 51`" figures above no longer describe the current line.
+- Correction (append-only, dated 2026-12-04): the content reader then joined as the fourteenth and
+  last term, after the package-registry reader. The line records 55 at the fourteen defaults
+  (26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2) against a share of 33, spare -22, and the
+  package-registry check is a thirteen-term prefix.
 - **Live enablement is blocked** on the read-only re-census (`SHOW max_connections`,
   `pg_stat_activity` fleet counts at peak; see `code-flow-census.md`). 1000 and 873 are stale QA
   numbers.
@@ -315,9 +331,11 @@ Source facts at the pin:
   explicit.
 - Rollback inverse: flag off forwards again byte for byte. No data migrates and no other family
   moves. With all seven off, no pool opens and no mux is built. Code rollback removes the mount seam
-  and the twelfth budget term.
+  and the fourteenth budget term.
 
-## Proof checklist (required, none claimed yet)
+## Proof checklist (required; ticked by the last content PR)
+
+Boxes are ticked when the last content PR merges. This PR (shared boot) proves the fail-on-skip `live-postgres-content` job, the live differential harness over the shared-boot corpus, grant necessity, the panic signals and flag-off.
 
 - [ ] Flags off: existing suites green; pool source and mux builder never called.
 - [ ] Flag on, shared key: zero core hits with core unreachable; store-query spans present.

@@ -84,6 +84,9 @@ type boot struct {
 	// (epic #69, #248-#254); its pool is nil unless the ON lane
 	// opened it.
 	packageRegistryReader *packageRegistryReaderRuntime
+	// contentReader is the content reader runtime (#400-#406);
+	// its pool is nil unless an ON content lane opened it.
+	contentReader *contentReaderRuntime
 	// graphRead is the shared graph-read runtime (#169, #415);
 	// its source opens only when an ON lane (delta-union or
 	// impact) first asks, and registers the one graph_read

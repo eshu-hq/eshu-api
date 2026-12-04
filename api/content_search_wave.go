@@ -94,7 +94,7 @@ var contentSearchWave = []contentSearchRoute{
 func (s *Server) registerContentSearchWave(mux *http.ServeMux) {
 	for _, entry := range contentSearchWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.contentSearchReadGate(http.HandlerFunc(s.serveContentSearchTerminated)))
+		gated := s.instrumented(viaNative, s.contentSearchReadGate(http.HandlerFunc(s.contentSearchTerminatedHandler(entry.Path))))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}

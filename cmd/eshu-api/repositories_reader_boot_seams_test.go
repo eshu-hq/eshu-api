@@ -5,12 +5,11 @@ package main
 
 // Repositories reader runtime seams (epic eshu-hq/eshu-api#69
 // repositories wave L0): the memoized source, the eleven-term
-// primary-line budget (this lane is the eleventh term and validates
-// its eleven-term prefix; the findings reader opens after it as the
-// twelfth term and the package-registry reader as the thirteenth and
-// final full-sum validator), the probe policy and its closed reasons,
-// the telemetry reuse order, and the boot refusals. Mirrors the
-// impact reader suite (impact_reader_boot_seams_test.go).
+// primary-line budget (this lane opens eleventh, so it validates
+// its eleven-term prefix; the findings and content readers open
+// after it), the probe policy and its closed reasons, the telemetry
+// reuse order, and the boot refusals. Mirrors the impact reader suite
+// (impact_reader_boot_seams_test.go).
 
 import (
 	"bytes"
@@ -253,10 +252,10 @@ func TestRepositoriesReaderSourceRefusals(t *testing.T) {
 	}
 }
 
-// TestRepositoriesReaderElevenTermBoundary pins the full
-// primary-line sum at the share: 14 + 3 + 2 + 2 + 2 + 2 + 0 + 2 +
-// 2 + 4 = 33 still wires the pool (the code-content lane opened
-// nothing here).
+// TestRepositoriesReaderElevenTermBoundary pins the
+// eleven-term primary-line prefix at the share: 0 + 14 + 3 + 2 +
+// 2 + 2 + 2 + 0 + 2 + 2 + 4 = 33 still wires the pool (the auth
+// library and code-content lanes opened nothing here).
 func TestRepositoriesReaderElevenTermBoundary(t *testing.T) {
 	t.Parallel()
 

@@ -94,6 +94,37 @@ func (s *Server) serveContentSearchTerminatedAs(w http.ResponseWriter, r *http.R
 	forwardToCore(s, w, r, viaNative)
 }
 
+// contentSearchTerminatedHandler selects the terminal behind the W4
+// wave gate for one route: the files, entities, dockerfile-installs,
+// and php-config search legs each take their own line, so each content
+// compute leaf flips only its own route. Any other route fails closed
+// with 404 instead of silently riding a leg: registerContentSearchWave
+// only passes contentSearchWave entries, so a future table add without
+// a line here breaks loudly. Lives here (not in routes()) so the shared
+// router stays under the file-size cap.
+func (s *Server) contentSearchTerminatedHandler(route string) func(http.ResponseWriter, *http.Request) {
+	switch route {
+	case contentFilesSearchPath:
+		return s.serveContentSearchTerminated
+	case contentEntitiesSearchPath:
+		return s.serveContentSearchTerminated
+	case contentDockerfileInstallsSearchPath:
+		return s.serveContentSearchTerminated
+	case contentPHPConfigSearchPath:
+		return s.serveContentSearchTerminated
+	default:
+		return s.serveContentSearchUnknownRouteTerminated
+	}
+}
+
+// serveContentSearchUnknownRouteTerminated answers any route the W4
+// switch does not know: 404, never a leg handler. Unreachable through
+// routes().
+func (s *Server) serveContentSearchUnknownRouteTerminated(w http.ResponseWriter, r *http.Request) {
+	writeError(w, r, http.StatusNotFound, http.StatusText(http.StatusNotFound),
+		"eshu-api: unknown Content search terminated route; no core routes are served")
+}
+
 // serveContentSearchTerminated terminates one W4 search for a
 // shared-key caller: the family authorizer runs first, then the call
 // crosses the versioned port transport (forwardToCore on the native

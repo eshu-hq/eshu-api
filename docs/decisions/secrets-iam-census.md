@@ -450,16 +450,18 @@ leg (dest mirrors core's caller-deadline 500) are recorded in
 
 Merging dark needs none of these; flag ON live needs all.
 
-1. Pool budget. The primary line totals 51 per replica against a
-   share of 33 (`internal/poolbudget/primary.go`), eighteen over:
-   49 before PR1 plus the findings reader's default 2. Live
-   enablement needs a re-census or a smaller set of enabled pools.
-   PR1 placed the boot term after the repositories reader, as the
-   twelfth term (`cmd/eshu-api/d4_lanes_boot.go`). The
-   package-registry reader (#248-#254) opens after it as the
-   thirteenth and last term, so the full default sum is 53 of 33,
-   twenty over, and the findings check validates a twelve-term
-   prefix.
+1. Pool budget. The primary line totals 55 per replica against a
+   share of 33 (`internal/poolbudget/primary.go`), twenty-two over:
+   49 before PR1, plus the findings reader's default 2 (51), plus
+   the package-registry reader's default 2 (53), plus the content
+   reader's default 2. Live enablement needs a re-census or a
+   smaller set of enabled pools. PR1 placed the boot term after the
+   repositories reader, as the twelfth term
+   (`cmd/eshu-api/d4_lanes_boot.go`). The package-registry reader
+   (#248-#254) opens after it as the thirteenth term and the content
+   reader (#400-#406) after that as the fourteenth and last, so the
+   findings check validates a twelve-term prefix and the content
+   check validates the full sum (see `content-census.md`).
 2. Migration set. The target database's migration ledger must
    match the pinned module's migration set. UNVERIFIED: no
    database was contacted.

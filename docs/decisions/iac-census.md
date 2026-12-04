@@ -456,12 +456,15 @@ None overturns it. Each needs an answer in the leaf named.
 
 1. **Grant first.** Create the role and the grants above, then set the
    DSN, then set a flag.
-2. **Pool budget.** `internal/poolbudget/primary.go` records 51
-   connections per replica against a share of 33, the findings
-   term's 2 included (eighteen over). The package-registry reader's
-   thirteenth term adds 2 more, making 53 (twenty over), so the
-   required reduction of sibling pools is 20. A read-only census of
-   the primary is required before enabling any pool.
+2. **Pool budget.** `internal/poolbudget/primary.go` records 55
+   connections per replica against a share of 33 at the fourteen
+   defaults. The findings term's 2 makes 51 (eighteen over), the
+   package-registry reader's thirteenth term adds 2 more, making 53
+   (twenty over), and the
+   content reader's fourteenth term adds 2 more, making 55
+   (twenty-two over), so the required reduction of sibling pools is
+   22. A read-only census of the primary is required before enabling
+   any pool.
 3. **Tables present.** `iac_reachability_rows` (migration 016) and the
    `infra_resource_entit*` tables (migration 109) must exist in the
    target database, and the read-model backfill state should be known.

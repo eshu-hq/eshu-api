@@ -106,9 +106,9 @@ func (rt *supplyChainReaderRuntime) source() (*supplyChainReader, []string, erro
 //     Overflow refuses the boot. Later openers (suppression writer,
 //     code-flow reader, code-content reader, status reader, impact
 //     reader, repositories reader, findings reader, package-registry
-//     reader) extend this five-term prefix toward the full
-//     thirteen-term demand; every earlier opener validates its own
-//     prefix.
+//     reader, content reader) extend this five-term prefix toward the
+//     full fourteen-term demand; every earlier opener validates its
+//     own prefix.
 //  3. Acquire telemetry: the auth library's, else the mutation
 //     runtime's, else the collector-failure reader's, else
 //     lane-owned providers whose closer is recorded. (The delta-union

@@ -66,6 +66,18 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_IMPACT_COMPUTE":       "",
 		"ESHU_API_REPOSITORIES_COMPUTE": "",
 	},
+	// The content reader leg reaches the refusal only through the
+	// production source: deleting the applyContentCompute call, or
+	// handing it a nil source, turns this refusal into a served boot.
+	"content reader": {
+		"ESHU_API_CONTENT_FILES_READ_COMPUTE": "1",
+		"ESHU_API_CONTENT_READ_DSN":           ":::bogus:::",
+	},
+	// The content embedder leg refuses before the content pool opens.
+	"content embedder": {
+		"ESHU_API_CONTENT_FILES_READ_COMPUTE": "1",
+		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER": "bogus",
+	},
 }
 
 // TestBootLaneRefusals pins the boot unwind per lane: with the lane
