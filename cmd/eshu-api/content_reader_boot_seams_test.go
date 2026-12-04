@@ -26,6 +26,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/contentread"
+	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
 
 // contentProbeCalls counts probe calls and answers a fixed report.
@@ -267,15 +268,22 @@ func (p contentPredecessors) attach(t *testing.T, b *boot) {
 }
 
 // TestContentReaderTwelveTermBoundary pins the full primary-line sum
-// at the share: 12 + 3 + 2 + 2 + 2 + 2 + 0 + 2 + 2 + 2 + 2 + 2 = 33
-// still wires the pool (the code-content lane opened nothing here).
+// at the share: 0 + 14 + 3 + 2 + 2 + 2 + 2 + 0 + 2 + 2 + 2 + 2 = 33
+// still wires the pool (the auth and code-content lanes opened
+// nothing here).
 func TestContentReaderTwelveTermBoundary(t *testing.T) {
 	t.Parallel()
 
-	rt, b, _, _, _ := newTestContentReaderRuntime(t, contentReaderEnv(nil))
-	contentPredecessors{writer: 12, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, status: 2, impact: 2, repositories: 2}.attach(t, b)
+	rt, b, logs, _, _ := newTestContentReaderRuntime(t, contentReaderEnv(nil))
+	contentPredecessors{writer: 14, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, status: 2, impact: 2, repositories: 2}.attach(t, b)
 	if reader, missing, err := rt.source(); err != nil || reader == nil || len(missing) != 0 {
 		t.Fatalf("source = (%v, %v, %v), want the twelve-term sum of 33 to pass", reader, missing, err)
+	}
+	// The log carries the fleet connection total, so it pins the sum
+	// at the share: any dropped or shrunk term logs a smaller one.
+	want := fmt.Sprintf(`"primary_line_total":%d}`, poolbudget.PrimaryLine(33).Total())
+	if !strings.Contains(logs.String(), want) {
+		t.Fatalf("logs lack %s:\n%s", want, logs.String())
 	}
 }
 
