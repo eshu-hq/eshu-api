@@ -75,9 +75,9 @@ var contentLiveFlipped = map[string]bool{
 	"/api/v0/content/entities/read": true,
 
 	// Files and entities search (leaf PR-3a: #405, #402).
-	"/api/v0/content/files/search": false,
+	"/api/v0/content/files/search": true,
 
-	"/api/v0/content/entities/search": false,
+	"/api/v0/content/entities/search": true,
 
 	// Dockerfile-installs and php-config search (leaf PR-3b: #400, #406).
 	"/api/v0/content/dockerfile-installs/search": false,

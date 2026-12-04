@@ -22,9 +22,9 @@ var contentRouteFlipped = map[string]bool{
 	contentEntitiesReadPath: true,
 
 	// Files and entities search (leaf PR-3a: #405, #402).
-	contentFilesSearchPath: false,
+	contentFilesSearchPath: true,
 
-	contentEntitiesSearchPath: false,
+	contentEntitiesSearchPath: true,
 
 	// Dockerfile-installs and php-config search (leaf PR-3b: #400, #406).
 	contentDockerfileInstallsSearchPath: false,
