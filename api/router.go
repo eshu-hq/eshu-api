@@ -166,7 +166,7 @@ func (s *Server) routes() *http.ServeMux {
 	for _, entry := range d4Wave {
 		pattern := entry.Method + " " + entry.Path
 		// The family picker (d4FamilyTerminal, api/d4_family_terminal.go) hands
-		// the repositories and package_registry rows to their
+		// the repositories, package_registry and documentation rows to their
 		// family switches and returns the untouched forward for
 		// every other family and for every row no leaf has flipped
 		// yet, so this loop stays byte-identical until a leaf
