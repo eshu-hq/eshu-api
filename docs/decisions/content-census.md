@@ -396,13 +396,11 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`. Each per-operation
 - Signals: `TestContentFlippedTelemetryLive` checks the lane span per call, the library's exported
   `postgres.query` spans, the reader pool's `content read` store spans (`internal/storespans`,
   recorded through the request context) and the native `local_ok` series. No request-body canary
-  value reaches logs, metrics or dest-owned spans.
-- Panic signals in exported spans: the pinned library's own `postgres.query` span takes its tracer
-  from the otel global, which dest installs. Without `sdktrace.WithoutPanicRecording()` on eshu-api's
-  tracer provider, the SDK's `End` records the panic as an `exception` event with the panic text,
-  for example `slice bounds out of range [4:2]`, whose indices echo request values. The ruling sets
-  that option (in PR #714). `TestContentFilesLinesPanicLive` fails on any exception event, panic
-  text or request line value in any span exported while the local lane served the panic rows.
+  value reaches logs, metrics or any span exported while the route served.
+- Panic signals in exported spans: the pinned library's own `postgres.query` span ends under the
+  panic (see "Panic containment" for the tracer provider setting). `TestContentFilesLinesPanicLive`
+  fails on any exception event, panic text or request line value in any span exported while the
+  local lane served the panic rows.
 - Error-path spans: the library calls `span.RecordError` on store errors. Core's bounded connector
   reduces them to the fixed `postgres store statement failed`. The telemetry proof sends NUL-byte
   canary bodies that take that path and scans every exported span.
