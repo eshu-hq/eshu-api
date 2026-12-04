@@ -21,6 +21,12 @@ record at the current pin; the condition applies to their flags all the same.
 
 Enablement also requires: `ESHU_QUERY_PROFILE` is unset or `production` on core-api; otherwise every enveloped content answer differs from core's in `truth.profile`.
 
+Latency and pool condition: before any content flag goes on live, record the chosen
+`ESHU_API_CONTENT_READ_MAX_CONNS`, its pool-budget arithmetic and a harness run at expected peak
+concurrency on #69 ([ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563)). Do not enable
+`ESHU_API_CONTENT_FILES_SEARCH_COMPUTE` or `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE` at a ceiling
+where that run shows local p95 above the relay's unless the owner accepts that on #69.
+
 ## What changes
 
 With `ESHU_API_CONTENT_FILES_SEARCH_COMPUTE` or `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE` on,
@@ -113,10 +119,11 @@ canary scan reads `slog.Default` as well as the dest log, metrics and exported s
 ## Latency
 
 `TestContentSearchLatencyTable` (manual, gated on `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane runs
-it). Host: 16-vCPU arm64, go1.26.11, throwaway CI-pinned PostgreSQL 18 on loopback, measured at
-commit `354eef4`, 1-minute load 1.1-1.3, other idle containers up. Two runs: run 1 local lane first,
-run 2 relay first (`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`). Each cell is run 1 / run 2: 50 warm-up
-calls, then 512 timed calls. Reference pool: 30 open / 10 idle.
+it). Host: 16-vCPU arm64, go1.26.11, throwaway CI-pinned PostgreSQL 18 on loopback, measured on this
+change before its rebase onto main, with the same production code, 1-minute load 1.1-1.3, other idle
+containers up. Two runs: run 1 local lane first, run 2 relay first
+(`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`). Each cell is run 1 / run 2: 50 warm-up calls, then 512 timed
+calls. Reference pool: 30 open / 10 idle.
 
 ```sh
 ESHU_CONTENT_LATENCY_PG_DSN=... go test ./cmd/eshu-api/ \
@@ -149,10 +156,8 @@ ESHU_CONTENT_LATENCY_PG_DSN=... go test ./cmd/eshu-api/ \
 Sequential calls: local p50 is lower than or equal to the relay's. At 16 callers on the default 2
 connections the local lane is slower than the relay on files and entities search (p50 higher in 18
 of 20 comparisons across 2 and 4 connections; worst cell p95 20.1 ms against 3.2 ms, unscoped
-entities search) and on dockerfile-installs and php-config p50; at 4 connections dockerfile-installs
-and php-config p50 is lower locally. The local lane queues on its reader pool; the reference pool
-(30 open, 10 idle) never waited. Loopback relay, tiny corpus, two runs: this says nothing about
-production latency.
+entities search). The local lane queues on its reader pool; the reference pool (30 open, 10 idle)
+never waited. Loopback relay, tiny corpus, two runs: this says nothing about production latency.
 
 Unscoped files search that returns hits acquires a reader connection twice per call, in sequence (search,
 then snippet re-read).
