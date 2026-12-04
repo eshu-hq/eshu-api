@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
@@ -16,18 +17,19 @@ import (
 
 // Envelope-negotiation proofs for the content live suite. The pinned
 // handlers choose the response shape per request from the Accept
-// header: a 200 (querycontract.WriteSuccess) and an ambiguous-selector
-// 409 (selector.WriteAmbiguousError) answer the envelope, while the
-// point reads' 400, 404 and 500 go through querycontract.WriteError (the
-// 500 by way of tracing.WriteServerFailure), which never negotiates.
-// Both shapes carry the same Content-Type, so the body shape is what
-// tells them apart.
+// header: a 200 (querycontract.WriteSuccess), an ambiguous-selector
+// 409 (selector.WriteAmbiguousError) and a rank_cursor refusal
+// (rank.WriteError: 400 rank_cursor_unsupported or rank_cursor_invalid)
+// answer the envelope, while every other 400, the 404s and the 500s go
+// through querycontract.WriteError (the 500 by way of
+// tracing.WriteServerFailure), which never negotiates. Both shapes carry
+// the same Content-Type, so the body shape is what tells them apart.
 
 // contentJSONType is the Content-Type of every JSON content answer,
 // enveloped or not.
 const contentJSONType = "application/json; charset=utf-8"
 
-// contentEnvelopeStatuses are the statuses each flipped point read must
+// contentEnvelopeStatuses are the statuses each flipped route must
 // exercise with the envelope Accept. The entities read takes no
 // repository selector, so it has no 409. A route not listed here owes
 // at least a 200.
@@ -41,6 +43,18 @@ var contentEnvelopeStatuses = map[string][]int{
 	"/api/v0/content/entities/read": {
 		http.StatusOK, http.StatusBadRequest, http.StatusNotFound, http.StatusInternalServerError,
 	},
+	"/api/v0/content/files/search": {
+		http.StatusOK, http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusInternalServerError,
+	},
+	"/api/v0/content/entities/search": {
+		http.StatusOK, http.StatusBadRequest, http.StatusNotFound, http.StatusConflict, http.StatusInternalServerError,
+	},
+}
+
+// contentRankRefusal reports whether tc is refused for its rank_cursor:
+// the one 400 that negotiates the envelope.
+func contentRankRefusal(tc contentDifferentialCase) bool {
+	return tc.want == http.StatusBadRequest && strings.Contains(tc.body, `"rank_cursor":`)
 }
 
 // contentEnvelopePost is contentLivePost asking for the envelope.
@@ -77,9 +91,9 @@ func contentEnvelopeRows(t *testing.T, c contentOpCorpus) []contentDifferentialC
 }
 
 // assertContentEnvelopeShape checks the answer to an envelope request
-// against the plain answer to the same row. A 200 and a 409 must be the
-// envelope (exactly data, error and truth); every other status must be
-// the plain answer, byte for byte.
+// against the plain answer to the same row. A 200, a 409 and a
+// rank_cursor refusal must be the envelope (exactly data, error and
+// truth); every other answer must be the plain one, byte for byte.
 func assertContentEnvelopeShape(t *testing.T, tc contentDifferentialCase, enveloped, plain contentAnswer) {
 	t.Helper()
 	label := "POST " + tc.path + " " + tc.body
@@ -87,7 +101,8 @@ func assertContentEnvelopeShape(t *testing.T, tc contentDifferentialCase, envelo
 		t.Errorf("%s: enveloped %d, plain %d, want %d", label, enveloped.status, plain.status, tc.want)
 		return
 	}
-	if tc.want != http.StatusOK && tc.want != http.StatusConflict {
+	refused := contentRankRefusal(tc)
+	if tc.want != http.StatusOK && tc.want != http.StatusConflict && !refused {
 		if d := diffContentAnswers(enveloped, plain); d != "" {
 			t.Errorf("%s: a %d never negotiates the envelope, yet it differs from the plain answer: %s", label, tc.want, d)
 		}
@@ -103,6 +118,15 @@ func assertContentEnvelopeShape(t *testing.T, tc contentDifferentialCase, envelo
 	}
 	if keys := slices.Sorted(maps.Keys(body)); !slices.Equal(keys, []string{"data", "error", "truth"}) {
 		t.Errorf("%s: enveloped body keys = %v, want data, error, truth: %s", label, keys, enveloped.body)
+		return
+	}
+	if refused {
+		errBody, _ := body["error"].(map[string]any)
+		code, _ := errBody["code"].(string)
+		if body["data"] != nil || body["truth"] != nil ||
+			(code != "rank_cursor_unsupported" && code != "rank_cursor_invalid") {
+			t.Errorf("%s: enveloped 400 = %s, want a null data and truth and the rank_cursor refusal", label, enveloped.body)
+		}
 		return
 	}
 	if tc.want == http.StatusConflict {

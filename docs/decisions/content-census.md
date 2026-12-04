@@ -1,14 +1,15 @@
 # Content census — design record for `POST /api/v0/content/*` (#400-#406)
 
 **Status** — design and census record. PR-1 built the pool, grants, probe and mount seam; PR-2
-flipped the three point reads dark (see "Point reads proof (PR-2)"). No flag is enabled on any
-deployment. It records the binding design ruling ([eshu-api#69 comment
+flipped the three point reads dark (see "Point reads proof (PR-2)"); PR-3a flipped files and
+entities search dark (see `contracts/content-search-files-entities-compute.md`). No flag is enabled
+on any deployment. It records the binding design ruling ([eshu-api#69 comment
 7397169629](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7397169629)) and the read
 surface the later PRs must match. A later [ruling
 amendment](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7397641178) is recorded
-verbatim in the sections it changes. The three point reads serve locally only with their flag on;
-the four searches still relay to core. A lane that moves must diff against these tables and update
-them in the same change.
+verbatim in the sections it changes. The three point reads and files and entities search serve
+locally only with their flag on; dockerfile-installs and php-config search still relay to core. A
+lane that moves must diff against these tables and update them in the same change.
 
 Correction (append-only, dated 2026-12-04): PR-1 has since built the pool, probe, flags, boot and
 mount seam, so "nothing in this record is built" no longer holds for those. No route is flipped,
@@ -21,6 +22,12 @@ route is flipped, all seven still relay to core" above no longer holds for `file
 `files/lines` and `entities/read`. With its flag on, each answers a shared-key request locally (or
 the local 503 for a missing piece) and never forwards it. The four searches still relay to core.
 Live enablement is still blocked.
+
+Correction (append-only, dated 2026-12-04, PR-3a): `files/search` and `entities/search` are now
+flipped too, so "The four searches still relay to core" above no longer holds for those two. With
+its flag on, each answers a shared-key request locally (or the local 503 for a missing piece) and
+never forwards it. `dockerfile-installs/search` and `php-config/search` still relay to core. Live
+enablement is still blocked.
 
 **Pins** (`go.mod`) — `github.com/eshu-hq/eshu/go/coreserve v0.8.0` and `github.com/eshu-hq/eshu/go`
 `v0.0.0-20261202222436-ee2db95fe2ec`. Source paths below are relative to the second module; `Q/`
@@ -363,6 +370,7 @@ Boxes are ticked when the last content PR merges. This PR (shared boot) proves t
 
 Each leaf claims the rows for its own routes in its own proof section. The point reads claim theirs
 in "Point reads proof (PR-2)" below; the boxes stay open until every leaf has claimed them.
+Files and entities search claim theirs in `contracts/content-search-files-entities-compute.md`.
 
 - [ ] Flags off: existing suites green; pool source and mux builder never called.
 - [ ] Flag on, shared key: zero core hits with core unreachable; store-query spans present.
@@ -470,6 +478,8 @@ the line-range panic. It proves no grant, plan or live behavior.
   core at the same pin.
 - At 2 connections, unscoped searches (up to 10 s with `budget_ms`) can queue point reads.
 - File bodies are built in the eshu-api process. The `rank_cursor` window cache is per process.
+- Unscoped files search that returns hits acquires a reader connection twice per call, in sequence (search, then snippet re-read).
+- Latency conditions for live enablement: https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563 (pool sizing: #720).
 - Deferred: scoped-token, OIDC-bearer and browser-session resolution (excluded; those classes keep
   relaying); any live-environment proof, deployment or flag enablement; the primary re-census and
   replica routing; apilib extraction and any eshu-hq/eshu change.

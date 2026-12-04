@@ -6,6 +6,7 @@ package main
 import (
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/internal/contentread"
@@ -27,7 +28,10 @@ type contentBurstRow struct {
 // contentBurstWorkers callers replay every flipped corpus row, plain and
 // enveloped, at once. Each starts at a different row, so the routes
 // overlap. Every answer must match the forward's, taken serially; the
-// run under -race is the data-race proof for the lane.
+// one allowance is a budget-bounded search cut by a clock
+// (content_flipped_burst_budget_test.go), which is logged, and such a
+// row must still match exactly at least once. The run under -race is the
+// data-race proof for the lane.
 func assertContentConcurrentBurst(t *testing.T, h *contentLive) {
 	t.Helper()
 	offEnv := map[string]string{contentEmbedderEnv: "hash"}
@@ -63,19 +67,28 @@ func assertContentConcurrentBurst(t *testing.T, h *contentLive) {
 
 	start := make(chan struct{})
 	var wg sync.WaitGroup
+	exact := make([]atomic.Int32, len(rows))
+	var cut atomic.Int32
 	for worker := range contentBurstWorkers {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			<-start
 			for i := range rows {
-				row := rows[(i+worker*len(rows)/contentBurstWorkers)%len(rows)]
+				n := (i + worker*len(rows)/contentBurstWorkers) % len(rows)
+				row := rows[n]
 				// Not on.serve: its hit deltas are only meaningful for
 				// one caller at a time; the totals are checked below.
 				req := row.post(row.tc.path, row.tc.body)
 				req.Header.Set("X-Correlation-ID", contentDestCorrelationID)
 				got := contentAnswerOf(serveContentLive(on.handler, req))
-				if d := diffContentAnswers(got, row.want); d != "" {
+				d := diffContentAnswers(got, row.want)
+				switch {
+				case d == "":
+					exact[n].Add(1)
+				case contentBurstBudgetBounded(row.tc) && contentBurstCutByClock(got, row.want):
+					cut.Add(1)
+				default:
 					t.Errorf("concurrent POST %s %s (Accept %q) = %d, differs from the forward's %d: %s",
 						row.tc.path, row.tc.body, req.Header.Get("Accept"), got.status, row.want.status, d)
 				}
@@ -84,6 +97,12 @@ func assertContentConcurrentBurst(t *testing.T, h *contentLive) {
 	}
 	close(start)
 	wg.Wait()
+
+	for n, row := range rows {
+		if exact[n].Load() == 0 {
+			t.Errorf("concurrent POST %s %s: no caller got the forward's answer", row.tc.path, row.tc.body)
+		}
+	}
 
 	sent := int32(contentBurstWorkers * len(rows))
 	if core, library := on.coreHits.Load(), on.libraryHits.Load(); core != 0 || library != sent {
@@ -95,5 +114,6 @@ func assertContentConcurrentBurst(t *testing.T, h *contentLive) {
 	if waits == 0 {
 		t.Errorf("burst of %d on %d connections never waited for one: the calls did not overlap", sent, before.MaxOpenConnections)
 	}
-	t.Logf("burst: %d requests, %d callers, %d connections, %d pool waits", sent, contentBurstWorkers, before.MaxOpenConnections, waits)
+	t.Logf("burst: %d requests, %d callers, %d connections, %d pool waits, %d budget-bounded answers cut by a clock",
+		sent, contentBurstWorkers, before.MaxOpenConnections, waits, cut.Load())
 }
