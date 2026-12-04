@@ -263,12 +263,13 @@ log and a span error, not 500.
 
 - **Ceilings** — default 2, minimum 2, primary line. Design values, not measured.
 - **Arithmetic** (`internal/poolbudget/primary.go`) — share is `(1000 - 873 - 60) / (1 + 1) = 33`
-  per replica. Full-default demand before content is 51 across twelve consumers (49 across eleven
-  until the findings reader, `eshu-hq/eshu-api#708`, opened before content). Content adds the
-  thirteenth term: `51 + 2 = 53` of 33, twenty over. Enabling everything at once is refused at boot.
+  per replica. Full-default demand before content is 53 across thirteen consumers (51 across twelve
+  until the package-registry reader, `eshu-hq/eshu-api#705`, opened before content; 49 across eleven
+  until the findings reader, `eshu-hq/eshu-api#708`). Content adds the fourteenth term:
+  `53 + 2 = 55` of 33, twenty-two over. Enabling everything at once is refused at boot.
 - PR-1 adds the term to `primary.go`, re-pins `budget_test.go`, and adds content demand to the joint
-  `SaturatingAdd` boot check. Content opens last, after the findings reader, so only its own check
-  sums all thirteen terms.
+  `SaturatingAdd` boot check. Content opens last, after the package-registry reader, so only its own
+  check sums all fourteen terms.
   `internal/poolbudget/doc.go` and `budget_test.go` stopped at ten consumers and 47 (code-content
   was missing); the same change fixes both.
 - Correction (append-only, dated 2026-12-04): this block is a design-time record. Code-content landed
@@ -276,6 +277,10 @@ log and a span error, not 500.
   (26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2) against a share of 33, spare -20; the twelfth
   term is the findings reader and the thirteenth the package-registry reader. The "49 across eleven
   consumers" and "`49 + 2 = 51`" figures above no longer describe the current line.
+- Correction (append-only, dated 2026-12-04): the content reader then joined as the fourteenth and
+  last term, after the package-registry reader. The line records 55 at the fourteen defaults
+  (26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2) against a share of 33, spare -22, and the
+  package-registry check is a thirteen-term prefix.
 - **Live enablement is blocked** on the read-only re-census (`SHOW max_connections`,
   `pg_stat_activity` fleet counts at peak; see `code-flow-census.md`). 1000 and 873 are stale QA
   numbers.
@@ -319,7 +324,7 @@ Source facts at the pin:
   explicit.
 - Rollback inverse: flag off forwards again byte for byte. No data migrates and no other family
   moves. With all seven off, no pool opens and no mux is built. Code rollback removes the mount seam
-  and the thirteenth budget term.
+  and the fourteenth budget term.
 
 ## Proof checklist (required; ticked by the last content PR)
 

@@ -158,10 +158,10 @@ runtime opens before the impact and repositories readers in
 refuses the boot on overflow, as every earlier opener validates
 its prefix; the repositories lane's eleven-term check was then
 the final full-sum validation. (Since the findings drive PR1 the
-findings reader is the twelfth term, and the content reader now
-opens after it as the thirteenth and last: 53 of 33, twenty over,
-and the content lane's check is the final one; see
-`content-census.md`.) The over-share defaults are a
+findings reader is the twelfth term and the package-registry reader
+the thirteenth, and the content reader now opens after them as the
+fourteenth and last: 55 of 33, twenty-two over, and the content
+lane's check is the final one; see `content-census.md`.) The over-share defaults are a
 standing, previously disclosed condition: a read-only live census
 is still required before any primary-line pool is enabled live
 (`internal/poolbudget/primary.go` provenance), and this lane adds
@@ -176,6 +176,12 @@ thirteen-term final validator is now the package-registry lane
 (`cmd/eshu-api/package_registry_reader_boot.go`); the parenthetical
 above predates it. The repositories lane is the eleventh term and the
 findings lane the twelfth, and both checks are prefixes.
+
+Correction (append-only, 2026-12-04): the content reader (#400-#406)
+then joined as the fourteenth term (55 at defaults, twenty-two over),
+so the final validator is now the content lane
+(`cmd/eshu-api/content_reader_boot.go`) and the package-registry check
+is a thirteen-term prefix.
 
 Leaf train on this seam: PR0 (this PR) builds the seam and lands
 the #289 pilot. Later PRs add the PG-only leaves (#290 first — it

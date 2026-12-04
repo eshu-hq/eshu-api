@@ -92,6 +92,12 @@ The vehicle PR contains, and flips no route:
   demand 53 (`internal/poolbudget`), twenty over, so the full set
   needs sibling pools reduced by at least 20 first, and only
   configured pools count.
+- Correction (append-only, 2026-12-04): the content reader
+  (#400-#406, `cmd/eshu-api/content_reader_boot.go`) then joined as
+  the fourteenth and last term. The package-registry check now
+  validates a thirteen-term prefix and the content check validates
+  the full sum; the fourteen consumers at defaults demand 55, twenty-two
+  over, so the full set needs sibling pools reduced by at least 22.
 
 Vehicle posture: the library mux is built only when both the graph
 source and the probed package-registry reader pool are present
