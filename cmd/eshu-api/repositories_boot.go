@@ -41,11 +41,11 @@ const (
 
 // applyRepositoriesCompute reads the repositories compute flag once
 // at boot and wires the lane. It runs after the impact reader,
-// before the findings and content readers; its reader pool
-// (repositories_reader_boot.go) joins the primary line as the
-// eleventh of thirteen terms, so this lane's joint check validates
-// its eleven-term prefix (the content lane's thirteen-term check is
-// the final full-sum validation).
+// before the findings, package-registry, and content readers; its
+// reader pool (repositories_reader_boot.go) joins the primary line as
+// the eleventh of fourteen terms, so this lane's joint check
+// validates its eleven-term prefix (the content lane's fourteen-term
+// check is the final full-sum validation).
 //
 //   - OFF (default): only the flag is read; no mux is built, the
 //     graph source is never asked, and the family keeps its core

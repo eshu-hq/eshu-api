@@ -13,7 +13,7 @@ import (
 // and the scoped-token chain, in boot order: impact, then repositories,
 // then the findings lanes, then package registry. Each lane's reader
 // runtime is recorded on b so the drain and the primary-line checks see
-// it. It runs after the status reader and before localAuth; an error
+// it. It runs after the status reader and before the content lane; an error
 // aborts the boot through the caller's fail path.
 func (s *server) applyD4FamilyLanes(b *boot, srv *api.Server, graph *graphReadRuntime, supplyChains *supplyChainChainSource) error {
 	// The impact lane (L3 vehicle + #415 pilot, L5-head reader)
@@ -48,8 +48,9 @@ func (s *server) applyD4FamilyLanes(b *boot, srv *api.Server, graph *graphReadRu
 	// reader pool (cmd/eshu-api/findings_boot.go). They run after the
 	// repositories reader: the findings reader is the twelfth
 	// primary-line term, so its joint check validates the twelve-term
-	// prefix, and the package-registry reader's check below is the
-	// final full sum.
+	// prefix; the package-registry reader's check below validates the
+	// thirteen-term prefix and the content reader's is the final full
+	// sum.
 	if err := applyFindingsLanes(b, srv, os.Getenv, s.apiKey, graph, supplyChains, s.log); err != nil {
 		return err
 	}
@@ -60,7 +61,8 @@ func (s *server) applyD4FamilyLanes(b *boot, srv *api.Server, graph *graphReadRu
 	// probed ready (cmd/eshu-api/package_registry_boot.go,
 	// cmd/eshu-api/package_registry_reader_boot.go). It runs after
 	// the findings lanes, whose reader pool it budgets with as the
-	// thirteenth and last primary-line term, and before localAuth.
+	// thirteenth primary-line term, and before the content lane
+	// (cmd/eshu-api/boot.go), whose reader is the fourteenth and last.
 	packageRegistryReaders := newPackageRegistryReaderRuntime(b, srv, os.Getenv, s.log)
 	b.packageRegistryReader = packageRegistryReaders
 	return applyPackageRegistryCompute(srv, os.Getenv, s.apiKey, graph, packageRegistryReaders.source, supplyChains, s.log)

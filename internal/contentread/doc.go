@@ -9,8 +9,8 @@
 // as CoreServeDeps.DB, which builds core's content reader and
 // ContentHandler from it. No boot wiring lives here: the boot step that
 // opens this pool when any content compute flag is on, joins the
-// thirteenth poolbudget term, probes the role, and builds the mux is
-// cmd/eshu-api/content_boot.go; this package serves only behind those
+// fourteenth and last poolbudget term, probes the role, and builds
+// the mux is cmd/eshu-api/content_boot.go; this package serves only behind those
 // flags, dark by default.
 //
 // The reads themselves are core's: the library mux runs core's content
@@ -42,7 +42,7 @@
 //     until the legs are re-censused.
 //
 // Live enablement stays blocked on the read-only primary re-census
-// (internal/poolbudget): the content reader is the thirteenth
-// primary-line term, and the full default demand (53) does not fit
-// the 33 share.
+// (internal/poolbudget): the content reader is the fourteenth and
+// last primary-line term, and the full default demand (55) does not
+// fit the 33 share.
 package contentread

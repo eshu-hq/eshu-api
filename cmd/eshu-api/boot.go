@@ -343,7 +343,7 @@ func (s *server) build() (*boot, error) {
 	}
 	// #394 secrets lane (dark): ON mounts core's hardcoded-secrets route over the
 	// shared content reader; runs after shared stores, before the status reader
-	// (nine-term prefix; the content lane's thirteen-term check is final).
+	// (nine-term prefix; the content lane's fourteen-term check is final).
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -357,9 +357,9 @@ func (s *server) build() (*boot, error) {
 	// otherwise — and the shared-key class serves locally
 	// (cmd/eshu-api/status_boot.go,
 	// cmd/eshu-api/status_reader_boot.go). It runs before the
-	// impact and repositories readers, so its joint primary-line
-	// check validates its nine-term prefix; the content
-	// lane's check below is the final full-sum
+	// impact, repositories, findings, and package-registry readers,
+	// so its joint primary-line check validates its nine-term
+	// prefix; the content lane's check below is the final full-sum
 	// validation.
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders
@@ -371,16 +371,17 @@ func (s *server) build() (*boot, error) {
 	if err := applyStatusComputeChained(srv, os.Getenv, s.apiKey, statusReaders.source, supplyChains, statusGraphs.source, s.log); err != nil {
 		return fail(err)
 	}
-	// The D4 family lanes (impact, repositories, findings) share the
-	// graph source and the scoped-token chain; applyD4FamilyLanes
-	// (cmd/eshu-api/d4_lanes_boot.go) wires them in that order after
-	// the status reader and before localAuth.
+	// The D4 family lanes (impact, repositories, findings, package
+	// registry) share the graph source and the scoped-token chain;
+	// applyD4FamilyLanes (cmd/eshu-api/d4_lanes_boot.go) wires them in
+	// that order after the status reader and before the content lane.
 	if err := s.applyD4FamilyLanes(b, srv, graph, supplyChains); err != nil {
 		return fail(err)
 	}
 	// The content lane (#400-#406) rides dark behind seven flags; any
-	// ON opens the content reader pool, the thirteenth and last
-	// primary-line term (cmd/eshu-api/content_boot.go,
+	// ON opens the content reader pool, the fourteenth and last
+	// primary-line term, after the package-registry reader
+	// (cmd/eshu-api/content_boot.go,
 	// cmd/eshu-api/content_reader_boot.go).
 	b.contentReader = newContentReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applyContentCompute(srv, os.Getenv, s.apiKey, b.contentReader.source, buildContentMux, s.log); err != nil {

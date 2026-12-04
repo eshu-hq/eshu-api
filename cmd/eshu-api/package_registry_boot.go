@@ -35,11 +35,12 @@ const (
 
 // applyPackageRegistryCompute reads the package-registry compute flag
 // once at boot and wires the lane. It runs after the findings
-// lanes; its reader pool (package_registry_reader_boot.go) is the
-// thirteenth and last primary-line term, so its joint check is the
-// final full-sum validation. The vehicle added the lane without
-// flipping a route: wiring it changes no answer until a leaf adds a
-// route to packageRegistryWaveTerminal.
+// lanes and before the content lane; its reader pool
+// (package_registry_reader_boot.go) is the thirteenth primary-line
+// term, so its joint check validates the thirteen-term prefix and the
+// content reader's check is the final full-sum validation. The
+// vehicle added the lane without flipping a route: wiring it changes
+// no answer until a leaf adds a route to packageRegistryWaveTerminal.
 //
 //   - OFF (default): only the flag is read; nothing is built, the
 //     graph source is never asked, and the family keeps its core

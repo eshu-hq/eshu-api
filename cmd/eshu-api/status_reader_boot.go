@@ -103,10 +103,10 @@ func (rt *statusReaderRuntime) source() (*statusReader, []string, error) {
 //     delta-union reader, collector-failure reader, supply-chain
 //     reader, supply-chain suppression writer, code-flow reader,
 //     code-content reader — plus this one. Overflow refuses the
-//     boot. The impact, repositories, findings, and content readers
-//     open after this lane toward the full thirteen-term demand; this
-//     check validates its nine-term prefix, as every earlier opener
-//     validated its own.
+//     boot. The impact, repositories, findings, package-registry, and
+//     content readers open after this lane toward the full
+//     fourteen-term demand; this check validates its nine-term
+//     prefix, as every earlier opener validated its own.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting

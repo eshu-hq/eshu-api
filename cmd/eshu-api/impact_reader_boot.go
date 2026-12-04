@@ -69,11 +69,11 @@ type impactReaderRuntime struct {
 
 // newImpactReaderRuntime returns a runtime over the production
 // seams. It must be built after the status reader lane, whose
-// pool it budgets with, and before the repositories, findings, and
-// content reader lanes, which extend the sum to thirteen terms; the
-// content lane's joint check validates the full thirteen-term
-// primary-line sum: this lane validates its ten-term prefix (the
-// status lane's nine-term check becomes a prefix too).
+// pool it budgets with, and before the repositories, findings,
+// package-registry, and content reader lanes, which extend the sum to
+// fourteen terms; the content lane's joint check validates the full
+// fourteen-term primary-line sum: this lane validates its ten-term
+// prefix (the status lane's nine-term check becomes a prefix too).
 func newImpactReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *impactReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -105,10 +105,11 @@ func (rt *impactReaderRuntime) source() (*impactReader, []string, error) {
 //     delta-union reader, collector-failure reader, supply-chain
 //     reader, supply-chain suppression writer, code-flow reader,
 //     code-content reader, status reader — plus this one. Overflow
-//     refuses the boot. The repositories, findings, and content
-//     readers open after this lane, and the content reader validates
-//     the full thirteen-term sum; this check validates its ten-term
-//     prefix, as every earlier opener validated its own.
+//     refuses the boot. The repositories, findings,
+//     package-registry, and content readers open after this lane,
+//     and the content reader validates the full fourteen-term sum;
+//     this check validates its ten-term prefix, as every earlier
+//     opener validated its own.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting
