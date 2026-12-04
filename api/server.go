@@ -141,8 +141,7 @@ type Server struct {
 	// wires it at boot; it is read-only while serving.
 	adminMutation  adminMutationHost
 	contentCompute contentComputeHost // content lane host (api/content_compute.go); zero value: every route OFF.
-	// draining is set once by BeginDrain (see api/drain.go) and turns
-	// every later /readyz into the not-ready draining verdict.
+	// draining, set once by BeginDrain (api/drain.go), makes every later /readyz not-ready draining.
 	draining atomic.Bool
 	// collectorFailuresCompute is the collector-failures compute flag
 	// (see api/collector_failures_compute.go). Default off: the route
