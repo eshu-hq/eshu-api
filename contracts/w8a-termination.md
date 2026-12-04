@@ -35,6 +35,15 @@ core calls is not core independence: like the sibling lanes it still
 requires a configured core origin. The call keeps the one family
 authorizer judgment and runs under a 30 s request budget.
 
+HEAD rides the GET patterns: Go's `ServeMux` matches HEAD to a
+`GET ...` registration, so the flag switch of these five serves HEAD too.
+With the flag on, a shared-key HEAD is answered locally with the GET's
+status, an empty body, and zero core calls. One framing difference from
+the flag-off forward: the local answer carries `Content-Length` when
+core served directly would, and the forward sends none.
+`TestSecretsIAMParityHead` and `TestSecretsIAMSummaryParityHead` pin
+this.
+
 Errors on the local terminal:
 
 - No core origin configured: the local 503, no `Retry-After`.
@@ -66,7 +75,8 @@ Proofs, in `api/`: `TestFindingsSelectorFlipsExactlyTheFiveRoutes`,
 for the four list reads `TestZeroCore_SecretsIAMClaims`,
 `TestSecretsIAMProofRead`, `TestSecretsIAMOnUsesNoDefaultClient`,
 `TestSecretsIAMNotReadyNeverRelays`, `TestSecretsIAMParityShaped`,
-and `TestSecretsIAMParityRelayClasses`; for `posture-summary`
+`TestSecretsIAMParityHead`, and
+`TestSecretsIAMParityRelayClasses`; for `posture-summary`
 `TestZeroCore_SecretsIAMPostureSummaryClaim`,
 `TestSecretsIAMSummaryProofRead`,
 `TestSecretsIAMSummaryNotReadyNeverRelays`,
@@ -74,6 +84,7 @@ and `TestSecretsIAMParityRelayClasses`; for `posture-summary`
 `TestSecretsIAMSummaryParityShaped`,
 `TestSecretsIAMSummaryStatusClasses`,
 `TestSecretsIAMSummaryParityRelayClasses`,
+`TestSecretsIAMSummaryParityHead`,
 `TestSecretsIAMSummaryBudgetExpiresInGraphLeg`, and
 `TestSecretsIAMSummaryHandlerBoundExpiresInGraphLeg`. The dual-store
 live proof is `TestSecretsIAMSummaryCombinedLive` (`cmd/eshu-api/`).

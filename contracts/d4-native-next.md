@@ -73,6 +73,14 @@ shared-key authorizer judgment (the findings lane's, the same rule and
 deny message as `authorizeD4SharedKey`) and runs under a 30 s request
 budget.
 
+HEAD rides the GET patterns: Go's `ServeMux` matches HEAD to a
+`GET ...` registration, so the flag switch of these six serves HEAD too.
+With the flag on, a shared-key HEAD is answered locally with the GET's
+status, an empty body, and zero core calls. One framing difference from
+the flag-off forward: the local answer carries `Content-Length` when
+core served directly would, and the forward sends none.
+`TestDocumentationParityHead` pins this.
+
 Errors on the local terminal:
 
 - No core origin configured: the local 503, no `Retry-After`.
@@ -117,7 +125,8 @@ Proofs, in `api/`:
 `TestDocumentationOnUsesNoDefaultClient`, `TestDocumentationParity`,
 `TestDocumentationParityStatusClasses`,
 `TestDocumentationParityStoreFailure`,
-`TestDocumentationParityRelayClasses`, and
+`TestDocumentationParityRelayClasses`,
+`TestDocumentationParityHead`, and
 `TestDocumentationBudgetExpiresInPostgresLeg`. The live PostgreSQL
 proof is `TestDocumentationReaderLive` (`cmd/eshu-api/`). The parity
 suites compare against the standalone library mux and a test origin
