@@ -213,3 +213,17 @@ chain and the same fixed-body/stub-core isolation. Dest-side cost
 only, 2000 iterations x3: local ~5.8-6.4 us/op vs relay ~44.4-45.5
 us/op, so local ran below the relay bound; absolute numbers ride
 the escrowed live proof (package-registry census, #252 outcome).
+
+## Package registry #253 packages/inventory (paired bench, dest-side only)
+
+`BenchmarkPackageRegistryInventoryLocalRead` vs
+`BenchmarkPackageRegistryInventoryRelayRead`
+(`api/package_registry_inventory_bench_test.go`) pairs the flag-ON
+local lane against the flag-OFF forward for the flipped route (`GET
+/api/v0/package-registry/packages/inventory`) through the same
+production chain and the same fixed-body/stub-core isolation.
+Dest-side cost only, 2000 iterations x3: local ~5.9-6.2 us/op vs
+relay ~44.3-45.0 us/op, so local ran below the relay bound; absolute
+numbers ride the escrowed live proof (package-registry census, #253
+outcome). An earlier run under host load read 8.1-13.1 vs 76.5-85.2
+us/op; the paired ratio held.

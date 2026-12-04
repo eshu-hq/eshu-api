@@ -210,3 +210,105 @@ route of the family; the other six keep forwarding.
   direct-mount builder, ON-lane harness, dual differential runner,
   library span observer). Each leaf adds its path to
   `packageRegistryFlippedPaths` (`api/package_registry_flipset_test.go`).
+
+## Outcome (#253 packages/inventory)
+
+#253 flips `GET /api/v0/package-registry/packages/inventory` behind
+`ESHU_API_PACKAGE_REGISTRY_COMPUTE`, the second flipped route of the
+family and the sibling of the #252 pilot: one `case` in
+`packageRegistryWaveTerminal` (`api/package_registry_compute.go`),
+with the leaf code in `api/package_registry_compute_inventory.go`
+(`servePackageRegistryPackagesInventoryRouted`,
+`servePackageRegistryPackagesInventoryLocal`) and the path added to
+`packageRegistryFlippedPaths`. It builds on #252: the flip set is now
+two paths (`packages/count` from #252, `packages/inventory` from #253)
+and the other five keep forwarding.
+
+- Store class: graph-only. The pinned handler
+  (`internal/query/package/registry/aggregates_handler.go`,
+  `packageRegistryPackageInventory`) reads
+  `Aggregates.PackageRegistryPackageInventory`
+  (`aggregates.go`) and nothing else: one grouped `(:Package)` read
+  over the closed `group_by` enum with `SKIP $offset LIMIT $limit`
+  (the handler asks `limit+1` to detect truncation). It touches no
+  `Content`, `Correlations`, or `CollectorReadiness` store, so
+  `needsDB=false` and readiness requires `graphReady` only. The
+  library's own `query.package_registry_aggregate` span (the count
+  route shares the name; the `http.route` attribute names this route)
+  and the dest's `graphread.impact_graph_query` neo4j store span are
+  the local evidence.
+- Boot posture unchanged (no edit to `cmd/eshu-api`): the library mux
+  exists only when the boot built it over both the graph and the
+  probed reader pool, so without the pool the route still answers the
+  local 503. The route is proven never to read Postgres by serving
+  every spelling over a deliberately dead DB handle and getting the
+  handler 200 (`TestPackageRegistryInventoryOnUsesNoCore`), and an
+  unready reader flag still serves when a library is attached
+  (`TestPackageRegistryInventoryReadiness`). Relaxing the boot
+  remains a separate decision with its own evidence.
+- Twins: `/packages/inventory/` rides the same gated terminal and
+  answers the library's local 404, byte-identical to the core forward;
+  `/api/v1/...` rides the alias middleware to the same result.
+- Parity (`api/package_registry_inventory_parity_test.go`): the same
+  dual differential as #252 (ON vs the pinned library mounted directly
+  behind the same middleware, and flag-OFF forward to a core origin
+  running that library vs ON, with per-leg core-origin counting).
+  Corpus: default and both Accepts, every `group_by` dimension (empty
+  and padded value), the `limit`/`offset` page window (truncation with
+  `next_offset`, second and last page, exact fit, offset past the end,
+  both bounds, and a `limit=1&offset=10000` row that exercises
+  offset-past-the-end only: the seed has 5 buckets, so the library's
+  `next_offset` suppression at the offset cap is not reached by this
+  corpus), the five
+  scope filters alone and combined, no-match and empty-corpus zero
+  buckets, ignored unknown parameters, every 400 shape (`group_by`
+  enum and case, visibility enum and case, limit text/zero/negative/over
+  max, offset text/negative/over max), trailing-slash twins and the v1
+  alias; graph failures: the grouped read answers the fixed 500 with no
+  backend text, a graph deadline answers the 504 verdict, and
+  graph-unavailable answers the retryable 503 with `Retry-After`. The
+  handler's 400s answer before any graph read
+  (`TestPackageRegistryInventoryValidationNeverReadsGraph`). There is
+  no cursor: `offset`/`next_offset` is the continuation. Status,
+  every handler-set header, and the body compare exactly; no clock
+  field needed normalizing.
+- Deny: foreign and session credentials relay to core explicitly; junk
+  and no credential take the standing 401 with zero core contact; the
+  library is never entered by a non-shared-key class
+  (`TestPackageRegistryInventoryDenyMatrix`, all four spellings). The
+  authorizer allow (shared key) and deny (non-all-scopes caller on the
+  local seam) observations and the matching dispatch outcomes are
+  pinned in `TestPackageRegistryInventoryDenyTelemetry`.
+- Flag-OFF identity: every spelling forwards exactly once and returns
+  the core status, header, and body untouched, library never entered
+  (`TestPackageRegistryInventoryFlagOffIdentity`, plus the vehicle
+  matrix, which still holds the five unflipped rows to the forward and
+  OFF to all seven).
+- Zero-core: `RouteClaim{shared-key}` for
+  `Server.servePackageRegistryPackagesInventoryLocal` with
+  `AssertNoCorePath`, plus the runtime proof (core counter, stub core,
+  and `http.DefaultTransport` tripwire all zero on the real library
+  serve).
+- Budget: a library that never answers under a short budget answers
+  the fixed 503 with `Retry-After: 1`, zero core contact, dispatch
+  filed as `local_retryable_503`; unready graph and absent library
+  answer the not-configured 503 (`local_503`). The dispatch outcome
+  follows the written answer: the handler 500 and the graph 504 file
+  `local_ok`, the graph-unavailable retryable 503 files
+  `local_retryable_503`
+  (`TestPackageRegistryInventoryGraphFailureFilesFromWrittenAnswer`).
+- Telemetry: no new metric or span; same signals as #252.
+- Latency (`api/package_registry_inventory_bench_test.go`, 2000
+  iterations x3, dest-side only, fixed-body library vs stub core):
+  local 5.9-6.2 us/op vs relay 44.3-45.0 us/op, 41 vs 133 allocs/op
+  (an earlier run under host load read 8.1-13.1 vs 76.5-85.2; the
+  paired ratio held). See
+  `docs/w5-latency.md`; absolute numbers ride live proof.
+- Read-only: the flipped path performs no writes; the pinned store
+  runs one read-only graph query.
+- Rollback: unset the flag. No data migrates; the forward returns byte
+  for byte (OFF leg of the dual differential).
+- Scaffolding: reused from `api/package_registry_leaf_helpers_test.go`
+  unchanged; the scripted graph's bucket arm already serves the grouped
+  read with its ordering and `SKIP`/`LIMIT`, so no `extra` hook was
+  needed.
