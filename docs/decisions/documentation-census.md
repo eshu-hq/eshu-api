@@ -302,13 +302,15 @@ headers, and body byte-equal.
 
 ## Leaves
 
-Order is proposed here, not ruled. Leaves serialize on
-`api/d4_family_terminal.go`, the boot chain, and this record.
+Order is proposed here, not ruled. All six flip in one change behind
+one flag: one `documentation` case in `d4FamilyTerminal`
+(`api/d4_family_terminal.go`) and its per-route selector in
+`api/findings_documentation.go`.
 
 | Leaf | Scope | Gate |
 |---|---|---|
 | L0 | this census | none |
-| L1 | dispatcher and `grants_documentation.go` on the shared seam; every route still forwards | the secrets-iam seam PR (the d4FamilyTerminal seam lands with the package-registry vehicle (#705); no #699 dependency) |
+| L1 | the `documentation` case in `d4FamilyTerminal` and `grants_documentation.go` on the shared seam | the secrets-iam seam PR |
 | L2 | #217 inventory, then #216 count (aggregate store, fact rows only) | L1 |
 | L3 | #218 packet and #213 freshness (single statement, 403/404) | L1 |
 | L4 | #215 findings (also moves the `findings/*` slash spellings) | L1 |
