@@ -10,9 +10,9 @@ checklist boxes in order. Live tests are `TestContent*Live` in `cmd/eshu-api`, r
 | 2 Zero core hits; store-query spans | ticked | `TestContentFlippedRoutesLive`, `TestContentFlippedTelemetryLive`, both over all seven routes |
 | 3 Relayed credentials; local 401 | ticked | `TestContentFlippedRoutesLive` |
 | 4 No other path to the library handler | ticked | `TestContentSeamOnlyTheSevenPathsReachTheLibrary`, `TestContentLocalSubtreeAnswersCoreNotFound` |
-| 5 Live differential | ticked | `TestContentDifferentialLive`, `TestContentSearchDegradedLive`, `TestContentSearchRankWalkLive` (rank walk, rerank off). The harness also drops the `Date` header besides the three values the box names |
+| 5 Live differential | ticked | `TestContentDifferentialLive`, `TestContentSearchDegradedLive`, `TestContentSearchRankWalkLive` (rank walk, rerank off). The harness drops the `Date` header and zeroes the 32-hex `correlation_id`, as the box now says |
 | 6 Grants sufficient; no write; necessity | ticked | `TestContentReaderLive`; `assertContentRequestNecessity` inside `TestContentDifferentialLive` |
-| 7 Local 503, never a forward | ticked | unset DSN: `TestContentFlippedRoutesLive`; superuser, missing grant, revoked `EXECUTE`: `TestContentReaderLive`; standby is hermetic only (`internal/contentread` pool test); `TestApplyContentComputeReaderMissingLeavesLibraryUnset` |
+| 7 Local 503, never a forward | ticked | unset DSN: `TestContentFlippedRoutesLive`; superuser, read-only primary, missing grant, revoked `EXECUTE` refused at boot: `TestContentReaderLive`; standby is hermetic only (`internal/contentread` pool test); `TestApplyContentComputeReaderMissingLeavesLibraryUnset` |
 | 8 Panic carve-out | ticked | `TestContentFilesLinesPanicLive` |
 | 9 Line-range edges in the matrix | ticked | `content_corpus_files_lines_test.go`, run by `TestContentDifferentialLive` |
 | 10 Newline-terminated panic case | ticked | `TestContentFilesLinesPanicLive` |

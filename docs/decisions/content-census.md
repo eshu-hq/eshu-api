@@ -376,7 +376,7 @@ Source facts at the pin:
 
 ## Proof checklist (required; ticked by the last content PR)
 
-Boxes are ticked when the last content PR merges. This PR (shared boot) proves the fail-on-skip `live-postgres-content` job, the live differential harness over the shared-boot corpus, grant necessity, the panic signals and flag-off.
+Boxes are ticked when the last content PR merges. The shared boot PR (#714) proved the fail-on-skip `live-postgres-content` job, the live differential harness over the shared-boot corpus, grant necessity, the panic signals and flag-off.
 
 Each leaf claims the rows for its own routes in its own proof section: the point reads in
 "Point reads proof (PR-2)" below, files and entities search in
@@ -393,13 +393,15 @@ evidence for each, and why one stays open, is in
 - [x] Live differential on status, headers, body: success, 400, 404, selector errors, denials, line
       clamps, empty ranges, limit, offset, cursor, truncated, budget partials, rerank on and off,
       `rank_cursor` start, resume, 409 and unsupported, trailing slash. Normalize only `elapsed_ms`,
-      `overrun_ms`, `Server-Timing` values. The three shared-key identity-lookup cases are excluded.
+      `overrun_ms` and `Server-Timing` durations, plus the `Date` header and the random 32-hex
+      `correlation_id` in bodies. The three shared-key identity-lookup cases are excluded.
 - [x] Grants sufficient; no write privilege. The necessity sweep, per column and function, asserts
       the probe verdict naming the missing object and, with the probe bypassed, a request-time 500
-      (42501). Exception: `content` on the unscoped files search answers 200 with snippets omitted
+      where the reference succeeds (42501 asserted on the direct read). Exception: `content` on the unscoped files search answers 200 with snippets omitted
       and the warn log.
-- [x] Local 503, never a forward: unset DSN, superuser, standby, and (via the boot probe) missing
-      grant and revoked `EXECUTE`.
+- [x] Local 503, never a forward: unset DSN (live, through every route). Superuser, read-only
+      primary, missing grant and revoked `EXECUTE` are refused at boot (live) and leave the library
+      unset. Standby is classified `not_primary` (hermetic only, no live standby).
 - [x] Panic carve-out: a test pins that the reference mux panics, so a fixed pin fails it; the local
       lane answers the fixed 500 with zero core hits; flag off answers the relay's 503.
 - [x] `end_line == start_line - 1` and `start_line >= split count + 1` are in the parity matrix.
@@ -407,7 +409,9 @@ evidence for each, and why one stays open, is in
       `1 <= end_line <= start_line - 2` is tested as a panic carve-out case.
 - [x] A recovered panic emits one log, span error and counter with no panic value text; a panic after
       the first write aborts the connection.
-- [x] Per-op p50/p95 local against relay; pool waits at 2 and 4 connections.
+- [x] Per-op p50/p95 local against relay and pool waits at 2 and 4 connections, recorded by hand on
+      the seeded test corpus over loopback (no CI gate; dockerfile/php before the final rebase). A
+      representative-corpus run is still a live-enablement condition.
 - [ ] Spans, metrics, logs, with a canary proving no body values leak.
 - [x] The local lane appends no governance-audit row.
 - [x] Flag off restores the forward byte for byte.
