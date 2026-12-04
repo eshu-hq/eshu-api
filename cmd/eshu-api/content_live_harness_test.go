@@ -31,7 +31,6 @@ import (
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
-	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/contentread"
 )
 
@@ -70,7 +69,7 @@ func newContentLive(t *testing.T, base string, env map[string]string) *contentLi
 	}
 	seedContentCorpus(t, db)
 	role := db.createLoginRole(t, "cl", contentread.Grants())
-	h := &contentLive{db: db, role: role, coreHits: &atomic.Int32{}}
+	h := &contentLive{db: db, role: role}
 
 	refDB, err := sql.Open("pgx", db.dsn("", "", map[string]string{"sslmode": "disable"}))
 	if err != nil {
@@ -94,36 +93,15 @@ func newContentLive(t *testing.T, base string, env map[string]string) *contentLi
 		t.Fatalf("reference mux: %v", err)
 	}
 	h.reference = reference
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h.coreHits.Add(1)
-		reference.ServeHTTP(w, r)
-	}))
-	t.Cleanup(core.Close)
-
-	vars := maps.Clone(env)
-	vars[contentread.DSNEnv] = db.roleDSN(role, "auto")
-	getenv := bootEnv(vars)
-	log, logs := jsonBootLog()
-	h.logs = logs
-	srv := api.NewServer(core.URL, contentLiveKey).WithTelemetry(api.NewTelemetry(log))
-	b := &boot{api: srv}
-	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-	rt := newContentReaderRuntime(b, srv, getenv, log)
-	build := func(getenv func(string) string, apiKey string, pool *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
-		mux, err := buildContentMux(getenv, apiKey, pool, instruments, log)
-		h.library = mux
-		return mux, err
-	}
-	if err := applyContentCompute(srv, getenv, contentLiveKey, rt.source, build, log); err != nil {
-		t.Fatalf("applyContentCompute: %v", err)
-	}
-	h.server = srv.Handler(api.V0SunsetFromEnv(bootEnv(nil)))
+	main := h.dest(t, contentDestOptions{env: env})
+	h.server, h.library, h.coreHits, h.logs = main.handler, main.library, main.coreHits, main.logs
 	return h
 }
 
-// seedContentCorpus plants one repository scope, three files, and two
+// seedContentCorpus plants one repository scope, five files, and four
 // entities: enough for a hit, a miss, a selector, a Dockerfile install,
-// and a PHP config read. Leaves extend it in their own files.
+// a PHP config read, and the rerank pair; then every operation's own
+// corpus seed (content_corpus_test.go).
 func seedContentCorpus(t *testing.T, db *retireLiveDB) {
 	t.Helper()
 	db.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind, partition_key,
@@ -155,6 +133,7 @@ VALUES ('content-entity-main', 'repo-alpha', 'src/main.go', 'function', 'main', 
         'func processOrderTotals() int { return sum(prices) } // payment refund', '{}'::jsonb, now()),
        ('content-entity-strong', 'repo-alpha', 'payments/refund.go', 'function', 'processPaymentRefund', 3, 4, 'go',
         'process payment refund: validate payment, process refund, emit payment refund event', '{}'::jsonb, now())`)
+	seedContentCorpora(t, db)
 	db.exec(t, `ANALYZE content_files, content_entities, ingestion_scopes`)
 }
 

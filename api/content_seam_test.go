@@ -15,11 +15,11 @@ import (
 // sit on separate lines so parallel leaves merge cleanly.
 var contentRouteFlipped = map[string]bool{
 	// Point reads (leaf PR-2: #404, #403, #401).
-	contentFilesReadPath: false,
+	contentFilesReadPath: true,
 
-	contentFilesLinesPath: false,
+	contentFilesLinesPath: true,
 
-	contentEntitiesReadPath: false,
+	contentEntitiesReadPath: true,
 
 	// Files and entities search (leaf PR-3a: #405, #402).
 	contentFilesSearchPath: false,
