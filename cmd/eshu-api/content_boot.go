@@ -39,10 +39,11 @@ const contentEmbedderEnv = "ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER"
 
 // contentProviderProfilesEnv is the governed provider-profile registry.
 // It is never passed to the mux. A non-empty value with the embedder
-// unset or blank turns the two semantic searches (files, entities)
+// unset or blank turns flipped ON files and entities search routes
 // into the local 503: there core would rerank through a governed
-// profile the local mux cannot see. With hash, local_hash, or
-// auto_hash both searches are served whatever the registry holds.
+// profile the local mux cannot see. An unflipped route keeps the
+// forward. With hash, local_hash, or auto_hash both searches are
+// served whatever the registry holds.
 const contentProviderProfilesEnv = "ESHU_SEMANTIC_PROVIDER_PROFILES_JSON"
 
 // contentQueryProfile is the profile core-api runs in deployment.
@@ -65,16 +66,18 @@ type contentMuxBuilder func(getenv func(string) string, apiKey string, db *sql.D
 //     before any pool opens (the library would refuse the same value
 //     at mux build).
 //   - ON with no shared key: no enforcement source (scoped resolution
-//     is excluded), so one error-level line names it, nothing opens,
-//     and the ON routes answer the local 503.
+//     is excluded), so one error-level line names it and nothing
+//     opens. The wave gates answer 401 on every content route,
+//     flipped or not: no local 503 and no forward.
 //   - ON with a non-empty provider-profile registry and the embedder
-//     unset or blank: one error-level line; files and entities search
-//     answer the local 503, the other routes are unaffected. The
+//     unset or blank: one error-level line; flipped ON files and
+//     entities search answer the local 503, the other routes are unaffected. The
 //     registry never reaches the mux in any case.
 //   - ON asks source: invalid reader configuration or a primary-line
 //     overflow refuses the boot; a missing piece (no DSN, a probe that
 //     did not pass) logs one error-level line and builds no mux, so
-//     every ON route answers the local 503, never a forward. With the
+//     every flipped ON route answers the local 503, never a forward; a
+//     route whose leaf has not merged keeps the core forward. With the
 //     reader, build runs over its pool.
 //
 // Values are never logged.
@@ -90,14 +93,14 @@ func applyContentCompute(srv *api.Server, getenv func(string) string, apiKey str
 		return fmt.Errorf("eshu-api: content compute: invalid %s (want unset, hash, local_hash, or auto_hash)", contentEmbedderEnv)
 	}
 	if apiKey == "" {
-		log.Error("content compute is on but the lane is unconfigured; ON routes answer the local 503",
+		log.Error("content compute is on but there is no shared key; nothing opens and every content route answers 401",
 			"missing", "enforcement source (shared key)")
 		return nil
 	}
 	semanticRefused := contentSemanticSearchRefused(getenv)
 	if semanticRefused {
 		srv.WithContentProviderProfiles(true)
-		log.Error("content compute is on with governed semantic provider profiles and no local embedder; files and entities search answer the local 503 (set "+contentEmbedderEnv+" to auto_hash on both deployments)",
+		log.Error("content compute is on with governed semantic provider profiles and no local embedder; flipped ON files and entities search routes answer the local 503 (set "+contentEmbedderEnv+" to auto_hash on both deployments)",
 			"env", contentProviderProfilesEnv)
 	}
 	reader, missing, err := contentLaneReader(source)
@@ -105,7 +108,7 @@ func applyContentCompute(srv *api.Server, getenv func(string) string, apiKey str
 		return fmt.Errorf("eshu-api: content compute: %w", err)
 	}
 	if len(missing) > 0 {
-		log.Error("content compute is on but the content reads are unconfigured; ON routes answer the local 503",
+		log.Error("content compute is on but the content reads are unconfigured; flipped ON routes answer the local 503; a route whose leaf has not merged keeps the core forward",
 			"missing", strings.Join(missing, ", "))
 		log.Info("content compute lane wired", "library_ready", false, "semantic_search_refused", semanticRefused)
 		return nil

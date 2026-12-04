@@ -191,8 +191,9 @@ func TestApplyContentComputeNoKeyStaysUnconfigured(t *testing.T) {
 // TestApplyContentComputeReaderMissingLeavesLibraryUnset pins the
 // local 503 path: a missing reader (unset DSN, superuser, standby,
 // missing grant, revoked EXECUTE — all filed by the runtime as missing
-// pieces) logs one error and builds no mux, so every ON route answers
-// the local 503 and never a forward.
+// pieces) logs one error and builds no mux, so every flipped ON route
+// answers the local 503 and never a forward; a route whose leaf has not
+// merged keeps the core forward.
 func TestApplyContentComputeReaderMissingLeavesLibraryUnset(t *testing.T) {
 	t.Parallel()
 

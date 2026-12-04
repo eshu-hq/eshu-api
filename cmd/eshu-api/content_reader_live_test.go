@@ -30,8 +30,8 @@ import (
 // any one column, function, or the schema USAGE fails that read with
 // 42501 and probes incompatible naming exactly it (necessity). Every
 // write shape is 42501. A superuser and a read-only primary are refused
-// at connect, as is a role whose grant is missing, so the lane answers
-// the local 503. It needs ESHU_TEST_PG_DSN naming a superuser on a
+// at connect, as is a role whose grant is missing, so flipped ON routes
+// answer the local 503. It needs ESHU_TEST_PG_DSN naming a superuser on a
 // throwaway cluster; the live-postgres-content CI job selects it by
 // name and fails on a skip.
 func TestContentReaderLive(t *testing.T) {
@@ -157,7 +157,7 @@ func TestContentReaderLive(t *testing.T) {
 			t.Fatalf("applyContentCompute: %v", err)
 		}
 		if built != 0 || !strings.Contains(logs.String(), `"library_ready":false`) {
-			t.Fatalf("built %d, logs %s: want no library (every ON route answers the local 503)", built, logs.String())
+			t.Fatalf("built %d, logs %s: want no library (every flipped ON route answers the local 503)", built, logs.String())
 		}
 	})
 

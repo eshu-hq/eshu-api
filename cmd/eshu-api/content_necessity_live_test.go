@@ -51,7 +51,7 @@ func contentWithheldPieces() []contentWithheldPiece {
 }
 
 // assertContentRequestNecessity withholds each piece in turn. The boot
-// probe names it (so production answers the local 503), and with the
+// probe names it (so a flipped ON route answers the local 503), and with the
 // probe bypassed a library over that role answers at least one corpus
 // request 500 where the reference does not. Every other difference
 // must be the best-effort snippet re-read of an unscoped files search

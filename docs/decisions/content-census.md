@@ -8,6 +8,12 @@ amendment](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7397641178
 verbatim in the sections it changes. All seven routes still relay to core. A lane that moves must
 diff against these tables and update them in the same change.
 
+Correction (append-only, dated 2026-12-04): PR-1 has since built the pool, probe, flags, boot and
+mount seam, so "nothing in this record is built" no longer holds for those. No route is flipped,
+all seven still relay to core, and live enablement is still blocked. Where this record says a route
+answers a local 503, that holds only for a flipped ON route; an unflipped route keeps the forward.
+With no shared key every content route answers 401 at the wave gate, flipped or not.
+
 **Pins** (`go.mod`) — `github.com/eshu-hq/eshu/go/coreserve v0.8.0` and `github.com/eshu-hq/eshu/go`
 `v0.0.0-20261202222436-ee2db95fe2ec`. Source paths below are relative to the second module; `Q/`
 means `internal/query/`.

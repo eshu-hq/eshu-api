@@ -119,8 +119,8 @@ func TestContentMuxErroringResolverRejectsSharedKey(t *testing.T) {
 // an unset or blank embedder refuses files and entities search (one
 // error log, the refusal recorded); every enabled embedder serves both
 // whatever the registry holds. The per-route effect of the recorded
-// refusal (503 on files and entities search only, the other five
-// served) is TestContentLocalProviderProfilesRefuseSemanticSearch.
+// refusal (503 on flipped ON files and entities search only, the other
+// five served) is TestContentLocalProviderProfilesRefuseSemanticSearch.
 func TestContentSemanticSearchRefusalTable(t *testing.T) {
 	t.Parallel()
 

@@ -56,7 +56,8 @@ import (
 //
 // Function EXECUTE defaults to PUBLIC, so the function rows state
 // intent; the probe judges EXECUTE on each, so a REVOKE ... FROM
-// PUBLIC probes incompatible at boot (the local 503) instead of
+// PUBLIC probes incompatible at boot (the local 503 on a flipped ON
+// route) instead of
 // failing at request time with the library's fixed 500.
 //
 // The role also holds the schema probe's own rows

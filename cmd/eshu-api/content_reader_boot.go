@@ -144,8 +144,9 @@ func (rt *contentReaderRuntime) contentPrimaryLine(own int) []primaryLineTerm {
 //     probe (contentread.Probe; see internal/contentread/probe.go).
 //     Only a compatible verdict serves; any other outcome (a
 //     superuser or standby refusal at connect, a missing grant, a
-//     revoked EXECUTE) is a missing piece, so every ON content route
-//     answers the local 503 until the next restart, never a forward.
+//     revoked EXECUTE) is a missing piece, so every flipped ON content
+//     route answers the local 503 until the next restart, never a
+//     forward; a route whose leaf has not merged keeps the core forward.
 func (rt *contentReaderRuntime) build() (*contentReader, []string, error) {
 	cfg, err := contentread.LoadConfig(rt.getenv)
 	if err != nil {
@@ -205,8 +206,9 @@ func (rt *contentReaderRuntime) build() (*contentReader, []string, error) {
 // probeContentRole runs one bounded boot probe of the reader role and
 // applies the sibling lane-gate policy: compatible passes; absent,
 // incompatible, or any probe failure returns one missing piece, so the
-// ON content routes answer the local 503 and never run with an
-// unprobed role. It never refuses the boot, so a primary outage at boot
+// flipped ON content routes answer the local 503 and never run with an
+// unprobed role; a route whose leaf has not merged keeps the core
+// forward. It never refuses the boot, so a primary outage at boot
 // leaves the lane unconfigured until the next restart. Every outcome
 // logs one line with a closed reason; the missing list names only
 // census tables, columns, and functions, never driver text, a role

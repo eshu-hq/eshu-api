@@ -87,3 +87,41 @@ func TestContentPointReadsRelayExplicit_NilCore503(t *testing.T) {
 		t.Errorf("nil core relay Retry-After = %q, want empty (permanent, never retry)", rec.Header().Get("Retry-After"))
 	}
 }
+
+// TestContentWaveGatesEmptyKey401EveryRoute pins what a boot with no
+// shared key serves: with every content flag on and no library, all
+// seven routes (exact and trailing-slash) answer the wave gate's 401
+// to every credential class, with zero core calls. No route answers the
+// local 503 and none forwards, flipped or not.
+func TestContentWaveGatesEmptyKey401EveryRoute(t *testing.T) {
+	t.Parallel()
+
+	credentials := map[string][2]string{
+		"bearer":         {"Authorization", "Bearer " + skeletonTestKey},
+		"session cookie": {"Cookie", "eshu_session=sess_123"},
+		"none":           {},
+	}
+	core := &stubCore{t: t, status: http.StatusOK, body: `{"from":"core"}`}
+	mux := http.NewServeMux()
+	mux.Handle("/", core.handler())
+	upstream := newLingerServer(t, mux)
+	t.Cleanup(upstream.Close)
+	srv := NewServer(upstream.URL, "").WithContentComputeFlags(contentEnvOf(allContentFlagsOn()))
+	handler := srv.Handler(DefaultV0Sunset)
+
+	for _, route := range contentComputeRoutes {
+		for _, path := range []string{route.path, route.path + "/"} {
+			for name, header := range credentials {
+				req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"repo_id":"r"}`))
+				if header[0] != "" {
+					req.Header.Set(header[0], header[1])
+				}
+				rec := httptest.NewRecorder()
+				handler.ServeHTTP(rec, req)
+				if rec.Code != http.StatusUnauthorized || core.hits != 0 {
+					t.Fatalf("%s %s: status %d core %d, want 401 with zero core calls", path, name, rec.Code, core.hits)
+				}
+			}
+		}
+	}
+}

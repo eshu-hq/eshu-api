@@ -131,13 +131,14 @@ type contentComputeHost struct {
 	// on holds each route's flag, in table order.
 	on [len(contentComputeRoutes)]bool
 	// library is the coreserve.NewCoreServeMux the boot built over the
-	// content pool. Nil is the unconfigured lane: armed routes answer
-	// the local 503 and never forward.
+	// content pool. Nil is the unconfigured lane: flipped ON routes
+	// answer the local 503 and never forward; an unflipped route keeps
+	// the forward.
 	library http.Handler
 	// providerProfiles reports that the boot found governed semantic
 	// provider profiles with the local embedder unset or blank: the
-	// semantic search routes then answer the local 503 (the mux never
-	// sees the profiles).
+	// flipped ON semantic search routes then answer the local 503 (the
+	// mux never sees the profiles); an unflipped route keeps the forward.
 	providerProfiles bool
 	// budget overrides ContentRequestBudget when positive (tests).
 	budget time.Duration
@@ -191,8 +192,8 @@ func (s *Server) WithContentLibrary(h http.Handler) *Server {
 // WithContentProviderProfiles records whether the boot refused the
 // semantic searches (governed provider profiles configured with the
 // local embedder unset or blank; cmd/eshu-api decides) and returns the
-// server for chaining. True keeps the semantic search routes on the
-// local 503.
+// server for chaining. True keeps flipped ON semantic search routes
+// on the local 503; an unflipped route keeps the forward.
 func (s *Server) WithContentProviderProfiles(present bool) *Server {
 	s.contentCompute.providerProfiles = present
 	return s
