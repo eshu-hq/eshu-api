@@ -292,13 +292,15 @@ func repositoriesStoryCapGraph() ([]map[string]any, map[string][]string, map[str
 		repositoriesStoryGraphRow("repo-capfull", "Capfull Svc", "acme/capfull"),
 		repositoriesStoryGraphRow("repo-capover", "Capover Svc", "acme/capover"),
 	}
-	return rows, map[string][]string{
-			"repo-capfull": {"capfull"},
-			"repo-capover": {"capover"},
-		}, map[string][]string{
-			"repo-capfull": {"p1"},
-			"repo-capover": {"p1"},
-		}
+	workloads := map[string][]string{
+		"repo-capfull": {"capfull"},
+		"repo-capover": {"capover"},
+	}
+	platforms := map[string][]string{
+		"repo-capfull": {"p1"},
+		"repo-capover": {"p1"},
+	}
+	return rows, workloads, platforms
 }
 
 // repositoriesStoryInfraSeed is the infrastructure

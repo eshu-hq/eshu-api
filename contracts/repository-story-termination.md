@@ -42,8 +42,11 @@ route may cite the other's pin.
 The wave gate answers every credential shape per the entity/impact
 lane rule; the family authorizer (authorizeStorySharedKey) allows only
 the shared-key (AllScopes) identity; the only dest-synthesized errors
-are the gate 401, the future-resolver family 403, and the permanent
-local 503 (never Retry-After).
+are the gate 401, the future-resolver family 403, the permanent local
+503s (no Retry-After: nil core origin, or unready graph/reader under
+ESHU_API_REPOSITORIES_COMPUTE), and — when ESHU_API_REPOSITORIES_COMPUTE
+is on — the retryable 503 with Retry-After on request-budget expiry
+(pinned by TestRepositoriesStoryLocalAsMatrix).
 
 ## Proofs
 

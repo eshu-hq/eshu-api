@@ -20,9 +20,13 @@ import (
 // relay explicitly — core judges, core bytes come back untouched, dest
 // invents no 401, 403, 404, or 500 for them; credential-less callers
 // get the standing dest 401. The only dest-synthesized errors on the
-// terminated path are the gate 401, the future-resolver family 403,
-// and the permanent local 503 when no core origin is configured
-// (never Retry-After).
+// flag-OFF terminated path are the gate 401, the future-resolver
+// family 403, and the permanent local 503 when no core origin is
+// configured (no Retry-After); when ESHU_API_REPOSITORIES_COMPUTE is
+// on, the local compute lane (api/repositories_compute_l6.go) also
+// answers permanent local 503s when graph/reader is unready (no
+// Retry-After) and a retryable 503 with Retry-After on request-budget
+// expiry (pinned by TestRepositoriesStoryLocalAsMatrix).
 //
 // Cookie rule (D2 follow-up lesson): only session-cookie-shaped
 // credentials relay. A Cookie header carrying the eshu_session (or
