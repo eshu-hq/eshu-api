@@ -37,7 +37,7 @@ func TestRepositoriesClockNormalizeLiveValues(t *testing.T) {
 			got := repositoriesClockNormalizeAt(repositoriesClockBody(seeded, tc.first), second)
 			other := repositoriesClockNormalizeAt(repositoriesClockBody(seeded, second), second)
 			if got != other {
-				t.Errorf("serving instants one second apart differ\ngot  %s\nwant %s", other, got)
+				t.Errorf("serving instants one second apart differ\nfirst  %s\nsecond %s", got, other)
 			}
 			want := fmt.Sprintf(`{"data":{"as_of":"NORMALIZED","observed_at":%q},"truth":{"freshness":{"observed_at":"NORMALIZED"}}}`,
 				seeded.Format(time.RFC3339))
