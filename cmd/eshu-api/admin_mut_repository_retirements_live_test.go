@@ -15,7 +15,7 @@ import (
 // TestAdminMutationRepositoryRetirementsLive is the #333 lane's live
 // least-privilege proof through the real build(): a scratch database
 // bootstrapped by core at the pinned parent, a writer role holding
-// only core's 104-row retirements manifest and a separate audit role
+// only core's 106-row retirements manifest and a separate audit role
 // holding only GovernanceAuditAppendGrants (each plus the probe rows),
 // pools in all three plan_cache_mode values, the duplicate and resume
 // matrix, the denials outside both manifests, every fail-closed boot,

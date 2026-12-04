@@ -68,14 +68,19 @@ enablement (`census:685-686`).
 
 ## Tables and verbs
 
-Measured: the 104-row manifest, exported as the
+Measured: the 106-row manifest, exported as the
 `AdminMutationRepositoryRetirements` row of `AdminMutationOperations()`
 with `Audits:true` (`coreserve/mutation.go:130` at v0.5.0), with core
 live proof `TestRepositoryRetirementsLeastPrivilegeLive`. Privileges:
-SELECT 50 / INSERT 5 / UPDATE 7 / DELETE 40 / USAGE 2; 179 necessity
-units. Live roles are built only from `Grant.Statement` plus
+SELECT 51 / INSERT 5 / UPDATE 7 / DELETE 41 / USAGE 2. The v0.5.0
+measure was 104 rows (SELECT 50, DELETE 40, 179 necessity units); the
+v0.8.1 parent (`6c4ebd579a`) adds two rows on
+`supply_chain_impact_asset_dirty_triggers` (SELECT `asset_scope_id`,
+DELETE table-level), read from the pinned manifest; the necessity
+units were not re-measured. Live roles are built only from
+`Grant.Statement` plus
 `AdminMutationSchemaProbeGrants` (schema USAGE, PUBLIC revoked).
-DELETE is table-level on exactly 40 tables; no DELETE on the
+DELETE is table-level on exactly 41 tables; no DELETE on the
 tombstone table, no `admin_replay_requests` row, and no
 `governance_audit_events` row in the writer manifest.
 
@@ -129,6 +134,7 @@ tombstone table, no `admin_replay_requests` row, and no
 | `service_materialization_generations` | DELETE (table-level); SELECT (generation_id, scope_id) |
 | `shared_projection_intents` | DELETE (table-level); SELECT (repository_id, scope_id) |
 | `shared_projection_unroutable_intents` | DELETE (table-level); SELECT (repository_id, scope_id) |
+| `supply_chain_impact_asset_dirty_triggers` | DELETE (table-level); SELECT (asset_scope_id) |
 | `supply_chain_impact_scope_pass_state` | DELETE (table-level); SELECT (scope_id) |
 | `supply_chain_impact_write_admission` | DELETE (table-level); SELECT (scope_id) |
 | `tenant_repository_grants` | SELECT (scope_id) |
@@ -317,8 +323,8 @@ plus the D5 version cases → local 503),
 mount leaves the route 404),
 `TestRepositoryRetirementsLaneRegistryMissRefusesBoot`,
 `TestRepositoryRetirementsLaneOperationNamesAgree` (api = adminwrite
-= coreserve = `repository_retirements`; POST route; audits true; 104
-grants; 40 DELETE tables exactly; exactly 1 sequence row; no
+= coreserve = `repository_retirements`; POST route; audits true; 106
+grants; 41 DELETE tables exactly; exactly 1 sequence row; no
 `admin_replay_requests`/`governance_audit_events` /
 `repository_retirements`-DELETE row),
 `TestRepositoryRetirementsLaneRollback` (ON→OFF byte-for-byte),

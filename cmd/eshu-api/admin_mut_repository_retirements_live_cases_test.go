@@ -33,18 +33,19 @@ func requireRRLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveRole,
 		t.Fatalf("entry ids = %v, want %s %s", entry, s.repo, s.scope)
 	}
 	for table, query := range map[string]string{
-		"ingestion_scopes":                   `SELECT count(*) FROM ingestion_scopes WHERE scope_id = $1`,
-		"scope_generations":                  `SELECT count(*) FROM scope_generations WHERE scope_id = $1`,
-		"fact_work_items":                    `SELECT count(*) FROM fact_work_items WHERE scope_id = $1`,
-		"content_files":                      `SELECT count(*) FROM content_files WHERE repo_id = $1`,
-		"content_entities":                   `SELECT count(*) FROM content_entities WHERE repo_id = $1`,
-		"infra_resource_entities":            `SELECT count(*) FROM infra_resource_entities WHERE repo_id = $1`,
-		"repository_refs":                    `SELECT count(*) FROM repository_refs WHERE repo_id = $1`,
-		"relationship_generations":           `SELECT count(*) FROM relationship_generations WHERE scope = $1`,
-		"relationship_evidence_facts":        `SELECT count(*) FROM relationship_evidence_facts WHERE generation_id = $1`,
-		"relationship_candidates":            `SELECT count(*) FROM relationship_candidates WHERE generation_id = $1`,
-		"security_alert_reconciliation_keys": `SELECT count(*) FROM security_alert_reconciliation_keys WHERE scope_id = $1`,
-		"tenant_scope_grants":                `SELECT count(*) FROM tenant_scope_grants WHERE scope_id = $1`,
+		"ingestion_scopes":                         `SELECT count(*) FROM ingestion_scopes WHERE scope_id = $1`,
+		"scope_generations":                        `SELECT count(*) FROM scope_generations WHERE scope_id = $1`,
+		"fact_work_items":                          `SELECT count(*) FROM fact_work_items WHERE scope_id = $1`,
+		"content_files":                            `SELECT count(*) FROM content_files WHERE repo_id = $1`,
+		"content_entities":                         `SELECT count(*) FROM content_entities WHERE repo_id = $1`,
+		"infra_resource_entities":                  `SELECT count(*) FROM infra_resource_entities WHERE repo_id = $1`,
+		"repository_refs":                          `SELECT count(*) FROM repository_refs WHERE repo_id = $1`,
+		"relationship_generations":                 `SELECT count(*) FROM relationship_generations WHERE scope = $1`,
+		"relationship_evidence_facts":              `SELECT count(*) FROM relationship_evidence_facts WHERE generation_id = $1`,
+		"relationship_candidates":                  `SELECT count(*) FROM relationship_candidates WHERE generation_id = $1`,
+		"security_alert_reconciliation_keys":       `SELECT count(*) FROM security_alert_reconciliation_keys WHERE scope_id = $1`,
+		"tenant_scope_grants":                      `SELECT count(*) FROM tenant_scope_grants WHERE scope_id = $1`,
+		"supply_chain_impact_asset_dirty_triggers": `SELECT count(*) FROM supply_chain_impact_asset_dirty_triggers WHERE asset_scope_id = $1`,
 	} {
 		arg := s.scope
 		if strings.HasPrefix(query, "SELECT count(*) FROM content") || strings.HasPrefix(query, "SELECT count(*) FROM infra") ||

@@ -19,9 +19,10 @@ of these routes, and no `RouteClaim` for repositories exists in
 `api/zerocore_census_test.go` — correctly, since all still
 forward.
 
-Pins: `github.com/eshu-hq/eshu/go/coreserve` v0.8.0 and
-`github.com/eshu-hq/eshu/go` v0.0.0-20261202222436-ee2db95fe2ec
-(`go.mod:8,36`). Gate 0 (L0 vehicle proof) shows the pinned full
+Pins: `github.com/eshu-hq/eshu/go/coreserve` v0.8.1 (the
+pseudo-version of eshu-hq/eshu 89da78a4ad until the tag exists) and
+`github.com/eshu-hq/eshu/go` v0.0.0-20261203190035-6c4ebd579a0a
+(`go.mod:8,36`; see "Re-census at coreserve v0.8.1" below). Gate 0 (L0 vehicle proof) shows the pinned full
 `coreserve.NewCoreServeMux` mounts all 12 repository routes
 unconditionally (core `serve_router.go:146`,
 `repository/handler.go:63-75`), so no leaf is blocked on
@@ -1347,3 +1348,31 @@ code change.
   (deadline verdict), else false — proven through the real
   pin code by the verdict rows (coverage 503/504, summary
   504 via the QueryRunner classification).
+
+## Re-census at coreserve v0.8.1 (parent 6c4ebd579a0a)
+
+Taken against parent `v0.0.0-20261203190035-6c4ebd579a0a`
+(`go/coreserve` at eshu-hq/eshu 89da78a4ad, tag pending). Of the 47 pinned
+sources exactly one moved:
+`internal/storage/postgres/repository_freshness_sql.go`. The
+freshness resolve no longer runs `backfill.LatestGenerationCTE`
+over every scope. It builds `candidate_scopes` from two arms (the
+exact canonical `git-repository-scope:<repo_id>` row, and scopes
+without that prefix whose `scope_kind` is not
+`vulnerability_intelligence`) and takes each candidate's newest
+generation through a `LATERAL` lookup. It reads
+`ingestion_scopes` (`scope_id`, `active_generation_id`,
+`scope_kind`), `scope_generations` (`scope_id`, `generation_id`,
+`ingested_at`), and the same `fact_records` columns as before. All
+of them were already granted, so `grants.go` gains no row; only
+the digest and the two version constants move.
+
+Behaviour change with the flag on: freshness ignores branch-pinned
+`@<ref>` scopes and `vulnerability_intelligence` scopes when it
+resolves a repository. A repository with only branch-pinned scopes
+and no canonical scope row now resolves to no row. Core at the same
+parent answers the same way, so local and relay stay equal when
+both run this parent.
+
+The sources the L6 story flip pins on top of these are byte-identical
+at the new parent.

@@ -16,7 +16,7 @@ import (
 // file (grants_secretsiam.go, grants_documentation.go, and grants_iac.go
 // today), each with its own digest-pin
 // test, and join the union by one entry in familyManifests. coreserve
-// v0.8.0 exports no findings-read manifest, so the rows are
+// v0.8.1 exports no findings-read manifest, so the rows are
 // dest-authored — but in core's own grant vocabulary: rendering goes
 // through coreserve.AdminMutationGrant.Statement, so no GRANT text is
 // written here.

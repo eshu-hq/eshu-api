@@ -816,3 +816,40 @@ both-flags-on, and OFF rollback (no pool opened, writer env
 unread). Local wall for the live proof at landing: 4.1s
 including its 2.5s corebootstrap, the amount it adds to the
 live-postgres-supplychain binary clock.
+
+## Re-census at coreserve v0.8.1 (parent 6c4ebd579a0a)
+
+Taken against parent `v0.0.0-20261203190035-6c4ebd579a0a`
+(`go/coreserve` at eshu-hq/eshu 89da78a4ad, tag pending).
+
+**Read role (`internal/supplyread`).** Six L-IMPACT sources moved:
+`findings_queries.go`, `aggregates_winners_queries.go`,
+`grouped_inventory_sql.go`, `grouped_inventory_supports.go`,
+`findings_supports_queries.go`, and `explain_supports.go`.
+Migrations 408 and 409 add `owner_scope_id TEXT NOT NULL DEFAULT ''`
+to `supply_chain_impact_finding_supports` and
+`supply_chain_impact_canonical_winners`. Every scoped arm now matches
+`owner_scope_id` first and uses the old scope column (`winner_scope_id`
+on winners, `scope_id` on supports) only where the owner is empty.
+`grants.go` adds `owner_scope_id` to both rows: the winners
+predicates name it, and the supports grant arms `SELECT *`, so the
+supports row must cover every column. Both migrations join the digest
+pins (139 files; the header said 136 before, while the map held 137:
+L-IMPACT had 72 entries, not 71).
+
+Behaviour change with a scoped caller: results can change in either
+direction. A row whose owner scope is granted now matches even when
+its old scope column is not, and a row whose owner is set and not
+granted no longer matches through its old scope column. Unscoped and
+shared-key reads are unchanged. Core at the same parent answers the
+same way.
+
+**Write role (`internal/supplywrite`, L-SUPPRESS).** One source moved:
+`projector_queue.go`. When `Enqueue` inserts a row, it now runs
+`SELECT pg_notify('eshu_work_wake_projector', '')` through
+`wake.NotifyProjector` in the same transaction, and the upsert fails
+if that call fails. `pg_notify` needs only PostgreSQL's default PUBLIC
+EXECUTE on `pg_catalog.pg_notify`, so `grants.go` is unchanged.
+`wake/notify.go` and `wake/channels.go` join the digest pins (15
+files). A cluster that revokes EXECUTE on `pg_notify` from PUBLIC
+breaks this lane.

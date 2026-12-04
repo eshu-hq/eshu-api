@@ -366,8 +366,8 @@ func TestAdminMutationOperationNamesAgree(t *testing.T) {
 	if retirements.Method != "POST" || retirements.Path != "/api/v0/admin/repository-retirements" || !retirements.Audits {
 		t.Fatalf("retirements manifest route = %s %s audits=%v", retirements.Method, retirements.Path, retirements.Audits)
 	}
-	if len(retirements.Grants) != 104 {
-		t.Fatalf("retirements manifest has %d grants, want 104", len(retirements.Grants))
+	if len(retirements.Grants) != 106 {
+		t.Fatalf("retirements manifest has %d grants, want 106", len(retirements.Grants))
 	}
 	if adminMutationWirers[api.AdminMutationRepositoryRetirements] == nil {
 		t.Fatal("repository_retirements has no registered wirer (eshu-hq/eshu-api#333 owns it)")

@@ -22,7 +22,7 @@ import (
 // deployment-evidence read model, the CI/CD run correlations,
 // the documentation findings with target-facts/source-only/
 // page-state sub-reads, and the target-support evidence.
-// coreserve v0.8.0 exports no repositories-read manifest, so the
+// coreserve v0.8.1 exports no repositories-read manifest, so the
 // rows are dest-authored — but in core's own grant vocabulary:
 // rendering goes through coreserve.AdminMutationGrant.Statement,
 // so no GRANT text is copied. The boot probe is dest-owned
@@ -60,10 +60,17 @@ import (
 //     ingestion_scopes (active_generation_id — manifest and
 //     overlay joins — payload, scope_id, scope_kind, source_key).
 //     The list/search predicates read payload subfields only;
-//     no other ingestion_scopes column is touched.
-//   - Generation legs — freshness resolve/generation/counts,
+//     no other ingestion_scopes column is touched. Since the
+//     v0.8.1 parent the freshness resolve also reads
+//     ingestion_scopes (scope_id, active_generation_id,
+//     scope_kind) for its candidate_scopes arms, all already
+//     granted.
+//   - Generation legs — freshness resolve/generation/counts
+//     (the resolve reads each candidate scope's newest
+//     generation through a LATERAL lookup since the v0.8.1
+//     parent; at v0.8.0 it used LatestGenerationCTE in
+//     backfill/generation_cte.go, which stays pinned),
 //     manifest freshness, overlay targets and base lookup,
-//     LatestGenerationCTE (backfill/generation_cte.go),
 //     maxGenerationBatch: scope_generations (activated_at,
 //     delta_baseline_commit_sha, delta_union_base_commit_sha,
 //     generation_id, ingested_at, is_delta, observed_at,

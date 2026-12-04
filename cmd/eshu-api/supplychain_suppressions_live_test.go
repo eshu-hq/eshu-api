@@ -189,6 +189,7 @@ func TestSupplyChainSuppressionsLive(t *testing.T) {
 		}
 	})
 
+	t.Run("projector wake notify", func(t *testing.T) { requireSuppressionProjectorWake(t, db, b.handler) })
 	t.Run("differential parity", func(t *testing.T) { requireSuppressionParity(t, db, b.handler, reference) })
 	t.Run("auth legs", func(t *testing.T) { requireSuppressionAuthLegs(t, db, writer, ownerDB, b.handler) })
 

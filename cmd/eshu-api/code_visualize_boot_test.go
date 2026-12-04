@@ -14,8 +14,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
 	"github.com/eshu-hq/eshu-api/api"
 )
 
@@ -102,8 +100,8 @@ func TestApplyCodeVisualizeComputeOffReadsOnlyTheFlag(t *testing.T) {
 // the boot-built handler (core's visualize mount over the shared
 // graph) answers the mutation body with the read-only 400 — an
 // unconfigured lane would answer the dest local 503 instead — with
-// zero core contact. The driverless zero graph never answers a
-// read here because the mutation is rejected before any graph read.
+// zero core contact. The lazy loopback graph never dials here because
+// the mutation is rejected before any graph read.
 func TestApplyCodeVisualizeComputeOnWiresHandler(t *testing.T) {
 	t.Parallel()
 
@@ -111,7 +109,7 @@ func TestApplyCodeVisualizeComputeOnWiresHandler(t *testing.T) {
 	defer core.Close()
 	src := &codeVisualizeCountingSource{
 		handler: http.NewServeMux(),
-		stores:  &codeStores{graph: &coreserve.CodeGraph{}},
+		stores:  &codeStores{graph: openLazyCodeGraphForBoot(t)},
 	}
 	srv := api.NewServer(core.URL, "key")
 	if err := applyCodeVisualizeCompute(srv, bootEnv(map[string]string{api.CodeVisualizeComputeEnvVar: "true"}), src.source, nil); err != nil {
@@ -141,7 +139,7 @@ func TestApplyCodeVisualizeComputeWithMissingPiecesDegradesToLocal503(t *testing
 	}{
 		"nil graph":            {(&codeVisualizeCountingSource{handler: mux, stores: &codeStores{}}).source, "code stores graph (unopened)"},
 		"no stores":            {(&codeVisualizeCountingSource{handler: mux}).source, "code stores graph (unopened)"},
-		"source returned none": {(&codeVisualizeCountingSource{stores: &codeStores{graph: &coreserve.CodeGraph{}}}).source, "code stores (source returned none)"},
+		"source returned none": {(&codeVisualizeCountingSource{stores: &codeStores{graph: openLazyCodeGraphForBoot(t)}}).source, "code stores (source returned none)"},
 		"missing pieces":       {(&codeVisualizeCountingSource{handler: mux, stores: &codeStores{}, missing: []string{"code stores graph (unopened)"}}).source, "code stores graph (unopened)"},
 		"no source in build":   {nil, "code stores (no source in this build)"},
 	} {

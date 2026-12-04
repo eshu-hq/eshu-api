@@ -63,7 +63,13 @@ import (
 //     here): it adds workflow_claim_pacing (domain, engaged,
 //     engaged_at, signal — the latch read itself always runs) and
 //     reducer_waiting_items (work_item_id) to the fact_work_items /
-//     scope columns above.
+//     scope columns above. Since the v0.8.1 parent (#11941) its
+//     readiness gate reads the trigger-maintained
+//     domain_readiness_gates (gate_class, gate_unit_id,
+//     generation_id, ready, scope_id) instead of
+//     graph_projection_phase_state; the blockage CTEs
+//     (status_blockage.go) still read the phase table, so its
+//     row stays.
 //   - Coordinator (workflow_status.go,
 //     workflow_backpressure_status.go,
 //     workflow_terminal_failure_status.go, source_pacing_status.go):
@@ -217,6 +223,10 @@ var grants = []coreserve.AdminMutationGrant{
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "cross_scope_completion_upgrade_markers", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"marker_name"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "domain_readiness_gates", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"gate_class", "gate_unit_id", "generation_id", "ready", "scope_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "fact_records", Privilege: coreserve.AdminMutationPrivilegeSelect,

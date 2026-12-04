@@ -11,9 +11,10 @@
 // (BuildAuthWiring, BuildScopedTokenAuth, GovernanceStatusConfigFromEnv)
 // and pins the missing-DEK refusal.
 //
-// Status: LANDED. The go/coreserve library is tagged v0.8.0 in
-// eshu-hq/eshu, this module requires exactly
-// github.com/eshu-hq/eshu/go/coreserve v0.8.0, and the proof command
+// Status: LANDED. This module requires exactly
+// github.com/eshu-hq/eshu/go/coreserve v0.8.1 (until eshu-hq/eshu
+// tags go/coreserve/v0.8.1, the pseudo-version of its commit
+// 89da78a4ad, parent 6c4ebd579a0a), and the proof command
 // `cd coreserveconsumer && go vet ./... && go test -race ./... -count=1`
 // passes locally and in the coreserve-consumer CI job. No replace directive
 // is present in the committed go.mod. Production paths (cmd/eshu-api,

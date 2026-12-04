@@ -70,6 +70,13 @@ import (
 //     enqueueProjectorWorkQuery): INSERT INTO fact_work_items
 //     (18 columns) ON CONFLICT (work_item_id) DO NOTHING; the
 //     arbiter demands SELECT on work_item_id (settled live).
+//     Since the v0.8.1 parent, an Enqueue that inserts a row
+//     then runs pg_notify on the eshu_work_wake_projector channel
+//     inside the same transaction (wake/notify.go
+//     NotifyProjector) and fails the upsert if it fails. That
+//     call rides PostgreSQL's default PUBLIC EXECUTE on
+//     pg_catalog.pg_notify, so it adds no row here; a cluster
+//     that revokes that EXECUTE from PUBLIC breaks the lane.
 //   - The scope touch: UPDATE ingestion_scopes SET observed_at,
 //     ingested_at, status = CASE WHEN active_generation_id IS
 //     NULL THEN 'pending' ELSE status END WHERE scope_id. UPDATE

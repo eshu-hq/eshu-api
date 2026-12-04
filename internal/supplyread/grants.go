@@ -161,7 +161,16 @@ import (
 //     supply_chain_impact_finding_supports widens from the
 //     L-ADV five columns to every column. Explain reads supports
 //     under the same readiness predicate whenever the gate is on;
-//     with the gate off it reads the legacy facts.
+//     with the gate off it reads the legacy facts. Since the
+//     v0.8.1 parent (migrations 408/409) both tables carry
+//     owner_scope_id, and every scoped arm matches it first and
+//     falls back to the old scope column (winner_scope_id on
+//     winners, scope_id on supports) only where the owner is
+//     empty (findings_queries.go, aggregates_winners_queries.go,
+//     grouped_inventory_sql.go, grouped_inventory_supports.go,
+//     findings_supports_queries.go, explain_supports.go), so
+//     owner_scope_id is granted on both: the winners predicate
+//     names it, and the supports select * needs every column.
 //   - Either gate: graph_node_owner (uid, winning_row) is the
 //     cloud runtime probe's owner ledger, reached
 //     before the graph-gated kubernetes probe when a page carries
@@ -390,11 +399,11 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_canonical_winners", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"advisory_id", "canonical_key", "cve_id", "detection_profile", "ecosystem", "finding_id", "image_ref", "impact_status", "match_reason", "observed_version", "package_id", "payload", "priority_bucket", "priority_score", "repository_id", "severity_bucket", "source_confidence", "subject_digest", "suppression_expires_at", "suppression_state", "winner_fact_id", "winner_scope_id"},
+		Columns: []string{"advisory_id", "canonical_key", "cve_id", "detection_profile", "ecosystem", "finding_id", "image_ref", "impact_status", "match_reason", "observed_version", "owner_scope_id", "package_id", "payload", "priority_bucket", "priority_score", "repository_id", "severity_bucket", "source_confidence", "subject_digest", "suppression_expires_at", "suppression_state", "winner_fact_id", "winner_scope_id"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"advisory_id", "canonical_key", "cve_id", "detection_profile", "ecosystem", "fact_id", "finding_id", "generation_id", "has_payload_finding_id", "image_ref", "impact_status", "key_presence", "match_reason", "observed_version", "package_id", "payload", "priority_bucket", "priority_score", "repository_id", "scope_id", "severity_bucket", "source_confidence", "stable_fact_key", "subject_digest", "suppression_state"},
+		Columns: []string{"advisory_id", "canonical_key", "cve_id", "detection_profile", "ecosystem", "fact_id", "finding_id", "generation_id", "has_payload_finding_id", "image_ref", "impact_status", "key_presence", "match_reason", "observed_version", "owner_scope_id", "package_id", "payload", "priority_bucket", "priority_score", "repository_id", "scope_id", "severity_bucket", "source_confidence", "stable_fact_key", "subject_digest", "suppression_state"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "supply_chain_impact_finding_supports_backfill", Privilege: coreserve.AdminMutationPrivilegeSelect,

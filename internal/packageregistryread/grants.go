@@ -13,7 +13,7 @@ import (
 // eshu-hq/eshu-api#69, vehicle PR for #248-#254), taken from the
 // Postgres SQL the pinned coreserve mux runs behind the seven D4
 // package-registry GETs at the pinned parent (see grants_pin_test.go).
-// coreserve v0.8.0 exports no package-registry-read manifest, so the
+// coreserve v0.8.1 exports no package-registry-read manifest, so the
 // rows are dest-authored — but in core's own grant vocabulary:
 // rendering goes through coreserve.AdminMutationGrant.Statement, so no
 // GRANT text is copied. The boot probe is dest-owned (probe.go): the
