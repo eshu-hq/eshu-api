@@ -81,7 +81,16 @@ const (
 //
 // DEFER: a coreserve pin exporting ErrGraphUnavailable /
 // ErrGraphReadDeadline / ErrGraphQueryFailed aliases retires this
-// bridge; required before any flag-ON live claim (L8).
+// bridge, at the next coreserve bump made for another reason (no bump
+// for this alone). For the impact lane it is still required before
+// any flag-ON live claim (L8). For the findings lane (secrets/IAM
+// posture-summary) and the IaC resources lane it gates no live claim
+// (arbiter ruling recorded in
+// docs/decisions/secrets-iam-graph-errors.md): the bridge is accepted
+// there, and the drift guard is the 503/504/500 status-class suite
+// through the real pinned handler and this runner
+// (api/secretsiam_summary_parity_test.go), which must run on every
+// coreserve pin bump.
 type CoreGraphError struct {
 	text string
 	// Reason is one of the closed reason labels.

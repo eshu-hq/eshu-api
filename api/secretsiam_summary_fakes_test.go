@@ -93,8 +93,11 @@ func secretsIAMSummarySeed() *secretsIAMFakeDB {
 // five grant-posture statements (shaped by their grouping key or flag)
 // and records every statement and parameter bag it was handed.
 type secretsIAMGraphFake struct {
-	mu     sync.Mutex
-	empty  bool
+	mu    sync.Mutex
+	empty bool
+	// stall holds every statement until its context ends, then
+	// returns the context error: a graph that never answers.
+	stall  bool
 	runErr error
 	stmts  []string
 	params []map[string]any
@@ -115,11 +118,18 @@ func (f *secretsIAMGraphFake) recorded() ([]string, []map[string]any) {
 
 type secretsIAMGraphSession struct{ f *secretsIAMGraphFake }
 
-func (s *secretsIAMGraphSession) Run(_ context.Context, cypher string, params map[string]any, _ time.Duration) ([]map[string]any, error) {
+func (s *secretsIAMGraphSession) Run(ctx context.Context, cypher string, params map[string]any, _ time.Duration) ([]map[string]any, error) {
 	s.f.mu.Lock()
-	defer s.f.mu.Unlock()
 	s.f.stmts = append(s.f.stmts, cypher)
 	s.f.params = append(s.f.params, params)
+	stall := s.f.stall
+	s.f.mu.Unlock()
+	if stall {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
 	if s.f.runErr != nil {
 		return nil, s.f.runErr
 	}

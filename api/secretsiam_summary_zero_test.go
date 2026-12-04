@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 
@@ -261,4 +262,35 @@ func TestSecretsIAMSummaryConcurrentAndReplicaSafe(t *testing.T) {
 			assertRepositoriesParity(t, "summary-two-instances/"+in.name+"/accept="+accept, a, b)
 		}
 	}
+}
+
+// TestSecretsIAMSummaryBudgetExpiresInGraphLeg pins what the lane
+// answers when the seam's request budget expires inside the graph leg
+// (docs/decisions/secrets-iam-graph-errors.md): the shared QueryRunner
+// faces the expired read context as the bridged deadline verdict, the
+// pinned handler writes its 504 graph-deadline envelope, and because
+// the library wrote, the seam's own budget 503 does not fire. Pinned
+// core answers a caller deadline inside its reader with a raw
+// context.DeadlineExceeded, which the handler turns into its fixed 500:
+// that divergence is recorded in that file, not hidden here.
+func TestSecretsIAMSummaryBudgetExpiresInGraphLeg(t *testing.T) {
+	t.Parallel()
+
+	graph := &secretsIAMGraphFake{stall: true}
+	srv, handler, core, counter := secretsIAMServer(t, secretsIAMSummaryMux(t, secretsIAMSummarySeed(), graph), true)
+	srv.findingsBudget = 50 * time.Millisecond
+	rec := serveSecretsIAMIdentical(handler, secretsIAMPostureSummaryTarget, "", nil)
+	if rec.Code != http.StatusGatewayTimeout || !strings.Contains(rec.Body.String(), "graph query exceeded its deadline") {
+		t.Fatalf("budget expiry in the graph leg = %d %q, want the 504 graph-deadline envelope", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "request budget") || rec.Header().Get("Retry-After") != "" {
+		t.Errorf("answer %q (Retry-After %q) carries the seam budget 503, want the library's 504 alone", rec.Body.String(), rec.Header().Get("Retry-After"))
+	}
+	if stmts, _ := graph.recorded(); len(stmts) != 1 {
+		t.Errorf("graph statements = %d, want 1 (the first stalls past the budget)", len(stmts))
+	}
+	if core.hits != 0 {
+		t.Errorf("core hits = %d, want 0", core.hits)
+	}
+	counter.AssertZero(t, "secrets-iam summary budget expiry in the graph leg")
 }

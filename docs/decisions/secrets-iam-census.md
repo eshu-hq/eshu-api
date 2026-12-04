@@ -394,7 +394,7 @@ without `scope_id`, answer 403
 | 403 | handler | `{"detail":"scope is outside the scoped token grant","error":"Forbidden"}` | yes |
 | 500 | store failure | `{"detail":"<fixed message>","error":"Internal Server Error"}` | yes |
 | 503 | graph unavailable, `Retry-After` | shared graph-read envelope | no (code) |
-| 504 | graph deadline | shared graph-read envelope | no (code) |
+| 504 | graph deadline (dest; core answers 500 for a caller deadline, see `secrets-iam-graph-errors.md`) | shared graph-read envelope | no (code) |
 | 499 | caller canceled | written by the shared failure helper | no (code) |
 | 501 / 503 | unsupported profile, nil store | contract error | no; unreachable with this wiring |
 | 503 | dest: flag ON, lane not ready | `backend_unavailable`, no `Retry-After` | no (dest) |
@@ -409,9 +409,11 @@ The 400, 403, and 500 bodies stay plain even when the envelope is
 requested.
 
 Graph 503/504 depend on the `graphread.CoreGraphError` text
-bridge (`internal/graphread/query_runner.go`). That file defers an
-exported-sentinel replacement as required before any flag-ON live
-claim.
+bridge (`internal/graphread/query_runner.go`).
+
+The arbiter ruling on that bridge, and the graph-leg deadline
+divergence (dest 504, core 500), are recorded in
+[secrets-iam-graph-errors.md](secrets-iam-graph-errors.md).
 
 ## Consistency, pool cost, bounds
 
@@ -460,8 +462,11 @@ Merging dark needs none of these; flag ON live needs all.
 4. posture-summary only: recorded owner sign-off extending the
    shared graph credential to this route
    (`internal/graphread/doc.go`, security boundary; recorded there by
-   the #271 leaf), and the graph error sentinel follow-up named under
-   "Error shapes".
+   the #271 leaf). The graph error sentinel follow-up no longer gates
+   this route: the arbiter ruling in `secrets-iam-graph-errors.md` accepts
+   the text bridge, with the status-class tests as the drift guard on
+   every pin bump. Still open: the graph-timeout divergence (dest 504,
+   core 500), same file.
 5. Query plan check for the non-scope anchors on populated data.
 6. Live shared-key proof with the flag ON (PG, and PG plus graph
    for posture-summary).

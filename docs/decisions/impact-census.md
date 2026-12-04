@@ -400,7 +400,15 @@ future leaves, never again a graph-pool correctness gate;
 each leaf still records its measured peak width. Live latency
 of queued selector waves and any pool split/raise stay L8
 evidence, and the standing flag-ON DEFERs (credential
-consent, sentinel export) still gate any live claim.
+consent, sentinel export) still gate any live claim. Amended by
+the arbiter ruling recorded in
+`docs/decisions/secrets-iam-graph-errors.md`: the sentinel export retires the `CoreGraphError`
+text bridge at the next coreserve bump made for another reason; it
+still gates the impact lane's flag-ON live claim, but gates none
+for the findings (secrets/IAM posture-summary) and IaC resources
+lanes, whose 503/504/500 status-class tests through the real pinned
+handler and `QueryRunner` are the drift guard to run on every pin
+bump.
 
 ## L5-head: impactread integration
 
