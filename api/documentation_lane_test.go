@@ -3,12 +3,14 @@
 
 package api
 
-// Documentation lane seam (eshu-hq/eshu-api#213–#218): serveD4Terminated
-// hands exactly the ten documentation patterns routes() registers (six
-// routes plus four slash twins) to their flag switches and forwards
-// every other D4 pattern untouched; flag OFF forwards byte for byte; flag ON
-// with the lane not ready answers the local 503 and never relays; the
-// dispatch outcomes land under the documentation family.
+// Documentation lane seam (eshu-hq/eshu-api#213–#218): the documentation
+// case of d4FamilyTerminal hands exactly the six documentation entries,
+// and so the ten patterns routes() registers for them (six routes plus
+// four slash twins), to their flag switches; every other D4 entry keeps
+// its own terminal and serveD4Terminated stays the plain forward; flag
+// OFF forwards byte for byte; flag ON with the lane not ready answers
+// the local 503 and never relays; the dispatch outcomes land under the
+// documentation family.
 
 import (
 	"net/http"
@@ -75,14 +77,18 @@ func documentationSamplePath(path string) string {
 // routes() mux, every documentation pattern the router registers —
 // each route and its slash twin, and the slash spellings the
 // d4SlashSkip rule folds into the findings twin — to the flag switch
-// serveD4Terminated hands it to; every other registered D4 pattern
-// maps to no switch.
+// d4FamilyTerminal picks for the wave entry that owns it; every other
+// D4 entry gets no documentation switch.
 func TestDocumentationPatternsPinTheirTerminals(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer("http://core.invalid", skeletonTestKey)
 	mux := srv.routes()
 	pointer := func(h http.HandlerFunc) uintptr { return reflect.ValueOf(h).Pointer() }
+	entries := map[string]d4Route{}
+	for _, entry := range d4Wave {
+		entries[entry.Method+" "+entry.Path] = entry
+	}
 	findings := pointer(srv.serveDocumentationFindingsRouted)
 	facts := pointer(srv.serveDocumentationFactsRouted)
 	want := map[string]struct {
@@ -112,42 +118,79 @@ func TestDocumentationPatternsPinTheirTerminals(t *testing.T) {
 			continue
 		}
 		patterns[got] = true
-		routed := srv.documentationPatternTerminal(got)
-		if routed == nil || pointer(routed) != w.terminal {
-			t.Errorf("%s (%s): serveD4Terminated hands it to the wrong switch", path, got)
+		// routes() registers one gated handler for an entry and its
+		// slash twin, so the twin's terminal is its entry's terminal.
+		entry, ok := entries[strings.TrimSuffix(got, "/")]
+		if !ok {
+			t.Errorf("%s (%s): no D4 wave entry owns the pattern", path, got)
+			continue
+		}
+		if routed := srv.d4FamilyTerminal(entry); pointer(routed) != w.terminal {
+			t.Errorf("%s (%s): d4FamilyTerminal picks the wrong terminal", path, got)
 		}
 	}
 	if len(patterns) != 10 {
 		t.Errorf("pinned %d documentation patterns, want 10 (six routes, four slash twins)", len(patterns))
+	}
+	documentation := map[uintptr]bool{}
+	for _, routed := range []http.HandlerFunc{
+		srv.serveDocumentationPacketFreshnessRouted, srv.serveDocumentationFactsRouted,
+		srv.serveDocumentationFindingsRouted, srv.serveDocumentationFindingsCountRouted,
+		srv.serveDocumentationFindingsInventoryRouted, srv.serveDocumentationFindingPacketRouted,
+	} {
+		documentation[pointer(routed)] = true
 	}
 	others := 0
 	for _, entry := range d4Wave {
 		if entry.Family == "documentation" {
 			continue
 		}
-		for _, path := range []string{documentationSamplePath(entry.Path), documentationSamplePath(entry.Path) + "/"} {
-			_, got := mux.Handler(httptest.NewRequest(entry.Method, path, nil))
-			if got == "" {
-				continue
-			}
-			others++
-			if srv.documentationPatternTerminal(got) != nil {
-				t.Errorf("%s (%s, family %s): claimed by the documentation switch", path, got, entry.Family)
-			}
+		others++
+		if documentation[pointer(srv.d4FamilyTerminal(entry))] {
+			t.Errorf("%s %s (family %s): d4FamilyTerminal picks a documentation switch", entry.Method, entry.Path, entry.Family)
 		}
 	}
 	if others == 0 {
-		t.Fatal("no non-documentation D4 pattern resolved: the negative half is vacuous")
+		t.Fatal("no non-documentation D4 entry: the negative half is vacuous")
 	}
-	for _, p := range []string{"", "POST /api/v0/documentation/findings", "/api/v0/documentation/findings", "GET /api/v0/repositories"} {
-		if srv.documentationPatternTerminal(p) != nil {
-			t.Errorf("pattern %q claimed by the documentation switch", p)
+}
+
+// TestServeD4TerminatedIgnoresDocumentationPatterns pins that the
+// documentation flip lives only in d4FamilyTerminal: serveD4Terminated
+// is the plain core forward again, so a call reaching it directly with
+// a documentation pattern, the documentation flag ON and a ready
+// library still forwards once and never touches the library.
+func TestServeD4TerminatedIgnoresDocumentationPatterns(t *testing.T) {
+	t.Parallel()
+
+	library := &countingLibrary{body: `{"local":true}`}
+	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
+	upstream := newLingerServer(t, core.handler())
+	t.Cleanup(upstream.Close)
+	srv := NewServer(upstream.URL, skeletonTestKey).
+		WithFindingsFlags(FindingsFlags{Documentation: true}).
+		WithFindingsLibrary(library).WithFindingsDBReady(true)
+	for _, pattern := range []string{
+		"GET /api/v0/documentation/findings",
+		"GET /api/v0/documentation/findings/",
+		"GET /api/v0/documentation/facts",
+	} {
+		req := authedRequest(http.MethodGet, strings.TrimPrefix(pattern, "GET "))
+		req.Pattern = pattern
+		before := core.hits
+		rec := httptest.NewRecorder()
+		srv.serveD4Terminated(rec, req)
+		if core.hits != before+1 || rec.Body.String() != `{"relayed":true}` {
+			t.Errorf("%s: %d %q with core hits %d->%d, want the plain forward", pattern, rec.Code, rec.Body.String(), before, core.hits)
 		}
+	}
+	if library.callCount() != 0 {
+		t.Errorf("library calls = %d, want 0", library.callCount())
 	}
 }
 
 // TestDocumentationSwitchLeavesOtherD4FamiliesForwarding pins that the
-// pattern switch inside serveD4Terminated reaches no other D4 entry:
+// documentation case of d4FamilyTerminal reaches no other D4 entry:
 // with the documentation flag ON and a ready library, a shared-key
 // call to every non-documentation D4 route — the repositories routes
 // whose flag-OFF branch is serveD4Terminated included — still forwards

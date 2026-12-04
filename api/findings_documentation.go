@@ -3,21 +3,20 @@
 
 package api
 
-import (
-	"net/http"
-	"strings"
-)
+import "net/http"
 
 // Documentation routes on the findings lane (eshu-hq/eshu-api#213–
 // #218; census docs/decisions/documentation-census.md). The six
 // PostgreSQL-only GETs flip behind ESHU_API_DOCUMENTATION_COMPUTE; they
 // keep their D4 wave entries (api/d4_wave.go), their routes()
-// registration, and the untouched d4ReadGate. serveD4Terminated
-// (api/d4_terminate.go), the D4 forward every documentation entry
-// already reaches, hands them here by their mux-registered pattern
-// through documentationPatternTerminal. No route has a graph leg.
+// registration, and the untouched d4ReadGate. The documentation case
+// of d4FamilyTerminal (api/d4_family_terminal.go) hands each
+// documentation entry to documentationWaveTerminal, which picks its
+// flag switch through the per-route selector below. No route has a
+// graph leg.
 //
-// The registration a pattern names also decides the spellings it
+// routes() registers one gated handler for an entry and its slash
+// twin, so the registration a request matches decides the spellings it
 // serves: the findings list's slash twin carries findings/,
 // findings/count/, findings/inventory/, and any unmatched path under
 // findings/; the facts list's carries facts/*. The library answers
@@ -39,19 +38,14 @@ const (
 	documentationFindingPacketPath     = "/api/v0/documentation/findings/{finding_id}/evidence-packet"
 )
 
-// documentationPatternTerminal maps a mux-registered pattern to its
-// documentation flag switch: "GET " plus a flipped wave path, or the
-// slash twin routes() registers beside it. Any other pattern,
-// including the empty one of a request no mux matched, yields nil.
-func (s *Server) documentationPatternTerminal(pattern string) http.HandlerFunc {
-	path, ok := strings.CutPrefix(pattern, http.MethodGet+" ")
-	if !ok {
-		return nil
+// documentationWaveTerminal picks the terminal for one documentation
+// wave entry: its flag switch when the selector names the path, and
+// the untouched core forward for any documentation row no leaf names.
+func (s *Server) documentationWaveTerminal(entry d4Route) http.HandlerFunc {
+	if routed := s.documentationTerminal(entry.Path); routed != nil {
+		return routed
 	}
-	if trimmed, twin := strings.CutSuffix(path, "/"); twin {
-		path = trimmed
-	}
-	return s.documentationTerminal(path)
+	return s.serveD4Terminated
 }
 
 // documentationTerminal is the documentation family's findings
@@ -76,9 +70,7 @@ func (s *Server) documentationTerminal(path string) http.HandlerFunc {
 }
 
 // The routed terminals are the flag switches: OFF serves the D4 core
-// forward untouched (serveD4TerminatedAs, never serveD4Terminated,
-// which would hand the call straight back here); ON serves the local
-// lane. The two branches stay textually separate so the census can
+// forward untouched (serveD4Terminated); ON serves the local lane. The two branches stay textually separate so the census can
 // certify the ON lane core-free.
 
 func (s *Server) serveDocumentationPacketFreshnessRouted(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +78,7 @@ func (s *Server) serveDocumentationPacketFreshnessRouted(w http.ResponseWriter, 
 		s.serveDocumentationPacketFreshnessLocal(w, r)
 		return
 	}
-	s.serveD4TerminatedAs(w, r, true)
+	s.serveD4Terminated(w, r)
 }
 
 func (s *Server) serveDocumentationFactsRouted(w http.ResponseWriter, r *http.Request) {
@@ -94,7 +86,7 @@ func (s *Server) serveDocumentationFactsRouted(w http.ResponseWriter, r *http.Re
 		s.serveDocumentationFactsLocal(w, r)
 		return
 	}
-	s.serveD4TerminatedAs(w, r, true)
+	s.serveD4Terminated(w, r)
 }
 
 func (s *Server) serveDocumentationFindingsRouted(w http.ResponseWriter, r *http.Request) {
@@ -102,7 +94,7 @@ func (s *Server) serveDocumentationFindingsRouted(w http.ResponseWriter, r *http
 		s.serveDocumentationFindingsLocal(w, r)
 		return
 	}
-	s.serveD4TerminatedAs(w, r, true)
+	s.serveD4Terminated(w, r)
 }
 
 func (s *Server) serveDocumentationFindingsCountRouted(w http.ResponseWriter, r *http.Request) {
@@ -110,7 +102,7 @@ func (s *Server) serveDocumentationFindingsCountRouted(w http.ResponseWriter, r 
 		s.serveDocumentationFindingsCountLocal(w, r)
 		return
 	}
-	s.serveD4TerminatedAs(w, r, true)
+	s.serveD4Terminated(w, r)
 }
 
 func (s *Server) serveDocumentationFindingsInventoryRouted(w http.ResponseWriter, r *http.Request) {
@@ -118,7 +110,7 @@ func (s *Server) serveDocumentationFindingsInventoryRouted(w http.ResponseWriter
 		s.serveDocumentationFindingsInventoryLocal(w, r)
 		return
 	}
-	s.serveD4TerminatedAs(w, r, true)
+	s.serveD4Terminated(w, r)
 }
 
 func (s *Server) serveDocumentationFindingPacketRouted(w http.ResponseWriter, r *http.Request) {
@@ -126,7 +118,7 @@ func (s *Server) serveDocumentationFindingPacketRouted(w http.ResponseWriter, r 
 		s.serveDocumentationFindingPacketLocal(w, r)
 		return
 	}
-	s.serveD4TerminatedAs(w, r, true)
+	s.serveD4Terminated(w, r)
 }
 
 // The local terminals serve one shared-key GET with zero core contact:

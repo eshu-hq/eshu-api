@@ -11,8 +11,8 @@ import (
 
 // Documentation latency evidence (eshu-hq/eshu-api#213–#218;
 // docs/findings-latency.md). Metric boundary: dest-side cost only,
-// through the full production chain (Handler → D4 wave gate →
-// serveD4Terminated's pattern switch → findings seam → terminal). The
+// through the full production chain (Handler → D4 wave gate → the
+// flag switch d4FamilyTerminal picked → findings seam → terminal). The
 // local leg runs the real pinned
 // library mux over the in-process zero-row database (handler, store
 // calls through the span connector, JSON encode; no network, no PG);

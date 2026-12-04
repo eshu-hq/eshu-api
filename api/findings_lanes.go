@@ -26,9 +26,10 @@ import (
 // api/findings_iac.go): one case per route, no all-routes switch.
 // A route reaches the lane only when a selector claims it. Two
 // families are wired so far: w8aWaveTerminal (api/status_compute.go)
-// asks findingsTerminal for the five secrets/IAM GETs, and
-// serveD4Terminated (api/d4_terminate.go) asks the documentation
-// selector by r.Pattern for the six documentation GETs. The wave gates
+// asks findingsTerminal for the five secrets/IAM GETs, and the
+// documentation case of d4FamilyTerminal (api/d4_family_terminal.go)
+// asks the documentation selector for the six documentation GETs
+// through documentationWaveTerminal. The wave gates
 // stay untouched, so foreign credential classes still relay and
 // credential-less calls keep the standing 401 with zero core contact.
 //

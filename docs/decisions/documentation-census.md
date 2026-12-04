@@ -90,7 +90,7 @@ the leaf that adds the reader follows or explicitly rejects that.
 
 ## Auth matrix
 
-The gate is the untouched `d4ReadGate` (`api/d4_terminate.go:105-129`).
+The gate is the untouched `d4ReadGate` (`api/d4_terminate.go:114-139`).
 
 | Credential class | Flag OFF | Flag ON, flipped route |
 |---|---|---|
@@ -114,16 +114,23 @@ verdicts stay core's, on the relay.
 - `coreserve.NewCoreServeMux` at the pinned v0.8.0. No upstream PR.
 - A per-route selector, one `case` per route, behind the untouched
   `d4ReadGate`.
-- A documentation family adds one `case` for its family in
-  `d4FamilyTerminal` (`api/d4_family_terminal.go`, called from
-  `api/router.go`), switching to its own wave terminal. The switch
-  already routes repositories to `repositoriesWaveTerminal` and
-  package_registry to `packageRegistryWaveTerminal`, and everything else
-  to `serveD4Terminated`. `api/repositories_compute.go` stays untouched.
+- The documentation family adds one `case` in `d4FamilyTerminal`
+  (`api/d4_family_terminal.go`, called from `api/router.go`), returning
+  `documentationWaveTerminal` (`api/findings_documentation.go`). That
+  terminal hands a flipped route to its flag switch and any other
+  documentation row to `serveD4Terminated`. The switch also routes
+  repositories to `repositoriesWaveTerminal` and package_registry to
+  `packageRegistryWaveTerminal`, and everything else to
+  `serveD4Terminated`. `api/repositories_compute.go` stays untouched.
 - `api/router.go` needs no edit: its D4 wave loop is family-agnostic and
-  calls `d4FamilyTerminal` for every entry. The documentation leaf edits
-  `api/d4_family_terminal.go` (the one `case`) and the boot wiring
-  (`cmd/eshu-api/d4_lanes_boot.go`), so it is not blocked on PR #699.
+  calls `d4FamilyTerminal` for every entry, registering one gated
+  handler for each route and its slash twin. The documentation leaf
+  edits `api/d4_family_terminal.go` (the one `case`) and the findings
+  boot wiring (`cmd/eshu-api/findings_boot.go`), so it is not blocked
+  on PR #699.
+- The flag switch's OFF branch is `serveD4Terminated`, the same
+  forward. The gate, authorizer judgment, telemetry, and flag-OFF bytes
+  are unchanged.
 - One mux shared with the iac and secrets-iam lanes.
 - `GovernanceAudit` nil. The local lane appends no read-authz rows;
   relayed classes keep core's audit.

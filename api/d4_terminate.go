@@ -65,20 +65,7 @@ const d4FamilyDenyMessage = "all-scopes operator authorization is required"
 // port transport (forwardToCore on the native lane) with the caller's
 // negotiation headers and credential intact and core bytes come back
 // unmodified.
-//
-// The six documentation patterns (and the slash twins routes()
-// registers for them) are the exception: documentationPatternTerminal
-// (api/findings_documentation.go, one case per route) hands them to
-// their findings-lane flag switch, whose OFF branch is
-// serveD4TerminatedAs — this same forward, byte for byte. The match is
-// on the mux-registered r.Pattern, so every other D4 family, and the
-// repositories lanes that use this function as their OFF branch, never
-// reach the switch.
 func (s *Server) serveD4Terminated(w http.ResponseWriter, r *http.Request) {
-	if routed := s.documentationPatternTerminal(r.Pattern); routed != nil {
-		routed(w, r)
-		return
-	}
 	s.serveD4TerminatedAs(w, r, true)
 }
 

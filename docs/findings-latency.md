@@ -127,8 +127,9 @@ Census `docs/decisions/documentation-census.md`. Same method as the
 secrets/IAM list routes under [Method](#method), with these
 differences:
 
-- Chain: `Server.Handler` → D4 wave gate → `serveD4Terminated`'s
-  pattern switch → findings seam → terminal.
+- Chain: `Server.Handler` → D4 wave gate → the flag switch
+  `d4FamilyTerminal` picked at registration → findings seam →
+  terminal.
 - Local leg (`BenchmarkDocumentationLocalRead`,
   `api/documentation_bench_test.go`): flag ON, the pinned library mux
   over the in-process zero-row database (`documentationFakeDB`; the

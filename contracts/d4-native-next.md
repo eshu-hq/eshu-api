@@ -58,10 +58,12 @@ once at boot):
 - `GET /api/v0/documentation/findings/{finding_id}/evidence-packet`
 
 The wave table, the route registrations, and the wave gate do not
-change. `serveD4Terminated` (`api/d4_terminate.go`) hands these six,
-and the slash twins registered with them, to their flag switch by the
-mux-registered `r.Pattern`; with the flag off the switch runs the same
-forward, byte for byte.
+change. The documentation case of `d4FamilyTerminal`
+(`api/d4_family_terminal.go`) hands these six entries, and so the slash
+twins registered with them, to their flag switch
+(`documentationWaveTerminal`, `api/findings_documentation.go`); with
+the flag off the switch runs the same forward, `serveD4Terminated`,
+byte for byte.
 
 With the flag on, a shared-key call to one of these GETs is answered by
 the pinned `coreserve` library mux over the findings reader pool

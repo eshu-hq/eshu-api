@@ -1478,6 +1478,6 @@ With any flag on:
 four Postgres-only ones, the posture-summary leaf (`#271`) the fifth.
 `ESHU_API_DOCUMENTATION_COMPUTE` flips the six Postgres-only
 documentation GETs (they keep their D4 wave gate and router
-registration; the D4 forward `serveD4Terminated` hands them to the lane
-by their registered pattern). Every IaC route keeps forwarding with its
+registration; the documentation case of `d4FamilyTerminal` hands them
+to the lane). Every IaC route keeps forwarding with its
 flag on until its own PR.
