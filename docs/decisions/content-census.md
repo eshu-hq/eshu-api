@@ -324,8 +324,21 @@ Source facts at the pin:
   enablement, not equal values.
 - `core-api` does not apply `ESHU_CONTENT_SEARCH_BUDGET_MS` either (only `eshu-local-api` does), so
   both run 2000 ms (`eshu-hq/eshu#12043`).
-- `core-api` adds Deprecation and Sunset headers in outer middleware, not in the library mux.
-  eshu-api has its own (`api/deprecation.go`); the differential must confirm they match.
+- `core-api` adds Deprecation and Sunset headers in outer middleware, not in the library mux
+  (`go/cmd/core-api/main_wiring.go`, `wrapCoreAPIMiddleware`). eshu-api has its own
+  (`api/deprecation.go`). The live harness's core origin runs a copy of that chain
+  (`coreAPIChain`), and the forward relays core's headers over eshu-api's. **Declared delta:**
+  on `/api/v0/`, flag on equals the forward byte for byte, `Deprecation: true` and `Sunset`
+  included, only when `ESHU_API_V0_SUNSET_DATE` is identical on core-api and eshu-api or unset on
+  both, with no surrounding whitespace (core-api trims the value, eshu-api does not). Otherwise
+  the forward carries core's `Sunset` and the local lane eshu-api's. On `/api/v1/`, status and
+  body match, but the forward relays core-api's `Deprecation: true` and `Sunset` (stamped on the
+  rewritten `/api/v0/` request) and the local lane carries neither, so `/api/v1/` callers lose both
+  headers when a flag goes on. Proofs: `TestContentFlippedRoutesLive` subtests `v1 alias differs
+  only by the declared Deprecation and Sunset delta` and `sunset skew: the forward relays core's
+  Sunset, the lane answers dest's`, plus the per-row `Deprecation`/`Sunset` assertions in its
+  flag-on/flag-off subtest. Enablement condition: equal `ESHU_API_V0_SUNSET_DATE` on both, as
+  above. Follow-up: `eshu-hq/eshu-api#715`.
 
 ## Lane file hygiene and rollback
 
@@ -339,6 +352,9 @@ Source facts at the pin:
 ## Proof checklist (required; ticked by the last content PR)
 
 Boxes are ticked when the last content PR merges. This PR (shared boot) proves the fail-on-skip `live-postgres-content` job, the live differential harness over the shared-boot corpus, grant necessity, the panic signals and flag-off.
+
+Each leaf claims the rows for its own routes in its own proof section. The point reads claim theirs
+in "Point reads proof (PR-2)" below; the boxes stay open until every leaf has claimed them.
 
 - [ ] Flags off: existing suites green; pool source and mux builder never called.
 - [ ] Flag on, shared key: zero core hits with core unreachable; store-query spans present.
@@ -376,20 +392,32 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`. Each per-operation
 - Flags off: `TestContentFlippedRoutesLive` sets each flag to `false`. Each row forwards once,
   matches a server with no content wiring byte for byte, and builds no library.
 - Flag on with core unreachable: the same test shows every row comes from the library, with zero
-  core contact and the same status, headers and body as the forward. Rollback is the exact inverse
-  of the flag.
+  core contact and the same status, headers and body as the forward, `Deprecation: true` and
+  `Sunset` asserted on both. Rollback is the exact inverse of the flag for `/api/v0/` with equal
+  `ESHU_API_V0_SUNSET_DATE` only; see the declared delta under "Env mirroring".
+- Subtree spellings: the wave registers each twin as a subtree pattern, so `POST <route>/x` and
+  `<route>/x/y` reach the local lane. It answers core's standard `404 page not found` (net/http's
+  `text/plain` body and `X-Content-Type-Options: nosniff`) without reaching the library, byte for
+  byte what the forward relays (`TestContentFlippedRoutesLive` subtree subtest,
+  `TestContentDifferentialLive` every-flag-on subtest, `TestContentLocalSubtreeAnswersCoreNotFound`
+  for every route in the table, search routes included).
 - Credentials: scoped token, OIDC bearer and session cookie relay once with core's bytes. No
   credential and a junk cookie get the dest 401 with no core or library contact.
 - Unset DSN: the route answers the local 503 with no `Retry-After` and no forward.
-- No governance-audit row on the local lane: `TestContentFlippedRoutesLive` and
-  `TestContentDifferentialLive`.
+- No governance-audit row on the local lane: the guarantee is
+  `TestContentMuxDepsCarryNoResolverOrAudit` (the dest mux is built with no audit appender). The
+  live counts in `TestContentFlippedRoutesLive` and `TestContentDifferentialLive` are observations
+  only: the manifest role holds no `INSERT`, so a wired appender would pass them too.
 - Library differential: `TestContentDifferentialLive` covers success, 400 (malformed, empty,
-  wrong type, missing field), 404, selector forms (id, padded id, name, slug, canonical prefix), 409
-  ambiguous selector and line ranges. Line ranges cover clamps on both ends, `end_line ==
+  wrong type, missing field), 404, selector forms (id, padded id, name, slug, the `repo_name`,
+  `path` and `local_path` payload keys, the `repository:` and `repo://` canonical prefixes, which
+  run no lookup), a `remote_url` selector that does not match (404), a failed selector lookup
+  (500, a NUL byte PostgreSQL refuses), 409 ambiguous selector and line ranges. Its shared-key
+  subtest checks the library 401 parity on every route. Line ranges cover clamps on both ends, `end_line ==
   start_line - 1`, `start_line >= split count + 1`, `start_line = line_count + 1` inside a
   newline-terminated file, the empty file, the unterminated file and the trailing-slash twin. The
   pinned library mux does not register the twin, so both sides answer it 404.
-- Panic carve-out: `TestContentFilesLinesPanicLive` pins that the reference panics on four rows,
+- Panic carve-out: `TestContentFilesLinesPanicLive` pins that the reference panics on five rows,
   including `start_line = line_count + 1` on the newline-terminated file. On those rows the local
   lane answers the fixed 500 with zero core contact, one counter row, one log line and one span
   error each. Flag off answers the relay's 503.
@@ -404,11 +432,58 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`. Each per-operation
 - Error-path spans: the library calls `span.RecordError` on store errors. Core's bounded connector
   reduces them to the fixed `postgres store statement failed`. The telemetry proof sends NUL-byte
   canary bodies that take that path and scans every exported span.
-- Not proven here: per-op p50/p95 local against relay, and pool waits at 2 and 4 connections. The
-  existing benches (`api/content_latency_test.go`) use a stub core. The measurement needs a live
-  bench over this harness: a dest server with one flag on against the counting reference listener,
-  with `ESHU_API_CONTENT_READ_MAX_CONNS` at 2 and 4, reading `sql.DBStats.WaitCount` and
-  `WaitDuration` from the reader pool.
+- Latency and pool waits: `TestContentPointReadsLatencyTable` (manual, gated on
+  `ESHU_CONTENT_LATENCY_PG_DSN`; no CI lane runs it). One 200 row per op, 50 warm-up calls, then
+  512 calls per cell, sequential or over 16 goroutines. The clock covers dest's in-process
+  `ServeHTTP`, request log included. Local is the flag-on lane over the manifest role's reader
+  pool; relay is the flag-off forward over loopback HTTP to the counting reference listener (the
+  reference library mux in core-api's chain over an unbounded superuser pool), which never opens
+  the reader pool. Pool columns are the reader pool's `sql.DBStats` deltas for the timed calls.
+  Every call answered 200 from the expected side. A `log_statement=all` rerun logged 13,636
+  `execute` lines against 13,488 measured calls plus boot probes, so every call reached
+  PostgreSQL.
+
+  Run once at `01faee7` on an otherwise idle 16-vCPU Neoverse-V3 host (load average 0.5), against
+  `ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267a…` in Docker on loopback:
+
+  ```bash
+  ESHU_CONTENT_LATENCY_PG_DSN='postgres://postgres:…@127.0.0.1:55715/postgres?sslmode=disable' \
+    CGO_CFLAGS=-std=gnu17 go test ./cmd/eshu-api/ -run '^TestContentPointReadsLatencyTable$' -count=1 -v
+  ```
+
+  | op | lane | max conns | callers | p50 ms | p95 ms | pool WaitCount | pool WaitDuration |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | files/read | local | 2 | 1 | 0.046 | 0.063 | 0 | 0s |
+  | files/read | local | 2 | 16 | 0.338 | 1.541 | 505 | 231.112ms |
+  | files/read | relay | 2 | 1 | 0.085 | 0.117 | n/a | n/a |
+  | files/read | relay | 2 | 16 | 0.289 | 7.683 | n/a | n/a |
+  | files/read | local | 4 | 1 | 0.044 | 0.052 | 0 | 0s |
+  | files/read | local | 4 | 16 | 0.226 | 1.110 | 493 | 139.43ms |
+  | files/read | relay | 4 | 1 | 0.084 | 0.111 | n/a | n/a |
+  | files/read | relay | 4 | 16 | 0.281 | 7.085 | n/a | n/a |
+  | files/lines | local | 2 | 1 | 0.045 | 0.054 | 0 | 0s |
+  | files/lines | local | 2 | 16 | 0.316 | 1.398 | 508 | 204.282ms |
+  | files/lines | relay | 2 | 1 | 0.083 | 0.102 | n/a | n/a |
+  | files/lines | relay | 2 | 16 | 0.370 | 7.675 | n/a | n/a |
+  | files/lines | local | 4 | 1 | 0.045 | 0.055 | 0 | 0s |
+  | files/lines | local | 4 | 16 | 0.193 | 1.071 | 499 | 130.223ms |
+  | files/lines | relay | 4 | 1 | 0.084 | 0.108 | n/a | n/a |
+  | files/lines | relay | 4 | 16 | 0.270 | 7.045 | n/a | n/a |
+  | entities/read | local | 2 | 1 | 0.047 | 0.057 | 0 | 0s |
+  | entities/read | local | 2 | 16 | 0.314 | 1.339 | 502 | 208.635ms |
+  | entities/read | relay | 2 | 1 | 0.084 | 0.106 | n/a | n/a |
+  | entities/read | relay | 2 | 16 | 0.339 | 7.897 | n/a | n/a |
+  | entities/read | local | 4 | 1 | 0.047 | 0.060 | 0 | 0s |
+  | entities/read | local | 4 | 16 | 0.192 | 1.059 | 501 | 129.238ms |
+  | entities/read | relay | 4 | 1 | 0.088 | 0.111 | n/a | n/a |
+  | entities/read | relay | 4 | 16 | 0.278 | 8.795 | n/a | n/a |
+
+  What this shows: sequentially the local lane is about 0.04 ms faster at p50 on this host. At 16
+  callers almost every call waits for a reader connection (about 500 of 512), and the total wait
+  drops from about 200 ms at 2 connections to about 130 ms at 4. The relay's 16-caller p95 (7 to
+  9 ms) was not diagnosed here. Limits: one run, loopback relay with no network, a small corpus
+  (files under 1 KiB), an unbounded reference pool on the relay side, and both sides on one
+  PostgreSQL. It says nothing about production latency, large files, or a remote core-api.
 
 Added by the ruling amendment:
 

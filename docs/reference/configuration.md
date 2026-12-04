@@ -115,7 +115,7 @@ walkthrough, see [Auth setup](../guides/auth-setup.md) and
 | `ESHU_API_ADMIN_WRITE_AUDIT_MAX_CONNS` (env) | No | `2` | Per-replica audit pool ceiling, from `2` up; set without the DSN refuses the boot |
 | `ESHU_API_DRAIN_READINESS_DELAY` (env) | No | `5s` | Go duration. After the first SIGTERM or SIGINT, `/readyz` answers `503` with reason `draining` and the process keeps serving every request for this long before it closes the listener, while the endpoint removal propagates. `0s` is allowed (use it when the chart sleeps in a native `preStop`). Ceiling `60s`; above the ceiling, negative, or unparsable refuses the boot and names the variable. Every SIGTERM or SIGINT waits this long, even with no request in flight |
 | `ESHU_API_DRAIN_BUDGET` (env) | No | `60s` | Go duration. How long in-flight requests get to finish after the listener closes. Floor `57s` (read 10 s + write 45 s + 2 s ledger finalize), ceiling `10m`; below the floor, above the ceiling, negative, or unparsable refuses the boot and names the variable |
-| `ESHU_API_V0_SUNSET_DATE` (env) | No | `Thu, 01 Jul 2027 00:00:00 GMT` | Date sent in the `Sunset` header on `/api/v0/*` replies |
+| `ESHU_API_V0_SUNSET_DATE` (env) | No | `Thu, 01 Jul 2027 00:00:00 GMT` | Date sent in the `Sunset` header on `/api/v0/*` replies. While any compute lane is on, it must equal core-api's value (see below) |
 
 A quick example:
 
@@ -128,6 +128,20 @@ ESHU_API_KEY='change-me' /tmp/eshu-api \
 `ESHU_API_V0_SUNSET_DATE` has to be an RFC 1123 date. If it doesn't
 parse, we quietly fall back to the default above rather than failing
 the boot over a header.
+
+While any compute lane is on (a content compute flag today), set
+`ESHU_API_V0_SUNSET_DATE` to exactly core-api's value, or leave it
+unset on both, with no surrounding whitespace. A forwarded `/api/v0/*`
+reply carries core-api's `Sunset` (the relay copies core's headers over
+eshu-api's own), and a locally served one carries eshu-api's, so a
+mismatch makes the header change when a flag flips. core-api trims the
+value and eshu-api does not, so a padded value parses on core-api and
+falls back to the default here. `/api/v1/*` callers lose both
+`Deprecation` and `Sunset` on a route whose flag is on: the forward
+relays the headers core-api stamps on the rewritten `/api/v0/` request,
+and eshu-api never stamps them on `/api/v1/`. That delta is declared in
+`docs/decisions/content-census.md`; the follow-up is
+`eshu-hq/eshu-api#715`.
 
 ## About the API key
 

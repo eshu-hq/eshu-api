@@ -98,6 +98,19 @@ carve-out and the live proof list are in
 `docs/decisions/content-census.md`. Rollback for local compute is the
 flag.
 
+Declared header delta (proved by `TestContentFlippedRoutesLive`, its
+`v1 alias` and `sunset skew` subtests). On `/api/v0/` the flag-on answer
+is the flag-off forward byte for byte, `Deprecation: true` and `Sunset`
+included, only while `ESHU_API_V0_SUNSET_DATE` is identical on core-api
+and eshu-api or unset on both, with no surrounding whitespace: the
+forward relays core-api's `Sunset`, the local lane answers eshu-api's.
+On `/api/v1/` status and body match, but the forward relays core-api's
+`Deprecation: true` and `Sunset` while the local lane carries neither,
+so `/api/v1/` callers lose both headers when a flag goes on. Follow-up:
+`eshu-hq/eshu-api#715`. Subtree spellings (`<route>/x`) answer core's
+standard `404 page not found` on both sides, the local lane with no
+core or library contact.
+
 ## Per-family record
 
 Scope-honesty label (content family): the dest authorizer covers the
