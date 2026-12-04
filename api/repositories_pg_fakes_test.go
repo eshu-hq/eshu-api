@@ -126,6 +126,12 @@ type repositoriesPGSeed struct {
 	// repo id (active generation, status, observed_at);
 	// repos absent here read as unknown scope.
 	manifestFresh map[string][3]any
+	// story carries the L6 story warm world (nil on every
+	// earlier leaf's seed): the read-model summary, resolved
+	// relationships, deployment-evidence, run-correlation,
+	// documentation, and target-support rows the story serve
+	// reads.
+	story *repositoriesStoryWorld
 	// stmts records every query text the fake serves, backing
 	// the L2 branches dispatch proof (L1 never consults it).
 	mu    sync.Mutex
@@ -336,6 +342,9 @@ func (s *repositoriesPGSeed) query(query string, args []driver.NamedValue) ([]st
 				return nil, nil, err
 			}
 		}
+	}
+	if cols, vals, ok, err := s.queryStory(query, args); ok {
+		return cols, vals, err
 	}
 	if cols, vals, ok, err := s.queryContext(query, args); ok {
 		return cols, vals, err

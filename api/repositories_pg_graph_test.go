@@ -76,6 +76,14 @@ type repositoriesFakeGraph struct {
 	// for the L5 context API surface arm; absent repos read
 	// no rows.
 	apiEndpoints map[string][]map[string]any
+	// storyWorkloads maps a repo id to its workload names for
+	// the L6 story graph-fallback string rows; absent repos
+	// read no rows (the pin falls back to the base row).
+	storyWorkloads map[string][]string
+	// storyPlatforms maps a repo id to its platform types for
+	// the L6 story graph-fallback string rows; absent repos
+	// read no rows.
+	storyPlatforms map[string][]string
 }
 
 // setGraphCoverageFromSeed wires the coverage graph-stats arm
@@ -151,6 +159,9 @@ func (s *repositoriesFakeGraphSession) Run(_ context.Context, cypher string, par
 	if err := s.f.failErr(cypher); err != nil {
 		return nil, err
 	}
+	if rows, handled := s.f.queryStoryGraph(cypher, params); handled {
+		return rows, nil
+	}
 	if rows, handled := s.f.queryContextGraph(cypher, params); handled {
 		return rows, nil
 	}
@@ -185,6 +196,12 @@ func (s *repositoriesFakeGraphSession) RunSingle(_ context.Context, cypher strin
 	s.f.stmts = append(s.f.stmts, cypher)
 	if err := s.f.failErr(cypher); err != nil {
 		return nil, err
+	}
+	if rows, handled := s.f.queryStoryGraph(cypher, params); handled {
+		if len(rows) == 0 {
+			return nil, nil
+		}
+		return rows[0], nil
 	}
 	if rows, handled := s.f.queryContextGraph(cypher, params); handled {
 		if len(rows) == 0 {

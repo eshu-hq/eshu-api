@@ -47,10 +47,10 @@
 //     dest-owned presence, privilege, and minimal-shape probe
 //     (table relkind, payload/metadata pg_catalog.jsonb) with
 //     compatible, incompatible, and absent verdicts.
-//     grants_pin_test.go digest-pins the 46 core files the
+//     grants_pin_test.go digest-pins the 75 core files the
 //     census rests on at the linked parent — the censused store
 //     SQL, the serve wiring, the leg-dispatch files that decide
-//     which store legs run, and the ten table migrations —
+//     which store legs run, and the eleven table migrations —
 //     and asserts the parent and coreserve module versions by
 //     name, so any bump or any edit to those files fails a test
 //     here until the legs and their SQL are re-censused.
@@ -66,10 +66,10 @@
 //     them. Flipping catalog would need its own leaf and its
 //     own census act, never an inference from these grants.
 //   - The remaining ContentStore surface (entity searches,
-//     GetFileLines, MatchRepositories beyond the D4 legs, and
-//     every other method the shared mux's non-repositories
-//     handlers run over the same DB handle). Grants covers
-//     only the 10 D4 repositories legs named in grants.go; it
-//     is not a general content-read role, and no other lane may
-//     ride this pool.
+//     GetFileLines, MatchRepositories beyond the repositories
+//     legs, and every other method the shared mux's
+//     non-repositories handlers run over the same DB handle).
+//     Grants covers only the 10 D4 repositories legs plus the
+//     story single named in grants.go; it is not a general
+//     content-read role, and no other lane may ride this pool.
 package repositoriesread

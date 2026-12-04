@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 47 core files the Grants
+// pinnedCensusSources pins, by sha256, the 75 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261202222436-ee2db95fe2ec, coreserve v0.8.0 — both
@@ -26,12 +26,16 @@ import (
 // live/batch reads, the manifest dependency reads with the
 // delta-overlay snapshot and base resolution, and the backfill
 // generation CTE — the serve wiring that builds the stores from
-// CoreServeDeps.DB (serve_router.go), the ten migrations defining
+// CoreServeDeps.DB (serve_router.go), the eleven migrations defining
 // the censused tables (repository_refs rides the already-pinned
-// 004_content_store.sql), and the leg-dispatch files that decide
-// which store methods run at all (legDispatchSources below; a
-// dispatch edit can reach an uncensused leg without touching any
-// censused SQL file). coreserve exports no repositories-read
+// 004_content_store.sql; migration 010 covers the L6 story
+// relationship tables) plus the L6 story store reads (run
+// correlations, read-model summary, deployment-evidence read
+// model, documentation findings, target support, typed entity
+// reads), and the leg-dispatch files that decide which store
+// methods run at all (legDispatchSources below; a dispatch edit
+// can reach an uncensused leg without touching any censused SQL
+// file). coreserve exports no repositories-read
 // manifest, so the dest manifest rests on having read exactly
 // this code; any edit to a pinned file, a comment included,
 // needs a reviewed re-census of grants.go and a re-pin of this
@@ -86,6 +90,34 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/017_webhook_refresh_triggers.sql":          "704751513920912dc06ab972528e144456db1ebcaabc49018539b857886f69a1",
 	"internal/storage/postgres/migrations/166_repository_selection_observations.sql": "a54e3077dc6c78c13362c8fcf462d01a6aa6a19483b5f57ec46cd0484088c2c7",
 	"internal/storage/postgres/migrations/207_repository_retirements.sql":            "7776852a103ef9a9c2b5db24beef2065614a1355405d344d35d8a17844eb590f",
+	"internal/storage/postgres/migrations/010_relationship_tables.sql":               "be371c26ed9c8d07d25b528f727b781edd1b3b1c536434b73e636182abe290a3",
+	"internal/query/cicd/run_correlations.go":                                        "aabd376fa0e78252bf08afa3be4ddc7cc8f6aaeef9c9a567ae1d0c04b070fbe3",
+	"internal/query/repository_read_model_summary.go":                                "4541e2f8081d7759116abd6ac8d9a39a52a61660cad13bd83aec8b5ee11bf56b",
+	"internal/query/repository_deployment_evidence_read_model.go":                    "a8516b536ed96f95320c746b3b734603e6f2cafe0c37a0cfe81581efc95af427",
+	"internal/query/documentation_read_model.go":                                     "c1fc0841156c972dd2c4f31c526cd48a4cfee577a9a71c8e7ff77e6baa63d006",
+	"internal/query/documentation_target_read_model.go":                              "e9fcc33196cdccec5419c7a915c3d255327c143b8c3e83857508b612eff4ce21",
+	"internal/query/documentation_facts.go":                                          "9d0981ca47cb1d4811bf0621021ca08e05f4a621b20cf5db89759e8730a5fef3",
+	"internal/query/documentation_source_only.go":                                    "3858bb0ce4c1c0b9393808d7e7adbf4b9484073f06156855c40dfb7f0cf67eaf",
+	"internal/query/service_story_target_support.go":                                 "81264d29a3c31cd0d6e29608d9c74e6c5ab1ed514d1c511ebf8f0c4572978321",
+	"internal/query/service_story_target_support_source_only.go":                     "f0ef493e9b4ac8d3018bdb8416ade7ca17736681cc6c4dd2ff8b303736b5fc6c",
+	"internal/query/content_reader_by_type.go":                                       "7eab2154975a0ae6e5ee6df868ad04d6bd97d6473c2eaf0f23d0faba0c6e0626",
+	"internal/query/repository/story_coverage.go":                                    "006973bfe0a0b5c9c53b4b0baccc9d3056ac7e376ac74ccee4c4932ac21c3515",
+	"internal/query/repository/story_counts.go":                                      "0e8a2654bb9fdb0adda2ae5ff7019ae6a594c1d176a91c5496615ee08cb43ad7",
+	"internal/query/repository/story_deployment_evidence.go":                         "b92bfce999f4cc1c9b5857023a0681279ea999d64fcf0529a09872d60323911a",
+	"internal/query/repository/semantics.go":                                         "eca1bb92937c9f9d8d8a9fb750ca31d7f26437052a20e509847db09125bf228d",
+	"internal/query/repository/infrastructure.go":                                    "7ee440201af5c5933451c56538bc8bf62a45b8cccff16e55c8bbf00c0532b882",
+	"internal/query/repository/narrative_enrichment.go":                              "d7be77eda71183becf4ed01d203f8072ecc1162f0f9b7d305281a26ede01c26d",
+	"internal/query/repository/context_helpers.go":                                   "57ab421827584ebfba19ced05b0bd18b6b608dcce01551d2f5955c70a763d15f",
+	"internal/query/repository/story_evidence_detail.go":                             "dac5ce86ef4c36066c015b0bac03575a208d15866feb00f7aa4a8374c5baa235",
+	"internal/query/repository/deployment_artifacts_stage.go":                        "e5d53a45193d79530be4d4e5378e56bf9fd8956889f5820a2c0483e56b6da45a",
+	"internal/query/repositoryartifacts/repository_deployment_artifacts_loader.go":   "842debd8f1766b681ddf614c5c071f77551d0b8e5448eceda2bfa925764be40e",
+	"internal/query/repositoryartifacts/cicd_evidence.go":                            "f3ad69fb6ff571efe8ba96e1fdd06b335ccab48f3595ccb725cd8cebb03afd14",
+	"internal/query/repositoryartifacts/candidate_budget.go":                         "8b53deb41c09886f8bf8130e04789311eea910c45d0ffa41588b50d12aab0fa4",
+	"internal/query/querycontract/cicd_run_correlations.go":                          "8683af098fd2599461ea161674a82e9d77a7f4f7db8310c4d45e914a8e5dffc3",
+	"internal/query/querycontract/documentation_story.go":                            "42f14a2a488439a55e11d220f5f235339e346061b2203c3bba2f8c97bf85ee51",
+	"internal/query/querycontract/story_collection_helpers.go":                       "938701d62d5cf694ab203bb86b0798341be972a5a004607ff0f4fa0acbf700ef",
+	"internal/query/support/routing.go":                                              "c61865708d0af7740cec852f9f2830b18ab05db85cfeb26478ef6cd0c04add82",
+	"internal/query/support/jira_issue_link.go":                                      "4d6ccae3fc6e21806652c5c8a4531b4b3ec2e13ca3eb6532725ec44f04236cff",
 }
 
 // legDispatchSources is the subset of pinnedCensusSources that
@@ -116,6 +148,33 @@ var legDispatchSources = []string{
 	"internal/query/repository/language_inventory.go",
 	"internal/query/repository/context.go",
 	"internal/query/repository/context_degrade.go",
+	"internal/query/repository/story_coverage.go",
+	"internal/query/repository/story_counts.go",
+	"internal/query/repository/story_deployment_evidence.go",
+	"internal/query/repository/story_evidence_detail.go",
+	"internal/query/repository/semantics.go",
+	"internal/query/repository/infrastructure.go",
+	"internal/query/repository/narrative_enrichment.go",
+	"internal/query/repository/context_helpers.go",
+	"internal/query/repository/deployment_artifacts_stage.go",
+	"internal/query/repositoryartifacts/repository_deployment_artifacts_loader.go",
+	"internal/query/repositoryartifacts/cicd_evidence.go",
+	"internal/query/repositoryartifacts/candidate_budget.go",
+	"internal/query/cicd/run_correlations.go",
+	"internal/query/repository_read_model_summary.go",
+	"internal/query/repository_deployment_evidence_read_model.go",
+	"internal/query/documentation_read_model.go",
+	"internal/query/documentation_target_read_model.go",
+	"internal/query/documentation_facts.go",
+	"internal/query/documentation_source_only.go",
+	"internal/query/service_story_target_support.go",
+	"internal/query/service_story_target_support_source_only.go",
+	"internal/query/support/routing.go",
+	"internal/query/support/jira_issue_link.go",
+	"internal/query/content_reader_by_type.go",
+	"internal/query/querycontract/cicd_run_correlations.go",
+	"internal/query/querycontract/documentation_story.go",
+	"internal/query/querycontract/story_collection_helpers.go",
 	"internal/query/serve_router.go",
 }
 

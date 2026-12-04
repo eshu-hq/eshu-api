@@ -269,3 +269,17 @@ host measured local ~5.8-6.4 us/op vs relay ~45.2-46.4 us/op; a slower
 review host measured ~22-38 vs ~211-249 and kept the same ordering).
 Graph and Postgres time are excluded and absolute numbers ride the
 deferred live proof (package-registry census, "Deferred live proof").
+
+## Repositories L6 story single (paired bench, dest-side only)
+
+`BenchmarkRepositoriesL6LocalRead` vs
+`BenchmarkRepositoriesL6RelayRead`
+(`api/repositories_story_bench_test.go`) pairs the flag-ON
+local lane against the flag-OFF forward for the flipped
+story route (`GET
+/api/v0/repositories/{repo_id}/story`) through the same
+production chain and the same fixed-body/stub-core isolation.
+Dest-side cost only, 2000 iterations: local ~6.6 us/op vs
+relay ~46.0 us/op — local ran below the relay bound;
+absolute numbers ride the escrowed live proof (census L6
+outcome).

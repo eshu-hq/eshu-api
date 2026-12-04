@@ -10,18 +10,24 @@ import (
 )
 
 // grants is the grant census of the repositories reader role (epic
-// eshu-hq/eshu-api#69 wave L0), taken from the store SQL the
-// pinned coreserve mux runs for the 10 D4 repositories legs at
-// the pinned parent (see grants_pin_test.go): the ContentReader
-// file, listing, aggregate, coverage, resolve, and path-context
+// eshu-hq/eshu-api#69 wave L0, extended by the L6 story leaf),
+// taken from the store SQL the pinned coreserve mux runs for the
+// 10 D4 repositories legs plus the story single at the pinned
+// parent (see grants_pin_test.go): the ContentReader file,
+// listing, aggregate, coverage, resolve, and path-context
 // methods, the freshness composite, the list-page selection and
-// retirement annotations, and the context manifest section
-// (delta-overlay snapshot included). coreserve v0.8.0 exports no
-// repositories-read manifest, so the rows are dest-authored —
-// but in core's own grant vocabulary: rendering goes through
-// coreserve.AdminMutationGrant.Statement, so no GRANT text is
-// copied. The boot probe is dest-owned (probe.go): the pinned
-// coreserve probe refuses these columns as unshaped input.
+// retirement annotations, the context manifest section
+// (delta-overlay snapshot included), and the story legs — the
+// read-model scope/workload/platform/dependency summary, the
+// deployment-evidence read model, the CI/CD run correlations,
+// the documentation findings with target-facts/source-only/
+// page-state sub-reads, and the target-support evidence.
+// coreserve v0.8.0 exports no repositories-read manifest, so the
+// rows are dest-authored — but in core's own grant vocabulary:
+// rendering goes through coreserve.AdminMutationGrant.Statement,
+// so no GRANT text is copied. The boot probe is dest-owned
+// (probe.go): the pinned coreserve probe refuses these columns
+// as unshaped input.
 //
 // The exact SELECT set, per store (pin paths are under
 // internal/query/ or internal/storage/postgres/ at the pinned
@@ -101,6 +107,22 @@ import (
 //   - Overlay prune probe (delta_union_base.go, EXISTS only):
 //     generation_retention_events (generation_id_hash,
 //     scope_id_hash).
+//   - Story relationship legs (L6 #266: the story summary
+//     dependency count
+//     (repository_read_model_summary.go
+//     repositoryDependencyCountSQL), the relationship
+//     overview/deployment-evidence read models
+//     (repository_deployment_evidence_read_model.go
+//     repositoryDeploymentEvidenceReadModelSQL), joined on
+//     the active relationship generation, exactly like the
+//     repository relationship readers (#10824):
+//     resolved_relationships (resolved_id, generation_id,
+//     source_repo_id, target_repo_id, source_entity_id,
+//     target_entity_id, relationship_type, confidence,
+//     evidence_count, rationale, resolution_source,
+//     details — every column: the deployment-evidence CTE
+//     selects r.*) and relationship_generations
+//     (generation_id, scope, status).
 //
 // Censused but NOT granted here (no D4 leg reads them; recorded
 // so a later census cannot silently widen into them):
@@ -164,6 +186,14 @@ var grants = []coreserve.AdminMutationGrant{
 		Columns: []string{"classified_at", "evaluated_at", "last_listed_at", "liveness_window_seconds", "scope_id", "selector_id", "state", "state_cycle_count", "state_since", "successor_slug", "upstream_classification"},
 	},
 	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "relationship_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"generation_id", "scope", "status"},
+	},
+	{
+		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "resolved_relationships", Privilege: coreserve.AdminMutationPrivilegeSelect,
+		Columns: []string{"confidence", "details", "evidence_count", "generation_id", "rationale", "relationship_type", "resolution_source", "resolved_id", "source_entity_id", "source_repo_id", "target_entity_id", "target_repo_id"},
+	},
+	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "scope_generations", Privilege: coreserve.AdminMutationPrivilegeSelect,
 		Columns: []string{"activated_at", "delta_baseline_commit_sha", "delta_union_base_commit_sha", "generation_id", "ingested_at", "is_delta", "observed_at", "scope_id", "source_commit_sha", "status", "trigger_kind"},
 	},
@@ -179,7 +209,8 @@ var grants = []coreserve.AdminMutationGrant{
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
 // public plus one column-level SELECT row per table the 10 D4
-// repositories legs' store SQL reads. The boot probes the role
+// repositories legs' plus the story single's store SQL reads.
+// The boot probes the role
 // against exactly these rows — Probe checks censusColumns (the
 // table/column pairs flattened from this manifest) and nothing
 // else; the schema-probe rows the fixture also grants

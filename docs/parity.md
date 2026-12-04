@@ -33,7 +33,9 @@ after the move.
   across CICD, Documentation, Infra, PackageRegistry, Repositories,
   Evidence, InvestigationWorkflows, and Playbooks — Compare since
   terminated in its gap-04 lane, the story GET terminated natively in the
-  W5 story lane (its spec entry still waits on the schema helper port)) terminates
+  W5 story lane (its spec fragment is served via
+  `openapi/paths/repository/repository_story.go` interpolating
+  `schema.EvidenceBoundaries`)) terminates
   natively per `contracts/d4-native-next.md` on the
   `CoreReadContractsVersion v0` port transport with no per-family
   admission alias; the D6 scope (12 snapshot-pure Status GETs plus 17
@@ -186,8 +188,9 @@ read-latency gate (`docs/d4-latency.md` with the relay-route
 disclosure). The transport pin is `CoreReadContractsVersion v0` with
 no per-family admission alias — the minting rule forbids inventing
 one, and all 45 rows are reader-port reads. The story GET terminated
-natively in the W5 story lane (its spec entry still waits on the
-schema helper port — see `eshu-hq/eshu-api#74`). Divergences stay
+natively in the W5 story lane (its spec fragment is served via
+`openapi/paths/repository/repository_story.go` interpolating
+`schema.EvidenceBoundaries`). Divergences stay
 disclosed in the contract: the admission-decisions 501 waits for
 core to define the response, four literals skip the duplicate slash
 registration (their slash spellings still terminate under the parent

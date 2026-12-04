@@ -24,14 +24,17 @@ witness, seeded re-signed rejection, and production-store mirror.
 | `GET /api/v0/repositories/{repo_id}/story` | repositories | storyReadGate |
 
 The supersession: the story GET rode the explicit D4 relay leg
-(d4RelayLegs, carried by TestD4StoryRelayLegOnGenericProxy) because
+(d4RelayLegs, carried by TestD4StoryRelayLegOnGenericProxy) while
 its spec entry waited on the schema.EvidenceBoundaries helper port.
-This lane retires that leg — d4RelayLegs is empty, the relay test is
-replaced by a supersession note pointing here, and the route
-terminates natively behind the story pin. The spec fragment still
-waits on the helper port, so the absence stays disclosed (rewritten
-from relay to terminated-but-disclosed in api/spec_scope_test.go and
-carried by openapi/spec_w5_test.go). Minting a whole-Repositories pin
+That port has since landed — openapi/schema/evidence_boundaries.go
+exists and openapi/paths/repository/repository_story.go
+interpolates schema.EvidenceBoundaries into the served document
+(asserted by openapi/spec_w5_test.go, parity-gated in
+scripts/check-parity.sh, row-7 RepositoryStory fragment) — so this
+lane retires the relay leg with nothing left disclosed:
+d4RelayLegs is empty, the relay test is replaced by a supersession
+note pointing here, and the route terminates natively behind the
+story pin. Minting a whole-Repositories pin
 to cover this route would retroactively widen D4, which stays
 forbidden; the impact packet single rides its own pin and neither
 route may cite the other's pin.
@@ -39,8 +42,11 @@ route may cite the other's pin.
 The wave gate answers every credential shape per the entity/impact
 lane rule; the family authorizer (authorizeStorySharedKey) allows only
 the shared-key (AllScopes) identity; the only dest-synthesized errors
-are the gate 401, the future-resolver family 403, and the permanent
-local 503 (never Retry-After).
+are the gate 401, the future-resolver family 403, the permanent local
+503s (no Retry-After: nil core origin, or unready graph/reader under
+ESHU_API_REPOSITORIES_COMPUTE), and — when ESHU_API_REPOSITORIES_COMPUTE
+is on — the retryable 503 with Retry-After on request-budget expiry
+(pinned by TestRepositoriesStoryLocalAsMatrix).
 
 ## Proofs
 
@@ -54,13 +60,13 @@ local 503 (never Retry-After).
   explicit and junk-cookie suites, empty-key fail-closed, nil-core 503.
 - Latency: BenchmarkStoryTerminatedRead, bounded by
   scripts/measure-w5-latency.sh; numbers in docs/w5-latency.md.
-- Spec bijection: the mounted story route has its disclosed absence
-  (no served entry, no missing mount) — the bijection closes at this
-  record time, not in the pin.
+- Spec bijection: the mounted story route has its served entry
+  (fragment served, no missing mount) — the bijection closes at
+  this record time, not in the pin.
 
 ## Rollback
 
 Remove the `s.registerStoryWave(mux)` call in routes() (or this
 lane's files): the story GET returns to the generic relay behind
-RequireAuth. The spec absence stays disclosed either way. No data
+RequireAuth. The served spec fragment stays served either way. No data
 migrates and no other family moves.
