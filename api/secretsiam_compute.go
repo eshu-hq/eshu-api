@@ -5,13 +5,13 @@ package api
 
 import "net/http"
 
-// Secrets/IAM routes on the findings lane (eshu-hq/eshu-api#269,
-// #270, #272, #273; census docs/decisions/secrets-iam-census.md). The
-// four PG-only GETs flip behind ESHU_API_SECRETS_IAM_COMPUTE; they keep
-// their W8a wave entries (api/w8a_wave.go) and the untouched
-// w8aReadGate, and w8aWaveTerminal hands them here through
-// findingsTerminal. posture-summary (#271) has a graph leg and keeps
-// its W8a forward until its own PR adds a case here with needsGraph.
+// Secrets/IAM routes on the findings lane (eshu-hq/eshu-api#269–#273;
+// census docs/decisions/secrets-iam-census.md). All five GETs flip
+// behind ESHU_API_SECRETS_IAM_COMPUTE; they keep their W8a wave entries
+// (api/w8a_wave.go) and the untouched w8aReadGate, and w8aWaveTerminal
+// hands them here through findingsTerminal. Four are PG-only;
+// posture-summary (#271) also reads the graph (its S3 grant-posture
+// section), so its local terminal needs both stores ready.
 
 // Flipped secrets/IAM route paths.
 const (
@@ -19,6 +19,7 @@ const (
 	secretsIAMPostureGapsPath                  = "/api/v0/secrets-iam/posture-gaps"
 	secretsIAMPrivilegePostureObservationsPath = "/api/v0/secrets-iam/privilege-posture-observations"
 	secretsIAMSecretAccessPathsPath            = "/api/v0/secrets-iam/secret-access-paths"
+	secretsIAMPostureSummaryPath               = "/api/v0/secrets-iam/posture-summary"
 )
 
 // secretsIAMTerminal is the secrets/IAM selector: one case per flipped
@@ -35,6 +36,8 @@ func (s *Server) secretsIAMTerminal(path string) http.HandlerFunc {
 		return s.serveSecretsIAMPrivilegePostureObservationsRouted
 	case secretsIAMSecretAccessPathsPath:
 		return s.serveSecretsIAMSecretAccessPathsRouted
+	case secretsIAMPostureSummaryPath:
+		return s.serveSecretsIAMPostureSummaryRouted
 	default:
 		return nil
 	}
@@ -76,8 +79,16 @@ func (s *Server) serveSecretsIAMSecretAccessPathsRouted(w http.ResponseWriter, r
 	s.serveW8aTerminated(w, r)
 }
 
-// The local terminals serve one shared-key GET with zero core contact:
-// PG-legged, no graph leg.
+func (s *Server) serveSecretsIAMPostureSummaryRouted(w http.ResponseWriter, r *http.Request) {
+	if s.findingsFlags.SecretsIAM {
+		s.serveSecretsIAMPostureSummaryLocal(w, r)
+		return
+	}
+	s.serveW8aTerminated(w, r)
+}
+
+// The local terminals serve one shared-key GET with zero core contact.
+// The four list terminals are PG-legged with no graph leg.
 
 func (s *Server) serveSecretsIAMIdentityTrustChainsLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveFindingsLocalAs(w, r, true, true, false)
@@ -93,4 +104,14 @@ func (s *Server) serveSecretsIAMPrivilegePostureObservationsLocal(w http.Respons
 
 func (s *Server) serveSecretsIAMSecretAccessPathsLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveFindingsLocalAs(w, r, true, true, false)
+}
+
+// serveSecretsIAMPostureSummaryLocal serves the summary with zero core
+// contact: PG-legged (five GROUP BY statements on the findings pool)
+// and graph-legged (five grant-posture statements on the shared graph
+// runner), so it answers the local 503 unless both stores are ready —
+// the library over a nil graph answers 500, never the omitted section
+// its OpenAPI text promises (census "P1 empirical probe").
+func (s *Server) serveSecretsIAMPostureSummaryLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveFindingsLocalAs(w, r, true, true, true)
 }
