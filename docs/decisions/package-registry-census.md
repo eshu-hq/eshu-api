@@ -67,9 +67,10 @@ The vehicle PR contains, and flips no route:
   neo4j, `GovernanceAudit` nil, empty getenv mirror: no package
   registry handler reads the environment) over the shared graph
   source and the probed reader pool, and only when both are
-  present. A missing piece leaves the library nil, so the lane
-  answers its own local 503, never a nil-dependency mux handed to
-  the library.
+  present. A missing piece leaves the library nil, so a flipped
+  route answers its own local 503, never a nil-dependency mux
+  handed to the library. No route is flipped in this vehicle, so
+  nothing answers that 503 yet.
 - `internal/packageregistryread`: lazily connecting primary-pinned
   pool (`ESHU_API_PACKAGE_REGISTRY_READ_DSN`,
   `ESHU_API_PACKAGE_REGISTRY_READ_MAX_CONNS`, default 2), grant
@@ -92,13 +93,17 @@ The vehicle PR contains, and flips no route:
 
 Vehicle posture: the library mux is built only when both the graph
 source and the probed package-registry reader pool are present
-(`cmd/eshu-api/package_registry_boot.go`), so in this vehicle a
-missing pool is the local 503 on all seven routes, including the
-graph-only count and inventory routes. `needsDB` is the per-route
-gate a flipped route will use. The #252 and #253 leaves may relax
-the boot (build the mux with a nil DB when only the graph is ready)
-only with parity and zero-core evidence that count and inventory
-never touch PG.
+(`cmd/eshu-api/package_registry_boot.go`), so a missing pool
+leaves every flipped route on the local 503, including the
+graph-only count and inventory routes. In this vehicle no route is
+flipped: `packageRegistryWaveTerminal` names no path, so all seven
+routes still forward to core, flag on or off, and the not-configured
+503 (`servePackageRegistryLocalAs`) is unreachable until a leaf adds
+a case. Each leaf's flip is what turns a missing piece into the
+local 503. `needsDB` is the per-route gate a flipped route will
+use. The #252 and #253 leaves may relax the boot (build the mux
+with a nil DB when only the graph is ready) only with parity and
+zero-core evidence that count and inventory never touch PG.
 
 Rollback for the whole family is unsetting the one flag: no data
 migrates, and the forwards return byte for byte.
