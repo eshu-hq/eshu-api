@@ -97,16 +97,25 @@ func TestDocumentationGrantsRenderTheCensus(t *testing.T) {
 	}
 }
 
-// unionWant is the role manifest with the secrets/IAM and
-// documentation families landed: documentation's columns are a
-// superset of secrets/IAM's on every shared table, so the union renders
-// the documentation census.
-var unionWant = documentationWant
+// unionWant is the role manifest with the secrets/IAM, documentation,
+// and IaC (without dead) families landed: documentation's columns cover
+// secrets/IAM's and IaC's on every shared table except
+// scope_generations.ingested_at, which IaC adds with its three
+// infra_resource_* tables.
+var unionWant = []string{
+	`GRANT SELECT ("active_generation_id", "payload", "scope_id", "source_key", "status") ON TABLE "public"."ingestion_scopes" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("data_type", "entity_id", "entity_name", "generation_id", "label", "provider", "relative_path", "repo_id", "resource_type") ON TABLE "public"."infra_resource_entities" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "source_record_id", "source_system", "source_uri") ON TABLE "public"."fact_records" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("generation_id", "ingested_at", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("marker_name") ON TABLE "public"."infra_resource_entity_backfill_markers" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("repo_id") ON TABLE "public"."infra_resource_entity_dirty_repos" TO "eshu_api_findings_read"`,
+	`GRANT USAGE ON SCHEMA "public" TO "eshu_api_findings_read"`,
+}
 
 // TestGrantsIsTheFamilyUnion pins the role manifest at this PR: the
-// secrets/IAM and documentation families have landed, so the union is
-// their column union. A later family's manifest widens this set in its
-// own PR, with its own pin.
+// secrets/IAM, documentation, and IaC (without dead) families have
+// landed, so the union is their column union. A later family's
+// manifest widens this set in its own PR, with its own pin.
 func TestGrantsIsTheFamilyUnion(t *testing.T) {
 	want := slices.Clone(unionWant)
 	slices.Sort(want)
@@ -114,8 +123,8 @@ func TestGrantsIsTheFamilyUnion(t *testing.T) {
 	for _, family := range familyManifests() {
 		names = append(names, family.name)
 	}
-	if !slices.Equal(names, []string{"secrets-iam", "documentation"}) {
-		t.Fatalf("landed families = %v, want [secrets-iam documentation]", names)
+	if !slices.Equal(names, []string{"secrets-iam", "documentation", "iac"}) {
+		t.Fatalf("landed families = %v, want [secrets-iam documentation iac]", names)
 	}
 	if got := renderAll(t, Grants()); !slices.Equal(got, want) {
 		t.Fatalf("Grants =\n%v\nwant\n%v", got, want)
@@ -190,7 +199,7 @@ func TestUnionGrantsIsADeterministicColumnUnion(t *testing.T) {
 // cannot widen the census the probe and fixture read.
 func TestGrantsReturnsADeepCopy(t *testing.T) {
 	for name, get := range map[string]func() []coreserve.AdminMutationGrant{
-		"Grants": Grants, "SecretsIAMGrants": SecretsIAMGrants, "DocumentationGrants": DocumentationGrants,
+		"Grants": Grants, "SecretsIAMGrants": SecretsIAMGrants, "DocumentationGrants": DocumentationGrants, "IaCGrants": IaCGrants,
 	} {
 		got := get()
 		for i := range got {

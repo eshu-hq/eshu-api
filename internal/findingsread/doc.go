@@ -26,8 +26,8 @@
 //     postgresql/read store span through its own context.
 //   - The grant manifest (Grants) and boot probe (Probe). Grants is the
 //     deterministic column union of one manifest per family
-//     (grants_secretsiam.go and
-//     grants_documentation.go today), rendered only through
+//     (grants_secretsiam.go, grants_documentation.go, and
+//     grants_iac.go today), rendered only through
 //     coreserve.AdminMutationGrant.Statement. Probe is the dest-owned
 //     presence, privilege, and minimal-shape probe with compatible,
 //     incompatible, and absent verdicts. Each family manifest has its
@@ -38,7 +38,9 @@
 //
 // The role reads fact payloads (fact_records.payload) and scope
 // payloads (ingestion_scopes.payload), so provision it knowing it can
-// read reducer secrets/IAM posture facts and documentation findings,
-// packets, and facts. It is not a general fact-read role, and no other
-// lane may ride this pool.
+// read reducer secrets/IAM posture facts, documentation findings,
+// packets, and facts, AWS runtime drift findings, and Terraform
+// content-entity facts (the IaC inventory before its read model is
+// ready). It is not a general fact-read role, and no other lane may
+// ride this pool.
 package findingsread

@@ -21,7 +21,8 @@ import (
 // No censused statement calls a function: the secrets/IAM and
 // documentation SQL use only built-ins
 // (docs/decisions/secrets-iam-census.md,
-// docs/decisions/documentation-census.md), so the probe judges no
+// docs/decisions/documentation-census.md), and the IaC SQL only
+// pg_catalog built-ins (docs/decisions/iac-census.md), so the probe judges no
 // EXECUTE. A later family that censuses a function leg adds it here
 // with the impact lane's function-row shape.
 
