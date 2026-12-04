@@ -231,9 +231,9 @@ two status rows under their own census.
 - Latency: `BenchmarkW8aTerminatedRead` per wave family vs
   `BenchmarkW8aRelayRead`, gated by
   `scripts/measure-w8a-latency.sh` (fail past 1.50x).
-- Spec scope: 16 newly mounted operations, 16 new disclosed
-  absences (mounted 180 -> 196, absent 11 -> 27, pinned by
-  `TestSpecScope_Frozen`).
+- Spec scope as the lane shipped: 16 newly mounted operations and 16
+  disclosed absences (mounted 180 -> 196, absent 11 -> 27). The
+  absences are gone since (see "Spec posture").
 - Core-pin frozen tests enforced core-side at their merges and
   re-gated satellite-side at `e504e328a7` by `check-parity.sh`
   (method-set + wire-shapes per family); the recorded-pin contract
