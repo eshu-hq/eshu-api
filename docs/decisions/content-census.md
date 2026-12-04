@@ -33,6 +33,13 @@ means `internal/query/`.
 6. **Live PostgreSQL proof is required for dark merge** in a new fail-on-skip job
    `live-postgres-content`.
 
+### Panic containment (binding arbiter ruling, added after the census)
+
+#403 ships with generic panic containment in the shared content local-serve function, covering all
+seven ops: recover; if nothing was written, answer a fixed local 500 in the standard envelope, else
+abort the connection. Emit one log, span error and counter, none carrying the panic value text. No
+dest-side range check and no pin bump. Other lanes' missing recovery is `eshu-hq/eshu-api#702`.
+
 ### Dependency the ruling does not list
 
 The library mux wraps its own auth. With `APIKey` empty it answers 401 to the shared-key bearer. The
@@ -95,11 +102,14 @@ has the selector read above unless stated.
   (`ContentReader.GetFileLines`).
 - Limits: `start_line < 1` becomes 1; `end_line < 1` or past the end becomes the last line;
   `start_line` past the end returns empty content with `line_count` 0.
-- **Defect in the pinned library:** `end_line < start_line - 1` (with both in range) panics with
-  `slice bounds out of range`. Reproduced on v0.8.0 through `NewCoreServeMux` with `start_line` 5,
-  `end_line` 2. Core runs the same code. A local lane moves that panic into the eshu-api process,
-  and the client-visible answer is not expected to match the relayed one (unverified). PR-2 must
-  decide this before the flip; the differential's "empty ranges" case must include it.
+- **Defect in the pinned library** (`eshu-hq/eshu#12041`): `GetFileLines` panics when
+  `1 <= end_line <= start_line - 2` with `start_line <= line count`. `end_line == start_line - 1`
+  returns empty content and does not panic, and `start_line` past the file takes the empty branch.
+  Reproduced on v0.8.0 through `NewCoreServeMux` with `start_line` 5, `end_line` 2. Today the relay
+  answers eshu-api's 503 "core is unavailable" (`api/dispatch.go`, from the code; not run live).
+- Parity claim the lane must prove (not yet proven):
+
+> files/lines has differential parity on every matrix row except one declared carve-out. For `1 <= end_line <= start_line - 2` with `start_line` within the file, the pinned library panics. The relay answers eshu-api's 503 "core is unavailable"; the local lane answers a fixed 500. Neither is a served result. The carve-out ends when the pin carries the upstream fix.
 
 ### #401 `POST /api/v0/content/entities/read`
 
@@ -206,9 +216,10 @@ tables, and adds the lower-index function.
 
 **`EXECUTE` caveat.** PostgreSQL grants function `EXECUTE` to `PUBLIC` by default, and no `REVOKE`
 on these three was found in the migrations. The grants above state intent; the "revoked EXECUTE"
-proof must revoke from `PUBLIC` in its throwaway database, or it proves nothing. A revoke after boot
-surfaces as 42501, which the library maps to its fixed 500, not 503; the 503 the ruling requires
-must come from the lane probe. Whether any deployment revokes `PUBLIC` is unverified.
+proof must revoke from `PUBLIC` in its throwaway database, or it proves nothing. A missing grant
+gives a local 503 through the boot probe. A 42501 raised at request time (probe bypassed, or a revoke
+after boot) maps to the library's fixed 500, not 503. Whether any deployment revokes `PUBLIC` is
+unverified.
 
 ## Pool budget block
 
@@ -237,7 +248,7 @@ must come from the lane probe. Whether any deployment revokes `PUBLIC` is unveri
 | #406 | `ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE` |
 
 All default off; `1` or `true` turns one on. With a flag on, an unset DSN, a superuser or standby
-session, or a missing grant answers a local 503, never a forward.
+session, or a missing grant (found by the boot probe) answers a local 503, never a forward.
 
 ## Env mirroring
 
@@ -247,7 +258,7 @@ session, or a missing grant answers a local 503, never a forward.
   one error log; never passed to the mux. (Stricter than core, which selects an explicit
   `hash`/`local_hash` embedder before reading profiles.)
 - `ESHU_CONTENT_SEARCH_BUDGET_MS` is not wired; `core-api` does not apply it either (only
-  `eshu-local-api` does), so both run 2000 ms.
+  `eshu-local-api` does), so both run 2000 ms (`eshu-hq/eshu#12043`).
 - Rerank and `rank_cursor` parity need matching embedder values on both deployments. Core must run
   the `production` profile.
 - `core-api` adds Deprecation and Sunset headers in outer middleware, not in the library mux.
@@ -273,8 +284,16 @@ session, or a missing grant answers a local 503, never a forward.
       clamps, empty ranges, limit, offset, cursor, truncated, budget partials, rerank on and off,
       `rank_cursor` start, resume, 409 and unsupported, trailing slash. Normalize only `elapsed_ms`,
       `overrun_ms`, `Server-Timing` values.
-- [ ] Grants sufficient; each column necessary (42501); no write privilege.
-- [ ] Local 503, never a forward: unset DSN, superuser, standby, missing grant, revoked `EXECUTE`.
+- [ ] Grants sufficient; no write privilege. The necessity sweep, per column and function, asserts
+      the probe verdict naming the missing object and, with the probe bypassed, a request-time 500
+      (42501).
+- [ ] Local 503, never a forward: unset DSN, superuser, standby, and (via the boot probe) missing
+      grant and revoked `EXECUTE`.
+- [ ] Panic carve-out: a test pins that the reference mux panics, so a fixed pin fails it; the local
+      lane answers the fixed 500 with zero core hits; flag off answers the relay's 503.
+- [ ] `end_line == start_line - 1` and `start_line` past the line count are in the parity matrix.
+- [ ] A recovered panic emits one log, span error and counter with no panic value text; a panic after
+      the first write aborts the connection.
 - [ ] Per-op p50/p95 local against relay; pool waits at 2 and 4 connections.
 - [ ] Spans, metrics, logs, with a canary proving no body values leak.
 - [ ] Governance-audit row count unchanged.
@@ -297,5 +316,6 @@ the line-range panic. It proves no grant, plan or live behavior.
 
 ## Refs
 
-Epic `eshu-hq/eshu-api#69`; ops `#400`-`#406`; ruling in the Status link. Format precedent:
-`code-flow-census.md`. This record changes no behavior and files no issue.
+Epic `eshu-hq/eshu-api#69`; ops `#400`-`#406`; design ruling in the Status link. Follow-ups:
+`eshu-hq/eshu#12041` (line-range panic), `eshu-hq/eshu#12043` (budget env), `eshu-hq/eshu-api#702`
+(lane panic recovery). Format precedent: `code-flow-census.md`. This record changes no behavior.
