@@ -69,8 +69,9 @@ The vehicle PR contains, and flips no route:
   source and the probed reader pool, and only when both are
   present. A missing piece leaves the library nil, so a flipped
   route answers its own local 503, never a nil-dependency mux
-  handed to the library. No route is flipped in this vehicle, so
-  nothing answers that 503 yet.
+  handed to the library. No route is flipped in the vehicle PR, so
+  nothing answered that 503 there; the first leaf to flip a route
+  (#252, below) is the first to answer it.
 - `internal/packageregistryread`: lazily connecting primary-pinned
   pool (`ESHU_API_PACKAGE_REGISTRY_READ_DSN`,
   `ESHU_API_PACKAGE_REGISTRY_READ_MAX_CONNS`, default 2), grant
