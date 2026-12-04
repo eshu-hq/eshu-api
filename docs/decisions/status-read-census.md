@@ -1298,6 +1298,8 @@ The `graph_projection_phase_state` row stays, because the blockage
 CTEs in `status_blockage.go` (unchanged) still read it directly.
 Migration `415_domain_readiness_gates.sql` joins the digest pins
 (62 files; the header said 65 before this change while the map held
-61). The claimable-signal statement runs only when a pacing latch is
-engaged, which this lane's getenv allowlist never enables, so the
-new row is census completeness, not a path the default boot runs.
+61). The claimable-signal statement runs whenever core has engaged a
+pacing latch. That is database state (an engaged
+`workflow_claim_pacing` row), not a setting of this lane, so the new
+row is required: without it the status read fails while a latch is
+engaged.

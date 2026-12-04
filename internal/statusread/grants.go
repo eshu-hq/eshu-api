@@ -57,10 +57,10 @@ import (
 //     (acceptance_unit_id, generation_id, keyspace, phase,
 //     scope_id, source_run_id) behind the readiness predicates.
 //   - The claimable-signal statement (source_backpressure.go,
-//     source_backpressure_probe.go) runs only when a pacing latch
-//     is engaged on this lane (the threshold env keys are outside
-//     the mux getenv allowlist, so the config never enables it
-//     here): it adds workflow_claim_pacing (domain, engaged,
+//     source_backpressure_probe.go) runs whenever a pacing latch is
+//     engaged, which is database state core writes (the threshold env
+//     keys are outside the mux getenv allowlist, so this lane never
+//     engages one itself): it adds workflow_claim_pacing (domain, engaged,
 //     engaged_at, signal — the latch read itself always runs) and
 //     reducer_waiting_items (work_item_id) to the fact_work_items /
 //     scope columns above. Since the v0.8.1 parent (#11941) its
