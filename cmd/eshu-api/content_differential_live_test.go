@@ -25,6 +25,8 @@ type contentDifferentialCase struct {
 var contentDifferentialCases = []contentDifferentialCase{
 	{"/api/v0/content/files/read", `{"repo_id":"repo-alpha","relative_path":"src/main.go"}`, http.StatusOK},
 	{"/api/v0/content/files/read", `{"repo_id":"repo-alpha","relative_path":"missing.go"}`, http.StatusNotFound},
+	{"/api/v0/content/files/read", `{"repo_id":"alpha","relative_path":"src/main.go"}`, http.StatusOK},
+	{"/api/v0/content/files/read", `{"repo_id":"no-such-repo","relative_path":"src/main.go"}`, http.StatusNotFound},
 	{"/api/v0/content/files/read", `{"repo_id":`, http.StatusBadRequest},
 	{"/api/v0/content/files/read", `{"repo_id":"repo-alpha"}`, http.StatusBadRequest},
 	{"/api/v0/content/files/read/", `{"repo_id":"repo-alpha","relative_path":"src/main.go"}`, 0},
@@ -34,11 +36,16 @@ var contentDifferentialCases = []contentDifferentialCase{
 	{"/api/v0/content/entities/read", `{"entity_id":"content-entity-missing"}`, http.StatusNotFound},
 	{"/api/v0/content/files/search", `{"repo_id":"repo-alpha","pattern":"hello"}`, http.StatusOK},
 	{"/api/v0/content/files/search", `{"pattern":"hello"}`, 0},
+	{"/api/v0/content/files/search", `{"repo_id":"eshu/alpha","pattern":"hello"}`, http.StatusOK},
 	{"/api/v0/content/files/search", `{"repo_id":"repo-alpha","pattern":"hello","limit":1}`, http.StatusOK},
 	{"/api/v0/content/entities/search", `{"repo_id":"repo-alpha","pattern":"main"}`, http.StatusOK},
 	{"/api/v0/content/entities/search", `{"pattern":"main"}`, 0},
 	{"/api/v0/content/dockerfile-installs/search", `{"repo_id":"repo-alpha"}`, 0},
+	{"/api/v0/content/dockerfile-installs/search", `{"package":"curl","repo_id":"repo-alpha"}`, http.StatusOK},
+	{"/api/v0/content/dockerfile-installs/search", `{"package":"curl"}`, 0},
 	{"/api/v0/content/php-config/search", `{"repo_id":"repo-alpha"}`, 0},
+	{"/api/v0/content/php-config/search", `{"directive":"memory_limit","repo_id":"repo-alpha","limit":10}`, http.StatusOK},
+	{"/api/v0/content/php-config/search", `{"directive":"memory_limit","limit":10}`, 0},
 }
 
 // TestContentDifferentialLive is the content lane's live differential
@@ -48,7 +55,13 @@ var contentDifferentialCases = []contentDifferentialCase{
 // case with the same status, headers, and body (timing values
 // normalized) as a reference library mux wired like core-api over the
 // superuser pool, so the manifest is sufficient for the corpus; the
-// dest side appends no governance-audit row. Through the dest server
+// dest side appends no governance-audit row. Withholding any one
+// manifest piece is named by the boot probe and, with the probe
+// bypassed, fails a corpus request with 500 (the unscoped files search
+// snippet re-read only omits its snippets). Libraries built with hash,
+// local_hash, and auto_hash answer rerank and rank_cursor requests
+// alike; unset answers lexical order and refuses rank_cursor. Through
+// the dest server
 // with every flag on, no route is flipped yet (PR-1), so each content
 // POST still forwards to core exactly once and answers what core
 // answers. Leaves extend the corpus and add the zero-core-hit check for
@@ -98,6 +111,14 @@ func TestContentDifferentialLive(t *testing.T) {
 				t.Errorf("auth %q: dest %d, reference %d, diff %q: want the same 401", auth, got.status, want.status, diffContentAnswers(got, want))
 			}
 		}
+	})
+
+	t.Run("each withheld piece is named by the probe and fails a request", func(t *testing.T) {
+		assertContentRequestNecessity(t, h)
+	})
+
+	t.Run("rerank and rank_cursor agree across enabled embedders", func(t *testing.T) {
+		assertContentRerankEquivalence(t, h)
 	})
 
 	t.Run("unflipped routes keep the forward with every flag on", func(t *testing.T) {

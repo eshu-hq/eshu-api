@@ -87,11 +87,11 @@ func assertContentPanicSignals(t *testing.T, f *contentComputeFixture, spans *tr
 		for _, e := range s.Events() {
 			spanText.WriteString(e.Name)
 			for _, a := range e.Attributes {
-				spanText.WriteString(a.Value.Emit())
+				spanText.WriteString(a.Value.String())
 			}
 		}
 		for _, a := range s.Attributes() {
-			spanText.WriteString(a.Value.Emit())
+			spanText.WriteString(a.Value.String())
 		}
 	}
 	for name, text := range map[string]string{"logs": f.logs.String(), "spans": spanText.String(), "metrics": f.tel.render()} {

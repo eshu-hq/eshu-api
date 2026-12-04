@@ -134,6 +134,8 @@ VALUES ('repository:alpha', 'repository', 'git', 'alpha', 'git', 'alpha', now(),
 		{"src/main.go", "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"hello content\")\n}\n", "go", ""},
 		{"Dockerfile", "FROM alpine:3.20\nRUN apk add --no-cache curl git\n", "dockerfile", "dockerfile"},
 		{"config/php.ini", "memory_limit = 256M\nupload_max_filesize = 8M\n", "ini", ""},
+		{"billing/totals.go", "package billing\n\n// payment refund totals\nfunc processOrderTotals() int { return sum(prices) }\n", "go", ""},
+		{"payments/refund.go", "package payments\n\n// process payment refund: validate payment, process refund, emit payment refund event\nfunc processPaymentRefund() {}\n", "go", ""},
 	} {
 		lines := strings.Count(f.content, "\n")
 		var artifact any
@@ -148,7 +150,11 @@ VALUES ('repo-alpha', $1, 'c0ffee', $2, md5($2), $3, $4, now(), $5)`, f.path, f.
     language, source_cache, metadata, indexed_at)
 VALUES ('content-entity-main', 'repo-alpha', 'src/main.go', 'function', 'main', 5, 7, 'go',
         E'func main() {\n\tfmt.Println("hello content")\n}', '{"signature":"func main()"}'::jsonb, now()),
-       ('content-entity-pkg', 'repo-alpha', 'src/main.go', 'package', 'main', 1, 1, 'go', 'package main', '{}'::jsonb, now())`)
+       ('content-entity-pkg', 'repo-alpha', 'src/main.go', 'package', 'main', 1, 1, 'go', 'package main', '{}'::jsonb, now()),
+       ('content-entity-weak', 'repo-alpha', 'billing/totals.go', 'function', 'processOrderTotals', 4, 4, 'go',
+        'func processOrderTotals() int { return sum(prices) } // payment refund', '{}'::jsonb, now()),
+       ('content-entity-strong', 'repo-alpha', 'payments/refund.go', 'function', 'processPaymentRefund', 3, 4, 'go',
+        'process payment refund: validate payment, process refund, emit payment refund event', '{}'::jsonb, now())`)
 	db.exec(t, `ANALYZE content_files, content_entities, ingestion_scopes`)
 }
 
@@ -243,4 +249,33 @@ func (h *contentLive) libraryDifferential(t *testing.T, path, body string) conte
 		t.Errorf("POST %s %s: dest library differs from the reference: %s", path, body, d)
 	}
 	return want
+}
+
+// readerPool opens a pool as the manifest role, closed at cleanup.
+func (h *contentLive) readerPool(t *testing.T) *sql.DB {
+	t.Helper()
+	return h.rolePool(t, h.role)
+}
+
+// rolePool opens a pool as role, closed at cleanup. It bypasses the
+// boot probe on purpose: request-time proofs build a library over it.
+func (h *contentLive) rolePool(t *testing.T, role liveRole) *sql.DB {
+	t.Helper()
+	pool, err := sql.Open("pgx", h.db.roleDSN(role, "auto"))
+	if err != nil {
+		t.Fatalf("open role pool: %v", err)
+	}
+	t.Cleanup(func() { _ = pool.Close() })
+	return pool
+}
+
+// libraryOver builds a content library mux the production way over pool
+// with the given embedder value.
+func libraryOver(t *testing.T, pool *sql.DB, embedder string) http.Handler {
+	t.Helper()
+	mux, err := buildContentMux(bootEnv(map[string]string{contentEmbedderEnv: embedder}), contentLiveKey, pool, nil, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatalf("buildContentMux(%q): %v", embedder, err)
+	}
+	return mux
 }
