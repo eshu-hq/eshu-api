@@ -67,12 +67,13 @@ func applyStatusCompute(srv *api.Server, getenv func(string) string, apiKey stri
 // scoped-token chain build the supply-chain read and suppression
 // muxes share (the census's "shared scoped-token chain build"), so
 // every library mux judges credentials through the identical
-// chain. The boot runs this lane last, so a co-enabled
+// chain. The boot runs this lane after both supply-chain lanes
+// and before the impact and repositories lanes, so a co-enabled
 // supply-chain lane builds the chain first and a broken registry
-// refuses under that lane's flag; with only this flag on, this
-// lane builds it and refuses under its own flag, exactly as a
-// direct build would. A nil chains builds the chain directly, the
-// shape the boot unit suites pin.
+// refuses under that lane's flag; with both supply-chain flags
+// off, this lane builds it and refuses under its own flag,
+// exactly as a direct build would. A nil chains builds the chain
+// directly, the shape the boot unit suites pin.
 func applyStatusComputeChained(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, chains *supplyChainChainSource, graphSource statusGraphSource, log *slog.Logger) error {
 	on := api.StatusComputeEnabled(getenv)
 	srv.WithStatusCompute(on)

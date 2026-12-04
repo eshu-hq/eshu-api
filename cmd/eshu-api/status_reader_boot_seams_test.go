@@ -201,9 +201,9 @@ func TestStatusReaderSourceRefusals(t *testing.T) {
 }
 
 // TestStatusReaderNineTermBoundary pins the nine-term
-// primary-line prefix at the share: 18 + 3 + 2 + 2 + 2 + 2 + 0 +
-// 4 = 33 still wires the pool (the code-content lane opened
-// nothing here).
+// primary-line prefix at the share: 0 + 18 + 3 + 2 + 2 + 2 + 2 +
+// 0 + 4 = 33 still wires the pool (the auth library and
+// code-content lanes opened nothing here).
 func TestStatusReaderNineTermBoundary(t *testing.T) {
 	t.Parallel()
 

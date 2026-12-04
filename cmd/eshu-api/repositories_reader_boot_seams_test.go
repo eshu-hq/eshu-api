@@ -253,9 +253,9 @@ func TestRepositoriesReaderSourceRefusals(t *testing.T) {
 }
 
 // TestRepositoriesReaderElevenTermBoundary pins the
-// eleven-term primary-line prefix at the share: 14 + 3 + 2 + 2 +
-// 2 + 2 + 0 + 2 + 2 + 4 = 33 still wires the pool (the
-// code-content lane opened nothing here).
+// eleven-term primary-line prefix at the share: 0 + 14 + 3 + 2 +
+// 2 + 2 + 2 + 0 + 2 + 2 + 4 = 33 still wires the pool (the auth
+// library and code-content lanes opened nothing here).
 func TestRepositoriesReaderElevenTermBoundary(t *testing.T) {
 	t.Parallel()
 
