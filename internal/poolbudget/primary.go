@@ -71,9 +71,9 @@ func PrimaryPerReplicaShare() int {
 // the collector-failure reader, supply-chain reader, supply-chain
 // suppression writer, code-flow reader, code-content reader, status
 // reader, impact reader, repositories reader, findings reader,
-// package-registry reader, and content reader. The defaults live in the consumer packages (which
-// import this one), so this is the census record, pinned by test, not
-// a live sum.
+// package-registry reader, and content reader. The defaults live in
+// the consumer packages (which import this one), so this is the
+// census record, pinned by test, not a live sum.
 func PrimaryDefaultDemand() int {
 	return 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2
 }
