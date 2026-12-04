@@ -173,6 +173,8 @@ func (s *Server) packageRegistryWaveTerminal(entry d4Route) http.HandlerFunc {
 		return s.servePackageRegistryPackagesCountRouted
 	case packageRegistryPackagesInventoryPath:
 		return s.servePackageRegistryPackagesInventoryRouted
+	case packageRegistryPackagesPath:
+		return s.servePackageRegistryPackagesRouted
 	default:
 		return s.serveD4Terminated
 	}
