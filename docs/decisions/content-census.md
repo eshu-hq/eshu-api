@@ -397,9 +397,9 @@ Boxes are ticked when the last content PR merges. The shared boot PR (#714) prov
 Each leaf claims the rows for its own routes in its own proof section: the point reads in
 "Point reads proof (PR-2)" below, files and entities search in
 `contracts/content-search-files-entities-compute.md`, dockerfile-installs and php-config search in
-`contracts/content-search-dockerfile-php-compute.md`. The last content PR ticked the boxes; the
-evidence for each, and why one stays open, is in
-[`content-census-proof.md`](content-census-proof.md).
+`contracts/content-search-dockerfile-php-compute.md`. The last content PR ticked 15 of the 16
+boxes; the coreserve v0.8.2 pin bump ticked the last one, spans, metrics and logs. The evidence for
+each is in [`content-census-proof.md`](content-census-proof.md).
 
 - [x] Flags off: existing suites green; pool source and mux builder never called.
 - [x] Flag on, shared key: zero core hits with core unreachable; store-query spans present.
@@ -428,7 +428,7 @@ evidence for each, and why one stays open, is in
 - [x] Per-op p50/p95 local against relay and pool waits at 2 and 4 connections, recorded by hand on
       the seeded test corpus over loopback (no CI gate; dockerfile/php before the final rebase). A
       representative-corpus run is still a live-enablement condition.
-- [ ] Spans, metrics, logs, with a canary proving no body values leak.
+- [x] Spans, metrics, logs, with a canary proving no body values leak.
 - [x] The local lane appends no governance-audit row.
 - [x] Flag off restores the forward byte for byte.
 - [x] `live-postgres-content` runs and fails on skip.

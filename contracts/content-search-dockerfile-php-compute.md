@@ -134,7 +134,7 @@ removed in that bump.
   route (the dockerfile-installs cursor object, or the decoded php-config
   cursor). pgx refuses to encode the argument, before PostgreSQL sees it.
   Status, headers and body equal the forward's: a fixed 500 on both
-  sides (the differential matrix rows).
+  sides (`TestContentOverflowStoreRecordLive`).
 - **eshu-api, flag on.** The pinned bounded connector still writes one
   `postgres.store.error` record, now at `WARN` (a statement that fails
   client-side), and its `postgres_store.error` withholds the driver
@@ -144,7 +144,14 @@ removed in that bump.
   `TestContentFlippedTelemetryLive` fails if the number reaches any log
   line, metric or exported span. At the v0.8.1 parent it fails on both
   routes (`logs carry the request-body value "424242"`); at v0.8.2 it
-  passes.
+  passes. `TestContentOverflowStoreRecordLive` pins the record itself:
+  exactly one per request, `WARN`, empty SQLSTATE, text withheld. At the
+  v0.8.1 parent it fails on both routes (level `ERROR`, the number in
+  the text).
+- **Point reads.** `files/read`, `files/lines` (`start_line` and
+  `end_line` past `int4`) and `entities/read` write no store record, and
+  the number reaches no log, metric or span:
+  `TestContentPointReadOverflowLive`.
 - **Live enablement.** Binding
   [eshu-api#69 ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7403888736),
   verbatim:

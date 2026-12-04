@@ -16,8 +16,14 @@ Ruled condition for all four content search flags, verbatim from
 
 > No content search flag (`ESHU_API_CONTENT_FILES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_DOCKERFILE_INSTALLS_SEARCH_COMPUTE`, `ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE`) is turned on in any environment until eshu-api `main` pins a `go/coreserve` tag whose parent contains the eshu-hq/eshu#12063 fix, the log carve-out section and its test are removed in that bump, and the deployed build's boot probe answers compatible against the target database's migration ledger. Until then a shared-key caller can write `ERROR` records that quote a cursor integer.
 
-Upstream defect: <https://github.com/eshu-hq/eshu/issues/12063>. These two routes emit no such
-record at the current pin; the condition applies to their flags all the same.
+Status at coreserve v0.8.2: the pin and removal parts of that ruling are met. `go.mod` pins the
+`go/coreserve/v0.8.2` tag, whose parent `96d23482bb2d` contains the eshu-hq/eshu#12063 fix, and
+this bump removes the log carve-out section and its test. Once the bump is on eshu-api `main`,
+only the deployed build's boot probe answering compatible against the target database's migration
+ledger remains. The conditions below are separate and still apply.
+
+Upstream defect, fixed at that parent: <https://github.com/eshu-hq/eshu/issues/12063>. These two
+routes emit no such record at the current pin; the condition applies to their flags all the same.
 
 Enablement also requires: `ESHU_QUERY_PROFILE` is unset or `production` on core-api; otherwise every enveloped content answer differs from core's in `truth.profile`.
 
