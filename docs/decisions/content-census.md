@@ -252,8 +252,11 @@ session, or a missing grant (found by the boot probe) answers a local 503, never
 
 ## Env mirroring
 
-- The mux's getenv serves only `ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER` for this path: empty, `auto`,
-  `hash`, `local_hash`. Any other value with a content flag on refuses boot.
+- The mux's getenv serves only `ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER` for this path. Accepted
+  (`internal/searchembedruntime/config.go`; surrounding space trimmed, case-sensitive): unset,
+  `hash`, `local_hash`, `auto_hash`. With no profiles passed, unset leaves the embedder off and the
+  other three select the local hash embedder. Any other value, `auto` included, is a constructor
+  error; with a content flag on it refuses boot.
 - Non-empty `ESHU_SEMANTIC_PROVIDER_PROFILES_JSON`: files and entities search answer local 503 with
   one error log; never passed to the mux. (Stricter than core, which selects an explicit
   `hash`/`local_hash` embedder before reading profiles.)
