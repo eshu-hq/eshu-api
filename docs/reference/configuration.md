@@ -1463,9 +1463,8 @@ With any flag on:
   serve; an invalid one refuses the boot. The shared graph credential
   is extended to `posture-summary` by owner consent recorded at
   https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7398694517,
-  for the QA environment only, not production, and to IaC resources by
-  the owner consent recorded in the `internal/graphread` package doc
-  ("Security boundary").
+  which also covers IaC resources, for the QA environment only, not
+  production.
 - A caller deadline (the 30 s budget, or a library's own bound on its
   graph statements) that expires inside the graph leg answers the
   library's fixed 500, as core does; 504 means only the runner's own

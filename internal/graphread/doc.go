@@ -51,8 +51,10 @@
 //
 // The shared credential is likewise extended to GET
 // /api/v0/iac/resources under ESHU_API_IAC_COMPUTE
-// (eshu-hq/eshu-api#230): the owner granted that consent for the
-// findings drive (docs/decisions/iac-census.md), recorded here. It
+// (eshu-hq/eshu-api#230). The owner consent for the findings drive is
+// recorded at
+// https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7398694517
+// and covers the QA environment only; production is not granted. It
 // covers that route's one hydration statement per request, rendered for
 // one of three closed labels (TerraformResource, TerraformModule,
 // TerraformDataSource) as a MATCH ... RETURN read; all three renderings

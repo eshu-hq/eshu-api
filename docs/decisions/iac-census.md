@@ -465,7 +465,11 @@ None overturns it. Each needs an answer in the leaf named.
    UNVERIFIED for any deployment.
 4. **Query plans and timings** on production-size data are UNVERIFIED,
    notably the not-ready inventory CTE and the drift count.
-5. **Graph config** for resources, as for the other graph lanes.
+5. **Graph config** for resources, as for the other graph lanes. The
+   shared graph credential is extended to resources by owner consent
+   recorded at
+   https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7398694517,
+   for the QA environment only, not production.
 
 ## Rollback
 
