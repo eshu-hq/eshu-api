@@ -76,6 +76,10 @@ type boot struct {
 	// (epic eshu-hq/eshu-api#69 repositories wave L0); its pool
 	// is nil unless the ON repositories lane opened it.
 	repositoriesReader *repositoriesReaderRuntime
+	// findingsReader is the shared findings reader runtime
+	// (documentation, secrets/IAM, and IaC families; findings drive);
+	// nil unless a findings flag is on.
+	findingsReader *findingsReaderRuntime
 	// graphRead is the shared graph-read runtime (#169, #415);
 	// its source opens only when an ON lane (delta-union or
 	// impact) first asks, and registers the one graph_read

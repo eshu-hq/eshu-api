@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"database/sql"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+
+	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
+)
+
+// Findings boot (epic #69, findings drive; census
+// docs/decisions/secrets-iam-census.md and its binding arbiter
+// ruling). One mux serves the documentation, secrets/IAM, and IaC
+// families over one reader pool (findings_reader_boot.go) and, for the
+// graph-legged routes a later PR flips, the shared graphread runtime —
+// no second driver. The mux shares the boot's scoped-token chain with
+// the sibling muxes, so it judges credentials identically;
+// GovernanceAudit stays nil, so the local lane appends no read-authz
+// audit rows. Later family PRs extend this file and their own
+// api/findings_*.go selectors; cmd/eshu-api/boot.go calls only
+// applyFindingsLanes.
+
+// Pin deployment values for the findings mux, set explicitly like the
+// sibling muxes (census "Vehicle").
+const (
+	findingsQueryProfile = coreserve.QueryProfile("production")
+	findingsGraphBackend = coreserve.GraphBackend("neo4j")
+)
+
+// applyFindingsLanes reads the four findings flags once at boot and
+// wires the lanes. It runs after the repositories reader, before
+// localAuth; its reader pool joins the primary line as the twelfth and
+// last term. OFF everywhere (default) reads only the four flags: no
+// reader runtime, no pool, no graph, no mux, and every findings route
+// keeps its core forward byte for byte. Any flag ON builds the one
+// shared reader runtime and the lane (applyFindingsCompute).
+func applyFindingsLanes(b *boot, srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, chains *supplyChainChainSource, log *slog.Logger) error {
+	flags := api.FindingsFlagsFromEnv(getenv)
+	srv.WithFindingsFlags(flags)
+	if !flags.Any() {
+		return nil
+	}
+	readers := newFindingsReaderRuntime(b, srv, getenv, log)
+	b.findingsReader = readers
+	return applyFindingsCompute(srv, getenv, apiKey, flags, graph, readers.source, chains, log)
+}
+
+// applyFindingsCompute wires the ON lanes:
+//
+//   - The shared scoped-token chain builds first (a broken registry
+//     refuses the boot under the ON flags). With no enforcement source
+//     the lane stays unmounted — an unenforced library mux would answer
+//     anonymously — one error-level line names the missing source, and
+//     no graph or reader pool opens; flipped routes answer the local
+//     503.
+//   - The graph step runs only when an ON family has a flipped
+//     graph-legged route (findingsNeedsGraph; none in PR1), before the
+//     reader, so an invalid graph config refuses before any pool opens.
+//   - DB is the findings reader's own probed pool. Invalid reader
+//     configuration or a primary-line overflow refuses the boot. With a
+//     missing piece (no DSN, a probe that did not pass) one error-level
+//     line names it and the mux builds with no DB, wired not-ready: the
+//     PG-legged routes answer the local 503 at the seam, never the
+//     relay, and never reach the library's nil-DB 500.
+//
+// Values are never logged.
+func applyFindingsCompute(srv *api.Server, getenv func(string) string, apiKey string, flags api.FindingsFlags, graph *graphReadRuntime, source findingsReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	flag := findingsFlagLabel(flags)
+	scoped, err := supplyChainChain(chains, getenv, apiKey, log, flag)
+	if err != nil {
+		return err
+	}
+	if scoped == nil {
+		log.Error("findings compute is on but the lane is unconfigured",
+			"flag", flag,
+			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
+		return nil
+	}
+	query, graphReady, err := findingsOpenGraph(graph, findingsNeedsGraph(flags), flag, log)
+	if err != nil {
+		return err
+	}
+	reader, missing, err := findingsLaneReader(source)
+	if err != nil {
+		return fmt.Errorf("eshu-api: findings compute (%s): %w", flag, err)
+	}
+	var db *sql.DB
+	var instruments *coreserve.Instruments
+	if len(missing) > 0 {
+		log.Error("findings compute is on but the PG-legged reads are unconfigured; flipped routes answer the local 503",
+			"flag", flag,
+			"missing", strings.Join(missing, ", "))
+	} else {
+		db, instruments = reader.DB, reader.Instruments
+	}
+	mux, err := buildFindingsMuxForFlag(scoped, getenv, apiKey, db, query, instruments, log, flag)
+	if err != nil {
+		return err
+	}
+	srv.WithFindingsLibrary(mux).WithFindingsDBReady(len(missing) == 0).WithFindingsGraphReady(graphReady)
+	log.Info("findings compute lane wired",
+		"flag", flag,
+		"db_ready", len(missing) == 0,
+		"graph_ready", graphReady,
+		"request_budget_ms", api.FindingsRequestBudget.Milliseconds())
+	return nil
+}
+
+// findingsNeedsGraph reports whether an ON family has a flipped
+// graph-legged route. None does in PR1: the four flipped secrets/IAM
+// GETs are PG-only. The posture-summary PR returns flags.SecretsIAM
+// here (and adds the flag to the graphread consent set).
+func findingsNeedsGraph(api.FindingsFlags) bool { return false }
+
+// findingsOpenGraph opens the shared graph runtime when need is set:
+// invalid graph config refuses the boot under flag; absent graph config
+// logs the missing piece and leaves the graph not-ready (graph-legged
+// routes answer the local 503). Unneeded never asks the runtime.
+func findingsOpenGraph(graph *graphReadRuntime, need bool, flag string, log *slog.Logger) (coreserve.GraphQuery, bool, error) {
+	if !need {
+		return nil, false, nil
+	}
+	_, enabled, err := graph.load()
+	if err != nil {
+		return nil, false, fmt.Errorf("eshu-api: findings compute (%s): %w", flag, err)
+	}
+	if enabled {
+		source, err := graph.open()
+		if err != nil {
+			return nil, false, fmt.Errorf("eshu-api: findings compute (%s): %w", flag, err)
+		}
+		if source != nil {
+			return source.QueryRunner(), true, nil
+		}
+	}
+	log.Error("findings compute is on but the graph reads are unconfigured; graph-legged routes answer the local 503",
+		"flag", flag,
+		"missing", "graph read ("+graphread.EnvURI+")")
+	return nil, false, nil
+}
+
+// findingsFlagLabel names the ON flags, in boot order, for logs and
+// refusals.
+func findingsFlagLabel(flags api.FindingsFlags) string {
+	var on []string
+	for _, f := range []struct {
+		on   bool
+		name string
+	}{
+		{flags.Documentation, api.DocumentationComputeEnvVar},
+		{flags.SecretsIAM, api.SecretsIAMComputeEnvVar},
+		{flags.IaC, api.IaCComputeEnvVar},
+		{flags.IaCDead, api.IaCDeadComputeEnvVar},
+	} {
+		if f.on {
+			on = append(on, f.name)
+		}
+	}
+	return strings.Join(on, ",")
+}
+
+// findingsGetenvKeys is the union of the environment keys each family
+// census names for CoreServeDeps.Getenv. The secrets/IAM census names
+// none: its handlers read no environment, and router construction
+// builds with every key empty. Later families add their census keys.
+func findingsGetenvKeys() []string {
+	var keys []string
+	for _, family := range [][]string{
+		nil, // secrets-iam: docs/decisions/secrets-iam-census.md "Environment"
+	} {
+		keys = append(keys, family...)
+	}
+	slices.Sort(keys)
+	return slices.Compact(keys)
+}
+
+// findingsGateGetenv is the getenv the findings mux may mirror from
+// dest's own environment: only the census-named keys pass, everything
+// else reads empty — never the whole environment.
+func findingsGateGetenv(getenv func(string) string) func(string) string {
+	allowed := map[string]bool{}
+	for _, k := range findingsGetenvKeys() {
+		allowed[k] = true
+	}
+	return func(k string) string {
+		if allowed[k] {
+			return getenv(k)
+		}
+		return ""
+	}
+}
+
+// buildFindingsMuxForFlag builds the findings coreserve mux: DB the
+// probed findings reader pool (nil on the missing-reader build, whose
+// PG-legged routes the seam keeps on the local 503), Graph the shared
+// QueryRunner (nil unless a graph-legged route is flipped), Profile and
+// GraphBackend the pin deployment values, Getenv the census allow-list,
+// Governance from the unfiltered getenv like the siblings,
+// GovernanceAudit explicitly nil. flag names the lane in a refusal.
+func buildFindingsMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+		DB:                        db,
+		Graph:                     graph,
+		Getenv:                    findingsGateGetenv(getenv),
+		APIKey:                    apiKey,
+		ScopedTokenResolver:       scoped.Resolver,
+		AuthEnforcementConfigured: scoped.EnforcementConfigured,
+		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		GovernanceAudit:           nil,
+		Instruments:               instruments,
+		Logger:                    log,
+		Profile:                   findingsQueryProfile,
+		GraphBackend:              findingsGraphBackend,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("eshu-api: %s on: findings library mux: %w", flag, err)
+	}
+	return mux, nil
+}

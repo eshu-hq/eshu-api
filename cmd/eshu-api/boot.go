@@ -400,6 +400,14 @@ func (s *server) build() (*boot, error) {
 	if err := applyRepositoriesCompute(srv, os.Getenv, s.apiKey, graph, repositoriesReaders.source, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
+	// The findings lanes (documentation, secrets/IAM, IaC; findings
+	// drive) ride dark behind four flags over one shared mux and one
+	// reader pool (cmd/eshu-api/findings_boot.go). They run after the
+	// repositories reader: the findings reader is the last
+	// primary-line term, so its joint check is the final full sum.
+	if err := applyFindingsLanes(b, srv, os.Getenv, s.apiKey, graph, supplyChains, s.log); err != nil {
+		return fail(err)
+	}
 	if localAuthEnabled(os.Getenv) {
 		// The session store is genuinely absent in this lane: no
 		// session-pool construction has landed yet, so no
