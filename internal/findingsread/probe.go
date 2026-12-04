@@ -18,9 +18,10 @@ import (
 // coreserve's ProbeAdminMutationSchema; the digest pins in the
 // grants_*_pin_test.go files force a re-census on any bump.
 //
-// No censused statement calls a function: the secrets/IAM SQL uses
-// only the built-ins COALESCE, NULLIF, COUNT, and ->>
-// (docs/decisions/secrets-iam-census.md), so the probe judges no
+// No censused statement calls a function: the secrets/IAM and
+// documentation SQL use only built-ins
+// (docs/decisions/secrets-iam-census.md,
+// docs/decisions/documentation-census.md), so the probe judges no
 // EXECUTE. A later family that censuses a function leg adds it here
 // with the impact lane's function-row shape.
 

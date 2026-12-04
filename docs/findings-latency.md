@@ -1,11 +1,13 @@
-# Findings lane latency (secrets/IAM)
+# Findings lane latency (secrets/IAM, documentation)
 
-Findings drive (epic `eshu-hq/eshu-api#69`, issues #269–#273; census
+Findings drive (epic `eshu-hq/eshu-api#69`, issues #213–#218 and
+#269–#273; censuses `docs/decisions/documentation-census.md` and
 `docs/decisions/secrets-iam-census.md`). This records the dest-side
 cost of the five flipped secrets/IAM GETs on the flag-ON local lane
 against the flag-OFF forward they replace. "Method", "Measured", and
 "Reading the numbers" cover the four PG-only list routes (PR1);
-`posture-summary` has its own section.
+`posture-summary` and the six documentation GETs (`#213`-`#218`) have
+their own sections.
 
 ## Method
 
@@ -118,3 +120,52 @@ on the shared graph slots.
   repositories, or delta-union lanes (the delta-union runner and the
   status runner derived from it) hold the shared cap is not measured
   either.
+
+## Documentation (eshu-hq/eshu-api#213–#218)
+
+Census `docs/decisions/documentation-census.md`. Same method as the
+secrets/IAM list routes under [Method](#method), with these
+differences:
+
+- Chain: `Server.Handler` → D4 wave gate → the flag switch
+  `d4FamilyTerminal` picked at registration → findings seam →
+  terminal.
+- Local leg (`BenchmarkDocumentationLocalRead`,
+  `api/documentation_bench_test.go`): flag ON, the pinned library mux
+  over the in-process zero-row database (`documentationFakeDB`; the
+  count total answers one zero) behind the production span connector.
+  Answers are the empty 200s and the 404 packets, so this leg measures
+  the seam and the handler plus encode, not row decode.
+- Relay leg (`BenchmarkDocumentationRelayRead`): flag OFF, the D4
+  forward to an in-process stub core.
+- One handler-valid target per route (`documentationRouteTargets`).
+
+Measured 2026-12-04 at commit 591d160 (the lane rebased onto the
+posture-summary change, routed through `d4FamilyTerminal`), shared host,
+load average 21–23:
+
+```bash
+go test ./api/ -run '^$' -bench 'BenchmarkDocumentation(Local|Relay)Read' -benchtime=2000x -count=5 -benchmem
+```
+
+| Route | Local median | Relay median | Ratio |
+|---|---|---|---|
+| `evidence-packets/{packet_id}/freshness` | 16.4 µs | 68.8 µs | 0.24 |
+| `facts` | 27.6 µs | 60.2 µs | 0.46 |
+| `findings` | 27.6 µs | 70.2 µs | 0.39 |
+| `findings/count` | 25.8 µs | 68.4 µs | 0.38 |
+| `findings/inventory` | 19.7 µs | 66.7 µs | 0.30 |
+| `findings/{finding_id}/evidence-packet` | 16.7 µs | 70.2 µs | 0.24 |
+
+Allocations: local 88–173 allocs/op (~12–22 KB), relay 126–129
+allocs/op (~49 KB). Run-to-run spread on the local leg was 20–47% (the
+host was heavily loaded, so absolute times are higher than the earlier
+pre-rebase run at load 7–9 and are not comparable to it); every ratio
+stays under the 1.50 bound by a wide margin even at the slowest local
+run (worst 0.57).
+
+The same reading applies: the ratio shows the seam adds no pathology,
+not a production speed-up. Not measured: PostgreSQL time on populated
+data (up to four statements per request; census "Not verified"),
+including how `findings/count` and `findings/inventory` grow with
+retained generations, and pool wait on the shared findings pool.

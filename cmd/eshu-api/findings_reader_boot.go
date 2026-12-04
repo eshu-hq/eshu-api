@@ -29,7 +29,7 @@ const findingsProbeRole = "findings reader"
 
 // findingsReader is what one ready reader hands the findings mux build:
 // the reader pool (CoreServeDeps.DB, from which the library builds the
-// secrets/IAM stores, and later the documentation and IaC stores) and
+// secrets/IAM and documentation stores, and later the IaC stores) and
 // the lane telemetry's Instruments (CoreServeDeps.Instruments).
 type findingsReader struct {
 	DB          *sql.DB

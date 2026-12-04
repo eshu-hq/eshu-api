@@ -5,9 +5,10 @@ Versioned read-termination record for the D4 wave (Refs
 the 45 Native-next read routes natively against the D0-proven
 terminated transport: dest owns the route (caller gate, family
 authorizer, response mapping) and calls the versioned core read API as
-its port transport. Dest holds no table or queue handle; authz stays
-atomic core-side. The repositories story GET terminated natively in
-the W5 story lane (`storyWave`, superseding the D4 relay leg) and is
+its port transport. Dest holds no table or queue handle on that
+forward terminal; authz stays atomic core-side (see the amendment
+below for the documentation reads). The repositories story GET
+terminated natively in the W5 story lane (`storyWave`, superseding the D4 relay leg) and is
 a terminated route, not a relay leg (see the relay-leg disclosure
 below).
 
@@ -40,6 +41,118 @@ here (D1 minted family pins for the admin reads only). The minting
 rule forbids inventing one; the pin-gate record for this lane is
 "v0 present core-side and recorded satellite-side, no family alias
 required, none invented".
+
+## Amendment: six documentation reads can serve locally
+
+Findings drive, documentation family (`eshu-hq/eshu-api#213`-`#218`;
+epic `eshu-hq/eshu-api#69`), under the binding arbiter ruling in
+`docs/decisions/documentation-census.md`, gives six wave rows a second
+terminal behind `ESHU_API_DOCUMENTATION_COMPUTE` (default off, read
+once at boot):
+
+- `GET /api/v0/documentation/evidence-packets/{packet_id}/freshness`
+- `GET /api/v0/documentation/facts`
+- `GET /api/v0/documentation/findings`
+- `GET /api/v0/documentation/findings/count`
+- `GET /api/v0/documentation/findings/inventory`
+- `GET /api/v0/documentation/findings/{finding_id}/evidence-packet`
+
+The wave table, the route registrations, and the wave gate do not
+change. The documentation case of `d4FamilyTerminal`
+(`api/d4_family_terminal.go`) hands these six entries, and so the slash
+twins registered with them, to their flag switch
+(`documentationWaveTerminal`, `api/findings_documentation.go`); with
+the flag off the switch runs the same forward, `serveD4Terminated`,
+byte for byte.
+
+With the flag on, a shared-key call to one of these GETs is answered by
+the pinned `coreserve` library mux over the findings reader pool
+(`internal/findingsread`), with zero core calls. All six are
+PostgreSQL-only; none has a graph leg. The lane never falls back to
+core. Zero core calls is not core independence: like the sibling lanes
+it still requires a configured core origin. The call keeps one
+shared-key authorizer judgment (the findings lane's, the same rule and
+deny message as `authorizeD4SharedKey`) and runs under a 30 s request
+budget.
+
+HEAD rides the GET patterns: Go's `ServeMux` matches HEAD to a
+`GET ...` registration, so the flag switch of these six serves HEAD too.
+With the flag on, a shared-key HEAD is answered locally with the GET's
+status, an empty body, and zero core calls. One framing difference from
+the flag-off forward: the local answer carries `Content-Length` when
+core served directly would, and the forward sends none.
+`TestDocumentationParityHead` pins this.
+
+One auth difference from core: core-api builds its auth chain over its
+database (`cmd/core-api/main.go`, `internal/core/auth/scoped_token.go`),
+so its middleware resolves the Bearer against the identity tables
+before it compares the shared key (`internal/query/auth.go`,
+`authMiddlewareWithRoutePolicy`; these paths are in the pinned
+`github.com/eshu-hq/eshu/go` module). The local lane builds its chain
+with no database (`cmd/eshu-api/supplychain_boot.go`), so it has no
+such resolver. When that identity lookup fails, core refuses a
+shared-key call and the local lane still answers it. Core answers 503
+`identity store temporarily unavailable` for the failures it classes as
+an outage (`internal/scopedtoken/identity.go`,
+`identityStoreOutageClass`: SQLSTATE class 53, an expired deadline, or
+a bad connection, among others) and 401 for the rest, a refused
+connection on core-api's unbounded pool included.
+`TestFindingsLaneSkipsTheIdentityStoreCoreConsults` (`cmd/eshu-api/`)
+pins this over the pinned library.
+
+Errors on the local terminal:
+
+- No core origin configured: the local 503, no `Retry-After`.
+- Library not mounted or reader not probed: the local 503, no
+  `Retry-After`.
+- The request budget expires and the library returned without writing:
+  the 503 with `Retry-After: 1`. A PostgreSQL statement the budget
+  cancels answers the library's fixed 500 instead.
+- Everything else is the library's own answer, with the statuses and
+  shapes recorded in the census "Error shapes".
+
+What the sections below say about the versioned core transport, authz
+re-judged core-side, unmodified core bytes, and dest holding no store
+handle or adding no handler validation still holds for these six with
+the flag off. With the flag on, a shared-key call instead runs core's
+library handlers inside `eshu-api` over a `SELECT`-only reader role:
+the library re-authenticates the forwarded Bearer, core is not asked,
+and the local lane appends no read-authz audit rows. Foreign credential
+classes relay to core either way, and credential-less callers keep the
+401. This amendment moves no other wave row. It mints no per-family
+admission pin: the local terminal rides the pinned `coreserve` module,
+and `TestPinnedDocumentationSources` (`internal/findingsread`) fails
+when the censused sources change. The repositories rows' own flag-on
+terminals are outside this amendment
+(`docs/decisions/repositories-census.md`).
+
+The census records one behavior copied from core unchanged:
+`findings/count` and `findings/inventory` have no generation predicate,
+unlike the list route.
+
+Proofs, in `api/`:
+`TestDocumentationSelectorClaimsExactlyTheSixRoutes`,
+`TestDocumentationPatternsPinTheirTerminals`,
+`TestServeD4TerminatedIgnoresDocumentationPatterns`,
+`TestDocumentationSwitchLeavesOtherD4FamiliesForwarding`,
+`TestDocumentationFlagOffForwardsByteForByte`,
+`TestFindingsOnStillRequiresACoreOrigin`,
+`TestDocumentationNotReadyNeverRelays`,
+`TestDocumentationDispatchOutcomes`,
+`TestZeroCore_DocumentationClaims`, `TestDocumentationProofRead`,
+`TestDocumentationFlagOnRelayPreservation`,
+`TestDocumentationEmptyAPIKeyFailsClosed`,
+`TestDocumentationOnUsesNoDefaultClient`, `TestDocumentationParity`,
+`TestDocumentationParityStatusClasses`,
+`TestDocumentationParityStoreFailure`,
+`TestDocumentationParityRelayClasses`,
+`TestDocumentationParityHead`, and
+`TestDocumentationBudgetExpiresInPostgresLeg`. The live PostgreSQL
+proof is `TestDocumentationReaderLive` (`cmd/eshu-api/`). The parity
+suites compare against the standalone library mux and a test origin
+running it; neither is a live-core proof. Rollback is unsetting the
+flag; no data migrates. Merging the lane does not authorize live
+enablement: the census "Live-enablement blockers" still apply.
 
 ## Status
 
@@ -94,7 +207,7 @@ for that day and unreachable on live routes.
 | Family | Routes | Serve | Authorizer note |
 | --- | --- | --- | --- |
 | CICD | 3 GETs (`ci-cd/run-correlations`, `count`, `inventory`) | wave-gated terminate / relay-explicit | shared-key allow |
-| Documentation | 6 GETs (`documentation/facts`, `findings`, `findings/count`, `findings/inventory`, `findings/{finding_id}/evidence-packet`, `evidence-packets/{packet_id}/freshness`) | wave-gated terminate / relay-explicit | shared-key allow |
+| Documentation | 6 GETs (`documentation/facts`, `findings`, `findings/count`, `findings/inventory`, `findings/{finding_id}/evidence-packet`, `evidence-packets/{packet_id}/freshness`) | wave-gated terminate / relay-explicit; flag-on local (see amendment) | shared-key allow |
 | Infra | 9 routes (`cloud/resources`, `ecosystem/overview`, `infra/resources/count`, `infra/resources/inventory` GETs; `ecosystem/graph-summary`, `infra/relationships`, `infra/resources/search`, `relationships/catalog`, `relationships/edges` POSTs) | wave-gated terminate / relay-explicit | shared-key allow |
 | PackageRegistry | 7 GETs (`package-registry/correlations`, `dependencies`, `dependency-chains`, `packages`, `packages/count`, `packages/inventory`, `versions`) | wave-gated terminate / relay-explicit | shared-key allow |
 | Repositories | 11 GETs (`catalog`, `repositories`, `by-language`, `language-inventory`, `{repo_id}/branches`, `content`, `context`, `coverage`, `freshness`, `stats`, `tree`) | wave-gated terminate / relay-explicit | shared-key allow |

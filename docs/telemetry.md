@@ -608,10 +608,10 @@ sibling reader lanes. The code-flow reader pool logs
 mutation probe lines with `role` `code-flow reader`. Its gauges
 and `eshu_api_db_pool_connect_failures_total` register under
 `pool="code_flow_read"`.
-The flag-on findings lanes (findings drive: the five secrets/IAM
-GETs) add no log line of their own per
+The flag-on findings lanes (findings drive: the five secrets/IAM GETs
+and the six documentation GETs) add no log line of their own per
 query. The request line files its dispatch outcome on the native lane
-under family `secrets_iam`: `local_ok` for every library answer except
+under family `secrets_iam` or `documentation`: `local_ok` for every library answer except
 a `503`, `local_503` for the not-configured answer (no library, no
 probed reader, or no graph for `posture-summary`),
 `local_retryable_503` when the 30 s request budget expires with nothing
@@ -626,10 +626,15 @@ budget or a server-side timeout) and a caller deadline in the graph leg
 (the fixed 500, as core) both file `local_ok`, like every non-503
 library answer. Its store spans are one `postgresql/read` per
 statement the library runs (`findings read`, emitted at the pool
-connector; one per list request, five per `posture-summary`) and, for
-`posture-summary`, one `neo4j/read` `graphread.findings_graph_query`
+connector; one per secrets/IAM list request, five per
+`posture-summary`, one to four per documentation request — four on
+`findings/count`, up to three on `facts` (a `repo=` lookup, the page,
+and a scope label) — and none on a 401, a 400, or a local 503) and,
+for `posture-summary`, one `neo4j/read` `graphread.findings_graph_query`
 per graph statement attempt (five on success; none on a 401 or a local
-503).
+503). The connector covers statements core's library leaves unspanned
+(the documentation aggregate store and the scope and generation label
+reads).
 Core's handlers also open their own route spans. The findings reader
 pool logs `findings reader pool configured` with `per_replica_conns`
 and `primary_line_total` at boot; its schema probe logs `findings

@@ -13,8 +13,8 @@ import (
 // The findings reader role serves three read families (documentation,
 // secrets/IAM, IaC) through one pool, so its manifest is the column
 // union of one manifest per family. Each family's rows live in its own
-// file (grants_secretsiam.go today; grants_documentation.go and
-// grants_iac.go when those families land), each with its own digest-pin
+// file (grants_secretsiam.go and grants_documentation.go today;
+// grants_iac.go when that family lands), each with its own digest-pin
 // test, and join the union by one entry in familyManifests. coreserve
 // v0.8.0 exports no findings-read manifest, so the rows are
 // dest-authored — but in core's own grant vocabulary: rendering goes
@@ -40,6 +40,7 @@ type familyManifest struct {
 func familyManifests() []familyManifest {
 	return []familyManifest{
 		{name: "secrets-iam", grants: secretsIAMGrants},
+		{name: "documentation", grants: documentationGrants},
 	}
 }
 

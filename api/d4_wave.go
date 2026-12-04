@@ -24,6 +24,10 @@ package api
 // atomic core-side: dest allows only the shared-key (AllScopes)
 // identity it can construct and core re-judges every forwarded call as
 // backstop (tenant scope, permission catalog, governance mode).
+// That binding is the forward terminal. The flag-on local terminals
+// (the repositories rows, api/repositories_compute.go, and the six
+// documentation GETs, api/findings_documentation.go) run core's library
+// handlers inside eshu-api over dest store handles instead.
 // Termination claims stay provisional until the arbiter re-reviews the
 // D0 evidence (blocker B1); the contract record is
 // contracts/d4-native-next.md.

@@ -90,7 +90,7 @@ the leaf that adds the reader follows or explicitly rejects that.
 
 ## Auth matrix
 
-The gate is the untouched `d4ReadGate` (`api/d4_terminate.go:105-129`).
+The gate is the untouched `d4ReadGate` (`api/d4_terminate.go:114-139`).
 
 | Credential class | Flag OFF | Flag ON, flipped route |
 |---|---|---|
@@ -114,16 +114,27 @@ verdicts stay core's, on the relay.
 - `coreserve.NewCoreServeMux` at the pinned v0.8.0. No upstream PR.
 - A per-route selector, one `case` per route, behind the untouched
   `d4ReadGate`.
-- A documentation family adds one `case` for its family in
-  `d4FamilyTerminal` (`api/d4_family_terminal.go`, called from
-  `api/router.go`), switching to its own wave terminal. The switch
-  already routes repositories to `repositoriesWaveTerminal` and
-  package_registry to `packageRegistryWaveTerminal`, and everything else
-  to `serveD4Terminated`. `api/repositories_compute.go` stays untouched.
+- The documentation family adds one `case` in `d4FamilyTerminal`
+  (`api/d4_family_terminal.go`, called from `api/router.go`), returning
+  `documentationWaveTerminal` (`api/findings_documentation.go`). That
+  terminal hands a flipped route to its flag switch and any other
+  documentation row to `serveD4Terminated`. The switch also routes
+  repositories to `repositoriesWaveTerminal` and package_registry to
+  `packageRegistryWaveTerminal`, and everything else to
+  `serveD4Terminated`. `api/repositories_compute.go` stays untouched.
 - `api/router.go` needs no edit: its D4 wave loop is family-agnostic and
-  calls `d4FamilyTerminal` for every entry. The documentation leaf edits
-  `api/d4_family_terminal.go` (the one `case`) and the boot wiring
-  (`cmd/eshu-api/d4_lanes_boot.go`), so it is not blocked on PR #699.
+  calls `d4FamilyTerminal` for every entry, registering one gated
+  handler for each route and, except for the two `d4SlashSkip`
+  literals (`findings/count` and `findings/inventory`), its slash twin.
+  Those two have no twin of their own: their slash spellings fall under
+  the findings list's twin (`findings/`) and reach the findings switch.
+  The documentation leaf
+  edits `api/d4_family_terminal.go` (the one `case`) and the findings
+  boot wiring (`cmd/eshu-api/findings_boot.go`), so it is not blocked
+  on PR #699.
+- The flag switch's OFF branch is `serveD4Terminated`, the same
+  forward. The gate, authorizer judgment, telemetry, and flag-OFF bytes
+  are unchanged.
 - One mux shared with the iac and secrets-iam lanes.
 - `GovernanceAudit` nil. The local lane appends no read-authz rows;
   relayed classes keep core's audit.
@@ -302,22 +313,20 @@ headers, and body byte-equal.
 
 ## Leaves
 
-Order is proposed here, not ruled. Leaves serialize on
-`api/d4_family_terminal.go`, the boot chain, and this record.
+All six flip in one change behind one flag: one `documentation` case in
+`d4FamilyTerminal` (`api/d4_family_terminal.go`) and its per-route
+selector in `api/findings_documentation.go`. There are no further
+per-route leaves.
 
-| Leaf | Scope | Gate |
+| Step | Scope | State |
 |---|---|---|
-| L0 | this census | none |
-| L1 | dispatcher and `grants_documentation.go` on the shared seam; every route still forwards | the secrets-iam seam PR (the d4FamilyTerminal seam lands with the package-registry vehicle (#705); no #699 dependency) |
-| L2 | #217 inventory, then #216 count (aggregate store, fact rows only) | L1 |
-| L3 | #218 packet and #213 freshness (single statement, 403/404) | L1 |
-| L4 | #215 findings (also moves the `findings/*` slash spellings) | L1 |
-| L5 | #214 facts (silent-degradation case) | L1 |
+| L0 | this census | done |
+| L1 | the six flips (#213–#218), the `documentation` case, and `grants_documentation.go` on the shared seam | in the documentation lane change |
 
-Each flip needs: its `case`; `AssertNoCorePath` with the shared-key
-`RouteClaim`; runtime zero-core evidence; the differential above;
-foreign-class relay and flag-OFF byte identity; a paired bench; and a
-dest-side `postgresql`/`read` store span.
+Re-flipping or closing any of the six needs: runtime zero-core evidence,
+the differential above, foreign-class relay and flag-OFF byte identity, a
+paired bench, a flag-ON live shared-key proof, and a dest-side
+`postgresql`/`read` store span.
 
 The span is not free from the library. Its content reader emits OTEL
 `postgres.query` spans for the main reads, but the aggregate store
@@ -362,8 +371,10 @@ Dark merge is unblocked: flag OFF opens no pool.
   #217 cost grows with retained generations.
 - Byte parity against a live core origin.
 - Core's verdicts for relayed credential classes.
-- A deadline on a store read: from the code it answers the fixed 500,
-  not 504; no probe forced one.
+- A deadline on a live PostgreSQL read. Over a fake driver,
+  `TestDocumentationBudgetExpiresInPostgresLeg` (`api/`) pins the fixed
+  500, not 504, when the request budget expires inside a statement; no
+  live probe forced one.
 - Environment reads that bypass `deps.Getenv` elsewhere in the library
   dependency tree.
 - Whether production writes findings into more than one generation of a

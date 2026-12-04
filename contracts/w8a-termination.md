@@ -35,6 +35,32 @@ core calls is not core independence: like the sibling lanes it still
 requires a configured core origin. The call keeps the one family
 authorizer judgment and runs under a 30 s request budget.
 
+HEAD rides the GET patterns: Go's `ServeMux` matches HEAD to a
+`GET ...` registration, so the flag switch of these five serves HEAD too.
+With the flag on, a shared-key HEAD is answered locally with the GET's
+status, an empty body, and zero core calls. One framing difference from
+the flag-off forward: the local answer carries `Content-Length` when
+core served directly would, and the forward sends none.
+`TestSecretsIAMParityHead` and `TestSecretsIAMSummaryParityHead` pin
+this.
+
+One auth difference from core: core-api builds its auth chain over its
+database (`cmd/core-api/main.go`, `internal/core/auth/scoped_token.go`),
+so its middleware resolves the Bearer against the identity tables
+before it compares the shared key (`internal/query/auth.go`,
+`authMiddlewareWithRoutePolicy`; these paths are in the pinned
+`github.com/eshu-hq/eshu/go` module). The local lane builds its chain
+with no database (`cmd/eshu-api/supplychain_boot.go`), so it has no
+such resolver. When that identity lookup fails, core refuses a
+shared-key call and the local lane still answers it. Core answers 503
+`identity store temporarily unavailable` for the failures it classes as
+an outage (`internal/scopedtoken/identity.go`,
+`identityStoreOutageClass`: SQLSTATE class 53, an expired deadline, or
+a bad connection, among others) and 401 for the rest, a refused
+connection on core-api's unbounded pool included.
+`TestFindingsLaneSkipsTheIdentityStoreCoreConsults` (`cmd/eshu-api/`)
+pins this over the pinned library.
+
 Errors on the local terminal:
 
 - No core origin configured: the local 503, no `Retry-After`.
@@ -66,7 +92,8 @@ Proofs, in `api/`: `TestFindingsSelectorFlipsExactlyTheFiveRoutes`,
 for the four list reads `TestZeroCore_SecretsIAMClaims`,
 `TestSecretsIAMProofRead`, `TestSecretsIAMOnUsesNoDefaultClient`,
 `TestSecretsIAMNotReadyNeverRelays`, `TestSecretsIAMParityShaped`,
-and `TestSecretsIAMParityRelayClasses`; for `posture-summary`
+`TestSecretsIAMParityHead`, and
+`TestSecretsIAMParityRelayClasses`; for `posture-summary`
 `TestZeroCore_SecretsIAMPostureSummaryClaim`,
 `TestSecretsIAMSummaryProofRead`,
 `TestSecretsIAMSummaryNotReadyNeverRelays`,
@@ -74,6 +101,7 @@ and `TestSecretsIAMParityRelayClasses`; for `posture-summary`
 `TestSecretsIAMSummaryParityShaped`,
 `TestSecretsIAMSummaryStatusClasses`,
 `TestSecretsIAMSummaryParityRelayClasses`,
+`TestSecretsIAMSummaryParityHead`,
 `TestSecretsIAMSummaryBudgetExpiresInGraphLeg`, and
 `TestSecretsIAMSummaryHandlerBoundExpiresInGraphLeg`. The dual-store
 live proof is `TestSecretsIAMSummaryCombinedLive` (`cmd/eshu-api/`).
@@ -203,9 +231,9 @@ two status rows under their own census.
 - Latency: `BenchmarkW8aTerminatedRead` per wave family vs
   `BenchmarkW8aRelayRead`, gated by
   `scripts/measure-w8a-latency.sh` (fail past 1.50x).
-- Spec scope: 16 newly mounted operations, 16 new disclosed
-  absences (mounted 180 -> 196, absent 11 -> 27, pinned by
-  `TestSpecScope_Frozen`).
+- Spec scope as the lane shipped: 16 newly mounted operations and 16
+  disclosed absences (mounted 180 -> 196, absent 11 -> 27). The
+  absences are gone since (see "Spec posture").
 - Core-pin frozen tests enforced core-side at their merges and
   re-gated satellite-side at `e504e328a7` by `check-parity.sh`
   (method-set + wire-shapes per family); the recorded-pin contract
@@ -213,17 +241,10 @@ two status rows under their own census.
 
 ## Spec posture
 
-The 16 W8a routes mount natively, but their Decision 5(c)
-fragments stay core-side for this lane: each fragment is shaped as
-a mid-list entry of its own assembled document, so a byte-identical
-satellite port cannot concatenate mid-list — and a re-shaped
-satellite subset would break the verbatim-port rule
-`scripts/check-parity.sh` gates. The routes are therefore disclosed
-spec absences (the same posture the Compare gap-04 lane records),
-pinned by `TestSpec_W8aStaysDisclosedAbsent`. A follow-up
-spec-port lane claims the keys when core re-shapes a fragment or
-the lane ports it entry-shaped; until then the served document is
-unchanged by this lane.
+The served OpenAPI document includes the W8a routes, pinned by
+`TestSpec_ServesW8aWave` (`openapi/spec_w8a_test.go`). The lane first
+shipped them as disclosed absences; serving the full route surface
+from the spec file replaced that.
 
 ## Rollback
 

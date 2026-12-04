@@ -191,13 +191,15 @@ func findingsFlagLabel(flags api.FindingsFlags) string {
 }
 
 // findingsGetenvKeys is the union of the environment keys each family
-// census names for CoreServeDeps.Getenv. The secrets/IAM census names
-// none: its handlers read no environment, and router construction
-// builds with every key empty. Later families add their census keys.
+// census names for CoreServeDeps.Getenv. The secrets/IAM and
+// documentation censuses name none: their handlers read no
+// environment, and router construction builds with every key empty.
+// Later families add their census keys.
 func findingsGetenvKeys() []string {
 	var keys []string
 	for _, family := range [][]string{
 		nil, // secrets-iam: docs/decisions/secrets-iam-census.md "Environment"
+		nil, // documentation: docs/decisions/documentation-census.md "Environment keys"
 	} {
 		keys = append(keys, family...)
 	}
