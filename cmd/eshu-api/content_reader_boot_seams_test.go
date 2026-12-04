@@ -4,7 +4,7 @@
 package main
 
 // Content reader runtime seams (epic eshu-hq/eshu-api#69 content
-// section): the memoized source, the twelve-term primary-line budget
+// section): the memoized source, the thirteen-term primary-line budget
 // (this lane opens last, so it validates the full sum), the probe
 // policy and its closed reasons, the telemetry reuse order, and the
 // boot refusals. Mirrors the repositories reader suite
@@ -205,14 +205,21 @@ func TestContentReaderSourceRefusals(t *testing.T) {
 		"joint over share": {
 			map[string]string{contentread.MaxConnsEnv: "8"},
 			contentPredecessors{writer: 16, collector: 4, supply: 2, suppression: 2, codeFlow: 2, status: 2, impact: 2},
-			"auth 0 + adminwrite 16 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 2 + impact reader 2 + repositories reader 0 + content reader 8",
+			"auth 0 + adminwrite 16 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 2 + impact reader 2 + repositories reader 0 + findings reader 0 + content reader 8",
 		},
 		// Without the repositories term this sum is exactly the 33
-		// share; its 2 connections tip the twelve-term sum over.
+		// share; its 2 connections tip the thirteen-term sum over.
 		"repositories tips the sum": {
 			map[string]string{contentread.MaxConnsEnv: "2"},
 			contentPredecessors{writer: 14, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2},
-			"+ impact reader 2 + repositories reader 2 + content reader 2",
+			"+ impact reader 2 + repositories reader 2 + findings reader 0 + content reader 2",
+		},
+		// The same 33 without the findings term; the findings reader,
+		// which opens just before this lane, tips it over.
+		"findings tips the sum": {
+			map[string]string{contentread.MaxConnsEnv: "2"},
+			contentPredecessors{writer: 14, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, findings: 2},
+			"+ repositories reader 0 + findings reader 2 + content reader 2",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -234,7 +241,7 @@ type contentPredecessors struct {
 	auth, writer, delta, collector, supply int
 	suppression                            int
 	codeFlow, codeContent, status, impact  int
-	repositories                           int
+	repositories, findings                 int
 }
 
 func (p contentPredecessors) attach(t *testing.T, b *boot) {
@@ -284,19 +291,25 @@ func (p contentPredecessors) attach(t *testing.T, b *boot) {
 	if p.repositories > 0 {
 		b.repositoriesReader = &repositoriesReaderRuntime{db: statusFakePool(t, p.repositories)}
 	}
+	if p.findings > 0 {
+		b.findingsReader = &findingsReaderRuntime{db: statusFakePool(t, p.findings)}
+	}
 }
 
-// TestContentReaderTwelveTermBoundary pins the full primary-line sum
-// at the share: 4 + 8 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 33
-// still wires the pool. Every term is nonzero, so dropping any one
-// of the twelve logs a smaller total.
-func TestContentReaderTwelveTermBoundary(t *testing.T) {
+// TestContentReaderThirteenTermBoundary pins the full primary-line
+// sum at the share, in boot order: auth 4 + adminwrite 6 +
+// delta-union 3 + collector-failure 2 + supply-chain 2 + suppression
+// 2 + code-flow 2 + code-content 2 + status 2 + impact 2 +
+// repositories 2 + findings 2 + content 2 = 33 still wires the pool.
+// Every term is nonzero, so dropping any one of the thirteen logs a
+// smaller total.
+func TestContentReaderThirteenTermBoundary(t *testing.T) {
 	t.Parallel()
 
 	rt, b, logs, _, _ := newTestContentReaderRuntime(t, contentReaderEnv(nil))
-	contentPredecessors{auth: 4, writer: 8, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2}.attach(t, b)
+	contentPredecessors{auth: 4, writer: 6, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2, findings: 2}.attach(t, b)
 	if reader, missing, err := rt.source(); err != nil || reader == nil || len(missing) != 0 {
-		t.Fatalf("source = (%v, %v, %v), want the twelve-term sum of 33 to pass", reader, missing, err)
+		t.Fatalf("source = (%v, %v, %v), want the thirteen-term sum of 33 to pass", reader, missing, err)
 	}
 	// The log carries the fleet connection total, so it pins the sum
 	// at the share: any dropped or shrunk term logs a smaller one.
@@ -363,6 +376,7 @@ func TestContentReaderReusesBootTelemetry(t *testing.T) {
 		"repositories reader": func(b *boot, tel *telemetry) {
 			b.repositoriesReader = &repositoriesReaderRuntime{tel: tel}
 		},
+		"findings reader": func(b *boot, tel *telemetry) { b.findingsReader = &findingsReaderRuntime{tel: tel} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

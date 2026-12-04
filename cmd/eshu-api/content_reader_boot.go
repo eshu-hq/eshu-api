@@ -69,10 +69,10 @@ type contentReaderRuntime struct {
 }
 
 // newContentReaderRuntime returns a runtime over the production seams.
-// It must be built after the repositories reader lane, whose pool it
+// It must be built after the findings reader lane, whose pool it
 // budgets with: it opens last among the reader lanes, so its joint
-// check validates the final full twelve-term primary-line sum (the
-// repositories lane's eleven-term check becomes a prefix).
+// check validates the final full thirteen-term primary-line sum (the
+// findings lane's twelve-term check becomes a prefix).
 func newContentReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *contentReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -96,6 +96,31 @@ func (rt *contentReaderRuntime) source() (*contentReader, []string, error) {
 	return rt.reader, rt.missing, rt.err
 }
 
+// contentPrimaryLine returns the primary-line terms the boot opened
+// before this lane, in open order, plus this lane's ceiling last: the
+// full thirteen-term sum, because the content reader opens last.
+func (rt *contentReaderRuntime) contentPrimaryLine(own int) []primaryLineTerm {
+	writers := 0
+	if m := rt.b.adminMutation; m != nil {
+		writers = m.perReplicaConns
+	}
+	return []primaryLineTerm{
+		{"auth", authPerReplicaConns(rt.b.authPools)},
+		{"adminwrite", writers},
+		{"delta-union reader", rt.b.deltaUnionPerReplicaConns},
+		{"collector-failure reader", collectorReaderPerReplicaConns(rt.b)},
+		{"supply-chain reader", supplyChainReaderPerReplicaConns(rt.b)},
+		{"supply-chain suppression writer", supplyChainSuppressionWriterPerReplicaConns(rt.b)},
+		{"code-flow reader", codeFlowReaderPerReplicaConns(rt.b)},
+		{"code-content reader", codeContentReaderPerReplicaConns(rt.b)},
+		{"status reader", statusReaderPerReplicaConns(rt.b)},
+		{"impact reader", impactReaderPerReplicaConns(rt.b)},
+		{"repositories reader", repositoriesReaderPerReplicaConns(rt.b)},
+		{"findings reader", findingsReaderPerReplicaConns(rt.b)},
+		{"content reader", own},
+	}
+}
+
 // build runs the reader boot steps in order:
 //
 //  1. Load the reader configuration. Invalid input refuses the boot; an
@@ -105,9 +130,9 @@ func (rt *contentReaderRuntime) source() (*contentReader, []string, error) {
 //     delta-union reader, collector-failure reader, supply-chain
 //     reader, supply-chain suppression writer, code-flow reader,
 //     code-content reader, status reader, impact reader, repositories
-//     reader — plus this one. Overflow refuses the boot. This lane
-//     opens last, so it validates the full twelve-term sum; every
-//     earlier opener validates its prefix.
+//     reader, findings reader — plus this one. Overflow refuses the
+//     boot. This lane opens last, so it validates the full
+//     thirteen-term sum; every earlier opener validates its prefix.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting
@@ -127,27 +152,16 @@ func (rt *contentReaderRuntime) build() (*contentReader, []string, error) {
 	if !cfg.Configured() {
 		return nil, []string{"reader pool (" + contentread.DSNEnv + ")"}, nil
 	}
-	auth := authPerReplicaConns(rt.b.authPools)
-	writers := 0
-	if m := rt.b.adminMutation; m != nil {
-		writers = m.perReplicaConns
-	}
-	delta := rt.b.deltaUnionPerReplicaConns
-	collector := collectorReaderPerReplicaConns(rt.b)
-	supply := supplyChainReaderPerReplicaConns(rt.b)
-	suppression := supplyChainSuppressionWriterPerReplicaConns(rt.b)
-	codeFlow := codeFlowReaderPerReplicaConns(rt.b)
-	codeContent := codeContentReaderPerReplicaConns(rt.b)
-	status := statusReaderPerReplicaConns(rt.b)
-	impact := impactReaderPerReplicaConns(rt.b)
-	repositories := repositoriesReaderPerReplicaConns(rt.b)
+	terms := rt.contentPrimaryLine(cfg.MaxConns())
 	total := 0
-	for _, term := range []int{auth, writers, delta, collector, supply, suppression, codeFlow, codeContent, status, impact, repositories, cfg.MaxConns()} {
-		total = poolbudget.SaturatingAdd(total, term)
+	parts := make([]string, 0, len(terms))
+	for _, term := range terms {
+		total = poolbudget.SaturatingAdd(total, term.conns)
+		parts = append(parts, fmt.Sprintf("%s %d", term.name, term.conns))
 	}
 	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return nil, nil, fmt.Errorf("primary-line pool budget (auth %d + adminwrite %d + delta-union reader %d + collector-failure reader %d + supply-chain reader %d + supply-chain suppression writer %d + code-flow reader %d + code-content reader %d + status reader %d + impact reader %d + repositories reader %d + content reader %d per replica, share %d): %w",
-			auth, writers, delta, collector, supply, suppression, codeFlow, codeContent, status, impact, repositories, cfg.MaxConns(), poolbudget.PrimaryPerReplicaShare(), err)
+		return nil, nil, fmt.Errorf("primary-line pool budget (%s per replica, share %d): %w",
+			strings.Join(parts, " + "), poolbudget.PrimaryPerReplicaShare(), err)
 	}
 	rt.log.Info("content reader pool configured",
 		"per_replica_conns", cfg.MaxConns(),
@@ -226,8 +240,9 @@ func probeContentRole(ctx context.Context, probe func(context.Context, *sql.DB) 
 // the supply-chain reader's, else the supply-chain suppression
 // writer's, else the code-flow reader's, else the code-stores
 // runtime's, else the status reader's, else the impact reader's, else
-// the repositories reader's, and otherwise builds lane-owned providers
-// whose closer it records. owned reports the last case.
+// the repositories reader's, else the findings reader's, and otherwise
+// builds lane-owned providers whose closer it records. owned reports
+// the last case.
 func (rt *contentReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
 	if lib := rt.b.libraryAuth; lib != nil && lib.telemetry != nil {
 		return lib.telemetry, false, nil
@@ -258,6 +273,9 @@ func (rt *contentReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
 	}
 	if rr := rt.b.repositoriesReader; rr != nil && rr.tel != nil {
 		return rr.tel, false, nil
+	}
+	if fr := rt.b.findingsReader; fr != nil && fr.tel != nil {
+		return fr.tel, false, nil
 	}
 	tel, err := rt.buildTelemetry(rt.getenv, rt.log)
 	if err != nil {
