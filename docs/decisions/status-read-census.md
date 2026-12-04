@@ -167,11 +167,13 @@ its +2 to that disclosure rather than hiding it.
 
 Correction (append-only): the 49 above was the eleven-consumer sum at
 the time this lane landed, and the repositories reader was then the
-final full-sum validator. The package-registry reader has since
-landed as the twelfth term (51 at defaults, 2 more than 49), so the
-twelve-term final validator is now the package-registry lane
-(`cmd/eshu-api/package_registry_reader_boot.go`); the repositories
-lane is the eleventh term and its check is a prefix.
+final full-sum validator. The findings reader has since landed as the
+twelfth term (51 at defaults) and the package-registry reader as the
+thirteenth (53 at defaults, twenty over the share), so the
+thirteen-term final validator is now the package-registry lane
+(`cmd/eshu-api/package_registry_reader_boot.go`); the parenthetical
+above predates it. The repositories lane is the eleventh term and the
+findings lane the twelfth, and both checks are prefixes.
 
 Leaf train on this seam: PR0 (this PR) builds the seam and lands
 the #289 pilot. Later PRs add the PG-only leaves (#290 first — it

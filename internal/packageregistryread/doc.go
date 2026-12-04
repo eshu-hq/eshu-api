@@ -9,7 +9,7 @@
 // correlation store and the collector-readiness store from it (pin
 // serve_router.go). It mirrors internal/repositoriesread and
 // internal/supplyread. No boot wiring lives here: the boot step that
-// opens this pool, joins the twelfth poolbudget term, and hands the
+// opens this pool, joins the thirteenth poolbudget term, and hands the
 // handle to the package-registry mux is
 // cmd/eshu-api/package_registry_reader_boot.go; this package serves
 // only behind the package-registry compute flag, dark by default.

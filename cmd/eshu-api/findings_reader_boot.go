@@ -65,9 +65,11 @@ type findingsReaderRuntime struct {
 }
 
 // newFindingsReaderRuntime returns a runtime over the production seams.
-// It must be built after the repositories reader lane: it opens last
-// among the primary-line pools, so its joint check validates the final
-// full twelve-term sum (the repositories lane's check becomes a prefix).
+// It must be built after the repositories reader lane and before the
+// package-registry reader lane: its joint check validates the
+// twelve-term prefix (the repositories lane's check becomes a prefix
+// too), and the package-registry reader's thirteen-term check is the
+// final full sum.
 func newFindingsReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *findingsReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -126,7 +128,9 @@ func (rt *findingsReaderRuntime) findingsPrimaryLine(own int) []primaryLineTerm 
 //     unset DSN is the PG-legged routes' missing piece and opens nothing.
 //  2. Validate the joint primary-line demand of every primary-line pool
 //     the boot opened plus this one. Overflow refuses the boot. This lane
-//     opens last, so it validates the full twelve-term sum.
+//     is the twelfth term, so it validates the twelve-term prefix; the
+//     package-registry reader opens after it and validates the full
+//     thirteen-term sum.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting

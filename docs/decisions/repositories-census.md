@@ -207,8 +207,9 @@ reader pool, not handlers.
   before localAuth; the repositories lane's ten-term check
   becomes the final full-sum validator.
 
-Correction (append-only, 2026-12-04): the package-registry reader has
-since landed as the twelfth term and the final full-sum validator
+Correction (append-only, 2026-12-04): the findings reader has since
+landed as the twelfth term and the package-registry reader as the
+thirteenth term and the final full-sum validator
 (`cmd/eshu-api/package_registry_reader_boot.go`). The repositories lane
 is the eleventh term and its check is a prefix; the next pool term goes
 after the package-registry reader.

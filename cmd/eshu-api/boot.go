@@ -201,8 +201,8 @@ func (s *server) build() (*boot, error) {
 	// content pool once (cmd/eshu-api/code_stores_boot.go); OFF
 	// everywhere opens nothing. It runs after the code-flow lanes,
 	// whose pool its joint check budgets with, and before the
-	// status reader, whose joint check sums its demand; the findings
-	// lane's check is the final full-sum validation.
+	// status reader, whose joint check sums its demand; the
+	// package-registry lane's check is the final full-sum validation.
 	codeStores := newCodeStoresRuntime(b, srv, os.Getenv, s.log)
 	b.codeStores = codeStores
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {

@@ -84,12 +84,13 @@ The vehicle PR contains, and flips no route:
   `collector_list_readiness_postgres.go:28-34`, a dest-owned
   presence/privilege/shape probe, and a digest pin over the 27
   censused core files.
-- The twelfth term of the primary-line joint check
+- The thirteenth term of the primary-line joint check
   (`cmd/eshu-api/package_registry_reader_boot.go`): it opens after
-  the repositories reader and validates the final full sum. Share
-  stays 33 per replica; the twelve consumers at defaults demand 51
-  (`internal/poolbudget`), so the full set needs a reduced sibling
-  pool first, and only configured pools count.
+  the findings reader (the twelfth term) and validates the final full
+  sum. Share stays 33 per replica; the thirteen consumers at defaults
+  demand 53 (`internal/poolbudget`), twenty over, so the full set
+  needs sibling pools reduced by at least 20 first, and only
+  configured pools count.
 
 Vehicle posture: the library mux is built only when both the graph
 source and the probed package-registry reader pool are present

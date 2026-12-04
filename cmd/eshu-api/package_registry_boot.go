@@ -34,9 +34,9 @@ const (
 )
 
 // applyPackageRegistryCompute reads the package-registry compute flag
-// once at boot and wires the lane. It runs after the repositories
-// lane; its reader pool (package_registry_reader_boot.go) is the
-// twelfth and last primary-line term, so its joint check is the
+// once at boot and wires the lane. It runs after the findings
+// lanes; its reader pool (package_registry_reader_boot.go) is the
+// thirteenth and last primary-line term, so its joint check is the
 // final full-sum validation. The vehicle flips no route: wiring the
 // lane changes no answer until a leaf adds a route to
 // packageRegistryWaveTerminal.

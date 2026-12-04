@@ -37,9 +37,11 @@ const (
 )
 
 // applyFindingsLanes reads the four findings flags once at boot and
-// wires the lanes. It runs after the repositories reader, before
-// localAuth; its reader pool joins the primary line as the twelfth and
-// last term. OFF everywhere (default) reads only the four flags: no
+// wires the lanes. It runs after the repositories reader, before the
+// package-registry lane and localAuth; its reader pool joins the
+// primary line as the twelfth term, so its joint check validates the
+// twelve-term prefix and the package-registry reader's thirteen-term
+// check is the final full sum. OFF everywhere (default) reads only the four flags: no
 // reader runtime, no pool, no graph, no mux, and every findings route
 // keeps its core forward byte for byte. Any flag ON builds the one
 // shared reader runtime and the lane (applyFindingsCompute).
