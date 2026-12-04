@@ -8,8 +8,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -25,7 +27,13 @@ const (
 	contentBoundedStoreText = "postgres store statement failed"
 	// contentStoreErrorEvent names the bounded connector's log record.
 	contentStoreErrorEvent = "postgres.store.error"
+	// contentStoreErrorKey is that record's driver-text attribute.
+	contentStoreErrorKey = "postgres_store.error"
 )
+
+// contentLogRecordTime matches the timestamp slog's JSON handler writes
+// first on each record. A later attribute or group named time stays.
+var contentLogRecordTime = regexp.MustCompile(`(?m)^\{"time":"[^"]*"`)
 
 // contentOverflowRequest is one carve-out request: body carries
 // contentOverflowLine as its cursor start_line and a distinct string
@@ -149,19 +157,19 @@ func assertContentOverflowCarveOut(t *testing.T, h *contentLive, canary *spanCan
 	}
 
 	records := 0
-	for _, record := range contentLogRecords(t, on.logs.String()) {
-		store := record["event_name"] == contentStoreErrorEvent
-		if store {
+	for _, line := range contentLogLines(t, on.logs.String()) {
+		record := line.fields
+		if record["event_name"] == contentStoreErrorEvent {
 			records++
 			if record["level"] != "ERROR" || record["postgres_store.sqlstate"] != "" {
 				t.Errorf("store record level %v sqlstate %q, want ERROR and empty", record["level"], record["postgres_store.sqlstate"])
 			}
-			if text, _ := record["postgres_store.error"].(string); !strings.Contains(text, contentOverflowLine) {
-				t.Errorf("postgres_store.error = %q, want the number; if the pin scrubs it, the carve-out ends", text)
+			if text, _ := record[contentStoreErrorKey].(string); !strings.Contains(text, contentOverflowLine) {
+				t.Errorf("%s = %q, want the number; if the pin scrubs it, the carve-out ends", contentStoreErrorKey, text)
 			}
 		}
-		for _, key := range contentLogOverflowKeys(record, store) {
-			t.Errorf("log attribute %s carries the number: %v", key, record)
+		if extra := contentLogOverflowCount(line); extra != 0 {
+			t.Errorf("log line carries the number %d time(s) outside the declared store error: %s", extra, line.raw)
 		}
 	}
 	if records != 1 {
@@ -213,38 +221,40 @@ func assertContentBoundedSpanErrors(t *testing.T, window tracetest.SpanStubs) {
 	}
 }
 
-// contentLogOverflowKeys lists the attributes of record that carry
-// contentOverflowLine, skipping time (arbitrary digits) and, on the
-// store record, the declared postgres_store.error.
-func contentLogOverflowKeys(record map[string]any, store bool) []string {
-	var keys []string
-	for key, value := range record {
-		if key == "time" || (store && key == "postgres_store.error") {
-			continue
-		}
-		if strings.Contains(key+"="+fmt.Sprint(value), contentOverflowLine) {
-			keys = append(keys, key)
-		}
-	}
-	return keys
+// contentLogLine is one JSON log line: its raw text and its decode. The
+// decode keeps only the last of duplicate keys, which slog writes as
+// given, so a scan for a value reads raw.
+type contentLogLine struct {
+	raw    string
+	fields map[string]any
 }
 
-// contentLogRecords decodes every JSON log line of logs. Numbers stay
-// json.Number, so an integer attribute prints its own digits at any
-// depth; a float64 decode would print 4242424242 as 4.242424242e+09.
-func contentLogRecords(t *testing.T, logs string) []map[string]any {
+// contentLogOverflowCount counts the copies of contentOverflowLine on
+// line's raw text, less the record timestamp (arbitrary digits) and, on
+// the store record, the copies in the declared contentStoreErrorKey.
+// slog writes integers and integer-valued floats of this size as plain
+// digits, so the text scan sees both.
+func contentLogOverflowCount(line contentLogLine) int {
+	count := strings.Count(contentLogRecordTime.ReplaceAllString(line.raw, `{"time":""`), contentOverflowLine)
+	if line.fields["event_name"] == contentStoreErrorEvent {
+		text, _ := line.fields[contentStoreErrorKey].(string)
+		count -= strings.Count(text, contentOverflowLine)
+	}
+	return count
+}
+
+// contentLogLines splits logs into its JSON log lines.
+func contentLogLines(t *testing.T, logs string) []contentLogLine {
 	t.Helper()
-	var out []map[string]any
+	var out []contentLogLine
 	scanner := bufio.NewScanner(strings.NewReader(logs))
 	scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
 	for scanner.Scan() {
-		var record map[string]any
-		decoder := json.NewDecoder(bytes.NewReader(scanner.Bytes()))
-		decoder.UseNumber()
-		if err := decoder.Decode(&record); err != nil {
-			t.Fatalf("log line is not JSON: %v: %s", err, scanner.Text())
+		line := contentLogLine{raw: scanner.Text()}
+		if err := json.Unmarshal(scanner.Bytes(), &line.fields); err != nil {
+			t.Fatalf("log line is not JSON: %v: %s", err, line.raw)
 		}
-		out = append(out, record)
+		out = append(out, line)
 	}
 	if err := scanner.Err(); err != nil {
 		t.Fatalf("scan logs: %v", err)
@@ -252,32 +262,55 @@ func contentLogRecords(t *testing.T, logs string) []map[string]any {
 	return out
 }
 
-// contentUntimedLogs is d's log text without timestamps, whose digits
-// are arbitrary.
+// contentUntimedLogs is d's log text without the record timestamps,
+// whose digits are arbitrary.
 func contentUntimedLogs(d *contentDest) string {
-	return contentLogTime.ReplaceAllString(d.logs.String(), `"time":""`)
+	return contentLogRecordTime.ReplaceAllString(d.logs.String(), `{"time":""`)
 }
 
-// TestContentLogOverflowKeysSeeNumbers pins the decode the carve-out's
-// log scan relies on: the number logged as a JSON integer, at the top
-// level or inside a group, is still found, and the skipped keys stay
-// skipped. A float64 decode prints 4.242424242e+09 and finds nothing.
+// TestContentLogOverflowKeysSeeNumbers pins the carve-out's log scan on
+// real slog JSON output: the number is found as an integer, a float, in
+// a group or slice, behind a duplicate key or group, and under a user
+// attribute or group named time. The record timestamp, rewritten here to
+// hold the number, and the declared store error are not counted.
 func TestContentLogOverflowKeysSeeNumbers(t *testing.T) {
-	logs := strings.Join([]string{
-		`{"time":"4242424242","level":"ERROR","msg":"m","cursor_start_line":4242424242}`,
-		`{"time":"","level":"ERROR","msg":"m","cursor":{"page":{"start_line":4242424242}}}`,
-		`{"time":"","level":"ERROR","msg":"m","lines":[1,4242424242]}`,
-		`{"time":"4242424242","level":"ERROR","msg":"m","event_name":"postgres.store.error","postgres_store.error":"4242424242"}`,
-	}, "\n")
-	records := contentLogRecords(t, logs)
-	want := [][]string{{"cursor_start_line"}, {"cursor"}, {"lines"}, nil}
-	if len(records) != len(want) {
-		t.Fatalf("records = %d, want %d", len(records), len(want))
+	const n = 4242424242
+	stampNumber := &slog.HandlerOptions{ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+		if len(groups) == 0 && a.Key == slog.TimeKey && a.Value.Kind() == slog.KindTime {
+			return slog.String(slog.TimeKey, contentOverflowLine)
+		}
+		return a
+	}}
+	store := []any{slog.String("event_name", contentStoreErrorEvent), slog.String(contentStoreErrorKey, contentOverflowLine)}
+	withStore := func(extra slog.Attr) []any { return append(slices.Clone(store), extra) }
+	cases := []struct {
+		name  string
+		attrs []any
+		want  int
+	}{
+		{"no number", []any{slog.Int("line", 1)}, 0},
+		{"integer", []any{slog.Int("cursor_start_line", n)}, 1},
+		{"float", []any{slog.Float64("cursor_start_line", n)}, 1},
+		{"nested group", []any{slog.Group("cursor", slog.Group("page", slog.Int("start_line", n)))}, 1},
+		{"slice", []any{slog.Any("lines", []int{1, n})}, 1},
+		{"duplicate key", []any{slog.Int("line", n), slog.Int("line", 1)}, 1},
+		{"duplicate group", []any{slog.Group("cursor", slog.Int("start_line", n)), slog.Group("cursor", slog.Int("page", 1))}, 1},
+		{"user time attribute", []any{slog.String(slog.TimeKey, contentOverflowLine)}, 1},
+		{"time group", []any{slog.Group(slog.TimeKey, slog.Int("start_line", n))}, 1},
+		{"store error only", store, 0},
+		{"store record with a second copy", withStore(slog.Int("line", n)), 1},
+		{"store error hidden by a duplicate", withStore(slog.String(contentStoreErrorKey, "x")), 1},
+		{"store error twice", withStore(slog.String(contentStoreErrorKey, contentOverflowLine)), 1},
 	}
-	for i, record := range records {
-		store := record["event_name"] == contentStoreErrorEvent
-		if got := contentLogOverflowKeys(record, store); !slices.Equal(got, want[i]) {
-			t.Errorf("record %d %v: keys %v, want %v", i, record, got, want[i])
+	for _, tc := range cases {
+		var logs bytes.Buffer
+		slog.New(slog.NewJSONHandler(&logs, stampNumber)).Error("m", tc.attrs...)
+		lines := contentLogLines(t, logs.String())
+		if len(lines) != 1 {
+			t.Fatalf("%s: lines = %d, want 1", tc.name, len(lines))
+		}
+		if got := contentLogOverflowCount(lines[0]); got != tc.want {
+			t.Errorf("%s: count = %d, want %d: %s", tc.name, got, tc.want, lines[0].raw)
 		}
 	}
 }
