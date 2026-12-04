@@ -24,9 +24,9 @@ Moved verbatim from the "Point reads proof (PR-2: #404, #403, #401)" list in
   on loopback. The command is in the test's doc comment. Each table cell is run 1 / run 2. Since
   then the request path these cells time (`api/content_local.go`, `api/content_terminate.go`,
   `internal/contentread` code) is unchanged; this leaf's boot code gained the query-profile refusal
-  (`cmd/eshu-api/content_boot.go`), and the lower layer's boot code changed (the findings reader
-  now opens before the content reader, whose joint check sums thirteen terms). Neither runs per
-  request; the cells were not re-measured.
+  (`cmd/eshu-api/content_boot.go`), and the lower layer's boot code changed (the findings and
+  package-registry readers now open before the content reader, whose joint check sums fourteen
+  terms). Neither runs per request; the cells were not re-measured.
 
   | op | max conns | callers | local p50 ms | local p95 ms | relay p50 ms | relay p95 ms | reader WaitCount | reader WaitDuration | ref MaxIdleClosed |
   | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
