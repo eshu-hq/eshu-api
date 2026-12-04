@@ -646,6 +646,27 @@ compute lane wired` with `flag`, `db_ready`, `graph_ready`, and
 `request_budget_ms`, or one error line naming the missing piece. Its
 gauges and `eshu_api_db_pool_connect_failures_total` register under
 `pool="findings_read"`.
+The flag-on IaC findings lane (`ESHU_API_IAC_COMPUTE`:
+`GET /api/v0/iac/resources` and the four management POSTs) files the
+same outcomes under family `iac` on the native lane: `local_ok`,
+`local_503` (no library, no probed reader, or, on resources only, no
+opened graph), and `local_retryable_503` (budget expiry with nothing
+written). There is no `denied` row: these routes sit inside the
+shared-key gate, whose 401 files before the terminal. Store spans: two
+`findings read` `postgresql/read` spans per served request (resources:
+read-model readiness and search, plus two more with
+`include_facets=true`; the POSTs: drift count and list), and on
+resources one `neo4j/read` span per hydration statement from the shared
+`QueryRunner`, named `graphread.findings_graph_query`
+(`graphread.FindingsSpanName`, the same runner posture-summary uses;
+census finding 4). Core's
+management store also opens its own `iac_management` store spans and
+its handlers their route spans through the global tracer. A PostgreSQL
+statement that outlives the 30 s budget answers the library's fixed
+500 (the library writes it), not the seam's 503. When the IaC flag is
+on the boot also logs the graph step: `findings compute is on but the
+graph reads are unconfigured` (error, `missing` names
+`ESHU_API_GRAPH_READ_URI`) when the graph is absent.
 Shutdown drain (`eshu-hq/eshu-api#499`) logs at most four kinds of
 line, all closed vocabularies or integers (no DSN, key, or error
 text). `eshu-api drain started` (info) carries `signal` (`SIGTERM`,

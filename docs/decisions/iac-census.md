@@ -275,6 +275,22 @@ fixtures only.
 - Dead selector errors, including an ambiguous selector, are 400.
 - The graph errors resources sees come from `graphread.CoreGraphError`,
   which matches core's sentinels by text.
+- Arbiter ruling (resources live claim): this `CoreGraphError` text
+  bridge is accepted for `GET /api/v0/iac/resources`. Three tests run
+  through the real pinned handler and a real `graphread.QueryRunner`
+  and are its drift guard on every coreserve or parent pin bump
+  (`api/iac_compute_graph_status_test.go`): graph unavailable answers
+  503 with `Retry-After`, graph deadline answers 504, and an
+  unclassified failure answers the fixed 500. Changing the bridge text
+  turns the first two into the 500, so a moved sentinel fails there.
+- Budget expiry inside the graph leg: possible. The PostgreSQL legs
+  finish first, then the 30 s seam budget can run out during the
+  hydration statement. `QueryRunner` derives its read context from the
+  request context, so the expiry reaches it as its own deadline and is
+  faced as the bridged deadline verdict: the answer is 504. Core would
+  answer 500 for a raw `context.DeadlineExceeded`; the runner never
+  passes one through. The seam's 503 does not apply because the
+  library wrote. Proven by `TestIaCResourcesBudgetExpiresInsideTheGraphLeg`.
 
 ## Consistency
 
@@ -362,6 +378,45 @@ request. Five runs; compare medians.
 Each flip leaf adds one selector case per route, a `RouteClaim` zero-core
 entry, a differential suite, and trailing-slash parity. Rollback is
 the flag: off restores the forward, with no data migration.
+
+## Implementation status (L1–L6)
+
+Landed dark behind `ESHU_API_IAC_COMPUTE` for resources and the four
+management POSTs; dead (L7) is not started and keeps its forward.
+
+- L1: `internal/findingsread/grants_iac.go` with its digest pin
+  (`grants_iac_pin_test.go`). It is the union above minus the dead-only
+  rows: no `content_files`, no `iac_reachability_rows`, and
+  `ingestion_scopes` carries only `active_generation_id` and
+  `scope_id` (`payload` and `scope_kind` serve the dead repository
+  catalog alone).
+- L2–L5: one selector case per route in `api/findings_iac.go`.
+  `iacWriteThrough` (`api/iac.go`) hands the request to it on the
+  pattern the router matched (`r.Pattern`), so `api/router.go` and
+  `RequireAuth` are unchanged. `api/iac_compute_pattern_test.go` pins
+  every registered IaC pattern and slash twin to its terminal.
+  The db-ready gate covers all five; the graph-ready gate covers
+  resources alone.
+- L6: `TestIaCResourcesCombinedLive`
+  (`cmd/eshu-api/findings_iac_combined_live_test.go`, on the shared
+  findings dual-store harness, live-impact job) boots the real binary
+  against PostgreSQL and Community Neo4j. It proves the role sufficient
+  for all five routes and every one of its 25 IaC columns necessary,
+  including the `infra_resource_entity_dirty_repos.repo_id` grant
+  (without it the `NOT EXISTS (SELECT 1 ...)` probe is `42501` and
+  resources answers the fixed 500), and the graph leg for all three
+  labels.
+- Finding 4 is answered for the span name: `findingsOpenGraph` derives
+  the findings mux's runner with `graphread.FindingsSpanName`
+  (`graphread.findings_graph_query`, from the posture-summary leaf), so
+  IaC reads no longer look like impact reads. The four slots stay
+  shared with the impact lane by design. Finding 5 is answered: the pool
+  connector emits one `findings read` span per statement for every
+  store the library builds from `CoreServeDeps.DB`, inventory and
+  reachability included.
+- Measured: a PostgreSQL statement that outlives the request budget
+  answers the library's fixed 500 on all five routes
+  (`TestIaCPostgresDeadline`).
 
 ## Findings against the ruling
 
