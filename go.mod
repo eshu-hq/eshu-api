@@ -5,7 +5,7 @@ go 1.26.11
 require (
 	github.com/beevik/etree v1.8.1
 	github.com/eshu-hq/eshu/go/apilib v0.5.0
-	github.com/eshu-hq/eshu/go/coreserve v0.8.1
+	github.com/eshu-hq/eshu/go/coreserve v0.8.2-0.20261204222833-7f408abfe3bd
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/neo4j/neo4j-go-driver/v5 v5.28.6
 	github.com/prometheus/client_golang v1.25.0
@@ -34,7 +34,7 @@ require (
 	github.com/dekobon/tree-sitter-groovy v0.2.2 // indirect
 	github.com/eshu-hq/eshu-sdk/collector v0.2.0-rc.4 // indirect
 	github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261203170647-732342ee5fe1 // indirect
-	github.com/eshu-hq/eshu/go v0.0.0-20261203190035-6c4ebd579a0a // indirect
+	github.com/eshu-hq/eshu/go v0.0.0-20261204204624-96d23482bb2d // indirect
 	github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect

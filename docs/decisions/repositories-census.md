@@ -19,10 +19,10 @@ of these routes, and no `RouteClaim` for repositories exists in
 `api/zerocore_census_test.go` — correctly, since all still
 forward.
 
-Pins: `github.com/eshu-hq/eshu/go/coreserve` v0.8.1 (the
-tag on eshu-hq/eshu 8de5177c20) and
-`github.com/eshu-hq/eshu/go` v0.0.0-20261203190035-6c4ebd579a0a
-(`go.mod:8,36`; see "Re-census at coreserve v0.8.1" below). Gate 0 (L0 vehicle proof) shows the pinned full
+Pins: `github.com/eshu-hq/eshu/go/coreserve` v0.8.2 (the
+pseudo-version of eshu-hq/eshu 7f408abfe3 until the tag exists) and
+`github.com/eshu-hq/eshu/go` v0.0.0-20261204204624-96d23482bb2d
+(`go.mod:8,37`; see "Re-census at coreserve v0.8.2" below). Gate 0 (L0 vehicle proof) shows the pinned full
 `coreserve.NewCoreServeMux` mounts all 12 repository routes
 unconditionally (core `serve_router.go:146`,
 `repository/handler.go:63-75`), so no leaf is blocked on
@@ -1424,3 +1424,13 @@ Its `CASE` predicate is also badly estimated, which can trigger JIT.
 The follow-up is upstream (eshu-hq/eshu#12137). A consumer whose store
 has many non-prefixed, non-vulnerability scopes should measure before
 enabling the repositories flag.
+
+## Re-census at coreserve v0.8.2 (parent 96d23482bb2d)
+
+Taken against parent `v0.0.0-20261204204624-96d23482bb2d`
+(`go/coreserve` v0.8.2, the pseudo-version of eshu-hq/eshu 7f408abfe3
+until the `go/coreserve/v0.8.2` tag exists). All 75 digest-pinned
+sources in `internal/repositoriesread/grants_pin_test.go` are
+byte-identical, so `grants.go` is unchanged and only the two version
+constants move. The freshness resolve SQL in
+`repository_freshness_sql.go` is the same as at v0.8.1.

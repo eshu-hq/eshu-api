@@ -1303,3 +1303,21 @@ pacing latch. That is database state (an engaged
 `workflow_claim_pacing` row), not a setting of this lane, so the new
 row is required: without it the status read fails while a latch is
 engaged.
+
+## Re-census at coreserve v0.8.2 (parent 96d23482bb2d)
+
+Taken against parent `v0.0.0-20261204204624-96d23482bb2d`
+(`go/coreserve` v0.8.2, the pseudo-version of eshu-hq/eshu 7f408abfe3
+until the `go/coreserve/v0.8.2` tag exists). One pinned source moved:
+`internal/storage/postgres/terraform/state/status.go`.
+`terraformStateRecentWarningsQuery` now reads
+`fact_kind = 'terraform_state_warning'` rows in a `warning_facts AS
+MATERIALIZED` CTE (eshu-hq/eshu#12029) before it joins
+`ingestion_scopes`, so PostgreSQL uses the new
+`fact_records_terraform_state_warning_idx` (migration 417) once instead
+of re-probing `fact_records` per scope. The CTE reads `fact_records`
+(`fact_id`, `fact_kind`, `generation_id`, `observed_at`, `payload`,
+`scope_id`), the same columns the old join read and the same ones the
+`fact_records` row already grants. The `ingestion_scopes` predicates
+are unchanged. `grants.go` is unchanged; only the digest moves. The
+index migration needs no grant and is not pinned.

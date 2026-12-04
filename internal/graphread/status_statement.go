@@ -7,7 +7,7 @@ import "errors"
 
 // The status allowlist (status PR5, epic #69): the seven Cypher
 // statements the shared-key status hosted-readiness (#287) and
-// index-status (#288) handlers emit at coreserve v0.8.1, each
+// index-status (#288) handlers emit at coreserve v0.8.2, each
 // compared byte for byte, each pinned to the method (Run or
 // RunSingle) its call site uses, and each bound to one reviewed
 // parameter shape. This is a separate reviewed surface from the

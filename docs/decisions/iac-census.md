@@ -9,6 +9,22 @@ Pins (`go.mod`): `coreserve` v0.8.0, `apilib` v0.5.0, upstream module
 Re-verified at `coreserve` v0.8.1 (parent `6c4ebd579a0a`): the sources
 digest-pinned in `internal/findingsread/grants_iac_pin_test.go` are
 byte-identical, so only its version constants move.
+Re-census at `coreserve` v0.8.2 (pseudo-version of eshu-hq/eshu 7f408abfe3 until the `go/coreserve/v0.8.2` tag exists), parent `96d23482bb2d`:
+three pinned sources moved and one file was added, none of them SQL.
+`doc.go` changed a comment only. `handler.go` bounds `POST
+/api/v0/iac/dead` (eshu-hq/eshu#12048): a body over 1 MiB or more than
+10 repository selectors answers 400, and a content fallback past
+128 MiB answers 422. The new `dead_bounds.go` holds those bounds and
+the moved `loadIaCDeadFiles`, which calls the same `ListRepoFiles` and
+`GetFileContent`. The dead route still forwards, so these bounds are
+core's until #410 lands. `import_plan.go` changes
+`terraformImportScopeParts`: an `aws:<account>:<region>` scope with an
+optional non-empty fourth part yields an import scope; five or more
+parts, or an empty account or region, yield none. That route is served
+locally under `ESHU_API_IAC_COMPUTE`, and core at the same parent
+answers the same way. No table or column is read that was not read
+before, so `grants_iac.go` is unchanged; `dead_bounds.go` joins the
+digest pins (48 files).
 Upstream paths below are relative to that module's `internal/`.
 
 | Issue | Operation | Short name |

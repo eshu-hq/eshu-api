@@ -452,6 +452,10 @@ running ON while the OFF lane would have cut at 30 s, so parity holds only
 inside the OFF bound; the server 45 s write timeout and the drain budget are
 unchanged. This lane adds no cap, retry or timeout of its own; see
 [328-refinalize.md](../decisions/admin-mutations/328-refinalize.md).
+From coreserve v0.8.2 the writer manifest moves `fact_work_items.attempt_count`
+from UPDATE to SELECT: grant that SELECT to the writer role before rolling a
+v0.8.2 build, or the probe answers `privilege_missing` and the lane serves the
+local `503`. Keep the UPDATE until no v0.8.1 build can run.
 
 ### `recover_generations` lane
 
@@ -462,8 +466,9 @@ this process, with the writer pool
 (`ESHU_API_ADMIN_WRITE_RECOVER_GENERATIONS_DSN`, pool label
 `admin_mutation_recover_generations`) and the shared audit pool on two
 logins, a passing boot schema probe of each role against core's 21-row
-recover-generations manifest (writer) and the audit append manifest
-(audit), and a working audit appender; anything missing answers the local
+recover-generations manifest (writer; from coreserve v0.8.2 it needs SELECT,
+not UPDATE, on `fact_work_items.attempt_count`, as the `refinalize` lane
+above) and the audit append manifest (audit), and a working audit appender; anything missing answers the local
 `503`. The body carries the mandatory `reason` and `idempotency_key`
 (each missing answers 400 with its refused audit event); the key is
 claimed on `admin_replay_requests`, the ledger core shares with replay,

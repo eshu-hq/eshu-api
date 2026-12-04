@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 62 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261203190035-6c4ebd579a0a, coreserve v0.8.1): the route
+// v0.0.0-20261204204624-96d23482bb2d, coreserve v0.8.2): the route
 // handler and its snapshot selection, the serve wiring that builds
 // the status reader (and loads the summary config), the guarded
 // snapshot reader, the snapshot store and every SQL file its
@@ -38,7 +38,9 @@ import (
 // plus the PR5 index tombstone aggregate and the
 // repository_retirements migration, plus (v0.8.1 re-census) the
 // domain_readiness_gates migration the claimable-signal readiness
-// gate now reads.
+// gate now reads. At the v0.8.2 re-census terraform/state/status.go
+// moved: its recent-warnings read selects the same fact_records
+// columns through a MATERIALIZED CTE, so grants.go is unchanged.
 // coreserve exports no status-read manifest, so the dest manifest
 // rests on having read exactly this code; any edit to a pinned
 // file, a comment included, needs a reviewed re-census of grants.go
@@ -92,7 +94,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/415_domain_readiness_gates.sql":                    "d154bcc45c4e5bd45f131e9b13fef00ee12223f794dc20f625a37334d0776eb1",
 	"internal/storage/postgres/status_collector_evidence.go":                                 "42f771e102d133b2451b0f413a80823b766303ab74a11c26ab57c98c6f633b5f",
 	"internal/storage/postgres/collector_evidence_summary.go":                                "b02c72e72f03bf5ccae9471173edaca9b8d880129eadd530228b41876782a037",
-	"internal/storage/postgres/terraform/state/status.go":                                    "e369480104e5d6eade7f9d06c90b1767a6db6dd7567f1c7f17915c64dc6fe61d",
+	"internal/storage/postgres/terraform/state/status.go":                                    "59e7fbd6cbd763499453477a384520ac02493fb8bc64c50fef8f59726bd0d83e",
 	"internal/storage/postgres/terraform/state/summary.go":                                   "ec3f65348ab89bf40720fddcfb7e08c7380da1b44055fd5b024a91a3f5305bfc",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                          "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/003_fact_records.sql":                              "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
