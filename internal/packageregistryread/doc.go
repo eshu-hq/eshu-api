@@ -6,8 +6,8 @@
 // eshu-hq/eshu-api#69, vehicle PR for #248-#254): one pool for the
 // package registry family's Postgres legs, handed to the pinned
 // coreserve library mux as CoreServeDeps.DB, which builds the
-// correlation store and the collector-readiness store from it (pin
-// serve_router.go). It mirrors internal/repositoriesread and
+// correlation store, the collector-readiness store, and the Content
+// store the repository selector reads from it (pin serve_router.go). It mirrors internal/repositoriesread and
 // internal/supplyread. No boot wiring lives here: the boot step that
 // opens this pool, joins the thirteenth poolbudget term, and hands the
 // handle to the package-registry mux is
@@ -27,24 +27,25 @@
 //     runs the queries, so the connect-time pin is the guard.
 //   - The grant manifest (Grants) and boot probe (Probe).
 //     coreserve v0.8.0 exports no package-registry-read manifest, so
-//     the rows are dest-authored from the correlation and
-//     collector-readiness SQL at the pinned parent — but in core's
-//     own grant vocabulary (coreserve.AdminMutationGrant), never
-//     hand-written GRANT text. The pinned
+//     the rows are dest-authored from the correlation,
+//     collector-readiness, and selector catalog SQL at the pinned
+//     parent — but in core's own grant vocabulary
+//     (coreserve.AdminMutationGrant), never hand-written GRANT text. The pinned
 //     coreserve.ProbeAdminMutationSchema cannot judge these
 //     columns, so Probe is the dest-owned presence, privilege, and
 //     minimal-shape probe with compatible, incompatible, and absent
-//     verdicts. grants_pin_test.go digest-pins the 27 core files the
+//     verdicts. grants_pin_test.go digest-pins the 32 core files the
 //     census rests on and asserts the parent and coreserve module
 //     versions by name, so any bump or any edit to those files
 //     fails a test here until the census is retaken.
 //
 // The probe is at-least and additive: a role holding more than Grants
-// still probes compatible. The vehicle manifest names only
-// fact_records, ingestion_scopes, scope_generations, and
-// collector_instances columns. The #248 leaf will add the Content
-// selector-resolution columns if its census finds a Content read
-// under the shared key; the vehicle neither grants nor claims them.
+// still probes compatible. The manifest names fact_records,
+// ingestion_scopes, scope_generations, and collector_instances
+// columns. The #248 leaf added ingestion_scopes scope_kind and
+// payload: under the shared key, any repository_id selector that is
+// not a canonical id reads the Content catalog (MatchRepositories)
+// before the graph fallback.
 //
 // REQUIRED (not closed by this package, named here so no flag-ON
 // claim outruns it): the graph legs ride the shared graph source, not
