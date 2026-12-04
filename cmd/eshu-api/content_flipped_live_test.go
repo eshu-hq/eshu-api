@@ -36,14 +36,29 @@ var contentLocal401Credentials = []struct{ name, header, value string }{
 //     byte for byte what a server with no content wiring answers;
 //   - flag on with the core origin unreachable answers every row from
 //     the library with zero core contact and byte for byte what the
-//     flag-off forward answered (status, headers, body), so rollback is
-//     the exact inverse of the flag;
+//     flag-off forward answered (status, headers, body), Deprecation:
+//     true and the shared Sunset included. The core origin runs
+//     core-api's chain (coreAPIChain), so this byte-for-byte rollback
+//     holds for /api/v0/ with the same ESHU_API_V0_SUNSET_DATE on both
+//     sides only;
+//   - the subtree spellings <route>/x and <route>/x/y answer core's
+//     standard 404 on both sides, the flag-on lane with no core or
+//     library contact;
+//   - the /api/v1/ alias differs only by the declared delta: the
+//     forward relays core-api's Deprecation and Sunset, the lane
+//     carries neither (eshu-hq/eshu-api#715);
+//   - with core-api's Sunset skewed from dest's, the forward relays
+//     core's date on /api/v0/ and the lane answers dest's;
 //   - scoped token, OIDC bearer, and session cookie still relay (one
 //     core hit, core's bytes, no library call); no credential and a
 //     junk cookie get the dest 401 with no core or library contact;
 //   - an unset reader DSN answers the local 503 through the route,
 //     never a forward;
-//   - the local lane appends no governance-audit row.
+//   - the local lane appends no governance-audit row over this corpus.
+//     That count is an observation, not the guarantee: the manifest
+//     role holds no INSERT, so even a wired appender would write
+//     nothing here. The guarantee that the dest mux carries no audit
+//     appender is TestContentMuxDepsCarryNoResolverOrAudit.
 //
 // The search leaves get the same proof by flipping their rows. It
 // needs ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
@@ -94,6 +109,8 @@ func assertContentFlippedRoute(t *testing.T, h *contentLive, bare *contentDest, 
 			if d := diffContentAnswers(gotOn, gotOff); d != "" {
 				t.Errorf("ON POST %s %s = %d, differs from the forward: %s", tc.path, tc.body, gotOn.status, d)
 			}
+			assertContentV0Deprecation(t, "OFF", tc.path, gotOff)
+			assertContentV0Deprecation(t, "ON", tc.path, gotOn)
 		}
 		metrics := on.metrics(t)
 		for _, absent := range []string{`via="relay"`, `outcome="core_`} {
@@ -104,6 +121,18 @@ func assertContentFlippedRoute(t *testing.T, h *contentLive, bare *contentDest, 
 		if !strings.Contains(metrics, `eshu_api_dispatch_total{family="content",via="native",outcome="local_ok"}`) {
 			t.Errorf("ON metrics lack the native local_ok series\n%s", metrics)
 		}
+	})
+
+	t.Run("subtree spellings answer core's 404 on both sides; the lane reaches neither core nor library", func(t *testing.T) {
+		assertContentSubtreeParity(t, bare, off, on, c)
+	})
+
+	t.Run("v1 alias differs only by the declared Deprecation and Sunset delta", func(t *testing.T) {
+		assertContentV1Delta(t, off, on, c)
+	})
+
+	t.Run("sunset skew: the forward relays core's Sunset, the lane answers dest's", func(t *testing.T) {
+		assertContentSunsetSkew(t, h, c)
 	})
 
 	tc := firstContentCase(t, c, http.StatusOK)
@@ -137,7 +166,10 @@ func assertContentFlippedRoute(t *testing.T, h *contentLive, bare *contentDest, 
 		}
 	})
 
-	t.Run("the local lane appends no governance-audit row", func(t *testing.T) {
+	// An observation over this corpus; the wiring guarantee is
+	// TestContentMuxDepsCarryNoResolverOrAudit (the role holds no
+	// INSERT, so a wired appender would pass this count too).
+	t.Run("the local lane appends no governance-audit row (wiring guarantee: TestContentMuxDepsCarryNoResolverOrAudit)", func(t *testing.T) {
 		before := h.db.count(t, `SELECT count(*) FROM governance_audit_events`)
 		for _, row := range c.cases {
 			on.serve(contentLivePost(row.path, row.body))

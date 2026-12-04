@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -32,6 +33,11 @@ type contentDestOptions struct {
 	// bare builds the server with no content wiring at all: the
 	// forward eshu-api served before the content lane existed.
 	bare bool
+	// coreSunset is the Sunset date the core origin's core-api chain
+	// stamps on /api/v0/ answers; empty means api.DefaultV0Sunset,
+	// which is also dest's date unless env names
+	// ESHU_API_V0_SUNSET_DATE.
+	coreSunset string
 }
 
 // contentDest is one dest server built through the real boot path
@@ -46,13 +52,19 @@ type contentDest struct {
 }
 
 // dest builds one more dest server over h's database whose core origin
-// is h's reference mux behind a counting listener (or a closed one).
+// is h's reference mux inside the core-api chain (coreAPIChain) behind
+// a counting listener (or a closed one).
 func (h *contentLive) dest(t *testing.T, opts contentDestOptions) *contentDest {
 	t.Helper()
 	d := &contentDest{libraryHits: &atomic.Int32{}, coreHits: &atomic.Int32{}}
+	sunset := opts.coreSunset
+	if sunset == "" {
+		sunset = api.DefaultV0Sunset
+	}
+	origin := coreAPIChain(h.reference, sunset)
 	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		d.coreHits.Add(1)
-		h.reference.ServeHTTP(w, r)
+		origin.ServeHTTP(w, r)
 	}))
 	coreURL := core.URL
 	if opts.coreDown {
@@ -91,8 +103,37 @@ func (h *contentLive) dest(t *testing.T, opts contentDestOptions) *contentDest {
 			t.Fatalf("applyContentCompute: %v", err)
 		}
 	}
-	d.handler = srv.Handler(api.V0SunsetFromEnv(bootEnv(nil)))
+	d.handler = srv.Handler(api.V0SunsetFromEnv(getenv))
 	return d
+}
+
+// coreAPIChain wraps the reference library mux the way core-api's
+// serve() wraps its handler, so the counted core origin answers what a
+// deployed core-api answers: Deprecation and Sunset on direct /api/v0/
+// requests, set outside the /api/v1/ alias rewrite, so /api/v1/
+// requests never carry them. Test-local copy of
+// v1PrefixAliasMiddleware, wrapCoreAPIMiddleware, and
+// deprecationHeadersMiddleware in eshu go/cmd/core-api/main_wiring.go
+// (lines 156-191 at go/coreserve/v0.8.0; the chain is 176-191).
+func coreAPIChain(reference http.Handler, sunset string) http.Handler {
+	alias := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if rest, ok := strings.CutPrefix(r.URL.Path, "/api/v1/"); ok {
+			r2 := r.Clone(r.Context())
+			u := *r.URL
+			u.Path = "/api/v0/" + rest
+			r2.URL = &u
+			reference.ServeHTTP(w, r2)
+			return
+		}
+		reference.ServeHTTP(w, r)
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/v0/") {
+			w.Header().Set("Deprecation", "true")
+			w.Header().Set("Sunset", sunset)
+		}
+		alias.ServeHTTP(w, r)
+	})
 }
 
 // contentDestCorrelationID is the caller correlation id every dest

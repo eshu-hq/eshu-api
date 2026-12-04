@@ -14,10 +14,10 @@ import (
 // none and a wrong bearer.
 var contentRefusedAuth = []string{"", "Bearer wrong"}
 
-// contentRefusedPost is one files read POST carrying auth (none when
-// empty) instead of the shared key.
-func contentRefusedPost(auth string) *http.Request {
-	req := contentLivePost("/api/v0/content/files/read", `{"repo_id":"repo-alpha","relative_path":"src/main.go"}`)
+// contentRefusedPost is one POST of tc carrying auth (none when empty)
+// instead of the shared key.
+func contentRefusedPost(tc contentDifferentialCase, auth string) *http.Request {
+	req := contentLivePost(tc.path, tc.body)
 	req.Header.Del("Authorization")
 	if auth != "" {
 		req.Header.Set("Authorization", auth)
@@ -73,12 +73,14 @@ func TestContentDifferentialLive(t *testing.T) {
 		}
 	})
 
-	t.Run("library enforces the shared key", func(t *testing.T) {
-		for _, auth := range contentRefusedAuth {
-			want := contentAnswerOf(serveContentLive(h.reference, contentRefusedPost(auth)))
-			got := contentAnswerOf(serveContentLive(h.library, contentRefusedPost(auth)))
-			if got.status != http.StatusUnauthorized || diffContentAnswers(got, want) != "" {
-				t.Errorf("auth %q: dest %d, reference %d, diff %q: want the same 401", auth, got.status, want.status, diffContentAnswers(got, want))
+	t.Run("library enforces the shared key on every route", func(t *testing.T) {
+		for _, c := range contentCorpora {
+			for _, auth := range contentRefusedAuth {
+				want := contentAnswerOf(serveContentLive(h.reference, contentRefusedPost(c.cases[0], auth)))
+				got := contentAnswerOf(serveContentLive(h.library, contentRefusedPost(c.cases[0], auth)))
+				if got.status != http.StatusUnauthorized || diffContentAnswers(got, want) != "" {
+					t.Errorf("%s auth %q: dest %d, reference %d, diff %q: want the same 401", c.route, auth, got.status, want.status, diffContentAnswers(got, want))
+				}
 			}
 		}
 	})
@@ -92,10 +94,11 @@ func TestContentDifferentialLive(t *testing.T) {
 		for _, tc := range contentDifferentialCases {
 			serveContentLive(h.library, contentLivePost(tc.path, tc.body))
 		}
+		refused := contentFilesReadCorpus.cases[0]
 		for _, auth := range contentRefusedAuth {
-			serveContentLive(h.library, contentRefusedPost(auth))
+			serveContentLive(h.library, contentRefusedPost(refused, auth))
 			rowsBefore := h.db.count(t, `SELECT count(*) FROM governance_audit_events`)
-			serveContentLive(h.reference, contentRefusedPost(auth))
+			serveContentLive(h.reference, contentRefusedPost(refused, auth))
 			referenceRows += h.db.count(t, `SELECT count(*) FROM governance_audit_events`) - rowsBefore
 		}
 		after := h.db.count(t, `SELECT count(*) FROM governance_audit_events`)
@@ -130,6 +133,21 @@ func TestContentDifferentialLive(t *testing.T) {
 			}
 			if got.status != tc.want || got.status != want.status || got.body != want.body {
 				t.Errorf("POST %s %s: server %d %q, core %d %q, want %d", tc.path, tc.body, got.status, got.body, want.status, want.body, tc.want)
+			}
+		}
+		// Subtree spellings of a flipped route reach the lane through
+		// the twin pattern; it answers core's 404 with no core hit.
+		for _, c := range contentCorpora {
+			if !contentLiveFlipped[c.route] {
+				continue
+			}
+			for _, path := range contentSubtreePaths(c.route) {
+				hits := h.coreHits.Load()
+				got := contentAnswerOf(serveContentLive(h.server, contentLivePost(path, c.cases[0].body)))
+				want := contentAnswerOf(serveContentLive(h.reference, contentLivePost(path, c.cases[0].body)))
+				if n := h.coreHits.Load() - hits; n != 0 || got.status != http.StatusNotFound || got.status != want.status || got.body != want.body {
+					t.Errorf("POST %s: %d core hits, server %d %q, core %d %q; want core's 404 locally", path, n, got.status, got.body, want.status, want.body)
+				}
 			}
 		}
 	})

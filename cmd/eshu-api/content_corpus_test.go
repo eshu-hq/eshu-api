@@ -39,7 +39,9 @@ type contentOpCorpus struct {
 }
 
 // contentCanaryValues are request-body values no dest log line,
-// metric, or dest-owned span may carry (TestContentFlippedTelemetryLive).
+// metric, or exported span (the library's own included) may carry
+// (TestContentFlippedTelemetryLive scans every span exported in its
+// window).
 var contentCanaryValues = []string{
 	"repo-canary-5e1d", "canary-selector-3a7c", "canary/path-9b2f.go", "entity-canary-c4d2", "424242", "434343",
 }

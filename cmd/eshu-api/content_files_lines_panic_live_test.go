@@ -28,9 +28,11 @@ var contentFilesLinesPanicRows = []string{
 	`{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":8,"end_line":1}`,
 	// start_line = split count on the unterminated file.
 	`{"repo_id":"repo-alpha","relative_path":"notes/plain.txt","start_line":3,"end_line":1}`,
-	// Distinctive line numbers on a long file, so the span scan can
-	// tell a leaked request value (or the panic's [546:313]) apart.
-	`{"repo_id":"repo-alpha","relative_path":"notes/long.txt","start_line":547,"end_line":313}`,
+	// Six-digit line numbers on a long file, so the span and log scan
+	// can tell a leaked request value (or the panic's [654320:123457])
+	// apart from a stack frame's file:line, which never reaches six
+	// digits in Go source.
+	`{"repo_id":"repo-alpha","relative_path":"notes/long.txt","start_line":654321,"end_line":123457}`,
 }
 
 // contentPanicLeakMarkers are texts no exported span or log line may
@@ -41,8 +43,12 @@ var contentFilesLinesPanicRows = []string{
 // eshu-hq/eshu-api#403); any exception event, which is where the SDK
 // would put it alongside the value, fails separately.
 var contentPanicLeakMarkers = []string{
-	"slice bounds out of range", "547", "546", "313", "repo-alpha", "notes/long.txt", "src/main.go",
+	"slice bounds out of range", "654321", "654320", "123457", "repo-alpha", "notes/long.txt", "src/main.go",
 }
+
+// contentLongFileLines is the long file's line count: above the long
+// row's start_line, so that row is inside the file.
+const contentLongFileLines = 654400
 
 // contentLogTime matches the slog JSON timestamp field.
 var contentLogTime = regexp.MustCompile(`"time":"[^"]*"`)
@@ -73,12 +79,12 @@ func TestContentFilesLinesPanicLive(t *testing.T) {
 	canary := recordCanarySpans(t)
 	h := newContentLive(t, base, contentBootEnv(map[string]string{contentEmbedderEnv: "hash"}))
 	var long strings.Builder
-	for i := 1; i <= 700; i++ {
-		long.WriteString("row\n")
+	for range contentLongFileLines {
+		long.WriteString("r\n")
 	}
 	h.db.exec(t, `INSERT INTO content_files (repo_id, relative_path, commit_sha, content, content_hash, line_count, language,
     indexed_at, artifact_type)
-VALUES ('repo-alpha', 'notes/long.txt', 'c0ffee', $1, md5($1), 700, 'text', now(), NULL)`, long.String())
+VALUES ('repo-alpha', 'notes/long.txt', 'c0ffee', $1, md5($1), $2, 'text', now(), NULL)`, long.String(), contentLongFileLines)
 	const route = "/api/v0/content/files/lines"
 
 	t.Run("the reference library panics on every carve-out row", func(t *testing.T) {
