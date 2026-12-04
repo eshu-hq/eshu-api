@@ -50,6 +50,12 @@ import (
 // or credential.
 const ImpactSpanName = "graphread.impact_graph_query"
 
+// FindingsSpanName is the store span name of the findings lane's
+// graph leg (the secrets/IAM posture-summary grant section,
+// eshu-hq/eshu-api#271), recorded by the runner WithSpanName derives
+// for that lane. Fixed text, like ImpactSpanName.
+const FindingsSpanName = "graphread.findings_graph_query"
+
 // Core public graph-read texts (pin querycontract/graphreaderr.go).
 // They are the only strings CoreGraphError ever renders: wrapped
 // handler chains can reach the client with Error(), so the reason
@@ -125,6 +131,34 @@ type QueryRunner struct {
 	// shorten them.
 	readTimeout time.Duration
 	retryDelay  time.Duration
+	// spanName is the store span name; empty is ImpactSpanName, so
+	// every runner built before per-lane names keeps its span.
+	spanName string
+}
+
+// WithSpanName returns a runner that records name as its store span
+// name and shares everything else with q: the same sessions, the same
+// slots semaphore, the same statement policy. Slot sharing is the
+// point: a lane that derives its runner here contends with the impact
+// lane (and every other QueryRunner consumer) for the one per-replica
+// cap, so the fleet ceiling in budget.go is unchanged and only the
+// span name tells the lanes apart. An empty name keeps
+// ImpactSpanName; a nil q returns nil. q itself is not modified.
+func (q *QueryRunner) WithSpanName(name string) *QueryRunner {
+	if q == nil {
+		return nil
+	}
+	derived := *q
+	derived.spanName = name
+	return &derived
+}
+
+// storeSpanName is the span name this runner records.
+func (q *QueryRunner) storeSpanName() string {
+	if q.spanName == "" {
+		return ImpactSpanName
+	}
+	return q.spanName
 }
 
 // QueryRunner structurally satisfies the coreserve GraphQuery
@@ -269,7 +303,7 @@ func (q *QueryRunner) attempt(readCtx context.Context, cypher string, params map
 	storespans.RecordStoreSpan(readCtx, storespans.StoreSpan{
 		System:    storespans.StoreSystemNeo4j,
 		Operation: storespans.StoreOpRead,
-		Name:      ImpactSpanName,
+		Name:      q.storeSpanName(),
 	})
 	return session.Run(readCtx, cypher, params, txTimeout)
 }
