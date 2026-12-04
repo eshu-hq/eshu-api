@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/contentread"
 	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
@@ -230,13 +231,31 @@ func TestContentReaderSourceRefusals(t *testing.T) {
 // contentPredecessors is the per-replica demand of every earlier
 // primary-line pool, attached to a test boot as fake pools.
 type contentPredecessors struct {
-	writer, delta, collector, supply, suppression int
-	codeFlow, codeContent, status, impact         int
-	repositories                                  int
+	auth, writer, delta, collector, supply int
+	suppression                            int
+	codeFlow, codeContent, status, impact  int
+	repositories                           int
 }
 
 func (p contentPredecessors) attach(t *testing.T, b *boot) {
 	t.Helper()
+	if p.auth > 0 {
+		cfg, err := authwrite.LoadConfig(func(k string) string {
+			return map[string]string{
+				authwrite.SessionDSNEnv:      strings.Replace(unreachableDSN, "%s", "auth_session", 1),
+				authwrite.SessionMaxConnsEnv: fmt.Sprint(p.auth),
+			}[k]
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pools, err := authwrite.Open(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = pools.Close() })
+		b.authPools = pools
+	}
 	if p.writer > 0 {
 		b.adminMutation = &adminMutationRuntime{perReplicaConns: p.writer}
 	}
@@ -268,14 +287,14 @@ func (p contentPredecessors) attach(t *testing.T, b *boot) {
 }
 
 // TestContentReaderTwelveTermBoundary pins the full primary-line sum
-// at the share: 0 + 14 + 3 + 2 + 2 + 2 + 2 + 0 + 2 + 2 + 2 + 2 = 33
-// still wires the pool (the auth and code-content lanes opened
-// nothing here).
+// at the share: 4 + 8 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 33
+// still wires the pool. Every term is nonzero, so dropping any one
+// of the twelve logs a smaller total.
 func TestContentReaderTwelveTermBoundary(t *testing.T) {
 	t.Parallel()
 
 	rt, b, logs, _, _ := newTestContentReaderRuntime(t, contentReaderEnv(nil))
-	contentPredecessors{writer: 14, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, status: 2, impact: 2, repositories: 2}.attach(t, b)
+	contentPredecessors{auth: 4, writer: 8, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2}.attach(t, b)
 	if reader, missing, err := rt.source(); err != nil || reader == nil || len(missing) != 0 {
 		t.Fatalf("source = (%v, %v, %v), want the twelve-term sum of 33 to pass", reader, missing, err)
 	}
