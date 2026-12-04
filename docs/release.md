@@ -91,8 +91,10 @@ dispatch builds the image for `linux/amd64` only, still cross-compiles
 both release binaries, and skips login, push, attestations, SBOM, scan,
 and the Release, so it proves the Dockerfile, the binary build, and
 workflow syntax without publishing anything. It cannot prove the arm64
-image: that half cross-compiles from the amd64 build stage, and the PR
-and main `image` lane is what builds it (`linux/arm64`, no push).
+image: that half cross-compiles from the amd64 build stage, and the
+`image` lane builds it (`linux/arm64`, no push) on main and on PRs that
+change the Dockerfile, `.dockerignore`, workflows or misc files. A
+Go-only PR does not run it.
 
 ## Release history
 

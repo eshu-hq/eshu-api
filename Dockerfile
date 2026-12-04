@@ -16,9 +16,10 @@
 # version-pinned: they come from the pinned base's Debian release.
 #
 # The target libc is the multiarch libc6-dev:$TARGETARCH, the same
-# patched package (and, by Multi-Arch: same, the same version) the native
-# build links, not libc6-dev-*-cross, which bookworm never patches
-# (2.36-8cross1). The cross compiler searches the -cross directory
+# patched package the native build links, not libc6-dev-*-cross, which
+# bookworm never patches (2.36-8cross1). Versions match today; after a
+# Debian update the cross build takes the newer apt candidate while the
+# native build keeps the base digest's libc until the digest is bumped. The cross compiler searches the -cross directory
 # first, so the compile step proves each static glibc file resolves to
 # libc6-dev:$TARGETARCH and stops the build otherwise.
 #

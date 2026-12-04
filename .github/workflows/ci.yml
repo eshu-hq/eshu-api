@@ -488,8 +488,9 @@ jobs:
       image-context: .
       # Second build-only pass for linux/arm64: the build stage runs on the
       # amd64 runner and cross-compiles, the only arm64 path release.yml
-      # takes, so it fails here before main instead of on the release
-      # runner. Only COPY runs in the arm64 runtime stage, so no emulation.
+      # takes, so a Dockerfile change fails here before main. The image
+      # lane does not run for Go-only changes; those first meet this build
+      # on main. Only COPY runs in the arm64 runtime stage, so no emulation.
       # Kept by TestLanesKeepToolPins.
       image-command: docker buildx build --platform linux/arm64 .
       # No boundary gate in this repo: the lane stays off.
