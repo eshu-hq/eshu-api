@@ -312,3 +312,125 @@ and the other five keep forwarding.
   unchanged; the scripted graph's bucket arm already serves the grouped
   read with its ordering and `SKIP`/`LIMIT`, so no `extra` hook was
   needed.
+
+## Outcome (#251 packages list)
+
+#251 flips `GET /api/v0/package-registry/packages` behind
+`ESHU_API_PACKAGE_REGISTRY_COMPUTE`: one `case` in
+`packageRegistryWaveTerminal` (`api/package_registry_compute.go`),
+with the leaf code in `api/package_registry_compute_packages.go`
+(`servePackageRegistryPackagesRouted`,
+`servePackageRegistryPackagesLocal`). It is the first Graph + PG leaf
+and the third flipped route of the family, stacked on #252 and #253:
+the flip set is now three paths (`packages/count` from #252,
+`packages/inventory` from #253, `packages` from #251) and the other
+four (`correlations`, `dependency-chains`, `versions`, `dependencies`)
+keep forwarding.
+
+- Store class: graph + PG, `needsDB=true`. The pinned handler
+  (`internal/query/package/registry/handler.go`, `listPackages`) reads
+  the package page with `Neo4j.Run` (anchored by `package_id`, by
+  `ecosystem` + `name`, or by `ecosystem`; ordered `ecosystem`,
+  `normalized_name`, `uid`; `LIMIT limit+1`), then the version counts
+  for the page with one `MATCH (v:PackageVersion) WHERE v.package_id
+  IN $package_ids` read (skipped on an empty page), and on an EMPTY
+  page only attaches the collector readiness envelope through
+  `CollectorReadiness` (`collector_readiness.go`; a non-empty page
+  never probes). The probe is a single existence read over
+  `collector_instances` (`collector_list_readiness_postgres.go`).
+- Why `needsDB=true`: with no pool the library still mounts this route
+  and its readiness store errors "collector list readiness database is
+  required", which the handler turns into a 200 `readiness_unavailable`
+  body where core, with a pool, answers `ready_zero_results` or
+  `not_configured`. Serving that locally would be a silent parity
+  break, so readiness requires `graphReady` AND `dbReady`; an unready
+  pool is the local 503, never a library answer
+  (`TestPackageRegistryPackagesReadiness/db_unready` first pins the
+  poolless library's `readiness_unavailable` 200 as the premise, then
+  proves the gate keeps it off the wire with zero library contact).
+- Grants: the library's readiness probe needs `collector_instances`
+  (`collector_kind`, `enabled`, `deactivated_at`), which the vehicle
+  grant manifest already names
+  (`internal/packageregistryread/grants.go`, the `collector_instances`
+  row: `Columns: collector_kind, deactivated_at, enabled`), so this
+  leaf changes no grant, no probe, and no pin. The shared key is the
+  all-scopes caller (`RepositoryAccessFilterFromContext` returns
+  `AllScopes` for the shared mode), so the handler's scoped gates, the
+  correlation store and the name-anchor candidate reads, are never
+  entered on this lane; the page reads touch only the graph and the
+  one probe table.
+- Boot posture unchanged (this leaf does not touch
+  `cmd/eshu-api/package_registry_boot.go`, `internal/packageregistryread`,
+  `server.go`, or `boot.go`): the library mux exists only when the
+  boot built it over both the graph and the probed reader pool.
+- Twins: no package-registry row is in `d4SlashSkip`, so `/packages/`
+  is registered on the same gated terminal. The library mounts the
+  exact path only, so the slash spelling answers the library's local
+  404, byte-identical to the core forward (parity corpus);
+  `/api/v1/...` rides the alias middleware to the same result.
+- Parity (`api/package_registry_packages_parity_test.go`, scripted
+  Postgres world in `api/package_registry_pg_helpers_test.go`): ON
+  through the lane vs the pinned library mounted directly behind the
+  same middleware over one scripted graph and Postgres world, and the
+  flag-OFF forward to a core origin running that library vs ON, with
+  per-leg core-origin counting so a stuck switch cannot pass. Corpus:
+  both Accepts; by-ecosystem, by-`package_id`, by-`name`, a shared
+  name across registries; truncation at limit 1 and 2, exact fit, max
+  limit 200, a row with no uid filed as an identity issue; the
+  ignored `cursor` and unknown parameters; the 400 shapes (missing,
+  zero, negative, over-max, non-numeric `limit`; `name` without
+  `ecosystem`; no anchor); the empty page over three Postgres worlds
+  (collector configured -> `ready_zero_results`, not configured or
+  another kind only -> `not_configured`, probe failure -> the
+  library's `readiness_unavailable` 200 with no backend text); page
+  read, version-count read, and deadline graph failures answering the
+  fixed 500s or the shared 5xx verdict; trailing-slash twin and v1
+  alias. Status, every handler-set header, and the body compare
+  exactly; no clock field needed normalizing. The probe is asserted to
+  run only on an empty page and the version-count read only on a
+  non-empty one.
+- Deny: foreign and session credentials relay to core explicitly;
+  junk and no credential take the standing 401 with zero core
+  contact; the library is never entered by a non-shared-key class
+  (`TestPackageRegistryPackagesDenyMatrix`, all four spellings). The
+  authorizer allow and deny observations and the matching dispatch
+  outcomes are pinned in `TestPackageRegistryPackagesDenyTelemetry`.
+- Flag-OFF identity: every spelling forwards exactly once and returns
+  the core status, header, and body untouched, library never entered
+  (`TestPackageRegistryPackagesFlagOffIdentity`, plus the vehicle
+  matrix, which now holds four unflipped rows to the forward and OFF
+  to all seven). The vehicle seam test that used `packages` as its
+  still-forwarding row now uses `dependency-chains`.
+- Zero-core: `RouteClaim{shared-key}` for
+  `Server.servePackageRegistryPackagesLocal` with `AssertNoCorePath`,
+  plus the runtime proof (core counter, stub core, and
+  `http.DefaultTransport` tripwire all zero on the real library
+  serve); the empty-page serve proves the readiness probe read the
+  scripted Postgres world.
+- Budget and readiness: a library that never answers under a short
+  budget answers the fixed 503 with `Retry-After: 1`, zero core
+  contact, dispatch filed as `local_retryable_503`; unready graph,
+  unready pool (the new gate), and absent library answer the
+  not-configured 503 (`local_503`), library untouched.
+- Telemetry: no new metric or span. `dispatchOutcome` is filed from the
+  written answer, the family authorizer observation rides
+  `servePackageRegistryLocalAs`, and the library span
+  `query.package_registry_packages` plus the dest's
+  `graphread.impact_graph_query` neo4j store span are the local
+  evidence. The library's Postgres probe emits no dest store span;
+  the repositories PG precedent asserts the graph span only.
+- Latency (`api/package_registry_packages_bench_test.go`, 2000
+  iterations x3, dest-side only, fixed-body library vs stub core):
+  local 5.9-6.5 us/op vs relay 44.6-45.6 us/op. See
+  `docs/w5-latency.md`; absolute numbers ride live proof.
+- Read-only: the flipped path performs no writes; the library runs
+  read-only graph queries and one read-only existence probe.
+- Rollback: unset the flag. No data migrates; the forward returns byte
+  for byte (OFF leg of the dual differential).
+- Reusable PG scaffolding for the sibling PG leaves (#254, #249,
+  #248) is `api/package_registry_pg_helpers_test.go` (scripted
+  `database/sql` driver: collector probe per kind, forced failure,
+  an `extra` hook for other tables, statement and probe recording)
+  with `runPackageRegistryDualDifferentialOver` in
+  `api/package_registry_leaf_helpers_test.go`. The leaf adds its path
+  to `packageRegistryFlippedPaths`.
