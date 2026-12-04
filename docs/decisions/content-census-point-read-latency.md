@@ -17,10 +17,16 @@ Moved verbatim from the "Point reads proof (PR-2: #404, #403, #401)" list in
   `content_files`, 4,496 on `content_entities`) for 13,488 calls (12,288 timed plus 1,200
   warm-up), so every call reached PostgreSQL.
 
-  Two runs at `1df0d86` (measured as `3e2cec2` before a rebase; same patch), local lane first, then
-  relay first (`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`), on a quiet 16-vCPU Neoverse-V3 host (1-minute
-  load average under 0.9), PostgreSQL `ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267a…` in
-  Docker on loopback. The command is in the test's doc comment. Each table cell is run 1 / run 2.
+  Two runs at `1df0d86` (measured as `3e2cec2` before a rebase; same patch), an earlier commit of
+  this branch, before later restacks; local lane first, then relay first
+  (`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`), on a quiet 16-vCPU Neoverse-V3 host (1-minute load
+  average under 0.9), PostgreSQL `ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267a…` in Docker
+  on loopback. The command is in the test's doc comment. Each table cell is run 1 / run 2. Since
+  then the request path these cells time (`api/content_local.go`, `api/content_terminate.go`,
+  `internal/contentread` code) is unchanged; this leaf's boot code gained the query-profile refusal
+  (`cmd/eshu-api/content_boot.go`), and the lower layer's boot code changed (the findings reader
+  now opens before the content reader, whose joint check sums thirteen terms). Neither runs per
+  request; the cells were not re-measured.
 
   | op | max conns | callers | local p50 ms | local p95 ms | relay p50 ms | relay p95 ms | reader WaitCount | reader WaitDuration | ref MaxIdleClosed |
   | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

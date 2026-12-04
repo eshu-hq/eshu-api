@@ -109,8 +109,11 @@ an `ESHU_QUERY_PROFILE` in eshu-api's own environment that is neither
 blank nor `production` refuses boot.
 
 Latency and pool condition: before any content flag goes on live,
-record the chosen `ESHU_API_CONTENT_READ_MAX_CONNS`, its pool-budget
-arithmetic and a harness run at expected peak concurrency on #69
+record on #69 the chosen `ESHU_API_CONTENT_READ_MAX_CONNS` with
+pool-budget arithmetic showing it fits after the read-only re-census,
+and a harness run at that ceiling, at expected peak concurrent content
+callers per replica, on a representative corpus, giving local and
+relay p50/p95 and reader `WaitCount`/`WaitDuration` per operation
 ([ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563)).
 
 Declared header delta (proved by `TestContentFlippedRoutesLive`, its
