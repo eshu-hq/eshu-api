@@ -17,10 +17,18 @@ import (
 // cannot resolve (scoped tokens, OIDC bearers, browser sessions) relay
 // explicitly — core judges, core bytes come back untouched, dest
 // invents no 401, 403, 404, or 500 for them; credential-less callers
-// get the standing dest 401. The only dest-synthesized errors on the
+// get the standing dest 401. The dest-synthesized errors on the
 // terminated path are the gate 401, the future-resolver family 403,
 // and the permanent local 503 when no core origin is configured
-// (never Retry-After).
+// (never Retry-After). A documentation route served locally behind
+// ESHU_API_DOCUMENTATION_COMPUTE (api/findings_documentation.go) adds
+// two: the local 503 when the findings library or its reader is not
+// ready (no Retry-After), and the request-budget expiry 503 with
+// Retry-After: 1, written only when the library returned without
+// writing. Everything else there is the library's own answer,
+// including its fixed 500 for a PostgreSQL statement the budget
+// cancels (contracts/d4-native-next.md). The repositories rows'
+// flag-on errors are in docs/decisions/repositories-census.md.
 //
 // Cookie rule (D2 follow-up lesson, shared with the D3 gate):
 // only session-cookie-shaped credentials relay. A Cookie header
@@ -39,10 +47,11 @@ import (
 // mode-dependent denials come from). The false branch is the hookup
 // point for the day dest gains a scoped/session resolver; until then
 // it stays a plain deny (no invented reason codes, no audit
-// widening). One shared authorizer covers all 45 D4 wave routes: they
-// share the shared-key trust root until D8 resolves per-class
-// handling, and the contract record (contracts/d4-native-next.md)
-// carries the scope-honesty label for each family.
+// widening). One shared authorizer covers the forward terminal of all
+// 45 D4 wave routes (a flag-on local terminal judges with its own
+// lane's identical rule): they share the shared-key trust root until
+// D8 resolves per-class handling, and the contract record
+// (contracts/d4-native-next.md) carries the scope-honesty label for each family.
 func authorizeD4SharedKey(allScopes bool) bool {
 	return allScopes
 }

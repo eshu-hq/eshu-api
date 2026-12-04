@@ -199,6 +199,11 @@ would run terminated-vs-terminated). Termination claims stay
 provisional until the arbiter re-reviews the D0 evidence
 (blocker B1).
 
+Six documentation GETs in this wave can serve locally behind
+`ESHU_API_DOCUMENTATION_COMPUTE` (default off); the amendment in
+`contracts/d4-native-next.md` records that second terminal and its
+errors.
+
 ## Native termination (D6)
 
 The 32 pinned Status + SupplyChain read routes (12 snapshot-pure

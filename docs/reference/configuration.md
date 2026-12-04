@@ -1425,8 +1425,9 @@ Flag on:
 ## Findings lanes (PR1)
 
 One coreserve library mux and one reader pool serve the documentation,
-secrets/IAM, and IaC read families (census
-`docs/decisions/secrets-iam-census.md`). Four flags gate them:
+secrets/IAM, and IaC read families (censuses
+`docs/decisions/secrets-iam-census.md` and
+`docs/decisions/documentation-census.md`). Four flags gate them:
 `ESHU_API_DOCUMENTATION_COMPUTE`, `ESHU_API_SECRETS_IAM_COMPUTE`,
 `ESHU_API_IAC_COMPUTE`, and `ESHU_API_IAC_DEAD_COMPUTE`. Rollback for a
 family is unsetting its flag (no data migrates). With all four off (the
@@ -1435,6 +1436,9 @@ pool, and every route forwards exactly as before.
 
 With any flag on:
 
+- A flipped route makes no core call but still requires a configured
+  core origin: without one it answers the local 503 (no
+  `Retry-After`).
 - The boot builds the shared scoped-token chain first; with no shared
   key and no scoped-token file the lane stays unmounted and every
   flipped route answers the local 503.

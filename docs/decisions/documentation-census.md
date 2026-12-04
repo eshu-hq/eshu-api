@@ -364,8 +364,10 @@ Dark merge is unblocked: flag OFF opens no pool.
   #217 cost grows with retained generations.
 - Byte parity against a live core origin.
 - Core's verdicts for relayed credential classes.
-- A deadline on a store read: from the code it answers the fixed 500,
-  not 504; no probe forced one.
+- A deadline on a live PostgreSQL read. Over a fake driver,
+  `TestDocumentationBudgetExpiresInPostgresLeg` (`api/`) pins the fixed
+  500, not 504, when the request budget expires inside a statement; no
+  live probe forced one.
 - Environment reads that bypass `deps.Getenv` elsewhere in the library
   dependency tree.
 - Whether production writes findings into more than one generation of a
