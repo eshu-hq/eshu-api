@@ -184,6 +184,13 @@ func rrTombstones(t *testing.T, db *retireLiveDB, repo string) int {
 	return db.count(t, `SELECT count(*) FROM repository_retirements WHERE repo_id = $1`, repo)
 }
 
+// rrOpenOrComplete counts the rows rrTombstone can read for repo: open
+// or completed, never readmitted.
+func rrOpenOrComplete(t *testing.T, db *retireLiveDB, repo string) int {
+	t.Helper()
+	return db.count(t, `SELECT count(*) FROM repository_retirements WHERE repo_id = $1 AND readmitted_at IS NULL`, repo)
+}
+
 // rrText runs a superuser single-text query.
 func rrText(t *testing.T, db *retireLiveDB, query string, args ...any) string {
 	t.Helper()

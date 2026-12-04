@@ -384,12 +384,16 @@ state exactly the committed steps, retry same 500, re-grant + same key
 converges; lane failed counter moves; logs carry the store error
 with SQLSTATE 42501);
 contention (six concurrent same-key posts: at least one `completed`,
-every 202 `completed` or `blocked`, non-202 only post-purge 400 and
-the serializing classes, exactly one tombstone, scope ledger
-`ingestion_scopes=1` matching the reference seed, scopes gone,
-deadlocks delta 0; overlapping different-key sets serialize on the
-open index with at least one winner, then every repo converges via
-same-key retries with zero deadlocks).
+every 202 naming the one tombstone `completed` or `blocked`, every
+non-202 core's fixed body (post-purge 400, bounded fence 409, fixed
+500), exactly one opener (`duplicate:false` with the row's id; any
+other fresh answer a lost-race mark 500), exactly one tombstone,
+scope ledger `ingestion_scopes=1` matching the reference seed, scopes
+gone, deadlocks delta 0; overlapping different-key sets serialize on
+the open index with exactly one 202 naming exactly its own selectors,
+every repo's tombstone matching what the answers promise, then each
+repo converges on one sequential retry under its owning key, with
+zero deadlocks).
 Retirement-vs-refinalize and SIGKILL-between-steps legs were not run;
 the record states they rest on core's proof
 (`TestRepositoryRetirementsLeastPrivilegeLive` plus the stages and
@@ -398,17 +402,54 @@ concurrency proofs at the pin).
 ## Contention proof
 
 - Six concurrent same-key posts for one repo (2 replicas x 4 conns):
-  invariants, not counts — observed completed 1, blocked 0, scope
+  invariants, not counts — observed completed 1 every run, blocked 0
+  to 5 (1,600 `-race` runs on PostgreSQL 18.7), scope
   ledger `ingestion_scopes=1` equal to the sequential reference,
-  exactly one tombstone, deadlocks delta 0. The full-ledger equality
+  exactly one tombstone, deadlocks delta 0. Exactly one answer is the
+  opener (`duplicate:false` with the row's `retirement_id`). Measured
+  once in 1,600 runs: a same-key mark can lose the insert race at its
+  first repo and answer 500 `failed` with `duplicate:false` and its
+  own id, recording nothing (core logged `retirement insert: postgres
+  store statement failed`, `marked_repo_ids=[]`). This is accepted as
+  current core behaviour, not intended: a same-key retry should resume
+  the open row. Upstream: https://github.com/eshu-hq/eshu/issues/11949.
+  The proof accepts only that shape besides the opener. The full-ledger equality
   is deliberately NOT pinned: the merge is winner-takes-all, so
   fence-attributed leftover counts vary with fence interleaving while
   the scope half stays exact.
 - Overlapping different-key sets serialize on the open-tombstone
-  index (observed winners 1 of 2): the loser 500s on the bounded
-  already-open signal, never deadlocks, and every repo converges via
-  same-key retries (a repo stranded by a gone sibling converges on a
-  subset retry under its own key). Zero 40P01 throughout.
+  index, which holds one non-readmitted row per repo, so exactly one
+  request answers 202. Two pairs run: a concurrent pair takes
+  whichever interleaving core produces (observed over 1,599 `-race`
+  runs: the later-sorted request wins and the other 500s after
+  marking its first repo in 1,594, the reverse in 5), and a sequential
+  pair forces the post-purge 400 and its no-row repo every run without
+  a timing assumption. Its body is held to core's contract: `status`
+  `accepted`, its own key, `duplicate:false`, one entry per requested
+  repository in repository-id order (the selector set exactly, no
+  duplicate, none missing), each entry's `retirement_id` the row's.
+  Both directions between outcome and row are checked against a
+  snapshot taken before any retry: `completed` means `complete/done`
+  with the scope gone, `blocked` means `pending/fenced` with the scope
+  intact, and every row is explained by an answer. The loser either
+  500s on the masked already-open mark (core's fixed detail, its
+  marked prefix and failing repo `failed`, the rest `not_attempted`;
+  the prefix keeps open `pending/fenced` rows, the failing repo is
+  the winner's) or 400s naming only selectors the winner completed,
+  recording nothing. A repo no answer marked has no row and keeps its
+  scope. It never deadlocks.
+- Each repo then converges on one sequential retry under its owning
+  key: a completed repo's same-key re-POST is the strict terminal 400
+  and changes nothing, an open row resumes (`duplicate:true`, same
+  `retirement_id`) and completes, and a repo with no row opens a fresh
+  one (`duplicate:false`) and completes. Zero 40P01 throughout.
+- Each clause is pinned by a mutant table over fake responses
+  (`admin_mut_repository_retirements_contention_mutants_test.go`,
+  `admin_mut_repository_retirements_contention_converge_burst_test.go`):
+  every interleaving core can produce passes, and each mutant (a 202
+  naming one repo twice, `blocked` for a completed row, `completed`
+  for an open row, a 400 naming an unpurged selector, a row no answer
+  explains, and the rest) fails on its clause.
 - While `LOCK TABLE fact_work_items IN EXCLUSIVE MODE` is held, a
   retirement answers gracefully (no 40P01, no leaked internals) and
   the same key completes after release with recovery after commit.

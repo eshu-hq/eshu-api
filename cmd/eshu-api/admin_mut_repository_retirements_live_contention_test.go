@@ -50,37 +50,15 @@ func requireRRLaneContention(t *testing.T, db *retireLiveDB, writer, audit liveR
 		}()
 	}
 	wg.Wait()
-	completed, blocked := 0, 0
-	for _, a := range got {
-		switch a.code {
-		case http.StatusAccepted:
-			entry := rrEntry(t, a)
-			switch entry["outcome"] {
-			case "completed":
-				completed++
-			case "blocked":
-				if reason := entry["blocked_reason"]; reason != "scope_lock_busy" && reason != "derive_lock_busy" {
-					t.Fatalf("blocked reason = %v, want one of the designed blocked exits", entry["blocked_reason"])
-				}
-				blocked++
-			default:
-				t.Fatalf("202 outcome = %v, want completed or blocked", entry["outcome"])
-			}
-		case http.StatusBadRequest, http.StatusConflict, http.StatusInternalServerError:
-		default:
-			t.Fatalf("concurrent answer = %d %s, want 202/400/409/500 only", a.code, a.raw)
-		}
-	}
-	if completed < 1 {
-		t.Fatalf("completed = %d of 6, want at least 1", completed)
-	}
 	if n := rrTombstones(t, db, s.repo); n != 1 {
 		t.Fatalf("tombstones for %s = %d, want exactly 1", s.repo, n)
 	}
-	state, _, ledger := rrTombstone(t, db, s.repo)
-	if state != "complete" {
-		t.Fatalf("contended tombstone = %q, want complete after the burst", state)
+	final := rrSnap(t, db, s)
+	completed, blocked, err := rrCheckBurst(s, got, final)
+	if err != nil {
+		t.Fatalf("same-key burst: %v", err)
 	}
+	_, _, ledger := rrTombstone(t, db, s.repo)
 	// The ledger merge is winner-takes-all (a concurrent completion
 	// attempt no-ops on complete), so fence-attributed leftover counts
 	// vary with fence interleaving. The stable invariant is the scope
@@ -90,56 +68,76 @@ func requireRRLaneContention(t *testing.T, db *retireLiveDB, writer, audit liveR
 	if refScopes != contendedScopes || contendedScopes == "" {
 		t.Fatalf("scope ledger = %q, reference = %q", contendedScopes, refScopes)
 	}
-	if n := db.count(t, `SELECT count(*) FROM ingestion_scopes WHERE scope_id = $1`, s.scope); n != 0 {
-		t.Fatalf("contended scope survived: %d rows", n)
-	}
 	if d := db.deadlocks(t) - deadlocksBefore; d != 0 {
 		t.Fatalf("deadlocks during same-key burst = %d, want 0", d)
 	}
 	t.Logf("contention same-key x6: completed %d, blocked %d, scopes=%s", completed, blocked, contendedScopes)
 
-	r1 := rrSeedRepo(t, db, "o1")
-	r2 := rrSeedRepo(t, db, "o2")
-	r3 := rrSeedRepo(t, db, "o3")
-	overlap := make([]skipAnswer, 2)
-	var wg2 sync.WaitGroup
-	for i, body := range []map[string]any{rrRequest([]string{r1.scope, r2.scope}, "o-key-a"), rrRequest([]string{r2.scope, r3.scope}, "o-key-b")} {
-		wg2.Add(1)
-		go func() {
-			defer wg2.Done()
-			overlap[i] = rrPost(replicas[i], body)
-		}()
-	}
-	wg2.Wait()
 	// Overlapping different-key sets serialize on the open-tombstone
-	// index (one winner per repo; the loser 500s on the bounded
-	// already-open signal), never deadlock. Every repo then converges:
-	// each original key retried on the surviving repos completes its
-	// open rows, and a repo stranded by a gone sibling converges on a
-	// subset retry under its own key.
-	won := 0
-	for _, a := range overlap {
-		switch a.code {
-		case http.StatusAccepted:
-			if entry := rrEntry(t, a); entry["outcome"] != "completed" && entry["outcome"] != "blocked" {
-				t.Fatalf("overlap 202 entry = %v, want completed or blocked", entry)
-			}
-			won++
-		case http.StatusInternalServerError:
-		default:
-			t.Fatalf("overlap answer = %d %s, want 202 or the serializing 500", a.code, a.raw)
-		}
-	}
-	if won < 1 {
-		t.Fatalf("no overlapping request completed: %v %v", overlap[0].raw, overlap[1].raw)
-	}
-	for _, s := range []rrSeed{r1, r2, r3} {
-		rrConvergeRepo(t, replicas[0], db, s, []string{"o-key-a", "o-key-b"})
+	// index (one tombstone per repo), never deadlock. The concurrent
+	// pair races for whichever interleaving core produces (mostly the
+	// masked 500); the sequential pair forces the post-purge 400 and its
+	// no-row repo without any timing assumption.
+	race := rrOverlapLeg(t, db, replicas, "o", true)
+	forced := rrOverlapLeg(t, db, replicas, "q", false)
+	if forced != "winner a, loser 400" {
+		t.Fatalf("sequential overlap = %s, want winner a, loser 400", forced)
 	}
 	if d := db.deadlocks(t) - deadlocksBefore; d != 0 {
 		t.Fatalf("deadlocks during overlap = %d, want 0", d)
 	}
-	t.Logf("contention overlap: serialized (winners %d), every repo converged, zero deadlocks", won)
+	t.Logf("contention overlap: concurrent %s; sequential %s; every repo converged, zero deadlocks", race, forced)
+}
+
+// rrOverlapLeg posts {r1,r2} under key a and {r2,r3} under key b, at
+// once (concurrent) or a then b, then holds both answers and the
+// durable state to core's contract with rrCheckOverlap: one 202 naming
+// exactly its own selectors, the loser's masked 500 or post-purge 400,
+// and every repo's row explained by an answer. Each repo then converges
+// on one sequential retry under the key its expectation names: a
+// completed repo's re-POST is the strict terminal 400, an open row
+// resumes, a repo with no row opens and completes. It returns the
+// observed interleaving.
+func rrOverlapLeg(t *testing.T, db *retireLiveDB, replicas []http.Handler, prefix string, concurrent bool) string {
+	t.Helper()
+	r1, r2, r3 := rrSeedRepo(t, db, prefix+"1"), rrSeedRepo(t, db, prefix+"2"), rrSeedRepo(t, db, prefix+"3")
+	reqs := [2]rrOverlapReq{{key: prefix + "-key-a", seeds: []rrSeed{r1, r2}}, {key: prefix + "-key-b", seeds: []rrSeed{r2, r3}}}
+	var overlap [2]skipAnswer
+	var wg sync.WaitGroup
+	for i, req := range reqs {
+		post := func() {
+			overlap[i] = rrPost(replicas[i], rrRequest([]string{req.seeds[0].scope, req.seeds[1].scope}, req.key))
+		}
+		if !concurrent {
+			post()
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			post()
+		}()
+	}
+	wg.Wait()
+	snap := map[string]rrRowSnap{}
+	for _, s := range []rrSeed{r1, r2, r3} {
+		snap[s.repo] = rrSnap(t, db, s)
+	}
+	expect, err := rrCheckOverlap(reqs, overlap, snap)
+	if err != nil {
+		t.Fatalf("overlap %s: %v\nanswers: %d %s\n%d %s", prefix, err, overlap[0].code, overlap[0].raw, overlap[1].code, overlap[1].raw)
+	}
+	for _, s := range []rrSeed{r1, r2, r3} {
+		a := rrPost(replicas[0], rrRequest([]string{s.scope}, expect[s.repo].key))
+		if err := rrCheckConverge(s, expect[s.repo], a, rrSnap(t, db, s)); err != nil {
+			t.Fatalf("converge %s: %v", prefix, err)
+		}
+	}
+	winner, loser := "a", overlap[1].code
+	if overlap[1].code == http.StatusAccepted {
+		winner, loser = "b", overlap[0].code
+	}
+	return fmt.Sprintf("winner %s, loser %d", winner, loser)
 }
 
 // rrLedgerScopes renders the scope-deletion half of a rows_deleted
@@ -154,31 +152,19 @@ func rrLedgerScopes(t *testing.T, ledger string) string {
 	return fmt.Sprintf("ingestion_scopes=%v", counts["ingestion_scopes"])
 }
 
-// rrConvergeRepo drives one repo to complete: each known key retried on
-// the repo alone resumes its open rows, and a key with no open row and
-// intact scopes opens and completes it. At most one key owns an open
-// row per repo, so this terminates.
-func rrConvergeRepo(t *testing.T, h http.Handler, db *retireLiveDB, s rrSeed, keys []string) {
+// rrSnap reads one repo's single non-readmitted tombstone (the open-repo
+// index allows at most one) and whether its scope still exists.
+func rrSnap(t *testing.T, db *retireLiveDB, s rrSeed) rrRowSnap {
 	t.Helper()
-	for round := range 4 {
-		if state, _, _ := rrTombstone(t, db, s.repo); state == "complete" {
-			return
-		}
-		advanced := false
-		for _, key := range keys {
-			a := rrPost(h, rrRequest([]string{s.scope}, key))
-			if a.code == http.StatusAccepted {
-				if entry := rrEntry(t, a); entry["outcome"] == "completed" {
-					advanced = true
-					break
-				}
-			}
-		}
-		if !advanced {
-			t.Fatalf("round %d: repo %s did not converge (tombstones=%d)", round, s.repo, rrTombstones(t, db, s.repo))
+	snap := rrRowSnap{scope: db.count(t, `SELECT count(*) FROM ingestion_scopes WHERE scope_id = $1`, s.scope) == 1}
+	if n := rrOpenOrComplete(t, db, s.repo); n > 1 {
+		t.Fatalf("repo %s has %d non-readmitted tombstones, want at most 1", s.repo, n)
+	} else if n == 1 {
+		snap.row = true
+		if err := db.admin.QueryRow(db.ctx, `SELECT retirement_id, state, phase FROM repository_retirements
+WHERE repo_id = $1 AND readmitted_at IS NULL`, s.repo).Scan(&snap.id, &snap.state, &snap.phase); err != nil {
+			t.Fatalf("read tombstone for %s: %v", s.repo, err)
 		}
 	}
-	if state, _, _ := rrTombstone(t, db, s.repo); state != "complete" {
-		t.Fatalf("repo %s not complete after convergence", s.repo)
-	}
+	return snap
 }
