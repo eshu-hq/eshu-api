@@ -106,6 +106,20 @@ func storyPayload(factID, kind, scope, generation, observedAt, payload string) s
 // like the L5 seed builder does.
 func repositoriesStorySeed() *repositoriesPGSeed {
 	seed := repositoriesContextSeed()
+	// Strip the five 1 MiB L4 /content cap-truncation blobs inherited
+	// from repositoriesContentBSeed: /story does not test 1 MiB file
+	// truncation, and BuildRepositoryControllerArtifacts runs
+	// parser.ExtractGroovyPipelineMetadata over every listed file's
+	// content, turning each /story serve into ~5s of regex work under
+	// -race. Keeping the rows with short bytes preserves file counts,
+	// language buckets, and every PG/graph statement total.
+	for i, row := range seed.files["repo-current"] {
+		if content, ok := row[3].(string); ok && len(content) > 4096 {
+			cloned := append([]any(nil), row...)
+			cloned[3] = "l4-cap-fixture"
+			seed.files["repo-current"][i] = cloned
+		}
+	}
 	addFile := func(repo, path, sha, content, lang string) {
 		seed.files[repo] = append(seed.files[repo], []any{
 			repo, path, sha, content, "hash-" + path, int64(10), lang, "",
