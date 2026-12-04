@@ -172,6 +172,12 @@ columns to `internal/packageregistryread.Grants` and re-pins if its
 census finds a Content read. Until then `correlations` and
 `dependency-chains` must not flip.
 
+Resolved by #248 (see its Outcome section): yes. Every
+`repository_id` value that is not a canonical id reads
+`ingestion_scopes` (`scope_id`, `scope_kind`, `payload`) through the
+Content catalog. The grant manifest and the digest pin now cover that
+read for both routes that resolve a selector.
+
 ## Outcome (#252 packages/count, pilot leaf)
 
 #252 flips `GET /api/v0/package-registry/packages/count` behind
@@ -704,3 +710,154 @@ the other two (`correlations`, `dependency-chains`) keep forwarding.
   read-only graph query and one read-only existence probe.
 - Rollback: unset the flag. No data migrates; the forward returns byte
   for byte (OFF leg of the dual differential).
+
+## Outcome (#248 correlations)
+
+#248 flips `GET /api/v0/package-registry/correlations` behind
+`ESHU_API_PACKAGE_REGISTRY_COMPUTE`: one `case` in
+`packageRegistryWaveTerminal` (`api/package_registry_compute.go`),
+with the leaf code in `api/package_registry_compute_correlations.go`
+(`servePackageRegistryCorrelationsRouted`,
+`servePackageRegistryCorrelationsLocal`). It is the sixth flipped
+route of the family (after #252 count, #253 inventory, #251 packages,
+#254 versions, and #249 dependencies) and the first one that resolves
+a repository selector; the remaining one (`dependency-chains`) keeps
+forwarding.
+
+- Store class: graph + PG + Content, `needsDB=true`. The L0 table
+  lists this row as PG plus selector resolution. The pinned handler
+  (`internal/query/package/registry/correlation_handler.go`
+  `listCorrelations`, lines 40-132) answers the 400s first (limit at
+  52-55, missing selector at 56-61). The shared key resolves
+  `AllScopes` (`querycontract/repository_authz_context.go:26-27`), so
+  the empty-access branch (62-66) is never taken. The handler then
+  resolves the selector through
+  `selector.ResolveForRequestWithAccess(h.Neo4j, h.Content, ...)`
+  (67-78), reads the correlation store (93-105,
+  `correlations.go:214-246`, active-generation filter `:220-225`), and
+  attaches the collector readiness probe. The probe reads
+  `collector_instances` only when the page is empty (125).
+- Content-leg finding (the deferred item). The library builds
+  `Content` from the same pool as the correlation store: with
+  `deps.DB` set, `serve_router.go:98-106` wires
+  `NewContentReaderWithReadStore(reader)`, and `serve_router.go:322-328`
+  hands it to the package registry handler. With a nil DB, `Content`
+  is nil. `ResolveExactForAccess` (`selector/selector.go:186-294`)
+  behaves as follows, per selector form:
+  - `package_id` only, or an empty or blank `repository_id`: returns
+    at once (193-196). No catalog read and no graph read.
+  - Canonical id (`repo://`, `repo-`, `repository:`,
+    `LooksCanonicalRepositoryID` 392-396): returns the id after
+    `AllowsRepositoryID` (197-202), which is always true for
+    all-scopes. No catalog read and no graph read.
+  - Any other value (a name, path, local path, remote URL, repo slug,
+    or scope id): calls `content.MatchRepositories` (204-218). That is
+    `content_reader_repository_catalog.go:147-200`, one SELECT over
+    `ingestion_scopes` reading `scope_id`, `scope_kind` (the
+    `scope_kind = 'repository'` predicate), and `payload` (the
+    `repo_id`, `id`, `name`, `repo_name`, `repo_slug`, `path`,
+    `local_path`, and `remote_url` JSONB subfields). One catalog match
+    resolves the selector. More than one answers the 409 ambiguity
+    body. Zero matches fall through to the graph `(:Repository)`
+    lookup (220-291), with no access predicate for all-scopes
+    (`repository_authz.go:131-159`). The graph lookup resolves, answers
+    409, or answers 404.
+  - A scope id is a catalog SQL match (`scope_id = $1`, line 165), but
+    `CatalogMatches` has no scope-id basis (`selector.go:428-447`). So
+    a scope-id selector reads the catalog and then the graph. It
+    resolves only if the graph knows that value.
+  - A catalog read failure answers the fixed 500 `repository selector
+    lookup failed` (206-208, `writeResolveFailure` 337-353).
+- Grants. The catalog read needs `ingestion_scopes.scope_kind` and
+  `ingestion_scopes.payload`, which the vehicle manifest lacked.
+  `internal/packageregistryread/grants.go` extends the
+  `ingestion_scopes` row additively from (`active_generation_id`,
+  `scope_id`) to (`active_generation_id`, `payload`, `scope_id`,
+  `scope_kind`). `payload` is `jsonb` (`001_ingestion_scopes.sql`), so
+  the probe's existing shape check covers it without a probe change.
+  `grants_test.go` pins the rendered statement. `grants_pin_test.go`
+  adds 5 digests, moving the census from 27 to 32 files:
+  `content_reader.go`, `content_reader_repository_catalog.go`,
+  `selector/selector.go`, `querycontract/repository_authz.go`, and
+  `querycontract/repository_authz_context.go`. The selector and the
+  access-context file join `legDispatchSources`. The same selector
+  call sits in `dependency_chains_handler.go:74-78`, so this grant
+  also covers the #250 catalog leg.
+- Boot posture unchanged (`cmd/eshu-api`, `server.go`, and `boot.go`
+  untouched): the library mux exists only when the boot built it over
+  both the graph and the probed reader pool, so `Content` is always
+  non-nil on the served lane. **Grant before deploy:** a role
+  provisioned from the vehicle manifest probes `incompatible`
+  (missing `ingestion_scopes.payload` and `ingestion_scopes.scope_kind`).
+  That keeps the whole lane on the local 503 until the role is
+  re-granted and the process restarted.
+- Why `needsDB=true`: a poolless library answers a `package_id`
+  request with a 500, because its correlation store has no database.
+  It also skips the catalog leg for a name selector, because its
+  `Content` is nil. Core answers neither shape.
+  `TestPackageRegistryCorrelationsReadiness/db_unready` pins the 500
+  as the premise. It then proves the gate answers the local 503 on
+  every spelling and selector form, with no library contact. Mutating
+  the leaf to `needsDB=false` fails that test.
+- Parity (`api/package_registry_correlations_parity_test.go`, with
+  the scripted world in
+  `api/package_registry_correlations_world_test.go`). Each leg runs
+  the library over the same scripted world: the correlation facts,
+  the Content catalog, the graph `(:Repository)` nodes, and the
+  collector probe. The ON lane is compared to the direct mount, and
+  the flag-OFF forward to a core origin running that library is
+  compared to ON, with per-leg core-origin counting. The corpus
+  covers every selector form: `package_id` alone; canonical
+  `repository:` and `repo-` ids; a catalog name, path, and padded
+  name; a graph-only name; `package_id` with `repository_id`;
+  `relationship_kind`; the `after_correlation_id` keyset with
+  `next_cursor` and the last page; truncation, including a window
+  holding a fact the typed decode drops (`truncated` and the cursor
+  come from the raw fetch); max limit 200; both Accepts; the
+  trailing-slash twin; and the v1 alias. It also covers the 400s
+  (missing, zero, negative, over-max, and non-numeric `limit`; no or
+  blank selector), the selector 404 (unknown repository; scope id
+  with no graph match), and the selector 409s (catalog ambiguity and
+  graph ambiguity). The empty page runs for each selector form over
+  four collector worlds: configured, not configured, another kind
+  only, and a failing probe. Store errors are covered too: the
+  correlation read fails as a fixed 500; the catalog read fails as a
+  fixed 500 only for a selector that reaches it, while `package_id`
+  and canonical ids still answer 200; the graph selector read fails
+  as a fixed 500; a graph deadline answers its 5xx verdict. No error
+  case leaks backend text. `TestPackageRegistryCorrelationsSelectorLegs`
+  pins which legs each selector form reaches, and the resolved id the
+  correlation read receives.
+- Deny, flag-OFF identity, zero-core, budget
+  (`api/package_registry_correlations_zero_test.go`). Foreign and
+  session callers relay to core explicitly. Junk and no credential
+  take the standing 401 with no core contact. The library is never
+  entered by those classes on any of the four spellings. Authorizer
+  allow and deny observations and their dispatch outcomes are pinned.
+  With the flag OFF, every spelling and selector form forwards
+  exactly once, and the bytes come back untouched. `RouteClaim{shared-key}`
+  for `Server.servePackageRegistryCorrelationsLocal` is asserted with
+  `AssertNoCorePath`. The runtime proof keeps the core counter, the
+  stub core, and the `http.DefaultTransport` tripwire at zero. It also
+  shows the catalog, correlation, and probe reads hitting the local
+  Postgres world, and the neo4j store span appearing only for the
+  graph-fallback selector. Unready graph, unready pool, and an absent
+  library each answer the not-configured 503 (`local_503`). Budget
+  expiry answers the fixed 503 with `Retry-After: 1`
+  (`local_retryable_503`).
+- Telemetry: no new metric or span. The library span
+  `query.package_registry_correlations` is observed on the ON leg.
+  The dispatch outcome and the family authorizer observation ride
+  `servePackageRegistryLocalAs`.
+- Latency (`api/package_registry_correlations_bench_test.go`, 2000
+  iterations x3, dest side only, fixed-body library against stub
+  core): local cost about 7 times less than the relay on the
+  development host (6.0-6.3 vs 44.3-45.1 us/op); the ordering is the
+  claim, absolute figures are host-relative. See `docs/w5-latency.md`.
+  Absolute numbers depend on the deferred live proof.
+- Read-only: the flipped path performs no writes.
+- Rollback: unset the flag. No data migrates.
+- Not closed here: the live least-privilege proof (a role holding
+  only `Grants` serving this route against live Postgres and the
+  graph) is listed in "Deferred live proof (all package-registry
+  leaves)".
