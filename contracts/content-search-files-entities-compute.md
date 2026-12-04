@@ -19,6 +19,8 @@ Ruled condition for all four content search flags, verbatim from
 Upstream defect: <https://github.com/eshu-hq/eshu/issues/12063>. These two routes emit no such
 record at the current pin; the condition applies to their flags all the same.
 
+Enablement also requires: `ESHU_QUERY_PROFILE` is unset or `production` on core-api; otherwise every enveloped content answer differs from core's in `truth.profile`.
+
 ## What changes
 
 With `ESHU_API_CONTENT_FILES_SEARCH_COMPUTE` or `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE` on,
