@@ -389,16 +389,18 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`. Each per-operation
 
 - Flags off: `TestContentFlippedRoutesLive` sets each flag to `false`. Each row forwards once,
   matches a server with no content wiring byte for byte, and builds no library.
-- Flag on with core unreachable: the same test shows every row comes from the library, with zero core contact and the
-  same status, headers and body as the forward, `Deprecation: true` and `Sunset` asserted on both (framing excepted: see
-  "Declared framing delta" in `contracts/content-point-reads-wave.md`). Rollback is the exact inverse of the flag for
-  `/api/v0/` with equal `ESHU_API_V0_SUNSET_DATE` only; see the declared delta under "Env mirroring".
-- Subtree spellings: the wave registers each twin as a subtree pattern, so `POST <route>/x` and `<route>/x/y` reach the
-  local lane. It answers core's standard `404 page not found` (net/http's `text/plain` body and `X-Content-Type-Options:
-  nosniff`) without reaching the library, byte for byte what the forward relays (framing excepted: see "Declared framing
-  delta" in `contracts/content-point-reads-wave.md`) (`TestContentFlippedRoutesLive` subtree subtest,
-  `TestContentDifferentialLive` every-flag-on subtest, `TestContentLocalSubtreeAnswersCoreNotFound` for every route in
-  the table, search routes included).
+- Flag on with core unreachable: the same test shows every row comes from the library, with zero
+  core contact and the same status, headers and body as the forward, `Deprecation: true` and
+  `Sunset` asserted on both (framing excepted: see "Declared framing delta" in
+  `contracts/content-point-reads-wave.md`). Rollback is the exact inverse of the flag for `/api/v0/`
+  with equal `ESHU_API_V0_SUNSET_DATE` only; see the declared delta under "Env mirroring".
+- Subtree spellings: the wave registers each twin as a subtree pattern, so `POST <route>/x` and
+  `<route>/x/y` reach the local lane. It answers core's standard `404 page not found` (net/http's
+  `text/plain` body and `X-Content-Type-Options: nosniff`) without reaching the library, byte for
+  byte what the forward relays (framing excepted: see "Declared framing delta" in
+  `contracts/content-point-reads-wave.md`) (`TestContentFlippedRoutesLive` subtree subtest,
+  `TestContentDifferentialLive` every-flag-on subtest, `TestContentLocalSubtreeAnswersCoreNotFound`
+  for every route in the table, search routes included).
 - Credentials: scoped token, OIDC bearer and session cookie relay once with core's bytes. No
   credential and a junk cookie get the dest 401 with no core or library contact.
 - Unset DSN: the route answers the local 503 with no `Retry-After` and no forward.
@@ -444,10 +446,10 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`. Each per-operation
   `content_files`, 4,496 on `content_entities`) for 13,488 calls (12,288 timed plus 1,200
   warm-up), so every call reached PostgreSQL.
 
-  Two runs at `1df0d86`, local lane first, then relay first
-  (`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`), on a quiet 16-vCPU Neoverse-V3 host (1-minute load
-  average under 0.9), PostgreSQL `ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267a…` in Docker
-  on loopback. The command is in the test's doc comment. Each table cell is run 1 / run 2.
+  Two runs at `1df0d86` (measured as `3e2cec2` before a rebase; same patch), local lane first, then
+  relay first (`ESHU_CONTENT_LATENCY_RELAY_FIRST=1`), on a quiet 16-vCPU Neoverse-V3 host (1-minute
+  load average under 0.9), PostgreSQL `ghcr.io/eshu-hq/ci-postgres-alpine@sha256:0115267a…` in
+  Docker on loopback. The command is in the test's doc comment. Each table cell is run 1 / run 2.
 
   | op | max conns | callers | local p50 ms | local p95 ms | relay p50 ms | relay p95 ms | reader WaitCount | reader WaitDuration | ref MaxIdleClosed |
   | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

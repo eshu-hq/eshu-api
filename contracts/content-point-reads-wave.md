@@ -111,12 +111,16 @@ so `/api/v1/` callers lose both headers when a flag goes on. Follow-up:
 standard `404 page not found` on both sides, the local lane with no
 core or library contact.
 
-Declared framing delta (proved by `TestContentFlagChangeAltersOnlyFraming`). In this contract
-"byte for byte" covers status, body and every response header except the message-framing fields
-`Content-Length` and `Transfer-Encoding`. The forward flushes as it relays and drops core's length
-(`api/dispatch.go`), so over HTTP/1.1 it answers `Transfer-Encoding: chunked` with no
-`Content-Length`. The local lane does not flush, so net/http frames it as it frames core-api's own
-answer: `Content-Length` for small bodies, chunked for large ones. On this axis a flag change
+Declared framing delta (proved by
+`TestContentFlagChangeAltersOnlyFraming`). In this contract "byte for
+byte" covers status, body and every response header except the
+message-framing fields `Content-Length` and `Transfer-Encoding` (`Date`,
+which differs between any two responses, is not compared either). The
+forward flushes as it relays and drops core's length
+(`api/dispatch.go`), so over HTTP/1.1 it answers `Transfer-Encoding:
+chunked` with no `Content-Length`. The local lane does not flush, so
+net/http frames it as it frames core-api's own answer: `Content-Length`
+for small bodies, chunked for large ones. On this axis a flag change
 changes framing and nothing else.
 
 ## Per-family record
