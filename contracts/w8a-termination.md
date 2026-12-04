@@ -241,17 +241,10 @@ two status rows under their own census.
 
 ## Spec posture
 
-The 16 W8a routes mount natively, but their Decision 5(c)
-fragments stay core-side for this lane: each fragment is shaped as
-a mid-list entry of its own assembled document, so a byte-identical
-satellite port cannot concatenate mid-list — and a re-shaped
-satellite subset would break the verbatim-port rule
-`scripts/check-parity.sh` gates. The routes are therefore disclosed
-spec absences (the same posture the Compare gap-04 lane records),
-pinned by `TestSpec_W8aStaysDisclosedAbsent`. A follow-up
-spec-port lane claims the keys when core re-shapes a fragment or
-the lane ports it entry-shaped; until then the served document is
-unchanged by this lane.
+The served OpenAPI document includes the W8a routes, pinned by
+`TestSpec_ServesW8aWave` (`openapi/spec_w8a_test.go`). The lane first
+shipped them as disclosed absences; serving the full route surface
+from the spec file replaced that.
 
 ## Rollback
 
