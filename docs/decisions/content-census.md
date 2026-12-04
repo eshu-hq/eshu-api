@@ -3,8 +3,10 @@
 **Status** — design and census only. Nothing in this record is built, granted, enabled or proven
 live. It records the binding design ruling ([eshu-api#69 comment
 7397169629](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7397169629)) and the read
-surface the later PRs must match. All seven routes still relay to core. A lane that moves must diff
-against these tables and update them in the same change.
+surface the later PRs must match. A later [ruling
+amendment](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7397641178) is recorded
+verbatim in the sections it changes. All seven routes still relay to core. A lane that moves must
+diff against these tables and update them in the same change.
 
 **Pins** (`go.mod`) — `github.com/eshu-hq/eshu/go/coreserve v0.8.0` and `github.com/eshu-hq/eshu/go`
 `v0.0.0-20261202222436-ee2db95fe2ec`. Source paths below are relative to the second module; `Q/`
@@ -25,7 +27,7 @@ means `internal/query/`.
    code-content pool is not reused: it is graph-coupled and over-granted.
 3. **Flags.** One per operation; any one on opens the shared pool and mux. `1`/`true` parsing,
    canonical list pinned by test. A flag whose leaf has not merged keeps the forward.
-4. **Env.** See "Env mirroring".
+4. **Env.** Replaced by the amendment; see "Env mirroring".
 5. **PRs.** PR-0 this census. PR-1 pool, grants, probe, flags, boot, mount seam (no route flipped),
    `live-postgres-content` CI job, budget arithmetic. Then in parallel: PR-2 point reads (#404,
    #403, #401), PR-3a files and entities search (#405, #402), PR-3b dockerfile-installs and
@@ -35,10 +37,28 @@ means `internal/query/`.
 
 ### Panic containment (binding arbiter ruling, added after the census)
 
+Recorded on `eshu-hq/eshu-api#403`:
+[comment 7397397770](https://github.com/eshu-hq/eshu-api/issues/403#issuecomment-7397397770) and
+[comment 7397558548](https://github.com/eshu-hq/eshu-api/issues/403#issuecomment-7397558548).
+
 #403 ships with generic panic containment in the shared content local-serve function, covering all
 seven ops: recover; if nothing was written, answer a fixed local 500 in the standard envelope, else
-abort the connection. Emit one log, span error and counter, none carrying the panic value text. No
-dest-side range check and no pin bump. Other lanes' missing recovery is `eshu-hq/eshu-api#702`.
+abort the connection. The fixed message names no store, input or panic text. Emit one error log,
+one span error and one counter increment labelled by route only; the log carries the panic's Go
+type and stack frames, not the panic value text. No dest-side range check and no pin bump. Other
+lanes' missing recovery is `eshu-hq/eshu-api#702`.
+
+### Shared-key identity lookup (binding ruling amendment)
+
+**Shared-key identity lookup (carve-out).** core-api runs its scoped-token chain before the shared-key compare, so a shared-key request to core performs a PostgreSQL identity-token lookup. The local content lane judges only the shared key and performs no identity lookup. Three behaviours therefore differ, by design: (1) while the identity store is unavailable, core answers 503 and appends a `DecisionUnavailable` governance row, and the local lane answers from the content pool and appends no row; (2) on any other identity-store error, core answers 401 and appends a denial row, and the local lane answers normally; (3) if the shared key's value is also an issued scoped token (identity table, OIDC, or file registry), core serves the request as that scoped principal and the local lane serves it as the shared principal. Parity claims for the content lane exclude these three cases. The local lane appends no governance-audit rows in any case.
+
+The content mux keeps no scoped-token resolver and nil audit. Dark merge needs the text above in the census and each content PR body, plus the tests below.
+
+**Before any content flag is turned on live**, record on this issue: owner acceptance of the carve-out; a read-only check that the shared key's token hash is absent from the identity token table and the key is absent from `ESHU_SCOPED_TOKENS_FILE` on the target deployment; and whether operators alert on `DecisionUnavailable` rows or `eshu_dp_auth_identity_store_unavailable_total` for content traffic.
+
+"The tests below" are listed in "Proof checklist". At the pin, `Q/auth.go` runs the resolver before
+the shared-key compare. Sibling lanes that skip
+the lookup without declaring it are `eshu-hq/eshu-api#704`.
 
 ### Dependency the ruling does not list
 
@@ -55,15 +75,20 @@ boot must also set `APIKey` and `AuthEnforcementConfigured`, as `cmd/eshu-api/im
   `api/content_search_terminate.go`): shared key terminates; any other bearer (scoped token, OIDC)
   or a session cookie relays to core; no credential or a junk cookie gets the local 401. Only the
   shared-key leg moves.
-- **Audit** — core appends **no** audit row for a successful shared-key content read.
-  `authMiddlewareWithRoutePolicy` (`Q/auth.go`) records denials only on this path (its allowed-read
-  appender is nil for this constructor and applies to scoped bearers only), and `Q/contentread` has
-  no audit call. So `GovernanceAudit` nil loses nothing for this credential class.
+- **Audit** — core appends **no** audit row for a successful shared-key content read. On this path
+  `authMiddlewareWithRoutePolicy` (`Q/auth.go`) records denial rows and, when the identity store is
+  unavailable, a `DecisionUnavailable` row; its allowed-read appender is nil for this constructor
+  and applies to scoped bearers only, and `Q/contentread` has no audit call. So `GovernanceAudit`
+  nil loses nothing on a successful read. The rows core appends on identity-store errors are not
+  appended locally (see "Shared-key identity lookup").
 - **Consistency** — primary only. Replica routing is deferred.
 - **Read-only enforcement** — `OpenPinnedWith` does **not** force read-only sessions. The pin
   refuses a superuser, a standby and a read-only server (`internal/adminwrite/pin.go`) and sets
   `search_path`; it sets no `default_transaction_read_only`. Write refusal rests on the grants
-  alone.
+  alone. **Do not set `default_transaction_read_only=on`** on the role or the DSN to compensate:
+  the pin's read-write check (`ValidateConnectTargetSessionAttrsReadWrite`, pgx v5.13.0
+  `pgconn/config.go`) runs `show transaction_read_only` on every physical connection and refuses
+  `on`, so the pool would never get a connection.
 - **Pool** — `content_read` for every op. A failed store read answers a fixed 500; missing
   substring-index readiness (SQLSTATE 55000) answers 503 on the search paths that check it.
 
@@ -100,11 +125,16 @@ has the selector read above unless stated.
 
 - Same statement, columns, transaction and timeout as #404. The slice happens in Go
   (`ContentReader.GetFileLines`).
-- Limits: `start_line < 1` becomes 1; `end_line < 1` or past the end becomes the last line;
-  `start_line` past the end returns empty content with `line_count` 0.
+- **Split count** (the library's "line count", and what "within the file" means below):
+  `len(strings.Split(content, "\n"))`. When content ends in a newline it is the stored
+  `line_count + 1`.
+- Limits: `start_line < 1` becomes 1; `end_line < 1` or greater than the split count becomes the
+  split count; `start_line >= split count + 1` returns empty content with response `line_count` 0.
 - **Defect in the pinned library** (`eshu-hq/eshu#12041`): `GetFileLines` panics when
-  `1 <= end_line <= start_line - 2` with `start_line <= line count`. `end_line == start_line - 1`
-  returns empty content and does not panic, and `start_line` past the file takes the empty branch.
+  `1 <= end_line <= start_line - 2` with `start_line <= split count`. So on a newline-terminated
+  file `start_line = line_count + 1` is **inside** the panic set. `end_line == start_line - 1`
+  returns empty content and does not panic, and `start_line >= split count + 1` takes the empty
+  branch.
   Reproduced on v0.8.0 through `NewCoreServeMux` with `start_line` 5, `end_line` 2. Today the relay
   answers eshu-api's 503 "core is unavailable" (`api/dispatch.go`, from the code; not run live).
 - Parity claim the lane must prove (not yet proven):
@@ -221,6 +251,12 @@ gives a local 503 through the boot probe. A 42501 raised at request time (probe 
 after boot) maps to the library's fixed 500, not 503. Whether any deployment revokes `PUBLIC` is
 unverified.
 
+**Best-effort exception.** The unscoped files search re-reads snippets best-effort
+(`Q/content_reader_search_snippets.go`, lines 128-180). `content` is the one column only that
+re-read needs on this path. Without its `SELECT` (probe bypassed, or a revoke after boot), that
+request answers 200 with snippets omitted, a `search snippet enrichment degraded to omission` warn
+log and a span error, not 500.
+
 ## Pool budget block
 
 - **Ceilings** — default 2, minimum 2, primary line. Design values, not measured.
@@ -252,18 +288,18 @@ session, or a missing grant (found by the boot probe) answers a local 503, never
 
 ## Env mirroring
 
-- The mux's getenv serves only `ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER` for this path. Accepted
-  (`internal/searchembedruntime/config.go`; surrounding space trimmed, case-sensitive): unset,
-  `hash`, `local_hash`, `auto_hash`. With no profiles passed, unset leaves the embedder off and the
-  other three select the local hash embedder. Any other value, `auto` included, is a constructor
-  error; with a content flag on it refuses boot.
-- Non-empty `ESHU_SEMANTIC_PROVIDER_PROFILES_JSON`: files and entities search answer local 503 with
-  one error log; never passed to the mux. (Stricter than core, which selects an explicit
-  `hash`/`local_hash` embedder before reading profiles.)
-- `ESHU_CONTENT_SEARCH_BUDGET_MS` is not wired; `core-api` does not apply it either (only
-  `eshu-local-api` does), so both run 2000 ms (`eshu-hq/eshu#12043`).
-- Rerank and `rank_cursor` parity need matching embedder values on both deployments. Core must run
-  the `production` profile.
+**Env mirroring (replaces item 4).** The mux reads only `ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER`. `ESHU_SEMANTIC_PROVIDER_PROFILES_JSON` is never passed to the mux. Files and entities search answer local 503, with one error log at boot, only when the registry is non-empty and the embedder value is unset or blank after trimming. With `hash`, `local_hash`, or `auto_hash`, both searches are served locally whatever the registry holds. An invalid embedder value with a content flag on refuses boot. `ESHU_CONTENT_SEARCH_BUDGET_MS` is not wired. Rerank and `rank_cursor` parity requires equal rerank enablement on both deployments, not equal values: both values in `{hash, local_hash, auto_hash}` in any mix, or both unset with no provider profile selected on core. Core must run the production profile. Operator remedy for the blocked case: set `auto_hash` on both deployments.
+
+Source facts at the pin:
+
+- `ConfigFromEnv` (`internal/searchembedruntime/config.go`) trims the embedder value and is
+  case-sensitive. Any value other than unset, `hash`, `local_hash` or `auto_hash` (`auto` included)
+  is a constructor error.
+- `newCoreContentHybridRanker` (`Q/serve_adapters_data.go`) reads only whether the config is
+  enabled and then builds the same local hash ranker. That is why content rerank parity needs equal
+  enablement, not equal values.
+- `core-api` does not apply `ESHU_CONTENT_SEARCH_BUDGET_MS` either (only `eshu-local-api` does), so
+  both run 2000 ms (`eshu-hq/eshu#12043`).
 - `core-api` adds Deprecation and Sunset headers in outer middleware, not in the library mux.
   eshu-api has its own (`api/deprecation.go`); the differential must confirm they match.
 
@@ -286,22 +322,32 @@ session, or a missing grant (found by the boot probe) answers a local 503, never
 - [ ] Live differential on status, headers, body: success, 400, 404, selector errors, denials, line
       clamps, empty ranges, limit, offset, cursor, truncated, budget partials, rerank on and off,
       `rank_cursor` start, resume, 409 and unsupported, trailing slash. Normalize only `elapsed_ms`,
-      `overrun_ms`, `Server-Timing` values.
+      `overrun_ms`, `Server-Timing` values. The three shared-key identity-lookup cases are excluded.
 - [ ] Grants sufficient; no write privilege. The necessity sweep, per column and function, asserts
       the probe verdict naming the missing object and, with the probe bypassed, a request-time 500
-      (42501).
+      (42501). Exception: `content` on the unscoped files search answers 200 with snippets omitted
+      and the warn log.
 - [ ] Local 503, never a forward: unset DSN, superuser, standby, and (via the boot probe) missing
       grant and revoked `EXECUTE`.
 - [ ] Panic carve-out: a test pins that the reference mux panics, so a fixed pin fails it; the local
       lane answers the fixed 500 with zero core hits; flag off answers the relay's 503.
-- [ ] `end_line == start_line - 1` and `start_line` past the line count are in the parity matrix.
+- [ ] `end_line == start_line - 1` and `start_line >= split count + 1` are in the parity matrix.
+- [ ] On a newline-terminated file, `start_line = line_count + 1` with
+      `1 <= end_line <= start_line - 2` is tested as a panic carve-out case.
 - [ ] A recovered panic emits one log, span error and counter with no panic value text; a panic after
       the first write aborts the connection.
 - [ ] Per-op p50/p95 local against relay; pool waits at 2 and 4 connections.
 - [ ] Spans, metrics, logs, with a canary proving no body values leak.
-- [ ] Governance-audit row count unchanged.
+- [ ] The local lane appends no governance-audit row.
 - [ ] Flag off restores the forward byte for byte.
 - [ ] `live-postgres-content` runs and fails on skip.
+
+Added by the ruling amendment:
+
+**Added proof:** the content mux gets nil resolver and nil audit and a shared-key request calls no resolver; a characterisation test that `NewCoreServeMux` with an erroring resolver rejects a shared-key request at the pin (or cite `auth.go` if the sentinel is not exported); a table test over embedder value by registry presence; a hermetic rerank-equivalence test across the three enabled values and unset.
+
+`coreserve v0.8.0` exports no identity-store-unavailable sentinel, so for the 503 branch cite
+`Q/auth.go`.
 
 An offline probe of v0.8.0 (recording SQL driver, `Graph` nil), run while writing this census and
 not part of the repository, confirmed the statement order per route, the 401 without `APIKey` and
@@ -321,4 +367,5 @@ the line-range panic. It proves no grant, plan or live behavior.
 
 Epic `eshu-hq/eshu-api#69`; ops `#400`-`#406`; design ruling in the Status link. Follow-ups:
 `eshu-hq/eshu#12041` (line-range panic), `eshu-hq/eshu#12043` (budget env), `eshu-hq/eshu-api#702`
-(lane panic recovery). Format precedent: `code-flow-census.md`. This record changes no behavior.
+(lane panic recovery), `eshu-hq/eshu-api#704` (sibling lanes skip the identity lookup). Format
+precedent: `code-flow-census.md`. This record changes no behavior.
