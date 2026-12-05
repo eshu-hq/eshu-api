@@ -58,7 +58,8 @@ func (s *Server) serveW8bPGLocalAs(w http.ResponseWriter, r *http.Request, allSc
 	if s.telemetry != nil {
 		s.telemetry.observeAuthorizer(family, decisionAllow)
 	}
-	if r.Method != cfg.method || (r.URL.Path != cfg.routePath && r.URL.Path != cfg.routePath+"/") {
+	methodAllowed := r.Method == cfg.method || (cfg.method == http.MethodGet && r.Method == http.MethodHead)
+	if !methodAllowed || (r.URL.Path != cfg.routePath && r.URL.Path != cfg.routePath+"/") {
 		sw := supplyChainStatusWriter{ResponseWriter: w}
 		start := time.Now()
 		http.NotFound(&sw, r)
