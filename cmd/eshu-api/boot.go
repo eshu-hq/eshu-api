@@ -402,11 +402,11 @@ func (s *server) build() (*boot, error) {
 	// provider-profiles block, and a set DSN it opens the search reader
 	// pool, the fifteenth primary-line term (validating the fifteen-term
 	// prefix), after the content reader (cmd/eshu-api/search_boot.go,
-	// cmd/eshu-api/search_reader_boot.go) and before Wave 2's manifest
-	// reader (sixteenth term), correlations reader (seventeenth term),
-	// and incident reader (eighteenth term, all via
-	// reservePrimaryLinePool) and the codeowners reader (nineteenth and
-	// final term).
+	// cmd/eshu-api/search_reader_boot.go) and before the work-items
+	// reader (sixteenth term), service-catalog reader (seventeenth term),
+	// Wave 2's manifest (eighteenth), correlations (nineteenth), and
+	// incident (twentieth) readers via reservePrimaryLinePool, and the
+	// codeowners reader (twenty-first and final term).
 	b.searchReader = newSearchReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applySemanticSearchCompute(srv, os.Getenv, s.apiKey, b.searchReader.source, buildSearchMux, s.log); err != nil {
 		return fail(err)
@@ -415,6 +415,21 @@ func (s *server) build() (*boot, error) {
 	// (cmd/eshu-api/graph_entities_boot.go): Neo4j-only over the shared
 	// graph source (zero PG, zero poolbudget delta).
 	if err := applyGraphEntitiesCompute(srv, os.Getenv, s.apiKey, graph, supplyChains, s.log); err != nil {
+		return fail(err)
+	}
+	// The work-items evidence (#313) and service-catalog (#276) lanes ride
+	// dark behind their own flags; ON opens their dedicated reader pools
+	// as the sixteenth and seventeenth primary-line terms (validating the
+	// sixteen-term and seventeen-term prefixes) before Wave 2's manifest
+	// (eighteenth), correlations (nineteenth), and incident (twentieth)
+	// readers via reservePrimaryLinePool and the codeowners reader
+	// (twenty-first and final term).
+	b.workItemReader = newWorkItemReaderRuntime(b, srv, os.Getenv, s.log)
+	if err := applyWorkItemEvidenceCompute(srv, os.Getenv, s.apiKey, b.workItemReader.source, supplyChains, buildWorkItemMuxForFlag, s.log); err != nil {
+		return fail(err)
+	}
+	b.serviceCatalogReader = newServiceCatalogReaderRuntime(b, srv, os.Getenv, s.log)
+	if err := applyServiceCatalogCompute(srv, os.Getenv, s.apiKey, b.serviceCatalogReader.source, supplyChains, buildServiceCatalogMuxForFlag, s.log); err != nil {
 		return fail(err)
 	}
 	// The Wave 2 route lanes (#268, #440, #244, #246, #233, #245, #431)
@@ -446,7 +461,7 @@ func (s *server) build() (*boot, error) {
 	// ESHU_API_CODEOWNERS_COMPUTE. ON builds the codeowners library mux
 	// only when both the shared graph source and the probed codeowners
 	// reader pool are ready; it runs after applyWaveComputeLanes so its
-	// reader pool is the nineteenth and final primary-line term
+	// reader pool is the twenty-first and final primary-line term
 	// (cmd/eshu-api/codeowners_boot.go,
 	// cmd/eshu-api/codeowners_reader_boot.go).
 	b.codeownersReader = newCodeownersReaderRuntime(b, srv, os.Getenv, s.log)

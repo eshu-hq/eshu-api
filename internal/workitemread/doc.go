@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package workitemread owns the work-item evidence reader pool and the
+// least-privilege grant manifest of its role (eshu-hq/eshu-api#313;
+// record docs/decisions/work-items-census.md): one pool for
+// GET /api/v0/work-items/evidence, handed to the pinned
+// coreserve.NewCoreServeMux as CoreServeDeps.DB, which builds core's
+// work-item store and handler from it. No boot wiring lives here: the
+// boot step is cmd/eshu-api/workitem_boot.go. It opens this pool only
+// when ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE is on, ESHU_QUERY_PROFILE is
+// blank or production, a shared key is configured, and the DSN is set.
+// Before opening it, the boot checks the fifteenth primary-line
+// poolbudget term (after the content reader); after opening it, the boot
+// probes the role and builds the mux only after a compatible probe. This
+// package serves only behind that flag, dark by default.
+//
+// The reads themselves are core's: the library mux runs core's work-item
+// handler at the pinned parent, so this package keeps no copy of any
+// query. What the host owns here:
+//
+//   - The pool. One lazily connecting, primary-pinned *sql.DB opened
+//     through adminwrite.OpenPinnedWith, so the superuser, standby, and
+//     read-only refusals and the forced search_path=public have one
+//     implementation. The pin forces no read-only session: write
+//     refusal rests on the grants alone (the live proof checks it).
+//     Every statement emits one "work item read" postgresql/read span
+//     (codeflowread's connector shape). Connect errors are a
+//     ConnectError with fixed text and a closed reason, counted by the
+//     boot on the work_items_read pool label.
+//   - The grant manifest (Grants) and boot probe (Probe). coreserve
+//     v0.8.2 exports no work-item read grant manifest, so the rows are
+//     dest-authored in core's grant vocabulary: column SELECT on
+//     fact_records (9 columns), ingestion_scopes (2 columns), and
+//     scope_generations (3 columns), plus USAGE on schema public. Probe
+//     is the dest-owned presence, privilege, and minimal-shape probe
+//     with compatible, incompatible, and absent verdicts, and never
+//     queries eshu_schema_migrations. grants_pin_test.go digest-pins
+//     every core file the census rests on and asserts the parent and
+//     coreserve module versions by name, so any bump or edit fails a
+//     test here until the legs are re-censused.
+package workitemread

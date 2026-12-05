@@ -28,6 +28,12 @@ func (s *Server) g2WaveTerminal(entry g2Route) http.HandlerFunc {
 // through their routed handlers, Wave 2 compute routes switch per request on
 // their compute flag, and every other row uses serveW8bNarrowTerminated.
 func (s *Server) w8bNarrowWaveTerminal(entry w8bNarrowRoute) http.HandlerFunc {
+	switch entry.Method + " " + entry.Path {
+	case workItemEvidenceRoute:
+		return s.serveWorkItemEvidenceRouted()
+	case serviceCatalogCorrelationsRoute:
+		return s.serveServiceCatalogCorrelationsRouted()
+	}
 	if entry.Path == dependenciesPath {
 		return s.serveDependenciesRouted
 	}

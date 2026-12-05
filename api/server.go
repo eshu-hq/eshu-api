@@ -259,6 +259,7 @@ type Server struct {
 	g2Compute        g2PureComputeHost         // Storeless G2 local compute lanes (api/g2_compute.go); zero value: both lanes OFF.
 	dependencies     dependenciesLane          // dependencies compute lane, zero value off (api/dependencies_compute.go)
 	semanticSearch   semanticSearchComputeHost // #441 semantic search local compute state (api/semantic_search_compute.go); zero value: OFF.
+	w8bPGLanes                                 // work-item evidence (#313) and service-catalog (#276) compute state (api/w8b_pg_compute.go)
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.

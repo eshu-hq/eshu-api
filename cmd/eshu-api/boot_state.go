@@ -90,6 +90,12 @@ type boot struct {
 	// searchReader is the semantic search reader runtime (#441);
 	// its pool is nil unless ESHU_API_SEMANTIC_SEARCH_COMPUTE opened it.
 	searchReader *searchReaderRuntime
+	// workItemReader is the work-item evidence reader runtime (#313);
+	// its pool is nil unless the ON work-item evidence lane opened it.
+	workItemReader *workItemReaderRuntime
+	// serviceCatalogReader is the service-catalog reader runtime (#276);
+	// its pool is nil unless the ON service-catalog lane opened it.
+	serviceCatalogReader *serviceCatalogReaderRuntime
 	// codeownersReader is the codeowners reader runtime (#205);
 	// its pool is nil unless the ON codeowners lane opened it.
 	codeownersReader *codeownersReaderRuntime

@@ -12,13 +12,14 @@ package poolbudget
 // the status reader pool, the impact reader pool, the repositories
 // reader pool, the findings reader pool, the package-registry reader
 // pool, the content reader pool, the semantic search reader pool, the
+// work-item evidence reader pool, the service-catalog reader pool, the
 // manifest reader pool, the correlations reader pool, the incident
 // reader pool, and the codeowners reader pool) sizes against
 // PrimaryLine, and the boot validates their summed per-replica demand.
 // At the sibling defaults that sum is
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 65
+// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 69
 // per replica (PrimaryDefaultDemand), fitting inside the 124 share
-// below with 59 connections per replica to spare.
+// below with 55 connections per replica to spare.
 //
 // Provenance (ops-qa read-only re-census, 2026-12-05, eshu-hq/eshu-api#69,
 // replacing the pre-cap eshu#11301 standing-fleet number of 873; follows
@@ -66,17 +67,17 @@ const (
 	// PrimarySurgeReplicas is the rollout surge above PrimaryMaxReplicas.
 	PrimarySurgeReplicas = 1
 	// ManifestReadDefaultMaxConns is the default per-replica pool ceiling
-	// of the sixteenth primary-line consumer (internal/manifestread, #268).
+	// of the eighteenth primary-line consumer (internal/manifestread, #268).
 	ManifestReadDefaultMaxConns = 2
 	// CorrelationsReadDefaultMaxConns is the default per-replica ceiling
-	// of the seventeenth primary-line consumer (internal/correlationsread,
+	// of the nineteenth primary-line consumer (internal/correlationsread,
 	// shared by the kubernetes #244 and observability #246 Wave 2 lanes).
 	CorrelationsReadDefaultMaxConns = 2
 	// IncidentReadDefaultMaxConns is the default per-replica pool ceiling
-	// of the eighteenth primary-line consumer (internal/incidentread, #233).
+	// of the twentieth primary-line consumer (internal/incidentread, #233).
 	IncidentReadDefaultMaxConns = 2
 	// CodeownersReadConns is the default per-replica pool ceiling of
-	// the nineteenth and final primary-line consumer
+	// the twenty-first and final primary-line consumer
 	// (internal/codeownersread, #205).
 	CodeownersReadConns = 2
 )
@@ -84,37 +85,39 @@ const (
 // PrimaryPerReplicaShare is the largest summed per-replica demand the
 // live primary line admits: (PrimaryServerMaxConnections -
 // PrimaryStandingFleet - PrimaryHeadroom) / (PrimaryMaxReplicas +
-// PrimarySurgeReplicas), 124 today. All nineteen primary-line consumers
+// PrimarySurgeReplicas), 124 today. All twenty-one primary-line consumers
 // (authwrite, adminwrite, the delta-union reader, the collector-failure
 // reader, the supply-chain reader, the supply-chain suppression
 // writer, the code-flow reader, the code-content reader, the status
 // reader, the impact reader, the repositories reader, the findings
 // reader, the package-registry reader, the content reader, the semantic
-// search reader, the manifest reader, the correlations reader, the
-// incident reader, and the codeowners reader —
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 65
+// search reader, the work-item evidence reader, the service-catalog
+// reader, the manifest reader, the correlations reader, the incident
+// reader, and the codeowners reader —
+// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 69
 // at their defaults, PrimaryDefaultDemand) split it, so the full set at
-// defaults fits with 59 per replica to spare.
+// defaults fits with 55 per replica to spare.
 func PrimaryPerReplicaShare() int {
 	return (PrimaryServerMaxConnections - PrimaryStandingFleet - PrimaryHeadroom) /
 		(PrimaryMaxReplicas + PrimarySurgeReplicas)
 }
 
 // PrimaryDefaultDemand is the summed per-replica demand of the
-// nineteen primary-line consumers at their defaults, in boot order:
+// twenty-one primary-line consumers at their defaults, in boot order:
 // authwrite 26, adminwrite 4, delta-union reader 3, then 2 each for
 // the collector-failure reader, supply-chain reader, supply-chain
 // suppression writer, code-flow reader, code-content reader, status
 // reader, impact reader, repositories reader, findings reader,
 // package-registry reader, content reader, semantic search reader,
-// manifest reader (ManifestReadDefaultMaxConns), correlations reader
+// work-item evidence reader, service-catalog reader, manifest reader
+// (ManifestReadDefaultMaxConns), correlations reader
 // (CorrelationsReadDefaultMaxConns), incident reader
 // (IncidentReadDefaultMaxConns), and codeowners reader
 // (CodeownersReadConns). The defaults live in the consumer packages
 // (which import this one), so this is the census record, pinned by
 // test, not a live sum.
 func PrimaryDefaultDemand() int {
-	return 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 +
+	return 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 +
 		ManifestReadDefaultMaxConns + CorrelationsReadDefaultMaxConns +
 		IncidentReadDefaultMaxConns + CodeownersReadConns
 }
