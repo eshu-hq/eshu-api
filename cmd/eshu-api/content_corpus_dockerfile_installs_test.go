@@ -111,19 +111,18 @@ func contentDockerfileCases() []contentDifferentialCase {
 		// A canonical id runs no lookup, so the NUL reaches the page query.
 		row(http.StatusInternalServerError, `{"package":"curl","repo_ids":["repo-alpha\u0000"]}`),
 		row(http.StatusInternalServerError, contentDockerfileCursorBody("curl", "", "repo-alpha", `Dockerfile\u0000`, 2, "df-curl-1")),
-		// start_line past int4: pgx refuses to encode the argument.
-		row(http.StatusInternalServerError, contentDockerfileCursorBody("curl", "", "repo-alpha", "Dockerfile", 4294967296, "df-curl-1")),
+		// start_line past int4: rejected pre-SQL with 400 (eshu-hq/eshu#12168).
+		row(http.StatusBadRequest, contentDockerfileCursorBody("curl", "", "repo-alpha", "Dockerfile", 4294967296, "df-curl-1")),
 		{contentDockerfileInstallsPath + "/", `{"package":"curl","repo_id":"repo-alpha"}`, http.StatusNotFound},
 	}
 }
 
 // contentDockerfileCanary are the telemetry-proof bodies: every answer
 // class (hit, 404, 400, selector 500, store 500) with request-body
-// canary values, the cursor fields included. A cursor start_line past
-// int4 fails pgx argument encoding; since the v0.8.2 parent
-// (eshu-hq/eshu#12068) the connector's postgres.store.error record
-// withholds the driver text that quoted it, so that body is a plain
-// canary here and the former log carve-out is gone.
+// canary values, the cursor fields included. Since the v0.9.0 parent
+// (eshu-hq/eshu#12168) a cursor start_line past int4 is rejected
+// pre-SQL with 400 before hitting PostgreSQL (so it writes no
+// postgres.store.error record; NUL-byte canaries still drive store 500s).
 func contentDockerfileCanary() []string {
 	return []string{
 		`{"package":"canary/path-9b2f.go","repo_id":"repo-canary-5e1d"}`,

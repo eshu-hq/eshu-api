@@ -83,24 +83,24 @@ var (
 
 // rrScenarios are the interleavings core can produce at the pin.
 var rrScenarios = map[string]func() rrWorld{
-	// B marks the shared repo first; A marked r1 and fails on r2.
-	"b wins, a 500 after marking r1": func() rrWorld {
+	// B marks the shared repo first; A marked r1 and is refused on r2 (409 since eshu#12148).
+	"b wins, a 409 after marking r1": func() rrWorld {
 		return rrWorld{
-			codes: [2]int{500, 202},
+			codes: [2]int{409, 202},
 			body: [2]map[string]any{
-				rrFailureBody(500, "o-key-a", false, rrDetailFailed, rrE(rrM1, "rr_a1", "failed"), rrE(rrM2, "rr_a2", "failed")),
+				rrFailureBody(409, "o-key-a", false, rrDetailConflict, rrE(rrM1, "rr_a1", "refused"), rrE(rrM2, "rr_a2", "refused")),
 				rrAcceptedBody("o-key-b", false, rrE(rrM2, "rr_b2", "completed"), rrE(rrM3, "rr_b3", "completed")),
 			},
 			snap: map[string]rrRowSnap{rrM1.repo: rrOpenSnap("rr_a1"), rrM2.repo: rrDoneSnap("rr_b2"), rrM3.repo: rrDoneSnap("rr_b3")},
 		}
 	},
-	// A marks the shared repo first; B fails on its first repo.
-	"a wins, b 500 marking nothing": func() rrWorld {
+	// A marks the shared repo first; B is refused on its first repo.
+	"a wins, b 409 marking nothing": func() rrWorld {
 		return rrWorld{
-			codes: [2]int{202, 500},
+			codes: [2]int{202, 409},
 			body: [2]map[string]any{
 				rrAcceptedBody("o-key-a", false, rrE(rrM1, "rr_a1", "completed"), rrE(rrM2, "rr_a2", "completed")),
-				rrFailureBody(500, "o-key-b", false, rrDetailFailed, rrE(rrM2, "rr_b2", "failed"), rrE(rrM3, "rr_b3", "not_attempted")),
+				rrFailureBody(409, "o-key-b", false, rrDetailConflict, rrE(rrM2, "rr_b2", "refused"), rrE(rrM3, "rr_b3", "not_attempted")),
 			},
 			snap: map[string]rrRowSnap{rrM1.repo: rrDoneSnap("rr_a1"), rrM2.repo: rrDoneSnap("rr_a2"), rrM3.repo: rrNoSnap},
 		}
@@ -127,12 +127,12 @@ var rrScenarios = map[string]func() rrWorld{
 		}
 	},
 	// A's purge of r2 hits a designed exit: the row stays open.
-	"a wins with r2 blocked, b 500": func() rrWorld {
+	"a wins with r2 blocked, b 409": func() rrWorld {
 		return rrWorld{
-			codes: [2]int{202, 500},
+			codes: [2]int{202, 409},
 			body: [2]map[string]any{
 				rrAcceptedBody("o-key-a", false, rrE(rrM1, "rr_a1", "completed"), rrE(rrM2, "rr_a2", "blocked")),
-				rrFailureBody(500, "o-key-b", false, rrDetailFailed, rrE(rrM2, "rr_b2", "failed"), rrE(rrM3, "rr_b3", "not_attempted")),
+				rrFailureBody(409, "o-key-b", false, rrDetailConflict, rrE(rrM2, "rr_b2", "refused"), rrE(rrM3, "rr_b3", "not_attempted")),
 			},
 			snap: map[string]rrRowSnap{rrM1.repo: rrDoneSnap("rr_a1"), rrM2.repo: rrOpenSnap("rr_a2"), rrM3.repo: rrNoSnap},
 		}
@@ -146,11 +146,11 @@ func rrRunOverlap(w rrWorld) (map[string]rrRepoExpect, error) {
 func TestRRContentionOverlapScenariosPass(t *testing.T) {
 	t.Parallel()
 	want := map[string]map[string]string{
-		"b wins, a 500 after marking r1": {rrM1.repo: rrOpenRow, rrM2.repo: rrCompleteRow, rrM3.repo: rrCompleteRow},
-		"a wins, b 500 marking nothing":  {rrM1.repo: rrCompleteRow, rrM2.repo: rrCompleteRow, rrM3.repo: rrNoRow},
+		"b wins, a 409 after marking r1": {rrM1.repo: rrOpenRow, rrM2.repo: rrCompleteRow, rrM3.repo: rrCompleteRow},
+		"a wins, b 409 marking nothing":  {rrM1.repo: rrCompleteRow, rrM2.repo: rrCompleteRow, rrM3.repo: rrNoRow},
 		"a wins, b 400 post-purge":       {rrM1.repo: rrCompleteRow, rrM2.repo: rrCompleteRow, rrM3.repo: rrNoRow},
 		"b wins, a 400 post-purge":       {rrM1.repo: rrNoRow, rrM2.repo: rrCompleteRow, rrM3.repo: rrCompleteRow},
-		"a wins with r2 blocked, b 500":  {rrM1.repo: rrCompleteRow, rrM2.repo: rrOpenRow, rrM3.repo: rrNoRow},
+		"a wins with r2 blocked, b 409":  {rrM1.repo: rrCompleteRow, rrM2.repo: rrOpenRow, rrM3.repo: rrNoRow},
 	}
 	for name, build := range rrScenarios {
 		expect, err := rrRunOverlap(build())
@@ -167,8 +167,8 @@ func TestRRContentionOverlapScenariosPass(t *testing.T) {
 
 func TestRRContentionOverlapMutantsFail(t *testing.T) {
 	t.Parallel()
-	bWins, aWins := "b wins, a 500 after marking r1", "a wins, b 500 marking nothing"
-	a400, b400, blocked := "a wins, b 400 post-purge", "b wins, a 400 post-purge", "a wins with r2 blocked, b 500"
+	bWins, aWins := "b wins, a 409 after marking r1", "a wins, b 409 marking nothing"
+	a400, b400, blocked := "a wins, b 400 post-purge", "b wins, a 400 post-purge", "a wins with r2 blocked, b 409"
 	mutants := []struct {
 		name, base, want string
 		mutate           func(*rrWorld)
@@ -220,24 +220,24 @@ func TestRRContentionOverlapMutantsFail(t *testing.T) {
 		{"both requests 202", bWins, "both overlapping", func(w *rrWorld) {
 			w.codes[0], w.body[0] = 202, rrAcceptedBody("o-key-a", false, rrE(rrM1, "rr_a1", "completed"), rrE(rrM2, "rr_a2", "completed"))
 		}},
-		{"no request 202", bWins, "no overlapping request", func(w *rrWorld) { w.codes[1] = 500 }},
-		{"loser 409", bWins, "masked already-open 500", func(w *rrWorld) { w.codes[0] = 409 }},
-		{"500 with backend detail", bWins, "fixed failure", func(w *rrWorld) { w.body[0]["detail"] = "pq: unique violation" }},
-		{"500 claims it marked the shared repo", aWins, "which the 202 also owns", func(w *rrWorld) {
-			rrEntriesOf(w.body[1])[1]["outcome"] = "failed"
+		{"no request 202", bWins, "no overlapping request", func(w *rrWorld) { w.codes[1] = 409 }},
+		{"loser 500", bWins, "409 Conflict (already open)", func(w *rrWorld) { w.codes[0] = 500 }},
+		{"409 with backend detail", bWins, "want Conflict /", func(w *rrWorld) { w.body[0]["detail"] = "pq: unique violation" }},
+		{"409 claims it marked the shared repo", aWins, "which the 202 also owns", func(w *rrWorld) {
+			rrEntriesOf(w.body[1])[1]["outcome"] = "refused"
 		}},
-		{"500 fails a repo the 202 never marked", bWins, "which the 202 did not mark", func(w *rrWorld) {
+		{"409 refuses a repo the 202 never marked", bWins, "which the 202 did not mark", func(w *rrWorld) {
 			rrEntriesOf(w.body[0])[1]["outcome"] = "not_attempted"
 		}},
-		{"500 not_attempted before failed", aWins, "failed after not_attempted", func(w *rrWorld) {
+		{"409 not_attempted before refused", aWins, "refused after not_attempted", func(w *rrWorld) {
 			e := rrEntriesOf(w.body[1])
-			e[0]["outcome"], e[1]["outcome"] = "not_attempted", "failed"
+			e[0]["outcome"], e[1]["outcome"] = "not_attempted", "refused"
 		}},
-		{"500 names no failing repo", aWins, "no failing repository", func(w *rrWorld) { rrEntriesOf(w.body[1])[0]["outcome"] = "not_attempted" }},
-		{"500 outcome refused", aWins, "want failed or not_attempted", func(w *rrWorld) { rrEntriesOf(w.body[1])[0]["outcome"] = "refused" }},
-		{"500 drops an entry", aWins, "one entry per requested", func(w *rrWorld) { w.body[1]["retirements"] = rrEntriesOf(w.body[1])[:1] }},
-		{"500 marked prefix with no row", bWins, "want open fenced tombstone", func(w *rrWorld) { w.snap[rrM1.repo] = rrNoSnap }},
-		{"500 marked prefix row already complete", bWins, "want open fenced tombstone", func(w *rrWorld) { w.snap[rrM1.repo] = rrDoneSnap("rr_a1") }},
+		{"409 names no refused repo", aWins, "no refused repository", func(w *rrWorld) { rrEntriesOf(w.body[1])[0]["outcome"] = "not_attempted" }},
+		{"409 outcome failed", aWins, "want refused or not_attempted", func(w *rrWorld) { rrEntriesOf(w.body[1])[0]["outcome"] = "failed" }},
+		{"409 drops an entry", aWins, "one entry per requested", func(w *rrWorld) { w.body[1]["retirements"] = rrEntriesOf(w.body[1])[:1] }},
+		{"409 marked prefix with no row", bWins, "want open fenced tombstone", func(w *rrWorld) { w.snap[rrM1.repo] = rrNoSnap }},
+		{"409 marked prefix row already complete", bWins, "want open fenced tombstone", func(w *rrWorld) { w.snap[rrM1.repo] = rrDoneSnap("rr_a1") }},
 		{"row no answer explains", aWins, "no answer marked it", func(w *rrWorld) { w.snap[rrM3.repo] = rrOpenSnap("rr_b3") }},
 		{"no-row repo lost its scope", aWins, "no answer marked it", func(w *rrWorld) { w.snap[rrM3.repo] = rrRowSnap{} }},
 		{"400 names a selector the winner never purged", a400, "which no 202 completed", func(w *rrWorld) {

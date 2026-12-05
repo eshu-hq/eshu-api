@@ -1,10 +1,10 @@
-# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.8.1 to v0.8.2 for the parent 96d23482bb2d, which embeds 446 migrations; eshu-hq/eshu-api#69).
+# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.8.2 to v0.9.0 for parent 2a7f38a1b7d7, tag 9caf0fef07; eshu-hq/eshu-api#69).
 # Checked by scripts/check-parity.sh: the gate fails on ANY diff
 # between the non-# lines below and the live closure (growth or
 # shrinkage).
 #
 # The pinned runtime closure reaches eshu-hq/eshu ONLY through the
-# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.8.2); every
+# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.0); every
 # line below must live under github.com/eshu-hq/eshu/go. Own-module
 # lines (github.com/eshu-hq/eshu-api/...) are filtered out: they are
 # the runtime itself, not upstream closure.
@@ -17,19 +17,29 @@
 # v0.8.0 delta vs v0.7.0: +0 packages (measured: 485 package lines before and after regen; upstream v0.8.0 adds 44 names — the CodeGraph/OpenCodeGraph handle plus the content, search, cypher, relationships, divergence, and dead-code mounts — all inside the existing go/coreserve package, no new packages).
 # v0.8.1 delta vs v0.8.0: +1 package (measured: 485 -> 486 package lines; internal/storage/postgres/wake, imported by projector_queue.go and the reducer/recovery stores for the transactional pg_notify wake. Its notify.go runs pg_notify on the caller's own execer; its listener.go can open a pgx connection, but only core's cmd binaries call it, never a pinned mount).
 # v0.8.2 delta vs v0.8.1: +0 packages (measured: 486 package lines before and after regen; the parent moves 6c4ebd579a0a -> 96d23482bb2d, which changes package contents but adds or removes no package in this closure).
+# v0.9.0 delta vs v0.8.2: +55 packages (measured: 486 -> 541 package lines; parent moves 96d23482bb2d -> 2a7f38a1b7d7 and coreserve exports MountInvestigationPacketRender, Prometheus metrics time-series source constructors, MountServiceReportCompose, and Ask: adds ask/*, askwiring, answernarration, answerquality, cli/support, cli/support/packet/render, mcp/*, metrics/env, payloadusage, replay, reportbundle, serviceintel).
 # Regenerate from the repo root on a clean tree (then commit the result):
-#   { grep '^#' scripts/coreserve-v0.8.2-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.8.2-closure.txt
+#   { grep '^#' scripts/coreserve-v0.9.0-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.0-closure.txt
 #
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin
 github.com/eshu-hq/eshu/go/coreserve
 github.com/eshu-hq/eshu/go/internal/answerguardrail
+github.com/eshu-hq/eshu/go/internal/answernarration
+github.com/eshu-hq/eshu/go/internal/answerquality
+github.com/eshu-hq/eshu/go/internal/ask/catalog
+github.com/eshu-hq/eshu/go/internal/ask/engine
 github.com/eshu-hq/eshu/go/internal/ask/facet
+github.com/eshu-hq/eshu/go/internal/ask/governance
+github.com/eshu-hq/eshu/go/internal/ask/provider
 github.com/eshu-hq/eshu/go/internal/ask/render
+github.com/eshu-hq/eshu/go/internal/askwiring
 github.com/eshu-hq/eshu/go/internal/authsafe
 github.com/eshu-hq/eshu/go/internal/boundedset
 github.com/eshu-hq/eshu/go/internal/buildinfo
 github.com/eshu-hq/eshu/go/internal/capabilitycatalog
+github.com/eshu-hq/eshu/go/internal/cli/support
+github.com/eshu-hq/eshu/go/internal/cli/support/packet/render
 github.com/eshu-hq/eshu/go/internal/codeprovenance
 github.com/eshu-hq/eshu/go/internal/collector
 github.com/eshu-hq/eshu/go/internal/collector/repo/git/membership
@@ -79,6 +89,48 @@ github.com/eshu-hq/eshu/go/internal/graph
 github.com/eshu-hq/eshu/go/internal/graph/edgetype
 github.com/eshu-hq/eshu/go/internal/graph/legacy/workload
 github.com/eshu-hq/eshu/go/internal/iacreachability
+github.com/eshu-hq/eshu/go/internal/mcp
+github.com/eshu-hq/eshu/go/internal/mcp/access/posture
+github.com/eshu-hq/eshu/go/internal/mcp/admission/decisions
+github.com/eshu-hq/eshu/go/internal/mcp/alerts
+github.com/eshu-hq/eshu/go/internal/mcp/ask
+github.com/eshu-hq/eshu/go/internal/mcp/cicd
+github.com/eshu-hq/eshu/go/internal/mcp/cloud
+github.com/eshu-hq/eshu/go/internal/mcp/code/dead
+github.com/eshu-hq/eshu/go/internal/mcp/code/divergence
+github.com/eshu-hq/eshu/go/internal/mcp/code/flow
+github.com/eshu-hq/eshu/go/internal/mcp/code/intel
+github.com/eshu-hq/eshu/go/internal/mcp/code/owners
+github.com/eshu-hq/eshu/go/internal/mcp/code/quality
+github.com/eshu-hq/eshu/go/internal/mcp/container/image
+github.com/eshu-hq/eshu/go/internal/mcp/content
+github.com/eshu-hq/eshu/go/internal/mcp/contract/route
+github.com/eshu-hq/eshu/go/internal/mcp/contract/tool
+github.com/eshu-hq/eshu/go/internal/mcp/documentation
+github.com/eshu-hq/eshu/go/internal/mcp/ecosystem
+github.com/eshu-hq/eshu/go/internal/mcp/entity/resolution
+github.com/eshu-hq/eshu/go/internal/mcp/freshness
+github.com/eshu-hq/eshu/go/internal/mcp/iac/management
+github.com/eshu-hq/eshu/go/internal/mcp/impact
+github.com/eshu-hq/eshu/go/internal/mcp/infra/inventory
+github.com/eshu-hq/eshu/go/internal/mcp/infra/search
+github.com/eshu-hq/eshu/go/internal/mcp/investigation
+github.com/eshu-hq/eshu/go/internal/mcp/kubernetes
+github.com/eshu-hq/eshu/go/internal/mcp/observability/coverage
+github.com/eshu-hq/eshu/go/internal/mcp/package/registry
+github.com/eshu-hq/eshu/go/internal/mcp/playbooks
+github.com/eshu-hq/eshu/go/internal/mcp/relationships
+github.com/eshu-hq/eshu/go/internal/mcp/replatforming
+github.com/eshu-hq/eshu/go/internal/mcp/result/shape
+github.com/eshu-hq/eshu/go/internal/mcp/router
+github.com/eshu-hq/eshu/go/internal/mcp/runtime/declaration
+github.com/eshu-hq/eshu/go/internal/mcp/semantic
+github.com/eshu-hq/eshu/go/internal/mcp/service
+github.com/eshu-hq/eshu/go/internal/mcp/service/context
+github.com/eshu-hq/eshu/go/internal/mcp/supply/chain/evidence
+github.com/eshu-hq/eshu/go/internal/mcp/supply/chain/impact
+github.com/eshu-hq/eshu/go/internal/mcp/visualization
+github.com/eshu-hq/eshu/go/internal/metrics/env
 github.com/eshu-hq/eshu/go/internal/oidcbearer
 github.com/eshu-hq/eshu/go/internal/oidclogin
 github.com/eshu-hq/eshu/go/internal/packageidentity
@@ -142,6 +194,7 @@ github.com/eshu-hq/eshu/go/internal/parser/swift
 github.com/eshu-hq/eshu/go/internal/parser/taint
 github.com/eshu-hq/eshu/go/internal/parser/valueflow
 github.com/eshu-hq/eshu/go/internal/parser/yaml
+github.com/eshu-hq/eshu/go/internal/payloadusage
 github.com/eshu-hq/eshu/go/internal/projector
 github.com/eshu-hq/eshu/go/internal/projector/access/posture
 github.com/eshu-hq/eshu/go/internal/projector/canonical
@@ -400,6 +453,8 @@ github.com/eshu-hq/eshu/go/internal/reducer/workload/retract
 github.com/eshu-hq/eshu/go/internal/reducer/workloadinstance
 github.com/eshu-hq/eshu/go/internal/relationships
 github.com/eshu-hq/eshu/go/internal/relationships/tfstatebackend
+github.com/eshu-hq/eshu/go/internal/replay
+github.com/eshu-hq/eshu/go/internal/reportbundle
 github.com/eshu-hq/eshu/go/internal/repositoryidentity
 github.com/eshu-hq/eshu/go/internal/rubycontroller
 github.com/eshu-hq/eshu/go/internal/runtime
@@ -424,6 +479,7 @@ github.com/eshu-hq/eshu/go/internal/semanticguard
 github.com/eshu-hq/eshu/go/internal/semanticpolicy
 github.com/eshu-hq/eshu/go/internal/semanticprofile
 github.com/eshu-hq/eshu/go/internal/semanticqueue
+github.com/eshu-hq/eshu/go/internal/serviceintel
 github.com/eshu-hq/eshu/go/internal/sourcetool
 github.com/eshu-hq/eshu/go/internal/status
 github.com/eshu-hq/eshu/go/internal/status/changedsince

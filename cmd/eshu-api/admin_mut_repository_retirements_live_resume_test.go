@@ -14,9 +14,10 @@ import (
 // interrupt (sequence USAGE revoked after boot, so the fence's
 // active-pointer null fires the epoch trigger as a role that can no
 // longer burn the epoch) fails the request with the tombstone open, a
-// different key answers the measured 500 while open (deviation,
-// eshu-hq/eshu#11949), and restoring the grant lets the same key
-// resume to a completed duplicate with exactly one tombstone.
+// different key answers 409 Conflict with outcome "refused" while open
+// (coreserve v0.9.0, eshu-hq/eshu#12148), and restoring the grant lets
+// the same key resume to a completed duplicate with exactly one
+// tombstone.
 func requireRRLaneResumeFenceInterrupt(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
 	core := screamingCore(t)
@@ -44,18 +45,15 @@ func requireRRLaneResumeFenceInterrupt(t *testing.T, db *retireLiveDB, writer, a
 	if n := rrTombstones(t, db, s.repo); n != 1 {
 		t.Fatalf("tombstones after interrupt = %d, want exactly 1", n)
 	}
-	// Measured at the pin: a different key while the tombstone is open
-	// answers 500 failed, not 409. Core's handler maps an unwrapped
-	// ErrRetirementAlreadyOpen to 409, but the bounded store masks the
-	// open-index name ("postgres store statement failed"), so the mark
-	// fails generically and no second row opens. Core's 409 proof is
-	// fake-marker-only at the pin.
+	// Since coreserve v0.9.0 (eshu-hq/eshu#12148), a different key while
+	// the tombstone is open maps ErrRetirementAlreadyOpen cleanly to 409
+	// Conflict with outcome "refused" and opens no second row.
 	clash := rrPost(b.handler, rrRequest([]string{s.scope}, "r1-other-key"))
-	if clash.code != http.StatusInternalServerError {
-		t.Fatalf("different key while open = %d %s, want core's measured 500", clash.code, clash.raw)
+	if clash.code != http.StatusConflict {
+		t.Fatalf("different key while open = %d %s, want 409 Conflict", clash.code, clash.raw)
 	}
-	if entry := rrEntry(t, clash); entry["outcome"] != "failed" {
-		t.Fatalf("clash entry = %v, want failed", entry)
+	if entry := rrEntry(t, clash); entry["outcome"] != "refused" {
+		t.Fatalf("clash entry = %v, want refused", entry)
 	}
 	if n := rrTombstones(t, db, s.repo); n != 1 {
 		t.Fatalf("tombstones after clash = %d, want exactly 1: the failed mark opens nothing", n)
@@ -75,10 +73,10 @@ func requireRRLaneResumeFenceInterrupt(t *testing.T, db *retireLiveDB, writer, a
 	if n := db.count(t, `SELECT count(*) FROM ingestion_scopes WHERE scope_id = $1`, s.scope); n != 0 {
 		t.Fatalf("scope survived the resume: %d rows", n)
 	}
-	if delta := replayAuditDelta(before, db.auditReasons(t)); !replayAuditEqual(delta, map[string]int{"repository_retire_accepted": 2, "repository_retire_refused": 1, "repository_retire_completed": 1}) {
-		t.Fatalf("audit delta = %v, want accepted x2, refused x1, completed x1", delta)
+	if delta := replayAuditDelta(before, db.auditReasons(t)); !replayAuditEqual(delta, map[string]int{"repository_retire_accepted": 2, "repository_retire_refused": 2, "repository_retire_completed": 1}) {
+		t.Fatalf("audit delta = %v, want accepted x2, refused x2, completed x1", delta)
 	}
-	t.Logf("resume/fence-interrupt: 500 refused while open, measured 500 failed on other key, completed duplicate after restore")
+	t.Logf("resume/fence-interrupt: 500 refused while open, 409 refused on other key, completed duplicate after restore")
 }
 
 // requireRRLaneResumePurgeInterrupt proves the L3(ii) leg: a
