@@ -35,10 +35,11 @@ import (
 //     payload, fact_id.
 //   - the AWS runtime drift count and list
 //     (storage/postgres/aws_cloud_runtime_drift_findings.go, behind
-//     unmanaged-resources, management-status, explain, and import-plan
-//     candidates): fact_records fact_id, scope_id, generation_id,
-//     source_system, observed_at, payload, fact_kind, is_tombstone;
-//     ingestion_scopes scope_id, active_generation_id.
+//     unmanaged-resources, management-status, explain, import-plan
+//     candidates, and POST /api/v0/aws/runtime-drift/findings): fact_records
+//     fact_id, scope_id, generation_id, source_system, observed_at,
+//     payload, fact_kind, is_tombstone; ingestion_scopes scope_id,
+//     active_generation_id.
 //
 // POST /api/v0/iac/dead is out of this manifest: its reachability rows
 // (iac_reachability_rows), content fallback (content_files), and

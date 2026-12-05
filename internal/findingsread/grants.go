@@ -10,11 +10,13 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// The findings reader role serves three read families (documentation,
-// secrets/IAM, IaC) through one pool, so its manifest is the column
-// union of one manifest per family. Each family's rows live in its own
-// file (grants_secretsiam.go, grants_documentation.go, and grants_iac.go
-// today), each with its own digest-pin
+// The findings reader role serves five read families (documentation,
+// secrets/IAM, IaC, Terraform config-vs-state drift, and AWS
+// runtime-drift) through one pool, so its manifest is the column
+// union of the three grant manifest files (grants_secretsiam.go,
+// grants_documentation.go, and grants_iac.go today — the Terraform
+// config-vs-state drift and AWS runtime-drift lanes reuse the IaC
+// manifest with zero grant delta), each with its own digest-pin
 // test, and join the union by one entry in familyManifests. coreserve
 // v0.8.2 exports no findings-read manifest, so the rows are
 // dest-authored — but in core's own grant vocabulary: rendering goes

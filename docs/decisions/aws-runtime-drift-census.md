@@ -39,7 +39,7 @@ wires `router.IaC.Management = iac.NewPostgresIaCManagementStoreWithReadStore(re
   new DSN, zero new `poolbudget` term (`PrimaryDefaultDemand()` stays `55`
   of `124`), zero grant delta, and zero digest-pin delta.
 - **Dedicated compute flag (6th field on `FindingsFlags`):** Add
-  `AWSRuntimeDrift bool` to `api.FindingsFlags` (`api/findings_lanes.go:69-74`),
+  `AWSRuntimeDrift bool` to `api.FindingsFlags` (`api/findings_lanes.go:80-88`),
   driven by `ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE` (default OFF). Update
   `FindingsFlags.Any()`, `FindingsFlagsFromEnv`, and `findingsFlagLabel`
   (`cmd/eshu-api/findings_boot.go:183-199`).
@@ -51,7 +51,7 @@ wires `router.IaC.Management = iac.NewPostgresIaCManagementStoreWithReadStore(re
   `ESHU_API_IAC_COMPUTE`, whereas `#369` is a `w8aWave` route behind
   `w8aReadGate` (preserving foreign-credential relay).
 - **Keep `findingsNeedsGraph` unchanged:** `findingsNeedsGraph(flags)`
-  (`cmd/eshu-api/findings_boot.go:140`) stays strictly
+  (`cmd/eshu-api/findings_boot.go:143`) stays strictly
   `flags.SecretsIAM || flags.IaC`. Turning on
   `ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE` alone never touches the graph
   runtime or opens Neo4j.

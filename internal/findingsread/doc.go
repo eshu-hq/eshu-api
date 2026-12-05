@@ -5,14 +5,15 @@
 // least-privilege grant manifest of its role (epic eshu-hq/eshu-api#69,
 // findings drive PR1; census docs/decisions/secrets-iam-census.md and
 // the binding arbiter ruling recorded there): one pool shared by the
-// documentation, secrets/IAM, and IaC read families' Postgres legs,
+// documentation, secrets/IAM, IaC, Terraform config-vs-state drift, and
+// AWS runtime-drift read families' Postgres legs,
 // handed to the pinned coreserve library mux as CoreServeDeps.DB. No
 // boot wiring lives here. The reader boot step, which opens this pool
 // and joins it as the twelfth primary-line poolbudget term (the
 // package-registry reader opens after it as the thirteenth and the
 // content reader as the fourteenth and last), is
 // cmd/eshu-api/findings_reader_boot.go. findings_boot.go hands the
-// handle to the findings mux. This package serves only behind the five
+// handle to the findings mux. This package serves only behind the six
 // findings compute flags, dark by default.
 //
 // The reads themselves are core's: the library mux runs core's
