@@ -3,14 +3,16 @@
 
 package api
 
-// Findings lane seam (findings drive PR1, #271 posture-summary, and
-// #444 Terraform config-vs-state drift): the five flags, the per-route
-// selector, the readiness gate, the request budget, and the dispatch
-// outcomes. The flipped W8a wave routes are the five secrets/IAM GETs
-// (four PG-only, posture-summary PG plus graph) and POST
-// /api/v0/terraform/config-state-drift/findings (PG-only). The
-// documentation routes flip on their D4 entries (documentation_lane_test.go)
-// and the IaC routes inside RequireAuth (iac_compute_pattern_test.go);
+// Findings lane seam (findings drive PR1, #271 posture-summary,
+// #444 Terraform config-vs-state drift, and #369 AWS runtime-drift
+// findings): the six flags, the per-route selector, the readiness
+// gate, the request budget, and the dispatch outcomes. The flipped
+// W8a wave routes are the five secrets/IAM GETs (four PG-only,
+// posture-summary PG plus graph), POST
+// /api/v0/terraform/config-state-drift/findings (PG-only), and POST
+// /api/v0/aws/runtime-drift/findings (PG-only). The documentation
+// routes flip on their D4 entries (documentation_lane_test.go) and
+// the IaC routes inside RequireAuth (iac_compute_pattern_test.go);
 // POST /api/v0/iac/dead keeps forwarding.
 
 import (
@@ -33,23 +35,25 @@ var secretsIAMFlippedPaths = []string{
 
 // TestFindingsFlagsParseLikeSiblings pins each flag's parse: "1" or
 // "true" (trimmed, any case) is on, anything else is off, and the
-// five flags are independent.
+// six flags are independent.
 func TestFindingsFlagsParseLikeSiblings(t *testing.T) {
 	t.Parallel()
 
 	names := map[string]func(FindingsFlags) bool{
-		DocumentationComputeEnvVar:  func(f FindingsFlags) bool { return f.Documentation },
-		SecretsIAMComputeEnvVar:     func(f FindingsFlags) bool { return f.SecretsIAM },
-		IaCComputeEnvVar:            func(f FindingsFlags) bool { return f.IaC },
-		IaCDeadComputeEnvVar:        func(f FindingsFlags) bool { return f.IaCDead },
-		TerraformDriftComputeEnvVar: func(f FindingsFlags) bool { return f.TerraformDrift },
+		DocumentationComputeEnvVar:   func(f FindingsFlags) bool { return f.Documentation },
+		SecretsIAMComputeEnvVar:      func(f FindingsFlags) bool { return f.SecretsIAM },
+		IaCComputeEnvVar:             func(f FindingsFlags) bool { return f.IaC },
+		IaCDeadComputeEnvVar:         func(f FindingsFlags) bool { return f.IaCDead },
+		TerraformDriftComputeEnvVar:  func(f FindingsFlags) bool { return f.TerraformDrift },
+		AWSRuntimeDriftComputeEnvVar: func(f FindingsFlags) bool { return f.AWSRuntimeDrift },
 	}
 	want := map[string]string{
-		DocumentationComputeEnvVar:  "ESHU_API_DOCUMENTATION_COMPUTE",
-		SecretsIAMComputeEnvVar:     "ESHU_API_SECRETS_IAM_COMPUTE",
-		IaCComputeEnvVar:            "ESHU_API_IAC_COMPUTE",
-		IaCDeadComputeEnvVar:        "ESHU_API_IAC_DEAD_COMPUTE",
-		TerraformDriftComputeEnvVar: "ESHU_API_TERRAFORM_DRIFT_COMPUTE",
+		DocumentationComputeEnvVar:   "ESHU_API_DOCUMENTATION_COMPUTE",
+		SecretsIAMComputeEnvVar:      "ESHU_API_SECRETS_IAM_COMPUTE",
+		IaCComputeEnvVar:             "ESHU_API_IAC_COMPUTE",
+		IaCDeadComputeEnvVar:         "ESHU_API_IAC_DEAD_COMPUTE",
+		TerraformDriftComputeEnvVar:  "ESHU_API_TERRAFORM_DRIFT_COMPUTE",
+		AWSRuntimeDriftComputeEnvVar: "ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE",
 	}
 	for name, get := range names {
 		if name != want[name] {
@@ -82,13 +86,15 @@ func TestFindingsFlagsParseLikeSiblings(t *testing.T) {
 
 // TestFindingsSelectorFlipsExactlyTheFiveRoutes (historical name kept
 // for W8a contract references) pins the findings selector over the W8a
-// wave table (now six W8a routes total): secretsIAMTerminal claims only
+// wave table (now seven W8a routes total): secretsIAMTerminal claims only
 // the five secrets/IAM GETs, terraformDriftTerminal claims only POST
-// /api/v0/terraform/config-state-drift/findings, and every other wave
-// entry keeps its existing terminal. The documentation selector claims
-// only D4 entries (TestDocumentationSelectorClaimsExactlyTheSixRoutes),
-// and the IaC selector claims no W8a path (its routes sit in
-// RequireAuth, pinned by TestIaCSelectorIsOneCasePerRoute).
+// /api/v0/terraform/config-state-drift/findings, awsRuntimeDriftTerminal
+// claims only POST /api/v0/aws/runtime-drift/findings (#369), and every
+// other wave entry keeps its existing terminal. The documentation
+// selector claims only D4 entries
+// (TestDocumentationSelectorClaimsExactlyTheSixRoutes), and the IaC
+// selector claims no W8a path (its routes sit in RequireAuth, pinned by
+// TestIaCSelectorIsOneCasePerRoute).
 func TestFindingsSelectorFlipsExactlyTheFiveRoutes(t *testing.T) {
 	t.Parallel()
 
@@ -97,7 +103,10 @@ func TestFindingsSelectorFlipsExactlyTheFiveRoutes(t *testing.T) {
 	for _, p := range secretsIAMFlippedPaths {
 		secretsFlipped[p] = true
 	}
-	flipped := map[string]bool{terraformDriftFindingsPath: true}
+	flipped := map[string]bool{
+		terraformDriftFindingsPath:  true,
+		awsRuntimeDriftFindingsPath: true,
+	}
 	for p, ok := range secretsFlipped {
 		flipped[p] = ok
 	}
@@ -115,6 +124,9 @@ func TestFindingsSelectorFlipsExactlyTheFiveRoutes(t *testing.T) {
 		}
 		if gotDrift := srv.terraformDriftTerminal(entry.Path) != nil; gotDrift != (entry.Path == terraformDriftFindingsPath) {
 			t.Errorf("%s %s: terraformDrift selector claims = %v, want %v", entry.Method, entry.Path, gotDrift, entry.Path == terraformDriftFindingsPath)
+		}
+		if gotAWS := srv.awsRuntimeDriftTerminal(entry.Path) != nil; gotAWS != (entry.Path == awsRuntimeDriftFindingsPath) {
+			t.Errorf("%s %s: awsRuntimeDrift selector claims = %v, want %v", entry.Method, entry.Path, gotAWS, entry.Path == awsRuntimeDriftFindingsPath)
 		}
 		if srv.documentationTerminal(entry.Path) != nil || srv.iacTerminal(entry.Path) != nil {
 			t.Errorf("%s: no W8a entry belongs to the documentation or IaC selectors", entry.Path)

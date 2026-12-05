@@ -107,6 +107,7 @@ func TestApplyFindingsLanesGraphOnlyUnderSecretsIAMOrIaC(t *testing.T) {
 		{api.DocumentationComputeEnvVar, false},
 		{api.IaCComputeEnvVar, true},
 		{api.IaCDeadComputeEnvVar, false},
+		{api.AWSRuntimeDriftComputeEnvVar, false},
 		{api.SecretsIAMComputeEnvVar, true},
 		{api.TerraformDriftComputeEnvVar, false},
 	} {

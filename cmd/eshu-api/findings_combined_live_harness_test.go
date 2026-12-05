@@ -81,7 +81,7 @@ func (h *findingsCombinedLive) seedGraph(t *testing.T, create, cleanup string, p
 	t.Cleanup(func() { statusGraphExec(h.ctx, t, h.raw, cleanup, params) })
 }
 
-// env is the full boot environment: the five findings flags as given,
+// env is the full boot environment: the six findings flags as given,
 // the role's DSN, the real graph's read set, and every sibling lane
 // that could otherwise open a pool or ask the graph cleared.
 func (h *findingsCombinedLive) env(flags api.FindingsFlags) map[string]string {
@@ -92,27 +92,28 @@ func (h *findingsCombinedLive) env(flags api.FindingsFlags) map[string]string {
 		return ""
 	}
 	env := map[string]string{
-		api.DocumentationComputeEnvVar:  on(flags.Documentation),
-		api.SecretsIAMComputeEnvVar:     on(flags.SecretsIAM),
-		api.IaCComputeEnvVar:            on(flags.IaC),
-		api.IaCDeadComputeEnvVar:        on(flags.IaCDead),
-		api.TerraformDriftComputeEnvVar: on(flags.TerraformDrift),
-		findingsread.DSNEnv:             h.db.roleDSN(h.role, "auto"),
-		findingsread.MaxConnsEnv:        "",
-		api.ImpactComputeEnvVar:         "",
-		impactread.DSNEnv:               "",
-		api.StatusComputeEnvVar:         "",
-		statusread.DSNEnv:               "",
-		api.SupplyChainComputeEnvVar:    "",
-		supplyread.DSNEnv:               "",
-		api.DeltaUnionComputeEnvVar:     "",
-		"ESHU_API_AUTH_COMPUTE":         "",
-		"ESHU_LOCAL_AUTH":               "",
-		"ESHU_API_ADMIN_READ_DSN":       "",
-		"ESHU_API_AUTH_READ_DSN":        "",
-		ackFlag:                         "",
-		retireFlag:                      "",
-		scopedTokensFileEnv:             "",
+		api.DocumentationComputeEnvVar:   on(flags.Documentation),
+		api.SecretsIAMComputeEnvVar:      on(flags.SecretsIAM),
+		api.IaCComputeEnvVar:             on(flags.IaC),
+		api.IaCDeadComputeEnvVar:         on(flags.IaCDead),
+		api.TerraformDriftComputeEnvVar:  on(flags.TerraformDrift),
+		api.AWSRuntimeDriftComputeEnvVar: on(flags.AWSRuntimeDrift),
+		findingsread.DSNEnv:              h.db.roleDSN(h.role, "auto"),
+		findingsread.MaxConnsEnv:         "",
+		api.ImpactComputeEnvVar:          "",
+		impactread.DSNEnv:                "",
+		api.StatusComputeEnvVar:          "",
+		statusread.DSNEnv:                "",
+		api.SupplyChainComputeEnvVar:     "",
+		supplyread.DSNEnv:                "",
+		api.DeltaUnionComputeEnvVar:      "",
+		"ESHU_API_AUTH_COMPUTE":          "",
+		"ESHU_LOCAL_AUTH":                "",
+		"ESHU_API_ADMIN_READ_DSN":        "",
+		"ESHU_API_AUTH_READ_DSN":         "",
+		ackFlag:                          "",
+		retireFlag:                       "",
+		scopedTokensFileEnv:              "",
 	}
 	for k, v := range statusGraphGates(h.neoURI, h.neoUser, h.neoPass) {
 		env[k] = v

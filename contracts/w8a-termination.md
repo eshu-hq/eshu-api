@@ -83,12 +83,14 @@ foreign credential classes either way: they relay to core, and
 credential-less callers keep the 401. This amendment moves no other
 wave row. Of the other eleven, governance and hosted-readiness have
 their own switch under `ESHU_API_STATUS_COMPUTE`
-(`docs/decisions/status-read-census.md`), and
+(`docs/decisions/status-read-census.md`),
 `POST /api/v0/terraform/config-state-drift/findings` switches under
 `ESHU_API_TERRAFORM_DRIFT_COMPUTE`
 (`contracts/terraform-drift-compute.md`,
-`docs/decisions/terraform-drift-census.md`); the remaining eight keep
-the forward model only.
+`docs/decisions/terraform-drift-census.md`), and `POST
+/api/v0/aws/runtime-drift/findings` has its own switch under
+`ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE` (see the amendment below); the
+remaining seven keep the forward model only.
 
 Proofs, in `api/`: `TestFindingsSelectorFlipsExactlyTheFiveRoutes`,
 `TestFindingsFlagOffForwardsByteForByte`,
@@ -112,6 +114,51 @@ live proof is `TestSecretsIAMSummaryCombinedLive` (`cmd/eshu-api/`).
 Rollback is unsetting the flag; no data migrates. Merging the lane
 does not authorize live enablement: the census "Live-enablement
 blockers" still apply.
+
+## Amendment: `POST /api/v0/aws/runtime-drift/findings` can serve locally
+
+Findings drive leaf `eshu-hq/eshu-api#369` (epic `eshu-hq/eshu-api#69`;
+census `docs/decisions/aws-runtime-drift-census.md`, Option 2A)
+gives `POST /api/v0/aws/runtime-drift/findings` (and its trailing-slash
+twin) a second terminal behind `ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE`
+(default off, read once at boot, the sixth field on `api.FindingsFlags`),
+selected through its own `awsRuntimeDriftTerminal` in
+`api/aws_runtime_drift_compute.go` (leaving `iacTerminal` untouched for
+the RequireAuth IaC routes).
+
+- With the flag off (default), shared-key calls keep the W8a core
+  forward (`serveW8aTerminated`) byte for byte.
+- With the flag on, a shared-key call is answered locally by the shared
+  pinned `coreserve` library mux over the shared findings reader pool
+  (`internal/findingsread`, `ESHU_API_FINDINGS_READ_DSN`, zero PG grant
+  delta, zero Neo4j dependency — `needsDB=true, needsGraph=false`) with
+  zero core calls. Enabling `ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE` alone
+  never loads or opens the `graphread` runtime, and an unready graph
+  never 503s this route.
+- Foreign credential classes (non-key Bearers, session cookies) keep
+  relaying explicitly via `w8aReadGate` (`viaRelay`); credential-less
+  callers, junk cookies, and empty-key configs keep the local 401.
+- Fail-closed local 503 (no `Retry-After`) when `s.core == nil`, the
+  findings library is nil, or `!findingsDBReady`; 30 s request budget
+  (stalled library with nothing written answers 503 `Retry-After: 1`,
+  cancelled PG leg answers the library's fixed 500).
+- Proofs: in `api/` (`TestZeroCore_AWSRuntimeDriftClaim`,
+  `TestAWSRuntimeDriftSelectorAndFlagIndependence`,
+  `TestAWSRuntimeDriftProofRead`,
+  `TestAWSRuntimeDriftProofPositiveControl`,
+  `TestAWSRuntimeDriftFlagOnRelayPreservation`,
+  `TestAWSRuntimeDriftFailClosedAndGraphIndependence`,
+  `TestAWSRuntimeDriftOnUsesNoDefaultClient`,
+  `TestAWSRuntimeDriftParityShaped`,
+  `TestAWSRuntimeDriftParityStatusClasses`,
+  `TestAWSRuntimeDriftParityEmptyAndFailure`,
+  `TestAWSRuntimeDriftParityRelayClasses`,
+  `TestAWSRuntimeDriftBudgetExpiryAndOps`,
+  `BenchmarkAWSRuntimeDriftLocalRead` /
+  `BenchmarkAWSRuntimeDriftRelayRead`); in `cmd/eshu-api/`
+  (`TestApplyFindingsComputeAWSRuntimeDriftOpensPGOnlyNoGraph`,
+  `TestAWSRuntimeDriftLive` on live PostgreSQL 18). Rollback is
+  unsetting the flag; no data migrates.
 
 ## Pins
 
@@ -174,15 +221,17 @@ pinned by `TestW8aWaveNeverAbsorbsGraphMetrics`. The forward terminal
 proven forward model only (dest caller gate + family authorizer +
 bounded no-retry/no-redirect `forwardToCore`,
 credential/body/negotiation intact, core re-judges authz atomically,
-core bytes unmodified). The flag-on local terminals on the W8a wave are the exceptions: the
-five secrets/IAM reads in the amendment above
+core bytes unmodified). The flag-on local terminals on the W8a wave are
+the exceptions: the five secrets/IAM reads in the amendment above
 (`ESHU_API_SECRETS_IAM_COMPUTE`), `POST
 /api/v0/terraform/config-state-drift/findings`
 (`ESHU_API_TERRAFORM_DRIFT_COMPUTE`,
 `contracts/terraform-drift-compute.md`,
-`docs/decisions/terraform-drift-census.md`), and the two status rows
-under their own census (`ESHU_API_STATUS_COMPUTE`,
-`docs/decisions/status-read-census.md`); the remaining eight wave rows
+`docs/decisions/terraform-drift-census.md`), `POST
+/api/v0/aws/runtime-drift/findings`
+(`ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE`, in the amendment above), and the
+two status rows under their own census (`ESHU_API_STATUS_COMPUTE`,
+`docs/decisions/status-read-census.md`); the remaining seven wave rows
 keep the forward model only. (Sibling shipped flag-on local terminals
 outside W8a are the six documentation GETs behind
 `ESHU_API_DOCUMENTATION_COMPUTE` on the D4 wave in

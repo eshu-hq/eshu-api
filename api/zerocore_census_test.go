@@ -488,3 +488,12 @@ func TestZeroCore_AssertNoCorePathPassThrough(t *testing.T) {
 		{Pattern: "GET /health", Handler: "Server.health", Credential: "none"},
 	})
 }
+
+// TestZeroCore_AWSRuntimeDriftClaim pins POST /api/v0/aws/runtime-drift/findings (#369).
+func TestZeroCore_AWSRuntimeDriftClaim(t *testing.T) {
+	t.Parallel()
+
+	AssertNoCorePath(t, []RouteClaim{
+		{Pattern: "POST /api/v0/aws/runtime-drift/findings", Handler: "Server.serveAWSRuntimeDriftFindingsLocal", Credential: "shared-key"},
+	})
+}
