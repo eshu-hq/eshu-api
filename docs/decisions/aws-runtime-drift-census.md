@@ -38,7 +38,7 @@ wires `router.IaC.Management = iac.NewPostgresIaCManagementStoreWithReadStore(re
 - **Reuse `internal/findingsread`:** Zero new PostgreSQL reader role, zero
   new DSN, zero new `poolbudget` term (`PrimaryDefaultDemand()` stays `55`
   of `124`), zero grant delta, and zero digest-pin delta.
-- **Dedicated compute flag (5th field on `FindingsFlags`):** Add
+- **Dedicated compute flag (6th field on `FindingsFlags`):** Add
   `AWSRuntimeDrift bool` to `api.FindingsFlags` (`api/findings_lanes.go:69-74`),
   driven by `ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE` (default OFF). Update
   `FindingsFlags.Any()`, `FindingsFlagsFromEnv`, and `findingsFlagLabel`

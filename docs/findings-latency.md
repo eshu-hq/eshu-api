@@ -289,4 +289,5 @@ wall-time claim rides these numbers.
 - PostgreSQL time on populated `fact_records` / `ingestion_scopes` rows
   (account-only `LIKE 'aws:<account>:%'` prefix scan and `COUNT(*)`).
 - Pool wait on the shared findings pool (default 2) under concurrent
-  documentation, secrets/IAM, IaC, and AWS runtime-drift load.
+  documentation, secrets/IAM, IaC, Terraform config-vs-state drift, and
+  AWS runtime-drift load.

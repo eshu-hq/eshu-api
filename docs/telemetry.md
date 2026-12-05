@@ -151,7 +151,7 @@ compute flag on) registers as `code_flow_read`, adds 2 at the default ceiling to
 the same joint primary-line check (it validates its seven-term
 prefix; later openers extend the sum), and reuses an earlier lane's
 providers before building its own.
-The findings reader pool (findings drive PR1, any of the five findings
+The findings reader pool (findings drive PR1, any of the six findings
 compute flags on) registers as `findings_read`, adds 2 at the default
 ceiling as the twelfth term of the same joint primary-line check (51
 of 124 at full sibling defaults under the 2026-12-05 ops-qa re-census;
@@ -707,6 +707,16 @@ foreign-credential relays on `viaRelay`. Every successful serve emits two
 `findings read` `postgresql/read` spans (count and list), and never reads
 or opens Graph/Neo4j (`graph_ready:false` when `ESHU_API_SECRETS_IAM_COMPUTE`
 and `ESHU_API_IAC_COMPUTE` are off).
+The flag-on AWS runtime-drift findings lane
+(`ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE`: `POST
+/api/v0/aws/runtime-drift/findings`, `#369`) files the same outcomes
+(`local_ok`, `local_503` on missing core origin, missing library, or
+unready DB, `local_retryable_503` on budget expiry with nothing written,
+and `denied`) on the native lane under family `iac`, while keeping
+`w8aReadGate` foreign-credential relays on `viaRelay`. Every successful
+serve emits two `findings read` `postgresql/read` spans (count and list)
+and never reads or opens Graph/Neo4j (`graph_ready:false` when
+`ESHU_API_SECRETS_IAM_COMPUTE` and `ESHU_API_IAC_COMPUTE` are off).
 Shutdown drain (`eshu-hq/eshu-api#499`) logs at most four kinds of
 line, all closed vocabularies or integers (no DSN, key, or error
 text). `eshu-api drain started` (info) carries `signal` (`SIGTERM`,

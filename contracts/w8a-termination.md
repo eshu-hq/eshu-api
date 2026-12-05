@@ -117,7 +117,8 @@ blockers" still apply.
 
 ## Amendment: `POST /api/v0/aws/runtime-drift/findings` can serve locally
 
-Findings drive leaf `eshu-hq/eshu-api#369` (epic `eshu-hq/eshu-api#69`)
+Findings drive leaf `eshu-hq/eshu-api#369` (epic `eshu-hq/eshu-api#69`;
+census `docs/decisions/aws-runtime-drift-census.md`, Option 2A)
 gives `POST /api/v0/aws/runtime-drift/findings` (and its trailing-slash
 twin) a second terminal behind `ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE`
 (default off, read once at boot, the sixth field on `api.FindingsFlags`),
