@@ -378,6 +378,12 @@ func (s *server) build() (*boot, error) {
 	if err := s.applyD4FamilyLanes(b, srv, graph, supplyChains); err != nil {
 		return fail(err)
 	}
+	// The dependencies lane (#212) rides dark behind its own flag over
+	// the shared graph source with zero Postgres pools
+	// (cmd/eshu-api/dependencies_boot.go).
+	if err := applyDependenciesCompute(srv, os.Getenv, s.apiKey, graph, supplyChains, s.log); err != nil {
+		return fail(err)
+	}
 	// The content lane (#400-#406) rides dark behind seven flags; any
 	// ON wires the lane, and with a valid embedder and query profile, a
 	// shared key and a set DSN it opens the content reader pool, the

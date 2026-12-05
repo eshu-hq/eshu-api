@@ -107,8 +107,32 @@ Shared-key callers terminate on the native lane; foreign credential
 classes (scoped token, OIDC bearer, session cookie) relay explicitly
 on the relay lane so core judges them; credential-less callers — and
 junk-cookie carriers — keep the standing dest 401 with zero core
-contact. The only dest-synthesized errors on the terminated path are
-the gate 401, the future-resolver family 403, and the permanent local
-503 when no core origin is configured (never Retry-After). Rollback
-is revert-to-relay: remove the `registerW8bNarrowWave` call and the
-15 routes return to the generic relay behind RequireAuth.
+contact. On the core-forward path, the only dest-synthesized errors on
+the terminated path are the gate 401, the future-resolver family 403,
+and the permanent local 503 when no core origin is configured (never
+Retry-After); an opted-in local-compute lane additionally synthesizes a
+local not-configured 503 when its backend is unready and a
+`Retry-After: 1` 503 when the per-request library budget expires without
+a response. Rollback is revert-to-relay: remove the
+`registerW8bNarrowWave` call and the 15 routes return to the generic
+relay behind RequireAuth.
+
+## Dark local-compute opt-ins
+
+`w8bNarrowWaveTerminal` (`api/wave_compute_terminal.go`) defaults every frozen
+entry to `serveW8bNarrowTerminated` and routes opted-in leaves to their
+flag-gated local compute handlers (all default OFF, keeping the core
+forward byte for byte when unset):
+
+- **`GET /api/v0/dependencies`** (`eshu-hq/eshu-api#212`,
+  `ESHU_API_DEPENDENCIES_COMPUTE`, default OFF): implemented in
+  `api/dependencies_compute.go` and wired in
+  `cmd/eshu-api/dependencies_boot.go` over the shared `graphread`
+  `QueryRunner` (`DB: nil`, zero PostgreSQL pools, zero `poolbudget`
+  delta). Flag ON serves shared-key callers locally via the pinned
+  `coreserve` mux (or answers local 503 when unready, never falling back
+  to core); `w8bNarrowReadGate` stays untouched so foreign credentials
+  still relay explicitly and unauthenticated callers still receive the
+  standing dest 401. The other 14 frozen wave entries stay on
+  `serveW8bNarrowTerminated`. Rollback is unsetting
+  `ESHU_API_DEPENDENCIES_COMPUTE`.

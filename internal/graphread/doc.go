@@ -14,8 +14,9 @@
 // own store span name (WithSpanName, FindingsSpanName) on the same
 // slots. cmd/eshu-api opens the shared source only when a compute flag
 // that needs it is on (among them ESHU_API_DELTA_UNION_COMPUTE,
-// ESHU_API_IMPACT_COMPUTE, ESHU_API_SECRETS_IAM_COMPUTE, and
-// ESHU_API_IAC_COMPUTE, all dark by default): with every such flag
+// ESHU_API_IMPACT_COMPUTE, ESHU_API_SECRETS_IAM_COMPUTE,
+// ESHU_API_IAC_COMPUTE, and ESHU_API_DEPENDENCIES_COMPUTE, all dark by
+// default): with every such flag
 // off, this package is never loaded or opened, and it has zero runtime
 // effect.
 // The delta route that mounts its runner adds request-level admission
@@ -61,6 +62,17 @@
 // join the recorded-statement scanner corpus
 // (api/iac_compute_corpus_test.go). The Community caveat holds here
 // too.
+//
+// GET /api/v0/dependencies behind ESHU_API_DEPENDENCIES_COMPUTE
+// (eshu-hq/eshu-api#212) also runs on the shared QueryRunner
+// (WithCoreCallerDeadline); its two read-only MATCH ... RETURN
+// statements (ForwardCypher and reverseCypher) run behind the runtime
+// write-token scanner below and join the recorded-statement scanner
+// corpus (api/dependencies_parity_test.go). Dark merge needs no consent
+// (flag OFF opens nothing); live flag-ON enablement is gated on recorded
+// owner sign-off extending the shared credential to this route and live
+// Neo4j proof per docs/decisions/dependencies-census.md, and the
+// Community caveat holds here too.
 //
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a
