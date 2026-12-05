@@ -10,10 +10,11 @@ import (
 )
 
 // grants is the grant census of the repositories reader role (epic
-// eshu-hq/eshu-api#69 wave L0, extended by the L6 story leaf),
-// taken from the store SQL the pinned coreserve mux runs for the
-// 10 D4 repositories legs plus the story single at the pinned
-// parent (see grants_pin_test.go): the ContentReader file,
+// eshu-hq/eshu-api#69 wave L0, extended by the L6 story leaf and
+// #198 catalog), taken from the store SQL the pinned coreserve mux
+// runs for the 10 D4 repositories legs, the story single, and
+// GET /api/v0/catalog (behind ESHU_API_CATALOG_COMPUTE) at the
+// pinned parent (see grants_pin_test.go): the ContentReader file,
 // listing, aggregate, coverage, resolve, and path-context
 // methods, the freshness composite, the list-page selection and
 // retirement annotations, the context manifest section
@@ -148,9 +149,8 @@ import (
 //     scope_id/scope_kind/payload) and
 //     PostgresServiceCatalogCorrelationStore.ListServiceCatalogCorrelations
 //     (service/catalog_correlations.go: fact_records
-//     fact_id/scope_id/generation_id/fact_kind/is_tombstone/payload
-//
-//   - ingestion_scopes scope_id/active_generation_id +
+//     fact_id/scope_id/generation_id/fact_kind/is_tombstone/payload,
+//     ingestion_scopes scope_id/active_generation_id, and
 //     scope_generations scope_id/generation_id/status). Every
 //     column is already in the manifest below (0 new grants).
 //
@@ -232,7 +232,8 @@ var grants = []coreserve.AdminMutationGrant{
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
 // public plus one column-level SELECT row per table the 10 D4
-// repositories legs' plus the story single's store SQL reads.
+// repositories legs', the story single's, and GET /api/v0/catalog's
+// (behind ESHU_API_CATALOG_COMPUTE) store SQL reads.
 // The boot probes the role
 // against exactly these rows — Probe checks censusColumns (the
 // table/column pairs flattened from this manifest) and nothing

@@ -20,8 +20,8 @@ import "net/http"
 // needsDB=true, so an unready reader answers the local 503,
 // never the relay. Foreign credential classes keep relaying
 // through the untouched d4ReadGate; the census claim covers the
-// shared-key class only. The catalog row never flips in this
-// wave. Telemetry rides serveRepositoriesLocalAs (authorizer
+// shared-key class only. The catalog row flips independently
+// behind ESHU_API_CATALOG_COMPUTE. Telemetry rides serveRepositoriesLocalAs (authorizer
 // observation plus the filed dispatch outcome), as on every
 // sibling lane; the local graph and store spans come from the
 // library's own QueryRunner and instrumented stores.

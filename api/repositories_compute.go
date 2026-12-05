@@ -209,16 +209,23 @@ func (s *Server) repositoriesWaveTerminal(entry d4Route) http.HandlerFunc {
 	}
 }
 
-// serveRepositoriesLocalAs is the testable core of the local lane;
-// allScopes is the resolved caller scope (always true behind the
-// wave gate today) and needsDB splits the PG-legged routes from
-// the graph-only ones. Order mirrors serveD4TerminatedAs and
+// serveRepositoriesLocalAs is the testable core of the local
+// repositories lane; allScopes is the resolved caller scope (always
+// true behind the wave gate today) and needsDB splits the PG-legged
+// routes from the graph-only ones.
+func (s *Server) serveRepositoriesLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, needsDB bool) {
+	s.serveRepositoriesLaneLocalAs(w, r, allScopes, needsDB, "repositories")
+}
+
+// serveRepositoriesLaneLocalAs runs one local serve over the shared
+// repositories library mux for the named lane ("repositories" or
+// "catalog"). Order mirrors serveD4TerminatedAs and
 // serveImpactLocalAs: unconfigured origin, family authorizer,
 // then the library under the request budget — reached only when
 // the boot reported the graph ready, and on a PG-legged route
 // only when it also reported the repositories reader ready. The
 // dispatch outcome is filed from the answer actually written.
-func (s *Server) serveRepositoriesLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, needsDB bool) {
+func (s *Server) serveRepositoriesLaneLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, needsDB bool, lane string) {
 	start := time.Now()
 	if s.core == nil {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
@@ -243,7 +250,7 @@ func (s *Server) serveRepositoriesLocalAs(w http.ResponseWriter, r *http.Request
 	if library == nil || !s.repositoriesGraphReady || (needsDB && !s.repositoriesDBReady) {
 		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(start))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: repositories compute is not configured")
+			"eshu-api: "+lane+" compute is not configured")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), s.repositoriesRequestBudget())

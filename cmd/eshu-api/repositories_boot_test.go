@@ -8,6 +8,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -228,7 +229,8 @@ func catalogEnv(extra map[string]string) map[string]string {
 // TestApplyRepositoriesComputeCatalogFlagAlone pins booting with
 // ESHU_API_CATALOG_COMPUTE=true while ESHU_API_REPOSITORIES_COMPUTE
 // stays off: the shared graph and reader pool wire under the catalog
-// flag label, and both flags are applied independently.
+// flag label, GET /api/v0/catalog executes locally with zero core
+// contact, and GET /api/v0/repositories still relays to core.
 func TestApplyRepositoriesComputeCatalogFlagAlone(t *testing.T) {
 	t.Parallel()
 
@@ -237,7 +239,8 @@ func TestApplyRepositoriesComputeCatalogFlagAlone(t *testing.T) {
 	get := bootEnv(catalogEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	core, hits := countingCore(t)
+	srv := api.NewServer(core.URL, "key")
 	ready := (&countingRepositoriesSource{reader: &repositoriesReader{DB: pool}}).source
 	if err := applyRepositoriesCompute(srv, get, "key", graph, ready, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
@@ -259,11 +262,23 @@ func TestApplyRepositoriesComputeCatalogFlagAlone(t *testing.T) {
 			t.Errorf("logs = %s, want %s", logs.String(), want)
 		}
 	}
+
+	// Behavioral dispatch check: dropping WithCatalogCompute(catalogOn)
+	// would relay /api/v0/catalog to core instead of serving locally.
+	catRec := bootServeSupply(srv, "key", "/api/v0/catalog")
+	if hits.Load() != 0 || strings.Contains(catRec.Body.String(), `"relayed":true`) {
+		t.Fatalf("GET /api/v0/catalog hit core (code=%d hits=%d body=%q); want local lane", catRec.Code, hits.Load(), catRec.Body.String())
+	}
+	repoRec := bootServeSupply(srv, "key", "/api/v0/repositories")
+	if repoRec.Code != http.StatusOK || !strings.Contains(repoRec.Body.String(), `"relayed":true`) || hits.Load() != 1 {
+		t.Fatalf("GET /api/v0/repositories = %d hits=%d body=%q; want relay to core (1 hit)", repoRec.Code, hits.Load(), repoRec.Body.String())
+	}
 }
 
 // TestApplyRepositoriesComputeBothFlagsOn pins booting with both
 // ESHU_API_REPOSITORIES_COMPUTE and ESHU_API_CATALOG_COMPUTE on:
-// one shared graph source and one shared reader pool wire both flags.
+// one shared graph source and one shared reader pool wire both flags,
+// and neither GET /api/v0/catalog nor GET /api/v0/repositories hits core.
 func TestApplyRepositoriesComputeBothFlagsOn(t *testing.T) {
 	t.Parallel()
 
@@ -272,7 +287,8 @@ func TestApplyRepositoriesComputeBothFlagsOn(t *testing.T) {
 	get := bootEnv(repositoriesEnv(map[string]string{api.CatalogComputeEnvVar: "1"}))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	core, hits := countingCore(t)
+	srv := api.NewServer(core.URL, "key")
 	ready := (&countingRepositoriesSource{reader: &repositoriesReader{DB: pool}}).source
 	if err := applyRepositoriesCompute(srv, get, "key", graph, ready, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
@@ -285,6 +301,79 @@ func TestApplyRepositoriesComputeBothFlagsOn(t *testing.T) {
 	wantFlag := `"flag":"` + api.RepositoriesComputeEnvVar + `,` + api.CatalogComputeEnvVar + `"`
 	if !strings.Contains(logs.String(), wantFlag) || !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":true`) {
 		t.Errorf("logs = %s, want combined flag %s and both stores ready", logs.String(), wantFlag)
+	}
+
+	for _, target := range []string{"/api/v0/catalog", "/api/v0/repositories"} {
+		rec := bootServeSupply(srv, "key", target)
+		if hits.Load() != 0 || strings.Contains(rec.Body.String(), `"relayed":true`) {
+			t.Fatalf("GET %s hit core (code=%d hits=%d body=%q); want local lane", target, rec.Code, hits.Load(), rec.Body.String())
+		}
+	}
+}
+
+// TestApplyRepositoriesComputeFlagDispatchMatrix proves that
+// applyRepositoriesCompute wires WithRepositoriesCompute and
+// WithCatalogCompute independently across all four flag combinations
+// through live HTTP dispatch against a counting core origin.
+func TestApplyRepositoriesComputeFlagDispatchMatrix(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name         string
+		repoFlag     string
+		catalogFlag  string
+		wantCatLocal bool
+		wantRepLocal bool
+	}{
+		{"both off", "", "", false, false},
+		{"catalog only", "", "1", true, false},
+		{"repositories only", "1", "", false, true},
+		{"both on", "1", "1", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			get := bootEnv(map[string]string{
+				api.RepositoriesComputeEnvVar: tc.repoFlag,
+				api.CatalogComputeEnvVar:      tc.catalogFlag,
+			})
+			graph := newGraphReadRuntime(&boot{}, get)
+			core, hits := countingCore(t)
+			srv := api.NewServer(core.URL, "key")
+			if err := applyRepositoriesCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+				t.Fatalf("applyRepositoriesCompute: %v", err)
+			}
+
+			var wantHits int64
+			catRec := bootServeSupply(srv, "key", "/api/v0/catalog")
+			if tc.wantCatLocal {
+				if catRec.Code != http.StatusServiceUnavailable || !strings.Contains(catRec.Body.String(), "eshu-api: catalog compute is not configured") {
+					t.Errorf("catalog = %d %q, want local catalog 503", catRec.Code, catRec.Body.String())
+				}
+			} else {
+				wantHits++
+				if catRec.Code != http.StatusOK || !strings.Contains(catRec.Body.String(), `"relayed":true`) {
+					t.Errorf("catalog = %d %q, want core relay 200", catRec.Code, catRec.Body.String())
+				}
+			}
+			if hits.Load() != wantHits {
+				t.Errorf("after catalog: core hits = %d, want %d", hits.Load(), wantHits)
+			}
+
+			repoRec := bootServeSupply(srv, "key", "/api/v0/repositories")
+			if tc.wantRepLocal {
+				if repoRec.Code != http.StatusServiceUnavailable || !strings.Contains(repoRec.Body.String(), "eshu-api: repositories compute is not configured") {
+					t.Errorf("repositories = %d %q, want local repositories 503", repoRec.Code, repoRec.Body.String())
+				}
+			} else {
+				wantHits++
+				if repoRec.Code != http.StatusOK || !strings.Contains(repoRec.Body.String(), `"relayed":true`) {
+					t.Errorf("repositories = %d %q, want core relay 200", repoRec.Code, repoRec.Body.String())
+				}
+			}
+			if hits.Load() != wantHits {
+				t.Errorf("after repositories: core hits = %d, want %d", hits.Load(), wantHits)
+			}
+		})
 	}
 }
 

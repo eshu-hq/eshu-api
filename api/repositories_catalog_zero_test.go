@@ -254,8 +254,10 @@ func TestRepositoriesCatalogReadinessGates(t *testing.T) {
 		t.Parallel()
 		_, handler, core, counter := catalogServer(t, nil, true, true)
 		rec := serveRepositoriesIdentical(handler, "/api/v0/catalog", "")
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "repositories compute is not configured") {
-			t.Errorf("got %d %q, want not-configured 503", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable ||
+			!strings.Contains(rec.Body.String(), "eshu-api: catalog compute is not configured") ||
+			!strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("got %d %q, want catalog not-configured 503 with reason=unconfigured", rec.Code, rec.Body.String())
 		}
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
@@ -271,11 +273,11 @@ func TestRepositoriesCatalogReadinessGates(t *testing.T) {
 		wantStatus int
 		wantBody   string
 	}{
-		{"graph unready", "/api/v0/catalog", false, true, http.StatusServiceUnavailable, "repositories compute is not configured"},
-		{"db unready", "/api/v0/catalog", true, false, http.StatusServiceUnavailable, "repositories compute is not configured"},
+		{"graph unready", "/api/v0/catalog", false, true, http.StatusServiceUnavailable, "eshu-api: catalog compute is not configured"},
+		{"db unready", "/api/v0/catalog", true, false, http.StatusServiceUnavailable, "eshu-api: catalog compute is not configured"},
 		{"both ready", "/api/v0/catalog", true, true, http.StatusOK, `"id":"repo-api"`},
-		{"slash graph unready", "/api/v0/catalog/", false, true, http.StatusServiceUnavailable, "repositories compute is not configured"},
-		{"slash db unready", "/api/v0/catalog/", true, false, http.StatusServiceUnavailable, "repositories compute is not configured"},
+		{"slash graph unready", "/api/v0/catalog/", false, true, http.StatusServiceUnavailable, "eshu-api: catalog compute is not configured"},
+		{"slash db unready", "/api/v0/catalog/", true, false, http.StatusServiceUnavailable, "eshu-api: catalog compute is not configured"},
 		{"slash both ready", "/api/v0/catalog/", true, true, http.StatusNotFound, "404 page not found"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

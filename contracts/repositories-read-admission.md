@@ -33,8 +33,8 @@ sealed:
 | 10 | `ReadRepositoriesByLanguage` | `ContentStore` | by-language page |
 | 11 | `CountRepositoriesByLanguage` | `ContentStore` | by-language count |
 | 12 | `RepositoryLanguageInventory` | `ContentStore` | language-inventory aggregates |
-| 13 | `ListWorkloadIdentities` | catalog facet | catalog workload handles (OUT OF WAVE — shares the shape, never flips) |
-| 14 | `ListServiceCatalogCorrelations` | `querycontract.ServiceCatalogCorrelationStore` | catalog service correlations (OUT OF WAVE — shares the shape, never flips) |
+| 13 | `ListWorkloadIdentities` | catalog facet | catalog workload handles (serves `GET /api/v0/catalog` behind `ESHU_API_CATALOG_COMPUTE`, #198) |
+| 14 | `ListServiceCatalogCorrelations` | `querycontract.ServiceCatalogCorrelationStore` | catalog service correlations (serves `GET /api/v0/catalog` behind `ESHU_API_CATALOG_COMPUTE`, #198) |
 | 15 | `ReadRepositoryFreshness` | `FreshnessReader` | freshness composite read |
 | 16 | `ReadPageSelectionsBySlug` | `PageSelectionReader` | list page selection annotation |
 | 17 | `ReadPageRetirements` | `PageRetirementReader` | list page retirement annotation |
@@ -83,7 +83,9 @@ In scope — the 10 D4 repositories GETs:
 The graph pair serves the list count, context, and stats
 legs; the nine content reads serve the file, listing,
 aggregate, coverage, resolve, and path-context legs; the
-catalog reads serve the catalog route only (out of wave); the
+catalog reads serve `GET /api/v0/catalog` behind its own
+`ESHU_API_CATALOG_COMPUTE` flag (#198,
+`docs/decisions/catalog-census.md`); the
 freshness read serves the freshness composite; the two list
 annotations serve the list page. No other route may cite this
 pin as coverage; citing Entity, CodeGraph, IaC, or

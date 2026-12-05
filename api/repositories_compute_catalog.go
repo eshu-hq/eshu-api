@@ -83,5 +83,5 @@ func (s *Server) serveRepositoriesCatalogRouted(w http.ResponseWriter, r *http.R
 // required (needsDB=true) so a nil-DB mux can never silently omit
 // workload identities or drop correlation enrichment.
 func (s *Server) serveRepositoriesCatalogLocal(w http.ResponseWriter, r *http.Request) {
-	s.serveRepositoriesLocalAs(w, r, true, true)
+	s.serveRepositoriesLaneLocalAs(w, r, true, true, "catalog")
 }
