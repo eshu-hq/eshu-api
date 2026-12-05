@@ -135,7 +135,7 @@ var w8bNarrowWave = []w8bNarrowRoute{
 func (s *Server) registerW8bNarrowWave(mux *http.ServeMux) {
 	for _, entry := range w8bNarrowWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.w8bNarrowReadGate(http.HandlerFunc(s.serveW8bNarrowTerminated)))
+		gated := s.instrumented(viaNative, s.w8bNarrowReadGate(http.HandlerFunc(s.w8bNarrowWaveTerminal(entry))))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}

@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+)
+
+// g2WaveTerminal returns the terminal behind g2ReadGate for one G2 wave
+// entry: Wave 2 compute routes switch per request on their compute flag
+// while every other row uses g2TerminatedHandler directly.
+func (s *Server) g2WaveTerminal(entry g2Route) http.HandlerFunc {
+	return s.waveComputeTerminal(entry.Method, entry.Path, s.g2TerminatedHandler(entry.Path),
+		authorizeG2SharedKey, g2FamilyDenyMessage)
+}
+
+// w8bNarrowWaveTerminal returns the terminal behind w8bNarrowReadGate for
+// one W8b-narrow wave entry: Wave 2 compute routes switch per request on
+// their compute flag while every other row uses serveW8bNarrowTerminated.
+func (s *Server) w8bNarrowWaveTerminal(entry w8bNarrowRoute) http.HandlerFunc {
+	return s.waveComputeTerminal(entry.Method, entry.Path, s.serveW8bNarrowTerminated,
+		authorizeW8bNarrowSharedKey, w8bNarrowFamilyDenyMessage)
+}
+
+// w8aWaveComputeTerminal returns the per-request flag-switch terminal if
+// entry is a Wave 2 compute route, or nil otherwise so w8aWaveTerminal
+// keeps its existing fallback.
+func (s *Server) w8aWaveComputeTerminal(entry w8aRoute) http.HandlerFunc {
+	idx, ok := waveComputeRouteIndex(entry.Method, entry.Path)
+	if !ok {
+		return nil
+	}
+	return s.waveComputeSwitch(idx, s.serveW8aTerminated, authorizeW8aSharedKey, w8aFamilyDenyMessage)
+}
+
+// leafbWaveTerminal returns the terminal behind leafbWaveGate for one
+// Leaf B gated wave entry: Wave 2 compute routes switch per request on
+// their compute flag while every other row uses serveLeafBTerminated.
+func (s *Server) leafbWaveTerminal(entry leafbRoute) http.HandlerFunc {
+	return s.waveComputeTerminal(entry.Method, entry.Path, s.serveLeafBTerminated,
+		authorizeLeafBSharedKey, leafbFamilyDenyMessage)
+}
+
+func (s *Server) waveComputeTerminal(method, path string, forward http.HandlerFunc, authorize func(bool) bool, denyMessage string) http.HandlerFunc {
+	idx, ok := waveComputeRouteIndex(method, path)
+	if !ok {
+		return forward
+	}
+	return s.waveComputeSwitch(idx, forward, authorize, denyMessage)
+}
+
+func (s *Server) waveComputeSwitch(idx int, forward http.HandlerFunc, authorize func(bool) bool, denyMessage string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.waveCompute.lanes[idx].on {
+			s.serveWaveComputeLocalAs(w, r, true, idx, authorize, denyMessage)
+			return
+		}
+		forward(w, r)
+	}
+}
+
+// serveWaveComputeLocalAs executes a flag-ON Wave 2 compute lane on the
+// native lane with zero core-origin calls. Unwired or unready handlers fail
+// closed with local 503 backend_unavailable (never falling back to relay).
+func (s *Server) serveWaveComputeLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, idx int, authorize func(bool) bool, denyMessage string) {
+	start := time.Now()
+	if s.core == nil {
+		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+			"eshu-api: core origin is not configured; no core routes are served")
+		return
+	}
+	family := classifyFamily(r.URL.Path)
+	if !authorize(allScopes) {
+		if tel := s.telemetry; tel != nil {
+			tel.observeAuthorizer(family, decisionDeny)
+		}
+		s.dispatchOutcome(r, viaNative, outcomeDenied, 0, false)
+		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden), denyMessage)
+		return
+	}
+	if tel := s.telemetry; tel != nil {
+		tel.observeAuthorizer(family, decisionAllow)
+	}
+	spec := waveComputeTable[idx]
+	lane := s.waveCompute.lanes[idx]
+	if lane.handler == nil || lane.unready {
+		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(start))
+		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode, spec.unconfiguredMessage)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), lane.requestBudget())
+	defer cancel()
+	sw := &supplyChainStatusWriter{ResponseWriter: w}
+	lane.handler.ServeHTTP(sw, r.WithContext(ctx))
+	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		sw.Header().Set("Retry-After", waveComputeBudgetRetryAfter)
+		writeBackendUnavailable(sw, r, spec.budgetMessage, reasonTimeout)
+	}
+	s.fileSupplyChainOutcome(r, sw, time.Since(start))
+}

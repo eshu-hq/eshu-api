@@ -388,6 +388,22 @@ func (s *server) build() (*boot, error) {
 	if err := applyContentCompute(srv, os.Getenv, s.apiKey, b.contentReader.source, buildContentMux, s.log); err != nil {
 		return fail(err)
 	}
+	// The Wave 2 route lanes (#268, #440, #244, #246, #233, #245, #431)
+	// ride dark behind per-route flags. ON with no leaf wirer leaves the
+	// handler nil and fail-closed at the seam (local 503, zero core
+	// calls); leaves register via registerWaveLaneWirer without editing
+	// boot.go (cmd/eshu-api/wave_lanes_boot.go).
+	if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+		Boot:         b,
+		Server:       srv,
+		Getenv:       os.Getenv,
+		APIKey:       s.apiKey,
+		Graph:        graph,
+		SupplyChains: supplyChains,
+		Log:          s.log,
+	}); err != nil {
+		return fail(err)
+	}
 	if res := localAuthResolver(os.Getenv, s.apiKey); res != nil {
 		srv.WithCredentialResolver(res)
 	}
