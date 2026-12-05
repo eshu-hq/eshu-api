@@ -391,6 +391,9 @@ func TestGraphEntitiesFlagAndSiblingW8bNarrowRoutesUntouched(t *testing.T) {
 	} else if s.WithGraphEntitiesBudget(5 * time.Second); s.graphEntitiesRequestBudget() != 5*time.Second {
 		t.Fatalf("custom budget = %v, want 5s", s.graphEntitiesRequestBudget())
 	}
+	if GraphEntitiesRequestBudget != dispatchTimeout {
+		t.Fatalf("GraphEntitiesRequestBudget = %v, want dispatchTimeout %v", GraphEntitiesRequestBudget, dispatchTimeout)
+	}
 
 	// All 14 sibling w8bNarrowWave routes stay on the core forward.
 	library := &countingLibrary{body: `{"local":true}`}

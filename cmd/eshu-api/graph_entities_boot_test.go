@@ -300,3 +300,14 @@ func TestApplyGraphEntitiesComputeIsolatesMuxGetenv(t *testing.T) {
 		t.Fatalf("applyGraphEntitiesCompute with hostile unrelated env vars = %v, want nil (Getenv must be isolated)", err)
 	}
 }
+
+// TestGraphEntitiesRequestBudgetUnderServerWriteTimeout pins the documented
+// invariant that GraphEntitiesRequestBudget stays strictly below the HTTP
+// server write timeout so a silent budget-expiry 503 with Retry-After: 1 can
+// always flush before net/http closes the connection.
+func TestGraphEntitiesRequestBudgetUnderServerWriteTimeout(t *testing.T) {
+	if api.GraphEntitiesRequestBudget >= serverWriteTimeout {
+		t.Fatalf("GraphEntitiesRequestBudget = %v >= serverWriteTimeout %v; retryable 503 could not flush",
+			api.GraphEntitiesRequestBudget, serverWriteTimeout)
+	}
+}

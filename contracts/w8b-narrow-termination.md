@@ -146,4 +146,9 @@ flag-gated local compute handlers behind the untouched `w8bNarrowReadGate`
   keep the standing dest 401. Rollback is unsetting
   `ESHU_API_GRAPH_ENTITIES_COMPUTE`.
 
-The other 13 frozen wave entries stay on `serveW8bNarrowTerminated`.
+With every compute flag at its default OFF state, all remaining 13 frozen
+wave entries default to `serveW8bNarrowTerminated` (four of them —
+`POST /api/v0/runtime-declarations/query`, `GET /api/v0/kubernetes/correlations`,
+`GET /api/v0/observability/coverage/correlations`, and
+`GET /api/v0/incidents/{incident_id}/context` — switch to Wave 2 local
+compute via `waveComputeTerminal` when their own flags are enabled).

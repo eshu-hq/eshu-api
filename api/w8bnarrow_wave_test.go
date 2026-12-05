@@ -54,12 +54,13 @@ func TestW8bNarrowWaveFrozen(t *testing.T) {
 	}
 }
 
-// TestW8bNarrowWaveTerminalSelector pins the extracted terminal seam:
-// every one of the 15 frozen w8bNarrowWave entries (including the
-// upcoming local-compute targets /api/v0/graph/entities,
-// /api/v0/dependencies, and /api/v0/codeowners/ownership) returns a
-// non-nil handler preserving exact core-forward termination on the
-// native lane.
+// TestW8bNarrowWaveTerminalSelector pins the extracted terminal seam with
+// every compute flag at its default OFF state: all 15 frozen w8bNarrowWave
+// entries return a non-nil handler preserving exact core-forward termination
+// on the native lane. Flag-ON local-compute branches for
+// /api/v0/graph/entities and /api/v0/dependencies are pinned separately by
+// TestGraphEntitiesFlagAndSiblingW8bNarrowRoutesUntouched and
+// TestDependenciesFlagOffIdentityAndFlagOnLocal.
 func TestW8bNarrowWaveTerminalSelector(t *testing.T) {
 	t.Parallel()
 
