@@ -121,8 +121,8 @@ func TestG6G7PoolsConfigured(t *testing.T) {
 	if got := cfg.PerReplicaConns(); got != 26 {
 		t.Fatalf("PerReplicaConns = %d, want 26", got)
 	}
-	if got := poolbudget.PrimaryLine(cfg.PerReplicaConns()).Total(); got != 985 {
-		t.Fatalf("primary line total = %d, want 985", got)
+	if got := poolbudget.PrimaryLine(cfg.PerReplicaConns()).Total(); got != 804 {
+		t.Fatalf("primary line total = %d, want 804", got)
 	}
 }
 
@@ -225,22 +225,22 @@ func TestG6G7PoolsRefusals(t *testing.T) {
 	}
 }
 
-// TestG6G7PoolsCountAgainstTheShare drives the 33-per-replica
-// primary-line share through the loader with all twelve pools: session 11
-// plus eleven pools at 2 is 33 and passes (999), and one more connection
-// on any G6/G7 pool, 34, refuses (1001).
+// TestG6G7PoolsCountAgainstTheShare drives the 124-per-replica
+// primary-line share through the loader with all twelve pools: session 102
+// plus eleven pools at 2 is 124 and passes (1000), and one more connection
+// on any G6/G7 pool, 125, refuses (1002).
 func TestG6G7PoolsCountAgainstTheShare(t *testing.T) {
 	for _, gp := range g6g7Pools {
 		t.Run(string(gp.pool), func(t *testing.T) {
 			env := twelvePoolEnv()
-			env[SessionMaxConnsEnv] = "11"
+			env[SessionMaxConnsEnv] = "102"
 			if _, err := LoadConfig(envMap(env)); err != nil {
-				t.Fatalf("33 must pass: %v", err)
+				t.Fatalf("124 must pass: %v", err)
 			}
 			env[gp.maxEnv] = "3"
 			_, err := LoadConfig(envMap(env))
 			if err == nil || !strings.Contains(err.Error(), "budget") {
-				t.Fatalf("34 must refuse with a budget error, got %v", err)
+				t.Fatalf("125 must refuse with a budget error, got %v", err)
 			}
 		})
 	}

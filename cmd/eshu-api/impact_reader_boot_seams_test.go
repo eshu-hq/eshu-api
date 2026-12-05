@@ -159,14 +159,14 @@ func TestImpactReaderSourceRefusals(t *testing.T) {
 		want                          string
 	}{
 		"max without dsn":   {map[string]string{impactread.DSNEnv: "", impactread.MaxConnsEnv: "4"}, 0, 0, 0, 0, 0, 0, 0, 0, impactread.MaxConnsEnv},
-		"reader over share": {map[string]string{impactread.MaxConnsEnv: "34"}, 0, 0, 0, 0, 0, 0, 0, 0, "+ impact reader 34"},
-		"joint over share":  {map[string]string{impactread.MaxConnsEnv: "8"}, 20, 0, 4, 2, 2, 2, 0, 2, "auth 0 + adminwrite 20 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 2 + impact reader 8"},
-		// Without the status term this sum is exactly the 33 share;
+		"reader over share": {map[string]string{impactread.MaxConnsEnv: "125"}, 0, 0, 0, 0, 0, 0, 0, 0, "+ impact reader 125"},
+		"joint over share":  {map[string]string{impactread.MaxConnsEnv: "8"}, 111, 0, 4, 2, 2, 2, 0, 2, "auth 0 + adminwrite 111 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 2 + impact reader 8"},
+		// Without the status term this sum is exactly the 124 share;
 		// its 2 connections tip the ten-term sum over.
-		"status tips the sum": {map[string]string{impactread.MaxConnsEnv: "4"}, 20, 3, 2, 2, 2, 2, 0, 2, "+ code-content reader 0 + status reader 2 + impact reader 4"},
-		// Without the code-content term this sum is exactly the 33
+		"status tips the sum": {map[string]string{impactread.MaxConnsEnv: "4"}, 109, 3, 2, 2, 2, 2, 0, 2, "+ code-content reader 0 + status reader 2 + impact reader 4"},
+		// Without the code-content term this sum is exactly the 124
 		// share; its 2 connections tip the ten-term sum over.
-		"code-content tips the sum": {map[string]string{impactread.MaxConnsEnv: "4"}, 16, 3, 2, 2, 2, 2, 2, 2, "+ code-flow reader 2 + code-content reader 2 + status reader 2 + impact reader 4"},
+		"code-content tips the sum": {map[string]string{impactread.MaxConnsEnv: "4"}, 107, 3, 2, 2, 2, 2, 2, 2, "+ code-flow reader 2 + code-content reader 2 + status reader 2 + impact reader 4"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -202,14 +202,14 @@ func TestImpactReaderSourceRefusals(t *testing.T) {
 }
 
 // TestImpactReaderTenTermBoundary pins the ten-term primary-line
-// prefix at the share: 0 + 16 + 3 + 2 + 2 + 2 + 2 + 0 + 2 + 4 = 33
+// prefix at the share: 0 + 107 + 3 + 2 + 2 + 2 + 2 + 0 + 2 + 4 = 124
 // still wires the pool (the auth library and code-content lanes
 // opened nothing here).
 func TestImpactReaderTenTermBoundary(t *testing.T) {
 	t.Parallel()
 
 	rt, b, _, _, _ := newTestImpactReaderRuntime(t, impactReaderEnv(map[string]string{impactread.MaxConnsEnv: "4"}))
-	b.adminMutation = &adminMutationRuntime{perReplicaConns: 16}
+	b.adminMutation = &adminMutationRuntime{perReplicaConns: 107}
 	b.deltaUnionPerReplicaConns = 3
 	b.collectorFailureReader = &collectorFailureReaderRuntime{db: statusFakePool(t, 2)}
 	b.supplyChainReader = &supplyChainReaderRuntime{db: statusFakePool(t, 2)}
@@ -217,7 +217,7 @@ func TestImpactReaderTenTermBoundary(t *testing.T) {
 	b.codeFlowReader = &codeFlowReaderRuntime{db: statusFakePool(t, 2)}
 	b.statusReader = &statusReaderRuntime{db: statusFakePool(t, 2)}
 	if reader, missing, err := rt.source(); err != nil || reader == nil || len(missing) != 0 {
-		t.Fatalf("source = (%v, %v, %v), want the ten-term sum of 33 to pass", reader, missing, err)
+		t.Fatalf("source = (%v, %v, %v), want the ten-term sum of 124 to pass", reader, missing, err)
 	}
 }
 

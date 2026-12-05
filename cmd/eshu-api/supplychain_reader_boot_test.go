@@ -122,11 +122,11 @@ func TestSupplyChainReaderSourceRefusals(t *testing.T) {
 		want      string
 	}{
 		"max without dsn":   {map[string]string{supplyread.DSNEnv: "", supplyread.MaxConnsEnv: "4"}, 0, 0, 0, supplyread.MaxConnsEnv},
-		"reader over share": {map[string]string{supplyread.MaxConnsEnv: "34"}, 0, 0, 0, "auth 0 + adminwrite 0 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 34"},
-		"joint over share":  {map[string]string{supplyread.MaxConnsEnv: "10"}, 20, 0, 4, "auth 0 + adminwrite 20 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 10"},
-		// The delta-union reader demand joins the sum: 20 + 4 + 9 passed
-		// at four terms (33) and now refuses at five (36).
-		"delta tips the sum": {map[string]string{supplyread.MaxConnsEnv: "9"}, 20, 3, 4, "auth 0 + adminwrite 20 + delta-union reader 3 + collector-failure reader 4 + supply-chain reader 9"},
+		"reader over share": {map[string]string{supplyread.MaxConnsEnv: "125"}, 0, 0, 0, "auth 0 + adminwrite 0 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 125"},
+		"joint over share":  {map[string]string{supplyread.MaxConnsEnv: "11"}, 110, 0, 4, "auth 0 + adminwrite 110 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 11"},
+		// The delta-union reader demand joins the sum: 110 + 4 + 10 passed
+		// at four terms (124) and now refuses at five (127).
+		"delta tips the sum": {map[string]string{supplyread.MaxConnsEnv: "10"}, 110, 3, 4, "auth 0 + adminwrite 110 + delta-union reader 3 + collector-failure reader 4 + supply-chain reader 10"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -150,20 +150,20 @@ func TestSupplyChainReaderSourceRefusals(t *testing.T) {
 }
 
 // TestSupplyChainReaderFiveTermBoundary pins the joint share with the
-// delta-union reader open: 24 + 3 + 2 + 4 = 33 still wires the pool,
+// delta-union reader open: 115 + 3 + 2 + 4 = 124 still wires the pool,
 // one more connection refuses (covered in the refusals above).
 func TestSupplyChainReaderFiveTermBoundary(t *testing.T) {
 	t.Parallel()
 
 	rt, b, _, _, _ := newTestSupplyReaderRuntime(t, supplyReaderEnv(map[string]string{supplyread.MaxConnsEnv: "4"}))
-	b.adminMutation = &adminMutationRuntime{perReplicaConns: 24}
+	b.adminMutation = &adminMutationRuntime{perReplicaConns: 115}
 	b.deltaUnionPerReplicaConns = 3
 	db := sql.OpenDB(&emptyRowsDB{})
 	db.SetMaxOpenConns(2)
 	t.Cleanup(func() { _ = db.Close() })
 	b.collectorFailureReader = &collectorFailureReaderRuntime{db: db}
 	if reader, missing, err := rt.source(); err != nil || reader == nil || len(missing) != 0 {
-		t.Fatalf("source = (%v, %v, %v), want 24 + 3 + 2 + 4 = 33 to pass", reader, missing, err)
+		t.Fatalf("source = (%v, %v, %v), want 115 + 3 + 2 + 4 = 124 to pass", reader, missing, err)
 	}
 }
 

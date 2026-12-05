@@ -202,30 +202,30 @@ func TestContentReaderSourceRefusals(t *testing.T) {
 	}{
 		"max without dsn":   {map[string]string{contentread.DSNEnv: "", contentread.MaxConnsEnv: "4"}, contentPredecessors{}, contentread.MaxConnsEnv},
 		"below floor":       {map[string]string{contentread.MaxConnsEnv: "1"}, contentPredecessors{}, contentread.MaxConnsEnv},
-		"reader over share": {map[string]string{contentread.MaxConnsEnv: "34"}, contentPredecessors{}, "+ content reader 34"},
+		"reader over share": {map[string]string{contentread.MaxConnsEnv: "125"}, contentPredecessors{}, "+ content reader 125"},
 		"joint over share": {
 			map[string]string{contentread.MaxConnsEnv: "8"},
-			contentPredecessors{writer: 16, collector: 4, supply: 2, suppression: 2, codeFlow: 2, status: 2, impact: 2},
-			"auth 0 + adminwrite 16 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 2 + impact reader 2 + repositories reader 0 + findings reader 0 + package registry reader 0 + content reader 8",
+			contentPredecessors{writer: 107, collector: 4, supply: 2, suppression: 2, codeFlow: 2, status: 2, impact: 2},
+			"auth 0 + adminwrite 107 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 2 + impact reader 2 + repositories reader 0 + findings reader 0 + package registry reader 0 + content reader 8",
 		},
-		// Without the repositories term this sum is exactly the 33
+		// Without the repositories term this sum is exactly the 124
 		// share; its 2 connections tip the fourteen-term sum over.
 		"repositories tips the sum": {
 			map[string]string{contentread.MaxConnsEnv: "2"},
-			contentPredecessors{writer: 14, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2},
+			contentPredecessors{writer: 105, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2},
 			"+ impact reader 2 + repositories reader 2 + findings reader 0 + package registry reader 0 + content reader 2",
 		},
-		// The same 33 without the findings term, which tips it over.
+		// The same 124 without the findings term, which tips it over.
 		"findings tips the sum": {
 			map[string]string{contentread.MaxConnsEnv: "2"},
-			contentPredecessors{writer: 14, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, findings: 2},
+			contentPredecessors{writer: 105, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, findings: 2},
 			"+ repositories reader 0 + findings reader 2 + package registry reader 0 + content reader 2",
 		},
-		// The same 33; the package-registry term, opened just before
+		// The same 124; the package-registry term, opened just before
 		// this lane, tips it over.
 		"package registry tips the sum": {
 			map[string]string{contentread.MaxConnsEnv: "2"},
-			contentPredecessors{writer: 14, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, packageRegistry: 2},
+			contentPredecessors{writer: 105, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, packageRegistry: 2},
 			"+ findings reader 0 + package registry reader 2 + content reader 2",
 		},
 	} {
@@ -307,23 +307,23 @@ func (p contentPredecessors) attach(t *testing.T, b *boot) {
 }
 
 // TestContentReaderFourteenTermBoundary pins the full primary-line
-// sum at the share, in boot order: auth 4 + adminwrite 4 +
+// sum at the share, in boot order: auth 4 + adminwrite 95 +
 // delta-union 3 + collector-failure 2 + supply-chain 2 + suppression
 // 2 + code-flow 2 + code-content 2 + status 2 + impact 2 +
-// repositories 2 + findings 2 + package registry 2 + content 2 = 33
+// repositories 2 + findings 2 + package registry 2 + content 2 = 124
 // still wires the pool. Every term is nonzero, so dropping any one of
 // the fourteen logs a smaller total.
 func TestContentReaderFourteenTermBoundary(t *testing.T) {
 	t.Parallel()
 
 	rt, b, logs, _, _ := newTestContentReaderRuntime(t, contentReaderEnv(nil))
-	contentPredecessors{auth: 4, writer: 4, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2, findings: 2, packageRegistry: 2}.attach(t, b)
+	contentPredecessors{auth: 4, writer: 95, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2, findings: 2, packageRegistry: 2}.attach(t, b)
 	if reader, missing, err := rt.source(); err != nil || reader == nil || len(missing) != 0 {
-		t.Fatalf("source = (%v, %v, %v), want the fourteen-term sum of 33 to pass", reader, missing, err)
+		t.Fatalf("source = (%v, %v, %v), want the fourteen-term sum of 124 to pass", reader, missing, err)
 	}
 	// The log carries the fleet connection total, so it pins the sum
 	// at the share: any dropped or shrunk term logs a smaller one.
-	want := fmt.Sprintf(`"primary_line_total":%d}`, poolbudget.PrimaryLine(33).Total())
+	want := fmt.Sprintf(`"primary_line_total":%d}`, poolbudget.PrimaryLine(124).Total())
 	if !strings.Contains(logs.String(), want) {
 		t.Fatalf("logs lack %s:\n%s", want, logs.String())
 	}
@@ -426,7 +426,7 @@ func TestContentReaderBootRefusals(t *testing.T) {
 		t.Parallel()
 
 		rt, _, _, _, _ := newTestContentReaderRuntime(t, contentReaderEnv(map[string]string{contentread.MaxConnsEnv: "8"}))
-		rt.b.adminMutation = &adminMutationRuntime{perReplicaConns: 26}
+		rt.b.adminMutation = &adminMutationRuntime{perReplicaConns: 117}
 		if _, _, err := rt.source(); err == nil || !strings.Contains(err.Error(), "primary-line pool budget") {
 			t.Fatalf("err = %v, want the primary-line refusal", err)
 		}

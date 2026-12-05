@@ -154,20 +154,20 @@ providers before building its own.
 The findings reader pool (findings drive PR1, any of the four findings
 compute flags on) registers as `findings_read`, adds 2 at the default
 ceiling as the twelfth term of the same joint primary-line check (51
-of 33 at full sibling defaults; its check validates that twelve-term
-prefix), and reuses an earlier lane's providers before building its
-own. The package-registry reader pool (#248-#254, its compute flag
-on) registers as `package_registry_read`, adds 2 at the default
-ceiling as the thirteenth term (53 of 33 at full sibling defaults;
-its check validates that thirteen-term prefix), and reuses an
-earlier lane's providers, the findings reader's included, before
-building its own.
+of 124 at full sibling defaults under the 2026-12-05 ops-qa re-census;
+its check validates that twelve-term prefix), and reuses an earlier
+lane's providers before building its own. The package-registry reader
+pool (#248-#254, its compute flag on) registers as
+`package_registry_read`, adds 2 at the default ceiling as the
+thirteenth term (53 of 124 at full sibling defaults; its check
+validates that thirteen-term prefix), and reuses an earlier lane's
+providers, the findings reader's included, before building its own.
 The content reader pool (`eshu-hq/eshu-api#400`-`#406`, any content
 compute flag on with a valid local embedder value, a blank or
 `production` `ESHU_QUERY_PROFILE`, a shared key and a set
 `ESHU_API_CONTENT_READ_DSN`) registers as `content_read`, adds 2
 at the default ceiling as the fourteenth and last term of the same
-joint primary-line check (55 of 33 at full sibling defaults; it
+joint primary-line check (55 of 124 at full sibling defaults; it
 validates the full sum), and reuses an earlier lane's providers, the
 findings and package-registry readers' included, before building its
 own.
@@ -176,14 +176,16 @@ to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity
 login 2, identity write 2, admin write 2, provider write 2, provider
 read 2, provider probe 2, SAML login 2, OAuth login 2; 14 before the
-six G6/G7 pools), out of the 33-per-replica share they split with the
-admin writer pools. Only configured pools count. One enabled admin
-mutation lane reserves 4 at the defaults (30 of 33 with these pools)
-and each further lane adds its own, with 7 the ceiling the joint check
-admits next to the twelve auth pools. A fresh primary connection census
-must precede every L2 of these pools; it must capture the
-live `max_connections` and standing fleet, the backends per role, the
-auth audit pool wait (`eshu_api_db_pool_wait_duration_seconds_total{pool="auth_library_audit"}`),
+six G6/G7 pools), out of the 124-per-replica share (2026-12-05 ops-qa
+re-census: 1000 max_connections, 692 standing fleet, 60 headroom,
+1 + 1 replicas) they split with the admin writer pools and reader
+lanes. Only configured pools count. One enabled admin mutation lane
+reserves 4 at the defaults (30 of 124 with these pools) and each
+further lane adds its own, with 98 the ceiling the joint check admits
+next to the twelve auth pools. Re-census before enabling primary-line
+pools on another cluster or after changing standing-fleet pool maxima;
+capture the live `max_connections` and standing fleet, the backends
+per role, the auth audit pool wait (`eshu_api_db_pool_wait_duration_seconds_total{pool="auth_library_audit"}`),
 and login p99 with pod CPU throttling at 10 logins/s
 ([configuration](reference/configuration.md)). A pool closed during
 the drain keeps reporting its final counts.

@@ -23,47 +23,43 @@
 // (internal/findingsread), the package-registry reader pool
 // (internal/packageregistryread), and, as the last term, the content
 // reader pool (internal/contentread; 2 at its default, making the
-// boot's full default sum 55, twenty-two over the share). The other
+// boot's full default sum 55, inside the 124 share). The other
 // reader lanes
 // (internal/adminread, internal/authread) size their replica line
 // with the same Budget and their own inputs.
 //
-// The share is 33 per replica. At the defaults the twelve authwrite
-// pools take 26 of it (session 4, audit 2, admin_read 2, session_write
-// 2, identity_login 2, identity_write 2, admin_write 2, provider_write 2,
-// provider_read 2, provider_probe 2, saml_login 2, oauth_login 2;
-// eshu-hq/eshu-api#592 added the last six, 14 before). Only configured
-// pools count, so the six G6/G7 pools add nothing until their DSNs are
-// set. The admin-mutations writer pools (adminwrite) split the same
-// share: one enabled lane reserves 4 at the defaults (a writer pool of 2
-// plus the shared audit pool of 2, 30 of 33 with the twelve auth pools),
-// and each further lane adds its own MAX_CONNS. The delta-union reader
-// pool (3 at its default), the collector-failure reader pool, the
-// supply-chain reader pool, the supply-chain suppression writer pool,
-// the code-flow reader pool, the code-content reader pool, the status
-// reader pool, the impact reader pool, the repositories reader pool,
-// the findings reader pool, the package-registry reader pool, and the
-// content reader pool split the same share too, 2 each at their
-// defaults except delta-union's 3.
+// The share is 124 per replica under the 2026-12-05 ops-qa standing-fleet
+// re-census (server 1000, standing fleet 692, headroom 60, 1 + 1 replicas;
+// previously 33 against the stale pre-cap standing fleet of 873). At the
+// defaults the twelve authwrite pools take 26 of it (session 4, audit 2,
+// admin_read 2, session_write 2, identity_login 2, identity_write 2,
+// admin_write 2, provider_write 2, provider_read 2, provider_probe 2,
+// saml_login 2, oauth_login 2; eshu-hq/eshu-api#592 added the last six,
+// 14 before). Only configured pools count, so unconfigured pools add
+// nothing until their DSNs are set. The admin-mutations writer pools
+// (adminwrite) split the same share: one enabled lane reserves 4 at the
+// defaults (a writer pool of 2 plus the shared audit pool of 2, 30 of
+// 124 with the twelve auth pools), and each further lane adds its own
+// MAX_CONNS. The delta-union reader pool (3 at its default), the
+// collector-failure reader pool, the supply-chain reader pool, the
+// supply-chain suppression writer pool, the code-flow reader pool, the
+// code-content reader pool, the status reader pool, the impact reader
+// pool, the repositories reader pool, the findings reader pool, the
+// package-registry reader pool, and the content reader pool split the
+// same share too, 2 each at their defaults except delta-union's 3.
 // At full sibling defaults the fourteen consumers therefore demand
 // 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 55 per
-// replica (PrimaryDefaultDemand), twenty-two over the 33 share:
-// enabling all of them at once requires reducing
-// sibling primary-line pools by at least 22 first, or the boot
-// refuses. Next to the twelve auth
-// pools at the defaults the joint check admits at most 7 adminwrite
-// connections per replica (26 + 7 = 33, 26 + 8 refuses); the 19 it
-// admitted next to the six pools before them no longer fits. A second
-// steady replica (2 + 1 surge) cuts the share to 22, which the twelve
-// auth pools alone (26) no longer fit: once PrimaryMaxReplicas is 2, the
-// boot refuses all twelve DSNs set at the defaults. A fresh primary
-// connection census must precede every L2 enablement of these pools.
+// replica (PrimaryDefaultDemand), leaving 69 per replica to spare on the
+// 124 share (862 of 1000 server connections across 1 + 1 replicas).
+// Next to the twelve auth pools at the defaults the joint check admits
+// at most 98 adminwrite connections per replica (26 + 98 = 124,
+// 26 + 99 refuses). A second steady replica (2 + 1 surge) cuts the
+// share to (1000 - 692 - 60) / 3 = 82, which still fits all fourteen
+// consumers at their defaults (55 of 82).
 //
-// These inputs are stale QA census numbers. The next primary connection
-// census must capture the live max_connections and the standing fleet
-// (873 predates the knob change), backends per role, the auth audit pool
-// wait, and login p99 together with pod CPU throttling at 10 logins/s
-// (the identity login pool is bound by bcrypt CPU, not connections).
+// These inputs describe the ops-qa primary line as of 2026-12-05;
+// ops-prod is uncensused. Re-census before enabling primary-line pools
+// on another cluster or after changing standing-fleet pool maxima.
 //
 // The type moved here (issue eshu-hq/eshu-api#512) out of the D8
 // session-store package, which eshu-hq/eshu-api#482 retires. The

@@ -25,7 +25,7 @@ var openAuthWritePools = authwrite.Open
 // validatePrimaryLine(authPerReplicaConns(...), cfg.PerReplicaConns()). At
 // the defaults one enabled lane reserves 4 per replica (a writer pool of 2
 // plus the shared audit pool of 2) and no enabled lane reserves 0, so the
-// joint line is 26 + 4 = 30 of the 33 share with one lane on and all
+// joint line is 26 + 4 = 30 of the 124 share with one lane on and all
 // twelve auth pools configured.
 const adminWritePerReplica = 0
 
@@ -107,10 +107,10 @@ func openAuthPools(getenv func(string) string, log *slog.Logger) (*authwrite.Poo
 // primary-line pool family (the configured auth library pools, all twelve
 // counted when set, and the adminwrite writer pools) against the live
 // primary line, whose per-replica share is
-// poolbudget.PrimaryPerReplicaShare (33). At the defaults the twelve auth
+// poolbudget.PrimaryPerReplicaShare (124). At the defaults the twelve auth
 // pools take 26 of it; each enabled admin mutation lane adds its own
-// pools (4 at the defaults for the first lane, 30 of 33 jointly, and at
-// most 7 next to the twelve auth pools), checked where the lane opens
+// pools (4 at the defaults for the first lane, 30 of 124 jointly, and at
+// most 98 next to the twelve auth pools), checked where the lane opens
 // them (admin_mutation_pools.go). Zero demand opens nothing and passes.
 func validatePrimaryLine(authPerReplica, adminWritePerReplica int) error {
 	total := poolbudget.SaturatingAdd(authPerReplica, adminWritePerReplica)

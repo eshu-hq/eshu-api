@@ -356,7 +356,7 @@ func TestBuildRefusesDeltaUnionPrimaryLineOverflow(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_COMPUTE", "")
 	t.Setenv(deltaunionread.DSNEnv, "postgres://delta:5768/db?sslmode=disable")
-	t.Setenv(deltaunionread.MaxConnsEnv, "34")
+	t.Setenv(deltaunionread.MaxConnsEnv, "125")
 	t.Setenv(graphBackendEnvVar, "neo4j")
 	t.Setenv(graphread.EnvURI, "bolt://127.0.0.1:1")
 	t.Setenv(graphread.EnvUsername, "reader")

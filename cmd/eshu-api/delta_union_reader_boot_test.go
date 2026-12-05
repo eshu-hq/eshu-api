@@ -100,8 +100,8 @@ func TestDeltaUnionReaderSourceRefusals(t *testing.T) {
 		want   string
 	}{
 		"max without dsn":   {map[string]string{deltaunionread.DSNEnv: "", deltaunionread.MaxConnsEnv: "4"}, 0, deltaunionread.MaxConnsEnv},
-		"reader over share": {map[string]string{deltaunionread.MaxConnsEnv: "34"}, 0, "auth 0 + adminwrite 0 + delta-union reader 34"},
-		"joint over share":  {map[string]string{deltaunionread.MaxConnsEnv: "14"}, 20, "auth 0 + adminwrite 20 + delta-union reader 14"},
+		"reader over share": {map[string]string{deltaunionread.MaxConnsEnv: "125"}, 0, "auth 0 + adminwrite 0 + delta-union reader 125"},
+		"joint over share":  {map[string]string{deltaunionread.MaxConnsEnv: "15"}, 110, "auth 0 + adminwrite 110 + delta-union reader 15"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -120,11 +120,11 @@ func TestDeltaUnionReaderSourceRefusals(t *testing.T) {
 func TestDeltaUnionReaderSourceAtTheShareBoundary(t *testing.T) {
 	t.Parallel()
 
-	rt, _, _ := newTestDeltaRuntime(t, deltaEnv(map[string]string{deltaunionread.MaxConnsEnv: "7"}))
-	rt.b.adminMutation = &adminMutationRuntime{perReplicaConns: 26}
+	rt, _, _ := newTestDeltaRuntime(t, deltaEnv(map[string]string{deltaunionread.MaxConnsEnv: "14"}))
+	rt.b.adminMutation = &adminMutationRuntime{perReplicaConns: 110}
 	store, conns, missing, err := rt.source()
-	if err != nil || store == nil || len(missing) != 0 || conns != 7 {
-		t.Fatalf("source = (%v, %d, %v, %v), want 26 + 7 = 33 to pass", store, conns, missing, err)
+	if err != nil || store == nil || len(missing) != 0 || conns != 14 {
+		t.Fatalf("source = (%v, %d, %v, %v), want 110 + 14 = 124 to pass", store, conns, missing, err)
 	}
 }
 

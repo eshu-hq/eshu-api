@@ -130,8 +130,8 @@ func TestAdminMutationPrepareRefusals(t *testing.T) {
 	authDemand := func(t *testing.T, b *boot) {
 		cfg, err := authwrite.LoadConfig(func(k string) string {
 			return map[string]string{
-				authwrite.SessionDSNEnv: strings.Replace(unreachableDSN, "%s", "auth_session", 1), authwrite.SessionMaxConnsEnv: "16",
-				authwrite.AuditDSNEnv: strings.Replace(unreachableDSN, "%s", "auth_audit", 1), authwrite.AuditMaxConnsEnv: "16",
+				authwrite.SessionDSNEnv: strings.Replace(unreachableDSN, "%s", "auth_session", 1), authwrite.SessionMaxConnsEnv: "61",
+				authwrite.AuditDSNEnv: strings.Replace(unreachableDSN, "%s", "auth_audit", 1), authwrite.AuditMaxConnsEnv: "61",
 			}[k]
 		})
 		if err != nil {
@@ -153,7 +153,7 @@ func TestAdminMutationPrepareRefusals(t *testing.T) {
 		unknown bool
 	}{
 		{name: "max conns without dsn", env: map[string]string{adminwrite.AuditDSNEnv: "", adminwrite.AuditMaxConnsEnv: "3"}, want: adminwrite.AuditMaxConnsEnv},
-		{name: "joint primary line", setup: func(t *testing.T, b *boot, _ *adminMutationRuntime) { authDemand(t, b) }, want: "primary-line pool budget (auth 32 + adminwrite 4"},
+		{name: "joint primary line", setup: func(t *testing.T, b *boot, _ *adminMutationRuntime) { authDemand(t, b) }, want: "primary-line pool budget (auth 122 + adminwrite 4"},
 		{name: "open failure", setup: func(_ *testing.T, _ *boot, rt *adminMutationRuntime) {
 			rt.openPools = func(adminwrite.Config, ...adminwrite.OpenOption) (*adminwrite.Pools, error) {
 				return nil, errors.New("open refused")

@@ -88,7 +88,7 @@ func TestLoaderErrorsNeverEchoValues(t *testing.T) {
 		"bad dsn":        {Replay.DSNEnv(): "postgres://" + sentUser + ":" + sentPass + "@" + sentHost + ":" + sentPort + "x/" + sentDB},
 		"bad sslmode":    {Replay.DSNEnv(): sentinelDSN() + "&sslmode=" + sentPass},
 		"dup identity":   {Replay.DSNEnv(): sentinelDSN(), Skip.DSNEnv(): sentinelDSN()},
-		"budget overrun": {Replay.DSNEnv(): sentinelDSN(), Replay.MaxConnsEnv(): "40"},
+		"budget overrun": {Replay.DSNEnv(): sentinelDSN(), Replay.MaxConnsEnv(): "130"},
 	}
 	for name, env := range cases {
 		_, err := LoadConfig(envMap(env), []Operation{Replay, Skip})

@@ -138,7 +138,7 @@ func TestOpenAuthPoolsOpensLazilyAndLogs(t *testing.T) {
 		t.Fatalf("pools = %v, opens = %d", pools, len(*opened))
 	}
 	out := logs.String()
-	for _, want := range []string{"level=INFO", "configured=\"[session audit]\"", "per_replica_conns=6", "primary_line_total=945"} {
+	for _, want := range []string{"level=INFO", "configured=\"[session audit]\"", "per_replica_conns=6", "primary_line_total=764"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("log %q missing %s", out, want)
 		}
@@ -157,7 +157,7 @@ func TestOpenAuthPoolsOverBudgetRefusesBeforeOpen(t *testing.T) {
 	env := bootEnv(map[string]string{
 		api.AuthComputeEnvVar:        "1",
 		authwrite.SessionDSNEnv:      g2SentinelDSN,
-		authwrite.SessionMaxConnsEnv: "40",
+		authwrite.SessionMaxConnsEnv: "130",
 	})
 	_, err := openAuthPools(env, nil)
 	if err == nil || !strings.Contains(err.Error(), "budget") {
@@ -170,16 +170,16 @@ func TestOpenAuthPoolsOverBudgetRefusesBeforeOpen(t *testing.T) {
 
 func TestValidatePrimaryLine(t *testing.T) {
 	if err := validatePrimaryLine(6, 22); err != nil {
-		t.Fatalf("(6, 22) = 989 must pass: %v", err)
+		t.Fatalf("(6, 22) = 808 must pass: %v", err)
 	}
 	if err := validatePrimaryLine(0, 0); err != nil {
 		t.Fatalf("(0, 0) opens nothing and must pass: %v", err)
 	}
-	err := validatePrimaryLine(6, 28)
+	err := validatePrimaryLine(6, 119)
 	if err == nil {
-		t.Fatal("(6, 28) = 1001 must refuse")
+		t.Fatal("(6, 119) = 1002 must refuse")
 	}
-	if !strings.Contains(err.Error(), "auth 6 + adminwrite 28") {
+	if !strings.Contains(err.Error(), "auth 6 + adminwrite 119") {
 		t.Fatalf("error %q must name both demands", err)
 	}
 }

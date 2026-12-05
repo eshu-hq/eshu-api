@@ -339,6 +339,10 @@ a span error, not 500.
 - **Live enablement is blocked** on the read-only re-census (`SHOW max_connections`,
   `pg_stat_activity` fleet counts at peak; see `code-flow-census.md`). 1000 and 873 are stale QA
   numbers.
+- Correction (append-only, dated 2026-12-05): the ops-qa primary-line re-census
+  (`internal/poolbudget/primary.go`) confirmed live `max_connections = 1000` and replaced the stale
+  873 standing fleet with 692 by configured pool maxima, raising `PrimaryPerReplicaShare()` from 33
+  to 124 (all fourteen defaults = 55 fit with 69 per replica to spare; ops-prod remains uncensused).
 
 ## Flags
 

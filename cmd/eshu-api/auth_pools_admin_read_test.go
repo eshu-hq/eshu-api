@@ -50,7 +50,7 @@ func TestOpenAuthPoolsOpensAdminRead(t *testing.T) {
 		t.Fatalf("pools = %v, opens = %d, want admin_read open at 2", pools, len(*opened))
 	}
 	out := logs.String()
-	for _, want := range []string{"configured=\"[session audit admin_read]\"", "absent=\"[session_write identity_login identity_write admin_write provider_write provider_read provider_probe saml_login oauth_login]\"", "per_replica_conns=8", "primary_line_total=949"} {
+	for _, want := range []string{"configured=\"[session audit admin_read]\"", "absent=\"[session_write identity_login identity_write admin_write provider_write provider_read provider_probe saml_login oauth_login]\"", "per_replica_conns=8", "primary_line_total=768"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("log %q missing %s", out, want)
 		}
@@ -85,11 +85,11 @@ func TestOpenAuthPoolsAdminReadAbsentListed(t *testing.T) {
 
 // TestOpenAuthPoolsAdminReadOverShareRefusesBeforeOpen pins the budget
 // through the boot: an admin_read ceiling that takes the auth demand past
-// the 33-per-replica share refuses before any pool is built.
+// the 124-per-replica share refuses before any pool is built.
 func TestOpenAuthPoolsAdminReadOverShareRefusesBeforeOpen(t *testing.T) {
 	opened := stubAuthPoolOpen(t)
 	env := threeAuthPoolEnv()
-	env[authwrite.AdminReadMaxConnsEnv] = "28" // 4 + 2 + 28 = 34
+	env[authwrite.AdminReadMaxConnsEnv] = "119" // 4 + 2 + 119 = 125
 	_, err := openAuthPools(bootEnv(env), nil)
 	if err == nil || !strings.Contains(err.Error(), "budget") {
 		t.Fatalf("err = %v, want a budget refusal", err)
@@ -100,17 +100,17 @@ func TestOpenAuthPoolsAdminReadOverShareRefusesBeforeOpen(t *testing.T) {
 }
 
 // TestValidatePrimaryLineCountsAdminRead pins the joint check with the
-// adminwrite writer pools at the new auth demand of 8: 8 + 25 = 33 fits
-// the share, 8 + 26 = 34 refuses and names both demands and the share.
+// adminwrite writer pools at the new auth demand of 8: 8 + 116 = 124 fits
+// the share, 8 + 117 = 125 refuses and names both demands and the share.
 func TestValidatePrimaryLineCountsAdminRead(t *testing.T) {
-	if err := validatePrimaryLine(8, 25); err != nil {
-		t.Fatalf("(8, 25) = 999 must pass: %v", err)
+	if err := validatePrimaryLine(8, 116); err != nil {
+		t.Fatalf("(8, 116) = 1000 must pass: %v", err)
 	}
-	err := validatePrimaryLine(8, 26)
+	err := validatePrimaryLine(8, 117)
 	if err == nil {
-		t.Fatal("(8, 26) = 1001 must refuse")
+		t.Fatal("(8, 117) = 1002 must refuse")
 	}
-	for _, want := range []string{"auth 8 + adminwrite 26", "share 33"} {
+	for _, want := range []string{"auth 8 + adminwrite 117", "share 124"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error %q must name %q", err, want)
 		}

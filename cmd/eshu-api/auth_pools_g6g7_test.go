@@ -60,7 +60,7 @@ func twelveAuthPoolEnv() map[string]string {
 // TestOpenAuthPoolsOpensG6G7Pools pins the configured case: flag on and
 // all six G6/G7 DSNs set opens each pool at its default 2, and the boot
 // line reports the new per-replica demand, 26, and the primary-line total
-// 26 x (1 + 1) + 933 = 985.
+// 26 x (1 + 1) + 752 = 804.
 func TestOpenAuthPoolsOpensG6G7Pools(t *testing.T) {
 	opened := stubAuthPoolOpen(t)
 	var logs bytes.Buffer
@@ -81,7 +81,7 @@ func TestOpenAuthPoolsOpensG6G7Pools(t *testing.T) {
 	for _, want := range []string{
 		"configured=\"[session audit admin_read session_write identity_login identity_write " +
 			"admin_write provider_write provider_read provider_probe saml_login oauth_login]\"",
-		"absent=[]", "per_replica_conns=26", "primary_line_total=985",
+		"absent=[]", "per_replica_conns=26", "primary_line_total=804",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("log %q missing %s", out, want)
@@ -147,13 +147,13 @@ func TestOpenAuthPoolsG6G7PoolsAbsentListed(t *testing.T) {
 
 // TestOpenAuthPoolsG6G7OverShareRefusesBeforeOpen pins the budget
 // through the boot: a G6/G7 ceiling that takes the auth demand past the
-// 33-per-replica share refuses before any pool is built.
+// 124-per-replica share refuses before any pool is built.
 func TestOpenAuthPoolsG6G7OverShareRefusesBeforeOpen(t *testing.T) {
 	for _, gp := range g6g7BootPools {
 		t.Run(string(gp.pool), func(t *testing.T) {
 			opened := stubAuthPoolOpen(t)
 			env := twelveAuthPoolEnv()
-			env[gp.maxEnv] = "10" // 26 - 2 + 10 = 34
+			env[gp.maxEnv] = "101" // 26 - 2 + 101 = 125
 			_, err := openAuthPools(bootEnv(env), nil)
 			if err == nil || !strings.Contains(err.Error(), "budget") {
 				t.Fatalf("err = %v, want a budget refusal", err)
@@ -161,10 +161,10 @@ func TestOpenAuthPoolsG6G7OverShareRefusesBeforeOpen(t *testing.T) {
 			if len(*opened) != 0 {
 				t.Fatal("an over-budget boot must open nothing")
 			}
-			env[gp.maxEnv] = "9" // 33 fills the share
+			env[gp.maxEnv] = "100" // 124 fills the share
 			pools, err := openAuthPools(bootEnv(env), nil)
 			if err != nil {
-				t.Fatalf("33 must pass: %v", err)
+				t.Fatalf("124 must pass: %v", err)
 			}
 			t.Cleanup(func() { _ = pools.Close() })
 		})
@@ -173,23 +173,23 @@ func TestOpenAuthPoolsG6G7OverShareRefusesBeforeOpen(t *testing.T) {
 
 // TestValidatePrimaryLineCountsG6G7Pools pins the joint check with the
 // admin mutation writer pools at the new auth demand of 26. One enabled
-// lane's 4 makes 30 of the 33 share; 26 + 7 = 33 fills it, and 26 + 8 =
-// 34 refuses and names both demands and the share.
+// lane's 4 makes 30 of the 124 share; 26 + 98 = 124 fills it, and 26 + 99 =
+// 125 refuses and names both demands and the share.
 func TestValidatePrimaryLineCountsG6G7Pools(t *testing.T) {
 	if err := validatePrimaryLine(26, 4); err != nil {
-		t.Fatalf("(26, 4) = 993 must pass: %v", err)
+		t.Fatalf("(26, 4) = 812 must pass: %v", err)
 	}
-	if spare := poolbudget.PrimaryPerReplicaShare() - 26 - 4; spare != 3 {
-		t.Fatalf("share left after auth 26 + adminwrite 4 = %d, want 3", spare)
+	if spare := poolbudget.PrimaryPerReplicaShare() - 26 - 4; spare != 94 {
+		t.Fatalf("share left after auth 26 + adminwrite 4 = %d, want 94", spare)
 	}
-	if err := validatePrimaryLine(26, 7); err != nil {
-		t.Fatalf("(26, 7) = 999 must pass: %v", err)
+	if err := validatePrimaryLine(26, 98); err != nil {
+		t.Fatalf("(26, 98) = 1000 must pass: %v", err)
 	}
-	err := validatePrimaryLine(26, 8)
+	err := validatePrimaryLine(26, 99)
 	if err == nil {
-		t.Fatal("(26, 8) = 1001 must refuse")
+		t.Fatal("(26, 99) = 1002 must refuse")
 	}
-	for _, want := range []string{"auth 26 + adminwrite 8", "share 33"} {
+	for _, want := range []string{"auth 26 + adminwrite 99", "share 124"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error %q must name %q", err, want)
 		}

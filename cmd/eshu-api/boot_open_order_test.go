@@ -62,13 +62,13 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 }
 
 // TestBootOpenOrderPinsPrimaryLineChecks drives build() with two
-// adjacent reader lanes ON at 17 connections each over unreachable
-// DSNs: 34 overflows the 33 share only in the later lane's joint
+// adjacent reader lanes ON at 63 connections each over unreachable
+// DSNs: 126 overflows the 124 share only in the later lane's joint
 // check, which sums the earlier lane's opened pool. A schema probe or
 // graph check against an unreachable endpoint is a missing piece, not
 // a refusal, so the overflow is the only refusal. Swapping the two
 // openers in build() moves the later lane ahead, where neither check
-// sees the other's pool, and the boot serves 34 connections over the
+// sees the other's pool, and the boot serves 126 connections over the
 // share. The chain runs from the delta-union reader to the content
 // reader; the auth library and admin writer terms open earlier and are
 // not driven here.
@@ -79,7 +79,7 @@ func TestBootOpenOrderPinsPrimaryLineChecks(t *testing.T) {
 			for _, lane := range []bootOpenOrderLane{earlier, later} {
 				t.Setenv(lane.flag, "1")
 				t.Setenv(lane.dsn, strings.Replace(unreachableDSN, "%s", lane.role, 1))
-				t.Setenv(lane.maxConns, "17")
+				t.Setenv(lane.maxConns, "63")
 				for k, v := range lane.extra {
 					t.Setenv(k, v)
 				}
@@ -88,9 +88,9 @@ func TestBootOpenOrderPinsPrimaryLineChecks(t *testing.T) {
 			b, err := srv.build()
 			if err == nil {
 				closePools(b.closers(), poolCloseTimeout, nil)
-				t.Fatalf("build() served %s 17 + %s 17 over the share; want the later lane's check to refuse", earlier.term, later.term)
+				t.Fatalf("build() served %s 63 + %s 63 over the share; want the later lane's check to refuse", earlier.term, later.term)
 			}
-			want := earlier.term + " 17 + " + later.term + " 17"
+			want := earlier.term + " 63 + " + later.term + " 63"
 			if !strings.Contains(err.Error(), want) {
 				t.Fatalf("build() error = %v, want the %s check naming %q", err, later.term, want)
 			}

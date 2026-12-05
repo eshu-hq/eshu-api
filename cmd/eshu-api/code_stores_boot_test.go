@@ -146,35 +146,35 @@ func TestCodeStoresSourceWithoutDSNIsMissing(t *testing.T) {
 
 // TestCodeStoresBudgetOverflowRefusesBoot pins the joint check so
 // a regression dropping the content term from the sum flips the
-// verdict: adminwrite 30 + an opened supply-chain pool of 2 + the
-// content pool's 2 = 34 overflows the 33 share and the boot
+// verdict: adminwrite 121 + an opened supply-chain pool of 2 + the
+// content pool's 2 = 125 overflows the 124 share and the boot
 // refuses — but without the supply-chain term the same demand is
-// 32 and wires the lane.
+// 123 and wires the lane.
 func TestCodeStoresBudgetOverflowRefusesBoot(t *testing.T) {
 	t.Parallel()
 
 	rt, b, _, _, contentOpens, graphOpens, _ := newTestCodeStoresRuntime(t, codeStoresEnv(nil))
-	b.adminMutation = &adminMutationRuntime{perReplicaConns: 30}
+	b.adminMutation = &adminMutationRuntime{perReplicaConns: 121}
 	supplyDB := sql.OpenDB(&emptyRowsDB{})
 	supplyDB.SetMaxOpenConns(2)
 	t.Cleanup(func() { _ = supplyDB.Close() })
 	b.supplyChainReader = &supplyChainReaderRuntime{db: supplyDB}
 	_, _, _, err := rt.source()
-	want := "auth 0 + adminwrite 30 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 2 + supply-chain suppression writer 0 + code-flow reader 0 + code-content reader 2"
+	want := "auth 0 + adminwrite 121 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 2 + supply-chain suppression writer 0 + code-flow reader 0 + code-content reader 2"
 	if err == nil || !strings.Contains(err.Error(), want) || contentOpens.Load() != 0 || graphOpens.Load() != 0 {
 		t.Fatalf("source err = %v (content opens %d graph opens %d), want the joint budget refusal naming %q before any open",
 			err, contentOpens.Load(), graphOpens.Load(), want)
 	}
 
 	// Control: the identical demand minus the supply-chain term
-	// (30 + 2 = 32 of 33) wires the lane, proving the supply term
+	// (121 + 2 = 123 of 124) wires the lane, proving the supply term
 	// is what tips the refusal above.
 	rt2, _, _, _, contentOpens2, graphOpens2, _ := newTestCodeStoresRuntime(t, codeStoresEnv(nil))
 	b2 := rt2.b
-	b2.adminMutation = &adminMutationRuntime{perReplicaConns: 30}
+	b2.adminMutation = &adminMutationRuntime{perReplicaConns: 121}
 	handler, stores, missing, err := rt2.source()
 	if err != nil || len(missing) != 0 || handler == nil || stores == nil || contentOpens2.Load() != 1 || graphOpens2.Load() != 1 {
-		t.Fatalf("control source = (%v, %v, %v, %v) opens %d/%d, want 30 + 2 = 32 to wire the lane",
+		t.Fatalf("control source = (%v, %v, %v, %v) opens %d/%d, want 121 + 2 = 123 to wire the lane",
 			handler, stores, missing, err, contentOpens2.Load(), graphOpens2.Load())
 	}
 }

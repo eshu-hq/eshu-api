@@ -94,9 +94,9 @@ func TestLoadConfigDefaults(t *testing.T) {
 	if got := cfg.Absent(); !slices.Equal(got, withG6G7(AdminRead, SessionWrite, IdentityLogin, IdentityWrite)) {
 		t.Fatalf("Absent = %v, want [admin_read session_write identity_login identity_write admin_write provider_write provider_read provider_probe saml_login oauth_login]", got)
 	}
-	// (4 + 2) x (1 + 1) = 12 on top of the 933 worst case.
-	if got := poolbudget.PrimaryLine(cfg.PerReplicaConns()).Total(); got != 945 {
-		t.Fatalf("primary line total = %d, want 945", got)
+	// (4 + 2) x (1 + 1) = 12 on top of the 752 base (692 fleet + 60 headroom).
+	if got := poolbudget.PrimaryLine(cfg.PerReplicaConns()).Total(); got != 764 {
+		t.Fatalf("primary line total = %d, want 764", got)
 	}
 }
 
@@ -147,7 +147,7 @@ func TestLoadConfigRefusals(t *testing.T) {
 		{"same login different db", map[string]string{
 			SessionDSNEnv: "postgres://shared:p1@h1/db1", AuditDSNEnv: "postgres://shared:p2@h2/db2",
 		}, ""},
-		{"budget overflow", map[string]string{SessionDSNEnv: dsnFor("s"), SessionMaxConnsEnv: "32", AuditDSNEnv: dsnFor("a")}, ""},
+		{"budget overflow", map[string]string{SessionDSNEnv: dsnFor("s"), SessionMaxConnsEnv: "123", AuditDSNEnv: dsnFor("a")}, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -166,16 +166,16 @@ func TestLoadConfigRefusals(t *testing.T) {
 }
 
 // TestLoadConfigBudgetEdges drives the live primary line through the
-// loader: 31 + 2 = 33 per replica passes (999), 32 + 2 = 34 refuses (1001).
+// loader: 122 + 2 = 124 per replica passes (1000), 123 + 2 = 125 refuses (1002).
 func TestLoadConfigBudgetEdges(t *testing.T) {
-	env := map[string]string{SessionDSNEnv: dsnFor("s"), SessionMaxConnsEnv: "31", AuditDSNEnv: dsnFor("a")}
+	env := map[string]string{SessionDSNEnv: dsnFor("s"), SessionMaxConnsEnv: "122", AuditDSNEnv: dsnFor("a")}
 	if _, err := LoadConfig(envMap(env)); err != nil {
-		t.Fatalf("33 must pass: %v", err)
+		t.Fatalf("124 must pass: %v", err)
 	}
-	env[SessionMaxConnsEnv] = "32"
+	env[SessionMaxConnsEnv] = "123"
 	_, err := LoadConfig(envMap(env))
 	if err == nil || !strings.Contains(err.Error(), "budget") {
-		t.Fatalf("34 must refuse with a budget error, got %v", err)
+		t.Fatalf("125 must refuse with a budget error, got %v", err)
 	}
 }
 

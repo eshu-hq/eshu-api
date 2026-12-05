@@ -47,8 +47,8 @@ func TestAdminReadPoolConfigured(t *testing.T) {
 	if got := cfg.PerReplicaConns(); got != 8 {
 		t.Fatalf("PerReplicaConns = %d, want 8", got)
 	}
-	if got := poolbudget.PrimaryLine(cfg.PerReplicaConns()).Total(); got != 949 {
-		t.Fatalf("primary line total = %d, want 949", got)
+	if got := poolbudget.PrimaryLine(cfg.PerReplicaConns()).Total(); got != 768 {
+		t.Fatalf("primary line total = %d, want 768", got)
 	}
 }
 
@@ -113,20 +113,20 @@ func TestAdminReadPoolRefusals(t *testing.T) {
 	}
 }
 
-// TestAdminReadPoolCountsAgainstTheShare drives the 33-per-replica
-// primary-line share through the loader with the new pool: 29 + 2 + 2 =
-// 33 passes (999), and one more admin_read connection, 34, refuses
-// (1001).
+// TestAdminReadPoolCountsAgainstTheShare drives the 124-per-replica
+// primary-line share through the loader with the new pool: 120 + 2 + 2 =
+// 124 passes (1000), and one more admin_read connection, 125, refuses
+// (1002).
 func TestAdminReadPoolCountsAgainstTheShare(t *testing.T) {
 	env := threePoolEnv()
-	env[SessionMaxConnsEnv] = "29"
+	env[SessionMaxConnsEnv] = "120"
 	if _, err := LoadConfig(envMap(env)); err != nil {
-		t.Fatalf("33 must pass: %v", err)
+		t.Fatalf("124 must pass: %v", err)
 	}
 	env[AdminReadMaxConnsEnv] = "3"
 	_, err := LoadConfig(envMap(env))
 	if err == nil || !strings.Contains(err.Error(), "budget") {
-		t.Fatalf("34 must refuse with a budget error, got %v", err)
+		t.Fatalf("125 must refuse with a budget error, got %v", err)
 	}
 }
 
