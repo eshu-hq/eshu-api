@@ -12,8 +12,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -27,11 +25,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/adminwrite"
 )
 
-const (
-	corrCorebootstrapPkg = "github.com/eshu-hq/eshu/go/coreserve/internal/corebootstrap"
-	corrCoreParentModule = "github.com/eshu-hq/eshu/go"
-	corrSQLStateDenied   = "42501"
-)
+const corrSQLStateDenied = "42501"
 
 type corrLiveDB struct {
 	ctx   context.Context
@@ -82,7 +76,6 @@ func newCorrLiveDB(t *testing.T, baseDSN string) *corrLiveDB {
 		}
 	})
 	db := &corrLiveDB{ctx: ctx, base: base, name: name}
-	db.bootstrap(t)
 	admin, err := pgxpool.New(ctx, db.dsn("", "", nil))
 	if err != nil {
 		t.Fatalf("open scratch pool: %v", err)
@@ -90,37 +83,25 @@ func newCorrLiveDB(t *testing.T, baseDSN string) *corrLiveDB {
 	t.Cleanup(admin.Close)
 	db.admin = admin
 	db.exec(t, `REVOKE ALL ON SCHEMA public FROM PUBLIC`)
+	db.exec(t, `
+CREATE TABLE public.ingestion_scopes (
+	scope_id TEXT PRIMARY KEY,
+	active_generation_id TEXT NULL
+);
+CREATE TABLE public.scope_generations (
+	generation_id TEXT PRIMARY KEY,
+	scope_id TEXT NOT NULL,
+	status TEXT NOT NULL
+);
+CREATE TABLE public.fact_records (
+	fact_id TEXT PRIMARY KEY,
+	scope_id TEXT NOT NULL,
+	generation_id TEXT NOT NULL,
+	fact_kind TEXT NOT NULL,
+	is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
+	payload JSONB NOT NULL DEFAULT '{}'::jsonb
+);`)
 	return db
-}
-
-func (db *corrLiveDB) bootstrap(t *testing.T) {
-	t.Helper()
-	goBin, err := exec.LookPath("go")
-	if err != nil {
-		t.Fatalf("go command required for corebootstrap: %v", err)
-	}
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	list := exec.CommandContext(db.ctx, goBin, "list", "-m", "-f", "{{.Version}}", corrCoreParentModule)
-	list.Dir = root
-	list.Env = append(os.Environ(), "GOFLAGS=-mod=readonly")
-	pin, err := list.Output()
-	if err != nil {
-		t.Fatalf("resolve pinned parent: %v", err)
-	}
-	run := exec.CommandContext(db.ctx, goBin, "run", corrCorebootstrapPkg, "-disposable")
-	run.Dir = root
-	run.Env = append(os.Environ(), "GOFLAGS=-mod=readonly", "ESHU_POSTGRES_DSN="+db.dsn("", "", nil))
-	out, err := run.CombinedOutput()
-	if err != nil {
-		t.Fatalf("corebootstrap: %v\n%s", err, out)
-	}
-	want := "corebootstrap: applied core bootstrap parent=" + strings.TrimSpace(string(pin))
-	if !strings.Contains(string(out), want) {
-		t.Fatalf("corebootstrap output = %q, want %q", out, want)
-	}
 }
 
 func (db *corrLiveDB) dsn(user, password string, extra map[string]string) string {
@@ -229,7 +210,8 @@ func corrWithoutColumn(all []coreserve.AdminMutationGrant, table, column string)
 
 // TestCorrelationsReadProbeLive proves the least-privilege correlations
 // reader role and PostgreSQL 18.7 catalog-OID probe against a real
-// scratch database bootstrapped at the pinned parent.
+// scratch database seeded with the three census tables (full upstream
+// corebootstrap execution is proved end-to-end by TestCorrelationsLive).
 func TestCorrelationsReadProbeLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
