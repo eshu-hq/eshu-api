@@ -239,9 +239,9 @@ func searchLaneReader(source searchReaderSource) (*searchReader, []string, error
 	return reader, missing, nil
 }
 
-func contentReaderPerReplicaConns(b *boot) int {
-	if b == nil || b.contentReader == nil || b.contentReader.db == nil {
+func searchReaderPerReplicaConns(b *boot) int {
+	if b == nil || b.searchReader == nil || b.searchReader.db == nil {
 		return 0
 	}
-	return b.contentReader.db.Stats().MaxOpenConnections
+	return b.searchReader.db.Stats().MaxOpenConnections
 }

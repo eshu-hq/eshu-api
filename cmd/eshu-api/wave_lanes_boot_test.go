@@ -323,6 +323,7 @@ func TestWaveLaneBootDepsPrimaryLineBudgetAndTelemetry(t *testing.T) {
 			adminMutation:             &adminMutationRuntime{perReplicaConns: 10},
 			deltaUnionPerReplicaConns: 20,
 			contentReader:             &contentReaderRuntime{},
+			searchReader:              &searchReaderRuntime{},
 		}
 		if got := contentReaderPerReplicaConns(nil); got != 0 {
 			t.Fatalf("contentReaderPerReplicaConns(nil) = %d, want 0", got)
@@ -330,11 +331,23 @@ func TestWaveLaneBootDepsPrimaryLineBudgetAndTelemetry(t *testing.T) {
 		if got := contentReaderPerReplicaConns(b); got != 0 {
 			t.Fatalf("contentReaderPerReplicaConns(nil db) = %d, want 0", got)
 		}
+		if got := searchReaderPerReplicaConns(nil); got != 0 {
+			t.Fatalf("searchReaderPerReplicaConns(nil) = %d, want 0", got)
+		}
+		if got := searchReaderPerReplicaConns(b); got != 0 {
+			t.Fatalf("searchReaderPerReplicaConns(nil db) = %d, want 0", got)
+		}
 		stubDB := &sql.DB{}
-		stubDB.SetMaxOpenConns(14)
+		stubDB.SetMaxOpenConns(12)
 		b.contentReader.db = stubDB
-		if got := contentReaderPerReplicaConns(b); got != 14 {
-			t.Fatalf("contentReaderPerReplicaConns(14) = %d, want 14", got)
+		if got := contentReaderPerReplicaConns(b); got != 12 {
+			t.Fatalf("contentReaderPerReplicaConns(12) = %d, want 12", got)
+		}
+		searchStubDB := &sql.DB{}
+		searchStubDB.SetMaxOpenConns(2)
+		b.searchReader.db = searchStubDB
+		if got := searchReaderPerReplicaConns(b); got != 2 {
+			t.Fatalf("searchReaderPerReplicaConns(2) = %d, want 2", got)
 		}
 		deps := waveLaneBootDeps{Boot: b}
 		total, err := deps.reservePrimaryLinePool("manifest reader", 50)
@@ -378,6 +391,10 @@ func TestWaveLaneBootDepsPrimaryLineBudgetAndTelemetry(t *testing.T) {
 			{packageRegistryReader: &packageRegistryReaderRuntime{tel: want}},
 			{contentReader: &contentReaderRuntime{tel: want}},
 			{g2PureTel: want},
+			{searchReader: &searchReaderRuntime{tel: want}},
+		}
+		if got := existingBootTelemetry(&boot{searchReader: &searchReaderRuntime{tel: want}}); got != want {
+			t.Fatalf("existingBootTelemetry(searchReader) = %p, want %p", got, want)
 		}
 		for i, b := range priorCases {
 			tel, owned, err := (waveLaneBootDeps{Boot: b}).waveTelemetry()
