@@ -104,10 +104,16 @@ func documentationLiveServer(t *testing.T, dsn string) (http.Handler, *boot) {
 	return srv.Handler(api.V0SunsetFromEnv(bootEnv(nil))), b
 }
 
-// documentationLiveCoreMux is the core side of the differential: the
-// pinned library mux over the scratch database as the fixture
-// superuser, with the same session TimeZone and deployment values.
+// documentationLiveCoreMux is findingsLiveCoreMux with no graph.
 func documentationLiveCoreMux(t *testing.T, db *retireLiveDB, tz string) http.Handler {
+	t.Helper()
+	return findingsLiveCoreMux(t, db, tz, nil)
+}
+
+// findingsLiveCoreMux is the core side of the differential: the pinned
+// library mux over the scratch database as the fixture superuser, with
+// the same session TimeZone and deployment values.
+func findingsLiveCoreMux(t *testing.T, db *retireLiveDB, tz string, graph coreserve.GraphQuery) http.Handler {
 	t.Helper()
 	pool, err := sql.Open("pgx", db.dsn("", "", map[string]string{"sslmode": "disable", "timezone": tz}))
 	if err != nil {
@@ -116,6 +122,7 @@ func documentationLiveCoreMux(t *testing.T, db *retireLiveDB, tz string) http.Ha
 	t.Cleanup(func() { _ = pool.Close() })
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        pool,
+		Graph:                     graph,
 		APIKey:                    "key",
 		AuthEnforcementConfigured: true,
 		Profile:                   coreserve.QueryProfile("production"),
@@ -127,10 +134,12 @@ func documentationLiveCoreMux(t *testing.T, db *retireLiveDB, tz string) http.Ha
 	return mux
 }
 
-// documentationLiveAnswer is one served answer.
+// documentationLiveAnswer is one served answer: what the differentials
+// compare byte for byte.
 type documentationLiveAnswer struct {
-	code int
-	body string
+	code                    int
+	body                    string
+	contentType, retryAfter string
 }
 
 // documentationLiveServe issues one shared-key GET with a fixed
@@ -148,7 +157,7 @@ func documentationLiveServe(handler http.Handler, target, accept string, rec *st
 	}
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
-	return documentationLiveAnswer{w.Code, w.Body.String()}
+	return documentationLiveAnswer{w.Code, w.Body.String(), w.Header().Get("Content-Type"), w.Header().Get("Retry-After")}
 }
 
 // documentationLiveTargets is the census differential request set

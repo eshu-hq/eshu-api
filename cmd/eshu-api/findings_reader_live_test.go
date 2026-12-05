@@ -33,7 +33,8 @@ import (
 // fake graph session factory here; TestSecretsIAMSummaryCombinedLive
 // runs it on a real Neo4j in the dual-store lane). The manifest is sufficient (every route 200s) and
 // necessary (revoking any one census column turns a served route into
-// the fixed 500), and the role
+// the fixed 500), the answers are byte-equal to the pinned library mux
+// over the same rows (secretsiam_reader_live_parity_test.go), and the role
 // holds no write privilege and no column outside the census. A revoked
 // column probes incompatible and a renamed table probes absent. It
 // needs ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
@@ -67,6 +68,10 @@ func TestFindingsReaderLive(t *testing.T) {
 				}
 			}
 		}
+	})
+
+	t.Run("differential against the pinned library", func(t *testing.T) {
+		requireSecretsIAMParityLive(t, db, role)
 	})
 
 	t.Run("posture-summary without a graph answers the local 503", func(t *testing.T) {
@@ -177,13 +182,20 @@ func findingsLiveServer(t *testing.T, db *retireLiveDB, role liveRole) http.Hand
 // graph boots with no graph configuration (graph not ready).
 func findingsLiveServerWithGraph(t *testing.T, db *retireLiveDB, role liveRole, graph *fakeGraphFactory) http.Handler {
 	t.Helper()
+	return findingsLiveServerWithDSN(t, db.roleDSN(role, "auto"), role, graph)
+}
+
+// findingsLiveServerWithDSN is findingsLiveServerWithGraph with the
+// reader DSN given, so a proof can set the reader's session parameters.
+func findingsLiveServerWithDSN(t *testing.T, dsn string, role liveRole, graph *fakeGraphFactory) http.Handler {
+	t.Helper()
 	log, logs := bootLog()
 	srv := api.NewServer("http://core.invalid", "key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	vars := map[string]string{
 		api.SecretsIAMComputeEnvVar: "1",
-		findingsread.DSNEnv:         db.roleDSN(role, "auto"),
+		findingsread.DSNEnv:         dsn,
 	}
 	if graph != nil {
 		vars = graphEnv(vars)
@@ -276,16 +288,21 @@ func seedFindingsLiveScopes(t *testing.T, db *retireLiveDB, scope, other string)
 		paths  = "reducer_secrets_iam_secret_access_path"
 		gaps   = "reducer_secrets_iam_posture_gap"
 	)
-	fact("fl-chain-a", scope, "gen-s-active", chains, false, `{"state":"exact","workload_object_id":"wl-1","service_account_join_key":"sa-1","iam_role_fingerprint":"role-1"}`)
+	fact("fl-chain-a", scope, "gen-s-active", chains, false, `{"state":"exact","workload_object_id":"wl-1","service_account_join_key":"sa-1","iam_role_fingerprint":"role-1",
+		"confidence":"high","workload_kind":"Déploiement","vault_role_join_key":"vr-1","vault_mount_join_key":"kv-1","vault_policy_join_keys":["pol-1","pol-2"],
+		"evidence_fact_ids":["ev-1"],"missing_evidence":["trust_policy"],"source_scopes":["src-s"],"source_generations":["src-g"]}`)
 	fact("fl-chain-b", scope, "gen-s-active", chains, false, `{"state":"partial","workload_object_id":"wl-2"}`)
 	fact("fl-chain-stale", scope, "gen-s-stale", chains, false, `{"state":"exact"}`)
 	fact("fl-chain-tomb", scope, "gen-s-active", chains, true, `{"state":"exact"}`)
 	fact("fl-chain-other", other, "gen-t-active", chains, false, `{"state":"exact"}`)
-	fact("fl-obs-a", scope, "gen-s-active", obs, false, `{"risk_type":"external_trust","severity":"high","state":"open"}`)
+	fact("fl-obs-a", scope, "gen-s-active", obs, false, `{"risk_type":"external_trust","severity":"high","state":"open",
+		"confidence":"high","subject_fingerprint":"subj-1","reason":"rôle <wild> & open","evidence_fact_ids":["ev-2"]}`)
 	fact("fl-obs-b", scope, "gen-s-active", obs, false, `{"risk_type":"wildcard","severity":"low","state":"open"}`)
-	fact("fl-path-a", scope, "gen-s-active", paths, false, `{"chain_id":"fl-chain-a","vault_mount_join_key":"kv-1","state":"exact"}`)
+	fact("fl-path-a", scope, "gen-s-active", paths, false, `{"chain_id":"fl-chain-a","vault_mount_join_key":"kv-1","state":"exact",
+		"confidence":"high","kv_path_fingerprint":"kvp-1","vault_policy_join_key":"pol-1","capabilities":["read","écrire"],"evidence_fact_ids":["ev-3"]}`)
 	fact("fl-path-b", scope, "gen-s-active", paths, false, `{"chain_id":"fl-chain-b","state":"partial"}`)
-	fact("fl-gap-a", scope, "gen-s-active", gaps, false, `{"gap_type":"missing_binding","service_account_join_key":"sa-1","state":"open"}`)
+	fact("fl-gap-a", scope, "gen-s-active", gaps, false, `{"gap_type":"missing_binding","service_account_join_key":"sa-1","state":"open",
+		"reason":"liaison manquée","evidence_fact_ids":["ev-4"],"missing_evidence":["binding"],"unsupported_layers":["vault"]}`)
 	fact("fl-gap-b", scope, "gen-s-active", gaps, false, `{"gap_type":"stale_role","state":"open"}`)
 }
 

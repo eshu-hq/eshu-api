@@ -397,6 +397,17 @@ through dest): out-of-grant `scope_id`, and each non-scope anchor
 without `scope_id`, answer 403
 `scope is outside the scoped token grant`.
 
+Live differential over PostgreSQL: `TestFindingsReaderLive`
+(`cmd/eshu-api/secretsiam_reader_live_parity_test.go`, CI job
+`live-postgres`) compares status, body bytes, `Content-Type`, and
+`Retry-After` in both `Accept` shapes between dest, reading as the
+least-privilege role, and the pinned library mux as the fixture
+superuser. It covers 200 with shaped rows, 200 empty, 400, and the
+404 slash and subtree spellings. posture-summary's graph leg is the
+same empty fake on both sides there, so only its PostgreSQL
+statements are differenced. The scoped 403 rows are not reachable
+through dest and stay with the in-memory suites.
+
 ## Error shapes
 
 | Status | Source | Body | Seen in probe |
@@ -503,5 +514,6 @@ Merging dark needs none of these; flag ON live needs all.
   directly during router construction, and whether construction
   issues any SQL.
 - The 499, 503, and 504 rows of the error table (read from code).
-- The probe used empty rows; shaped-row byte parity belongs to the
-  PR differential suites.
+- The probe used empty rows; shaped-row byte parity is the PR
+  differential suites and the live differential above, over seeded
+  rows, not rows from a real deployment.
