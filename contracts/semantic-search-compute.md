@@ -8,7 +8,7 @@
   - Missing or malformed credentials answer `401` with zero core or library contact.
   - Foreign credentials (scoped tokens `eshu_tok_*`, OIDC bearers, browser session cookies) relay straight to core.
   - Shared-key requests execute locally through the pinned `coreserve.NewCoreServeMux` without falling back to core (`AssertNoCorePath` green).
-- Exact path and method confinement: `api/w8a_wave.go` registers `POST /api/v0/search/semantic` and `POST /api/v0/search/semantic/`; `POST` subpaths beyond `/` (for example `/api/v0/search/semantic/probe`) answer `404` locally with zero library and zero core contact; non-`POST` methods (for example `GET`, `PUT`, `OPTIONS`) do not match the `POST` W8a pattern and fall through to the generic `/api/` core relay (identical to flag-OFF, never invoking the local library).
+- Exact path and method confinement: `api/w8a_wave.go` registers `POST /api/v0/search/semantic` and `POST /api/v0/search/semantic/`; for shared-key callers, `POST` subpaths beyond `/` (for example `/api/v0/search/semantic/probe`) answer `404` locally with zero library and zero core contact, while foreign credentials still relay to core at `w8aReadGate` with zero local library contact; non-`POST` methods (for example `GET`, `PUT`, `OPTIONS`) do not match the `POST` W8a pattern and fall through to the generic `/api/` core relay (identical to flag-OFF, never invoking the local library).
 
 ## Fail-Closed Status Semantics
 
@@ -16,7 +16,7 @@
 2. Non-shared authorization failure -> local `403`.
 3. `providerProfilesBlocked` (`ESHU_SEMANTIC_PROVIDER_PROFILES_JSON` non-empty and `ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER` blank) -> uniform local `503` across `keyword`, `hybrid`, and `semantic`, with zero DB, mux, core, or outbound HTTP calls.
 4. `library == nil || !dbReady` (unset `ESHU_API_SEARCH_READ_DSN` or non-compatible role probe) -> local `503` without invoking `coreserve.NewCoreServeMux`.
-5. Local execution exceeding the `30s` request budget -> retryable `503` with `Retry-After: 1`.
+5. Local execution exceeding the `30s` request budget with nothing written by the library -> retryable `503` with `Retry-After: 1`; if the pinned library writes its own status on context deadline (for example `500`), that library response passes through unchanged with no `Retry-After`.
 
 ## Envelope & Truth Freshness
 

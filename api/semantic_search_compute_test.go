@@ -229,6 +229,24 @@ func TestSemanticSearchComputeNonPostRelaysToCore(t *testing.T) {
 	if got := libHits.Load(); got != 0 {
 		t.Fatalf("libHits = %d; want 0 for non-POST relay", got)
 	}
+
+	// Foreign credentials on a POST subpath beyond / relay through w8aReadGate
+	// to core without invoking the local library.
+	beforeForeign := coreHits.Load()
+	foreignReq := httptest.NewRequest(http.MethodPost, "/api/v0/search/semantic/probe", strings.NewReader(`{}`))
+	foreignReq.Header.Set("Authorization", "Bearer foreign-oidc-jwt")
+	foreignReq.Header.Set("Content-Type", "application/json")
+	foreignRec := httptest.NewRecorder()
+	h.ServeHTTP(foreignRec, foreignReq)
+	if foreignRec.Code != http.StatusOK || !strings.Contains(foreignRec.Body.String(), `"relayed":true`) {
+		t.Fatalf("foreign POST /api/v0/search/semantic/probe status=%d body=%s", foreignRec.Code, foreignRec.Body.String())
+	}
+	if got := coreHits.Load(); got != beforeForeign+1 {
+		t.Fatalf("coreHits = %d; want %d (beforeForeign+1)", got, beforeForeign+1)
+	}
+	if got := libHits.Load(); got != 0 {
+		t.Fatalf("libHits = %d; want 0 for foreign subpath relay", got)
+	}
 }
 
 func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
@@ -375,5 +393,30 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 			t.Fatalf("Retry-After = %q; want 1", got)
 		}
 		counter.AssertZero(t, "timeout")
+	})
+
+	t.Run("request budget timeout after library writes 500 passes status through without Retry-After", func(t *testing.T) {
+		srv := NewServer("http://core.invalid", skeletonTestKey).
+			WithSemanticSearchCompute(true).
+			WithSemanticSearchDBReady(true).
+			WithSemanticSearchRequestBudget(15 * time.Millisecond).
+			WithSemanticSearchLibrary(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				<-r.Context().Done()
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = io.WriteString(w, `{"error":"deadline"}`)
+			}))
+		counter := InstallCoreCallCounter(srv)
+		h := srv.Handler(DefaultV0Sunset)
+		req := w8aAuthedPost("/api/v0/search/semantic", EnvelopeMIME)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d; want 500 passthrough", rec.Code)
+		}
+		if got := rec.Header().Get("Retry-After"); got != "" {
+			t.Fatalf("Retry-After = %q; want empty on library-written 500", got)
+		}
+		counter.AssertZero(t, "timeout-500-passthrough")
 	})
 }
