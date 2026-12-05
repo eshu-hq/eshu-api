@@ -53,8 +53,8 @@ Because PostgreSQL 18 evaluates `SECURITY INVOKER` privileges across both UNION 
 
 ## 4. Pool-Budget Impact (`internal/poolbudget`)
 
-- Added `IncidentReadDefaultMaxConns = 2` (16th primary-line consumer after `manifestread`).
-- `PrimaryDefaultDemand()` increased from `57` to `59` connections per replica (`+2`), leaving `65` connections per replica spare under the `124` `PrimaryPerReplicaShare` across `1 + 1` replicas (`870 / 1000` primary server max connections).
+- Added `IncidentReadDefaultMaxConns = 2` (17th primary-line consumer after `searchread` and `manifestread`).
+- `PrimaryDefaultDemand()` increased from `59` to `61` connections per replica (`+2`), leaving `63` connections per replica spare under the `124` `PrimaryPerReplicaShare` across `1 + 1` replicas (`874 / 1000` primary server max connections).
 - `wireIncidentCompute` validates the cumulative primary-line budget via `reservePrimaryLinePool` (all 14 earlier primary pools plus any earlier Wave 2 primary-line pools plus `incident reader`) before acquiring telemetry or opening the pool; overflow refuses boot with zero pools opened.
 
 ## 5. Verification Evidence
