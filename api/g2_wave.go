@@ -121,7 +121,7 @@ var g2Wave = []g2Route{
 func (s *Server) registerG2Wave(mux *http.ServeMux) {
 	for _, entry := range g2Wave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.g2ReadGate(http.HandlerFunc(s.g2TerminatedHandler(entry.Path))))
+		gated := s.instrumented(viaNative, s.g2ReadGate(http.HandlerFunc(s.g2WaveTerminal(entry))))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}

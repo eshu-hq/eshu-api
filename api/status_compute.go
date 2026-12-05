@@ -177,6 +177,9 @@ func (s *Server) w8aWaveTerminal(entry w8aRoute) http.HandlerFunc {
 		if routed := s.findingsTerminal(entry.Path); routed != nil {
 			return routed
 		}
+		if routed := s.w8aWaveComputeTerminal(entry); routed != nil {
+			return routed
+		}
 		return s.serveW8aTerminated
 	}
 }
