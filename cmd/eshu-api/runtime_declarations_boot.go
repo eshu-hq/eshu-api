@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"fmt"
+	"net/http"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+
+	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
+)
+
+// Runtime-declarations boot (epic #69, issue #440,
+// POST /api/v0/runtime-declarations/query; census
+// docs/decisions/runtime-declarations-census.md).
+//
+// Graph-only (0 PostgreSQL connections): when
+// ESHU_API_RUNTIME_DECLARATIONS_COMPUTE is OFF (default), the wave
+// dispatcher never calls wireRuntimeDeclarationsCompute and touches
+// neither graph config nor scoped-token config. When ON, this wirer:
+//
+//   - Reuses the boot's shared scoped-token chain (deps.SupplyChains)
+//     so credentials are judged identically across sibling muxes; a
+//     broken registry refuses the boot, and an absent enforcement
+//     source leaves the lane unwired (fail-closed 503, never dev mode)
+//     without opening the graph.
+//   - Reuses the boot's shared memoized graphReadRuntime (deps.Graph),
+//     deriving source.QueryRunner().ForRuntimeDeclarationsLane()
+//     (span name graphread.runtime_declaration_query and
+//     WithCoreCallerDeadline) on the same Bolt driver pool, slots
+//     semaphore, AccessModeRead, write-token scanner, and 10 s
+//     statement timeout. Absent graph opt-in returns missing
+//     ESHU_API_GRAPH_READ_URI so the lane fails closed locally with
+//     503 and makes zero core calls; invalid graph config refuses boot.
+//   - Builds coreserve.NewCoreServeMux with DB: nil and
+//     GraphDriven: false (leaving GraphDriven false avoids starting
+//     InfraHandler's background fulltext readiness watcher;
+//     runtimedeclaration.Handler reads only Graph, Profile, and
+//     Instruments).
+
+const (
+	runtimeDeclarationsQueryProfile = coreserve.QueryProfile("production")
+	runtimeDeclarationsGraphBackend = coreserve.GraphBackendNeo4j
+)
+
+func init() {
+	registerWaveLaneWirer(api.WaveLaneRuntimeDeclarations, wireRuntimeDeclarationsCompute)
+}
+
+// runtimeDeclarationsGateGetenv is the filtered getenv passed to the
+// runtime-declarations coreserve mux. The pinned handler reads zero
+// environment variables directly, so every key returns empty.
+func runtimeDeclarationsGateGetenv() func(string) string {
+	return func(string) string { return "" }
+}
+
+func wireRuntimeDeclarationsCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
+	flag := api.RuntimeDeclarationsComputeEnvVar
+	scoped, err := supplyChainChain(deps.SupplyChains, deps.Getenv, deps.APIKey, deps.Log, flag)
+	if err != nil {
+		return nil, nil, err
+	}
+	if scoped == nil {
+		return nil, []string{"enforcement source (shared key or " + scopedTokensFileEnv + ")"}, nil
+	}
+	if deps.Graph == nil {
+		return nil, []string{graphread.EnvURI}, nil
+	}
+	_, enabled, err := deps.Graph.load()
+	if err != nil {
+		return nil, nil, err
+	}
+	if !enabled {
+		return nil, []string{graphread.EnvURI}, nil
+	}
+	source, err := deps.Graph.open()
+	if err != nil {
+		return nil, nil, err
+	}
+	var runner *graphread.QueryRunner
+	if source != nil {
+		runner = source.QueryRunner().ForRuntimeDeclarationsLane()
+	}
+	if runner == nil {
+		return nil, []string{graphread.EnvURI}, nil
+	}
+	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+		DB:                        nil,
+		Graph:                     runner,
+		Getenv:                    runtimeDeclarationsGateGetenv(),
+		APIKey:                    deps.APIKey,
+		ScopedTokenResolver:       scoped.Resolver,
+		AuthEnforcementConfigured: scoped.EnforcementConfigured,
+		Governance:                coreserve.GovernanceStatusConfigFromEnv(deps.Getenv, deps.APIKey != ""),
+		GovernanceAudit:           nil,
+		Instruments:               nil,
+		Logger:                    deps.Log,
+		Profile:                   runtimeDeclarationsQueryProfile,
+		GraphBackend:              runtimeDeclarationsGraphBackend,
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("runtime-declarations library mux: %w", err)
+	}
+	return mux, nil, nil
+}

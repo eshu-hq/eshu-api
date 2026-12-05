@@ -12,13 +12,17 @@
 // secrets/IAM posture-summary grant section (eshu-hq/eshu-api#271) and
 // the IaC resources hydration (eshu-hq/eshu-api#230), derived with its
 // own store span name (WithSpanName, FindingsSpanName) on the same
-// slots. cmd/eshu-api opens the shared source only when a compute flag
-// that needs it is on (among them ESHU_API_DELTA_UNION_COMPUTE,
+// slots. The runtime-declarations lane (eshu-hq/eshu-api#440,
+// POST /api/v0/runtime-declarations/query) likewise reuses that
+// QueryRunner via ForRuntimeDeclarationsLane (RuntimeDeclarationsSpanName
+// and WithCoreCallerDeadline) on the same slots, with zero PostgreSQL
+// connections. cmd/eshu-api opens the shared source only when a compute
+// flag that needs it is on (among them ESHU_API_DELTA_UNION_COMPUTE,
 // ESHU_API_IMPACT_COMPUTE, ESHU_API_SECRETS_IAM_COMPUTE,
-// ESHU_API_IAC_COMPUTE, and ESHU_API_DEPENDENCIES_COMPUTE, all dark by
-// default): with every such flag
-// off, this package is never loaded or opened, and it has zero runtime
-// effect.
+// ESHU_API_IAC_COMPUTE, ESHU_API_DEPENDENCIES_COMPUTE, and
+// ESHU_API_RUNTIME_DECLARATIONS_COMPUTE, all dark by default): with
+// every such flag off, this package is never loaded or opened, and it
+// has zero runtime effect.
 // The delta route that mounts its runner adds request-level admission
 // and a 30 s deadline around the checker (api/delta_union_store.go);
 // the impact seam supplies its own whole-request budget
@@ -138,10 +142,13 @@
 //     cannot widen that window — the delta statement still fails fast
 //     past them. Every graph consumer shares these slots: a runner
 //     derived with WithSpanName or WithCoreCallerDeadline (the findings
-//     lane, through ForFindingsLane) is a copy over the same semaphore, so impact, repositories,
-//     and findings statements queue on each other, and the delta-union
-//     Runner (and the status runner derived from it, Runner.StatusRunner)
-//     fails fast against all of them, inside the one per-replica cap.
+//     lane, through ForFindingsLane, and the runtime-declarations lane,
+//     through ForRuntimeDeclarationsLane) is a copy over the same
+//     semaphore, so impact, repositories, findings, and
+//     runtime-declarations statements queue on each other, and the
+//     delta-union Runner (and the status runner derived from it,
+//     Runner.StatusRunner) fails fast against all of them, inside the
+//     one per-replica cap.
 //
 // # Configuration
 //

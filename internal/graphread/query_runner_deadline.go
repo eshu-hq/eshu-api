@@ -59,6 +59,18 @@ func (q *QueryRunner) ForFindingsLane() *QueryRunner {
 	return q.WithSpanName(FindingsSpanName).WithCoreCallerDeadline()
 }
 
+// ForRuntimeDeclarationsLane returns the runtime-declarations lane's
+// runner (POST /api/v0/runtime-declarations/query,
+// eshu-hq/eshu-api#440): q derived with RuntimeDeclarationsSpanName
+// and core's caller-deadline policy (WithCoreCallerDeadline), sharing
+// q's sessions, slots semaphore, and statement policy. It is the one
+// derivation cmd/eshu-api's runtime-declarations boot and parity tests
+// use, so fakes cannot drift from the policy production serves under.
+// q itself is not modified; a nil q returns nil.
+func (q *QueryRunner) ForRuntimeDeclarationsLane() *QueryRunner {
+	return q.WithSpanName(RuntimeDeclarationsSpanName).WithCoreCallerDeadline()
+}
+
 // isCoreBoundedBudget reports whether ctx's expired deadline is core's
 // bounded graph-read budget rather than a plain caller deadline.
 // context.Cause resolves to the innermost expired deadline's own cause,
