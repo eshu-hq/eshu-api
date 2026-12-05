@@ -101,6 +101,13 @@ QueryProfile are handler behavior OUT of every pin.
 | `GET /api/v0/service-catalog/correlations` | `ListServiceCatalogCorrelations`, `ListServiceCatalogLocalDescriptorEvidence`, `MatchRepositories` |
 | `GET /api/v0/codeowners/ownership` | `Run`, `RunSingle`, `ListServiceCatalogCorrelations` (ownership-scoped re-declaration) |
 
+## Dark local compute overrides
+
+Two of the 15 W8b-narrow routes also carry dark, flag-gated local compute paths (default OFF; OFF keeps the versioned forward transport above byte-for-byte, and foreign credential classes still relay even when ON):
+
+- `GET /api/v0/work-items/evidence` (`#313`, `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`): see `contracts/work-items-compute.md` and `docs/decisions/work-items-census.md`.
+- `GET /api/v0/service-catalog/correlations` (`#276`, `ESHU_API_SERVICE_CATALOG_COMPUTE`): see `contracts/service-catalog-compute.md` and `docs/decisions/service-catalog-census.md`.
+
 ## Relay posture
 
 Shared-key callers terminate on the native lane; foreign credential

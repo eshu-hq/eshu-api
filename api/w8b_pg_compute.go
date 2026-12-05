@@ -55,7 +55,7 @@ func (s *Server) serveW8bPGLocalAs(w http.ResponseWriter, r *http.Request, allSc
 			s.telemetry.observeAuthorizer(family, decisionDeny)
 		}
 		s.dispatchOutcome(r, viaNative, outcomeDenied, 0, false)
-		writeError(w, r, http.StatusForbidden, "forbidden", w8bNarrowFamilyDenyMessage)
+		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden), w8bNarrowFamilyDenyMessage)
 		return
 	}
 	if s.telemetry != nil {

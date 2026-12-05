@@ -11,7 +11,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -116,7 +118,8 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 
 	t.Run("no auth enforcement leaves reader unopened and handler nil", func(t *testing.T) {
 		t.Parallel()
-		srv := api.NewServer("http://core.internal:8080", "k")
+		log, logs := jsonBootLog()
+		srv := api.NewServer("http://core.internal:8080", "")
 		err := applyWorkItemEvidenceCompute(
 			srv,
 			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"}),
@@ -127,17 +130,106 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 			},
 			&supplyChainChainSource{},
 			buildWorkItemMuxForFlag,
-			slog.New(slog.DiscardHandler),
+			log,
 		)
 		if err != nil {
 			t.Fatalf("unconfigured auth refused boot: %v", err)
 		}
+		if !strings.Contains(logs.String(), `"level":"ERROR"`) || !strings.Contains(logs.String(), "shared key") {
+			t.Fatalf("logs = %s, want ERROR naming missing shared key", logs.String())
+		}
 	})
 
-	t.Run("compatible source builds coreserve mux with Graph nil and empty Getenv", func(t *testing.T) {
+	t.Run("empty apiKey even with scoped tokens file skips pool and mux and serves 401", func(t *testing.T) {
 		t.Parallel()
-		srv := api.NewServer("http://core.internal:8080", "k")
+		tokenFile := g2TokenFile(t)
+		log, logs := jsonBootLog()
+		srv := api.NewServer("http://core.internal:8080", "")
+		err := applyWorkItemEvidenceCompute(
+			srv,
+			envMap(map[string]string{
+				api.WorkItemEvidenceComputeEnvVar: "1",
+				scopedTokensFileEnv:               tokenFile,
+			}),
+			"",
+			func() (*workItemReader, []string, error) {
+				t.Fatal("reader source must not open when apiKey is empty even with scoped tokens configured")
+				return nil, nil, nil
+			},
+			&supplyChainChainSource{},
+			func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
+				t.Fatal("mux builder must not run when apiKey is empty")
+				return nil, nil
+			},
+			log,
+		)
+		if err != nil {
+			t.Fatalf("empty apiKey refused boot: %v", err)
+		}
+		if !strings.Contains(logs.String(), `"level":"ERROR"`) || !strings.Contains(logs.String(), "shared key") {
+			t.Fatalf("logs = %s, want ERROR naming shared key", logs.String())
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/work-items/evidence?scope_id=s1&limit=10", nil)
+		req.Header.Set("Authorization", "Bearer g2-boot-registry-token")
+		rec := httptest.NewRecorder()
+		srv.Handler("").ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("empty apiKey status = %d, want 401", rec.Code)
+		}
+	})
+
+	t.Run("source and buildMux errors propagate cleanly", func(t *testing.T) {
+		t.Parallel()
+		errSourceBoom := errors.New("source boom")
+		errMuxBoom := errors.New("mux boom")
 		db := newStubSQLDB(t, 2)
+
+		srv1 := api.NewServer("http://core.internal:8080", "k")
+		err := applyWorkItemEvidenceCompute(
+			srv1,
+			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"}),
+			"k",
+			func() (*workItemReader, []string, error) { return nil, nil, errSourceBoom },
+			&supplyChainChainSource{},
+			func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
+				t.Fatal("buildMux must not run on source error")
+				return nil, nil
+			},
+			nil,
+		)
+		if !errors.Is(err, errSourceBoom) {
+			t.Fatalf("source err = %v, want %v", err, errSourceBoom)
+		}
+
+		srv2 := api.NewServer("http://core.internal:8080", "k")
+		err = applyWorkItemEvidenceCompute(
+			srv2,
+			envMap(map[string]string{api.WorkItemEvidenceComputeEnvVar: "1"}),
+			"k",
+			func() (*workItemReader, []string, error) { return &workItemReader{DB: db}, nil, nil },
+			&supplyChainChainSource{},
+			func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
+				return nil, errMuxBoom
+			},
+			nil,
+		)
+		if !errors.Is(err, errMuxBoom) {
+			t.Fatalf("buildMux err = %v, want %v", err, errMuxBoom)
+		}
+	})
+
+	t.Run("compatible source builds coreserve mux and srv.Handler serves locally end-to-end", func(t *testing.T) {
+		t.Parallel()
+		var coreHits atomic.Int32
+		core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			coreHits.Add(1)
+			w.WriteHeader(http.StatusInternalServerError)
+		}))
+		defer core.Close()
+
+		srv := api.NewServer(core.URL, "test-api-key")
+		db := sql.OpenDB(&emptyRowsDB{})
+		defer func() { _ = db.Close() }()
 		tel, err := telemetryBuilder(envMap(nil), slog.New(slog.DiscardHandler))
 		if err != nil {
 			t.Fatal(err)
@@ -167,6 +259,13 @@ func TestWorkItemBoot_ApplyComputeBranches(t *testing.T) {
 		}
 		if !built {
 			t.Fatal("mux builder was not called")
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/work-items/evidence?scope_id=s1&limit=10", nil)
+		req.Header.Set("Authorization", "Bearer test-api-key")
+		rec := httptest.NewRecorder()
+		srv.Handler("").ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || coreHits.Load() != 0 {
+			t.Fatalf("srv.Handler = %d (body=%s) coreHits=%d, want 200/0", rec.Code, rec.Body.String(), coreHits.Load())
 		}
 	})
 }

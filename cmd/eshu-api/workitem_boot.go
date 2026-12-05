@@ -97,7 +97,7 @@ func (rt *workItemReaderRuntime) build() (*workItemReader, []string, error) {
 	rt.log.Info("work-item evidence reader pool configured",
 		"per_replica_conns", cfg.MaxConns(),
 		"primary_line_total", poolbudget.PrimaryLine(total).Total())
-	tel, owned, err := reuseOrBuildLaneTelemetry(rt.b, rt.getenv, rt.log, rt.buildTelemetry)
+	tel, owned, err := reuseOrBuildLaneTelemetry(rt.b, rt, rt.getenv, rt.log, rt.buildTelemetry)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -163,7 +163,7 @@ func sumPrimaryLineTerms(terms []primaryLineTerm) (int, string) {
 	return total, strings.Join(parts, " + ")
 }
 
-func reuseOrBuildLaneTelemetry(b *boot, getenv func(string) string, log *slog.Logger, buildFn func(func(string) string, *slog.Logger) (*telemetry, error)) (*telemetry, bool, error) {
+func reuseOrBuildLaneTelemetry(b *boot, self *workItemReaderRuntime, getenv func(string) string, log *slog.Logger, buildFn func(func(string) string, *slog.Logger) (*telemetry, error)) (*telemetry, bool, error) {
 	if b != nil {
 		if lib := b.libraryAuth; lib != nil && lib.telemetry != nil {
 			return lib.telemetry, false, nil
@@ -209,8 +209,13 @@ func reuseOrBuildLaneTelemetry(b *boot, getenv func(string) string, log *slog.Lo
 				return ctel, false, nil
 			}
 		}
-		if wr := b.workItemReader; wr != nil && wr.tel != nil {
-			return wr.tel, false, nil
+		if wr := b.workItemReader; wr != nil && wr != self {
+			wr.mu.Lock()
+			wtel := wr.tel
+			wr.mu.Unlock()
+			if wtel != nil {
+				return wtel, false, nil
+			}
 		}
 	}
 	tel, err := buildFn(getenv, log)
@@ -300,10 +305,19 @@ func applyWorkItemEvidenceCompute(srv *api.Server, getenv func(string) string, a
 	if !api.WorkItemEvidenceComputeEnabled(getenv) {
 		return nil
 	}
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
 	if !contentQueryProfileValid(getenv(contentQueryProfileEnv)) {
 		return fmt.Errorf("%s: unsupported %s (want empty or %q)", api.WorkItemEvidenceComputeEnvVar, contentQueryProfileEnv, contentQueryProfile)
 	}
 	srv.WithWorkItemEvidenceCompute(true)
+	if apiKey == "" {
+		log.Error("work-item evidence compute is on but there is no shared key; nothing opens and the route answers 401",
+			"flag", api.WorkItemEvidenceComputeEnvVar,
+			"missing", "enforcement source (shared key)")
+		return nil
+	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.WorkItemEvidenceComputeEnvVar)
 	if err != nil {
 		return err
@@ -317,7 +331,7 @@ func applyWorkItemEvidenceCompute(srv *api.Server, getenv func(string) string, a
 	if err != nil {
 		return err
 	}
-	if reader == nil {
+	if len(missing) > 0 || reader == nil {
 		log.Error("work-item evidence compute is on but the work-item evidence reader is unconfigured; flipped ON route answers the local 503",
 			"missing", missing)
 		return nil

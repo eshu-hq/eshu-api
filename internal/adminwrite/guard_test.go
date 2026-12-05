@@ -186,7 +186,14 @@ const adminwriteImportPath = "github.com/eshu-hq/eshu-api/internal/adminwrite"
 // OpenPinnedWith and reuses ConnectReason, ConnectReasons, and
 // ErrNotPrimary (epic eshu-hq/eshu-api#69 codeowners #205); it opens
 // no writer pool.
-var allowedOutsideImporters = map[string]bool{"internal/authwrite": true, "internal/failureread": true, "internal/deltaunionread": true, "internal/supplyread": true, "internal/codeflowread": true, "internal/supplywrite": true, "internal/statusread": true, "internal/impactread": true, "internal/repositoriesread": true, "internal/codecontentread": true, "internal/findingsread": true, "internal/packageregistryread": true, "internal/contentread": true, "internal/manifestread": true, "internal/searchread": true, "internal/incidentread": true, "internal/correlationsread": true, "internal/codeownersread": true}
+// internal/workitemread opens the work-item evidence reader pool through
+// OpenPinnedWith and reuses ConnectReason, ConnectReasons, and
+// ErrNotPrimary (eshu-hq/eshu-api#313); it opens no writer pool.
+// internal/servicecatalogread opens the service-catalog correlations
+// reader pool through OpenPinnedWith and reuses ConnectReason,
+// ConnectReasons, and ErrNotPrimary (eshu-hq/eshu-api#276); it opens
+// no writer pool.
+var allowedOutsideImporters = map[string]bool{"internal/authwrite": true, "internal/failureread": true, "internal/deltaunionread": true, "internal/supplyread": true, "internal/codeflowread": true, "internal/supplywrite": true, "internal/statusread": true, "internal/impactread": true, "internal/repositoriesread": true, "internal/codecontentread": true, "internal/findingsread": true, "internal/packageregistryread": true, "internal/contentread": true, "internal/manifestread": true, "internal/searchread": true, "internal/incidentread": true, "internal/correlationsread": true, "internal/codeownersread": true, "internal/workitemread": true, "internal/servicecatalogread": true}
 
 // allowedOutsideImporterFiles lists repo-relative files (slash-separated)
 // that may import the package. The admin mutation lane boot
@@ -256,6 +263,10 @@ func TestOutsideImporterAllowlistIsNarrow(t *testing.T) {
 		"internal/correlationsread/sub/x.go":                       false,
 		"internal/codeownersread/pool.go":                          true,
 		"internal/codeownersread/sub/x.go":                         false,
+		"internal/workitemread/pool.go":                            true,
+		"internal/workitemread/sub/x.go":                           false,
+		"internal/servicecatalogread/pool.go":                      true,
+		"internal/servicecatalogread/sub/x.go":                     false,
 		"cmd/eshu-api/main.go":                                     false,
 		"cmd/eshu-api/boot.go":                                     false,
 		"cmd/eshu-api/admin_mut_workflow_retire_unclaimed_boot.go": false,

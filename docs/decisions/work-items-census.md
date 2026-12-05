@@ -6,9 +6,26 @@ Status: Censused and implemented behind `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE` (
 
 - Route: `GET /api/v0/work-items/evidence` (v0 canonical and v1 alias via `Server.Handler`).
 - Flag: `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE` (`1` / `true`, trimmed, case-insensitive). Default OFF forwards byte-for-byte to core.
-- Auth: `w8bNarrowReadGate` terminates valid shared-key callers locally, relays scoped/OIDC bearers and session cookies to core, and rejects keyless or junk-cookie callers locally with `401`.
+- Auth: `w8bNarrowReadGate` terminates valid shared-key callers locally, relays scoped/OIDC bearers and session cookies to core, and rejects keyless or junk-cookie callers locally with `401`. Empty `ESHU_API_KEY` logs an error at boot, opens no reader pool or mux, and answers `401` on every caller even when `ESHU_SCOPED_TOKENS_FILE` is set.
 - Graph dependency: None (`CoreServeDeps.Graph = nil`).
 - Query profile: `ESHU_QUERY_PROFILE` must be empty or `"production"`; any other value refuses boot.
+
+## Shared-key identity lookup and audit carve-out (#69)
+
+**Shared-key identity lookup (carve-out).** `core-api` builds its scoped-token chain over its PostgreSQL identity database (`DB != nil`), so a shared-key request to core performs a PostgreSQL identity-token lookup before the shared-key compare (`internal/query/auth.go`). The local work-item evidence lane builds its chain via `supplyChainChain` (`DB: nil`) and sets `GovernanceAudit: nil`, so a shared-key request performs no PostgreSQL identity lookup and appends no governance-audit rows. Three behaviours therefore differ, by design:
+
+1. While core's identity store is unavailable, core answers `503` and appends a `DecisionUnavailable` governance row, whereas the local lane answers from the `work_items_read` pool and appends no row.
+2. On any other identity-store error, core answers `401` and appends a denial row, whereas the local lane answers normally.
+3. If the shared key's value is also an issued scoped token (identity table, OIDC, or `ESHU_SCOPED_TOKENS_FILE` when `ScopedTokenResolver` resolves it before the shared-key compare), core serves the request as that scoped principal and the local lane (`DB: nil` without that DB token) serves it as the shared principal.
+
+Parity claims for the work-item evidence compute lane exclude these three cases, and the local lane appends no governance-audit rows in any case. Characterization proof: `cmd/eshu-api/w8bnarrow_pg_carveout_test.go` (`TestW8bNarrowPGCarveout_DBNilChainServesLocally`).
+
+**Pre-live-enablement checks (before enabling `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE` in any live environment):** record on `eshu-hq/eshu-api#69` / `#313`:
+
+1. Owner acceptance of the shared-key identity-lookup and zero-audit carve-out.
+2. A read-only check on the target deployment confirming the shared key's token hash is absent from the PostgreSQL identity token table and the shared key is absent from `ESHU_SCOPED_TOKENS_FILE`.
+3. Confirmation of whether operators alert on `DecisionUnavailable` audit rows or `eshu_dp_auth_identity_store_unavailable_total` for work-item evidence traffic.
+4. Confirmation that `core-api` runs `ESHU_QUERY_PROFILE` unset or `production` and uses the same `ESHU_API_V0_SUNSET_DATE`.
 
 ## Least-privilege Postgres role (`internal/workitemread`)
 

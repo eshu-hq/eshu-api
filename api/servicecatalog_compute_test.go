@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -185,6 +186,11 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 				r.Header.Set("Cookie", "tracking=abc")
 				return r
 			}(),
+			func() *http.Request {
+				r := httptest.NewRequest(http.MethodGet, serviceCatalogCorrelationsPath, nil)
+				r.Header.Set("Authorization", "Basic dXNlcjpwYXNz")
+				return r
+			}(),
 		} {
 			before := coreHits.Load()
 			rec := httptest.NewRecorder()
@@ -269,6 +275,17 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("code = %d, want 403", rec.Code)
 		}
+		var body map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode 403 body: %v", err)
+		}
+		if body["error_code"] != http.StatusText(http.StatusForbidden) {
+			t.Fatalf("error_code = %v, want %q", body["error_code"], http.StatusText(http.StatusForbidden))
+		}
+		details, _ := body["details"].(map[string]any)
+		if details["reason"] != reasonForbidden {
+			t.Fatalf("details.reason = %v, want %q", details["reason"], reasonForbidden)
+		}
 	})
 
 	t.Run("timeout returns retryable 503 with Retry-After 1 and budget constant is 30s", func(t *testing.T) {
@@ -300,6 +317,84 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		}
 		if body["error_code"] != backendUnavailableCode {
 			t.Fatalf("error_code = %v, want %q", body["error_code"], backendUnavailableCode)
+		}
+	})
+
+	t.Run("500 written after DeadlineExceeded converts to 503 Retry-After 1 timeout", func(t *testing.T) {
+		t.Parallel()
+		core := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		defer core.Close()
+
+		srv := NewServer(core.URL, apiKey).
+			WithServiceCatalogCompute(true).
+			WithServiceCatalogDBReady(true).
+			WithServiceCatalogBudget(15 * time.Millisecond).
+			WithServiceCatalogHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				<-r.Context().Done()
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte(`{"error_code":"internal_error"}`))
+			}))
+
+		req := httptest.NewRequest(http.MethodGet, serviceCatalogCorrelationsPath, nil)
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+		rec := httptest.NewRecorder()
+		srv.Handler("").ServeHTTP(rec, req)
+		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "1" {
+			t.Fatalf("code=%d Retry-After=%q, want 503/1", rec.Code, rec.Header().Get("Retry-After"))
+		}
+		var body map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode 503 body: %v", err)
+		}
+		details, _ := body["details"].(map[string]any)
+		if body["error_code"] != backendUnavailableCode || details["reason"] != reasonTimeout {
+			t.Fatalf("body = %v, want error_code=%q reason=%q", body, backendUnavailableCode, reasonTimeout)
+		}
+	})
+
+	t.Run("client context.Canceled returns 503 reason other without Retry-After", func(t *testing.T) {
+		t.Parallel()
+		core := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		defer core.Close()
+
+		started := make(chan struct{})
+		release := make(chan struct{})
+		handlerDone := make(chan struct{})
+		srv := NewServer(core.URL, apiKey).
+			WithServiceCatalogCompute(true).
+			WithServiceCatalogDBReady(true).
+			WithServiceCatalogBudget(5 * time.Second).
+			WithServiceCatalogHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				defer close(handlerDone)
+				close(started)
+				<-release
+			}))
+
+		reqCtx, cancel := context.WithCancel(context.Background())
+		req := httptest.NewRequest(http.MethodGet, serviceCatalogCorrelationsPath, nil).WithContext(reqCtx)
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+		rec := httptest.NewRecorder()
+		serveDone := make(chan struct{})
+		go func() {
+			defer close(serveDone)
+			srv.Handler("").ServeHTTP(rec, req)
+		}()
+		<-started
+		cancel()
+		<-serveDone
+		close(release)
+		<-handlerDone
+
+		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
+			t.Fatalf("code=%d Retry-After=%q, want 503/empty", rec.Code, rec.Header().Get("Retry-After"))
+		}
+		var body map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode 503 body: %v", err)
+		}
+		details, _ := body["details"].(map[string]any)
+		if body["error_code"] != backendUnavailableCode || details["reason"] != reasonOther {
+			t.Fatalf("body = %v, want error_code=%q reason=%q", body, backendUnavailableCode, reasonOther)
 		}
 	})
 }

@@ -38,8 +38,6 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 	defer cancel()
 
 	db := newRetireLiveDB(t, dsn)
-	db.bootstrap(t)
-	db.exec(t, "REVOKE ALL ON SCHEMA public FROM PUBLIC")
 	seedW8bNarrowPGCorpus(t, db)
 
 	adminDSN := db.dsn("", "", nil)

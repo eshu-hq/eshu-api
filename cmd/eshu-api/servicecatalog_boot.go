@@ -97,7 +97,7 @@ func (rt *serviceCatalogReaderRuntime) build() (*serviceCatalogReader, []string,
 	rt.log.Info("service-catalog reader pool configured",
 		"per_replica_conns", cfg.MaxConns(),
 		"primary_line_total", poolbudget.PrimaryLine(total).Total())
-	tel, owned, err := reuseOrBuildLaneTelemetry(rt.b, rt.getenv, rt.log, rt.buildTelemetry)
+	tel, owned, err := reuseOrBuildLaneTelemetry(rt.b, nil, rt.getenv, rt.log, rt.buildTelemetry)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -199,10 +199,19 @@ func applyServiceCatalogCompute(srv *api.Server, getenv func(string) string, api
 	if !api.ServiceCatalogComputeEnabled(getenv) {
 		return nil
 	}
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
 	if !contentQueryProfileValid(getenv(contentQueryProfileEnv)) {
 		return fmt.Errorf("%s: unsupported %s (want empty or %q)", api.ServiceCatalogComputeEnvVar, contentQueryProfileEnv, contentQueryProfile)
 	}
 	srv.WithServiceCatalogCompute(true)
+	if apiKey == "" {
+		log.Error("service-catalog compute is on but there is no shared key; nothing opens and the route answers 401",
+			"flag", api.ServiceCatalogComputeEnvVar,
+			"missing", "enforcement source (shared key)")
+		return nil
+	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.ServiceCatalogComputeEnvVar)
 	if err != nil {
 		return err
@@ -216,7 +225,7 @@ func applyServiceCatalogCompute(srv *api.Server, getenv func(string) string, api
 	if err != nil {
 		return err
 	}
-	if reader == nil {
+	if len(missing) > 0 || reader == nil {
 		log.Error("service-catalog compute is on but the service-catalog reader is unconfigured; flipped ON route answers the local 503",
 			"missing", missing)
 		return nil

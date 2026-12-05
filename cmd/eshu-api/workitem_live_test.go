@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -31,8 +32,6 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 	defer cancel()
 
 	db := newRetireLiveDB(t, dsn)
-	db.bootstrap(t)
-	db.exec(t, "REVOKE ALL ON SCHEMA public FROM PUBLIC")
 	seedW8bNarrowPGCorpus(t, db)
 
 	adminDSN := db.dsn("", "", nil)
@@ -62,8 +61,8 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 	auth := "Bearer " + w8bPGTestAPIKey
 	targets := []string{
 		"/api/v0/work-items/evidence?scope_id=jira:proj:TEST&limit=2",
-		"/api/v0/work-items/evidence?work_item_key=TEST-102",
-		"/api/v0/work-items/evidence?scope_id=jira:proj:MISSING",
+		"/api/v0/work-items/evidence?work_item_key=TEST-102&limit=20",
+		"/api/v0/work-items/evidence?scope_id=jira:proj:MISSING&limit=20",
 		"/api/v0/work-items/evidence",
 		"/api/v0/work-items/evidence/",
 	}
@@ -80,28 +79,39 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 		}
 	}
 
-	// Verify pagination cursor page 2 matches reference mux too.
+	// Assert real non-empty decoded rows for single-item and empty-scope queries.
+	singleRes := issueW8bLiveReq(handler, http.MethodGet, "/api/v0/work-items/evidence?work_item_key=TEST-102&limit=20", auth, "", "application/json")
+	if singleRes.status != http.StatusOK {
+		t.Fatalf("work_item_key=TEST-102 status = %d (%s), want 200", singleRes.status, singleRes.body)
+	}
+	assertWorkItemPage(t, "work_item_key=TEST-102", singleRes.body, 1, false, []string{"TEST-102"})
+
+	missingRes := issueW8bLiveReq(handler, http.MethodGet, "/api/v0/work-items/evidence?scope_id=jira:proj:MISSING&limit=20", auth, "", "application/json")
+	if missingRes.status != http.StatusOK {
+		t.Fatalf("scope_id=jira:proj:MISSING status = %d (%s), want 200", missingRes.status, missingRes.body)
+	}
+	assertWorkItemPage(t, "scope_id=jira:proj:MISSING", missingRes.body, 0, false, nil)
+
+	// Verify pagination cursor page 1 + page 2 decode non-empty rows and match reference mux.
 	page1 := issueW8bLiveReq(handler, http.MethodGet, "/api/v0/work-items/evidence?scope_id=jira:proj:TEST&limit=2", auth, "", "application/json")
-	var p1Body map[string]any
-	if err := json.Unmarshal([]byte(page1.body), &p1Body); err != nil {
-		t.Fatalf("decode page1: %v", err)
+	if page1.status != http.StatusOK {
+		t.Fatalf("page1 status = %d (%s), want 200", page1.status, page1.body)
 	}
-	nextCursor, _ := p1Body["next_cursor"].(string)
-	if nextCursor == "" {
-		if pgMap, ok := p1Body["pagination"].(map[string]any); ok {
-			nextCursor, _ = pgMap["next_cursor"].(string)
-		}
+	p1Body := assertWorkItemPage(t, "page1", page1.body, 2, true, []string{"TEST-101", "TEST-102"})
+	nextCursorMap, _ := p1Body["next_cursor"].(map[string]any)
+	afterFactID, _ := nextCursorMap["after_fact_id"].(string)
+	if afterFactID == "" {
+		t.Fatalf("page1 next_cursor.after_fact_id is empty in body=%s", page1.body)
 	}
-	if nextCursor != "" {
-		p2Target := "/api/v0/work-items/evidence?scope_id=jira:proj:TEST&limit=2&cursor=" + nextCursor
-		before := coreHits.Load()
-		gotP2 := issueW8bLiveReq(handler, http.MethodGet, p2Target, auth, "", "application/json")
-		wantP2 := issueW8bLiveReq(refHandler, http.MethodGet, p2Target, auth, "", "application/json")
-		if coreHits.Load() != before {
-			t.Fatalf("page2 hit core")
-		}
-		assertDifferentialMatch(t, "page2", gotP2, wantP2)
+	p2Target := "/api/v0/work-items/evidence?scope_id=jira:proj:TEST&limit=2&after_fact_id=" + url.QueryEscape(afterFactID)
+	beforeP2 := coreHits.Load()
+	gotP2 := issueW8bLiveReq(handler, http.MethodGet, p2Target, auth, "", "application/json")
+	wantP2 := issueW8bLiveReq(refHandler, http.MethodGet, p2Target, auth, "", "application/json")
+	if coreHits.Load() != beforeP2 {
+		t.Fatalf("page2 hit core")
 	}
+	assertDifferentialMatch(t, "page2", gotP2, wantP2)
+	assertWorkItemPage(t, "page2", gotP2.body, 1, false, []string{"TEST-103"})
 
 	// Subtree /extra stopped locally before library or core.
 	before := coreHits.Load()
@@ -242,4 +252,34 @@ func TestWorkItemEvidenceLive(t *testing.T) {
 func issueW8bRequestRecorder(h http.Handler, req *http.Request) w8bLiveResponse {
 	rec := issueHTTPRequestRecorder(h, req)
 	return w8bLiveResponse{status: rec.Code, contentType: rec.Header().Get("Content-Type"), retryAfter: rec.Header().Get("Retry-After"), body: rec.Body.String()}
+}
+
+func assertWorkItemPage(t *testing.T, label, body string, wantCount int, wantTruncated bool, wantKeys []string) map[string]any {
+	t.Helper()
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(body), &parsed); err != nil {
+		t.Fatalf("%s: decode JSON: %v\nbody=%s", label, err, body)
+	}
+	countFloat, _ := parsed["count"].(float64)
+	if int(countFloat) != wantCount {
+		t.Fatalf("%s: count = %v, want %d\nbody=%s", label, parsed["count"], wantCount, body)
+	}
+	trunc, _ := parsed["truncated"].(bool)
+	if trunc != wantTruncated {
+		t.Fatalf("%s: truncated = %v, want %v\nbody=%s", label, parsed["truncated"], wantTruncated, body)
+	}
+	rawEvidence, _ := parsed["evidence"].([]any)
+	if len(rawEvidence) != wantCount {
+		t.Fatalf("%s: len(evidence) = %d, want %d\nbody=%s", label, len(rawEvidence), wantCount, body)
+	}
+	gotKeys := make([]string, 0, len(rawEvidence))
+	for _, item := range rawEvidence {
+		row, _ := item.(map[string]any)
+		key, _ := row["work_item_key"].(string)
+		gotKeys = append(gotKeys, key)
+	}
+	if !slices.Equal(gotKeys, wantKeys) {
+		t.Fatalf("%s: work_item_key list = %v, want %v\nbody=%s", label, gotKeys, wantKeys, body)
+	}
+	return parsed
 }

@@ -47,7 +47,7 @@ func seedW8bNarrowPGCorpus(t *testing.T, db *retireLiveDB) {
 		{"wi_fact_3", "TEST-103", "10003", "Third work item", 3 * time.Second},
 	}
 	for _, f := range wiFacts {
-		payload := `{"project_key":"TEST","work_item_key":"` + f.key + `","provider_work_item_id":"` + f.providerID + `","linked_repository_id":"repo-canon-1","title":"` + f.title + `"}`
+		payload := `{"provider":"jira_cloud","project_key":"TEST","work_item_key":"` + f.key + `","provider_work_item_id":"` + f.providerID + `","linked_repository_id":"repo-canon-1","title":"` + f.title + `"}`
 		db.exec(t, `INSERT INTO fact_records(fact_id, scope_id, generation_id, fact_kind, schema_version, collector_kind, source_confidence, source_system, source_fact_key, stable_fact_key, observed_at, ingested_at, is_tombstone, payload)
 			VALUES ($1, $2, $3, 'work_item.record', '1.0.0', 'jira', 'declared', 'jira', $1, $1, $4, $4, false, $5::jsonb)`,
 			f.id, "jira:proj:TEST", "gen_wi_1", now.Add(f.offset), payload)
