@@ -813,17 +813,18 @@ The flag-on work-item evidence (`ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`,
 `work_items`) and service-catalog correlations
 (`ESHU_API_SERVICE_CATALOG_COMPUTE`, `eshu-hq/eshu-api#276`,
 `GET /api/v0/service-catalog/correlations`, family `service_catalog`)
-lanes execute exact `GET` in the pinned `coreserve` mux for shared-key
-callers; trailing-slash `GET .../` reaches the pinned `coreserve` mux and
-answers `404` matching core's exact-path mount; `HEAD` and `GET` subpaths
+lanes execute exact `GET`/`HEAD` in the pinned `coreserve` mux for
+shared-key callers (matching Go's `GET` pattern parity with core);
+trailing-slash `GET`/`HEAD .../` reach the pinned `coreserve` mux and
+answer `404` matching core's exact-path mount; `GET`/`HEAD` subpaths
 beyond `/` (e.g. `/extra`) answer `404` locally for shared-key callers
 with zero library and zero core contact; foreign credentials (scoped/OIDC
 bearer, browser session cookies) relay to core at `w8bNarrowReadGate`
-(including on `GET` subpaths beyond `/`) with zero local library contact;
-and non-`GET`/non-`HEAD` methods (`POST`, `PUT`, `OPTIONS`) do not match
-the `GET` pattern on `w8bNarrowWave` and fall through to the generic
-`/api/` core relay (identical to flag-OFF, never invoking the local
-library). On the native lane, dispatch records `local_ok` for non-`503`
+(including on `GET`/`HEAD` subpaths beyond `/`) with zero local library
+contact; and non-`GET`/non-`HEAD` methods (`POST`, `PUT`, `OPTIONS`) do
+not match the `GET` pattern on `w8bNarrowWave` and fall through to the
+generic `/api/` core relay (identical to flag-OFF, never invoking the
+local library). On the native lane, dispatch records `local_ok` for non-`503`
 library answers, `local_503` on missing core origin or unconfigured/unready
 reader (no `Retry-After`), `local_retryable_503` carrying `Retry-After: 1`
 only when the `30s` request budget expires with nothing written by the

@@ -70,7 +70,7 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 	targets := []string{
 		"/api/v0/service-catalog/correlations?repository_id=repo-canon-1&limit=20",
 		"/api/v0/service-catalog/correlations?repository_id=org/demo-service&limit=20",
-		"/api/v0/service-catalog/correlations?scope_id=git:repo:canon-1&limit=20",
+		"/api/v0/service-catalog/correlations?scope_id=git-repository-scope:repo-canon-1&limit=20",
 		"/api/v0/service-catalog/correlations?entity_ref=component:default/demo-svc&limit=20",
 		"/api/v0/service-catalog/correlations?repository_id=org/unknown-repo&limit=20",
 		"/api/v0/service-catalog/correlations?repository_id=org/shared-slug&limit=20",
@@ -90,13 +90,16 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 		}
 	}
 
-	// Non-canonical slug response MUST report local_descriptors.state != "unavailable" with full grants!
+	// Non-canonical slug response MUST report local_descriptors.state == "present" with seeded catalog-info.yaml!
 	nonCanonRes := issueW8bLiveReq(handler, http.MethodGet, "/api/v0/service-catalog/correlations?repository_id=org/demo-service&limit=20", auth, "", "application/json")
 	if nonCanonRes.status != http.StatusOK {
 		t.Fatalf("non-canonical selector = %d %s, want 200", nonCanonRes.status, nonCanonRes.body)
 	}
-	if state := extractLocalDescriptorsState(t, nonCanonRes.body); state == "" || state == "unavailable" {
-		t.Fatalf("local_descriptors.state = %q with full grants, want non-unavailable state\nbody=%s", state, nonCanonRes.body)
+	if state := extractLocalDescriptorsState(t, nonCanonRes.body); state != "present" {
+		t.Fatalf("local_descriptors.state = %q with full grants, want \"present\"\nbody=%s", state, nonCanonRes.body)
+	}
+	if !strings.Contains(nonCanonRes.body, "catalog-info.yaml") {
+		t.Fatalf("local_descriptors missing seeded source_uri catalog-info.yaml\nbody=%s", nonCanonRes.body)
 	}
 
 	// Subtree /extra stopped locally before library or core.

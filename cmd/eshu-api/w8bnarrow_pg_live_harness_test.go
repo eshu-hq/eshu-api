@@ -54,29 +54,31 @@ func seedW8bNarrowPGCorpus(t *testing.T, db *retireLiveDB) {
 	}
 
 	// 2. Service-catalog repository scopes (canonical + non-canonical slug + ambiguous slug) (#276).
+	// Core's local-descriptor evidence query derives the scope id as
+	// scope.GitRepositoryScopePrefix ("git-repository-scope:") + repositoryID.
 	db.exec(t, `INSERT INTO ingestion_scopes(scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
 		VALUES ($1, 'repository', 'git', 'org/demo-service', 'git', 'p0', $2, $2, 'active', $3, '{"repo_id":"repo-canon-1","repo_slug":"org/demo-service","name":"demo-service"}'::jsonb)`,
-		"git:repo:canon-1", now, "gen_repo_1")
+		"git-repository-scope:repo-canon-1", now, "gen_repo_1")
 	db.exec(t, `INSERT INTO scope_generations(generation_id, scope_id, trigger_kind, observed_at, ingested_at, status, activated_at)
 		VALUES ($1, $2, 'manual', $3, $3, 'active', $3)`,
-		"gen_repo_1", "git:repo:canon-1", now)
+		"gen_repo_1", "git-repository-scope:repo-canon-1", now)
 
 	// Two extra repository scopes sharing an ambiguous repo_slug for 409 parity.
 	db.exec(t, `INSERT INTO ingestion_scopes(scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
 		VALUES ($1, 'repository', 'git', 'org/shared-slug-a', 'git', 'p0', $2, $2, 'active', $3, '{"repo_id":"repo-ambig-a","repo_slug":"org/shared-slug","name":"shared-a"}'::jsonb)`,
-		"git:repo:ambig-a", now, "gen_ambig_a")
+		"git-repository-scope:repo-ambig-a", now, "gen_ambig_a")
 	db.exec(t, `INSERT INTO ingestion_scopes(scope_id, scope_kind, source_system, source_key, collector_kind, partition_key, observed_at, ingested_at, status, active_generation_id, payload)
 		VALUES ($1, 'repository', 'git', 'org/shared-slug-b', 'git', 'p0', $2, $2, 'active', $3, '{"repo_id":"repo-ambig-b","repo_slug":"org/shared-slug","name":"shared-b"}'::jsonb)`,
-		"git:repo:ambig-b", now, "gen_ambig_b")
+		"git-repository-scope:repo-ambig-b", now, "gen_ambig_b")
 
 	// Service catalog correlation fact + local descriptor source fact with non-empty source_uri.
 	db.exec(t, `INSERT INTO fact_records(fact_id, scope_id, generation_id, fact_kind, schema_version, collector_kind, source_confidence, source_system, source_fact_key, stable_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload)
 		VALUES ($1, $2, $3, 'reducer_service_catalog_correlation', '1.0.0', 'reducer', 'declared', 'eshu', $1, $1, NULL, $4, $4, false, $5::jsonb)`,
-		"sc_corr_1", "git:repo:canon-1", "gen_repo_1", now.Add(time.Second),
+		"sc_corr_1", "git-repository-scope:repo-canon-1", "gen_repo_1", now.Add(time.Second),
 		`{"repository_id":"repo-canon-1","entity_ref":"component:default/demo-svc","service_id":"svc-demo","workload_id":"wl-demo","owner_ref":"group:default/platform","correlation_kind":"catalog_entity_to_repository"}`)
 	db.exec(t, `INSERT INTO fact_records(fact_id, scope_id, generation_id, fact_kind, schema_version, collector_kind, source_confidence, source_system, source_fact_key, stable_fact_key, source_uri, observed_at, ingested_at, is_tombstone, payload)
 		VALUES ($1, $2, $3, 'service_catalog.entity', '1.0.0', 'git', 'declared', 'git', $1, $1, 'catalog-info.yaml', $4, $4, false, $5::jsonb)`,
-		"sc_desc_1", "git:repo:canon-1", "gen_repo_1", now.Add(2*time.Second),
+		"sc_desc_1", "git-repository-scope:repo-canon-1", "gen_repo_1", now.Add(2*time.Second),
 		`{"entity_ref":"component:default/demo-svc","name":"demo-svc","kind":"Component","repository_id":"repo-canon-1"}`)
 }
 
