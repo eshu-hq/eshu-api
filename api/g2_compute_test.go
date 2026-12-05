@@ -370,7 +370,41 @@ func TestG2PurePathAndMethodConfinement(t *testing.T) {
 		t.Fatalf("wrong method hit library: %v", seen)
 	}
 
+	// Wired HTTP mux: HEAD on surface-inventory matches Go's GET pattern and
+	// is rejected 404 locally with zero library and zero core hits.
+	recHead := httptest.NewRecorder()
+	h.ServeHTTP(recHead, g2AuthedReq(http.MethodHead, g2SurfaceInventoryPath, ""))
+	if recHead.Code != http.StatusNotFound || len(seen) != 0 || core.calls.Load() != 0 {
+		t.Fatalf("HEAD surface-inventory code=%d seen=%v core=%d, want 404/[]/0",
+			recHead.Code, seen, core.calls.Load())
+	}
+
+	// Wired HTTP mux: non-registered methods fall through to the generic /api/
+	// relay (contacting core, never invoking the local library).
+	for _, tc := range []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodPost, g2SurfaceInventoryPath, `{}`},
+		{http.MethodPut, g2SurfaceInventoryPath, `{}`},
+		{http.MethodOptions, g2SurfaceInventoryPath, ""},
+		{http.MethodGet, g2VisualizationsDerivePath, ""},
+		{http.MethodHead, g2VisualizationsDerivePath, ""},
+		{http.MethodPut, g2VisualizationsDerivePath, `{}`},
+		{http.MethodOptions, g2VisualizationsDerivePath, ""},
+	} {
+		before := core.calls.Load()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, g2AuthedReq(tc.method, tc.path, tc.body))
+		if core.calls.Load() != before+1 || len(seen) != 0 {
+			t.Fatalf("wired %s %s coreDelta=%d seen=%v, want relay hit (1) and 0 library hits",
+				tc.method, tc.path, core.calls.Load()-before, seen)
+		}
+	}
+
 	// Trailing slash "/" passes path guard so library decides (returning 404).
+	coreBeforeSlash := core.calls.Load()
 	for _, req := range []*http.Request{
 		g2AuthedReq(http.MethodGet, g2SurfaceInventoryPath+"/", ""),
 		g2AuthedReq(http.MethodPost, g2VisualizationsDerivePath+"/", `{}`),
@@ -381,8 +415,9 @@ func TestG2PurePathAndMethodConfinement(t *testing.T) {
 			t.Fatalf("trailing slash %s status = %d, want 404", req.URL.Path, rec.Code)
 		}
 	}
-	if len(seen) != 2 || core.calls.Load() != 0 {
-		t.Fatalf("trailing slash seen=%v core=%d, want 2 library hits and 0 core hits", seen, core.calls.Load())
+	if len(seen) != 2 || core.calls.Load() != coreBeforeSlash {
+		t.Fatalf("trailing slash seen=%v coreDelta=%d, want 2 library hits and 0 new core hits",
+			seen, core.calls.Load()-coreBeforeSlash)
 	}
 }
 

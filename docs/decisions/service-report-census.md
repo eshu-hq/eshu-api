@@ -100,8 +100,8 @@ Once `go/coreserve/v0.9.0` and migration `424+` are cleared:
   `coreserve`/`sync`/`json`/store/parse imports (enforced via
   `scripts/check-parity.sh` and lane file-hygiene checks mirroring
   `TestG2Term_LaneFileHygiene`), and prove zero reachable core-sink call
-  paths from the local handler closure via `TestZeroCore_Census` /
-  `AssertNoCorePath` (`api/zerocore_census_test.go`).
+  paths from the local handler closure via `AssertNoCorePath`
+  (`api/zerocore_census_test.go`, mirroring `TestZeroCore_G2PureLocalHandlers`).
 - Execute through the shared `serveBoundedLibrary` containment runner
   (`30s` bounded context, `Retry-After: 1` local `503` `local_retryable_503`,
   `eshu-api.library.local` OTEL span, `eshu_api_library_panics_total{route="/api/v0/service/report/compose"}`

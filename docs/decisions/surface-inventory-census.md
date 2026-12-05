@@ -21,14 +21,17 @@ storeless execution in `eshu-api` behind
 
 ## 2. HTTP contract & differential parity details
 
-- **Exact path and method confinement:** Only `GET /api/v0/surface-inventory`
-  and `GET /api/v0/surface-inventory/` enter the local library; `v1PrefixAliasMiddleware`
-  rewrites `GET /api/v1/surface-inventory` onto `/api/v0/surface-inventory`
-  without adding `Sunset`/`Deprecation` headers. Trailing `/` passes into
-  `coreserve.NewCoreServeMux`, which answers its native `404 page not found`.
-  Subtree probes (`/api/v0/surface-inventory/extra`) and non-`GET` methods
-  answer `http.NotFound` in `api/g2_compute.go` without hitting the library
-  or core.
+- **Exact path and method confinement:** `api/g2_wave.go` registers
+  `GET /api/v0/surface-inventory` and `GET /api/v0/surface-inventory/`
+  (`v1PrefixAliasMiddleware` rewrites `GET /api/v1/surface-inventory` onto
+  `/api/v0/surface-inventory` without adding `Sunset`/`Deprecation` headers).
+  Trailing `/` passes into `coreserve.NewCoreServeMux`, which answers its
+  native `404 page not found`. Inside the local handler, subtree probes
+  (`/api/v0/surface-inventory/extra`) and `HEAD` (matched by Go's `GET`
+  pattern) answer `http.NotFound` in `api/g2_compute.go` without hitting the
+  library or core. Other methods (`POST`, `PUT`, `OPTIONS`, etc.) do not match
+  the `GET` G2 pattern and keep the generic `/api/` core relay (same as
+  flag-OFF, without touching the local library).
 - **Parameters and validation (`400` plain JSON):**
   - Query parameters: `category`, `readiness`, `limit` (default `200`,
     range `1..1000`), `offset` (default `0`, `>= 0`).

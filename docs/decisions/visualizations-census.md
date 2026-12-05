@@ -21,14 +21,16 @@ local storeless execution in `eshu-api` behind
 
 ## 2. HTTP contract & differential parity details
 
-- **Exact path and method confinement:** Only `POST /api/v0/visualizations/derive`
-  and `POST /api/v0/visualizations/derive/` enter the local library;
-  `v1PrefixAliasMiddleware` rewrites `POST /api/v1/visualizations/derive`
-  onto `/api/v0/visualizations/derive` cleanly without `Sunset`/`Deprecation`
-  headers. Trailing `/` reaches `coreserve.NewCoreServeMux`, producing native
-  `404 page not found`. Subtree probes (`/api/v0/visualizations/derive/extra`)
-  and non-`POST` methods return `http.NotFound` locally without invoking the
-  library or core.
+- **Exact path and method confinement:** `api/g2_wave.go` registers
+  `POST /api/v0/visualizations/derive` and `POST /api/v0/visualizations/derive/`
+  (`v1PrefixAliasMiddleware` rewrites `POST /api/v1/visualizations/derive` onto
+  `/api/v0/visualizations/derive` cleanly without `Sunset`/`Deprecation`
+  headers). Trailing `/` reaches `coreserve.NewCoreServeMux`, producing native
+  `404 page not found`. Inside the local handler, subtree probes
+  (`/api/v0/visualizations/derive/extra`) return `http.NotFound` locally
+  without invoking the library or core. Other methods (`GET`, `HEAD`, `PUT`,
+  `OPTIONS`, etc.) do not match the `POST` G2 pattern and keep the generic
+  `/api/` core relay (same as flag-OFF, without touching the local library).
 - **Request validation and `400` shape (plain JSON):**
   - Malformed JSON, empty body, invalid `source_response` type, missing/blank
     `view`, or unsupported `view` (allowed: `service_story`, `evidence_citation`,
