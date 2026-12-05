@@ -171,3 +171,27 @@ func TestProbe_VerdictsAndNoMigrationsTable(t *testing.T) {
 		})
 	}
 }
+
+func TestEvaluateProbeRows_NonPublicSchemaQualifiesNames(t *testing.T) {
+	t.Parallel()
+
+	rep := evaluateProbeRows([]probeRow{
+		{schemaName: "custom", hasSchemaUsage: true},
+		{schemaName: "custom", tableName: "fact_records", relExists: false, tableOK: false},
+		{schemaName: "custom", tableName: "ingestion_scopes", relExists: true, tableOK: true},
+		{schemaName: "custom", tableName: "ingestion_scopes", columnName: "scope_kind", colOK: false},
+		{schemaName: "public", tableName: "scope_generations", relExists: true, tableOK: true},
+		{schemaName: "public", tableName: "scope_generations", columnName: "scope_id", colOK: false},
+	})
+	if rep.Verdict != VerdictAbsent {
+		t.Fatalf("Verdict = %q, want %q", rep.Verdict, VerdictAbsent)
+	}
+	want := []string{
+		"custom.ingestion_scopes.scope_kind",
+		"scope_generations.scope_id",
+		"table custom.fact_records",
+	}
+	if !slices.Equal(rep.Missing, want) {
+		t.Fatalf("Missing = %v, want %v", rep.Missing, want)
+	}
+}

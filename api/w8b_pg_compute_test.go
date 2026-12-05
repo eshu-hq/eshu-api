@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
@@ -184,4 +185,54 @@ func TestWorkItemAndServiceCatalog_TrailingSlash404ParityWithCoreServeMux(t *tes
 		}
 	}
 	counter.AssertZero(t, "trailing-slash 404 parity")
+}
+
+func TestW8bNarrowPGCompute_FlagReadsProcessEnvWhenGetenvNil(t *testing.T) {
+	t.Setenv(WorkItemEvidenceComputeEnvVar, " TRUE ")
+	t.Setenv(ServiceCatalogComputeEnvVar, "0")
+	if !WorkItemEvidenceComputeEnabled(nil) {
+		t.Fatal("WorkItemEvidenceComputeEnabled(nil) = false, want true")
+	}
+	if ServiceCatalogComputeEnabled(nil) {
+		t.Fatal("ServiceCatalogComputeEnabled(nil) = true, want false")
+	}
+
+	t.Setenv(WorkItemEvidenceComputeEnvVar, "")
+	t.Setenv(ServiceCatalogComputeEnvVar, "1")
+	if WorkItemEvidenceComputeEnabled(nil) {
+		t.Fatal("WorkItemEvidenceComputeEnabled(nil) = true, want false")
+	}
+	if !ServiceCatalogComputeEnabled(nil) {
+		t.Fatal("ServiceCatalogComputeEnabled(nil) = false, want true")
+	}
+}
+
+func TestW8bNarrowPGCompute_DefaultBudgetAppliedWhenNonPositive(t *testing.T) {
+	t.Parallel()
+
+	srv := NewServer("http://core.invalid", skeletonTestKey)
+	var sawDeadline bool
+	var remaining time.Duration
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var deadline time.Time
+		deadline, sawDeadline = r.Context().Deadline()
+		if sawDeadline {
+			remaining = time.Until(deadline)
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+
+	req := httptest.NewRequest(http.MethodGet, workItemEvidencePath, nil)
+	rec := httptest.NewRecorder()
+	srv.serveW8bPGHandler(rec, req, handler, 0)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if !sawDeadline {
+		t.Fatal("handler context had no deadline when budget <= 0")
+	}
+	if remaining <= 25*time.Second || remaining > 31*time.Second {
+		t.Fatalf("default budget remaining = %v, want ~(25s, 31s]", remaining)
+	}
 }

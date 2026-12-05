@@ -4,6 +4,7 @@
 package workitemread
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -100,6 +101,7 @@ func TestConfig_RedactsSecretsEverywhere(t *testing.T) {
 		fmt.Sprintf("%#v", cfg),
 		string(rawJSON),
 		slog.AnyValue(cfg).String(),
+		slog.AnyValue(cfg).Resolve().String(),
 	}
 	for _, out := range renderings {
 		for _, fragment := range []string{"reader_user", "supersecret", "db.internal", "eshu_prod"} {
@@ -107,5 +109,72 @@ func TestConfig_RedactsSecretsEverywhere(t *testing.T) {
 				t.Fatalf("rendering %q leaked credential fragment %q", out, fragment)
 			}
 		}
+	}
+}
+
+func TestConfig_LogValueConfiguredAndUnconfigured(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadConfig(envOf(map[string]string{DSNEnv: secretDSN, MaxConnsEnv: "3"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name           string
+		cfg            Config
+		wantConfigured bool
+		wantMaxConns   int
+	}{
+		{"unconfigured", Config{}, false, 0},
+		{"configured", cfg, true, 3},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var buf bytes.Buffer
+			slog.New(slog.NewJSONHandler(&buf, nil)).Info("pool", "cfg", tc.cfg)
+			out := buf.String()
+			for _, fragment := range []string{"reader_user", "supersecret", "db.internal", "eshu_prod"} {
+				if strings.Contains(out, fragment) {
+					t.Fatalf("slog JSON %q leaked credential fragment %q", out, fragment)
+				}
+			}
+			var rec struct {
+				Cfg struct {
+					Configured bool `json:"configured"`
+					MaxConns   int  `json:"max_conns"`
+				} `json:"cfg"`
+			}
+			if err := json.Unmarshal(buf.Bytes(), &rec); err != nil {
+				t.Fatalf("unmarshal slog JSON %q: %v", out, err)
+			}
+			if rec.Cfg.Configured != tc.wantConfigured || rec.Cfg.MaxConns != tc.wantMaxConns {
+				t.Fatalf("logged cfg = %+v, want configured=%v max_conns=%d", rec.Cfg, tc.wantConfigured, tc.wantMaxConns)
+			}
+		})
+	}
+}
+
+func TestLoadConfig_NilGetenvUsesProcessEnv(t *testing.T) {
+	t.Setenv(DSNEnv, "")
+	t.Setenv(MaxConnsEnv, "")
+	emptyCfg, err := LoadConfig(nil)
+	if err != nil {
+		t.Fatalf("LoadConfig(nil) empty env: %v", err)
+	}
+	if emptyCfg.Configured() || emptyCfg.MaxConns() != 0 {
+		t.Fatalf("empty env cfg = %v, want unconfigured", emptyCfg)
+	}
+
+	t.Setenv(DSNEnv, secretDSN)
+	t.Setenv(MaxConnsEnv, "4")
+	cfg, err := LoadConfig(nil)
+	if err != nil {
+		t.Fatalf("LoadConfig(nil) configured env: %v", err)
+	}
+	if !cfg.Configured() || cfg.MaxConns() != 4 {
+		t.Fatalf("configured env cfg = %v, want configured max_conns=4", cfg)
 	}
 }

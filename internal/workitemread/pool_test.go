@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/eshu-hq/eshu-api/internal/adminwrite"
 )
 
@@ -91,6 +93,60 @@ func TestOpen_LazyNeverDialsOnOpenAndRedactsConnectFailure(t *testing.T) {
 	}
 	if ce.Unwrap() == nil {
 		t.Fatal("ConnectError.Unwrap() = nil")
+	}
+	if ce.SQLState() != "" {
+		t.Fatalf("ConnectError.SQLState() = %q, want empty for TCP refusal", ce.SQLState())
+	}
+}
+
+type errConnectConnector struct {
+	err error
+}
+
+func (c errConnectConnector) Connect(context.Context) (driver.Conn, error) { return nil, c.err }
+func (errConnectConnector) Driver() driver.Driver                          { return scriptedDriver{} }
+
+func TestOpen_ConnectErrorCarriesServerSQLState(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := LoadConfig(envOf(map[string]string{DSNEnv: secretDSN}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pgErr := &pgconn.PgError{
+		Code:    "28P01",
+		Message: "password authentication failed for user secretuser",
+	}
+	var gotReason atomic.Value
+	db, err := Open(cfg, OpenOptions{
+		Connector: func(driver.Connector) driver.Connector {
+			return errConnectConnector{err: pgErr}
+		},
+		OnConnectFailure: func(reason string) {
+			gotReason.Store(reason)
+		},
+	})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	err = db.PingContext(context.Background())
+	var ce *ConnectError
+	if !errors.As(err, &ce) {
+		t.Fatalf("PingContext err = %T (%v), want *ConnectError", err, err)
+	}
+	if ce.SQLState() != "28P01" {
+		t.Fatalf("ConnectError.SQLState() = %q, want 28P01", ce.SQLState())
+	}
+	if ce.Reason() != adminwrite.ReasonAuth {
+		t.Fatalf("ConnectError.Reason() = %q, want %q", ce.Reason(), adminwrite.ReasonAuth)
+	}
+	if got, _ := gotReason.Load().(string); got != adminwrite.ReasonAuth {
+		t.Fatalf("OnConnectFailure reason = %q, want %q", got, adminwrite.ReasonAuth)
+	}
+	if strings.Contains(ce.Error(), "secretuser") {
+		t.Fatalf("ConnectError.Error() = %q leaked username", ce.Error())
 	}
 }
 

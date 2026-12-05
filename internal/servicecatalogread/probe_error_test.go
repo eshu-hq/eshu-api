@@ -9,6 +9,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 )
 
@@ -79,4 +80,67 @@ func TestProbe_NilAndErrorPaths(t *testing.T) {
 	if _, err := Probe(context.Background(), shortDB); err == nil {
 		t.Fatal("Probe with short row count succeeded, want error")
 	}
+
+	scanDB := sql.OpenDB(customRowsConnector{newRows: func() driver.Rows { return &badScanRows{} }})
+	defer func() { _ = scanDB.Close() }()
+	if _, err := Probe(context.Background(), scanDB); err == nil || !strings.Contains(err.Error(), "census probe scan") {
+		t.Fatalf("Probe with bad scan type = %v, want census probe scan error", err)
+	}
+
+	iterSentinel := errors.New("row stream broken")
+	iterDB := sql.OpenDB(customRowsConnector{newRows: func() driver.Rows { return &iterErrRows{err: iterSentinel} }})
+	defer func() { _ = iterDB.Close() }()
+	if _, err := Probe(context.Background(), iterDB); !errors.Is(err, iterSentinel) {
+		t.Fatalf("Probe with rows.Err = %v, want wrapped %v", err, iterSentinel)
+	}
+}
+
+type customRowsConnector struct{ newRows func() driver.Rows }
+
+func (c customRowsConnector) Connect(context.Context) (driver.Conn, error) {
+	return customRowsConn(c), nil
+}
+func (customRowsConnector) Driver() driver.Driver { return scriptedDriver{} }
+
+type customRowsConn struct{ newRows func() driver.Rows }
+
+func (customRowsConn) Prepare(string) (driver.Stmt, error)      { return nil, errors.New("unused") }
+func (customRowsConn) Close() error                             { return nil }
+func (customRowsConn) Begin() (driver.Tx, error)                { return nil, errors.New("unused") }
+func (customRowsConn) CheckNamedValue(*driver.NamedValue) error { return nil }
+func (c customRowsConn) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
+	return c.newRows(), nil
+}
+
+type badScanRows struct{ emitted bool }
+
+func (*badScanRows) Columns() []string {
+	return []string{"schema_name", "table_name", "column_name", "expect_jsonb", "has_schema_usage", "rel_exists", "table_ok", "col_ok", "is_jsonb"}
+}
+func (*badScanRows) Close() error { return nil }
+func (r *badScanRows) Next(dest []driver.Value) error {
+	if r.emitted {
+		return io.EOF
+	}
+	r.emitted = true
+	copy(dest, []driver.Value{"public", "", "", "not-a-bool", true, false, false, false, false})
+	return nil
+}
+
+type iterErrRows struct {
+	emitted bool
+	err     error
+}
+
+func (*iterErrRows) Columns() []string {
+	return []string{"schema_name", "table_name", "column_name", "expect_jsonb", "has_schema_usage", "rel_exists", "table_ok", "col_ok", "is_jsonb"}
+}
+func (*iterErrRows) Close() error { return nil }
+func (r *iterErrRows) Next(dest []driver.Value) error {
+	if r.emitted {
+		return r.err
+	}
+	r.emitted = true
+	copy(dest, []driver.Value{"public", "", "", false, true, false, false, false, false})
+	return nil
 }
