@@ -143,44 +143,72 @@ its own census).
 
 ## Deferred live proof (all package-registry leaves)
 
-Every flipped route is proven at the handler level: the real pinned
-coreserve library mux, driven through `Server.Handler`, against
-hermetic scripted stores (a scripted graph and a `database/sql`
-Postgres driver). No leaf has live-store proof, and no CI lane runs
-any. This section is the single record of what is outstanding, so a
-leaf outcome or PR description must point here rather than claim it.
+Every flipped route was initially proven at the handler level: the real
+pinned coreserve library mux, driven through `Server.Handler`, against
+hermetic scripted stores (a scripted graph and a `database/sql` Postgres
+driver). Live-store proof across real PostgreSQL 18.7 and Community
+Neo4j has now been added and wired into CI:
 
-- **Readiness-probe SQL against a real role.** Run
-  `internal/packageregistryread.Probe` and `Open` against a throwaway
-  PostgreSQL with the least-privilege manifest from
-  `internal/packageregistryread.Grants`: it must return `compatible`,
-  name a revoked column as `incompatible`, return `absent` for a
-  missing table, and reject a same-named view. The `live-postgres` lane
-  runs `ESHU_TEST_PG_DSN` proofs under `-run Live` but does not select
-  this package, so a package-registry live test and its lane wiring
-  are still to be added.
-- **Collector readiness on an empty page.** The `collector_instances`
-  existence read behind `ready_zero_results` and `not_configured`
-  (packages, versions, dependencies, correlations) against a seeded
-  row, compared with the direct library mount.
-- **Correlation SQL semantics.** The active-generation join, tombstone
-  filter, keyset order and scope array filters that the scripted fact
-  fake does not emulate (correlations and dependency-chains), against
-  seeded `fact_records`, `ingestion_scopes` and `scope_generations`.
-- **Graph reads against Neo4j.** The packages, versions, dependencies
-  and grouped inventory Cypher, and the count aggregate, against a real
-  graph rather than the scripted fake.
-- **Latency.** Absolute numbers. The in-process benchmarks in
-  `docs/w5-latency.md` are dest-side only and exclude both stores; they
-  carry an ordering, not a wall-time claim.
-- **Deploy-time grant.** A role granted from the vehicle manifest probes
-  `incompatible` once #248 adds the `ingestion_scopes` columns, so the
-  role must be re-granted before the flag is enabled; no test can prove
-  the operator step.
-
-Until these run, the dark flag stays off by default and rollback is
-unsetting it; nothing here is a reason to enable it in a live
-environment.
+- **CLOSED in CI (`live-postgres`) — Readiness-probe SQL against a real
+  role.** `internal/packageregistryread/probe_live_test.go`
+  (`TestPackageRegistryReadProbeLive`, selected by `live-postgres` via
+  `./internal/packageregistryread/`) proves `packageregistryread.Open`
+  and `Probe` against disposable PostgreSQL 18.7: least-privilege role
+  from exact `Grants()` probes `compatible` and `Open` succeeds;
+  per-column necessity sweep over all 17 granted columns (explicitly
+  including `#248`'s `ingestion_scopes.payload` and
+  `ingestion_scopes.scope_kind`, plus schema `USAGE`) returns
+  `incompatible`; superuser and read-only sessions are refused by
+  `Open`; `fact_records.payload` rejects both `text` and a user
+  `public.jsonb` domain; a same-named view returns `incompatible`; and a
+  missing census table returns `absent`. Running live against PostgreSQL
+  18.7 also caught and closed a probe bug where text-form
+  `to_regclass`/`has_column_privilege` raised `SQLSTATE 42501` without
+  schema `USAGE`; `probeQuery` now resolves OIDs via `pg_catalog` joins.
+- **CLOSED in CI (`live-impact`) — Collector readiness on an empty
+  page.** `cmd/eshu-api/package_registry_combined_live_test.go`
+  (`TestPackageRegistryCombinedLive`, selected automatically by
+  `live-impact` under `^Test.*CombinedLive$`) proves
+  `collector_instances` readiness transitions (`not_configured` with
+  disabled/deactivated/other-kind rows to `ready_zero_results` once an
+  enabled, non-deactivated `package_registry` row is present) across
+  `packages`, `versions`, `dependencies`, and `correlations` (and that
+  `dependency-chains` omits `collector_readiness`), byte-identical to
+  direct `coreserve.NewCoreServeMux`.
+- **CLOSED in CI (`live-impact`) — Correlation SQL semantics.**
+  `TestPackageRegistryCombinedLive` proves active-generation join
+  (`ingestion_scopes.active_generation_id` + `scope_generations.status =
+  'active'`), `is_tombstone = FALSE`, `fact_kind` filtering, keyset
+  pagination (`after_correlation_id`), JSONB filters, two-phase
+  `dependency-chains` array filters (`package_ids`,
+  `relationship_kinds`), Content catalog `MatchRepositories` over
+  `ingestion_scopes.{scope_id,scope_kind,payload}`, and Neo4j
+  `(:Repository)` fallback against live PostgreSQL 18.7 + Community
+  Neo4j, byte-identical to direct `coreserve.NewCoreServeMux`.
+- **CLOSED in CI (`live-impact`) — Graph reads against Neo4j.**
+  `TestPackageRegistryCombinedLive` proves live Neo4j reads across
+  `(:Package)`, `(:PackageVersion)` + `[:HAS_VERSION]`,
+  `(:PackageDependency)-[:DEPENDS_ON_PACKAGE]->(:Package)`, and
+  `(:Repository)` for all seven routes (`#248`–`#254`), with zero
+  core-origin HTTP calls flag-ON and verified flag-OFF forward rollback.
+- **DEFER: Boot coupling (`cmd/eshu-api/package_registry_boot.go`).**
+  The library mux still requires both graph and probed PG reader pool at
+  boot (graph-only `#252`/`#253` do not mount with a nil DB); relaxing
+  that boot coupling remains deferred per arbiter ruling.
+- **DEFER: Inventory `offset=10000` suppression boundary (`#253`).**
+  The live and hermetic seeds test pagination and offset-past-the-end
+  rather than seeding >10,000 inventory buckets to exercise `next_offset`
+  suppression at the offset cap.
+- **DEFER: Production latency.** Absolute numbers against production
+  scale. The in-process benchmarks in `docs/w5-latency.md` are dest-side
+  only and exclude both stores; they carry an ordering, not a wall-time
+  claim.
+- **Deploy-time grant (operator step).** A role granted from the vehicle
+  manifest probes `incompatible` once #248 adds the `ingestion_scopes`
+  columns (`payload`, `scope_kind`), so the role must be re-granted
+  before the flag is enabled; `TestPackageRegistryReadProbeLive` proves
+  the `incompatible` verdict, while the operator rollout step itself
+  happens at deploy time.
 
 ## Deferred to the #248 census
 

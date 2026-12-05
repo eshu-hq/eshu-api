@@ -203,14 +203,14 @@ func TestProbeQueryPinsPgCatalogJSONB(t *testing.T) {
 // tables, and no view ('v'), materialized view ('m'), or foreign
 // table ('f') kind can join the list.
 func TestProbeQueryPinsTableRelkind(t *testing.T) {
-	const predicate = "c.relkind IN ('r', 'p')"
-	if got := strings.Count(probeQuery, "c.relkind IN ("); got != 1 {
+	const predicate = "rel.relkind IN ('r', 'p')"
+	if got := strings.Count(probeQuery, "rel.relkind IN ("); got != 1 {
 		t.Fatalf("probeQuery has %d relkind lists, want exactly 1", got)
 	}
 	if !strings.Contains(probeQuery, predicate) {
 		t.Fatalf("probeQuery lacks the table relkind predicate %q: a same-named view could probe compatible", predicate)
 	}
-	start := strings.Index(probeQuery, "c.relkind IN (")
+	start := strings.Index(probeQuery, "rel.relkind IN (")
 	end := start + strings.Index(probeQuery[start:], ")")
 	list := probeQuery[start : end+1]
 	for _, kind := range []string{"'v'", "'m'", "'f'"} {
@@ -220,20 +220,25 @@ func TestProbeQueryPinsTableRelkind(t *testing.T) {
 	}
 }
 
-// TestProbeQueryGuardsAbsentSchema pins the existence guards around
-// the privilege functions: on PostgreSQL 18 has_schema_privilege
-// raises when the schema does not exist (and has_column_privilege
-// when the column does not), which would file a failed probe instead
-// of the closed-vocabulary missing rows the Report contract names.
-// The fake driver cannot evaluate SQL, so this pins the statement
-// text.
-func TestProbeQueryGuardsAbsentSchema(t *testing.T) {
+// TestProbeQueryResolvesByCatalogOID pins how the probe names objects:
+// every census schema, table, and column resolves through world-readable
+// pg_catalog joins to an OID, and the privilege functions take that OID.
+// On PostgreSQL 18 a schema-qualified text name (to_regclass or the text
+// forms of has_*_privilege) raises "permission denied for schema" when
+// the role lacks USAGE, and privilege functions raise on absent objects
+// (settled live by TestPackageRegistryReadProbeLive).
+func TestProbeQueryResolvesByCatalogOID(t *testing.T) {
+	for _, banned := range []string{"to_regclass(", "has_schema_privilege(want.", "has_column_privilege(want."} {
+		if strings.Contains(probeQuery, banned) {
+			t.Errorf("probeQuery resolves a name with %q: it raises without schema USAGE on PostgreSQL 18", banned)
+		}
+	}
 	for _, want := range []string{
-		"CASE WHEN EXISTS (\n           SELECT 1\n           FROM pg_catalog.pg_namespace AS n\n           WHERE n.nspname = want.schema_name\n       ) THEN has_schema_privilege(want.schema_name, 'USAGE')\n            ELSE FALSE\n       END",
-		"WHEN NOT EXISTS (\n           SELECT 1\n           FROM pg_catalog.pg_attribute AS a",
+		"has_schema_privilege(n.oid, 'USAGE')",
+		"has_column_privilege(rel.relid, a.attnum, 'SELECT')",
 	} {
 		if !strings.Contains(probeQuery, want) {
-			t.Fatalf("probeQuery lacks the existence guard %q: an absent schema or column must file missing, never raise", want)
+			t.Errorf("probeQuery lacks %q", want)
 		}
 	}
 }
