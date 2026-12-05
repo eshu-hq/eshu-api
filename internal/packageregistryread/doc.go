@@ -47,11 +47,12 @@
 // not a canonical id reads the Content catalog (MatchRepositories)
 // before the graph fallback.
 //
-// REQUIRED (not closed by this package, named here so no flag-ON
-// claim outruns it): the graph legs ride the shared graph source, not
-// this pool, and the live least-privilege proof (a role holding only
-// Grants serving each PG-legged route) is outstanding for every
-// package-registry leaf. No live test exists and no CI lane runs one;
-// docs/decisions/package-registry-census.md records it under
-// "Deferred live proof (all package-registry leaves)".
+// The graph legs ride the shared graph source, not this pool. Live
+// least-privilege proofs run in CI against pinned PostgreSQL 18.7 and
+// Community Neo4j: TestPackageRegistryReadProbeLive (live-postgres)
+// verifies Probe, Open, and every column in Grants, and
+// TestPackageRegistryCombinedLive (live-impact) boots eshu-api over
+// both live stores across all seven package-registry routes (#248-#254).
+// Remaining non-blocking deferrals are tracked in
+// docs/decisions/package-registry-census.md.
 package packageregistryread

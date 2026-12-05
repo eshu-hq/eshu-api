@@ -30,7 +30,7 @@
 #   gate, and is a ci-complete need.
 # - `live-postgres` (eshu-hq/eshu-api#540) runs the ESHU_TEST_PG_DSN live
 #   proofs (internal/adminread, internal/adminwrite, internal/authread,
-#   cmd/eshu-api) under -race against the same pinned postgres:18-alpine
+#   internal/packageregistryread, cmd/eshu-api) under -race against the same pinned postgres:18-alpine
 #   service image and fails if any of them skips. The reusable's opt-in
 #   postgres-* inputs do not serve it: at this pin its test and race steps
 #   pass only TEST_TIMEOUT and CGO_CFLAGS, so no DSN reaches the tests and
@@ -75,8 +75,8 @@
 #   excludes the family with -skip. Same gate as run-test; a
 #   ci-complete need.
 # - `live-impact` (census L8, epic eshu-hq/eshu-api#69) runs the combined
-#   dual-store live proofs (cmd/eshu-api Test*CombinedLive: impact and
-#   secrets/IAM posture-summary) like live-postgres-status: its own
+#   dual-store live proofs (cmd/eshu-api Test*CombinedLive: impact,
+#   findings, and package-registry) like live-postgres-status: its own
 #   throwaway PostgreSQL and Community Neo4j services, both live envs,
 #   under -race, failing on any skip. live-postgres excludes them (no
 #   graph there). Same gate as run-test; a ci-complete need.
@@ -625,7 +625,7 @@ jobs:
           ESHU_TEST_PG_DSN: postgres://postgres:liveproof@localhost:5432/postgres?sslmode=disable
         run: |
           set -euo pipefail
-          pkgs=(./cmd/eshu-api/ ./internal/adminread/ ./internal/adminwrite/ ./internal/authread/)
+          pkgs=(./cmd/eshu-api/ ./internal/adminread/ ./internal/adminwrite/ ./internal/authread/ ./internal/packageregistryread/)
           # Capture the listing first so a compile failure fails the step
           # with its own error; list under -race so the run reuses the build.
           listing="$(go test -race "${pkgs[@]}" -list 'Live')"
