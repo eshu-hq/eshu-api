@@ -12,7 +12,7 @@
 // package-registry reader opens after it as the thirteenth and the
 // content reader as the fourteenth and last), is
 // cmd/eshu-api/findings_reader_boot.go. findings_boot.go hands the
-// handle to the findings mux. This package serves only behind the four
+// handle to the findings mux. This package serves only behind the five
 // findings compute flags, dark by default.
 //
 // The reads themselves are core's: the library mux runs core's
@@ -42,8 +42,10 @@
 // The role reads fact payloads (fact_records.payload) and scope
 // payloads (ingestion_scopes.payload), so provision it knowing it can
 // read reducer secrets/IAM posture facts, documentation findings,
-// packets, and facts, AWS runtime drift findings, and Terraform
-// content-entity facts (the IaC inventory before its read model is
-// ready). It is not a general fact-read role, and no other lane may
-// ride this pool.
+// packets, and facts, AWS runtime drift findings, Terraform
+// config-vs-state drift findings (POST
+// /api/v0/terraform/config-state-drift/findings, #444, strict subset of
+// the IaC grants with +0 grants), and Terraform content-entity facts
+// (the IaC inventory before its read model is ready). It is not a
+// general fact-read role, and no other lane may ride this pool.
 package findingsread

@@ -3,7 +3,7 @@
 
 package main
 
-// Findings boot (findings drive PR1): the four flags read once, the
+// Findings boot (findings drive PR1, #271, #444): the five flags read once, the
 // OFF boot that opens nothing, the enforcement guard, the missing-DSN
 // degraded boot (local 503, never the relay, never a nil-DB library),
 // the ready reader, the filtered Getenv, and the graph step the
@@ -26,10 +26,11 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
-// findingsFlagNames are the four flags, in boot order.
+// findingsFlagNames are the five flags, in boot order.
 var findingsFlagNames = []string{
 	api.DocumentationComputeEnvVar, api.SecretsIAMComputeEnvVar,
 	api.IaCComputeEnvVar, api.IaCDeadComputeEnvVar,
+	api.TerraformDriftComputeEnvVar,
 }
 
 // findingsServe issues one shared-key secrets/IAM list GET through the
@@ -43,7 +44,7 @@ func findingsServe(srv *api.Server, key string) *httptest.ResponseRecorder {
 }
 
 // TestApplyFindingsLanesOffOpensNothing pins the dark boot: every flag
-// off reads the four flags and nothing else, builds no reader runtime,
+// off reads the five flags and nothing else, builds no reader runtime,
 // opens no pool, and never asks the graph.
 func TestApplyFindingsLanesOffOpensNothing(t *testing.T) {
 	t.Parallel()
@@ -62,7 +63,7 @@ func TestApplyFindingsLanesOffOpensNothing(t *testing.T) {
 	}
 	for key := range env.keys() {
 		if !allowed[key] {
-			t.Errorf("OFF read %q; only the four flags may be read", key)
+			t.Errorf("OFF read %q; only the five flags may be read", key)
 		}
 	}
 	if b.findingsReader != nil || len(b.pools) != 0 || graph.loadBuilt || graph.source != nil {
@@ -71,8 +72,8 @@ func TestApplyFindingsLanesOffOpensNothing(t *testing.T) {
 }
 
 // TestApplyFindingsLanesEachFlagOpensTheReader pins that any one of
-// the four flags builds the shared reader runtime (one pool for the
-// three families), and the reader only once.
+// the five flags builds the shared reader runtime (one pool for the
+// four families), and the reader only once.
 func TestApplyFindingsLanesEachFlagOpensTheReader(t *testing.T) {
 	t.Parallel()
 
@@ -231,10 +232,12 @@ func TestFindingsOpenGraphStep(t *testing.T) {
 		{}:                                   false,
 		{Documentation: true}:                false,
 		{IaCDead: true}:                      false,
+		{TerraformDrift: true}:               false,
 		{Documentation: true, IaCDead: true}: false,
-		{SecretsIAM: true}:                   true,
-		{IaC: true}:                          true,
-		{Documentation: true, SecretsIAM: true, IaC: true, IaCDead: true}: true,
+		{Documentation: true, TerraformDrift: true}: false,
+		{SecretsIAM: true}:                          true,
+		{IaC: true}:                                 true,
+		{Documentation: true, SecretsIAM: true, IaC: true, IaCDead: true, TerraformDrift: true}: true,
 	} {
 		if got := findingsNeedsGraph(flags); got != want {
 			t.Errorf("findingsNeedsGraph(%+v) = %v, want %v", flags, got, want)
@@ -270,9 +273,12 @@ func TestFindingsFlagLabel(t *testing.T) {
 	if got := findingsFlagLabel(api.FindingsFlags{SecretsIAM: true}); got != api.SecretsIAMComputeEnvVar {
 		t.Errorf("label = %q", got)
 	}
-	want := api.DocumentationComputeEnvVar + "," + api.IaCDeadComputeEnvVar
-	if got := findingsFlagLabel(api.FindingsFlags{Documentation: true, IaCDead: true}); got != want {
+	want := api.DocumentationComputeEnvVar + "," + api.IaCDeadComputeEnvVar + "," + api.TerraformDriftComputeEnvVar
+	if got := findingsFlagLabel(api.FindingsFlags{Documentation: true, IaCDead: true, TerraformDrift: true}); got != want {
 		t.Errorf("label = %q, want %q", got, want)
+	}
+	if got := findingsFlagLabel(api.FindingsFlags{TerraformDrift: true}); got != api.TerraformDriftComputeEnvVar {
+		t.Errorf("label = %q, want %q", got, api.TerraformDriftComputeEnvVar)
 	}
 }
 

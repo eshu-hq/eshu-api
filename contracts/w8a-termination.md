@@ -83,8 +83,12 @@ foreign credential classes either way: they relay to core, and
 credential-less callers keep the 401. This amendment moves no other
 wave row. Of the other eleven, governance and hosted-readiness have
 their own switch under `ESHU_API_STATUS_COMPUTE`
-(`docs/decisions/status-read-census.md`); the other nine keep the
-forward model only.
+(`docs/decisions/status-read-census.md`), and
+`POST /api/v0/terraform/config-state-drift/findings` switches under
+`ESHU_API_TERRAFORM_DRIFT_COMPUTE`
+(`contracts/terraform-drift-compute.md`,
+`docs/decisions/terraform-drift-census.md`); the remaining eight keep
+the forward model only.
 
 Proofs, in `api/`: `TestFindingsSelectorFlipsExactlyTheFiveRoutes`,
 `TestFindingsFlagOffForwardsByteForByte`,
@@ -170,9 +174,21 @@ pinned by `TestW8aWaveNeverAbsorbsGraphMetrics`. The forward terminal
 proven forward model only (dest caller gate + family authorizer +
 bounded no-retry/no-redirect `forwardToCore`,
 credential/body/negotiation intact, core re-judges authz atomically,
-core bytes unmodified). The flag-on local terminals are the
-exceptions: the five secrets/IAM reads in the amendment above, and the
-two status rows under their own census.
+core bytes unmodified). The flag-on local terminals on the W8a wave are the exceptions: the
+five secrets/IAM reads in the amendment above
+(`ESHU_API_SECRETS_IAM_COMPUTE`), `POST
+/api/v0/terraform/config-state-drift/findings`
+(`ESHU_API_TERRAFORM_DRIFT_COMPUTE`,
+`contracts/terraform-drift-compute.md`,
+`docs/decisions/terraform-drift-census.md`), and the two status rows
+under their own census (`ESHU_API_STATUS_COMPUTE`,
+`docs/decisions/status-read-census.md`); the remaining eight wave rows
+keep the forward model only. (Sibling shipped flag-on local terminals
+outside W8a are the six documentation GETs behind
+`ESHU_API_DOCUMENTATION_COMPUTE` on the D4 wave in
+`contracts/d4-native-next.md`, and the five IaC routes behind
+`ESHU_API_IAC_COMPUTE` inside `RequireAuth` in
+`contracts/iac-read-admission.md`.)
 
 ## Serving
 

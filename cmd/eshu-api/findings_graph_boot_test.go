@@ -108,6 +108,7 @@ func TestApplyFindingsLanesGraphOnlyUnderSecretsIAMOrIaC(t *testing.T) {
 		{api.IaCComputeEnvVar, true},
 		{api.IaCDeadComputeEnvVar, false},
 		{api.SecretsIAMComputeEnvVar, true},
+		{api.TerraformDriftComputeEnvVar, false},
 	} {
 		t.Run(tc.flag, func(t *testing.T) {
 			t.Parallel()
