@@ -18,7 +18,6 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/adminwrite"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/incidentread"
 	"github.com/eshu-hq/eshu-api/internal/poolbudget"
@@ -160,13 +159,13 @@ func TestIncidentComputeBootMissingPiecesFailClosed503(t *testing.T) {
 		"probe connect failure": {
 			env:    incidentEnv(nil),
 			apiKey: "shared-key",
-			perr:   testConnectReasonErr(adminwrite.ReasonNotPrimary),
-			want:   "reason=connect_" + adminwrite.ReasonNotPrimary,
+			perr:   testConnectReasonErr("not_primary"),
+			want:   "reason=connect_not_primary",
 		},
 		"probe unclassified error": {
 			env:    incidentEnv(nil),
 			apiKey: "shared-key",
-			perr:   adminwrite.ErrNotPrimary,
+			perr:   errors.New("unclassified probe error"),
 			want:   "reason=failed",
 		},
 		"probe timeout": {

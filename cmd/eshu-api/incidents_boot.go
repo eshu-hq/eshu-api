@@ -18,7 +18,6 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/incidentread"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
 
 func init() {
@@ -99,22 +98,21 @@ func (rt *incidentReaderRuntime) wire() (http.Handler, []string, error) {
 	if !cfg.Configured() {
 		return nil, []string{"reader pool (" + incidentread.DSNEnv + ")"}, nil
 	}
-	terms := rt.incidentPrimaryLine(cfg.MaxConns())
-	total := 0
-	parts := make([]string, 0, len(terms))
-	for _, term := range terms {
-		total = poolbudget.SaturatingAdd(total, term.conns)
-		parts = append(parts, fmt.Sprintf("%s %d", term.name, term.conns))
+	bootDeps := waveLaneBootDeps{
+		Boot:           rt.b,
+		Getenv:         rt.getenv,
+		Log:            rt.log,
+		buildTelemetry: rt.buildTelemetry,
 	}
-	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return nil, nil, fmt.Errorf("primary-line pool budget (%s per replica, share %d): %w",
-			strings.Join(parts, " + "), poolbudget.PrimaryPerReplicaShare(), err)
+	total, err := bootDeps.reservePrimaryLinePool(incidentProbeRole, cfg.MaxConns())
+	if err != nil {
+		return nil, nil, err
 	}
 	rt.log.Info("incident reader pool configured",
 		"per_replica_conns", cfg.MaxConns(),
-		"primary_line_total", poolbudget.PrimaryLine(total).Total())
+		"primary_line_total", total)
 
-	tel, owned, err := rt.laneTelemetry()
+	tel, owned, err := bootDeps.waveTelemetry()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -156,37 +154,6 @@ func (rt *incidentReaderRuntime) wire() (http.Handler, []string, error) {
 	return mux, nil, nil
 }
 
-func (rt *incidentReaderRuntime) incidentPrimaryLine(own int) []primaryLineTerm {
-	writers := 0
-	if m := rt.b.adminMutation; m != nil {
-		writers = m.perReplicaConns
-	}
-	return []primaryLineTerm{
-		{"auth", authPerReplicaConns(rt.b.authPools)},
-		{"adminwrite", writers},
-		{"delta-union reader", rt.b.deltaUnionPerReplicaConns},
-		{"collector-failure reader", collectorReaderPerReplicaConns(rt.b)},
-		{"supply-chain reader", supplyChainReaderPerReplicaConns(rt.b)},
-		{"supply-chain suppression writer", supplyChainSuppressionWriterPerReplicaConns(rt.b)},
-		{"code-flow reader", codeFlowReaderPerReplicaConns(rt.b)},
-		{"code-content reader", codeContentReaderPerReplicaConns(rt.b)},
-		{"status reader", statusReaderPerReplicaConns(rt.b)},
-		{"impact reader", impactReaderPerReplicaConns(rt.b)},
-		{"repositories reader", repositoriesReaderPerReplicaConns(rt.b)},
-		{"findings reader", findingsReaderPerReplicaConns(rt.b)},
-		{"package registry reader", packageRegistryReaderPerReplicaConns(rt.b)},
-		{"content reader", contentReaderPerReplicaConns(rt.b)},
-		{"incident reader", own},
-	}
-}
-
-func contentReaderPerReplicaConns(b *boot) int {
-	if b == nil || b.contentReader == nil || b.contentReader.db == nil {
-		return 0
-	}
-	return b.contentReader.db.Stats().MaxOpenConnections
-}
-
 func probeIncidentRole(ctx context.Context, probe func(context.Context, *sql.DB) (incidentread.Report, error), log *slog.Logger, db *sql.DB) []string {
 	ctx, cancel := context.WithTimeout(ctx, adminMutationProbeTimeout)
 	defer cancel()
@@ -211,100 +178,6 @@ func probeIncidentRole(ctx context.Context, probe func(context.Context, *sql.DB)
 	log.Warn("incident schema probe did not pass; incident reads left unconfigured", attrs...)
 	return []string{fmt.Sprintf("schema probe for the %s role: %s (missing: %s)",
 		incidentProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
-}
-
-func (rt *incidentReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
-	b := rt.b
-	for _, tel := range []func() *telemetry{
-		func() *telemetry {
-			if b.libraryAuth != nil {
-				return b.libraryAuth.telemetry
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.adminMutation != nil {
-				return b.adminMutation.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.collectorFailureReader != nil {
-				return b.collectorFailureReader.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.supplyChainReader != nil {
-				return b.supplyChainReader.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.supplyChainSuppressionWriter != nil {
-				return b.supplyChainSuppressionWriter.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.codeFlowReader != nil {
-				return b.codeFlowReader.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.codeStores != nil {
-				return b.codeStores.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.statusReader != nil {
-				return b.statusReader.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.impactReader != nil {
-				return b.impactReader.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.repositoriesReader != nil {
-				return b.repositoriesReader.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.findingsReader != nil {
-				return b.findingsReader.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.packageRegistryReader != nil {
-				return b.packageRegistryReader.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.contentReader != nil {
-				return b.contentReader.tel
-			}
-			return nil
-		},
-	} {
-		if t := tel(); t != nil {
-			return t, false, nil
-		}
-	}
-	tel, err := rt.buildTelemetry(rt.getenv, rt.log)
-	if err != nil {
-		return nil, false, fmt.Errorf("otel providers: %w", err)
-	}
-	rt.b.opened(otelProvidersCloser, tel.shutdown)
-	return tel, true, nil
 }
 
 func buildIncidentMux(cfg incidentMuxConfig) (http.Handler, error) {

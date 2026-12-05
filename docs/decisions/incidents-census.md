@@ -25,7 +25,7 @@
 
 - When core handles a scoped token for `GET /api/v0/incidents/{incident_id}/context`, callers lacking `incident.context.read` receive `403 Forbidden`.
 - When authorized by capability, `PostgresIncidentRepositoryAuthorizer.ResolveDurableIncidentRepositories` resolves confident (`exact`/`derived`) `reducer_incident_repository_correlation` facts in `fact_records`. Ambiguous, unresolved, rejected, or fuzzy service-name-only links yield an empty repository list (`[]string{}`), so the handler fails closed with `404 Not Found` instead of disclosing incident existence outside the caller's durable repository grants.
-- Because `w8bNarrowReadGate` forwards foreign bearers and session cookies to core, scoped-token `403`/`404` non-disclosure semantics and governance audit records remain completely intact. When `APIKey == ""` at boot with `ESHU_API_INCIDENT_COMPUTE=1`, `wireIncidentCompute` reports `"enforcement source (shared key)"` missing and leaves the lane unwired (fail-closed `503`).
+- Because `w8bNarrowReadGate` forwards foreign bearers and session cookies to core, scoped-token `403`/`404` non-disclosure semantics and governance audit records remain completely intact. When `APIKey == ""` at boot with `ESHU_API_INCIDENT_COMPUTE=1`, `wireIncidentCompute` reports `"enforcement source (shared key)"` missing and leaves the lane unwired, and `w8bNarrowReadGate` rejects requests with `401 Unauthorized` (zero core calls). When a shared key is configured but `ESHU_API_INCIDENT_READ_DSN` is unset or the role probe fails, requests fail closed locally with `503 backend_unavailable` and zero core calls.
 
 ## 3. Least-Privilege Grants & `SECURITY INVOKER` View (`internal/incidentread`)
 
