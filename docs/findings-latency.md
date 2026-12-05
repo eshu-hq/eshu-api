@@ -236,3 +236,57 @@ claim rides these numbers.
 - Pool wait on the shared findings pool (default 2) under mixed
   secrets/IAM and IaC load, and graph slot wait shared with the impact,
   repositories, delta-union, and posture-summary legs.
+
+## AWS runtime drift (`ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE`)
+
+Issue `eshu-hq/eshu-api#369` (`POST /api/v0/aws/runtime-drift/findings`).
+Same method as the secrets/IAM list routes under [Method](#method), with
+these differences:
+
+- Chain: `Server.Handler` → W8a wave gate (`w8aReadGate`) →
+  `w8aWaveTerminal` → `findingsTerminal` → `awsRuntimeDriftTerminal` →
+  `serveAWSRuntimeDriftFindingsRouted` → findings seam → library.
+- Local leg (`BenchmarkAWSRuntimeDriftLocalRead`,
+  `api/aws_runtime_drift_bench_test.go`): flag ON, the pinned library
+  mux (Graph `nil`) over the in-process scripted database
+  (`awsRuntimeDriftSeed`, four drift findings spanning distinct
+  management statuses and finding kinds, two SQL statements: count and
+  ordered list, JSON decode/encode, safety-gate normalization, and
+  outcome grouping; no PostgreSQL, no Neo4j, no network).
+- Relay leg (`BenchmarkAWSRuntimeDriftRelayRead`): flag OFF, the W8a
+  forward to the in-process stub core over loopback HTTP.
+- Body: `{"account_id":"123456789012","limit":10}`.
+
+### Measured (2026-12-05, shared 16-core arm64 host, load avg 8.3–9.2)
+
+Source: the lane and bench code of the change that added this section.
+
+Run A, five runs per leg, median:
+
+```bash
+go test ./api/ -run '^$' -bench 'BenchmarkAWSRuntimeDrift(Local|Relay)Read' -benchtime=2000x -count=5 -benchmem
+```
+
+Run B, three alternating relay-then-local passes (`-count=1` each),
+median.
+
+| Route | Local A | Relay A | Ratio A | Local B | Relay B | Ratio B |
+|---|---|---|---|---|---|---|
+| `aws/runtime-drift/findings` | 46.2 µs | 45.9 µs | 1.01 | 47.8 µs | 72.4 µs | 0.66 |
+
+Allocations (Run A): local 374 allocs/op (~47.1 KB), relay 137 allocs/op
+(~49.8 KB). Run-to-run spread in Run A was 1.4% on the local leg and
+3.3% on the relay leg; Run B showed higher variance on the loaded host
+(round 1 local 94.0 µs vs rounds 2–3 47.6–47.8 µs). Both medians stay
+well under the sibling 1.50 bound. The local leg runs the library's real
+work (two SQL statements, JSON decode/encode of four findings, safety
+gates, and outcome grouping) while the stub core skips all of it, so the
+ratio shows only that the seam adds no pathology — no production
+wall-time claim rides these numbers.
+
+### Not measured
+
+- PostgreSQL time on populated `fact_records` / `ingestion_scopes` rows
+  (account-only `LIKE 'aws:<account>:%'` prefix scan and `COUNT(*)`).
+- Pool wait on the shared findings pool (default 2) under concurrent
+  documentation, secrets/IAM, IaC, and AWS runtime-drift load.

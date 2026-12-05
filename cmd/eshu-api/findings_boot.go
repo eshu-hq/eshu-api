@@ -20,10 +20,11 @@ import (
 // Findings boot (epic #69, findings drive; census
 // docs/decisions/secrets-iam-census.md, its binding arbiter ruling, and
 // docs/decisions/terraform-drift-census.md). One mux serves the
-// documentation, secrets/IAM, IaC, and Terraform config-vs-state drift
-// families over one reader pool (findings_reader_boot.go) and, for the
-// graph-legged routes (secrets/IAM posture-summary and IaC resources),
-// the shared graphread runtime — no second driver, no second semaphore.
+// documentation, secrets/IAM, IaC, Terraform config-vs-state drift, and
+// AWS runtime-drift (#369) families over one reader pool
+// (findings_reader_boot.go) and, for the graph-legged routes
+// (secrets/IAM posture-summary and IaC resources), the shared graphread
+// runtime — no second driver, no second semaphore.
 // The mux shares the boot's scoped-token chain with
 // the sibling muxes, so it judges credentials identically;
 // GovernanceAudit stays nil, so the local lane appends no read-authz
@@ -38,14 +39,14 @@ const (
 	findingsGraphBackend = coreserve.GraphBackend("neo4j")
 )
 
-// applyFindingsLanes reads the five findings flags once at boot and
+// applyFindingsLanes reads the six findings flags once at boot and
 // wires the lanes. It runs after the repositories reader, before the
 // package-registry lane, the content lane, and localAuth; its reader
 // pool joins the primary line as the twelfth term, so its joint check
 // validates the twelve-term prefix; the package-registry reader's
 // check validates the thirteen-term prefix and the content reader's
 // fourteen-term check is the final full sum. OFF everywhere (default)
-// reads only the five flags: no reader runtime, no pool, no graph, no
+// reads only the six flags: no reader runtime, no pool, no graph, no
 // mux, and every findings route keeps its core forward byte for byte.
 // Any flag ON builds the one shared reader runtime and the lane
 // (applyFindingsCompute).
@@ -132,13 +133,13 @@ func applyFindingsCompute(srv *api.Server, getenv func(string) string, apiKey st
 // graph-legged route: secrets/IAM posture-summary reads the
 // GRANTS_ACCESS_TO edges (eshu-hq/eshu-api#271), and the IaC flag flips
 // GET /api/v0/iac/resources, whose hydration reads the Terraform nodes
-// (eshu-hq/eshu-api#230). Documentation, the dead flag, and Terraform
-// config-vs-state drift (eshu-hq/eshu-api#444) flip no graph-legged
-// route, so they alone never touch the graph runtime.
-// ESHU_API_SECRETS_IAM_COMPUTE and ESHU_API_IAC_COMPUTE are therefore
-// in the set of flags that may open the shared graph-read credential
-// (internal/graphread/doc.go, "Security boundary";
-// cmd/eshu-api/graph_read_boot.go).
+// (eshu-hq/eshu-api#230). Documentation, the dead flag, Terraform
+// config-vs-state drift (eshu-hq/eshu-api#444), and AWS runtime-drift
+// (eshu-hq/eshu-api#369) flip no graph-legged route, so they alone
+// never touch the graph runtime. ESHU_API_SECRETS_IAM_COMPUTE and
+// ESHU_API_IAC_COMPUTE are therefore in the set of flags that may open
+// the shared graph-read credential (internal/graphread/doc.go,
+// "Security boundary"; cmd/eshu-api/graph_read_boot.go).
 func findingsNeedsGraph(flags api.FindingsFlags) bool { return flags.SecretsIAM || flags.IaC }
 
 // findingsOpenGraph opens the shared graph runtime when need is set:
@@ -193,6 +194,7 @@ func findingsFlagLabel(flags api.FindingsFlags) string {
 		{flags.IaC, api.IaCComputeEnvVar},
 		{flags.IaCDead, api.IaCDeadComputeEnvVar},
 		{flags.TerraformDrift, api.TerraformDriftComputeEnvVar},
+		{flags.AWSRuntimeDrift, api.AWSRuntimeDriftComputeEnvVar},
 	} {
 		if f.on {
 			on = append(on, f.name)
