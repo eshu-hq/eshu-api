@@ -404,6 +404,9 @@ func (s *server) build() (*boot, error) {
 	}); err != nil {
 		return fail(err)
 	}
+	if err := applyG2PureCompute(srv, os.Getenv, s.apiKey, s.log); err != nil {
+		return fail(err)
+	}
 	if res := localAuthResolver(os.Getenv, s.apiKey); res != nil {
 		srv.WithCredentialResolver(res)
 	}

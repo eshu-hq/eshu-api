@@ -280,6 +280,7 @@ type Server struct {
 	codeComputeLanes                       // code-flow and code-stores compute state (api/code_lanes.go)
 	findingsLanes                          // documentation, secrets/IAM, and IaC compute state (api/findings_lanes.go)
 	waveCompute        waveComputeHost     // Wave 2 flag-gated local compute lanes (api/wave_compute_lanes.go); zero value: every lane OFF.
+	g2Compute          g2PureComputeHost   // Storeless G2 local compute lanes (api/g2_compute.go); zero value: both lanes OFF.
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.
