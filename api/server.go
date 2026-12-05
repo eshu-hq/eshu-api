@@ -253,6 +253,7 @@ type Server struct {
 	codeComputeLanes                           // code-flow and code-stores compute state (api/code_lanes.go)
 	findingsLanes                              // documentation, secrets/IAM, and IaC compute state (api/findings_lanes.go)
 	capabilities     capabilitiesLane          // capabilities compute lane, zero value off (api/capabilities_compute.go)
+	ask              askLane                   // ask compute lane, zero value off (api/ask_compute.go)
 	graphEntities    graphEntitiesLane         // graph-entities compute lane (api/graph_entities_compute.go); zero value off.
 	codeowners       codeownersLane            // codeowners compute lane, zero value off (api/codeowners_compute.go)
 	compare          compareLane               // compare compute lane, zero value off (api/compare_compute.go)

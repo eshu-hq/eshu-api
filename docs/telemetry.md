@@ -947,4 +947,12 @@ no renames);
 every other family crosses the relay lane until its
 native route lands, and the `via` label tells the two apart. Wave-gated routes that relay explicitly for unresolvable
 identity classes file on `via="relay"` with their wave family, so the
-lane always names who served the bytes.
+lane always names who served the bytes. When `ESHU_API_ASK_COMPUTE=1`
+(`eshu-hq/eshu-api#338`, family `ask`), shared-key `POST /api/v0/ask`
+terminates locally on `via="native"` with `core_latency_ms=0`,
+`local_latency_ms` measuring the local Ask execution (both sync JSON and
+SSE streaming through `statusWriter.Unwrap` + `askStatusWriter.Flush`),
+and `outcome="local_ok"` (or `outcome="local_503"` on default-off `503`,
+engine failure `503`, or unconfigured seam; `outcome="local_retryable_503"`
+when a `503` carries `Retry-After`), while foreign credentials still
+relay on `via="relay"`.

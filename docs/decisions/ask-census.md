@@ -218,22 +218,21 @@ pin:
 
 ## Leaves and rollback
 
-| Leaf | Content | Depends on |
-|---|---|---|
-| L0 | This census (`docs/decisions/ask-census.md`) | None |
-| L1 (upstream `eshu-hq/eshu`) | `go/coreserve/ask.go` (`BuildAsk(AskDeps) AskResult` with `Handler`, `AdapterReady()`, `NarrationPosture()`, internal `SetPosture`), tag `coreserve` `v0.9.0` | L0 |
-| L2 (`eshu-hq/eshu-api`) | Pin `coreserve` `v0.9.0`, `Unwrap()` on `statusWriter`, `askStatusWriter` (`Flush()` + `Unwrap()`), `ResponseController.SetWriteDeadline` for sync + SSE, `askGateGetenv` (5 static + 1 guarded `Handle`), `ESHU_API_ASK_COMPUTE` on `leafbWaveTerminal`, deferred `InProcessHandler` -> `Server.Handler`, differential + SSE + deadline + collision-guard proofs | L1 |
+| Leaf | Content | Depends on | Status |
+|---|---|---|---|
+| L0 | This census (`docs/decisions/ask-census.md`) | None | Landed |
+| L1 (upstream `eshu-hq/eshu`) | `go/coreserve/ask.go` (`BuildAsk(AskDeps) AskResult` with `Handler`, `AdapterReady()`, `NarrationPosture()`, internal `SetPosture`), tag `coreserve` `v0.9.0` | L0 | Landed (`coreserve v0.9.0`, pinned in `eshu-api` at `fbaf68b6`) |
+| L2 (`eshu-hq/eshu-api`) | Pin `coreserve` `v0.9.0`, `Unwrap()` on `statusWriter`, `askStatusWriter` (`Flush()` + `Unwrap()`), `ResponseController.SetWriteDeadline` for sync + SSE, `askGateGetenv` (5 static + 1 guarded `Handle`), `ESHU_API_ASK_COMPUTE` on `leafbWaveTerminal`, deferred `InProcessHandler` -> `Server.Handler`, differential + SSE + deadline + collision-guard proofs | L1 | Implemented (`api/ask_compute.go`, `api/instrument.go`, `cmd/eshu-api/ask_boot.go`) |
 
 Rollback: unset `ESHU_API_ASK_COMPUTE`. The route returns to
 `serveLeafBTerminated` with no data migration or pool teardown.
 
 ## Live-enablement blockers
 
-Dark merge is unblocked once L1 + L2 land: flag OFF builds no Ask engine
-and opens no connections.
+Dark merge is unblocked now that L1 (`coreserve v0.9.0`) and L2 are in
+place: flag OFF builds no Ask engine and opens no connections.
 
-1. **Upstream `coreserve` export (L1):** `BuildAsk` does not exist at
-   `coreserve@v0.8.2`. Must land and be tagged upstream first.
+1. ~~**Upstream `coreserve` export (L1):**~~ Resolved — `coreserve.BuildAsk` landed in `github.com/eshu-hq/eshu/go/coreserve v0.9.0`.
 2. **Outbound LLM egress & provider config (when `ESHU_ASK_ENABLED=true`):**
    If ops-qa or ops-prod enables live Ask narration on `eshu-api`,
    network egress to the configured provider endpoint and the guarded
