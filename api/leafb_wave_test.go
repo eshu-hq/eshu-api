@@ -4,6 +4,9 @@
 package api
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -224,5 +227,50 @@ func TestLeafBWaveTerminalRouterPreservesGate(t *testing.T) {
 				t.Errorf("family %q native core_ok = %d, want 1", family, got)
 			}
 		})
+	}
+}
+
+// TestLeafBRegisterUsesWaveTerminal pins that Server.routes() wires the
+// gated leafbWave loop through leafbWaveTerminal rather than calling
+// serveLeafBTerminated directly.
+func TestLeafBRegisterUsesWaveTerminal(t *testing.T) {
+	t.Parallel()
+
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "router.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse router.go: %v", err)
+	}
+	var routesFn *ast.FuncDecl
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if ok && fn.Name.Name == "routes" {
+			routesFn = fn
+			break
+		}
+	}
+	if routesFn == nil || routesFn.Body == nil {
+		t.Fatal("routes() not found in router.go")
+	}
+
+	var sawTerminalCall, sawDirectServe bool
+	ast.Inspect(routesFn.Body, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		switch sel.Sel.Name {
+		case "leafbWaveTerminal":
+			sawTerminalCall = true
+		case "serveLeafBTerminated":
+			sawDirectServe = true
+		}
+		return true
+	})
+	if !sawTerminalCall {
+		t.Error("routes() does not call leafbWaveTerminal")
+	}
+	if sawDirectServe {
+		t.Error("routes() references serveLeafBTerminated directly instead of leafbWaveTerminal")
 	}
 }
