@@ -62,7 +62,7 @@ vocabulary, stats fence 503/499, tree cap-after-filter).
 | #265 | `GET /repositories/{repo_id}/stats` | Graph + PG (content) | `RunSingle` (base row) + `ResolveRepository` + `RepositoryCoverage` | 2 s route timeout; null counts + `missing_evidence`, never whole-graph fallback |
 | #267 | `GET /repositories/{repo_id}/tree` | PG (content) | `RepoFilePathContext` + `ListRepoFilesByLanguage`/`ListRepoFilesByPath`/`ListRepoFiles` | 50,000-file cap-after-filter; ref-must-equal-indexed-SHA (409 otherwise) |
 | #266 | `GET /repositories/{repo_id}/story` | Graph + PG + run-correlation + read-model facets — SEPARATE PIN | sibling `RepositoryStoryReadAdmission` (15 methods), never this pin | hardest leg; L6-gated (see Lane plan); 5,000-row caps, 12,000-candidate budget |
-| — | `GET /api/v0/catalog` | Graph + PG (workload identities + service-catalog correlations) | `ListWorkloadIdentities` + `ListServiceCatalogCorrelations` (same pin shape) | OUT OF WAVE: shares the pin's read shape but never flips in this wave; stays forwarding |
+| #198 | `GET /api/v0/catalog` | Graph + PG (workload identities + service-catalog correlations) | `ListWorkloadIdentities` + `ListServiceCatalogCorrelations` (same pin shape) | Separate flag (`ESHU_API_CATALOG_COMPUTE`, `docs/decisions/catalog-census.md` Option 1A): shares the pin's read shape and repositories mux, flips independently of `ESHU_API_REPOSITORIES_COMPUTE` |
 
 Per-route deps (gate-0 proof, coreserve v0.7.0 full mux): only
 `CoreServeDeps.DB` (`*sql.DB` → `pgstatus` reader → content
@@ -159,9 +159,11 @@ reader pool, not handlers.
   and the untouched `serveD4Terminated` for every other D4 row; the
   repositories switch (`repositoriesWaveTerminal`) flips only
   the routes its leaf names — in L0 it names none, so the seam
-  is provably inert. The `/catalog` row shares the
-  repositories family but never flips in this wave: no leaf
-  names it, and the L1+ selector tests pin its forward.
+  is provably inert. The `/catalog` row shares the repositories
+  family and mux, and flips independently behind
+  `ESHU_API_CATALOG_COMPUTE` (#198,
+  `docs/decisions/catalog-census.md` Option 1A); while that flag
+  is off, the L1+ selector tests pin its forward.
 - `CoreServeDeps` the repositories boot sets: `DB` (the probed
   `internal/repositoriesread` pool when one is configured, nil
   otherwise), `Graph` (the shared `graphread.QueryRunner`,
@@ -186,11 +188,14 @@ reader pool, not handlers.
   renderings and the probe/config errors; the core operator
   connect log (coreserve's bounded connector, installed the same
   way on every sibling lane) may carry user/database/host:port
-  from the raw pgx text — never the password. The census grants only the
-  10 D4 legs' columns (grants.go); the catalog fact rows the
-  same column grants technically also cover (row-level
-  distinction is impossible with column grants) stay unserved
-  because no leaf flips catalog. Grant first, deploy second.
+  from the raw pgx text — never the password. The census grants
+  the 10 D4 legs' columns plus the story single's columns
+  (grants.go); the catalog fact rows (`ListWorkloadIdentities` /
+  `ListServiceCatalogCorrelations`) are covered by those same
+  column grants (0 new grants) and now serve behind
+  `ESHU_API_CATALOG_COMPUTE` (#198,
+  `docs/decisions/catalog-census.md` Option 1A). Grant first,
+  deploy second.
 - Pool budget: the nine current primary consumers sum to
   45/replica against `PrimaryPerReplicaShare` 33
   (`internal/poolbudget/primary.go`) — already twelve over
@@ -283,7 +288,9 @@ through `serveRepositoriesLocalAs` with `needsDB=true`, so the
 readiness split requires graphReady AND dbReady — an unready
 reader answers the local 503, never the relay
 (`TestRepositoriesL1DBReadyGate`, every flipped spelling).
-The catalog row is unnamed and keeps forwarding, pinned by the
+The catalog row stays off `ESHU_API_REPOSITORIES_COMPUTE` (it
+flips independently behind `ESHU_API_CATALOG_COMPUTE` per #198 /
+`docs/decisions/catalog-census.md` Option 1A), pinned by the
 updated seam-scope test. The two `d4SlashSkip` twins
 (`by-language/`, `language-inventory/`) ride the flipped list
 subtree to the library's 404, exactly as core answers them
@@ -1197,8 +1204,10 @@ including v1; the trailing-slash twin rides its explicit
 registration to the library's 404, exactly as core answers
 it today). No boot change: the L0 graph wiring and the
 reader pool already feed `buildRepositoriesMuxForFlag`
-(`cmd/eshu-api/repositories_boot.go`). The catalog row never
-flips in this wave. A forced nil-Graph mux panics inside
+(`cmd/eshu-api/repositories_boot.go`). The catalog row flips
+independently behind `ESHU_API_CATALOG_COMPUTE` (#198,
+`docs/decisions/catalog-census.md` Option 1A). A forced nil-Graph
+mux panics inside
 the pin (no `recover()` in the lane) — unreachable in
 production, where `graphReady` is set only over an opened
 graph source and the seam 503s first; recorded here, no

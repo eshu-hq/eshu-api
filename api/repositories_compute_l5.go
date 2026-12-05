@@ -71,8 +71,8 @@ import "net/http"
 // OR an unready reader answers the local 503, never the
 // relay. No boot change: the L0 graph wiring and the reader
 // pool already feed buildRepositoriesMuxForFlag
-// (cmd/eshu-api/repositories_boot.go). The catalog row never
-// flips in this wave. Telemetry rides
+// (cmd/eshu-api/repositories_boot.go). The catalog row flips
+// independently behind ESHU_API_CATALOG_COMPUTE. Telemetry rides
 // serveRepositoriesLocalAs as on every sibling lane; the
 // local graph and store spans come from the library's own
 // QueryRunner and instrumented stores.

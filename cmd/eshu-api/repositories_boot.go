@@ -39,24 +39,25 @@ const (
 	repositoriesGraphBackend = coreserve.GraphBackend("neo4j")
 )
 
-// applyRepositoriesCompute reads the repositories compute flag once
-// at boot and wires the lane. It runs after the impact reader,
-// before the findings, package-registry, content, semantic search,
-// and Wave 2 manifest readers; its reader pool
+// applyRepositoriesCompute reads the repositories and catalog compute
+// flags once at boot and wires the shared lane. It runs after the
+// impact reader, before the findings, package-registry, content,
+// semantic search, and Wave 2 manifest readers; its reader pool
 // (repositories_reader_boot.go) joins the primary line as the
 // eleventh of sixteen terms, so this lane's joint check validates its
 // eleven-term prefix (Wave 2's manifest reader sixteen-term check via
 // reservePrimaryLinePool is the final full-sum validation).
 //
-//   - OFF (default): only the flag is read; no mux is built, the
-//     graph source is never asked, and the family keeps its core
-//     forwards byte-for-byte.
-//   - ON: the shared scoped-token chain builds first (a broken
-//     registry refuses the boot under this flag). With no
-//     enforcement source the lane stays unmounted — an
-//     unenforced library mux would answer anonymously (dev
-//     mode) — one error-level line names the missing source,
-//     and no graph or reader pool opens.
+//   - Both OFF (default): only the two flags are read; no mux is
+//     built, the graph source and reader pool are never asked, and
+//     both families keep their core forwards byte-for-byte.
+//   - Either ON: srv.WithRepositoriesCompute and srv.WithCatalogCompute
+//     are set independently, and the shared scoped-token chain builds
+//     first (a broken registry refuses the boot under the ON flag(s)).
+//     With no enforcement source the lane stays unmounted — an
+//     unenforced library mux would answer anonymously (dev mode) — one
+//     error-level line names the missing source, and no graph or reader
+//     pool opens.
 //   - ON with an enforcement source asks the shared graph
 //     runtime: invalid graph config refuses the boot (unless an
 //     earlier ON lane already refused); absent graph config logs
@@ -70,39 +71,41 @@ const (
 //     the boot. With a missing piece (no reader DSN, a probe
 //     that did not pass) one error-level line names it and the
 //     mux builds with no DB: graph-only flipped routes serve
-//     locally while PG-legged routes answer the local 503 at the
-//     seam, never the relay. With the reader, the mux builds
-//     over its pool and PG legs serve. No lane rides another
+//     locally while PG-legged routes (including catalog) answer the
+//     local 503 at the seam, never the relay. With the reader, the mux
+//     builds over its pool and PG legs serve. No lane rides another
 //     lane's role. Values are never logged.
 func applyRepositoriesCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source repositoriesReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
-	on := api.RepositoriesComputeEnabled(getenv)
-	srv.WithRepositoriesCompute(on)
-	if !on {
+	repoOn := api.RepositoriesComputeEnabled(getenv)
+	catalogOn := api.CatalogComputeEnabled(getenv)
+	srv.WithRepositoriesCompute(repoOn).WithCatalogCompute(catalogOn)
+	if !repoOn && !catalogOn {
 		return nil
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.RepositoriesComputeEnvVar)
+	flag := repositoriesFlagLabel(repoOn, catalogOn)
+	scoped, err := supplyChainChain(chains, getenv, apiKey, log, flag)
 	if err != nil {
 		return err
 	}
 	if scoped == nil {
 		log.Error("repositories compute is on but the lane is unconfigured",
-			"flag", api.RepositoriesComputeEnvVar,
+			"flag", flag,
 			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
 		return nil
 	}
 	_, enabled, err := graph.load()
 	if err != nil {
-		return fmt.Errorf("eshu-api: repositories compute (%s): %w", api.RepositoriesComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: repositories compute (%s): %w", flag, err)
 	}
 	var query coreserve.GraphQuery
 	graphReady := false
 	if enabled {
 		source, err := graph.open()
 		if err != nil {
-			return fmt.Errorf("eshu-api: repositories compute (%s): %w", api.RepositoriesComputeEnvVar, err)
+			return fmt.Errorf("eshu-api: repositories compute (%s): %w", flag, err)
 		}
 		if source != nil {
 			query = source.QueryRunner()
@@ -111,33 +114,45 @@ func applyRepositoriesCompute(srv *api.Server, getenv func(string) string, apiKe
 	}
 	if !graphReady {
 		log.Error("repositories compute is on but the graph reads are unconfigured; flipped routes answer the local 503",
-			"flag", api.RepositoriesComputeEnvVar,
+			"flag", flag,
 			"missing", "graph read ("+graphread.EnvURI+")")
 	}
 	reader, missing, err := repositoriesLaneReader(source)
 	if err != nil {
-		return fmt.Errorf("eshu-api: repositories compute (%s): %w", api.RepositoriesComputeEnvVar, err)
+		return fmt.Errorf("eshu-api: repositories compute (%s): %w", flag, err)
 	}
 	var db *sql.DB
 	var instruments *coreserve.Instruments
 	if len(missing) > 0 {
 		log.Error("repositories compute is on but the PG-legged reads are unconfigured; graph-only flipped routes still serve locally",
-			"flag", api.RepositoriesComputeEnvVar,
+			"flag", flag,
 			"missing", strings.Join(missing, ", "))
 	} else {
 		db, instruments = reader.DB, reader.Instruments
 	}
-	mux, err := buildRepositoriesMuxForFlag(scoped, getenv, apiKey, db, query, instruments, log, api.RepositoriesComputeEnvVar)
+	mux, err := buildRepositoriesMuxForFlag(scoped, getenv, apiKey, db, query, instruments, log, flag)
 	if err != nil {
 		return err
 	}
 	srv.WithRepositoriesLibrary(mux).WithRepositoriesGraphReady(graphReady).WithRepositoriesDBReady(len(missing) == 0)
 	log.Info("repositories compute lane wired",
-		"flag", api.RepositoriesComputeEnvVar,
+		"flag", flag,
 		"graph_ready", graphReady,
 		"db_ready", len(missing) == 0,
 		"request_budget_ms", api.RepositoriesRequestBudget.Milliseconds())
 	return nil
+}
+
+// repositoriesFlagLabel names the active flag(s) in errors and logs.
+func repositoriesFlagLabel(repoOn, catalogOn bool) string {
+	switch {
+	case repoOn && catalogOn:
+		return api.RepositoriesComputeEnvVar + "," + api.CatalogComputeEnvVar
+	case catalogOn:
+		return api.CatalogComputeEnvVar
+	default:
+		return api.RepositoriesComputeEnvVar
+	}
 }
 
 // repositoriesGateGetenv is the getenv the repositories mux may

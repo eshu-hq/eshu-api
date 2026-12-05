@@ -42,19 +42,21 @@ explicitly, credential-less 401 with zero core contact. The
 family authorizer (`authorizeD4SharedKey`) allows only the
 shared-key (AllScopes) identity; the only dest-synthesized
 errors are the gate 401, the future-resolver family 403, and the
-permanent local 503 (never Retry-After). The story single and
-the catalog route are not this lane's: story rides its own pin
-and gate, catalog shares this pin's shape but never flips in
-this wave.
+permanent local 503 (never Retry-After). The story single and the catalog route are separately gated:
+story rides its own pin and gate (L6 #266), and
+`GET /api/v0/catalog` shares this pin's shape and repositories
+mux behind its own independent `ESHU_API_CATALOG_COMPUTE` flag
+(#198, `docs/decisions/catalog-census.md` Option 1A).
 
 ## Explicitly OUT
 
-The story read, the catalog read, Profile, capability gates,
-grant-before-limit checks, scoped-token node-by-node filtering,
-and fixed failure messages: not exercised by the 10 D4 paths
-as flippable surface (catalog), or handler behavior proven at
-byte-parity time and never frozen here. No serialization
-anywhere in this lane.
+The story read (separately gated in L6 #266), the catalog read
+(separately gated behind `ESHU_API_CATALOG_COMPUTE` in #198),
+Profile, capability gates, grant-before-limit checks,
+scoped-token node-by-node filtering, and fixed failure messages:
+not flipped by `ESHU_API_REPOSITORIES_COMPUTE` (story/catalog),
+or handler behavior proven at byte-parity time and never frozen
+here. No serialization anywhere in this lane.
 
 ## Proofs (L0)
 

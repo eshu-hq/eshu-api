@@ -247,43 +247,16 @@ type Server struct {
 	// impactBudget bounds one flag-ON impact library call (see
 	// api/impact_compute.go). Zero is the ImpactRequestBudget
 	// default; tests shorten it.
-	impactBudget time.Duration
-	// repositoriesCompute is the repositories compute flag (see
-	// api/repositories_compute.go). Default off: the family keeps
-	// its core forwards. The binary wires it from
-	// ESHU_API_REPOSITORIES_COMPUTE at boot; tests toggle it
-	// directly.
-	repositoriesCompute bool
-	// repositoriesLibrary is the coreserve library mux behind the
-	// flag-ON repositories lane, built repositories-specifically
-	// over the graph QueryRunner and the probed repositories
-	// reader pool. Nil is the unconfigured lane: flag-ON
-	// flipped-route calls answer the local 503 and never forward.
-	repositoriesLibrary http.Handler
-	// repositoriesGraphReady reports whether the attached library
-	// mux was built over an opened graph source, so the
-	// graph-legged flipped routes may be handed to it (see
-	// api/repositories_compute.go). False keeps them on the local
-	// 503. Default false.
-	repositoriesGraphReady bool
-	// repositoriesDBReady reports whether the attached library mux
-	// was built over a probed repositories reader pool
-	// (CoreServeDeps.DB), so the PG-legged flipped routes may be
-	// handed to it (see api/repositories_compute.go). Graph-only
-	// routes never wait on it. Default false.
-	repositoriesDBReady bool
-	// repositoriesBudget bounds one flag-ON repositories library
-	// call (see api/repositories_compute.go). Zero is the
-	// RepositoriesRequestBudget default; tests shorten it.
-	repositoriesBudget time.Duration
-	packageRegistry    packageRegistryLane       // compute lane, zero value off (api/package_registry_compute.go)
-	codeComputeLanes                             // code-flow and code-stores compute state (api/code_lanes.go)
-	findingsLanes                                // documentation, secrets/IAM, and IaC compute state (api/findings_lanes.go)
-	capabilities       capabilitiesLane          // capabilities compute lane, zero value off (api/capabilities_compute.go)
-	waveCompute        waveComputeHost           // Wave 2 flag-gated local compute lanes (api/wave_compute_lanes.go); zero value: every lane OFF.
-	g2Compute          g2PureComputeHost         // Storeless G2 local compute lanes (api/g2_compute.go); zero value: both lanes OFF.
-	dependencies       dependenciesLane          // dependencies compute lane, zero value off (api/dependencies_compute.go)
-	semanticSearch     semanticSearchComputeHost // #441 semantic search local compute state (api/semantic_search_compute.go); zero value: OFF.
+	impactBudget     time.Duration
+	repositoriesLane                           // repositories and catalog compute state (api/repositories_compute.go)
+	packageRegistry  packageRegistryLane       // compute lane, zero value off (api/package_registry_compute.go)
+	codeComputeLanes                           // code-flow and code-stores compute state (api/code_lanes.go)
+	findingsLanes                              // documentation, secrets/IAM, and IaC compute state (api/findings_lanes.go)
+	capabilities     capabilitiesLane          // capabilities compute lane, zero value off (api/capabilities_compute.go)
+	waveCompute      waveComputeHost           // Wave 2 flag-gated local compute lanes (api/wave_compute_lanes.go); zero value: every lane OFF.
+	g2Compute        g2PureComputeHost         // Storeless G2 local compute lanes (api/g2_compute.go); zero value: both lanes OFF.
+	dependencies     dependenciesLane          // dependencies compute lane, zero value off (api/dependencies_compute.go)
+	semanticSearch   semanticSearchComputeHost // #441 semantic search local compute state (api/semantic_search_compute.go); zero value: OFF.
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.

@@ -47,29 +47,37 @@
 //     dest-owned presence, privilege, and minimal-shape probe
 //     (table relkind, payload/metadata pg_catalog.jsonb) with
 //     compatible, incompatible, and absent verdicts.
-//     grants_pin_test.go digest-pins the 75 core files the
+//     grants_pin_test.go digest-pins the 82 core files the
 //     census rests on at the linked parent — the censused store
 //     SQL, the serve wiring, the leg-dispatch files that decide
-//     which store legs run, and the eleven table migrations —
-//     and asserts the parent and coreserve module versions by
-//     name, so any bump or any edit to those files fails a test
-//     here until the legs and their SQL are re-censused.
+//     which store legs run (including the #198 catalog and
+//     service-catalog correlation files), and the eleven table
+//     migrations — and asserts the parent and coreserve module
+//     versions by name, so any bump or any edit to those files
+//     fails a test here until the legs and their SQL are
+//     re-censused.
+//
+// Catalog (#198, ESHU_API_CATALOG_COMPUTE):
+//
+//   - GET /api/v0/catalog shares this reader pool and grant
+//     manifest with zero new Postgres grants and zero new
+//     poolbudget terms. Its two Postgres reads —
+//     ContentReader.ListWorkloadIdentities (fact_records,
+//     ingestion_scopes) and
+//     PostgresServiceCatalogCorrelationStore.ListServiceCatalogCorrelations
+//     (fact_records, ingestion_scopes, scope_generations) — read
+//     only columns already granted in Grants. The seven catalog
+//     and correlation upstream files are digest-pinned in
+//     grants_pin_test.go.
 //
 // REQUIRED (not closed by this package, named here so no flag-ON
 // claim outruns it):
 //
-//   - The catalog-only reads (ListWorkloadIdentities, the
-//     service-catalog correlations) ride the same
-//     fact_records/ingestion_scopes columns this census grants
-//     — column grants cannot distinguish catalog fact rows —
-//     but catalog never flips in this wave, so no route serves
-//     them. Flipping catalog would need its own leaf and its
-//     own census act, never an inference from these grants.
 //   - The remaining ContentStore surface (entity searches,
 //     GetFileLines, MatchRepositories beyond the repositories
 //     legs, and every other method the shared mux's
 //     non-repositories handlers run over the same DB handle).
-//     Grants covers only the 10 D4 repositories legs plus the
-//     story single named in grants.go; it is not a general
+//     Grants covers only the 11 D4 repositories/catalog legs plus
+//     the story single named in grants.go; it is not a general
 //     content-read role, and no other lane may ride this pool.
 package repositoriesread

@@ -14,34 +14,34 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 75 core files the Grants
+// pinnedCensusSources pins, by sha256, the 82 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
 // v0.0.0-20261204204624-96d23482bb2d, coreserve v0.8.2 — both
 // versions asserted in TestPinnedCensusSource): the store SQL the
 // census was taken against — the ContentReader file, listing,
-// aggregate, coverage, resolve, refs, and path-context legs with
-// the shared file statements, the freshness composite, the
-// list-page selection and retirement annotations, the membership
-// live/batch reads, the manifest dependency reads with the
-// delta-overlay snapshot and base resolution, and the backfill
-// generation CTE — the serve wiring that builds the stores from
-// CoreServeDeps.DB (serve_router.go), the eleven migrations defining
-// the censused tables (repository_refs rides the already-pinned
-// 004_content_store.sql; migration 010 covers the L6 story
-// relationship tables) plus the L6 story store reads (run
-// correlations, read-model summary, deployment-evidence read
-// model, documentation findings, target support, typed entity
-// reads), and the leg-dispatch files that decide which store
-// methods run at all (legDispatchSources below; a dispatch edit
-// can reach an uncensused leg without touching any censused SQL
-// file). coreserve exports no repositories-read
-// manifest, so the dest manifest rests on having read exactly
-// this code; any edit to a pinned file, a comment included,
-// needs a reviewed re-census of grants.go and a re-pin of this
-// file — the supplyread vocabulary-pin approach. The live proof
-// (a live lane serving each PG-legged route as a role holding
-// only Grants) is the second guard.
+// aggregate, coverage, resolve, refs, workload-identity, and
+// path-context legs with the shared file statements, the freshness
+// composite, the list-page selection and retirement annotations, the
+// membership live/batch reads, the manifest dependency reads with the
+// delta-overlay snapshot and base resolution, the backfill generation
+// CTE, and the service-catalog correlation reads — the serve wiring
+// that builds the stores from CoreServeDeps.DB (serve_router.go), the
+// eleven migrations defining the censused tables (repository_refs
+// rides the already-pinned 004_content_store.sql; migration 010
+// covers the L6 story relationship tables) plus the L6 story store
+// reads (run correlations, read-model summary, deployment-evidence
+// read model, documentation findings, target support, typed entity
+// reads), and the leg-dispatch files (including the #198 catalog and
+// dependency-edge pre-pass files) that decide which store methods run
+// at all (legDispatchSources below; a dispatch edit can reach an
+// uncensused leg without touching any censused SQL file). coreserve
+// exports no repositories-read manifest, so the dest manifest rests
+// on having read exactly this code; any edit to a pinned file, a
+// comment included, needs a reviewed re-census of grants.go and a
+// re-pin of this file — the supplyread vocabulary-pin approach. The
+// live proof (a live lane serving each PG-legged route as a role
+// holding only Grants) is the second guard.
 var pinnedCensusSources = map[string]string{
 	"internal/query/content_reader.go":                                               "ba470147f8ba3a15e2470afebfc998bc1dfc3ccb907f7f9d648c876dd8e67d87",
 	"internal/query/content_reader_repository_refs.go":                               "9710b83f7aba8289394007d019b4c29613fed4621d7d5ca994c363611415bb8f",
@@ -118,6 +118,13 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/querycontract/story_collection_helpers.go":                       "938701d62d5cf694ab203bb86b0798341be972a5a004607ff0f4fa0acbf700ef",
 	"internal/query/support/routing.go":                                              "c61865708d0af7740cec852f9f2830b18ab05db85cfeb26478ef6cd0c04add82",
 	"internal/query/support/jira_issue_link.go":                                      "4d6ccae3fc6e21806652c5c8a4531b4b3ec2e13ca3eb6532725ec44f04236cff",
+	"internal/query/repository/catalog.go":                                           "c028d875468108060666b8cd81d684b38d69f4bde85f118ad11322581a12aa16",
+	"internal/query/repository/catalog_page.go":                                      "415639e93ab36f197be7e5e90b6fb65cd8f9839af49c22879d5d1a4393150c5a",
+	"internal/query/repository/catalog_workload_environments.go":                     "b344f8e857e8b01d79439c390e61d152a6c7f5f414e5909467930d8aed333944",
+	"internal/query/repository/dependency_cluster.go":                                "b483ae479235f2b8b174cec6b6eee3173becf3f661d8e47c36c24a639b2075b5",
+	"internal/query/repository/dependency_edge_unscoped.go":                          "74742d1a436754b189e252ae22c9022c05bce5ee8d8cf7cdd90481c07c70ef58",
+	"internal/query/repository/dependency_edge_cap.go":                               "92d027a8e90e770faedf273e7800170e2eccf6e2043325a605a64f645ef88837",
+	"internal/query/service/catalog_correlations.go":                                 "0e29ddcde9d183e79e95cec634c52016327b042aefa6fcab6431d098c4271e65",
 }
 
 // legDispatchSources is the subset of pinnedCensusSources that
@@ -175,6 +182,13 @@ var legDispatchSources = []string{
 	"internal/query/querycontract/cicd_run_correlations.go",
 	"internal/query/querycontract/documentation_story.go",
 	"internal/query/querycontract/story_collection_helpers.go",
+	"internal/query/repository/catalog.go",
+	"internal/query/repository/catalog_page.go",
+	"internal/query/repository/catalog_workload_environments.go",
+	"internal/query/repository/dependency_cluster.go",
+	"internal/query/repository/dependency_edge_unscoped.go",
+	"internal/query/repository/dependency_edge_cap.go",
+	"internal/query/service/catalog_correlations.go",
 	"internal/query/serve_router.go",
 }
 

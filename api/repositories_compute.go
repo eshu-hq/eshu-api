@@ -55,9 +55,23 @@ import (
 // ride the same terminals and the library 404s them exactly as
 // core does today (pinned by the differential parity suites).
 //
-// The catalog row shares the repositories family but never flips
-// in this wave: no leaf names it, and the L0 seam test pins its
-// forward with the flag ON and the library ready.
+// The catalog row shares the repositories family and library mux
+// (graph QueryRunner + probed repositories reader pool), but flips
+// behind its own independent ESHU_API_CATALOG_COMPUTE flag (issue
+// #198, api/repositories_compute_catalog.go). Either flag may be on
+// without flipping the other's routes.
+
+// repositoriesLane holds the shared repositories and catalog compute
+// state on Server (embedded so api/server.go stays under its 500-line
+// cap). Zero value keeps both flags off (byte-identical core forwards).
+type repositoriesLane struct {
+	repositoriesCompute    bool
+	catalogCompute         bool
+	repositoriesLibrary    http.Handler
+	repositoriesGraphReady bool
+	repositoriesDBReady    bool
+	repositoriesBudget     time.Duration
+}
 
 // RepositoriesComputeEnvVar is the repositories compute flag. Read
 // once at boot by cmd/eshu-api; unset or any other value keeps
@@ -161,10 +175,15 @@ func (s *Server) WithRepositoriesDBReady(ready bool) *Server {
 // language-inventory, #267 tree), L4 the three content-B legs
 // (#261 content, #263 coverage, #265 stats), L5 the mixed
 // context leg (#262 context); the story row is not in this picker
-// (it flips behind its own storyReadGate in L6), and the catalog
-// row and every other repositories entry keep the core forward.
+// (it flips behind its own storyReadGate in L6). The catalog row
+// (#198) dispatches to serveRepositoriesCatalogRouted, which
+// switches strictly on s.catalogCompute (never s.repositoriesCompute),
+// while all ten /api/v0/repositories/* cases switch strictly on
+// s.repositoriesCompute.
 func (s *Server) repositoriesWaveTerminal(entry d4Route) http.HandlerFunc {
 	switch entry.Path {
+	case repositoriesCatalogPath:
+		return s.serveRepositoriesCatalogRouted
 	case repositoriesListPath:
 		return s.serveRepositoriesListRouted
 	case repositoriesFreshnessPath:
@@ -190,16 +209,23 @@ func (s *Server) repositoriesWaveTerminal(entry d4Route) http.HandlerFunc {
 	}
 }
 
-// serveRepositoriesLocalAs is the testable core of the local lane;
-// allScopes is the resolved caller scope (always true behind the
-// wave gate today) and needsDB splits the PG-legged routes from
-// the graph-only ones. Order mirrors serveD4TerminatedAs and
+// serveRepositoriesLocalAs is the testable core of the local
+// repositories lane; allScopes is the resolved caller scope (always
+// true behind the wave gate today) and needsDB splits the PG-legged
+// routes from the graph-only ones.
+func (s *Server) serveRepositoriesLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, needsDB bool) {
+	s.serveRepositoriesLaneLocalAs(w, r, allScopes, needsDB, "repositories")
+}
+
+// serveRepositoriesLaneLocalAs runs one local serve over the shared
+// repositories library mux for the named lane ("repositories" or
+// "catalog"). Order mirrors serveD4TerminatedAs and
 // serveImpactLocalAs: unconfigured origin, family authorizer,
 // then the library under the request budget — reached only when
 // the boot reported the graph ready, and on a PG-legged route
 // only when it also reported the repositories reader ready. The
 // dispatch outcome is filed from the answer actually written.
-func (s *Server) serveRepositoriesLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, needsDB bool) {
+func (s *Server) serveRepositoriesLaneLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, needsDB bool, lane string) {
 	start := time.Now()
 	if s.core == nil {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
@@ -224,7 +250,7 @@ func (s *Server) serveRepositoriesLocalAs(w http.ResponseWriter, r *http.Request
 	if library == nil || !s.repositoriesGraphReady || (needsDB && !s.repositoriesDBReady) {
 		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(start))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: repositories compute is not configured")
+			"eshu-api: "+lane+" compute is not configured")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), s.repositoriesRequestBudget())

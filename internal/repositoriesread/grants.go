@@ -10,10 +10,11 @@ import (
 )
 
 // grants is the grant census of the repositories reader role (epic
-// eshu-hq/eshu-api#69 wave L0, extended by the L6 story leaf),
-// taken from the store SQL the pinned coreserve mux runs for the
-// 10 D4 repositories legs plus the story single at the pinned
-// parent (see grants_pin_test.go): the ContentReader file,
+// eshu-hq/eshu-api#69 wave L0, extended by the L6 story leaf and
+// #198 catalog), taken from the store SQL the pinned coreserve mux
+// runs for the 10 D4 repositories legs, the story single, and
+// GET /api/v0/catalog (behind ESHU_API_CATALOG_COMPUTE) at the
+// pinned parent (see grants_pin_test.go): the ContentReader file,
 // listing, aggregate, coverage, resolve, and path-context
 // methods, the freshness composite, the list-page selection and
 // retirement annotations, the context manifest section
@@ -43,6 +44,7 @@ import (
 //     content_hash, indexed_at, language, line_count,
 //     relative_path, repo_id). The D4 legs never select
 //     template_dialect or iac_relevant.
+//
 //   - Content entity legs — RepositoryCoverage
 //     (content_reader_coverage.go: entity_type + indexed_at
 //     grouping, language breakdown, repo count):
@@ -51,6 +53,7 @@ import (
 //     relative_path, repo_id, source_cache, start_line). The
 //     D4 legs never project start_byte, end_byte, artifact_type,
 //     template_dialect, or iac_relevant.
+//
 //   - Catalog resolve legs — ListRepositories,
 //     ResolveRepository, the by-language and
 //     language-inventory catalog CTEs
@@ -65,6 +68,7 @@ import (
 //     ingestion_scopes (scope_id, active_generation_id,
 //     scope_kind) for its candidate_scopes arms, all already
 //     granted.
+//
 //   - Generation legs — freshness resolve/generation/counts
 //     (the resolve reads each candidate scope's newest
 //     generation through a LATERAL lookup since the v0.8.1
@@ -75,6 +79,7 @@ import (
 //     delta_baseline_commit_sha, delta_union_base_commit_sha,
 //     generation_id, ingested_at, is_delta, observed_at,
 //     scope_id, source_commit_sha, status, trigger_kind).
+//
 //   - Fact legs — freshness resolve (fact_kind =
 //     'repository'), manifest dependency envelope
 //     (manifest_dependency_read_sql.go, fact_kind =
@@ -84,6 +89,7 @@ import (
 //     payload, schema_version, scope_id, source_confidence,
 //     source_fact_key, source_record_id, source_system,
 //     source_uri, stable_fact_key).
+//
 //   - Freshness work legs
 //     (repository_freshness_sql.go): fact_work_items
 //     (generation_id, scope_id, stage, status),
@@ -91,6 +97,7 @@ import (
 //     projection_domain, repository_id), webhook_refresh_triggers
 //     (received_at, ref, repository_full_name, status,
 //     target_sha, trigger_id).
+//
 //   - Retirement legs — tombstone probe and page labels
 //     (repository_freshness.go,
 //     repository_retirement_reads.go): repository_retirements
@@ -98,10 +105,12 @@ import (
 //     retirement_id, scope_id, state). The index-status summary
 //     (ReadRetirementSummary: requested_at) is not a D4 leg and
 //     its column stays ungranted.
+//
 //   - Refs legs — the branches ref stream (L2 #260,
 //     content_reader_repository_refs.go ListRepositoryRefs):
 //     repository_refs (head_sha, indexed_at, is_default,
 //     name, observed_at, ref_kind, repo_id).
+//
 //   - Selection legs — single-scope and batch live reads
 //     (membership/live_read.go,
 //     membership/batch_read.go): repository_selection_observations
@@ -111,9 +120,11 @@ import (
 //     upstream_classification). The sweep join's
 //     repository_selectors table is writer-side maintenance,
 //     never read here.
+//
 //   - Overlay prune probe (delta_union_base.go, EXISTS only):
 //     generation_retention_events (generation_id_hash,
 //     scope_id_hash).
+//
 //   - Story relationship legs (L6 #266: the story summary
 //     dependency count
 //     (repository_read_model_summary.go
@@ -131,19 +142,24 @@ import (
 //     selects r.*) and relationship_generations
 //     (generation_id, scope, status).
 //
+//   - Catalog legs (#198, ESHU_API_CATALOG_COMPUTE):
+//     ContentReader.ListWorkloadIdentities
+//     (content_reader_repository_catalog.go: fact_records
+//     scope_id/fact_kind/is_tombstone/payload + ingestion_scopes
+//     scope_id/scope_kind/payload) and
+//     PostgresServiceCatalogCorrelationStore.ListServiceCatalogCorrelations
+//     (service/catalog_correlations.go: fact_records
+//     fact_id/scope_id/generation_id/fact_kind/is_tombstone/payload,
+//     ingestion_scopes scope_id/active_generation_id, and
+//     scope_generations scope_id/generation_id/status). Every
+//     column is already in the manifest below (0 new grants).
+//
 // Censused but NOT granted here (no D4 leg reads them; recorded
 // so a later census cannot silently widen into them):
 //
 //   - content_substring_index_state: only the code-topic legs
 //     (impact family) evaluate the readiness functions; no D4
-//     repositories leg calls them.
-//   - Catalog-only rows beyond the shared shape (workload
-//     identities, service-catalog correlations) ride the same
-//     fact_records/ingestion_scopes columns already granted —
-//     column grants cannot distinguish catalog fact rows — but
-//     catalog never flips in this wave, so no route serves
-//     them. Flipping catalog would need its own leaf and its
-//     own census act, never an inference from these grants.
+//     repositories or catalog leg calls them.
 //
 // The role also holds the schema probe's own rows
 // (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on
@@ -216,7 +232,8 @@ var grants = []coreserve.AdminMutationGrant{
 
 // Grants returns the reader role's least-privilege manifest: USAGE on
 // public plus one column-level SELECT row per table the 10 D4
-// repositories legs' plus the story single's store SQL reads.
+// repositories legs', the story single's, and GET /api/v0/catalog's
+// (behind ESHU_API_CATALOG_COMPUTE) store SQL reads.
 // The boot probes the role
 // against exactly these rows — Probe checks censusColumns (the
 // table/column pairs flattened from this manifest) and nothing
