@@ -30,7 +30,7 @@ package poolbudget
 //     4 parked at replicas=0 contribute 0)                         = 336
 //     4 single-pool core workloads at default 30 (cicd-run-collector,
 //     webhook-intake-host, workflow-coordinator, StatefulSet/eshu)
-//   - 1 ingester work-wake-projector LISTEN conn                 = 121
+//     plus 1 ingester work-wake-projector LISTEN conn              = 121
 //     3 reader/writer-split serving workloads at 30/2 = 15 writer half
 //     (eshu-api, eshu-core, eshu-mcp-server; read DSN targets standby
 //     eshu-postgresql-read-0) + eshu-core commit listener (:8089) 15 =  60

@@ -266,7 +266,7 @@ func TestApplyDeltaUnionComputeRefusals(t *testing.T) {
 	t.Parallel()
 
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
-	boom := fmt.Errorf("primary-line pool budget (auth 0 + adminwrite 0 + delta-union reader 34 per replica, share 33): over")
+	boom := fmt.Errorf("primary-line pool budget (auth 0 + adminwrite 0 + delta-union reader 125 per replica, share 124): over")
 	for name, tc := range map[string]struct {
 		source deltaUnionReadSource
 		vars   map[string]string
