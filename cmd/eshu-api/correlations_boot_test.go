@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"weak"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -202,6 +203,53 @@ func TestCorrelationsBootIndependentFlipAndRollback(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("both_off", func(t *testing.T) {
+		t.Parallel()
+		var coreHits atomic.Int64
+		core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			coreHits.Add(1)
+			w.WriteHeader(http.StatusAccepted)
+		}))
+		defer core.Close()
+
+		srv := api.NewServer(core.URL, "key")
+		b := &boot{api: srv}
+		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
+
+		env := bootEnv(map[string]string{
+			api.KubernetesComputeEnvVar:    "0",
+			api.ObservabilityComputeEnvVar: "0",
+			correlationsread.DSNEnv:        corrBootTestDSN,
+			correlationsread.MaxConnsEnv:   "bogus",
+		})
+		deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: env, APIKey: "key"}
+		wirers := map[api.WaveComputeLane]waveLaneWirer{
+			api.WaveLaneKubernetes:    wireCorrelationsWaveLane,
+			api.WaveLaneObservability: wireCorrelationsWaveLane,
+		}
+		if err := applyWaveComputeLanes(srv, wirers, deps); err != nil {
+			t.Fatalf("applyWaveComputeLanes with both_off = %v, want nil", err)
+		}
+		if got := len(b.closers()); got != 0 {
+			t.Fatalf("both_off opened %d closers, want 0", got)
+		}
+		if correlationsBootCacheContains(weak.Make(b)) {
+			t.Fatal("both_off created a correlationsBootCache entry, want 0")
+		}
+
+		h := srv.Handler(api.DefaultV0Sunset)
+		for _, path := range []string{"/api/v0/kubernetes/correlations", "/api/v0/observability/coverage/correlations"} {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, waveBootReq(http.MethodGet, path, "", "Bearer key"))
+			if rec.Code != http.StatusAccepted {
+				t.Fatalf("both_off %s = %d, want 202 relay", path, rec.Code)
+			}
+		}
+		if coreHits.Load() != 2 {
+			t.Fatalf("both_off coreHits = %d, want 2", coreHits.Load())
+		}
+	})
 }
 
 func TestCorrelationsBootFailClosed503Cases(t *testing.T) {
@@ -358,7 +406,7 @@ func TestCorrelationsBootRefusalsAndTelemetryReuse(t *testing.T) {
 					APIKey: "key",
 				})
 				tc.edit(rt)
-				_, _, err := rt.resolve()
+				_, _, err := rt.resolve(b)
 				if err == nil || !strings.Contains(err.Error(), tc.want) {
 					t.Fatalf("err = %v, want containing %q", err, tc.want)
 				}
@@ -416,7 +464,7 @@ func TestCorrelationsBootRefusalsAndTelemetryReuse(t *testing.T) {
 		rt.probe = func(context.Context, *sql.DB) (correlationsread.Report, error) {
 			return correlationsread.Report{Verdict: correlationsread.VerdictCompatible}, nil
 		}
-		h, missing, err := rt.resolve()
+		h, missing, err := rt.resolve(b)
 		if err != nil || len(missing) != 0 || h == nil {
 			t.Fatalf("resolve = (%v, %v, %v), want real coreserve mux", h, missing, err)
 		}

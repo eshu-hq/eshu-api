@@ -358,11 +358,9 @@ func TestCorrelationsDenialShapesAndZeroCoreTripwire(t *testing.T) {
 			t.Fatalf("%s missing anchor = %d, want 400", tc.lane, badRec.Code)
 		}
 		// 401 keyless and junk cookie.
-		for _, auth := range []string{""} {
-			uRec := corrServe(h, tc.path+tc.query, auth, "")
-			if uRec.Code != http.StatusUnauthorized {
-				t.Fatalf("%s keyless = %d, want 401", tc.lane, uRec.Code)
-			}
+		uRec := corrServe(h, tc.path+tc.query, "", "")
+		if uRec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s keyless = %d, want 401", tc.lane, uRec.Code)
 		}
 		junkReq := httptest.NewRequest(http.MethodGet, tc.path+tc.query, nil)
 		junkReq.Header.Set("Cookie", "junk=1")

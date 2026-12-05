@@ -45,7 +45,6 @@ type correlationsMuxBuilder func(getenv func(string) string, apiKey string, db *
 // one runtime per *boot so enabling both flags opens one pool and one
 // mux while keeping each flag independently toggleable.
 type correlationsLaneRuntime struct {
-	b      *boot
 	srv    *api.Server
 	getenv func(string) string
 	apiKey string
@@ -95,7 +94,6 @@ func newCorrelationsLaneRuntime(deps waveLaneBootDeps) *correlationsLaneRuntime 
 		log = slog.New(slog.DiscardHandler)
 	}
 	return &correlationsLaneRuntime{
-		b:              deps.Boot,
 		srv:            deps.Server,
 		getenv:         deps.Getenv,
 		apiKey:         deps.APIKey,
@@ -108,20 +106,23 @@ func newCorrelationsLaneRuntime(deps waveLaneBootDeps) *correlationsLaneRuntime 
 }
 
 func wireCorrelationsWaveLane(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return correlationsRuntimeFor(deps).resolve()
+	return correlationsRuntimeFor(deps).resolve(deps.Boot)
 }
 
-func (rt *correlationsLaneRuntime) resolve() (http.Handler, []string, error) {
+func (rt *correlationsLaneRuntime) resolve(b *boot) (http.Handler, []string, error) {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
 	if !rt.built {
 		rt.built = true
-		rt.handler, rt.missing, rt.err = rt.build()
+		rt.handler, rt.missing, rt.err = rt.build(b)
+		rt.srv = nil
+		rt.getenv = nil
+		rt.log = nil
 	}
 	return rt.handler, rt.missing, rt.err
 }
 
-func (rt *correlationsLaneRuntime) build() (http.Handler, []string, error) {
+func (rt *correlationsLaneRuntime) build(b *boot) (http.Handler, []string, error) {
 	if rt.apiKey == "" {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
@@ -132,7 +133,7 @@ func (rt *correlationsLaneRuntime) build() (http.Handler, []string, error) {
 	if !cfg.Configured() {
 		return nil, []string{"reader pool (" + correlationsread.DSNEnv + ")"}, nil
 	}
-	terms := rt.primaryLine(cfg.MaxConns())
+	terms := rt.primaryLine(b, cfg.MaxConns())
 	total := 0
 	parts := make([]string, 0, len(terms))
 	for _, term := range terms {
@@ -146,7 +147,7 @@ func (rt *correlationsLaneRuntime) build() (http.Handler, []string, error) {
 	rt.log.Info("correlations reader pool configured",
 		"per_replica_conns", cfg.MaxConns(),
 		"primary_line_total", poolbudget.PrimaryLine(total).Total())
-	tel, owned, err := rt.laneTelemetry()
+	tel, owned, err := rt.laneTelemetry(b)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -163,8 +164,8 @@ func (rt *correlationsLaneRuntime) build() (http.Handler, []string, error) {
 		return nil, nil, err
 	}
 	rt.db = db
-	if rt.b != nil {
-		rt.b.opened(correlationsReadPoolCloser, func(context.Context) { _ = db.Close() })
+	if b != nil {
+		b.opened(correlationsReadPoolCloser, func(context.Context) { _ = db.Close() })
 	}
 	if err := tel.providers.RegisterDBStats(correlationsread.PoolName, db); err != nil {
 		return nil, nil, err
@@ -185,29 +186,29 @@ func (rt *correlationsLaneRuntime) build() (http.Handler, []string, error) {
 	return mux, nil, nil
 }
 
-func (rt *correlationsLaneRuntime) primaryLine(own int) []primaryLineTerm {
-	if rt.b == nil {
+func (rt *correlationsLaneRuntime) primaryLine(b *boot, own int) []primaryLineTerm {
+	if b == nil {
 		return []primaryLineTerm{{"correlations reader", own}}
 	}
 	writers := 0
-	if m := rt.b.adminMutation; m != nil {
+	if m := b.adminMutation; m != nil {
 		writers = m.perReplicaConns
 	}
 	return []primaryLineTerm{
-		{"auth", authPerReplicaConns(rt.b.authPools)},
+		{"auth", authPerReplicaConns(b.authPools)},
 		{"adminwrite", writers},
-		{"delta-union reader", rt.b.deltaUnionPerReplicaConns},
-		{"collector-failure reader", collectorReaderPerReplicaConns(rt.b)},
-		{"supply-chain reader", supplyChainReaderPerReplicaConns(rt.b)},
-		{"supply-chain suppression writer", supplyChainSuppressionWriterPerReplicaConns(rt.b)},
-		{"code-flow reader", codeFlowReaderPerReplicaConns(rt.b)},
-		{"code-content reader", codeContentReaderPerReplicaConns(rt.b)},
-		{"status reader", statusReaderPerReplicaConns(rt.b)},
-		{"impact reader", impactReaderPerReplicaConns(rt.b)},
-		{"repositories reader", repositoriesReaderPerReplicaConns(rt.b)},
-		{"findings reader", findingsReaderPerReplicaConns(rt.b)},
-		{"package registry reader", packageRegistryReaderPerReplicaConns(rt.b)},
-		{"content reader", contentReaderPerReplicaConns(rt.b)},
+		{"delta-union reader", b.deltaUnionPerReplicaConns},
+		{"collector-failure reader", collectorReaderPerReplicaConns(b)},
+		{"supply-chain reader", supplyChainReaderPerReplicaConns(b)},
+		{"supply-chain suppression writer", supplyChainSuppressionWriterPerReplicaConns(b)},
+		{"code-flow reader", codeFlowReaderPerReplicaConns(b)},
+		{"code-content reader", codeContentReaderPerReplicaConns(b)},
+		{"status reader", statusReaderPerReplicaConns(b)},
+		{"impact reader", impactReaderPerReplicaConns(b)},
+		{"repositories reader", repositoriesReaderPerReplicaConns(b)},
+		{"findings reader", findingsReaderPerReplicaConns(b)},
+		{"package registry reader", packageRegistryReaderPerReplicaConns(b)},
+		{"content reader", contentReaderPerReplicaConns(b)},
 		{"correlations reader", own},
 	}
 }
@@ -219,8 +220,8 @@ func contentReaderPerReplicaConns(b *boot) int {
 	return b.contentReader.db.Stats().MaxOpenConnections
 }
 
-func (rt *correlationsLaneRuntime) laneTelemetry() (*telemetry, bool, error) {
-	if b := rt.b; b != nil {
+func (rt *correlationsLaneRuntime) laneTelemetry(b *boot) (*telemetry, bool, error) {
+	if b != nil {
 		for _, candidate := range []*telemetry{
 			bootTelemetryFromAuth(b),
 			bootTelemetryFromAdmin(b),
@@ -235,8 +236,8 @@ func (rt *correlationsLaneRuntime) laneTelemetry() (*telemetry, bool, error) {
 	if err != nil {
 		return nil, false, fmt.Errorf("otel providers: %w", err)
 	}
-	if rt.b != nil {
-		rt.b.opened(otelProvidersCloser, tel.shutdown)
+	if b != nil {
+		b.opened(otelProvidersCloser, tel.shutdown)
 	}
 	return tel, true, nil
 }
