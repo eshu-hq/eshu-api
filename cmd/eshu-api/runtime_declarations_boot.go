@@ -25,8 +25,9 @@ import (
 //   - Reuses the boot's shared scoped-token chain (deps.SupplyChains)
 //     so credentials are judged identically across sibling muxes; a
 //     broken registry refuses the boot, and an absent enforcement
-//     source leaves the lane unwired (fail-closed 503, never dev mode)
-//     without opening the graph.
+//     source leaves the lane unwired (requests reject with 401 at the
+//     W8b-narrow gate with zero core calls, never dev mode) without
+//     opening the graph.
 //   - Reuses the boot's shared memoized graphReadRuntime (deps.Graph),
 //     deriving source.QueryRunner().ForRuntimeDeclarationsLane()
 //     (span name graphread.runtime_declaration_query and
@@ -76,6 +77,10 @@ func wireRuntimeDeclarationsCompute(deps waveLaneBootDeps) (http.Handler, []stri
 	if !enabled {
 		return nil, []string{graphread.EnvURI}, nil
 	}
+	tel, owned, err := deps.waveTelemetry()
+	if err != nil {
+		return nil, nil, err
+	}
 	source, err := deps.Graph.open()
 	if err != nil {
 		return nil, nil, err
@@ -87,6 +92,10 @@ func wireRuntimeDeclarationsCompute(deps waveLaneBootDeps) (http.Handler, []stri
 	if runner == nil {
 		return nil, []string{graphread.EnvURI}, nil
 	}
+	if owned && deps.Server != nil {
+		deps.Server.WithMetricsAppender(tel.writeMetrics)
+		tel.installGlobals()
+	}
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     runner,
@@ -96,7 +105,7 @@ func wireRuntimeDeclarationsCompute(deps waveLaneBootDeps) (http.Handler, []stri
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
 		Governance:                coreserve.GovernanceStatusConfigFromEnv(deps.Getenv, deps.APIKey != ""),
 		GovernanceAudit:           nil,
-		Instruments:               nil,
+		Instruments:               tel.instruments,
 		Logger:                    deps.Log,
 		Profile:                   runtimeDeclarationsQueryProfile,
 		GraphBackend:              runtimeDeclarationsGraphBackend,

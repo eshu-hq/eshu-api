@@ -80,8 +80,17 @@ The Wave 2 seam rides behind the existing W8b-narrow auth gate
 
 At boot, `wireRuntimeDeclarationsCompute` builds/reuses the shared
 scoped-token chain (`deps.SupplyChains`): if no enforcement source (shared key
-or `ESHU_SCOPED_TOKENS_FILE`) is configured, the lane stays unmounted (fail-closed
-`503`) and never opens the graph, preventing anonymous dev-mode answers.
+or `ESHU_SCOPED_TOKENS_FILE`) is configured, the lane stays unmounted and
+never opens the graph, so the W8b-narrow gate rejects requests with `401` and
+zero core calls (never dev mode). When a shared key is configured but
+`ESHU_API_GRAPH_READ_URI` is unset, the lane fails closed locally with `503`
+(`reason: unconfigured`) and zero core calls.
+
+The lane also acquires or reuses the shared OTEL telemetry provider via
+`deps.waveTelemetry()` and passes `tel.instruments` into
+`coreserve.CoreServeDeps.Instruments`, preserving core's
+`eshu_dp_runtime_declaration_query_duration_seconds` and
+`eshu_dp_runtime_declaration_query_excluded_total` metrics when enabled.
 
 ## Consistency and error semantics
 
@@ -181,6 +190,19 @@ or `ESHU_SCOPED_TOKENS_FILE`) is configured, the lane stays unmounted (fail-clos
 
 Local compute cuts in-process request overhead by ~49% (`1.95x` faster) and
 reduces allocations by ~39% per request versus loopback relay.
+
+## Live-enablement blockers (before flipping flag ON in QA)
+
+1. **Graph-read consent and configuration**: `ESHU_API_RUNTIME_DECLARATIONS_COMPUTE`
+   is registered in the shared `graphread` security-boundary consent set
+   (`internal/graphread/doc.go`, `cmd/eshu-api/graph_read_boot.go`) for the QA
+   environment only (production is not granted; Neo4j Community Edition still
+   requires a dedicated user before production). The QA deployment must mount
+   `ESHU_API_GRAPH_READ_URI`, `ESHU_API_GRAPH_READ_USERNAME`, and
+   `ESHU_API_GRAPH_READ_PASSWORD` alongside `ESHU_API_RUNTIME_DECLARATIONS_COMPUTE=1`.
+2. **Zero-core live proof and rollback rehearsal**: verify live `200` parity,
+   `graphread.runtime_declaration_query` spans, zero core-origin HTTP hits, and
+   flag-OFF rollback before closing `#440`.
 
 ## Exact flag-OFF rollback
 

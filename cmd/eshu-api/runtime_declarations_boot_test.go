@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -71,13 +72,14 @@ func TestRuntimeDeclarationsBootOffTouchesNoGraph(t *testing.T) {
 func TestRuntimeDeclarationsBootOnUnconfiguredAndMissingGraphFailClosed(t *testing.T) {
 	t.Parallel()
 
-	t.Run("missing enforcement source stays unwired 503 without touching graph", func(t *testing.T) {
+	t.Run("missing enforcement source stays unwired and rejects 401 at gate without touching graph", func(t *testing.T) {
 		t.Parallel()
+		core := screamingCore(t)
 		b := &boot{}
 		get := bootEnv(graphEnv(map[string]string{api.RuntimeDeclarationsComputeEnvVar: "1"}))
 		graph, opens := findingsFakeGraphRuntime(b, get, &fakeGraphFactory{})
 		log, buf := bootLog()
-		srv := api.NewServer("http://core.invalid", "")
+		srv := api.NewServer(core.URL, "")
 		wirers := map[api.WaveComputeLane]waveLaneWirer{
 			api.WaveLaneRuntimeDeclarations: wireRuntimeDeclarationsCompute,
 		}
@@ -91,6 +93,35 @@ func TestRuntimeDeclarationsBootOnUnconfiguredAndMissingGraphFailClosed(t *testi
 		}
 		if !strings.Contains(buf.String(), `"level":"ERROR"`) || !strings.Contains(buf.String(), "enforcement source") {
 			t.Errorf("logs = %s, want missing enforcement source error", buf.String())
+		}
+		handler := srv.Handler(api.DefaultV0Sunset)
+		for _, auth := range []string{"", "Bearer any-key"} {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, runtimeDeclReq(`{}`, auth))
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("auth=%q status = %d, want 401 at W8b gate with zero core hits", auth, rec.Code)
+			}
+		}
+	})
+
+	t.Run("telemetry build failure refuses boot cleanly", func(t *testing.T) {
+		t.Parallel()
+		b := &boot{}
+		get := bootEnv(graphEnv(map[string]string{api.RuntimeDeclarationsComputeEnvVar: "1"}))
+		graph, _ := findingsFakeGraphRuntime(b, get, &fakeGraphFactory{})
+		srv := api.NewServer("http://core.invalid", "key")
+		wirers := map[api.WaveComputeLane]waveLaneWirer{
+			api.WaveLaneRuntimeDeclarations: wireRuntimeDeclarationsCompute,
+		}
+		errBoom := errors.New("otel boom")
+		err := applyWaveComputeLanes(srv, wirers, waveLaneBootDeps{
+			Boot: b, Server: srv, Getenv: get, APIKey: "key", Graph: graph, SupplyChains: &supplyChainChainSource{},
+			buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
+				return nil, errBoom
+			},
+		})
+		if !errors.Is(err, errBoom) {
+			t.Fatalf("err = %v, want %v", err, errBoom)
 		}
 	})
 
@@ -221,6 +252,7 @@ func TestRuntimeDeclarationsBootOnServesLocallySharingGraphAndSpan(t *testing.T)
 
 	get := bootEnv(graphEnv(map[string]string{api.RuntimeDeclarationsComputeEnvVar: "true"}))
 	b := &boot{}
+	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	fake := &fakeGraphFactory{rows: []map[string]any{}}
 	graph, opens := findingsFakeGraphRuntime(b, get, fake)
 	log, buf := bootLog()
@@ -239,8 +271,8 @@ func TestRuntimeDeclarationsBootOnServesLocallySharingGraphAndSpan(t *testing.T)
 	if *opens != 1 || graph.source == nil {
 		t.Fatalf("graph opens = %d, want 1 shared open", *opens)
 	}
-	if names := closerNames(b); len(names) != 1 || names[0] != graphReadPoolCloser {
-		t.Fatalf("closers = %v, want only [%s] (0 PG pools)", names, graphReadPoolCloser)
+	if names := closerNames(b); len(names) != 2 || names[0] != graphReadPoolCloser || names[1] != otelProvidersCloser {
+		t.Fatalf("closers = %v, want [%s %s] (0 PG pools)", names, graphReadPoolCloser, otelProvidersCloser)
 	}
 	if !strings.Contains(buf.String(), `"msg":"wave compute lane wired"`) {
 		t.Errorf("logs = %s, want wired info log", buf.String())
@@ -255,7 +287,8 @@ func TestRuntimeDeclarationsBootOnServesLocallySharingGraphAndSpan(t *testing.T)
 	req := runtimeDeclReq(`{"runtime":"node"}`, "Bearer key")
 	req = req.WithContext(storespans.WithStoreSpanRecorder(req.Context(), spanRec))
 	rec := httptest.NewRecorder()
-	srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, req)
+	handler := srv.Handler(api.DefaultV0Sunset)
+	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"declarations":[]`) {
 		t.Fatalf("local ON response = %d %q, want 200 empty declarations", rec.Code, rec.Body.String())
 	}
@@ -263,11 +296,19 @@ func TestRuntimeDeclarationsBootOnServesLocallySharingGraphAndSpan(t *testing.T)
 	if len(spans) != 1 || spans[0].Name != graphread.RuntimeDeclarationsSpanName || spans[0].System != storespans.StoreSystemNeo4j {
 		t.Fatalf("spans = %+v, want one %s neo4j span", spans, graphread.RuntimeDeclarationsSpanName)
 	}
+	// Verify Instruments is wired into coreserve so runtime-declaration
+	// duration metrics are exposed on /metrics (kills Instruments: nil mutant).
+	metricsRec := httptest.NewRecorder()
+	handler.ServeHTTP(metricsRec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if metricsRec.Code != http.StatusOK || !strings.Contains(metricsRec.Body.String(), "eshu_dp_runtime_declaration_query_duration_seconds") {
+		t.Fatalf("/metrics status=%d missing eshu_dp_runtime_declaration_query_duration_seconds", metricsRec.Code)
+	}
 
 	// Verify WithCoreCallerDeadline policy: a plain expired caller deadline
 	// answers core's fixed 500 rather than a bridged 504.
 	blockFake := &fakeGraphFactory{runErr: context.DeadlineExceeded}
 	b2 := &boot{}
+	t.Cleanup(func() { closePools(b2.closers(), poolCloseTimeout, nil) })
 	g2, _ := findingsFakeGraphRuntime(b2, get, blockFake)
 	srv2 := api.NewServer(core.URL, "key").WithWaveComputeRequestBudget(api.WaveLaneRuntimeDeclarations, 25*time.Millisecond)
 	if err := applyWaveComputeLanes(srv2, wirers, waveLaneBootDeps{

@@ -78,6 +78,19 @@
 // Neo4j proof per docs/decisions/dependencies-census.md, and the
 // Community caveat holds here too.
 //
+// The shared credential is also scoped for POST
+// /api/v0/runtime-declarations/query under
+// ESHU_API_RUNTIME_DECLARATIONS_COMPUTE (eshu-hq/eshu-api#440, dark
+// merge default OFF). It executes only three read-only MATCH ... RETURN
+// statements over (:RuntimeDeclaration) and (:Repository) through the
+// runtime write-token scanner (recorded in
+// api/runtime_declarations_parity_test.go and proven live in
+// internal/graphread/runtime_declarations_live_test.go). Flag-ON live
+// enablement in QA requires the recorded owner sign-off for the
+// ten-section epic #69 drive
+// (https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7439438246);
+// production is not granted and the Community caveat above still holds.
+//
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a
 // write query submitted in read mode will be rejected." What this package
