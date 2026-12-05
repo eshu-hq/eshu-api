@@ -13,21 +13,23 @@ import (
 )
 
 // Findings flag-gated local compute (epic #69, findings drive; census
-// docs/decisions/secrets-iam-census.md and its binding arbiter
-// ruling). One coreserve library mux (built by
-// cmd/eshu-api/findings_boot.go over the shared findings reader pool,
-// internal/findingsread) serves three read families: documentation,
-// secrets/IAM, and IaC. Four flags, default OFF and read once at boot,
-// switch them: one per family, plus a separate flag for POST
-// /api/v0/iac/dead.
+// docs/decisions/secrets-iam-census.md, its binding arbiter ruling,
+// and docs/decisions/terraform-drift-census.md). One coreserve library
+// mux (built by cmd/eshu-api/findings_boot.go over the shared findings
+// reader pool, internal/findingsread) serves four read families:
+// documentation, secrets/IAM, IaC, and Terraform config-vs-state drift.
+// Five flags, default OFF and read once at boot, switch them: one per
+// family (including ESHU_API_TERRAFORM_DRIFT_COMPUTE for #444), plus a
+// separate flag for POST /api/v0/iac/dead.
 //
 // Each family owns its routes through its own selector in its own file
 // (api/secretsiam_compute.go, api/findings_documentation.go,
-// api/findings_iac.go): one case per route, no all-routes switch.
-// A route reaches the lane only when a selector claims it. Three
-// families are wired so far: w8aWaveTerminal (api/status_compute.go)
-// asks findingsTerminal for the five secrets/IAM GETs; the
-// documentation case of d4FamilyTerminal (api/d4_family_terminal.go)
+// api/findings_iac.go, api/findings_terraform_drift.go): one case per
+// route, no all-routes switch. A route reaches the lane only when a
+// selector claims it. Four selectors are wired: w8aWaveTerminal
+// (api/status_compute.go) asks findingsTerminal for the five
+// secrets/IAM GETs and POST /api/v0/terraform/config-state-drift/findings;
+// the documentation case of d4FamilyTerminal (api/d4_family_terminal.go)
 // asks the documentation selector for the six documentation GETs
 // through documentationWaveTerminal; and iacWriteThrough (api/iac.go),
 // inside RequireAuth, asks the IaC selector by r.Pattern for five IaC
@@ -49,7 +51,7 @@ import (
 // terminals in their own files; the state below and its setters are
 // shared, so they never touch api/server.go or cmd/eshu-api/boot.go.
 
-// The four findings compute flags. Each is read once at boot by
+// The five findings compute flags. Each is read once at boot by
 // cmd/eshu-api; unset or any value other than "1" or "true" (trimmed,
 // any case) keeps that family on its core forwards. Rollback for a
 // family is its one boolean, with no data migration.
@@ -63,23 +65,27 @@ const (
 	IaCComputeEnvVar = "ESHU_API_IAC_COMPUTE"
 	// IaCDeadComputeEnvVar switches POST /api/v0/iac/dead alone.
 	IaCDeadComputeEnvVar = "ESHU_API_IAC_DEAD_COMPUTE"
+	// TerraformDriftComputeEnvVar switches POST
+	// /api/v0/terraform/config-state-drift/findings alone.
+	TerraformDriftComputeEnvVar = "ESHU_API_TERRAFORM_DRIFT_COMPUTE"
 )
 
-// FindingsFlags is the boot reading of the four findings flags.
+// FindingsFlags is the boot reading of the five findings flags.
 type FindingsFlags struct {
-	Documentation bool
-	SecretsIAM    bool
-	IaC           bool
-	IaCDead       bool
+	Documentation  bool
+	SecretsIAM     bool
+	IaC            bool
+	IaCDead        bool
+	TerraformDrift bool
 }
 
 // Any reports whether at least one findings flag is on: the boot opens
 // the findings reader and builds the mux only then.
 func (f FindingsFlags) Any() bool {
-	return f.Documentation || f.SecretsIAM || f.IaC || f.IaCDead
+	return f.Documentation || f.SecretsIAM || f.IaC || f.IaCDead || f.TerraformDrift
 }
 
-// FindingsFlagsFromEnv reads the four flags. A nil getenv reads the
+// FindingsFlagsFromEnv reads the five flags. A nil getenv reads the
 // process environment. Default off: today's behavior.
 func FindingsFlagsFromEnv(getenv func(string) string) FindingsFlags {
 	if getenv == nil {
@@ -94,10 +100,11 @@ func FindingsFlagsFromEnv(getenv func(string) string) FindingsFlags {
 		}
 	}
 	return FindingsFlags{
-		Documentation: on(DocumentationComputeEnvVar),
-		SecretsIAM:    on(SecretsIAMComputeEnvVar),
-		IaC:           on(IaCComputeEnvVar),
-		IaCDead:       on(IaCDeadComputeEnvVar),
+		Documentation:  on(DocumentationComputeEnvVar),
+		SecretsIAM:     on(SecretsIAMComputeEnvVar),
+		IaC:            on(IaCComputeEnvVar),
+		IaCDead:        on(IaCDeadComputeEnvVar),
+		TerraformDrift: on(TerraformDriftComputeEnvVar),
 	}
 }
 
@@ -117,7 +124,7 @@ const findingsBudgetMessage = "eshu-api: the findings compute library did not an
 // findingsLanes is the findings compute state, embedded in Server. The
 // boot writes it once; serving only reads it.
 type findingsLanes struct {
-	// findingsFlags are the four family flags. Zero value: all off.
+	// findingsFlags are the five family flags. Zero value: all off.
 	findingsFlags FindingsFlags
 	// findingsLibrary is the shared library mux. Nil is the
 	// unconfigured lane: flag-ON calls answer the local 503.
@@ -134,7 +141,7 @@ type findingsLanes struct {
 	findingsBudget time.Duration
 }
 
-// WithFindingsFlags sets the four findings flags and returns the server
+// WithFindingsFlags sets the five findings flags and returns the server
 // for chaining. The zero value is all off: the core forwards.
 func (s *Server) WithFindingsFlags(flags FindingsFlags) *Server {
 	s.findingsFlags = flags
@@ -180,6 +187,7 @@ func (s *Server) findingsTerminal(path string) http.HandlerFunc {
 		s.secretsIAMTerminal,
 		s.documentationTerminal,
 		s.iacTerminal,
+		s.terraformDriftTerminal,
 	} {
 		if h := pick(path); h != nil {
 			return h

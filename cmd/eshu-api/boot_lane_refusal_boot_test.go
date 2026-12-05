@@ -59,6 +59,13 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_IMPACT_COMPUTE":       "",
 		"ESHU_API_REPOSITORIES_COMPUTE": "",
 	},
+	"findings (terraform drift flag)": {
+		api.TerraformDriftComputeEnvVar: "1",
+		findingsread.DSNEnv:             ":::bogus:::",
+		"ESHU_API_STATUS_COMPUTE":       "",
+		"ESHU_API_IMPACT_COMPUTE":       "",
+		"ESHU_API_REPOSITORIES_COMPUTE": "",
+	},
 	"findings": {
 		api.SecretsIAMComputeEnvVar:     "1",
 		findingsread.DSNEnv:             ":::bogus:::",

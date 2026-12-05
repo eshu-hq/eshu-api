@@ -26,10 +26,11 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
-// findingsFlagNames are the four flags, in boot order.
+// findingsFlagNames are the five flags, in boot order.
 var findingsFlagNames = []string{
 	api.DocumentationComputeEnvVar, api.SecretsIAMComputeEnvVar,
 	api.IaCComputeEnvVar, api.IaCDeadComputeEnvVar,
+	api.TerraformDriftComputeEnvVar,
 }
 
 // findingsServe issues one shared-key secrets/IAM list GET through the
@@ -231,10 +232,12 @@ func TestFindingsOpenGraphStep(t *testing.T) {
 		{}:                                   false,
 		{Documentation: true}:                false,
 		{IaCDead: true}:                      false,
+		{TerraformDrift: true}:               false,
 		{Documentation: true, IaCDead: true}: false,
-		{SecretsIAM: true}:                   true,
-		{IaC: true}:                          true,
-		{Documentation: true, SecretsIAM: true, IaC: true, IaCDead: true}: true,
+		{Documentation: true, TerraformDrift: true}: false,
+		{SecretsIAM: true}:                          true,
+		{IaC: true}:                                 true,
+		{Documentation: true, SecretsIAM: true, IaC: true, IaCDead: true, TerraformDrift: true}: true,
 	} {
 		if got := findingsNeedsGraph(flags); got != want {
 			t.Errorf("findingsNeedsGraph(%+v) = %v, want %v", flags, got, want)
@@ -270,9 +273,12 @@ func TestFindingsFlagLabel(t *testing.T) {
 	if got := findingsFlagLabel(api.FindingsFlags{SecretsIAM: true}); got != api.SecretsIAMComputeEnvVar {
 		t.Errorf("label = %q", got)
 	}
-	want := api.DocumentationComputeEnvVar + "," + api.IaCDeadComputeEnvVar
-	if got := findingsFlagLabel(api.FindingsFlags{Documentation: true, IaCDead: true}); got != want {
+	want := api.DocumentationComputeEnvVar + "," + api.IaCDeadComputeEnvVar + "," + api.TerraformDriftComputeEnvVar
+	if got := findingsFlagLabel(api.FindingsFlags{Documentation: true, IaCDead: true, TerraformDrift: true}); got != want {
 		t.Errorf("label = %q, want %q", got, want)
+	}
+	if got := findingsFlagLabel(api.FindingsFlags{TerraformDrift: true}); got != api.TerraformDriftComputeEnvVar {
+		t.Errorf("label = %q, want %q", got, api.TerraformDriftComputeEnvVar)
 	}
 }
 

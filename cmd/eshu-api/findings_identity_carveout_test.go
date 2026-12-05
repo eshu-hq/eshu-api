@@ -88,6 +88,7 @@ func TestFindingsLaneSkipsTheIdentityStoreCoreConsults(t *testing.T) {
 			{http.MethodGet, "/api/v0/documentation/findings?scope_id=s1", ""},
 			{http.MethodGet, "/api/v0/secrets-iam/posture-gaps?scope_id=S&limit=10", ""},
 			{http.MethodPost, "/api/v0/iac/management-status", `{"account_id":"123456789012","arn":"arn:aws:s3:::bucket-a","limit":10}`},
+			{http.MethodPost, "/api/v0/terraform/config-state-drift/findings", `{"scope_id":"state_snapshot:s3:hash-1","limit":10}`},
 		} {
 			target := call.method + " " + call.target
 			serve := func(chain *coreserve.ScopedTokenAuth) *httptest.ResponseRecorder {

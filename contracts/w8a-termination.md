@@ -83,8 +83,12 @@ foreign credential classes either way: they relay to core, and
 credential-less callers keep the 401. This amendment moves no other
 wave row. Of the other eleven, governance and hosted-readiness have
 their own switch under `ESHU_API_STATUS_COMPUTE`
-(`docs/decisions/status-read-census.md`); the other nine keep the
-forward model only.
+(`docs/decisions/status-read-census.md`), and
+`POST /api/v0/terraform/config-state-drift/findings` switches under
+`ESHU_API_TERRAFORM_DRIFT_COMPUTE`
+(`contracts/terraform-drift-compute.md`,
+`docs/decisions/terraform-drift-census.md`); the remaining eight keep
+the forward model only.
 
 Proofs, in `api/`: `TestFindingsSelectorFlipsExactlyTheFiveRoutes`,
 `TestFindingsFlagOffForwardsByteForByte`,
