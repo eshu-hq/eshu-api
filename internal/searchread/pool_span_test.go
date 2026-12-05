@@ -5,7 +5,6 @@ package searchread
 
 import (
 	"context"
-	"database/sql"
 	"database/sql/driver"
 	"errors"
 	"io"
@@ -83,8 +82,4 @@ func TestPoolEmitsSearchReadSpan(t *testing.T) {
 		spans[0].Name != readSpanName {
 		t.Fatalf("span = %+v; want postgresql/read %q", spans[0], readSpanName)
 	}
-}
-
-func TestOpenReturnsSQLDBType(t *testing.T) {
-	var _ *sql.DB
 }

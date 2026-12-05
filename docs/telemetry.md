@@ -733,7 +733,7 @@ and never reads or opens Graph/Neo4j (`graph_ready:false` when
 
 The flag-on semantic search lane (`ESHU_API_SEMANTIC_SEARCH_COMPUTE`,
 `eshu-hq/eshu-api#441`: `POST /api/v0/search/semantic` and its
-trailing-slash sibling) adds no log line of its own per query; the
+trailing-slash twin, which the library 404s like core) adds no log line of its own per query; the
 request line files its dispatch outcome under family `semantic_search`
 on the native lane (`local_ok` for every library answer except a `503`,
 `local_503` when `s.core == nil`, unconfigured/probe-failed reader, or

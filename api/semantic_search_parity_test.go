@@ -78,6 +78,7 @@ func TestSemanticSearchParityWithCoreServeMux(t *testing.T) {
 	fwdH := fwd.Handler(DefaultV0Sunset)
 	localH := local.Handler(DefaultV0Sunset)
 
+	paths := []string{semanticSearchPath, semanticSearchPath + "/"}
 	bodies := []string{
 		`{"query":"auth","mode":"keyword"}`,
 		`{"query":"auth","mode":"semantic"}`,
@@ -85,42 +86,47 @@ func TestSemanticSearchParityWithCoreServeMux(t *testing.T) {
 	}
 	accepts := []string{"application/json", EnvelopeMIME}
 
-	for _, body := range bodies {
-		for _, accept := range accepts {
-			reqRef := httptest.NewRequest(http.MethodPost, semanticSearchPath, strings.NewReader(body))
-			reqRef.Header.Set("Authorization", "Bearer "+skeletonTestKey)
-			reqRef.Header.Set("Accept", accept)
-			recRef := httptest.NewRecorder()
-			mux.ServeHTTP(recRef, reqRef)
+	for _, path := range paths {
+		for _, body := range bodies {
+			for _, accept := range accepts {
+				reqRef := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+				reqRef.Header.Set("Authorization", "Bearer "+skeletonTestKey)
+				reqRef.Header.Set("Accept", accept)
+				recRef := httptest.NewRecorder()
+				mux.ServeHTTP(recRef, reqRef)
 
-			reqFwd := httptest.NewRequest(http.MethodPost, semanticSearchPath, strings.NewReader(body))
-			reqFwd.Header.Set("Authorization", "Bearer "+skeletonTestKey)
-			reqFwd.Header.Set("Accept", accept)
-			recFwd := httptest.NewRecorder()
-			fwdH.ServeHTTP(recFwd, reqFwd)
+				reqFwd := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+				reqFwd.Header.Set("Authorization", "Bearer "+skeletonTestKey)
+				reqFwd.Header.Set("Accept", accept)
+				recFwd := httptest.NewRecorder()
+				fwdH.ServeHTTP(recFwd, reqFwd)
 
-			reqLoc := httptest.NewRequest(http.MethodPost, semanticSearchPath, strings.NewReader(body))
-			reqLoc.Header.Set("Authorization", "Bearer "+skeletonTestKey)
-			reqLoc.Header.Set("Accept", accept)
-			recLoc := httptest.NewRecorder()
-			prevTransport := http.DefaultTransport
-			http.DefaultTransport = tripwireTransport{}
-			localH.ServeHTTP(recLoc, reqLoc)
-			http.DefaultTransport = prevTransport
+				reqLoc := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+				reqLoc.Header.Set("Authorization", "Bearer "+skeletonTestKey)
+				reqLoc.Header.Set("Accept", accept)
+				recLoc := httptest.NewRecorder()
+				prevTransport := http.DefaultTransport
+				http.DefaultTransport = tripwireTransport{}
+				localH.ServeHTTP(recLoc, reqLoc)
+				http.DefaultTransport = prevTransport
 
-			if recLoc.Code != recRef.Code || recLoc.Code != recFwd.Code {
-				t.Fatalf("body=%s accept=%s status local=%d ref=%d fwd=%d", body, accept, recLoc.Code, recRef.Code, recFwd.Code)
-			}
-			if !bytes.Equal(recLoc.Body.Bytes(), recRef.Body.Bytes()) {
-				t.Fatalf("local vs ref body mismatch for %s / %s:\nlocal: %s\nref:   %s",
-					body, accept, recLoc.Body.String(), recRef.Body.String())
-			}
-			if !bytes.Equal(recLoc.Body.Bytes(), recFwd.Body.Bytes()) {
-				t.Fatalf("local vs fwd body mismatch for %s / %s:\nlocal: %s\nfwd:   %s",
-					body, accept, recLoc.Body.String(), recFwd.Body.String())
-			}
-			if got, want := recLoc.Header().Get("Content-Type"), recRef.Header().Get("Content-Type"); got != want {
-				t.Fatalf("Content-Type local=%q ref=%q", got, want)
+				if recLoc.Code != recRef.Code || recLoc.Code != recFwd.Code {
+					t.Fatalf("path=%s body=%s accept=%s status local=%d ref=%d fwd=%d", path, body, accept, recLoc.Code, recRef.Code, recFwd.Code)
+				}
+				if path == semanticSearchPath+"/" && recLoc.Code != http.StatusNotFound {
+					t.Fatalf("path=%s status=%d; want 404 matching coreserve exact-path mount", path, recLoc.Code)
+				}
+				if !bytes.Equal(recLoc.Body.Bytes(), recRef.Body.Bytes()) {
+					t.Fatalf("local vs ref body mismatch for %s / %s / %s:\nlocal: %s\nref:   %s",
+						path, body, accept, recLoc.Body.String(), recRef.Body.String())
+				}
+				if !bytes.Equal(recLoc.Body.Bytes(), recFwd.Body.Bytes()) {
+					t.Fatalf("local vs fwd body mismatch for %s / %s / %s:\nlocal: %s\nfwd:   %s",
+						path, body, accept, recLoc.Body.String(), recFwd.Body.String())
+				}
+				if got, want := recLoc.Header().Get("Content-Type"), recRef.Header().Get("Content-Type"); got != want {
+					t.Fatalf("Content-Type local=%q ref=%q", got, want)
+				}
 			}
 		}
 	}
