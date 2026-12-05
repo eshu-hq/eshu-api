@@ -87,6 +87,9 @@ type boot struct {
 	// contentReader is the content reader runtime (#400-#406);
 	// its pool is nil unless an ON content lane opened it.
 	contentReader *contentReaderRuntime
+	// searchReader is the semantic search reader runtime (#441);
+	// its pool is nil unless ESHU_API_SEMANTIC_SEARCH_COMPUTE opened it.
+	searchReader *searchReaderRuntime
 	// graphRead is the shared graph-read runtime (#169, #415);
 	// its source opens only when an ON lane (delta-union or
 	// impact) first asks, and registers the one graph_read

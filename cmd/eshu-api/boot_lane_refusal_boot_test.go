@@ -97,6 +97,14 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		api.CapabilitiesComputeEnvVar: "1",
 		scopedTokensFileEnv:           "/nonexistent/scoped-tokens.json",
 	},
+	"search reader": {
+		"ESHU_API_SEMANTIC_SEARCH_COMPUTE": "1",
+		"ESHU_API_SEARCH_READ_DSN":         ":::bogus:::",
+	},
+	"search embedder": {
+		"ESHU_API_SEMANTIC_SEARCH_COMPUTE":    "1",
+		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER": "bogus",
+	},
 }
 
 // TestBootLaneRefusals pins the boot unwind per lane: with the lane
