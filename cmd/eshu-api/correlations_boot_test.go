@@ -422,35 +422,6 @@ func TestCorrelationsBootRefusalsAndTelemetryReuse(t *testing.T) {
 		}
 		t.Cleanup(func() { tel.shutdown(context.Background()) })
 
-		// Exercise bootTelemetryFromAuth, bootTelemetryFromAdmin, bootTelemetryFromReaders,
-		// and contentReaderPerReplicaConns branches.
-		if contentReaderPerReplicaConns(nil) != 0 || contentReaderPerReplicaConns(&boot{}) != 0 {
-			t.Fatal("contentReaderPerReplicaConns must be 0 when unset")
-		}
-		if got := bootTelemetryFromAuth(&boot{libraryAuth: &libraryAuth{telemetry: tel}}); got != tel {
-			t.Fatal("bootTelemetryFromAuth did not return auth telemetry")
-		}
-		if got := bootTelemetryFromAdmin(&boot{adminMutation: &adminMutationRuntime{tel: tel}}); got != tel {
-			t.Fatal("bootTelemetryFromAdmin did not return admin telemetry")
-		}
-		for _, cand := range []*boot{
-			{collectorFailureReader: &collectorFailureReaderRuntime{tel: tel}},
-			{supplyChainReader: &supplyChainReaderRuntime{tel: tel}},
-			{supplyChainSuppressionWriter: &supplyChainSuppressionWriterRuntime{tel: tel}},
-			{codeFlowReader: &codeFlowReaderRuntime{tel: tel}},
-			{codeStores: &codeStoresRuntime{tel: tel}},
-			{statusReader: &statusReaderRuntime{tel: tel}},
-			{impactReader: &impactReaderRuntime{tel: tel}},
-			{repositoriesReader: &repositoriesReaderRuntime{tel: tel}},
-			{findingsReader: &findingsReaderRuntime{tel: tel}},
-			{packageRegistryReader: &packageRegistryReaderRuntime{tel: tel}},
-			{contentReader: &contentReaderRuntime{tel: tel}},
-		} {
-			if got := bootTelemetryFromReaders(cand); got != tel {
-				t.Fatalf("bootTelemetryFromReaders(%+v) = %v, want tel", cand, got)
-			}
-		}
-
 		b := &boot{contentReader: &contentReaderRuntime{tel: tel, db: newCorrStubDB(t, 2)}}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 		rt := newCorrelationsLaneRuntime(waveLaneBootDeps{
@@ -470,6 +441,9 @@ func TestCorrelationsBootRefusalsAndTelemetryReuse(t *testing.T) {
 		}
 		if countClosersNamed(b, otelProvidersCloser) != 0 {
 			t.Fatal("reused telemetry must not register a second otel closer")
+		}
+		if len(b.wavePrimaryPools) != 1 || b.wavePrimaryPools[0].name != correlationsProbeRole || b.wavePrimaryPools[0].conns != correlationsread.DefaultMaxConns {
+			t.Fatalf("wavePrimaryPools = %+v, want correlations reader %d", b.wavePrimaryPools, correlationsread.DefaultMaxConns)
 		}
 		deps := correlationsMuxDeps(bootEnv(map[string]string{"SECRET_ENV": "never"}), "key", nil, nil, nil)
 		if deps.Graph != nil || deps.GovernanceAudit != nil || deps.Profile != correlationsQueryProfile || deps.Getenv("SECRET_ENV") != "" {

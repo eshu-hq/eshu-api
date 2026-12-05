@@ -20,7 +20,6 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/correlationsread"
-	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
 
 // correlationsReadPoolCloser is the drain closer name of the shared
@@ -57,7 +56,6 @@ type correlationsLaneRuntime struct {
 
 	mu      sync.Mutex
 	built   bool
-	db      *sql.DB
 	handler http.Handler
 	missing []string
 	err     error
@@ -133,21 +131,20 @@ func (rt *correlationsLaneRuntime) build(b *boot) (http.Handler, []string, error
 	if !cfg.Configured() {
 		return nil, []string{"reader pool (" + correlationsread.DSNEnv + ")"}, nil
 	}
-	terms := rt.primaryLine(b, cfg.MaxConns())
-	total := 0
-	parts := make([]string, 0, len(terms))
-	for _, term := range terms {
-		total = poolbudget.SaturatingAdd(total, term.conns)
-		parts = append(parts, fmt.Sprintf("%s %d", term.name, term.conns))
+	bootDeps := waveLaneBootDeps{
+		Boot:           b,
+		Getenv:         rt.getenv,
+		Log:            rt.log,
+		buildTelemetry: rt.buildTelemetry,
 	}
-	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
-		return nil, nil, fmt.Errorf("primary-line pool budget (%s per replica, share %d): %w",
-			strings.Join(parts, " + "), poolbudget.PrimaryPerReplicaShare(), err)
+	total, err := bootDeps.reservePrimaryLinePool(correlationsProbeRole, cfg.MaxConns())
+	if err != nil {
+		return nil, nil, err
 	}
 	rt.log.Info("correlations reader pool configured",
 		"per_replica_conns", cfg.MaxConns(),
-		"primary_line_total", poolbudget.PrimaryLine(total).Total())
-	tel, owned, err := rt.laneTelemetry(b)
+		"primary_line_total", total)
+	tel, owned, err := bootDeps.waveTelemetry()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -163,7 +160,6 @@ func (rt *correlationsLaneRuntime) build(b *boot) (http.Handler, []string, error
 	if err != nil {
 		return nil, nil, err
 	}
-	rt.db = db
 	if b != nil {
 		b.opened(correlationsReadPoolCloser, func(context.Context) { _ = db.Close() })
 	}
@@ -184,105 +180,6 @@ func (rt *correlationsLaneRuntime) build(b *boot) (http.Handler, []string, error
 		return nil, nil, err
 	}
 	return mux, nil, nil
-}
-
-func (rt *correlationsLaneRuntime) primaryLine(b *boot, own int) []primaryLineTerm {
-	if b == nil {
-		return []primaryLineTerm{{"correlations reader", own}}
-	}
-	writers := 0
-	if m := b.adminMutation; m != nil {
-		writers = m.perReplicaConns
-	}
-	return []primaryLineTerm{
-		{"auth", authPerReplicaConns(b.authPools)},
-		{"adminwrite", writers},
-		{"delta-union reader", b.deltaUnionPerReplicaConns},
-		{"collector-failure reader", collectorReaderPerReplicaConns(b)},
-		{"supply-chain reader", supplyChainReaderPerReplicaConns(b)},
-		{"supply-chain suppression writer", supplyChainSuppressionWriterPerReplicaConns(b)},
-		{"code-flow reader", codeFlowReaderPerReplicaConns(b)},
-		{"code-content reader", codeContentReaderPerReplicaConns(b)},
-		{"status reader", statusReaderPerReplicaConns(b)},
-		{"impact reader", impactReaderPerReplicaConns(b)},
-		{"repositories reader", repositoriesReaderPerReplicaConns(b)},
-		{"findings reader", findingsReaderPerReplicaConns(b)},
-		{"package registry reader", packageRegistryReaderPerReplicaConns(b)},
-		{"content reader", contentReaderPerReplicaConns(b)},
-		{"correlations reader", own},
-	}
-}
-
-func contentReaderPerReplicaConns(b *boot) int {
-	if b == nil || b.contentReader == nil || b.contentReader.db == nil {
-		return 0
-	}
-	return b.contentReader.db.Stats().MaxOpenConnections
-}
-
-func (rt *correlationsLaneRuntime) laneTelemetry(b *boot) (*telemetry, bool, error) {
-	if b != nil {
-		for _, candidate := range []*telemetry{
-			bootTelemetryFromAuth(b),
-			bootTelemetryFromAdmin(b),
-			bootTelemetryFromReaders(b),
-		} {
-			if candidate != nil {
-				return candidate, false, nil
-			}
-		}
-	}
-	tel, err := rt.buildTelemetry(rt.getenv, rt.log)
-	if err != nil {
-		return nil, false, fmt.Errorf("otel providers: %w", err)
-	}
-	if b != nil {
-		b.opened(otelProvidersCloser, tel.shutdown)
-	}
-	return tel, true, nil
-}
-
-func bootTelemetryFromAuth(b *boot) *telemetry {
-	if b.libraryAuth != nil {
-		return b.libraryAuth.telemetry
-	}
-	return nil
-}
-
-func bootTelemetryFromAdmin(b *boot) *telemetry {
-	if b.adminMutation != nil {
-		return b.adminMutation.tel
-	}
-	return nil
-}
-
-func bootTelemetryFromReaders(b *boot) *telemetry {
-	switch {
-	case b.collectorFailureReader != nil && b.collectorFailureReader.tel != nil:
-		return b.collectorFailureReader.tel
-	case b.supplyChainReader != nil && b.supplyChainReader.tel != nil:
-		return b.supplyChainReader.tel
-	case b.supplyChainSuppressionWriter != nil && b.supplyChainSuppressionWriter.tel != nil:
-		return b.supplyChainSuppressionWriter.tel
-	case b.codeFlowReader != nil && b.codeFlowReader.tel != nil:
-		return b.codeFlowReader.tel
-	case b.codeStores != nil && b.codeStores.tel != nil:
-		return b.codeStores.tel
-	case b.statusReader != nil && b.statusReader.tel != nil:
-		return b.statusReader.tel
-	case b.impactReader != nil && b.impactReader.tel != nil:
-		return b.impactReader.tel
-	case b.repositoriesReader != nil && b.repositoriesReader.tel != nil:
-		return b.repositoriesReader.tel
-	case b.findingsReader != nil && b.findingsReader.tel != nil:
-		return b.findingsReader.tel
-	case b.packageRegistryReader != nil && b.packageRegistryReader.tel != nil:
-		return b.packageRegistryReader.tel
-	case b.contentReader != nil && b.contentReader.tel != nil:
-		return b.contentReader.tel
-	default:
-		return nil
-	}
 }
 
 func probeCorrelationsRole(ctx context.Context, probe func(context.Context, *sql.DB) (correlationsread.Report, error), log *slog.Logger, db *sql.DB) []string {
