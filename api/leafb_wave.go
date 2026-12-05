@@ -3,6 +3,8 @@
 
 package api
 
+import "net/http"
+
 // D2 Leaf B Native-now termination (Refs eshu-hq/eshu#9669, part of
 // #6707). This file owns the frozen wave table: the 18 routes across
 // the 8 Native-now families the satellite terminates first for
@@ -84,4 +86,16 @@ var leafbWave = []leafbRoute{
 	{Method: "GET", Path: "/api/v0/auth/admin/provider-configs", Family: "provider_config", Serve: leafbServeGated, Fragment: "paths/auth/admin_provider_configs.go"},
 	{Method: "GET", Path: "/api/v0/auth/admin/provider-configs/{provider_config_id}", Family: "provider_config", Serve: leafbServeGated, Fragment: "paths/auth/admin_provider_configs.go"},
 	{Method: "GET", Path: "/api/v0/auth/admin/provider-configs/{provider_config_id}/revisions", Family: "provider_config", Serve: leafbServeGated, Fragment: "paths/auth/admin_provider_configs.go"},
+}
+
+// leafbWaveTerminal picks the terminal behind the Leaf B wave gate for
+// one leafbWave entry. Every entry keeps the untouched core forward
+// (serveLeafBTerminated) until a family leaf names its route here, so
+// the gate, the auth-G6 seam, the wave table, and the OFF bytes stay
+// as they were.
+func (s *Server) leafbWaveTerminal(entry leafbRoute) http.HandlerFunc {
+	switch entry.Path {
+	default:
+		return s.serveLeafBTerminated
+	}
 }
