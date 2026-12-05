@@ -81,7 +81,7 @@ func (h *findingsCombinedLive) seedGraph(t *testing.T, create, cleanup string, p
 	t.Cleanup(func() { statusGraphExec(h.ctx, t, h.raw, cleanup, params) })
 }
 
-// env is the full boot environment: the four findings flags as given,
+// env is the full boot environment: the five findings flags as given,
 // the role's DSN, the real graph's read set, and every sibling lane
 // that could otherwise open a pool or ask the graph cleared.
 func (h *findingsCombinedLive) env(flags api.FindingsFlags) map[string]string {

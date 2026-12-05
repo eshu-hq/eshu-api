@@ -346,9 +346,102 @@ func serveTerraformDrift(handler http.Handler, target, accept, body string, head
 }
 
 type terraformDriftInput struct {
-	name   string
-	target string
-	body   string
+	name          string
+	target        string
+	body          string
+	wantStatus    int
+	wantScopeID   string
+	wantTotal     int
+	wantIDs       []string
+	wantTruncated bool
+	wantNextOff   int
+	wantErrDetail string
+}
+
+type terraformDriftOKPayload struct {
+	ScopeID       string `json:"scope_id"`
+	DriftFindings []struct {
+		FactID string `json:"fact_id"`
+	} `json:"drift_findings"`
+	FindingsCount      int    `json:"findings_count"`
+	TotalFindingsCount int    `json:"total_findings_count"`
+	Truncated          bool   `json:"truncated"`
+	NextOffset         *int   `json:"next_offset"`
+	TruthBasis         string `json:"truth_basis"`
+}
+
+func assertTerraformDriftAnswer(t *testing.T, name, accept string, in terraformDriftInput, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	if in.wantStatus == 0 || rec.Code != in.wantStatus {
+		t.Fatalf("%s: status = %d body=%q, want %d", name, rec.Code, rec.Body.String(), in.wantStatus)
+	}
+	gotDep, gotSun := rec.Header().Get("Deprecation"), rec.Header().Get("Sunset")
+	if strings.HasPrefix(in.target, "/api/v1/") {
+		if gotDep != "" || gotSun != "" {
+			t.Errorf("%s: v1 headers Deprecation=%q Sunset=%q, want empty", name, gotDep, gotSun)
+		}
+	} else if gotDep != "true" || gotSun != DefaultV0Sunset {
+		t.Errorf("%s: v0 headers Deprecation=%q Sunset=%q, want true and %q", name, gotDep, gotSun, DefaultV0Sunset)
+	}
+	switch in.wantStatus {
+	case http.StatusOK:
+		assertTerraformDriftOKBody(t, name, accept, in, rec.Body.Bytes())
+	case http.StatusBadRequest, http.StatusInternalServerError:
+		var errBody struct{ Error, Detail string }
+		if err := json.Unmarshal(rec.Body.Bytes(), &errBody); err != nil {
+			t.Fatalf("%s: decode error JSON %q: %v", name, rec.Body.String(), err)
+		}
+		if errBody.Error != http.StatusText(in.wantStatus) {
+			t.Errorf("%s: error = %q, want %q", name, errBody.Error, http.StatusText(in.wantStatus))
+		}
+		if in.wantErrDetail == "" || !strings.Contains(errBody.Detail, in.wantErrDetail) {
+			t.Errorf("%s: detail = %q, want substring %q", name, errBody.Detail, in.wantErrDetail)
+		}
+	}
+}
+
+func assertTerraformDriftOKBody(t *testing.T, name, accept string, in terraformDriftInput, raw []byte) {
+	t.Helper()
+	var payload terraformDriftOKPayload
+	if accept == EnvelopeMIME {
+		var env struct {
+			Data  terraformDriftOKPayload `json:"data"`
+			Truth *struct{ Basis string } `json:"truth"`
+		}
+		if err := json.Unmarshal(raw, &env); err != nil {
+			t.Fatalf("%s: decode envelope JSON %q: %v", name, string(raw), err)
+		}
+		if env.Truth == nil || env.Truth.Basis != "semantic_facts" {
+			t.Errorf("%s: envelope truth = %+v, want basis=semantic_facts", name, env.Truth)
+		}
+		payload = env.Data
+	} else if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatalf("%s: decode JSON %q: %v", name, string(raw), err)
+	}
+	if in.wantScopeID != "" && payload.ScopeID != in.wantScopeID {
+		t.Errorf("%s: scope_id = %q, want %q", name, payload.ScopeID, in.wantScopeID)
+	}
+	if payload.TotalFindingsCount != in.wantTotal || payload.FindingsCount != len(in.wantIDs) || len(payload.DriftFindings) != len(in.wantIDs) {
+		t.Fatalf("%s: total=%d count=%d len=%d, want total=%d len=%d", name, payload.TotalFindingsCount, payload.FindingsCount, len(payload.DriftFindings), in.wantTotal, len(in.wantIDs))
+	}
+	gotIDs := make([]string, len(payload.DriftFindings))
+	for i, f := range payload.DriftFindings {
+		gotIDs[i] = f.FactID
+	}
+	if !slices.Equal(gotIDs, in.wantIDs) {
+		t.Errorf("%s: drift_findings IDs = %v, want %v", name, gotIDs, in.wantIDs)
+	}
+	if payload.Truncated != in.wantTruncated {
+		t.Errorf("%s: truncated = %v, want %v", name, payload.Truncated, in.wantTruncated)
+	}
+	if in.wantTruncated && (payload.NextOffset == nil || *payload.NextOffset != in.wantNextOff) {
+		t.Errorf("%s: next_offset = %v, want %d", name, payload.NextOffset, in.wantNextOff)
+	} else if !in.wantTruncated && payload.NextOffset != nil {
+		t.Errorf("%s: next_offset = %d, want nil", name, *payload.NextOffset)
+	}
+	if payload.TruthBasis != "materialized_reducer_rows" {
+		t.Errorf("%s: truth_basis = %q, want materialized_reducer_rows", name, payload.TruthBasis)
+	}
 }
 
 func runTerraformDriftDifferential(t *testing.T, label string, library http.Handler, inputs []terraformDriftInput) {
@@ -372,6 +465,7 @@ func runTerraformDriftDifferential(t *testing.T, label string, library http.Hand
 			name := label + "/" + in.name + "/accept=" + accept
 			want := serveTerraformDrift(standalone, in.target, accept, in.body, nil)
 			got := serveTerraformDrift(handler, in.target, accept, in.body, nil)
+			assertTerraformDriftAnswer(t, name, accept, in, got)
 			assertRepositoriesParity(t, name+"/standalone", got, want)
 
 			fwd.WithFindingsFlags(FindingsFlags{})

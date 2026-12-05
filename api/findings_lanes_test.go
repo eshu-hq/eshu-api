@@ -80,9 +80,10 @@ func TestFindingsFlagsParseLikeSiblings(t *testing.T) {
 	}
 }
 
-// TestFindingsSelectorFlipsExactlyTheFiveRoutes pins the selector over
-// the W8a wave table: secretsIAMTerminal claims only the five
-// secrets/IAM GETs, terraformDriftTerminal claims only POST
+// TestFindingsSelectorFlipsExactlyTheFiveRoutes (historical name kept
+// for W8a contract references) pins the findings selector over the W8a
+// wave table (now six W8a routes total): secretsIAMTerminal claims only
+// the five secrets/IAM GETs, terraformDriftTerminal claims only POST
 // /api/v0/terraform/config-state-drift/findings, and every other wave
 // entry keeps its existing terminal. The documentation selector claims
 // only D4 entries (TestDocumentationSelectorClaimsExactlyTheSixRoutes),

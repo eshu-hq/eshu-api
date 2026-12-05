@@ -705,7 +705,8 @@ The flag-on Terraform config-vs-state drift lane
 on the native lane under family `terraform`, while keeping `w8aReadGate`
 foreign-credential relays on `viaRelay`. Every successful serve emits two
 `findings read` `postgresql/read` spans (count and list), and never reads
-or opens Graph/Neo4j (`graph_ready:false`).
+or opens Graph/Neo4j (`graph_ready:false` when `ESHU_API_SECRETS_IAM_COMPUTE`
+and `ESHU_API_IAC_COMPUTE` are off).
 Shutdown drain (`eshu-hq/eshu-api#499`) logs at most four kinds of
 line, all closed vocabularies or integers (no DSN, key, or error
 text). `eshu-api drain started` (info) carries `signal` (`SIGTERM`,

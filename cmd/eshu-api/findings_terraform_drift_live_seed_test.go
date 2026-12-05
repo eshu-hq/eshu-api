@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -251,7 +250,7 @@ func requireTDLiveLeastPrivilege(t *testing.T, db *retireLiveDB, role liveRole) 
 	t.Helper()
 	var writeChecks []string
 	var readChecks []string
-	for _, row := range slices.Concat(findingsread.IaCGrants()) {
+	for _, row := range findingsread.IaCGrants() {
 		if row.Kind != coreserve.AdminMutationObjectTable {
 			continue
 		}

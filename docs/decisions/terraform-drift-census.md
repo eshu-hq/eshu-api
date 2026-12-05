@@ -11,7 +11,7 @@
 
 - **SQL writes**: zero.
 - **SQL transactions**: zero.
-- **Graph / Neo4j queries**: zero (`NewPostgresFindingStoreWithReadStore(deps.DB)` receives no graph handle).
+- **Graph / Neo4j queries**: zero (`serve_router.go:206` passes `reader` — `db.ReadStore` via `pgstatus.NewSQLReadStore(deps.DB)` when non-nil — to `drift.NewPostgresFindingStoreWithReadStore(reader)`, receiving no graph handle).
 - **Environment variables read inside the handler/store**: zero.
 - **Query count per request**: 2 sequential read queries (`CountActiveFindings` `SELECT COUNT(*)`, then `ListActiveFindings` `SELECT fact_id, scope_id, generation_id, source_system, observed_at, payload ... ORDER BY fact.observed_at DESC, fact.fact_id ASC LIMIT $L OFFSET $O`).
 - **Response formats**: `"application/json; charset=utf-8"` default, or `"application/eshu.envelope+json"` when `Accept: application/eshu.envelope+json`.
@@ -44,7 +44,7 @@ Upstream SQL (`internal/storage/postgres/terraform_config_state_drift_findings.g
 
 Every schema and column required by `POST /api/v0/terraform/config-state-drift/findings` is already a strict subset of `iacGrants` (`internal/findingsread/grants_iac.go`) and `findingsread.Grants()`.
 
-- **Connection pool**: rides the shared `internal/findingsread` pool (`ESHU_API_FINDINGS_READ_DSN`, `MaxOpenConns: 12` shared cap, `"findings read"` store spans) -> **+0 connections**.
+- **Connection pool**: rides the shared `internal/findingsread` pool (`ESHU_API_FINDINGS_READ_DSN`, `DefaultMaxConns: 2` via `ESHU_API_FINDINGS_READ_MAX_CONNS`, 12th primary-line term sharing the 124 per-replica budget, `"findings read"` store spans) -> **+0 connections**.
 - **Database roles & grants**: reuses `eshu_api_findings_read` -> **+0 roles, +0 grants**.
 - **Digest & subset pinning**: all 14 consulted upstream Go/SQL files are SHA-256 pinned in `internal/findingsread/grants_terraform_drift_pin_test.go` (`TestPinnedTerraformDriftSources`, `TestTerraformDriftGrantsSubsetOfIaCGrants`).
 

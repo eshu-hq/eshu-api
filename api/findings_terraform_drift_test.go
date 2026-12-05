@@ -255,20 +255,71 @@ func TestTerraformDriftParityShapedAndValidation(t *testing.T) {
 	v1Path := "/api/v1/terraform/config-state-drift/findings"
 
 	runTerraformDriftDifferential(t, "shaped", library, []terraformDriftInput{
-		{"all active findings", terraformDriftFindingsPath, fmt.Sprintf(`{"scope_id":%q}`, terraformDriftMainScope)},
-		{"filter outcome ambiguous", terraformDriftFindingsPath, fmt.Sprintf(`{"scope_id":%q,"outcome":"ambiguous"}`, terraformDriftMainScope)},
-		{"filter address", terraformDriftFindingsPath, fmt.Sprintf(`{"scope_id":%q,"address":"aws_s3_bucket.logs"}`, terraformDriftMainScope)},
-		{"filter drift kinds", terraformDriftFindingsPath, fmt.Sprintf(`{"scope_id":%q,"drift_kinds":["missing_in_state","unmanaged_resource"]}`, terraformDriftMainScope)},
-		{"pagination limit offset", terraformDriftFindingsPath, fmt.Sprintf(`{"scope_id":%q,"limit":1,"offset":1}`, terraformDriftMainScope)},
-		{"other active scope", terraformDriftFindingsPath, fmt.Sprintf(`{"scope_id":%q}`, terraformDriftOtherScope)},
-		{"empty scope 200", terraformDriftFindingsPath, fmt.Sprintf(`{"scope_id":%q}`, terraformDriftEmptyScope)},
-		{"missing scope 400", terraformDriftFindingsPath, `{}`},
-		{"bad json 400", terraformDriftFindingsPath, `{bad`},
-		{"bad scope prefix 400", terraformDriftFindingsPath, `{"scope_id":"repo:not-state"}`},
-		{"bad outcome 400", terraformDriftFindingsPath, fmt.Sprintf(`{"scope_id":%q,"outcome":"bogus"}`, terraformDriftMainScope)},
-		{"slash twin 404", terraformDriftFindingsPath + "/", fmt.Sprintf(`{"scope_id":%q}`, terraformDriftMainScope)},
-		{"extra subpath 404", terraformDriftFindingsPath + "/probe", fmt.Sprintf(`{"scope_id":%q}`, terraformDriftMainScope)},
-		{"v1 alias 200", v1Path, fmt.Sprintf(`{"scope_id":%q,"limit":2}`, terraformDriftMainScope)},
+		{
+			name: "all active findings", target: terraformDriftFindingsPath,
+			body: fmt.Sprintf(`{"scope_id":%q}`, terraformDriftMainScope), wantStatus: http.StatusOK,
+			wantScopeID: terraformDriftMainScope, wantTotal: 3, wantIDs: []string{"fact-1", "fact-2", "fact-3"},
+		},
+		{
+			name: "filter outcome ambiguous", target: terraformDriftFindingsPath,
+			body: fmt.Sprintf(`{"scope_id":%q,"outcome":"ambiguous"}`, terraformDriftMainScope), wantStatus: http.StatusOK,
+			wantScopeID: terraformDriftMainScope, wantTotal: 1, wantIDs: []string{"fact-2"},
+		},
+		{
+			name: "filter address", target: terraformDriftFindingsPath,
+			body: fmt.Sprintf(`{"scope_id":%q,"address":"aws_s3_bucket.logs"}`, terraformDriftMainScope), wantStatus: http.StatusOK,
+			wantScopeID: terraformDriftMainScope, wantTotal: 1, wantIDs: []string{"fact-1"},
+		},
+		{
+			name: "filter drift kinds", target: terraformDriftFindingsPath,
+			body: fmt.Sprintf(`{"scope_id":%q,"drift_kinds":["missing_in_state","unmanaged_resource"]}`, terraformDriftMainScope), wantStatus: http.StatusOK,
+			wantScopeID: terraformDriftMainScope, wantTotal: 2, wantIDs: []string{"fact-2", "fact-3"},
+		},
+		{
+			name: "pagination limit offset", target: terraformDriftFindingsPath,
+			body: fmt.Sprintf(`{"scope_id":%q,"limit":1,"offset":1}`, terraformDriftMainScope), wantStatus: http.StatusOK,
+			wantScopeID: terraformDriftMainScope, wantTotal: 3, wantIDs: []string{"fact-2"}, wantTruncated: true, wantNextOff: 2,
+		},
+		{
+			name: "other active scope", target: terraformDriftFindingsPath,
+			body: fmt.Sprintf(`{"scope_id":%q}`, terraformDriftOtherScope), wantStatus: http.StatusOK,
+			wantScopeID: terraformDriftOtherScope, wantTotal: 1, wantIDs: []string{"fact-other"},
+		},
+		{
+			name: "empty scope 200", target: terraformDriftFindingsPath,
+			body: fmt.Sprintf(`{"scope_id":%q}`, terraformDriftEmptyScope), wantStatus: http.StatusOK,
+			wantScopeID: terraformDriftEmptyScope, wantTotal: 0, wantIDs: []string{},
+		},
+		{
+			name: "missing scope 400", target: terraformDriftFindingsPath,
+			body: `{}`, wantStatus: http.StatusBadRequest, wantErrDetail: "scope_id is required",
+		},
+		{
+			name: "bad json 400", target: terraformDriftFindingsPath,
+			body: `{bad`, wantStatus: http.StatusBadRequest, wantErrDetail: "invalid JSON",
+		},
+		{
+			name: "bad scope prefix 400", target: terraformDriftFindingsPath,
+			body: `{"scope_id":"repo:not-state"}`, wantStatus: http.StatusBadRequest, wantErrDetail: "scope_id must be a state_snapshot scope",
+		},
+		{
+			name: "bad outcome 400", target: terraformDriftFindingsPath,
+			body:       fmt.Sprintf(`{"scope_id":%q,"outcome":"bogus"}`, terraformDriftMainScope),
+			wantStatus: http.StatusBadRequest, wantErrDetail: "outcome must be exact, derived, ambiguous, or unresolved",
+		},
+		{
+			name: "slash twin 404", target: terraformDriftFindingsPath + "/",
+			body: fmt.Sprintf(`{"scope_id":%q}`, terraformDriftMainScope), wantStatus: http.StatusNotFound,
+		},
+		{
+			name: "extra subpath 404", target: terraformDriftFindingsPath + "/probe",
+			body: fmt.Sprintf(`{"scope_id":%q}`, terraformDriftMainScope), wantStatus: http.StatusNotFound,
+		},
+		{
+			name: "v1 alias 200", target: v1Path,
+			body: fmt.Sprintf(`{"scope_id":%q,"limit":2}`, terraformDriftMainScope), wantStatus: http.StatusOK,
+			wantScopeID: terraformDriftMainScope, wantTotal: 3, wantIDs: []string{"fact-1", "fact-2"}, wantTruncated: true, wantNextOff: 2,
+		},
 	})
 	if fake.queries.Load() == 0 {
 		t.Fatal("differential ran zero SQL queries: parity would be vacuous")
@@ -282,7 +333,11 @@ func TestTerraformDriftParityStoreFailureAndRedaction(t *testing.T) {
 	fake := &terraformDriftFakeDB{err: errors.New(sentinel)}
 	library := terraformDriftSeededMux(t, fake)
 	runTerraformDriftDifferential(t, "store-failure", library, []terraformDriftInput{
-		{"db error 500", terraformDriftFindingsPath, fmt.Sprintf(`{"scope_id":%q}`, terraformDriftMainScope)},
+		{
+			name: "db error 500", target: terraformDriftFindingsPath,
+			body:       fmt.Sprintf(`{"scope_id":%q}`, terraformDriftMainScope),
+			wantStatus: http.StatusInternalServerError, wantErrDetail: "count Terraform config-vs-state drift findings failed",
+		},
 	})
 
 	_, handler, _, counter := terraformDriftServer(t, library, true, false)
