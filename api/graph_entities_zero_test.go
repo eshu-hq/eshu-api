@@ -285,10 +285,13 @@ func TestGraphEntitiesAuthMatrix(t *testing.T) {
 		srv.WithTelemetry(tel)
 		handler := srv.Handler(DefaultV0Sunset)
 
-		// Shared key -> local 200, zero core contact.
+		// Shared key -> local 200, zero core contact, allow observed.
 		rec := serveGraphEntities(handler, graphEntitiesPath, "", nil)
 		if rec.Code != http.StatusOK || core.hits != 0 || library.callCount() != 1 {
 			t.Fatalf("shared-key = %d (core=%d lib=%d), want local 200", rec.Code, core.hits, library.callCount())
+		}
+		if snap := tel.snapshot(); snap.authorizer["graph_entities"][decisionAllow] != 1 || snap.authorizer["graph_entities"][decisionDeny] != 0 {
+			t.Errorf("shared-key authorizer = %+v, want graph_entities allow=1 deny=0", snap.authorizer["graph_entities"])
 		}
 
 		// Foreign credentials -> explicit relay (viaRelay), 0 library calls.

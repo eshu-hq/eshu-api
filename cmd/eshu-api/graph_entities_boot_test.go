@@ -14,9 +14,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
 func graphEntitiesEnv(extra map[string]string) map[string]string {
@@ -202,5 +204,99 @@ func TestApplyGraphEntitiesComputeSharesGraphRuntime(t *testing.T) {
 	closers := b.closers()
 	if len(closers) != 1 || closers[0].name != graphReadPoolCloser {
 		t.Fatalf("closers = %+v, want exactly one %s closer", closers, graphReadPoolCloser)
+	}
+}
+
+// TestApplyGraphEntitiesComputeWiresForGraphEntitiesLane pins that the
+// boot-wired handler runs over opened.QueryRunner().ForGraphEntitiesLane()
+// rather than the raw QueryRunner:
+//  1. Serving GET /api/v0/graph/entities records a Neo4j read span named
+//     graphread.GraphEntitiesSpanName (not impact's default span name).
+//  2. An already-expired caller deadline answers core's fixed HTTP 500
+//     (raw context.DeadlineExceeded) instead of impact's bridged 504,
+//     without opening a session.
+func TestApplyGraphEntitiesComputeWiresForGraphEntitiesLane(t *testing.T) {
+	t.Parallel()
+
+	b := &boot{}
+	get := bootEnv(graphEntitiesEnv(nil))
+	fake := &fakeGraphFactory{rows: []map[string]any{{
+		"services":         int64(1),
+		"repositories":     int64(2),
+		"libraries":        int64(0),
+		"container_images": int64(0),
+		"environments":     int64(0),
+		"cloud_resources":  int64(0),
+		"identity_iam":     int64(0),
+		"networking":       int64(0),
+	}}}
+	graph, opens := findingsFakeGraphRuntime(b, get, fake)
+	srv := api.NewServer("http://core.invalid", "key")
+	if err := applyGraphEntitiesCompute(srv, get, "key", graph, nil, discardLog()); err != nil {
+		t.Fatalf("applyGraphEntitiesCompute: %v", err)
+	}
+	if *opens != 1 {
+		t.Fatalf("source opens = %d, want 1", *opens)
+	}
+	handler := srv.Handler(api.DefaultV0Sunset)
+
+	spanRec := &storespans.RecordingStoreSpans{}
+	req := httptest.NewRequest(http.MethodGet, "/api/v0/graph/entities", nil)
+	req = req.WithContext(storespans.WithStoreSpanRecorder(req.Context(), spanRec))
+	req.Header.Set("Authorization", "Bearer key")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v0/graph/entities = %d %q, want 200", rec.Code, rec.Body.String())
+	}
+	spans := spanRec.Snapshot()
+	if len(spans) != 1 || spans[0].System != storespans.StoreSystemNeo4j ||
+		spans[0].Operation != storespans.StoreOpRead || spans[0].Name != graphread.GraphEntitiesSpanName {
+		t.Errorf("spans = %+v, want one neo4j read span named %q", spans, graphread.GraphEntitiesSpanName)
+	}
+
+	expiredCtx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	expiredReq := httptest.NewRequest(http.MethodGet, "/api/v0/graph/entities", nil).WithContext(expiredCtx)
+	expiredReq.Header.Set("Authorization", "Bearer key")
+	expiredRec := httptest.NewRecorder()
+	handler.ServeHTTP(expiredRec, expiredReq)
+	if expiredRec.Code != http.StatusInternalServerError || !strings.Contains(expiredRec.Body.String(), "graph entity kind count read failed") {
+		t.Errorf("expired caller deadline = %d %q, want core fixed 500 (not 504)", expiredRec.Code, expiredRec.Body.String())
+	}
+	if opened, _, _ := fake.counts(); opened != 1 {
+		t.Fatalf("sessions opened = %d, want 1 (expired deadline must not open a session)", opened)
+	}
+}
+
+// TestApplyGraphEntitiesComputeIsolatesMuxGetenv pins that the
+// graph-entities coreserve mux receives graphEntitiesGateGetenv()
+// (empty allowlist) and never the raw process getenv: hostile semantic
+// search env vars that make BuildCoreRouter fail if leaked must not
+// break applyGraphEntitiesCompute.
+func TestApplyGraphEntitiesComputeIsolatesMuxGetenv(t *testing.T) {
+	t.Parallel()
+
+	gated := graphEntitiesGateGetenv()
+	for _, key := range []string{
+		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER",
+		"ESHU_SEMANTIC_PROVIDER_PROFILES_JSON",
+		api.GraphEntitiesComputeEnvVar,
+		"ESHU_QUERY_PROFILE",
+	} {
+		if got := gated(key); got != "" {
+			t.Errorf("graphEntitiesGateGetenv()(%q) = %q, want empty", key, got)
+		}
+	}
+
+	b := &boot{}
+	get := bootEnv(graphEntitiesEnv(map[string]string{
+		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER":  "bogus-invalid",
+		"ESHU_SEMANTIC_PROVIDER_PROFILES_JSON": "not-json",
+	}))
+	graph, _ := findingsFakeGraphRuntime(b, get, &fakeGraphFactory{})
+	srv := api.NewServer("http://core.invalid", "key")
+	if err := applyGraphEntitiesCompute(srv, get, "key", graph, nil, discardLog()); err != nil {
+		t.Fatalf("applyGraphEntitiesCompute with hostile unrelated env vars = %v, want nil (Getenv must be isolated)", err)
 	}
 }

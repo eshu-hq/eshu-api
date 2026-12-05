@@ -49,7 +49,12 @@ const graphReadPoolCloser = "graph_read"
 // default OFF) asks through the same shared QueryRunner with
 // ForRuntimeDeclarationsLane() (QA-only consent recorded on epic #69,
 // https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7439438246;
-// production not granted).
+// production not granted). The graph-entities lane
+// (eshu-hq/eshu-api#229) asks under ESHU_API_GRAPH_ENTITIES_COMPUTE
+// through ForGraphEntitiesLane (graphread.GraphEntitiesSpanName and
+// core's caller-deadline policy, on the same slots); the flag ships
+// dark by default and requires recorded owner sign-off before live
+// enablement.
 type graphReadRuntime struct {
 	b      *boot
 	getenv func(string) string

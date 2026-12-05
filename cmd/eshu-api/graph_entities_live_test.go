@@ -18,6 +18,8 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
 // TestGraphEntitiesCombinedLive is the #229 live Community Neo4j proof
@@ -93,8 +95,11 @@ CREATE (:ExternalPrincipal {id: $epID, principal_value: $epVal, principal_accoun
 		return b, &logs
 	}
 
-	get := func(b *boot, target, accept string) *httptest.ResponseRecorder {
+	get := func(b *boot, target, accept string, spanRec *storespans.RecordingStoreSpans) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, target, nil)
+		if spanRec != nil {
+			req = req.WithContext(storespans.WithStoreSpanRecorder(req.Context(), spanRec))
+		}
 		req.Header.Set("Authorization", "Bearer live-key")
 		if accept != "" {
 			req.Header.Set("Accept", accept)
@@ -110,11 +115,24 @@ CREATE (:ExternalPrincipal {id: $epID, principal_value: $epVal, principal_accoun
 			t.Fatalf("boot not graph_ready; logs:\n%s", logs.String())
 		}
 		for _, accept := range []string{"", api.EnvelopeMIME} {
-			rec := get(b, "/api/v0/graph/entities", accept)
+			var spanRec *storespans.RecordingStoreSpans
+			if accept == "" {
+				spanRec = &storespans.RecordingStoreSpans{}
+			}
+			rec := get(b, "/api/v0/graph/entities", accept, spanRec)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("counts accept=%q = %d %q, want 200", accept, rec.Code, rec.Body.String())
 			}
 			if accept == "" {
+				spans := spanRec.Snapshot()
+				if len(spans) == 0 {
+					t.Fatalf("counts recorded 0 store spans, want at least 1 %s span", graphread.GraphEntitiesSpanName)
+				}
+				for _, span := range spans {
+					if span.System != storespans.StoreSystemNeo4j || span.Operation != storespans.StoreOpRead || span.Name != graphread.GraphEntitiesSpanName {
+						t.Errorf("span = %+v, want neo4j read span named %q", span, graphread.GraphEntitiesSpanName)
+					}
+				}
 				var parsed struct {
 					Kinds []map[string]any `json:"kinds"`
 					Total int              `json:"total"`
@@ -130,15 +148,15 @@ CREATE (:ExternalPrincipal {id: $epID, principal_value: $epVal, principal_accoun
 			}
 		}
 
-		wl := get(b, "/api/v0/graph/entities?kind=services&q="+strings.ToUpper(suffix), "")
+		wl := get(b, "/api/v0/graph/entities?kind=services&q="+strings.ToUpper(suffix), "", nil)
 		if wl.Code != http.StatusOK || !strings.Contains(wl.Body.String(), params["wlName"].(string)) {
 			t.Errorf("services search = %d %q, want %s", wl.Code, wl.Body.String(), params["wlName"])
 		}
-		cr := get(b, "/api/v0/graph/entities?kind=cloud_resources&q="+suffix, "")
+		cr := get(b, "/api/v0/graph/entities?kind=cloud_resources&q="+suffix, "", nil)
 		if cr.Code != http.StatusOK || !strings.Contains(cr.Body.String(), params["crName"].(string)) || strings.Contains(cr.Body.String(), params["keyName"].(string)) {
 			t.Errorf("cloud_resources = %d %q, want %s without %s", cr.Code, cr.Body.String(), params["crName"], params["keyName"])
 		}
-		ep := get(b, "/api/v0/graph/entities?kind=identity_iam&q="+suffix, "")
+		ep := get(b, "/api/v0/graph/entities?kind=identity_iam&q="+suffix, "", nil)
 		if ep.Code != http.StatusOK || !strings.Contains(ep.Body.String(), params["epVal"].(string)) {
 			t.Errorf("identity_iam = %d %q, want %s", ep.Code, ep.Body.String(), params["epVal"])
 		}
@@ -150,7 +168,7 @@ CREATE (:ExternalPrincipal {id: $epID, principal_value: $epVal, principal_accoun
 	t.Run("flag off forwards to core", func(t *testing.T) {
 		before := coreHits.Load()
 		b, _ := buildWith(t, "")
-		rec := get(b, "/api/v0/graph/entities", "")
+		rec := get(b, "/api/v0/graph/entities", "", nil)
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
 			t.Errorf("flag OFF = %d %q, want relayed 200", rec.Code, rec.Body.String())
 		}
