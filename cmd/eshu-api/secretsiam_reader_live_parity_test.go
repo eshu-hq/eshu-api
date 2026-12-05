@@ -174,10 +174,14 @@ func secretsIAMLiveCoreGraph(t *testing.T) coreserve.GraphQuery {
 	return source.QueryRunner().ForFindingsLane()
 }
 
-// secretsIAMLiveTargets is the census differential request set
-// (docs/decisions/secrets-iam-census.md "Handler-valid differential
-// request set") over the live seed's identifiers, plus every
-// findingsLiveTargets entry (each of which expects rows).
+// secretsIAMLiveTargets is the live subset of the census differential
+// request set (docs/decisions/secrets-iam-census.md "Handler-valid
+// differential request set") over the live seed's identifiers, plus
+// every findingsLiveTargets entry (each of which expects rows). It
+// omits the scoped 403 rows, which no eshu-api test produces, and the
+// 500 or decode-failure rows and the /api/v1 alias, which
+// TestSecretsIAMParityEmptyAndFailure and TestSecretsIAMParityShaped
+// cover in memory.
 func secretsIAMLiveTargets() []secretsIAMLiveTarget {
 	s := "scope_id=" + findingsLiveScope
 	var out []secretsIAMLiveTarget

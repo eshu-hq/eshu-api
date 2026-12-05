@@ -396,9 +396,13 @@ Scoped denial: in the library, an out-of-grant `scope_id`, and each
 non-scope anchor without `scope_id`, answer 403
 `scope is outside the scoped token grant`. Library-level rows for
 it were never written: no eshu-api test produces that 403. Dest
-never computes a 403 on these routes. Scoped callers relay to core
-verbatim, pinned by `TestSecretsIAMFlagOnRelayPreservation`
-(`api/secretsiam_zero_test.go`).
+never computes a 403 on these routes. Scoped callers relay to core:
+`TestSecretsIAMParityRelayClasses` (`api/secretsiam_parity_test.go`)
+compares the flag-on relay with the flag-off forward (status, headers,
+body) for a scoped bearer and a browser session on two routes, and
+`TestSecretsIAMFlagOnRelayPreservation`
+(`api/secretsiam_zero_test.go`) pins that the flag-on gate relays
+them on every flipped route.
 
 Live differential over PostgreSQL: `TestFindingsReaderLive`
 (`cmd/eshu-api/secretsiam_reader_live_parity_test.go`, CI job
@@ -411,9 +415,9 @@ four list routes) are routing misses, not denial rows.
 posture-summary's graph leg is the same empty fake on both sides
 there, so only its PostgreSQL statements are differenced.
 
-Denial behavior is the dest gate's 401 plus verbatim relay. Both
-are proven in memory by `TestSecretsIAMFlagOnRelayPreservation`,
-not over PostgreSQL. Dest never computes a 403 on these routes, and
+Denial behavior is the dest gate's 401 plus that relay. Both are
+proven in memory by the two tests above (the 401 by
+`TestSecretsIAMFlagOnRelayPreservation`), not over PostgreSQL. Dest never computes a 403 on these routes, and
 no eshu-api test produces the library's 403.
 
 ## Error shapes

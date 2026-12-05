@@ -67,7 +67,7 @@ func TestDocumentationReaderLive(t *testing.T) {
 				got := documentationLiveServe(dest, target, accept, nil)
 				want := documentationLiveServe(core, target, accept, nil)
 				if got != want {
-					t.Errorf("%s accept=%q:\n dest %d %s\n core %d %s", target, accept, got.code, got.body, want.code, want.body)
+					t.Errorf("%s accept=%q:\n dest %+v\n core %+v", target, accept, got, want)
 				}
 				classes[got.code]++
 			}
