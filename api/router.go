@@ -106,7 +106,7 @@ func (s *Server) routes() *http.ServeMux {
 			continue
 		}
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.authG6Seam(pattern, s.leafbWaveGate(http.HandlerFunc(s.serveLeafBTerminated))))
+		gated := s.instrumented(viaNative, s.authG6Seam(pattern, s.leafbWaveGate(http.HandlerFunc(s.leafbWaveTerminal(entry)))))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
