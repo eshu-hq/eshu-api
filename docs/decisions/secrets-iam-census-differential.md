@@ -61,8 +61,9 @@ counterparts are `TestSecretsIAMSummaryParityRelayClasses`
 (`api/secretsiam_summary_zero_test.go`).
 
 Live differential over PostgreSQL: `TestFindingsReaderLive`
-(`cmd/eshu-api/secretsiam_reader_live_parity_test.go`, CI job
-`live-postgres`) compares status, body bytes, `Content-Type`, and
+(`cmd/eshu-api/findings_reader_live_test.go`, CI job `live-postgres`;
+differential helpers in
+`cmd/eshu-api/secretsiam_reader_live_parity_test.go`) compares status, body bytes, `Content-Type`, and
 `Retry-After` in both `Accept` shapes between dest, reading as the
 least-privilege role, and the pinned library mux as the fixture
 superuser. It covers 200 with shaped rows, 200 empty, 400, and 404.
