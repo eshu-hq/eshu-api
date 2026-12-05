@@ -49,7 +49,8 @@ func (s *server) applyD4FamilyLanes(b *boot, srv *api.Server, graph *graphReadRu
 	// repositories reader: the findings reader is the twelfth
 	// primary-line term, so its joint check validates the twelve-term
 	// prefix; the package-registry reader's check below validates the
-	// thirteen-term prefix and the content reader's is the final full
+	// thirteen-term prefix, the content reader's validates the
+	// fourteen-term prefix, and the search reader's is the final full
 	// sum.
 	if err := applyFindingsLanes(b, srv, os.Getenv, s.apiKey, graph, supplyChains, s.log); err != nil {
 		return err
@@ -61,8 +62,9 @@ func (s *server) applyD4FamilyLanes(b *boot, srv *api.Server, graph *graphReadRu
 	// probed ready (cmd/eshu-api/package_registry_boot.go,
 	// cmd/eshu-api/package_registry_reader_boot.go). It runs after
 	// the findings lanes, whose reader pool it budgets with as the
-	// thirteenth primary-line term, and before the content lane
-	// (cmd/eshu-api/boot.go), whose reader is the fourteenth and last.
+	// thirteenth primary-line term, ahead of the content and search
+	// lanes (cmd/eshu-api/boot.go), whose search reader is the
+	// fifteenth and last.
 	packageRegistryReaders := newPackageRegistryReaderRuntime(b, srv, os.Getenv, s.log)
 	b.packageRegistryReader = packageRegistryReaders
 	return applyPackageRegistryCompute(srv, os.Getenv, s.apiKey, graph, packageRegistryReaders.source, supplyChains, s.log)

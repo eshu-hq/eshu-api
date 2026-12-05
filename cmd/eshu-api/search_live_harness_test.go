@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +16,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/searchread"
@@ -167,7 +168,7 @@ type searchLiveInstance struct {
 	logs     *bytes.Buffer
 }
 
-func bootSearchLiveServer(t *testing.T, roleDSN, coreURL string, computeOn bool, env map[string]string) (*searchLiveInstance, http.Handler) {
+func bootSearchLiveServer(t *testing.T, db *retireLiveDB, roleDSN, coreURL string, computeOn bool, env, refEnv map[string]string) (*searchLiveInstance, http.Handler) {
 	t.Helper()
 	var logs bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
@@ -186,16 +187,28 @@ func bootSearchLiveServer(t *testing.T, roleDSN, coreURL string, computeOn bool,
 	}
 
 	var coreHits atomic.Int64
-	refPool := openContentReferencePool(t, roleDSN)
-	refMux, err := buildSearchMux(getenv, searchLiveSharedSecret, refPool, nil, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	refPool := openContentReferencePool(t, db.dsn("", "", map[string]string{"sslmode": "disable"}))
+	refGetenv := bootEnv(refEnv)
+	discard := slog.New(slog.DiscardHandler)
+	audit := coreserve.NewGovernanceAuditStore(refPool, nil, discard)
+	refMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+		DB:                        refPool,
+		Getenv:                    refGetenv,
+		APIKey:                    searchLiveSharedSecret,
+		AuthEnforcementConfigured: true,
+		Governance:                coreserve.GovernanceStatusConfigFromEnv(refGetenv, true),
+		GovernanceAudit:           coreserve.NewGovernanceAuditAppender(audit),
+		Logger:                    discard,
+		Profile:                   searchProductionProfile,
+	})
 	if err != nil {
-		t.Fatalf("buildSearchMux reference: %v", err)
+		t.Fatalf("coreserve.NewCoreServeMux reference: %v", err)
 	}
 	wrappedRef := coreAPIChain(refMux, api.DefaultV0Sunset)
 	if coreURL == "" {
 		refServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			coreHits.Add(1)
-			refMux.ServeHTTP(w, r)
+			wrappedRef.ServeHTTP(w, r)
 		}))
 		t.Cleanup(refServer.Close)
 		coreURL = refServer.URL
@@ -249,20 +262,60 @@ func assertSearchByteParity(t *testing.T, loc, ref *httptest.ResponseRecorder, l
 	}
 }
 
-func parseTruthFreshness(t *testing.T, body []byte, isEnvelope bool) (state, cause string) {
+func parseSearchPayload(t *testing.T, body []byte, isEnvelope bool) (payload, truth map[string]any) {
 	t.Helper()
 	var doc map[string]any
 	if err := json.Unmarshal(body, &doc); err != nil {
 		t.Fatalf("unmarshal response %q: %v", string(body), err)
 	}
-	var truth map[string]any
 	if isEnvelope {
-		truth, _ = doc["truth"].(map[string]any)
-	} else {
-		truth, _ = doc["truth"].(map[string]any)
+		if errVal, hasErr := doc["error"]; !hasErr || errVal != nil {
+			t.Fatalf("envelope missing error=null: %q", string(body))
+		}
+		data, ok := doc["data"].(map[string]any)
+		if !ok {
+			t.Fatalf("envelope missing data object: %q", string(body))
+		}
+		truthObj, ok := doc["truth"].(map[string]any)
+		if !ok {
+			t.Fatalf("envelope missing truth object: %q", string(body))
+		}
+		return data, truthObj
 	}
-	freshness, _ := truth["freshness"].(map[string]any)
+	if _, hasData := doc["data"]; hasData {
+		t.Fatalf("plain JSON unexpectedly carries envelope data field: %q", string(body))
+	}
+	if _, hasTruth := doc["truth"]; hasTruth {
+		t.Fatalf("plain JSON unexpectedly carries envelope truth field: %q", string(body))
+	}
+	if _, ok := doc["retrieval_state"].(string); !ok {
+		t.Fatalf("plain JSON missing retrieval_state: %q", string(body))
+	}
+	return doc, nil
+}
+
+func parseTruthFreshness(t *testing.T, body []byte, isEnvelope bool) (state, cause string) {
+	t.Helper()
+	_, truth := parseSearchPayload(t, body, isEnvelope)
+	if !isEnvelope {
+		return "", ""
+	}
+	freshness, ok := truth["freshness"].(map[string]any)
+	if !ok {
+		t.Fatalf("envelope truth missing freshness object: %q", string(body))
+	}
 	state, _ = freshness["state"].(string)
 	cause, _ = freshness["cause"].(string)
 	return state, cause
+}
+
+func parseSearchRetrieval(t *testing.T, body []byte, isEnvelope bool) (retrievalState string, resultsLen int) {
+	t.Helper()
+	payload, _ := parseSearchPayload(t, body, isEnvelope)
+	retrievalState, _ = payload["retrieval_state"].(string)
+	results, ok := payload["results"].([]any)
+	if !ok {
+		t.Fatalf("payload missing results array: %q", string(body))
+	}
+	return retrievalState, len(results)
 }

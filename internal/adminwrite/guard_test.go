@@ -171,7 +171,10 @@ const adminwriteImportPath = "github.com/eshu-hq/eshu-api/internal/adminwrite"
 // through OpenPinnedWith and reuses ConnectReason, ConnectReasons,
 // and ErrNotPrimary (epic eshu-hq/eshu-api#69, #268); it opens no
 // writer pool.
-var allowedOutsideImporters = map[string]bool{"internal/authwrite": true, "internal/failureread": true, "internal/deltaunionread": true, "internal/supplyread": true, "internal/codeflowread": true, "internal/supplywrite": true, "internal/statusread": true, "internal/impactread": true, "internal/repositoriesread": true, "internal/codecontentread": true, "internal/findingsread": true, "internal/packageregistryread": true, "internal/contentread": true, "internal/manifestread": true}
+// internal/searchread opens the semantic search reader pool through
+// OpenPinnedWith and reuses ConnectReason, ConnectReasons, and
+// ErrNotPrimary (eshu-hq/eshu-api#441); it opens no writer pool.
+var allowedOutsideImporters = map[string]bool{"internal/authwrite": true, "internal/failureread": true, "internal/deltaunionread": true, "internal/supplyread": true, "internal/codeflowread": true, "internal/supplywrite": true, "internal/statusread": true, "internal/impactread": true, "internal/repositoriesread": true, "internal/codecontentread": true, "internal/findingsread": true, "internal/packageregistryread": true, "internal/contentread": true, "internal/manifestread": true, "internal/searchread": true}
 
 // allowedOutsideImporterFiles lists repo-relative files (slash-separated)
 // that may import the package. The admin mutation lane boot
@@ -233,6 +236,8 @@ func TestOutsideImporterAllowlistIsNarrow(t *testing.T) {
 		"internal/contentread/sub/x.go":                            false,
 		"internal/manifestread/pool.go":                            true,
 		"internal/manifestread/sub/x.go":                           false,
+		"internal/searchread/pool.go":                              true,
+		"internal/searchread/sub/x.go":                             false,
 		"cmd/eshu-api/main.go":                                     false,
 		"cmd/eshu-api/boot.go":                                     false,
 		"cmd/eshu-api/admin_mut_workflow_retire_unclaimed_boot.go": false,

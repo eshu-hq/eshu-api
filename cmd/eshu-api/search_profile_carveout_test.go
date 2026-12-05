@@ -10,8 +10,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/eshu-hq/eshu-api/api"
 )
 
 func TestSearchGateGetenvAllowlistsOnlyLocalEmbedder(t *testing.T) {
@@ -96,7 +94,7 @@ func TestBuildSearchMuxCarveoutAndAutoHashWithProfilesWithheld(t *testing.T) {
 	}
 
 	// Verify production query profile constant matches api contract.
-	if string(searchProductionProfile) != api.DefaultV0Sunset && string(searchProductionProfile) != "production" {
+	if string(searchProductionProfile) != "production" {
 		t.Fatalf("searchProductionProfile = %q", searchProductionProfile)
 	}
 }

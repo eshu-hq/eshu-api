@@ -64,9 +64,10 @@ const contentQueryProfileEnv = "ESHU_QUERY_PROFILE"
 type contentMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error)
 
 // applyContentCompute reads the seven content compute flags once at
-// boot and wires the lane. It runs after the package-registry reader;
-// its pool joins the primary line as the fourteenth and last term, so
-// its joint check is the final full-sum validation.
+// boot and wires the lane. It runs after the package-registry reader
+// and before the semantic search reader; its pool joins the primary
+// line as the fourteenth term, so its joint check validates the
+// fourteen-term prefix ahead of the search lane.
 //
 //   - Every flag OFF (default): only the seven flags are read; the
 //     pool source and the mux builder are never called, and every

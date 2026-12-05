@@ -51,9 +51,8 @@ func TestSemanticSearchComputeLive(t *testing.T) {
 	})
 
 	t.Run("blank embedder matrix matches reference core mux", func(t *testing.T) {
-		dest, refMux := bootSearchLiveServer(t, roleDSN, "", true, map[string]string{
-			searchEmbedderEnv: "",
-		})
+		blankEnv := map[string]string{searchEmbedderEnv: ""}
+		dest, refMux := bootSearchLiveServer(t, db, roleDSN, "", true, blankEnv, blankEnv)
 		for _, tc := range []struct {
 			mode       string
 			wantCode   int
@@ -83,10 +82,10 @@ func TestSemanticSearchComputeLive(t *testing.T) {
 
 	t.Run("provider profiles set with blank embedder returns uniform local 503 and zero egress", func(t *testing.T) {
 		beforeEgress := egressHits.Load()
-		dest, _ := bootSearchLiveServer(t, roleDSN, "", true, map[string]string{
+		dest, _ := bootSearchLiveServer(t, db, roleDSN, "", true, map[string]string{
 			searchProviderProfiles: profilesJSON,
 			searchEmbedderEnv:      "",
-		})
+		}, nil)
 		for _, mode := range []string{"keyword", "hybrid", "semantic"} {
 			body := `{"query":"token","repo_id":"` + searchLiveRepoID + `","mode":"` + mode + `","limit":10,"timeout_ms":5000}`
 			rec := serveSearchRequest(dest.handler, body, api.EnvelopeMIME, auth)
@@ -101,12 +100,14 @@ func TestSemanticSearchComputeLive(t *testing.T) {
 
 	t.Run("local_hash and auto_hash freshness state machine and parity", func(t *testing.T) {
 		for _, tc := range []struct {
-			name string
-			env  map[string]string
+			name   string
+			env    map[string]string
+			refEnv map[string]string
 		}{
 			{
-				name: "local_hash",
-				env:  map[string]string{searchEmbedderEnv: "local_hash"},
+				name:   "local_hash",
+				env:    map[string]string{searchEmbedderEnv: "local_hash"},
+				refEnv: map[string]string{searchEmbedderEnv: "local_hash"},
 			},
 			{
 				name: "auto_hash with provider profiles withheld",
@@ -114,6 +115,7 @@ func TestSemanticSearchComputeLive(t *testing.T) {
 					searchEmbedderEnv:      "auto_hash",
 					searchProviderProfiles: profilesJSON,
 				},
+				refEnv: map[string]string{searchEmbedderEnv: "local_hash"},
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -138,20 +140,33 @@ func TestSemanticSearchComputeLive(t *testing.T) {
 				}
 				for _, st := range states {
 					setSearchFreshnessState(t, db, st.watermark, st.materialized, st.projState, st.projRev, st.vecState, st.vecRev)
-					dest, refMux := bootSearchLiveServer(t, roleDSN, "", true, tc.env)
+					dest, refMux := bootSearchLiveServer(t, db, roleDSN, "", true, tc.env, tc.refEnv)
 					for _, mode := range []string{"keyword", "hybrid", "semantic"} {
 						body := `{"query":"bearer token","repo_id":"` + searchLiveRepoID + `","mode":"` + mode + `","limit":10,"timeout_ms":5000}`
 						for _, accept := range []string{"application/json", api.EnvelopeMIME} {
+							isEnvelope := accept == api.EnvelopeMIME
 							loc := serveSearchRequest(dest.handler, body, accept, auth)
 							ref := serveSearchRequest(refMux, body, accept, auth)
 							if loc.Code != http.StatusOK {
 								t.Fatalf("%s/%s status=%d (%s); want 200", st.label, mode, loc.Code, loc.Body.String())
 							}
 							assertSearchByteParity(t, loc, ref, st.label+"/"+mode+"/"+accept)
-							if accept != api.EnvelopeMIME {
+							gotRetrieval, gotResults := parseSearchRetrieval(t, loc.Body.Bytes(), isEnvelope)
+							if gotResults == 0 {
+								t.Fatalf("%s/%s/%s returned empty results; want active results: %s", st.label, mode, accept, loc.Body.String())
+							}
+							wantRetrieval := map[string]string{
+								"keyword":  "keyword_only",
+								"hybrid":   "hybrid_active",
+								"semantic": "semantic_active",
+							}[mode]
+							if gotRetrieval != wantRetrieval {
+								t.Fatalf("%s/%s/%s retrieval_state=%q; want %q (%s)", st.label, mode, accept, gotRetrieval, wantRetrieval, loc.Body.String())
+							}
+							gotState, gotCause := parseTruthFreshness(t, loc.Body.Bytes(), isEnvelope)
+							if !isEnvelope {
 								continue
 							}
-							gotState, gotCause := parseTruthFreshness(t, loc.Body.Bytes(), true)
 							if mode == "keyword" {
 								if gotState != "fresh" || gotCause != "" {
 									t.Fatalf("%s keyword truth=(%q,%q); want (fresh,'')", st.label, gotState, gotCause)
@@ -174,7 +189,8 @@ func TestSemanticSearchComputeLive(t *testing.T) {
 
 	t.Run("metrics, foreign credential relay, keyless 401, and OFF rollback", func(t *testing.T) {
 		setSearchFreshnessState(t, db, true, time.Now().UTC().Add(-15*time.Second), "ready", 1, "ready", 1)
-		destON, _ := bootSearchLiveServer(t, roleDSN, "", true, map[string]string{searchEmbedderEnv: "local_hash"})
+		localHashEnv := map[string]string{searchEmbedderEnv: "local_hash"}
+		destON, _ := bootSearchLiveServer(t, db, roleDSN, "", true, localHashEnv, localHashEnv)
 
 		metricsRec := httptest.NewRecorder()
 		destON.handler.ServeHTTP(metricsRec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
@@ -202,7 +218,7 @@ func TestSemanticSearchComputeLive(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "relayed": true})
 		}))
 		t.Cleanup(refMuxServer.Close)
-		destOFF, _ := bootSearchLiveServer(t, roleDSN, refMuxServer.URL, false, map[string]string{searchEmbedderEnv: "local_hash"})
+		destOFF, _ := bootSearchLiveServer(t, db, roleDSN, refMuxServer.URL, false, localHashEnv, nil)
 		recOFF := serveSearchRequest(destOFF.handler, `{"query":"token","repo_id":"`+searchLiveRepoID+`","limit":10,"timeout_ms":5000}`, api.EnvelopeMIME, auth)
 		if recOFF.Code != http.StatusOK || coreCalls.Load() != 1 || !strings.Contains(recOFF.Body.String(), `"relayed":true`) {
 			t.Fatalf("OFF rollback status=%d calls=%d body=%s", recOFF.Code, coreCalls.Load(), recOFF.Body.String())

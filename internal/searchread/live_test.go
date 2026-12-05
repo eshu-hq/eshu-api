@@ -67,14 +67,7 @@ func TestSemanticSearchReadGrantsLive(t *testing.T) {
 			`CREATE TABLE public.unauthorized_search_write (i int)`,
 		}
 		for _, stmt := range writes {
-			_, err := readerDB.ExecContext(ctx, stmt)
-			if err == nil {
-				t.Fatalf("write statement %q succeeded; want 42501 permission denied", stmt)
-			}
-			var pgErr *pgconn.PgError
-			if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
-				t.Fatalf("write statement %q error = %v; want SQLSTATE 42501", stmt, err)
-			}
+			assertSQLStateDenied(t, ctx, readerDB, stmt, "write statement "+stmt)
 		}
 	})
 
@@ -82,6 +75,7 @@ func TestSemanticSearchReadGrantsLive(t *testing.T) {
 		if _, err := adminDB.ExecContext(ctx, fmt.Sprintf(`REVOKE USAGE ON SCHEMA public FROM "%s"`, role)); err != nil {
 			t.Fatalf("revoke schema usage: %v", err)
 		}
+		assertSQLStateDenied(t, ctx, readerDB, `SELECT scope_id FROM public.ingestion_scopes LIMIT 0`, "without schema public USAGE")
 		rep, err := Probe(ctx, readerDB)
 		if err != nil {
 			t.Fatalf("Probe without schema USAGE: %v", err)
@@ -98,6 +92,7 @@ func TestSemanticSearchReadGrantsLive(t *testing.T) {
 				if _, err := adminDB.ExecContext(ctx, fmt.Sprintf(`REVOKE SELECT (%s) ON TABLE public.%s FROM "%s"`, col, g.Table, role)); err != nil {
 					t.Fatalf("revoke %s.%s: %v", g.Table, col, err)
 				}
+				assertSQLStateDenied(t, ctx, readerDB, fmt.Sprintf(`SELECT %s FROM public.%s LIMIT 0`, col, g.Table), "revoked "+g.Table+"."+col)
 				rep, err := Probe(ctx, readerDB)
 				if err != nil {
 					t.Fatalf("Probe missing %s.%s: %v", g.Table, col, err)
@@ -200,6 +195,18 @@ func TestSemanticSearchReadGrantsLive(t *testing.T) {
 			t.Fatalf("read-only primary connect check: %v", err)
 		}
 	})
+}
+
+func assertSQLStateDenied(t *testing.T, ctx context.Context, db *sql.DB, stmt, label string) {
+	t.Helper()
+	_, err := db.ExecContext(ctx, stmt)
+	if err == nil {
+		t.Fatalf("%s (%q) succeeded; want SQLSTATE 42501", label, stmt)
+	}
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+		t.Fatalf("%s (%q) error = %v; want SQLSTATE 42501", label, stmt, err)
+	}
 }
 
 func pingShouldFailConnect(ctx context.Context, db *sql.DB) error {

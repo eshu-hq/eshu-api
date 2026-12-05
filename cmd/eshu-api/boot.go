@@ -200,7 +200,7 @@ func (s *server) build() (*boot, error) {
 	// everywhere opens nothing. It runs after the code-flow lanes,
 	// whose pool its joint check budgets with, and before the
 	// status reader, whose joint check sums its demand into its
-	// own prefix of the primary line; the content lane's check is
+	// own prefix of the primary line; the search lane's check is
 	// the final full-sum validation.
 	codeStores := newCodeStoresRuntime(b, srv, os.Getenv, s.log)
 	b.codeStores = codeStores
@@ -343,7 +343,7 @@ func (s *server) build() (*boot, error) {
 	}
 	// #394 secrets lane (dark): ON mounts core's hardcoded-secrets route over the
 	// shared content reader; runs after shared stores, before the status reader
-	// (nine-term prefix; the content lane's fourteen-term check is final).
+	// (nine-term prefix; the search lane's fifteen-term check is final).
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -359,7 +359,7 @@ func (s *server) build() (*boot, error) {
 	// cmd/eshu-api/status_reader_boot.go). It runs before the
 	// impact, repositories, findings, and package-registry readers,
 	// so its joint primary-line check validates its nine-term
-	// prefix; the content lane's check below is the final full-sum
+	// prefix; the search lane's check below is the final full-sum
 	// validation.
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders

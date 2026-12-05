@@ -171,11 +171,19 @@ The content reader pool (`eshu-hq/eshu-api#400`-`#406`, any content
 compute flag on with a valid local embedder value, a blank or
 `production` `ESHU_QUERY_PROFILE`, a shared key and a set
 `ESHU_API_CONTENT_READ_DSN`) registers as `content_read`, adds 2
-at the default ceiling as the fourteenth and last term of the same
-joint primary-line check (55 of 124 at full sibling defaults; it
-validates the full sum), and reuses an earlier lane's providers, the
+at the default ceiling as the fourteenth term of the same
+joint primary-line check (55 of 124 at full sibling defaults; its check
+validates that fourteen-term prefix), and reuses an earlier lane's providers, the
 findings and package-registry readers' included, before building its
 own.
+The semantic search reader pool (`eshu-hq/eshu-api#441`,
+`ESHU_API_SEMANTIC_SEARCH_COMPUTE` on with a valid local embedder value, a
+blank or `production` `ESHU_QUERY_PROFILE`, a shared key, no
+provider-profiles block, and a set `ESHU_API_SEARCH_READ_DSN`) registers as
+`search_read`, adds 2 at the default ceiling as the fifteenth and last
+term of the same joint primary-line check (57 of 124 at full sibling
+defaults; it validates the full sum), and reuses an earlier lane's
+providers, the content reader's included, before building its own.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity
@@ -722,6 +730,32 @@ and `denied`) on the native lane under family `iac`, while keeping
 serve emits two `findings read` `postgresql/read` spans (count and list)
 and never reads or opens Graph/Neo4j (`graph_ready:false` when
 `ESHU_API_SECRETS_IAM_COMPUTE` and `ESHU_API_IAC_COMPUTE` are off).
+
+The flag-on semantic search lane (`ESHU_API_SEMANTIC_SEARCH_COMPUTE`,
+`eshu-hq/eshu-api#441`: `POST /api/v0/search/semantic` and its
+trailing-slash sibling) adds no log line of its own per query; the
+request line files its dispatch outcome under family `semantic_search`
+on the native lane (`local_ok` for every library answer except a `503`,
+`local_503` when `s.core == nil`, unconfigured/probe-failed reader, or
+the provider-profiles block guard, `local_retryable_503` when the 30 s
+request budget expires with nothing written carrying `Retry-After: 1`,
+and `denied` on the family authorizer's deny branch) with
+`core_latency_ms` 0. Its store spans are one `postgresql/read` per
+statement core's reader runs (`search read`, emitted at the pool
+connector), and core's bounded connector also writes `postgres.store.error`
+for failed statements. The search reader pool logs
+`search reader pool configured` (info) with `per_replica_conns` and
+`primary_line_total` at boot, and its schema probe logs
+`search schema probe passed` (info), `search schema probe did not pass;
+semantic search reads left unconfigured` (warn), or
+`search schema probe failed` (warn) with `role` `search reader`,
+`verdict`, `missing` (a count; `reason` on `failed` only), and
+`duration_ms`. The boot logs `semantic search compute lane wired` (info)
+with `library_ready`, or one error line naming the missing piece
+(`enforcement source (shared key)`, `ESHU_SEMANTIC_PROVIDER_PROFILES_JSON`
+with blank embedder, or `missing` reader items). Its gauges and
+`eshu_api_db_pool_connect_failures_total` register under
+`pool="search_read"`.
 Shutdown drain (`eshu-hq/eshu-api#499`) logs at most four kinds of
 line, all closed vocabularies or integers (no DSN, key, or error
 text). `eshu-api drain started` (info) carries `signal` (`SIGTERM`,
@@ -739,7 +773,7 @@ three, since no request was forced.
 began), `abandoned_requests` (still running after the 5 s settle), and
 `drain_budget_ms`; the process then exits `1`. `eshu-api pool close
 timed out` (error) carries `pool` (`otel_providers`, `auth_library_pools`,
-`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `findings_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
+`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `findings_read_pool`, `search_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
 within the 5 s bound. `auth_library_pools` is the auth library session,
 audit, admin read, session write, identity login, identity write, admin write, provider write, provider read, provider probe, SAML login, and OAuth login pools, opened only with `ESHU_API_AUTH_COMPUTE` on
 and one of their DSNs set; it closes last, because pools close in reverse open order and
@@ -758,7 +792,11 @@ the code-flow reader pool, opened only when
 `ESHU_API_CODE_FLOW_TAINT_PATH_COMPUTE` is on and
 `ESHU_API_CODE_FLOW_READ_DSN` is set. `findings_read_pool` is the
 findings reader pool, opened only when a findings compute flag is on
-and `ESHU_API_FINDINGS_READ_DSN` is set. When the reader builds its own
+and `ESHU_API_FINDINGS_READ_DSN` is set. `search_read_pool` is the
+semantic search reader pool, opened only when
+`ESHU_API_SEMANTIC_SEARCH_COMPUTE` is on (with valid embedder/profile,
+shared key, and no provider-profiles block) and
+`ESHU_API_SEARCH_READ_DSN` is set. When the reader builds its own
 OTEL providers (no auth library and no mutation runtime), `otel_providers` is
 opened first and closes after this pool, which closes in reverse open order.
 The storeless G2 local compute lanes (`ESHU_API_SURFACE_INVENTORY_COMPUTE`,
