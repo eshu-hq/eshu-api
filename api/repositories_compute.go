@@ -55,9 +55,23 @@ import (
 // ride the same terminals and the library 404s them exactly as
 // core does today (pinned by the differential parity suites).
 //
-// The catalog row shares the repositories family but never flips
-// in this wave: no leaf names it, and the L0 seam test pins its
-// forward with the flag ON and the library ready.
+// The catalog row shares the repositories family and library mux
+// (graph QueryRunner + probed repositories reader pool), but flips
+// behind its own independent ESHU_API_CATALOG_COMPUTE flag (issue
+// #198, api/repositories_compute_catalog.go). Either flag may be on
+// without flipping the other's routes.
+
+// repositoriesLane holds the shared repositories and catalog compute
+// state on Server (embedded so api/server.go stays under its 500-line
+// cap). Zero value keeps both flags off (byte-identical core forwards).
+type repositoriesLane struct {
+	repositoriesCompute    bool
+	catalogCompute         bool
+	repositoriesLibrary    http.Handler
+	repositoriesGraphReady bool
+	repositoriesDBReady    bool
+	repositoriesBudget     time.Duration
+}
 
 // RepositoriesComputeEnvVar is the repositories compute flag. Read
 // once at boot by cmd/eshu-api; unset or any other value keeps
@@ -161,10 +175,15 @@ func (s *Server) WithRepositoriesDBReady(ready bool) *Server {
 // language-inventory, #267 tree), L4 the three content-B legs
 // (#261 content, #263 coverage, #265 stats), L5 the mixed
 // context leg (#262 context); the story row is not in this picker
-// (it flips behind its own storyReadGate in L6), and the catalog
-// row and every other repositories entry keep the core forward.
+// (it flips behind its own storyReadGate in L6). The catalog row
+// (#198) dispatches to serveRepositoriesCatalogRouted, which
+// switches strictly on s.catalogCompute (never s.repositoriesCompute),
+// while all ten /api/v0/repositories/* cases switch strictly on
+// s.repositoriesCompute.
 func (s *Server) repositoriesWaveTerminal(entry d4Route) http.HandlerFunc {
 	switch entry.Path {
+	case repositoriesCatalogPath:
+		return s.serveRepositoriesCatalogRouted
 	case repositoriesListPath:
 		return s.serveRepositoriesListRouted
 	case repositoriesFreshnessPath:

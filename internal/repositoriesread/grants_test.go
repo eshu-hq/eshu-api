@@ -45,11 +45,10 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 		}
 		rendered = append(rendered, stmt)
 	}
-	// The catalog-only store reads (workload identities, service-catalog
-	// correlations) ride the same fact_records and ingestion_scopes
-	// columns already granted below — column grants cannot distinguish
-	// catalog fact rows — but no wave leaf flips catalog, so no route
-	// serves them (recorded as REQUIRED-never in doc.go).
+	// The catalog store reads (#198, ESHU_API_CATALOG_COMPUTE:
+	// workload identities and service-catalog correlations) ride the
+	// same fact_records, ingestion_scopes, and scope_generations
+	// columns already granted below (0 new grants).
 	want := []string{
 		`GRANT SELECT ("end_line", "entity_id", "entity_name", "entity_type", "indexed_at", "language", "metadata", "relative_path", "repo_id", "source_cache", "start_line") ON TABLE "public"."content_entities" TO "eshu_api_repositories_read"`,
 		`GRANT SELECT ("artifact_type", "commit_sha", "content", "content_hash", "indexed_at", "language", "line_count", "relative_path", "repo_id") ON TABLE "public"."content_files" TO "eshu_api_repositories_read"`,

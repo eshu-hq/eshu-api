@@ -28,6 +28,7 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_STATUS_COMPUTE":        "",
 		"ESHU_API_IMPACT_COMPUTE":        "",
 		"ESHU_API_REPOSITORIES_COMPUTE":  "",
+		"ESHU_API_CATALOG_COMPUTE":       "",
 	},
 	"supply suppression writer": {
 		"ESHU_API_SUPPLY_CHAIN_SUPPRESSION_COMPUTE":   "1",
@@ -51,6 +52,12 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 	},
 	"repositories": {
 		"ESHU_API_REPOSITORIES_COMPUTE":  "1",
+		"ESHU_API_CATALOG_COMPUTE":       "",
+		"ESHU_API_REPOSITORIES_READ_DSN": ":::bogus:::",
+	},
+	"catalog": {
+		"ESHU_API_REPOSITORIES_COMPUTE":  "",
+		"ESHU_API_CATALOG_COMPUTE":       "1",
 		"ESHU_API_REPOSITORIES_READ_DSN": ":::bogus:::",
 	},
 	"findings (documentation flag)": {
@@ -59,6 +66,7 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_STATUS_COMPUTE":       "",
 		"ESHU_API_IMPACT_COMPUTE":       "",
 		"ESHU_API_REPOSITORIES_COMPUTE": "",
+		"ESHU_API_CATALOG_COMPUTE":      "",
 	},
 	"findings (terraform drift flag)": {
 		api.TerraformDriftComputeEnvVar: "1",
@@ -73,6 +81,7 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_STATUS_COMPUTE":       "",
 		"ESHU_API_IMPACT_COMPUTE":       "",
 		"ESHU_API_REPOSITORIES_COMPUTE": "",
+		"ESHU_API_CATALOG_COMPUTE":      "",
 	},
 	// The content reader leg reaches the refusal only through the
 	// production source: deleting the applyContentCompute call, or
