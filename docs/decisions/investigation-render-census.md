@@ -105,6 +105,20 @@ The lane rides behind the untouched `leafbWaveGate` (`api/leafb_terminate.go:128
   with local `503 unconfigured`.
 - **Time bound**: Bounded end-to-end by `api.WaveComputeRequestBudget` (30 s).
 
+### Shared-key identity lookup & zero-audit carve-out (#69)
+
+Because `coreserve.MountInvestigationPacketRender` mounts a bare handler with no auth guard or governance-audit sink and `leafbWaveGate` only constant-time-compares the shared key, the local lane performs no PostgreSQL identity-token lookup and writes zero governance-audit rows. By contrast, `eshu-core`'s `authMiddleware` (`internal/query/auth.go`) runs `ResolveScopedToken` before comparing the shared key. Accordingly, parity for shared-key callers excludes three cases:
+
+1. **Identity store unavailable**: `eshu-core` answers `503` and records a `DecisionUnavailable` governance-audit row; the local lane continues serving `200` (or the handler's normal validation status) with zero audit rows.
+2. **Other identity-store resolution error**: `eshu-core` answers `401` and records a denial audit row; the local lane continues serving locally with zero audit rows.
+3. **Shared key also issued as a scoped token**: `eshu-core` resolves and serves the request as that scoped principal; the local lane treats it as the shared-key principal.
+
+**Pre-live enablement checks** (required before flipping `ESHU_API_INVESTIGATION_PACKET_RENDER_COMPUTE` on in any live environment):
+- Confirm owner acceptance of the `#69` shared-key identity-lookup / zero-audit carve-out for this route.
+- Verify the active shared key hash is absent from the PostgreSQL identity token table and the shared key value is absent from `ESHU_SCOPED_TOKENS_FILE`.
+- Confirm operator alerting is active on `DecisionUnavailable` / `eshu_dp_auth_identity_store_unavailable_total` on `eshu-core`.
+- Verify `ESHU_API_V0_SUNSET_DATE` matches `eshu-core` where sunset headers are compared.
+
 ## Verification evidence
 
 - **Boot and wave-lane tests (`cmd/eshu-api/investigation_render_boot_test.go`, `cmd/eshu-api/wave_lanes_boot_test.go`)**:
@@ -116,10 +130,11 @@ The lane rides behind the untouched `leafbWaveGate` (`api/leafb_terminate.go:128
   - `go test -race -count=1 ./api -run 'TestInvestigationPacketRender|TestWaveCompute'`: PASS.
   - Byte-identical parity (status, headers, body) against both standalone
     `coreserve.MountInvestigationPacketRender` and flag-OFF core forward across
-    16 request shapes x 2 `Accept` modes (`""` and `application/eshu.envelope+json`):
-    default JSON, explicit JSON, Markdown, HTML, `/api/v1/` aliases, trailing-slash
-    `404`, `400` validation failures (empty body, malformed JSON, unknown field,
-    trailing JSON, missing `packet_id`, invalid format), and `413` > 1 MiB body.
+    19 request shapes x 2 `Accept` modes (`""` and `application/eshu.envelope+json`,
+    38 requests total): default JSON, explicit JSON, canonical `"md"`, `" MD "`,
+    `"markdown"` alias, HTML, `/api/v1/` aliases, trailing-slash `404`, `400`
+    validation failures (empty body, malformed JSON, unknown field, trailing
+    JSON, missing `packet_id`, invalid format), and `413` > 1 MiB body.
   - Zero-egress proof: `InstallCoreCallCounter` and `http.DefaultTransport`
     tripwire both remain at `0`.
 - **Latency benchmark (`go test -run '^$' -bench '^BenchmarkInvestigationPacketRenderLocal$' -benchmem -count=1 ./api`, `linux/arm64`)**:
