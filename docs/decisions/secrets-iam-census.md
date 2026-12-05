@@ -402,7 +402,11 @@ compares the flag-on relay with the flag-off forward (status, headers,
 body) for a scoped bearer and a browser session on two routes, and
 `TestSecretsIAMFlagOnRelayPreservation`
 (`api/secretsiam_zero_test.go`) pins that the flag-on gate relays
-them on every flipped route.
+them on every flipped list route. For posture-summary the
+counterparts are `TestSecretsIAMSummaryParityRelayClasses`
+(`api/secretsiam_summary_parity_test.go`) and
+`TestSecretsIAMSummaryFlagOnRelayPreservation`
+(`api/secretsiam_summary_zero_test.go`).
 
 Live differential over PostgreSQL: `TestFindingsReaderLive`
 (`cmd/eshu-api/secretsiam_reader_live_parity_test.go`, CI job
