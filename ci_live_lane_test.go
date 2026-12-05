@@ -21,7 +21,7 @@ import (
 // out of a job so each lane's guards stay thin callers.
 var (
 	livePkgsLine = regexp.MustCompile(`(?m)^pkgs=\(([^)\n]+)\)$`)
-	liveRunLine  = regexp.MustCompile(`(?m)^go test -race "\$\{pkgs\[@\]\}" -run '([^']+)'(?: -skip '([^']+)')? -count=1 -timeout 5m -v `)
+	liveRunLine  = regexp.MustCompile(`(?m)^go test -race "\$\{pkgs\[@\]\}" -run '([^']+)'(?: -skip '([^']+)')? -count=1 -timeout (?:5|10)m -v `)
 )
 
 // liveLane is one job's parsed live-proof selection: the packages its
