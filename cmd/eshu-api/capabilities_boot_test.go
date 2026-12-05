@@ -153,9 +153,6 @@ func TestApplyCapabilitiesComputeRefusesBrokenScopedRegistry(t *testing.T) {
 	if !strings.Contains(err.Error(), api.CapabilitiesComputeEnvVar) {
 		t.Errorf("err = %v, want error naming %s", err, api.CapabilitiesComputeEnvVar)
 	}
-	if mux, libErr := buildCapabilitiesLibrary(env, "key", discardLog()); libErr == nil || mux != nil {
-		t.Errorf("buildCapabilitiesLibrary = (%v, %v), want (nil, error)", mux, libErr)
-	}
 }
 
 // TestBootCapabilitiesComputeOnOpensZeroPools drives server.build()

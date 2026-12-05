@@ -38,8 +38,9 @@ const capabilitiesQueryProfile = coreserve.QueryProfile("production")
 //     and callers get the gate's standing 401 on an empty key (or the
 //     defense-in-depth local 503 if reached directly). With an
 //     enforcement source, the store-free production-profile mux builds
-//     with Getenv: nil (so unrelated environment variables never fail
-//     mux construction) and attaches to srv. Values are never logged.
+//     with an empty Getenv allowlist (so unrelated environment variables
+//     never fail mux construction) and attaches to srv. Values are never
+//     logged.
 func applyCapabilitiesCompute(srv *api.Server, getenv func(string) string, apiKey string, chains *supplyChainChainSource, log *slog.Logger) error {
 	on := api.CapabilitiesComputeEnabled(getenv)
 	srv.WithCapabilitiesCompute(on)
@@ -63,7 +64,7 @@ func applyCapabilitiesCompute(srv *api.Server, getenv func(string) string, apiKe
 	if err != nil {
 		return err
 	}
-	srv.WithCapabilitiesCompute(true).WithCapabilitiesLibrary(mux)
+	srv.WithCapabilitiesLibrary(mux)
 	log.Info("capabilities compute lane wired",
 		"flag", api.CapabilitiesComputeEnvVar,
 		"request_budget_ms", api.CapabilitiesRequestBudget.Milliseconds())
@@ -71,14 +72,14 @@ func applyCapabilitiesCompute(srv *api.Server, getenv func(string) string, apiKe
 }
 
 // buildCapabilitiesMux builds the store-free capabilities coreserve
-// mux: DB, Graph, Getenv, and GovernanceAudit stay nil, Profile is
-// pinned to production, and credentials judge through the shared
-// scoped-token chain.
+// mux: DB, Graph, and GovernanceAudit stay nil, Getenv is an explicit
+// empty allowlist, Profile is pinned to production, and credentials
+// judge through the shared scoped-token chain.
 func buildCapabilitiesMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, log *slog.Logger) (http.Handler, error) {
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
-		Getenv:                    nil,
+		Getenv:                    func(string) string { return "" },
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,
@@ -91,15 +92,4 @@ func buildCapabilitiesMux(scoped *coreserve.ScopedTokenAuth, getenv func(string)
 		return nil, fmt.Errorf("eshu-api: %s on: capabilities library mux: %w", api.CapabilitiesComputeEnvVar, err)
 	}
 	return mux, nil
-}
-
-// buildCapabilitiesLibrary builds the scoped-token chain plus the
-// store-free capabilities mux in one call for boot parity tests; a nil
-// mux with no error is the no-enforcement-source outcome.
-func buildCapabilitiesLibrary(getenv func(string) string, apiKey string, log *slog.Logger) (http.Handler, error) {
-	scoped, err := supplyChainChain(nil, getenv, apiKey, log, api.CapabilitiesComputeEnvVar)
-	if err != nil || scoped == nil {
-		return nil, err
-	}
-	return buildCapabilitiesMux(scoped, getenv, apiKey, log)
 }
