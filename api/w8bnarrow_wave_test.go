@@ -4,6 +4,10 @@
 package api
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -44,5 +48,121 @@ func TestW8bNarrowWaveFrozen(t *testing.T) {
 		if w8bNarrowWave[i] != w {
 			t.Errorf("w8bNarrowWave[%d] = %+v, want %+v: move the wave, the ownership note, and the fragment together", i, w8bNarrowWave[i], w)
 		}
+	}
+}
+
+// TestW8bNarrowWaveTerminalSelector pins the extracted terminal seam:
+// every one of the 15 frozen w8bNarrowWave entries (including the
+// upcoming local-compute targets /api/v0/graph/entities,
+// /api/v0/dependencies, and /api/v0/codeowners/ownership) returns a
+// non-nil handler preserving exact core-forward termination on the
+// native lane.
+func TestW8bNarrowWaveTerminalSelector(t *testing.T) {
+	t.Parallel()
+
+	seen := make(map[string]bool, len(w8bNarrowWave))
+	for _, entry := range w8bNarrowWave {
+		seen[entry.Path] = true
+		entry := entry
+		t.Run(entry.Method+" "+entry.Path, func(t *testing.T) {
+			t.Parallel()
+
+			core := &stubCore{status: http.StatusOK, body: `{"ok":true,"seam":"w8bnarrow"}`}
+			mux := http.NewServeMux()
+			mux.Handle("/", core.handler())
+			upstream := newLingerServer(t, mux)
+			defer upstream.Close()
+
+			tel := NewTelemetry(nil)
+			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+
+			term := srv.w8bNarrowWaveTerminal(entry)
+			if term == nil {
+				t.Fatalf("w8bNarrowWaveTerminal(%s %s) = nil, want serveW8bNarrowTerminated", entry.Method, entry.Path)
+			}
+
+			reqPath := strings.ReplaceAll(entry.Path, "{incident_id}", "abc123")
+			reqBody := ""
+			if entry.Method == http.MethodPost {
+				reqBody = `{}`
+			}
+			rec := httptest.NewRecorder()
+			term(rec, w8bNarrowAuthedReq(entry.Method, reqPath, reqBody))
+
+			res := rec.Result()
+			if res.StatusCode != http.StatusOK {
+				t.Fatalf("status = %d, want 200 from core forward", res.StatusCode)
+			}
+			gotBody, err := io.ReadAll(res.Body)
+			if err != nil {
+				t.Fatalf("read body: %v", err)
+			}
+			if string(gotBody) != `{"ok":true,"seam":"w8bnarrow"}` {
+				t.Errorf("body = %q, want core bytes untouched", gotBody)
+			}
+			if core.hits != 1 {
+				t.Fatalf("core hits = %d, want 1", core.hits)
+			}
+			if core.lastMethod != entry.Method {
+				t.Errorf("upstream method = %q, want %q", core.lastMethod, entry.Method)
+			}
+			if core.lastPath != reqPath {
+				t.Errorf("upstream path = %q, want %q", core.lastPath, reqPath)
+			}
+			if core.lastAuth != "Bearer "+skeletonTestKey {
+				t.Errorf("upstream auth = %q, want shared-key credential intact", core.lastAuth)
+			}
+			if core.lastBody != reqBody {
+				t.Errorf("upstream body = %q, want %q", core.lastBody, reqBody)
+			}
+
+			snap := tel.snapshot()
+			if got := snap.authorizer[entry.Family][decisionAllow]; got != 1 {
+				t.Errorf("authorizer[%s][allow] = %d, want 1", entry.Family, got)
+			}
+			if got := snap.authorizer[entry.Family][decisionDeny]; got != 0 {
+				t.Errorf("authorizer[%s][deny] = %d, want 0", entry.Family, got)
+			}
+			if got := snap.dispatches[entry.Family][viaNative][outcomeCoreOK]; got != 1 {
+				t.Errorf("dispatches[%s][native][core_ok] = %d, want 1", entry.Family, got)
+			}
+		})
+	}
+
+	for _, required := range []string{
+		"/api/v0/graph/entities",
+		"/api/v0/dependencies",
+		"/api/v0/codeowners/ownership",
+	} {
+		if !seen[required] {
+			t.Errorf("w8bNarrowWave missing expected Wave-2 seam target %q", required)
+		}
+	}
+}
+
+// TestW8bNarrowWaveTerminalUnknownPathTerminates pins the default
+// branch of w8bNarrowWaveTerminal: an unrecognized entry falls
+// through to serveW8bNarrowTerminated (permanent 503 when no core
+// origin is configured).
+func TestW8bNarrowWaveTerminalUnknownPathTerminates(t *testing.T) {
+	t.Parallel()
+
+	srv := NewServer("", skeletonTestKey)
+	term := srv.w8bNarrowWaveTerminal(w8bNarrowRoute{
+		Method: http.MethodGet,
+		Path:   "/api/v0/w8b-narrow/unknown",
+	})
+	if term == nil {
+		t.Fatal("w8bNarrowWaveTerminal(unknown) = nil, want serveW8bNarrowTerminated")
+	}
+
+	rec := httptest.NewRecorder()
+	term(rec, w8bNarrowAuthedReq(http.MethodGet, "/api/v0/w8b-narrow/unknown", ""))
+	res := rec.Result()
+	if res.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503 when core origin is unconfigured", res.StatusCode)
+	}
+	if res.Header.Get("Retry-After") != "" {
+		t.Errorf("Retry-After = %q, want empty (permanent 503)", res.Header.Get("Retry-After"))
 	}
 }
