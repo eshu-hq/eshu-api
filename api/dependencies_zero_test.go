@@ -18,10 +18,14 @@ package api
 // and proof that all 14 sibling w8bNarrowWave routes remain untouched.
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
@@ -362,10 +366,10 @@ func TestDependenciesFlagOnAuthMatrix(t *testing.T) {
 	})
 }
 
-// TestDependenciesFlagOffAndSiblingsUntouched pins that flipping
+// TestDependenciesFlagOnLeavesSiblingsUntouched pins that flipping
 // ESHU_API_DEPENDENCIES_COMPUTE ON affects only GET /api/v0/dependencies
 // and leaves all 14 sibling w8bNarrowWave routes forwarding to core.
-func TestDependenciesFlagOffAndSiblingsUntouched(t *testing.T) {
+func TestDependenciesFlagOnLeavesSiblingsUntouched(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
@@ -395,5 +399,91 @@ func TestDependenciesFlagOffAndSiblingsUntouched(t *testing.T) {
 	}
 	if library.callCount() != 0 {
 		t.Errorf("dependencies library called %d times by sibling routes, want 0", library.callCount())
+	}
+}
+
+// TestDependenciesCallerDeadlineAndCancelPolicy pins the WithCoreCallerDeadline
+// classification contract end to end through the dependencies lane:
+// (a) an expired caller/handler deadline returns core's fixed 500 (not 504
+// and not the seam's 503), (b) server-side ErrGraphReadDeadline returns 504,
+// and (c) client cancellation returns 499 — all with zero core contact.
+func TestDependenciesCallerDeadlineAndCancelPolicy(t *testing.T) {
+	t.Parallel()
+
+	t.Run("expired caller deadline returns core 500", func(t *testing.T) {
+		t.Parallel()
+		srv, _, core, counter := depsServer(t, depsSeededMux(t, &depsGraphFake{block: true}), true)
+		srv.WithDependenciesBudget(50 * time.Millisecond)
+		handler := srv.Handler(DefaultV0Sunset)
+
+		start := time.Now()
+		rec := serveDeps(handler, dependenciesPath+"?limit=10", "", nil)
+		if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "dependency graph read failed") {
+			t.Fatalf("expired budget in graph leg = %d %q, want core fixed 500", rec.Code, rec.Body.String())
+		}
+		if elapsed := time.Since(start); elapsed > 2*time.Second {
+			t.Fatalf("returned after %v, want short caller deadline to stop graph leg", elapsed)
+		}
+
+		// Also pin a plain caller-supplied context deadline shorter than the seam budget.
+		srv2, handler2, core2, counter2 := depsServer(t, depsSeededMux(t, &depsGraphFake{block: true}), true)
+		_ = srv2
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		defer cancel()
+		req := authedRequest(http.MethodGet, dependenciesPath+"?limit=10").WithContext(ctx)
+		rec2 := httptest.NewRecorder()
+		handler2.ServeHTTP(rec2, req)
+		if rec2.Code != http.StatusInternalServerError || !strings.Contains(rec2.Body.String(), "dependency graph read failed") {
+			t.Fatalf("expired caller context = %d %q, want core fixed 500", rec2.Code, rec2.Body.String())
+		}
+		if core.hits != 0 || core2.hits != 0 {
+			t.Errorf("core hits = (%d, %d), want (0, 0)", core.hits, core2.hits)
+		}
+		counter.AssertZero(t, "dependencies expired budget 500")
+		counter2.AssertZero(t, "dependencies expired caller deadline 500")
+	})
+
+	t.Run("server-side ErrGraphReadDeadline returns 504", func(t *testing.T) {
+		t.Parallel()
+		deadlineErr := &graphread.ReadError{Sentinel: apilibadmin.ErrGraphReadDeadline, Reason: "deadline"}
+		_, handler, core, counter := depsServer(t, depsSeededMux(t, &depsGraphFake{err: deadlineErr}), true)
+		rec := serveDeps(handler, dependenciesPath+"?limit=10", "", nil)
+		if rec.Code != http.StatusGatewayTimeout {
+			t.Fatalf("server-side deadline = %d %q, want 504", rec.Code, rec.Body.String())
+		}
+		if core.hits != 0 {
+			t.Errorf("core hits = %d, want 0", core.hits)
+		}
+		counter.AssertZero(t, "dependencies server-side deadline 504")
+	})
+
+	t.Run("client cancellation returns 499", func(t *testing.T) {
+		t.Parallel()
+		_, handler, core, counter := depsServer(t, depsSeededMux(t, &depsGraphFake{block: true}), true)
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		req := authedRequest(http.MethodGet, dependenciesPath+"?limit=10").WithContext(ctx)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != 499 {
+			t.Fatalf("client cancel = %d %q, want 499", rec.Code, rec.Body.String())
+		}
+		if core.hits != 0 {
+			t.Errorf("core hits = %d, want 0", core.hits)
+		}
+		counter.AssertZero(t, "dependencies client cancel 499")
+	})
+}
+
+// TestDependenciesComputeEnabledNilGetenv pins that a nil getenv falls
+// back to os.Getenv. Not parallel: uses t.Setenv.
+func TestDependenciesComputeEnabledNilGetenv(t *testing.T) {
+	t.Setenv(DependenciesComputeEnvVar, "")
+	if DependenciesComputeEnabled(nil) {
+		t.Fatal("DependenciesComputeEnabled(nil) with unset env = true, want false")
+	}
+	t.Setenv(DependenciesComputeEnvVar, "true")
+	if !DependenciesComputeEnabled(nil) {
+		t.Fatal("DependenciesComputeEnabled(nil) with true env = false, want true")
 	}
 }

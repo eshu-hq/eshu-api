@@ -39,11 +39,12 @@ const (
 //     lane stays unmounted, logs one error-level line, and opens no graph.
 //   - ON with an enforcement source asks the shared graphReadRuntime:
 //     invalid graph config refuses the boot under this flag; absent graph
-//     config logs the missing piece and wires the lane degraded
-//     (graphReady=false, so flag-ON calls answer the dest local 503 and
-//     never relay). With the graph open, the mux builds over its shared
-//     QueryRunner (DB: nil, Getenv: nil, GovernanceAudit: nil). Values are
-//     never logged.
+//     config logs the missing piece, skips mux allocation, and wires the
+//     lane degraded (graphReady=false, so flag-ON calls answer the dest
+//     local 503 and never relay). With the graph open, the mux builds over
+//     source.QueryRunner().WithCoreCallerDeadline() (DB: nil, explicit
+//     empty Getenv allowlist, GovernanceAudit: nil). Values are never
+//     logged.
 func applyDependenciesCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, chains *supplyChainChainSource, log *slog.Logger) error {
 	on := api.DependenciesComputeEnabled(getenv)
 	srv.WithDependenciesCompute(on)
@@ -74,7 +75,7 @@ func applyDependenciesCompute(srv *api.Server, getenv func(string) string, apiKe
 			return fmt.Errorf("eshu-api: dependencies compute (%s): %w", api.DependenciesComputeEnvVar, err)
 		}
 		if source != nil {
-			runner = source.QueryRunner()
+			runner = source.QueryRunner().WithCoreCallerDeadline()
 		}
 	}
 	graphReady := runner != nil
@@ -82,29 +83,32 @@ func applyDependenciesCompute(srv *api.Server, getenv func(string) string, apiKe
 		log.Error("dependencies compute is on but the graph reads are unconfigured; route answers the local 503",
 			"flag", api.DependenciesComputeEnvVar,
 			"missing", "graph read ("+graphread.EnvURI+")")
+	} else {
+		mux, err := buildDependenciesMuxForFlag(scoped, getenv, apiKey, runner, log, api.DependenciesComputeEnvVar)
+		if err != nil {
+			return err
+		}
+		srv.WithDependenciesLibrary(mux)
 	}
-	mux, err := buildDependenciesMuxForFlag(scoped, getenv, apiKey, runner, log, api.DependenciesComputeEnvVar)
-	if err != nil {
-		return err
-	}
-	srv.WithDependenciesLibrary(mux).WithDependenciesGraphReady(graphReady)
+	srv.WithDependenciesGraphReady(graphReady)
 	log.Info("dependencies compute lane wired",
 		"flag", api.DependenciesComputeEnvVar,
 		"graph_ready", graphReady,
+		"library", graphReady,
 		"request_budget_ms", api.DependenciesRequestBudget.Milliseconds())
 	return nil
 }
 
 // buildDependenciesMuxForFlag builds the graph-only coreserve mux for
 // GET /api/v0/dependencies: DB is explicitly nil, Graph is the shared
-// graphread QueryRunner (nil on the degraded absent-graph build, which
-// the dest seam keeps on local 503 via !graphReady), Getenv is nil
-// (empty allowlist inside coreserve), GovernanceAudit is explicitly nil.
+// graphread QueryRunner with core's caller-deadline policy, Getenv is an
+// explicit empty allowlist (pinned dependency handlers read no env keys),
+// and GovernanceAudit is explicitly nil.
 func buildDependenciesMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, runner coreserve.GraphQuery, log *slog.Logger, flag string) (http.Handler, error) {
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     runner,
-		Getenv:                    nil,
+		Getenv:                    func(string) string { return "" },
 		APIKey:                    apiKey,
 		ScopedTokenResolver:       scoped.Resolver,
 		AuthEnforcementConfigured: scoped.EnforcementConfigured,

@@ -27,7 +27,7 @@ var depsBenchCases = []depsCase{
 func BenchmarkDependenciesLocalRead(b *testing.B) {
 	for _, tc := range depsBenchCases {
 		b.Run(tc.name, func(b *testing.B) {
-			_, handler, core, _ := depsServer(b, depsSeededMux(b, &depsGraphFake{}), true)
+			_, handler, core, _ := depsServer(b, depsSeededMux(b, &depsGraphFake{noRecord: true}), true)
 			if rec := serveDeps(handler, tc.target, "", nil); rec.Code != http.StatusOK || core.hits != 0 {
 				b.Fatalf("warmup local = %d (core=%d), want local 200", rec.Code, core.hits)
 			}

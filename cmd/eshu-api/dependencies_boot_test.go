@@ -6,11 +6,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
@@ -106,12 +108,18 @@ func TestApplyDependenciesComputeGraphAbsentBootsDegraded503(t *testing.T) {
 	b := &boot{}
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "test-key")
+	var coreHits atomic.Int64
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		coreHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(core.Close)
+	srv := api.NewServer(core.URL, "test-key")
 	if err := applyDependenciesCompute(srv, get, "test-key", graph, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want degraded boot", err)
 	}
-	if !strings.Contains(logs.String(), graphread.EnvURI) || !strings.Contains(logs.String(), `"graph_ready":false`) {
-		t.Errorf("logs = %s, want missing %s and graph_ready=false", logs.String(), graphread.EnvURI)
+	if !strings.Contains(logs.String(), graphread.EnvURI) || !strings.Contains(logs.String(), `"graph_ready":false`) || !strings.Contains(logs.String(), `"library":false`) {
+		t.Errorf("logs = %s, want missing %s, graph_ready=false, and library=false", logs.String(), graphread.EnvURI)
 	}
 	if graph.source != nil {
 		t.Error("graph source opened with no graph opt-in")
@@ -128,6 +136,9 @@ func TestApplyDependenciesComputeGraphAbsentBootsDegraded503(t *testing.T) {
 	}
 	if rec.Header().Get("Retry-After") != "" {
 		t.Errorf("Retry-After = %q, want empty on unconfigured 503", rec.Header().Get("Retry-After"))
+	}
+	if hits := coreHits.Load(); hits != 0 {
+		t.Errorf("core hits = %d, want 0 on degraded absent-graph 503", hits)
 	}
 }
 
@@ -155,8 +166,8 @@ func TestApplyDependenciesComputeOnOpensGraphOnlyZeroPG(t *testing.T) {
 		t.Fatal("shared graph source did not open")
 	}
 	t.Cleanup(func() { _ = graph.source.Close(context.Background()) })
-	if !strings.Contains(logs.String(), `"graph_ready":true`) {
-		t.Errorf("logs = %s, want graph_ready=true", logs.String())
+	if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"library":true`) {
+		t.Errorf("logs = %s, want graph_ready=true and library=true", logs.String())
 	}
 	closers := b.closers()
 	if len(closers) != 1 || closers[0].name != graphReadPoolCloser {
@@ -194,4 +205,56 @@ func TestApplyDependenciesComputeReusesSharedGraphRuntime(t *testing.T) {
 	if len(b.closers()) != 1 {
 		t.Errorf("closers = %d, want 1 shared graph_read closer", len(b.closers()))
 	}
+}
+
+// TestApplyDependenciesComputeNilLoggerAndErrors pins the nil-logger
+// fallback and the boot refusal branches for a broken scoped-token
+// registry and a graph open error.
+func TestApplyDependenciesComputeNilLoggerAndErrors(t *testing.T) {
+	t.Parallel()
+
+	t.Run("nil logger falls back to discard", func(t *testing.T) {
+		t.Parallel()
+		get := bootEnv(map[string]string{api.DependenciesComputeEnvVar: "1"})
+		srv := api.NewServer("http://core.invalid", "key")
+		if err := applyDependenciesCompute(srv, get, "key", newGraphReadRuntime(&boot{}, get), nil, nil); err != nil {
+			t.Fatalf("nil logger err = %v, want nil", err)
+		}
+	})
+
+	t.Run("broken scoped token registry refuses boot", func(t *testing.T) {
+		t.Parallel()
+		get := bootEnv(dependenciesEnv(map[string]string{
+			scopedTokensFileEnv: "/nonexistent/scoped-tokens.json",
+		}))
+		b := &boot{}
+		graph := newGraphReadRuntime(b, get)
+		srv := api.NewServer("http://core.invalid", "key")
+		err := applyDependenciesCompute(srv, get, "key", graph, &supplyChainChainSource{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		if err == nil || !strings.Contains(err.Error(), "scoped-token chain") {
+			t.Fatalf("err = %v, want refusal naming scoped-token chain", err)
+		}
+		if graph.source != nil || len(b.closers()) != 0 {
+			t.Errorf("graph opened or closer registered on scoped-token refusal: src=%v closers=%d", graph.source, len(b.closers()))
+		}
+	})
+
+	t.Run("graph open error refuses boot", func(t *testing.T) {
+		t.Parallel()
+		get := bootEnv(dependenciesEnv(nil))
+		b := &boot{}
+		graph := newGraphReadRuntime(b, get)
+		openBoom := errors.New("driver dial setup refused")
+		graph.openSource = func(graphread.Config) (*graphread.Source, error) {
+			return nil, openBoom
+		}
+		srv := api.NewServer("http://core.invalid", "key")
+		err := applyDependenciesCompute(srv, get, "key", graph, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		if !errors.Is(err, openBoom) || !strings.Contains(err.Error(), api.DependenciesComputeEnvVar) {
+			t.Fatalf("err = %v, want %v wrapped under %s", err, openBoom, api.DependenciesComputeEnvVar)
+		}
+		if len(b.closers()) != 0 {
+			t.Errorf("closers = %d, want 0 on graph open error", len(b.closers()))
+		}
+	})
 }

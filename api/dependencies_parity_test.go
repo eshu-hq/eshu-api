@@ -37,9 +37,10 @@ import (
 // respects limit, records every Cypher statement, and injects errors or
 // blocking delays.
 type depsGraphFake struct {
-	err   error
-	empty bool
-	block bool
+	err      error
+	empty    bool
+	block    bool
+	noRecord bool
 
 	mu    sync.Mutex
 	stmts []string
@@ -59,9 +60,11 @@ func (depsGraphSession) Close(context.Context) error { return nil }
 func (s depsGraphSession) Run(ctx context.Context, cypher string, params map[string]any, _ time.Duration) ([]map[string]any, error) {
 	g := s.g
 	g.calls.Add(1)
-	g.mu.Lock()
-	g.stmts = append(g.stmts, cypher)
-	g.mu.Unlock()
+	if !g.noRecord {
+		g.mu.Lock()
+		g.stmts = append(g.stmts, cypher)
+		g.mu.Unlock()
+	}
 	if g.block {
 		<-ctx.Done()
 		return nil, ctx.Err()
@@ -154,7 +157,7 @@ func depsQueryRunner(t testing.TB, fake *depsGraphFake) *graphread.QueryRunner {
 	if err != nil {
 		t.Fatalf("NewQueryRunner: %v", err)
 	}
-	return q
+	return q.WithCoreCallerDeadline()
 }
 
 func depsMux(t testing.TB, graph coreserve.GraphQuery) http.Handler {
@@ -162,7 +165,7 @@ func depsMux(t testing.TB, graph coreserve.GraphQuery) http.Handler {
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     graph,
-		Getenv:                    nil,
+		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
 		GovernanceAudit:           nil,
