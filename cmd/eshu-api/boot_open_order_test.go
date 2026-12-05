@@ -17,6 +17,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/failureread"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/impactread"
+	"github.com/eshu-hq/eshu-api/internal/manifestread"
 	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
 	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
 	"github.com/eshu-hq/eshu-api/internal/statusread"
@@ -59,6 +60,7 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 	{"findings reader", api.SecretsIAMComputeEnvVar, findingsread.DSNEnv, findingsread.MaxConnsEnv, "findings_read", nil},
 	{"package registry reader", api.PackageRegistryComputeEnvVar, packageregistryread.DSNEnv, packageregistryread.MaxConnsEnv, "package_registry_read", nil},
 	{"content reader", api.ContentFilesReadComputeEnvVar, contentread.DSNEnv, contentread.MaxConnsEnv, "content_read", nil},
+	{"manifest reader", api.ManifestComputeEnvVar, manifestread.DSNEnv, manifestread.MaxConnsEnv, "manifest_read", nil},
 }
 
 // TestBootOpenOrderPinsPrimaryLineChecks drives build() with two
