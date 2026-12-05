@@ -12,8 +12,9 @@
 //
 // No boot wiring lives here: the boot step is cmd/eshu-api/incidents_boot.go.
 // It opens this pool only when ESHU_API_INCIDENT_COMPUTE is on, checks the
-// seventeenth poolbudget term, probes the role, and builds the mux only after a
-// compatible probe. When the flag is off, this package is untouched.
+// eighteenth poolbudget term (via Wave 2 reservePrimaryLinePool, ahead of the
+// nineteenth and final codeowners reader), probes the role, and builds the mux
+// only after a compatible probe. When the flag is off, this package is untouched.
 //
 // The reads themselves are core's: the library mux runs core's incident
 // context handler at the pinned parent, so this package keeps no copy of any

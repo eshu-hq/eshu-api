@@ -23,16 +23,19 @@ func (s *Server) g2WaveTerminal(entry g2Route) http.HandlerFunc {
 }
 
 // w8bNarrowWaveTerminal returns the terminal behind w8bNarrowReadGate for
-// one W8b-narrow wave entry: dependenciesPath and graphEntitiesPath
-// dispatch through their dark local-compute routers, Wave 2 compute routes
-// switch per request on their compute flag, and every other row uses
-// serveW8bNarrowTerminated.
+// one W8b-narrow wave entry: opted-in dark local-compute routes
+// (dependenciesPath, graphEntitiesPath, codeownersOwnershipPath) dispatch
+// through their routed handlers, Wave 2 compute routes switch per request on
+// their compute flag, and every other row uses serveW8bNarrowTerminated.
 func (s *Server) w8bNarrowWaveTerminal(entry w8bNarrowRoute) http.HandlerFunc {
 	if entry.Path == dependenciesPath {
 		return s.serveDependenciesRouted
 	}
 	if entry.Path == graphEntitiesPath {
 		return s.serveGraphEntitiesRouted
+	}
+	if entry.Path == codeownersOwnershipPath {
+		return s.serveCodeownersOwnershipRouted
 	}
 	return s.waveComputeTerminal(entry.Method, entry.Path, s.serveW8bNarrowTerminated,
 		authorizeW8bNarrowSharedKey, w8bNarrowFamilyDenyMessage)

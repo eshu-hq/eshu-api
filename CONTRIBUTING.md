@@ -30,8 +30,8 @@ last two dual-store against the job's own throwaway Community
 Neo4j service, which also sets `ESHU_TEST_NEO4J_URI`; same
 fail-on-skip), `live-impact` (the combined dual-store proofs
 `Test*CombinedLive` — `TestImpactCombinedLive`,
-`TestSecretsIAMSummaryCombinedLive`, `TestIaCResourcesCombinedLive`, and
-`TestPackageRegistryCombinedLive` — on their own clock: the real
+`TestSecretsIAMSummaryCombinedLive`, `TestIaCResourcesCombinedLive`,
+`TestPackageRegistryCombinedLive`, and `TestCodeownersCombinedLive` — on their own clock: the real
 boot flag-ON over the job's own throwaway PostgreSQL and Community
 Neo4j services, zero core-origin calls, flag-OFF forward
 control; same fail-on-skip), `live-postgres-content` (the content
@@ -187,7 +187,7 @@ docker run -d --rm --name eshu-api-pg -e POSTGRES_PASSWORD=liveproof \
   -p 127.0.0.1:5432:5432 postgres:18-alpine
 ESHU_TEST_PG_DSN='postgres://postgres:liveproof@localhost:5432/postgres?sslmode=disable' \
 CGO_CFLAGS=-std=gnu17 go test -race -count=1 -run Live -v \
-  ./cmd/eshu-api/ ./internal/adminread/ ./internal/adminwrite/ ./internal/authread/ ./internal/packageregistryread/ ./internal/manifestread/ ./internal/incidentread/ ./internal/correlationsread/
+  ./cmd/eshu-api/ ./internal/adminread/ ./internal/adminwrite/ ./internal/authread/ ./internal/packageregistryread/ ./internal/manifestread/ ./internal/incidentread/ ./internal/correlationsread/ ./internal/codeownersread/
 docker rm -f eshu-api-pg
 ```
 

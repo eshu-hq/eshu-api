@@ -69,10 +69,13 @@ type findingsReaderRuntime struct {
 // package-registry reader lane: its joint check validates the
 // twelve-term prefix (the repositories lane's check becomes a prefix
 // too), the package-registry reader's check validates the
-// thirteen-term prefix, the content reader's check validates the
-// fourteen-term prefix, the semantic search reader's check validates
-// the fifteen-term prefix, and Wave 2's manifest reader sixteen-term
-// check (via reservePrimaryLinePool) is the final full sum.
+// thirteen-term prefix, the content reader's validates the
+// fourteen-term prefix, the semantic search reader's validates the
+// fifteen-term prefix, the Wave 2 manifest reader's validates the
+// sixteen-term prefix, the Wave 2 correlations reader's validates the
+// seventeen-term prefix, the Wave 2 incident reader's validates the
+// eighteen-term prefix, and the codeowners reader's nineteen-term
+// check is the final full sum.
 func newFindingsReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *findingsReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -132,9 +135,9 @@ func (rt *findingsReaderRuntime) findingsPrimaryLine(own int) []primaryLineTerm 
 //  2. Validate the joint primary-line demand of every primary-line pool
 //     the boot opened plus this one. Overflow refuses the boot. This lane
 //     is the twelfth term, so it validates the twelve-term prefix; the
-//     package-registry, content, and semantic search readers open
-//     after it, and Wave 2's manifest reader opens last (via
-//     reservePrimaryLinePool) and validates the full sixteen-term
+//     package-registry, content, semantic search, and Wave 2
+//     manifest/correlations/incident readers open after it, and the
+//     codeowners reader opens last and validates the full nineteen-term
 //     sum.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.

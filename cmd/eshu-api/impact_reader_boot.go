@@ -70,12 +70,12 @@ type impactReaderRuntime struct {
 // newImpactReaderRuntime returns a runtime over the production
 // seams. It must be built after the status reader lane, whose
 // pool it budgets with, and before the repositories, findings,
-// package-registry, content, semantic search, and Wave 2 manifest
-// reader lanes, which extend the sum to sixteen terms; Wave 2's
-// manifest reader check (via reservePrimaryLinePool) validates the
-// full sixteen-term primary-line sum: this lane validates its
-// ten-term prefix (the status lane's nine-term check becomes a prefix
-// too).
+// package-registry, content, semantic search, Wave 2
+// manifest/correlations/incident, and codeowners reader lanes, which
+// extend the sum to nineteen terms; the codeowners lane's joint check
+// validates the full nineteen-term primary-line sum: this lane
+// validates its ten-term prefix (the status lane's nine-term check
+// becomes a prefix too).
 func newImpactReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *impactReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -107,11 +107,12 @@ func (rt *impactReaderRuntime) source() (*impactReader, []string, error) {
 //     delta-union reader, collector-failure reader, supply-chain
 //     reader, supply-chain suppression writer, code-flow reader,
 //     code-content reader, status reader — plus this one. Overflow
-//     refuses the boot. The repositories, findings,
-//     package-registry, content, semantic search, and Wave 2 manifest
-//     readers open after this lane, and Wave 2's manifest reader
-//     validates the full sixteen-term sum; this check validates its
-//     ten-term prefix, as every earlier opener validated its own.
+//     refuses the boot. The repositories, findings, package-registry,
+//     content, semantic search, Wave 2 manifest/correlations/incident,
+//     and codeowners readers open after this lane, and the codeowners
+//     reader validates the full nineteen-term sum; this check
+//     validates its ten-term prefix, as every earlier opener validated
+//     its own.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting

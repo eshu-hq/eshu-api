@@ -145,8 +145,24 @@ flag-gated local compute handlers behind the untouched `w8bNarrowReadGate`
   relay explicitly on `viaRelay` and credential-less / junk-cookie callers
   keep the standing dest 401. Rollback is unsetting
   `ESHU_API_GRAPH_ENTITIES_COMPUTE`.
+- **`GET /api/v0/codeowners/ownership`** (`eshu-hq/eshu-api#205`,
+  `ESHU_API_CODEOWNERS_COMPUTE`, default OFF; Option 3A recorded in
+  `docs/decisions/codeowners-census.md`): implemented in
+  `api/codeowners_compute.go` and wired in
+  `cmd/eshu-api/codeowners_boot.go` over the shared
+  `graphread.QueryRunner` and the dedicated primary-pinned
+  `internal/codeownersread` pool (11 column `SELECT` grants across
+  `fact_records`, `ingestion_scopes`, and `scope_generations`, 19th and
+  final `poolbudget` term `63 -> 65 <= 124`, 59 spare). Flag ON enforces
+  mandatory dual-store readiness (`s.core != nil && library != nil &&
+  graphReady && dbReady`), answering dest local `503` (no `Retry-After`)
+  whenever either store or the core origin is unready, and bounds each
+  local library call to the 30 s `CodeownersRequestBudget` (`Retry-After:
+  1` on silent expiry). Foreign credential classes keep relaying
+  explicitly on `viaRelay`. Rollback is unsetting
+  `ESHU_API_CODEOWNERS_COMPUTE`.
 
-With every compute flag at its default OFF state, all remaining 13 frozen
+With every compute flag at its default OFF state, all remaining 12 frozen
 wave entries default to `serveW8bNarrowTerminated` (four of them —
 `POST /api/v0/runtime-declarations/query`, `GET /api/v0/kubernetes/correlations`,
 `GET /api/v0/observability/coverage/correlations`, and

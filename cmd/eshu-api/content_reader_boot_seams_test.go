@@ -5,7 +5,7 @@ package main
 
 // Content reader runtime seams (epic eshu-hq/eshu-api#69 content
 // section): the memoized source, the fourteen-term primary-line prefix
-// (before semantic search validates the full sum), the probe
+// (before search, Wave 2 readers, and codeowners), the probe
 // policy and its closed reasons, the telemetry reuse order, and the
 // boot refusals. Mirrors the repositories reader suite
 // (repositories_reader_boot_seams_test.go).
@@ -209,7 +209,7 @@ func TestContentReaderSourceRefusals(t *testing.T) {
 			"auth 0 + adminwrite 107 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 2 + impact reader 2 + repositories reader 0 + findings reader 0 + package registry reader 0 + content reader 8",
 		},
 		// Without the repositories term this sum is exactly the 124
-		// share; its 2 connections tip the fourteen-term prefix sum over.
+		// share; its 2 connections tip the fourteen-term prefix over.
 		"repositories tips the sum": {
 			map[string]string{contentread.MaxConnsEnv: "2"},
 			contentPredecessors{writer: 105, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2},
@@ -319,7 +319,7 @@ func TestContentReaderFourteenTermBoundary(t *testing.T) {
 	rt, b, logs, _, _ := newTestContentReaderRuntime(t, contentReaderEnv(nil))
 	contentPredecessors{auth: 4, writer: 95, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2, findings: 2, packageRegistry: 2}.attach(t, b)
 	if reader, missing, err := rt.source(); err != nil || reader == nil || len(missing) != 0 {
-		t.Fatalf("source = (%v, %v, %v), want the fourteen-term prefix sum of 124 to pass", reader, missing, err)
+		t.Fatalf("source = (%v, %v, %v), want the fourteen-term prefix of 124 to pass", reader, missing, err)
 	}
 	// The log carries the fleet connection total, so it pins the sum
 	// at the share: any dropped or shrunk term logs a smaller one.

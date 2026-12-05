@@ -200,8 +200,8 @@ func (s *server) build() (*boot, error) {
 	// everywhere opens nothing. It runs after the code-flow lanes,
 	// whose pool its joint check budgets with, and before the
 	// status reader, whose joint check sums its demand into its
-	// own prefix of the primary line; Wave 2's manifest reader
-	// (via reservePrimaryLinePool) is the final full-sum validation.
+	// own prefix of the primary line; the codeowners lane's check is
+	// the final full-sum validation.
 	codeStores := newCodeStoresRuntime(b, srv, os.Getenv, s.log)
 	b.codeStores = codeStores
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
@@ -343,7 +343,7 @@ func (s *server) build() (*boot, error) {
 	}
 	// #394 secrets lane (dark): ON mounts core's hardcoded-secrets route over the
 	// shared content reader; runs after shared stores, before the status reader
-	// (nine-term prefix; Wave 2's manifest reader sixteen-term check is final).
+	// (nine-term prefix; the codeowners lane's nineteen-term check is final).
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -358,10 +358,10 @@ func (s *server) build() (*boot, error) {
 	// (cmd/eshu-api/status_boot.go,
 	// cmd/eshu-api/status_reader_boot.go). It runs before the
 	// impact, repositories, findings, package-registry, content,
-	// semantic search, and Wave 2 manifest readers, so its joint
-	// primary-line check validates its nine-term prefix; Wave 2's
-	// manifest reader check below (via reservePrimaryLinePool) is
-	// the final full-sum validation.
+	// semantic search, Wave 2 manifest/correlations/incident, and codeowners
+	// readers, so its joint primary-line check validates its nine-term
+	// prefix; the codeowners lane's check below is the final full-sum
+	// validation.
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders
 	// The status graph adapter (PR5) shares the already-open
@@ -388,10 +388,10 @@ func (s *server) build() (*boot, error) {
 	// The content lane (#400-#406) rides dark behind seven flags; any
 	// ON wires the lane, and with a valid embedder and query profile, a
 	// shared key and a set DSN it opens the content reader pool, the
-	// fourteenth primary-line term, after the package-registry
-	// reader (cmd/eshu-api/content_boot.go,
-	// cmd/eshu-api/content_reader_boot.go) and before the semantic
-	// search reader.
+	// fourteenth primary-line term (fourteen-term prefix), after the
+	// package-registry reader and before the semantic search reader,
+	// Wave 2, and codeowners (cmd/eshu-api/content_boot.go,
+	// cmd/eshu-api/content_reader_boot.go).
 	b.contentReader = newContentReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applyContentCompute(srv, os.Getenv, s.apiKey, b.contentReader.source, buildContentMux, s.log); err != nil {
 		return fail(err)
@@ -403,7 +403,10 @@ func (s *server) build() (*boot, error) {
 	// pool, the fifteenth primary-line term (validating the fifteen-term
 	// prefix), after the content reader (cmd/eshu-api/search_boot.go,
 	// cmd/eshu-api/search_reader_boot.go) and before Wave 2's manifest
-	// reader (sixteenth and final term via reservePrimaryLinePool).
+	// reader (sixteenth term), correlations reader (seventeenth term),
+	// and incident reader (eighteenth term, all via
+	// reservePrimaryLinePool) and the codeowners reader (nineteenth and
+	// final term).
 	b.searchReader = newSearchReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applySemanticSearchCompute(srv, os.Getenv, s.apiKey, b.searchReader.source, buildSearchMux, s.log); err != nil {
 		return fail(err)
@@ -437,6 +440,17 @@ func (s *server) build() (*boot, error) {
 	// builds the store-free coreserve library mux over the shared
 	// scoped-token chain (zero PG, zero Neo4j, zero poolbudget cost).
 	if err := applyCapabilitiesCompute(srv, os.Getenv, s.apiKey, supplyChains, s.log); err != nil {
+		return fail(err)
+	}
+	// The codeowners lane (#205, Option 3A) rides dark behind
+	// ESHU_API_CODEOWNERS_COMPUTE. ON builds the codeowners library mux
+	// only when both the shared graph source and the probed codeowners
+	// reader pool are ready; it runs after applyWaveComputeLanes so its
+	// reader pool is the nineteenth and final primary-line term
+	// (cmd/eshu-api/codeowners_boot.go,
+	// cmd/eshu-api/codeowners_reader_boot.go).
+	b.codeownersReader = newCodeownersReaderRuntime(b, srv, os.Getenv, s.log)
+	if err := applyCodeownersCompute(srv, os.Getenv, s.apiKey, graph, b.codeownersReader.source, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
 	if res := localAuthResolver(os.Getenv, s.apiKey); res != nil {

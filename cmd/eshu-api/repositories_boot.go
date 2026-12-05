@@ -42,11 +42,11 @@ const (
 // applyRepositoriesCompute reads the repositories and catalog compute
 // flags once at boot and wires the shared lane. It runs after the
 // impact reader, before the findings, package-registry, content,
-// semantic search, and Wave 2 manifest readers; its reader pool
-// (repositories_reader_boot.go) joins the primary line as the
-// eleventh of sixteen terms, so this lane's joint check validates its
-// eleven-term prefix (Wave 2's manifest reader sixteen-term check via
-// reservePrimaryLinePool is the final full-sum validation).
+// semantic search, Wave 2 manifest/correlations/incident, and
+// codeowners readers; its reader pool (repositories_reader_boot.go)
+// joins the primary line as the eleventh of nineteen terms, so this
+// lane's joint check validates its eleven-term prefix (the codeowners
+// lane's nineteen-term check is the final full-sum validation).
 //
 //   - Both OFF (default): only the two flags are read; no mux is
 //     built, the graph source and reader pool are never asked, and

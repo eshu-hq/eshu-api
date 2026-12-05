@@ -80,13 +80,13 @@ type packageRegistryReaderRuntime struct {
 
 // newPackageRegistryReaderRuntime returns a runtime over the production
 // seams. It must be built after the findings reader lane, whose pool
-// it budgets with, and before the content, semantic search, and Wave 2
-// manifest reader lanes: its joint check validates the thirteen-term
-// primary-line prefix (the findings lane's twelve-term check becomes a
-// prefix too), the content reader's check validates the fourteen-term
-// prefix, the semantic search reader's check validates the fifteen-term
-// prefix, and Wave 2's manifest reader sixteen-term check (via
-// reservePrimaryLinePool) is the final full sum.
+// it budgets with, and before the content, semantic search, Wave 2
+// manifest/correlations/incident, and codeowners reader lanes: its
+// joint check validates the thirteen-term primary-line prefix (the
+// findings lane's twelve-term check becomes a prefix too), content
+// validates fourteen, semantic search fifteen, Wave 2 manifest sixteen,
+// Wave 2 correlations seventeen, Wave 2 incident eighteen, and the
+// codeowners reader's nineteen-term check is the final full sum.
 func newPackageRegistryReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *packageRegistryReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -148,9 +148,9 @@ func (rt *packageRegistryReaderRuntime) packageRegistryPrimaryLine(own int) []pr
 //     repositories reader, findings reader — plus this one.
 //     Overflow refuses the boot. This lane opens thirteenth, so it
 //     validates the thirteen-term prefix; the content, semantic
-//     search, and Wave 2 manifest readers open after it, and Wave 2's
-//     manifest reader (via reservePrimaryLinePool) validates the full
-//     sixteen-term sum.
+//     search, and Wave 2 manifest/correlations/incident readers open
+//     after it, and the codeowners reader opens last and validates the
+//     full nineteen-term sum.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting

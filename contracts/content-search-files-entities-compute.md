@@ -52,8 +52,8 @@ mux is built only after the boot probe reports the role compatible. With a conte
 invalid embedder value or an `ESHU_QUERY_PROFILE` in eshu-api's environment that is neither blank
 nor `production` refuses boot. With no shared key every content route answers 401. With a non-empty
 `ESHU_SEMANTIC_PROVIDER_PROFILES_JSON` and the embedder unset or blank, a flipped ON route here
-answers the local 503. The pool is the fourteenth of sixteen primary-line terms (14-term prefix 55; 15-term prefix 57 with semantic search; full 16-term demand 59 with Wave 2's manifest reader against
-`poolbudget.PrimaryPerReplicaShare()`, 124 under the 2026-12-05 ops-qa re-census, 65 spare).
+answers the local 503. The pool is the fourteenth of nineteen primary-line terms (14-term prefix 55; 15-term prefix 57 with semantic search; 16-term prefix 59 with Wave 2's manifest reader; 17-term prefix 61 with Wave 2's correlations reader; 18-term prefix 63 with Wave 2's incident reader; full 19-term demand 65 with the codeowners reader against
+`poolbudget.PrimaryPerReplicaShare()`, 124 under the 2026-12-05 ops-qa re-census, 59 spare).
 
 The declared header delta (`Sunset`, `/api/v1/`) and framing delta
 (`Content-Length`/`Transfer-Encoding`) in `contracts/content-point-reads-wave.md` apply to these
