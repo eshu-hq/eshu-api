@@ -407,6 +407,12 @@ func (s *server) build() (*boot, error) {
 	if err := applyG2PureComputeWith(b, srv, os.Getenv, s.apiKey, s.log); err != nil {
 		return fail(err)
 	}
+	// The capabilities lane (#197) rides dark behind its own flag. ON
+	// builds the store-free coreserve library mux over the shared
+	// scoped-token chain (zero PG, zero Neo4j, zero poolbudget cost).
+	if err := applyCapabilitiesCompute(srv, os.Getenv, s.apiKey, supplyChains, s.log); err != nil {
+		return fail(err)
+	}
 	if res := localAuthResolver(os.Getenv, s.apiKey); res != nil {
 		srv.WithCredentialResolver(res)
 	}

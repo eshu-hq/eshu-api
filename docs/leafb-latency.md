@@ -50,3 +50,31 @@ authorizer call around the same single fetch. Absolute deployment
 numbers against a pinned core image ride flip prep (D11); this gate
 runs hermetically on every PR and in CI
 (`.github/workflows/read-latency.yml`).
+
+## Capabilities local compute vs relay (`#197`, 2026-12-05)
+
+Paired benchmark for `GET /api/v0/capabilities`
+(`api/capabilities_bench_test.go`): both legs execute the identical
+pinned `coreserve.NewCoreServeMux` (`DB: nil`, `Graph: nil`,
+`Getenv: nil`, `Profile: production`) through the full production
+`Server.Handler` stack (`deprecation -> v1 rewrite -> telemetry ->
+authG6Seam -> leafbWaveGate -> terminal`). The local leg serves
+in-process (`ESHU_API_CAPABILITIES_COMPUTE=1`, zero HTTP hops); the
+relay leg forwards over loopback to the same library mux (flag OFF,
+one HTTP hop).
+
+Command:
+
+```bash
+go test -run '^$' -bench 'BenchmarkCapabilities(Local|Relay)Read' -benchmem -benchtime=200ms -count=3 ./api/...
+```
+
+Measured on `linux/arm64` (16 cores, 3 runs, median reported):
+
+| Leg | Median ns/op | B/op | allocs/op | Ratio vs Relay |
+| --- | --- | --- | --- | --- |
+| `BenchmarkCapabilitiesLocalRead` (flag ON, in-process) | 18488 | 16057 | 69 | 0.28 |
+| `BenchmarkCapabilitiesRelayRead` (flag OFF, loopback relay) | 64940 | 58243 | 165 | 1.00 |
+
+Default-OFF `BenchmarkLeafBTerminatedRead/get` remains untouched
+(`45151 ns/op`, `44033 B/op`, `123 allocs/op` on the same host).
