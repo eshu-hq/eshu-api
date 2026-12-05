@@ -1399,13 +1399,18 @@ and all 13 impact POSTs forward exactly as before. Flag on:
 
 ## Repositories lane (L0 foundation)
 
-`ESHU_API_REPOSITORIES_COMPUTE` is the only consent for the
-repositories routes, and rollback is unsetting that one flag (no data
-migrates). Flag off (the default), the boot reads no other variable for
-this lane and all 10 D4 repositories GETs plus
-`GET /api/v0/repositories/{repo_id}/story` forward exactly as before.
-L1–L6 flip those routes behind the same flag (the catalog row keeps
-forwarding). Flag on:
+`ESHU_API_REPOSITORIES_COMPUTE` is the consent and rollback for the 10
+D4 `/api/v0/repositories/*` GETs plus
+`GET /api/v0/repositories/{repo_id}/story` (no data migrates).
+`GET /api/v0/catalog` (#198) shares this lane's mux, graph source, and
+probed reader pool, but flips independently behind
+`ESHU_API_CATALOG_COMPUTE`, so `ESHU_API_REPOSITORIES_COMPUTE` is
+neither its consent nor its rollback. With both flags off (the
+default), the boot reads no other variable for this lane and all
+repositories and catalog routes forward exactly as before. L1–L6 flip
+the repositories routes behind `ESHU_API_REPOSITORIES_COMPUTE`, while
+Catalog (#198) flips `GET /api/v0/catalog` behind
+`ESHU_API_CATALOG_COMPUTE`. With either flag on:
 
 - The lane reuses the five `ESHU_API_GRAPH_READ_*` names and the one
   shared graph source: the first on lane loads the config and opens the
@@ -1440,11 +1445,12 @@ forwarding). Flag on:
   repositories route on the local 503).
 - L1 flips `GET /api/v0/repositories` (#257) and
   `GET /api/v0/repositories/{repo_id}/freshness` (#264) behind
-  the same flag: both are Postgres-legged, so each needs the
-  graph opt-in and the probed reader pool, and either missing
-  answers the local 503, never a forward. The catalog row never
-  flips in this wave and keeps forwarding. Rollback stays one
-  flag.
+  `ESHU_API_REPOSITORIES_COMPUTE`: both are Postgres-legged, so each
+  needs the graph opt-in and the probed reader pool, and either missing
+  answers the local 503, never a forward. `GET /api/v0/catalog` (#198)
+  flips independently behind `ESHU_API_CATALOG_COMPUTE`, so rollback for
+  the repositories routes stays unsetting `ESHU_API_REPOSITORIES_COMPUTE`
+  and rollback for catalog is unsetting `ESHU_API_CATALOG_COMPUTE`.
 - L2 flips `GET /api/v0/repositories/{repo_id}/branches`
   (#260) behind the same flag: it is graph-AND-Postgres-legged
   (graph selector/ref legs plus the content refs and fallback

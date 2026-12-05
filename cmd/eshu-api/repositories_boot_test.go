@@ -264,10 +264,16 @@ func TestApplyRepositoriesComputeCatalogFlagAlone(t *testing.T) {
 	}
 
 	// Behavioral dispatch check: dropping WithCatalogCompute(catalogOn)
-	// would relay /api/v0/catalog to core instead of serving locally.
+	// would relay /api/v0/catalog to core; dropping WithRepositoriesLibrary,
+	// WithRepositoriesGraphReady, or WithRepositoriesDBReady would stop at
+	// the seam's "not configured" 503 instead of reaching the wired mux.
 	catRec := bootServeSupply(srv, "key", "/api/v0/catalog")
-	if hits.Load() != 0 || strings.Contains(catRec.Body.String(), `"relayed":true`) {
-		t.Fatalf("GET /api/v0/catalog hit core (code=%d hits=%d body=%q); want local lane", catRec.Code, hits.Load(), catRec.Body.String())
+	catBody := catRec.Body.String()
+	if hits.Load() != 0 || strings.Contains(catBody, `"relayed":true`) {
+		t.Fatalf("GET /api/v0/catalog hit core (code=%d hits=%d body=%q); want local lane", catRec.Code, hits.Load(), catBody)
+	}
+	if strings.Contains(catBody, "not configured") || catRec.Code != http.StatusServiceUnavailable || !strings.Contains(catBody, "graph temporarily unavailable") {
+		t.Fatalf("GET /api/v0/catalog = %d body=%q; want wired coreserve mux graph-unavailable 503 (not seam not-configured 503)", catRec.Code, catBody)
 	}
 	repoRec := bootServeSupply(srv, "key", "/api/v0/repositories")
 	if repoRec.Code != http.StatusOK || !strings.Contains(repoRec.Body.String(), `"relayed":true`) || hits.Load() != 1 {
@@ -305,8 +311,12 @@ func TestApplyRepositoriesComputeBothFlagsOn(t *testing.T) {
 
 	for _, target := range []string{"/api/v0/catalog", "/api/v0/repositories"} {
 		rec := bootServeSupply(srv, "key", target)
-		if hits.Load() != 0 || strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Fatalf("GET %s hit core (code=%d hits=%d body=%q); want local lane", target, rec.Code, hits.Load(), rec.Body.String())
+		body := rec.Body.String()
+		if hits.Load() != 0 || strings.Contains(body, `"relayed":true`) {
+			t.Fatalf("GET %s hit core (code=%d hits=%d body=%q); want local lane", target, rec.Code, hits.Load(), body)
+		}
+		if strings.Contains(body, "not configured") || rec.Code != http.StatusServiceUnavailable || !strings.Contains(body, "graph temporarily unavailable") {
+			t.Fatalf("GET %s = %d body=%q; want wired coreserve mux graph-unavailable 503 (not seam not-configured 503)", target, rec.Code, body)
 		}
 	}
 }
