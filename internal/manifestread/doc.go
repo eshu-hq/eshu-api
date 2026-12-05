@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package manifestread owns the manifest-dependencies reader pool and the
+// least-privilege grant manifest of its role (epic eshu-hq/eshu-api#69
+// Wave 2, issue #268, GET /api/v0/repository/manifest-dependencies;
+// record docs/decisions/repository-manifest-census.md): one primary-pinned
+// pool handed to coreserve.NewCoreServeMux as CoreServeDeps.DB, from which
+// core builds manifest.NewPostgresManifestDependencyStore and
+// manifest.Handler. No boot wiring lives here: the Wave 2 lane wirer lives
+// in cmd/eshu-api/manifest_dependencies_boot.go and opens this pool only
+// when ESHU_API_MANIFEST_COMPUTE is on, ESHU_QUERY_PROFILE is blank or
+// production, a shared key is configured, and ESHU_API_MANIFEST_READ_DSN
+// is set. Before opening it, the boot checks the fifteenth primary-line
+// poolbudget term; after opening it, the boot probes the role and mounts
+// the mux only after a compatible verdict. This package serves only behind
+// ESHU_API_MANIFEST_COMPUTE, dark by default.
+//
+// The reads themselves are core's: the library mux executes core's
+// manifest.Handler and postgres.FactStore.ListActiveRepositoryManifestDependencyFacts
+// at the pinned parent, so this package keeps no copy of any query. What
+// the host owns here:
+//
+//   - The pool. One lazily connecting, primary-pinned *sql.DB opened
+//     through adminwrite.OpenPinnedWith, so the superuser, standby, and
+//     read-only refusals and the forced search_path=public share one
+//     implementation. Every statement emits one "manifest read"
+//     postgresql/read span (codeflowread's connector shape). Connect
+//     errors are a ConnectError with fixed text and a closed reason,
+//     counted by the boot on the manifest_read pool label.
+//   - The grant manifest (Grants) and boot probe (Probe). coreserve
+//     v0.8.2 exports no manifest-read grant list, so the rows are
+//     dest-authored in core's grant vocabulary: USAGE on public plus
+//     column-level SELECT on fact_records (16 columns scanned by
+//     backfill.ScanFactEnvelopeWithPayloadSize), ingestion_scopes
+//     (active_generation_id, scope_id), scope_generations (10 columns
+//     read by the active/base pages, delta-overlay targets, base
+//     resolution, and freshness lookup), and generation_retention_events
+//     (generation_id_hash, scope_id_hash). Probe is the dest-owned
+//     presence, privilege, and minimal-shape probe over pg_catalog OID
+//     joins with compatible, incompatible, and absent verdicts.
+//     grants_pin_test.go digest-pins every core file the census rests on
+//     and asserts the parent and coreserve module versions by name.
+package manifestread

@@ -223,12 +223,12 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 		t.Fatal("auth 26 + adminwrite 99 = 1002 must refuse")
 	}
 	// A second steady replica (2 + 1 surge) cuts the share to
-	// (1000 - 692 - 60) / 3 = 82, which still fits all fourteen
-	// consumers at their defaults (55). 82 passes at 998; 83 refuses.
-	second := PrimaryLine(55)
+	// (1000 - 692 - 60) / 3 = 82, which still fits all fifteen
+	// consumers at their defaults (57). 82 passes at 998; 83 refuses.
+	second := PrimaryLine(PrimaryDefaultDemand())
 	second.MaxReplicas = 2
-	if err := second.Validate(); err != nil || second.Total() != 917 {
-		t.Fatalf("55 per replica on 2 + 1 replicas = %d (%v), want 917 passing", second.Total(), err)
+	if err := second.Validate(); err != nil || second.Total() != 923 {
+		t.Fatalf("57 per replica on 2 + 1 replicas = %d (%v), want 923 passing", second.Total(), err)
 	}
 	second.PerReplicaMaxConns = 82
 	if err := second.Validate(); err != nil || second.Total() != 998 {
@@ -254,10 +254,10 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if err := PrimaryLine(35).Validate(); err != nil {
 		t.Fatalf("QA live through findings (35) must pass: %v", err)
 	}
-	// Prefix sums through the last four primary-line consumers:
+	// Prefix sums through the last five primary-line consumers:
 	// eleven (49 -> 850), twelve through findings (51 -> 854), thirteen
-	// through package registry (53 -> 858), and all fourteen through
-	// content (55 -> 862, spare 69).
+	// through package registry (53 -> 858), fourteen through content
+	// (55 -> 862), and all fifteen through manifest (57 -> 866, spare 67).
 	if got := PrimaryLine(49).Total(); got != 850 {
 		t.Fatalf("all eleven defaults total = %d, want 850", got)
 	}
@@ -268,13 +268,22 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 		t.Fatalf("thirteen defaults through package registry total = %d, want 858", got)
 	}
 	if got := PrimaryLine(55).Total(); got != 862 {
-		t.Fatalf("all fourteen defaults total = %d, want 862", got)
+		t.Fatalf("fourteen defaults through content total = %d, want 862", got)
+	}
+	if ManifestReadDefaultMaxConns != 2 {
+		t.Fatalf("ManifestReadDefaultMaxConns = %d, want 2", ManifestReadDefaultMaxConns)
+	}
+	if got := PrimaryDefaultDemand(); got != 57 {
+		t.Fatalf("PrimaryDefaultDemand() = %d, want 57", got)
+	}
+	if got := PrimaryLine(57).Total(); got != 866 {
+		t.Fatalf("all fifteen defaults total = %d, want 866", got)
 	}
 	if err := PrimaryLine(PrimaryDefaultDemand()).Validate(); err != nil {
-		t.Fatalf("all fourteen defaults (%d) must fit 124 share: %v", PrimaryDefaultDemand(), err)
+		t.Fatalf("all fifteen defaults (%d) must fit 124 share: %v", PrimaryDefaultDemand(), err)
 	}
-	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemand(); spare != 69 {
-		t.Fatalf("share left after all fourteen defaults = %d, want 69", spare)
+	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemand(); spare != 67 {
+		t.Fatalf("share left after all fifteen defaults = %d, want 67", spare)
 	}
 }
 
