@@ -21,7 +21,7 @@ import (
 // cmd/eshu-api/boot.go. Any Wave 2 leaf opening a primary-line pool
 // MUST reserve its ceiling through reservePrimaryLinePool before
 // opening the pool (enforcing the cumulative primary-line budget across
-// all 14 prior pools plus every previously reserved Wave 2 pool) and
+// all 15 prior pools plus every previously reserved Wave 2 pool) and
 // obtain its telemetry provider through waveTelemetry.
 type waveLaneBootDeps struct {
 	Boot           *boot
@@ -89,6 +89,7 @@ func wavePrimaryLineTerms(b *boot, name string, conns int) []primaryLineTerm {
 		{"findings reader", findingsReaderPerReplicaConns(b)},
 		{"package registry reader", packageRegistryReaderPerReplicaConns(b)},
 		{"content reader", contentReaderPerReplicaConns(b)},
+		{"search reader", searchReaderPerReplicaConns(b)},
 	}
 	if b != nil {
 		terms = append(terms, b.wavePrimaryPools...)
@@ -151,6 +152,8 @@ func existingWaveTelemetry(b *boot) *telemetry {
 		return b.contentReader.tel
 	case b.g2PureTel != nil:
 		return b.g2PureTel
+	case b.searchReader != nil && b.searchReader.tel != nil:
+		return b.searchReader.tel
 	case b.waveTelemetry != nil:
 		return b.waveTelemetry
 	default:

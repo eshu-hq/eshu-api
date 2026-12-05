@@ -70,9 +70,12 @@ type contentReaderRuntime struct {
 
 // newContentReaderRuntime returns a runtime over the production seams.
 // It must be built after the package-registry reader lane, whose pool
-// it budgets with: it opens last among the reader lanes, so its joint
-// check validates the final full fourteen-term primary-line sum (the
-// package-registry lane's thirteen-term check becomes a prefix).
+// it budgets with, and before the semantic search and Wave 2 manifest
+// reader lanes: its joint check validates the fourteen-term
+// primary-line prefix (the package-registry lane's thirteen-term
+// check becomes a prefix, the search lane validates the fifteen-term
+// prefix, and Wave 2's manifest reader sixteen-term check via
+// reservePrimaryLinePool is final).
 func newContentReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *contentReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -98,7 +101,8 @@ func (rt *contentReaderRuntime) source() (*contentReader, []string, error) {
 
 // contentPrimaryLine returns the primary-line terms the boot opened
 // before this lane, in open order, plus this lane's ceiling last: the
-// full fourteen-term sum, because the content reader opens last.
+// fourteen-term prefix ahead of the semantic search and Wave 2
+// manifest readers.
 func (rt *contentReaderRuntime) contentPrimaryLine(own int) []primaryLineTerm {
 	writers := 0
 	if m := rt.b.adminMutation; m != nil {
@@ -132,9 +136,10 @@ func (rt *contentReaderRuntime) contentPrimaryLine(own int) []primaryLineTerm {
 //     reader, supply-chain suppression writer, code-flow reader,
 //     code-content reader, status reader, impact reader, repositories
 //     reader, findings reader, package-registry reader — plus this
-//     one. Overflow refuses the boot. This lane opens last, so it
-//     validates the full fourteen-term sum; every earlier opener
-//     validates its prefix.
+//     one. Overflow refuses the boot. This lane validates its
+//     fourteen-term prefix; the semantic search reader validates the
+//     fifteen-term prefix, and Wave 2's manifest reader (via
+//     reservePrimaryLinePool) validates the final sixteen-term sum.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting

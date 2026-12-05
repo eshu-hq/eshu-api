@@ -53,7 +53,7 @@ func TestLivePostgresJobShape(t *testing.T) {
 	for _, workflow := range workflows {
 		want := 0
 		if filepath.Base(workflow) == "ci.yml" {
-			want = 7
+			want = 8
 		}
 		if n := strings.Count(stripComments(readFile(t, workflow)), liveDSNEnv+":"); n != want {
 			t.Errorf("%s sets %s %d times, want %d: only the live-postgres* steps may set it", workflow, liveDSNEnv, n, want)
@@ -66,8 +66,8 @@ func TestLivePostgresJobShape(t *testing.T) {
 	for _, want := range []string{
 		"set -euo pipefail",
 		`listing="$(go test -race "${pkgs[@]}" -list 'Live')"`,
-		`mapfile -t proofs < <(grep '^Test' <<<"$listing" | grep -v '^TestSupplyChain' | grep -v '^TestStatus' | grep -v '^Test.*CombinedLive$' | grep -v '^TestContent')`,
-		`go test -race "${pkgs[@]}" -run 'Live' -skip '^Test(SupplyChain|Status|.*CombinedLive$|Content)' -count=1 -timeout 5m -v`,
+		`mapfile -t proofs < <(grep '^Test' <<<"$listing" | grep -v '^TestSupplyChain' | grep -v '^TestStatus' | grep -v '^Test.*CombinedLive$' | grep -v '^TestContent' | grep -v '^TestSemanticSearch')`,
+		`go test -race "${pkgs[@]}" -run 'Live' -skip '^Test(SupplyChain|Status|.*CombinedLive$|Content|SemanticSearch)' -count=1 -timeout 5m -v`,
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("live-postgres run lacks %q", want)
@@ -84,7 +84,7 @@ func TestLivePostgresJobShape(t *testing.T) {
 func TestLivePostgresRegistersEveryProof(t *testing.T) {
 	t.Parallel()
 
-	checkLiveProofRegistration(t, liveDSNEnv, "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact", "live-postgres-content")
+	checkLiveProofRegistration(t, liveDSNEnv, "live-postgres", "live-postgres-supplychain", "live-postgres-supplychain-impact", "live-postgres-supplychain-sweeps", "live-postgres-status", "live-impact", "live-postgres-content", "live-postgres-search")
 }
 
 // TestLivePostgresFailOnSkip runs the job's own script against a fake `go`

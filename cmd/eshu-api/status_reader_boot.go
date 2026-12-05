@@ -69,9 +69,9 @@ type statusReaderRuntime struct {
 // newStatusReaderRuntime returns a runtime over the production
 // seams. It must be built after the code-stores runtime, whose
 // content pool it budgets with, and before the impact reader
-// lane, whose joint check extends toward the content lane's
-// final full-sum validation; this lane validates its nine-term
-// prefix.
+// lane, whose joint check extends toward Wave 2's manifest reader
+// (via reservePrimaryLinePool) final full-sum validation; this lane
+// validates its nine-term prefix.
 func newStatusReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *statusReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -103,10 +103,11 @@ func (rt *statusReaderRuntime) source() (*statusReader, []string, error) {
 //     delta-union reader, collector-failure reader, supply-chain
 //     reader, supply-chain suppression writer, code-flow reader,
 //     code-content reader — plus this one. Overflow refuses the
-//     boot. The impact, repositories, findings, package-registry, and
-//     content readers open after this lane toward the full
-//     fourteen-term demand; this check validates its nine-term
-//     prefix, as every earlier opener validated its own.
+//     boot. The impact, repositories, findings, package-registry,
+//     content, semantic search, and Wave 2 manifest readers open
+//     after this lane toward the full sixteen-term demand; this check
+//     validates its nine-term prefix, as every earlier opener
+//     validated its own.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting

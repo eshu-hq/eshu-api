@@ -20,6 +20,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/manifestread"
 	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
 	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
+	"github.com/eshu-hq/eshu-api/internal/searchread"
 	"github.com/eshu-hq/eshu-api/internal/statusread"
 	"github.com/eshu-hq/eshu-api/internal/supplyread"
 	"github.com/eshu-hq/eshu-api/internal/supplywrite"
@@ -60,6 +61,7 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 	{"findings reader", api.SecretsIAMComputeEnvVar, findingsread.DSNEnv, findingsread.MaxConnsEnv, "findings_read", nil},
 	{"package registry reader", api.PackageRegistryComputeEnvVar, packageregistryread.DSNEnv, packageregistryread.MaxConnsEnv, "package_registry_read", nil},
 	{"content reader", api.ContentFilesReadComputeEnvVar, contentread.DSNEnv, contentread.MaxConnsEnv, "content_read", nil},
+	{"search reader", api.SemanticSearchComputeEnvVar, searchread.DSNEnv, searchread.MaxConnsEnv, "search_read", nil},
 	{"manifest reader", api.ManifestComputeEnvVar, manifestread.DSNEnv, manifestread.MaxConnsEnv, "manifest_read", nil},
 }
 
@@ -71,7 +73,7 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 // a refusal, so the overflow is the only refusal. Swapping the two
 // openers in build() moves the later lane ahead, where neither check
 // sees the other's pool, and the boot serves 126 connections over the
-// share. The chain runs from the delta-union reader to the content
+// share. The chain runs from the delta-union reader to the manifest
 // reader; the auth library and admin writer terms open earlier and are
 // not driven here.
 func TestBootOpenOrderPinsPrimaryLineChecks(t *testing.T) {

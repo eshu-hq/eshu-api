@@ -211,6 +211,12 @@ func existingBootTelemetry(b *boot) *telemetry {
 			return nil
 		},
 		func() *telemetry {
+			if b.searchReader != nil {
+				return b.searchReader.tel
+			}
+			return nil
+		},
+		func() *telemetry {
 			return b.waveTelemetry
 		},
 	} {

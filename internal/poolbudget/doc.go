@@ -9,7 +9,7 @@
 //
 // PrimaryLine is the single source of the live primary-line inputs
 // (primary.go), and PrimaryPerReplicaShare is the per-replica demand
-// they admit, which fifteen consumers split: the authwrite pool family,
+// they admit, which sixteen consumers split: the authwrite pool family,
 // the adminwrite pool family, the delta-union reader pool
 // (internal/deltaunionread), the collector-failure reader pool
 // (internal/failureread), the supply-chain reader pool
@@ -22,10 +22,11 @@
 // (internal/repositoriesread), the findings reader pool
 // (internal/findingsread), the package-registry reader pool
 // (internal/packageregistryread), the content reader pool
-// (internal/contentread), and, as the fifteenth term, the manifest
-// reader pool (internal/manifestread; 2 at its default, making the
-// boot's full default sum 57, inside the 124 share). The other
-// reader lanes
+// (internal/contentread), the semantic search reader pool
+// (internal/searchread; 2 at its default), and, as the sixteenth term,
+// the manifest reader pool (internal/manifestread; 2 at its default,
+// making the boot's full default sum 59, inside the 124 share). The
+// other reader lanes
 // (internal/adminread, internal/authread) size their replica line
 // with the same Budget and their own inputs.
 //
@@ -46,18 +47,18 @@
 // supply-chain suppression writer pool, the code-flow reader pool, the
 // code-content reader pool, the status reader pool, the impact reader
 // pool, the repositories reader pool, the findings reader pool, the
-// package-registry reader pool, the content reader pool, and the
-// manifest reader pool split the same share too, 2 each at their
-// defaults except delta-union's 3. At full sibling defaults the
-// fifteen consumers therefore demand
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 57 per
-// replica (PrimaryDefaultDemand), leaving 67 per replica to spare on the
-// 124 share (866 of 1000 server connections across 1 + 1 replicas).
-// Next to the twelve auth pools at the defaults the joint check admits
-// at most 98 adminwrite connections per replica (26 + 98 = 124,
-// 26 + 99 refuses). A second steady replica (2 + 1 surge) cuts the
-// share to (1000 - 692 - 60) / 3 = 82, which still fits all fifteen
-// consumers at their defaults (57 of 82).
+// package-registry reader pool, the content reader pool, the semantic
+// search reader pool, and the manifest reader pool split the same share
+// too, 2 each at their defaults except delta-union's 3. At full sibling
+// defaults the sixteen consumers therefore demand
+// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 59
+// per replica (PrimaryDefaultDemand), leaving 65 per replica to spare
+// on the 124 share (870 of 1000 server connections across 1 + 1
+// replicas). Next to the twelve auth pools at the defaults the joint
+// check admits at most 98 adminwrite connections per replica (26 + 98 =
+// 124, 26 + 99 refuses). A second steady replica (2 + 1 surge) cuts the
+// share to (1000 - 692 - 60) / 3 = 82, which still fits all sixteen
+// consumers at their defaults (59 of 82).
 //
 // These inputs describe the ops-qa primary line as of 2026-12-05;
 // ops-prod is uncensused. Re-census before enabling primary-line pools

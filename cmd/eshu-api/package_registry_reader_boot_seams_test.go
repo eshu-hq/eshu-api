@@ -266,7 +266,7 @@ func TestPackageRegistryReaderSourceRefusals(t *testing.T) {
 // 2 + 2 + 0 + 2 + 2 + 2 + 2 + 4 = 124 still wires the pool (the auth
 // and code-content lanes opened nothing here), and this prefix check
 // sees every earlier term, the findings reader's included (the
-// content lane validates the full sum).
+// semantic search lane validates the full sum).
 func TestPackageRegistryReaderThirteenTermBoundary(t *testing.T) {
 	t.Parallel()
 

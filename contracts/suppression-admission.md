@@ -105,8 +105,9 @@ ON unconfigured or probe-failed answers the local 503 and never
 forwards (the mux is built only over a probed pool); invalid
 writer configuration or a primary-line budget overflow refuses
 the boot (the writer pool is the seventh primary-line term: 41
-at the seven-term defaults, 55 across all fourteen terms against the 124
-share under the 2026-12-05 ops-qa re-census, previously 33). Audit parity is unchanged: the handler emits
+at the seven-term defaults, 59 across all sixteen terms against the 124
+share under the 2026-12-05 ops-qa re-census, leaving 65 per replica to
+spare; previously 33). Audit parity is unchanged: the handler emits
 no audit event on either dispatch, and dest emits none. P6
 proof — idempotency, single-transaction atomicity,
 scope-row-lock contention, least-privilege, zero core calls —

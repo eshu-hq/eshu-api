@@ -173,6 +173,8 @@ func (s *Server) w8aWaveTerminal(entry w8aRoute) http.HandlerFunc {
 		return s.serveStatusGovernanceRouted
 	case statusHostedReadinessPath:
 		return s.serveStatusHostedReadinessRouted
+	case semanticSearchPath:
+		return s.semanticSearchTerminal()
 	default:
 		if routed := s.findingsTerminal(entry.Path); routed != nil {
 			return routed
