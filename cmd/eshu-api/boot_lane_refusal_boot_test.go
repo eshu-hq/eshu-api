@@ -123,6 +123,11 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_GRAPH_READ_PASSWORD": "pw",
 		"ESHU_API_GRAPH_READ_DATABASE": "system",
 	},
+	// The codeowners reader leg refuses before opening its pool.
+	"codeowners reader": {
+		"ESHU_API_CODEOWNERS_COMPUTE":  "1",
+		"ESHU_API_CODEOWNERS_READ_DSN": ":::bogus:::",
+	},
 }
 
 // TestBootLaneRefusals pins the boot unwind per lane: with the lane

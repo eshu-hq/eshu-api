@@ -271,9 +271,9 @@ judgment is the library's whole (no dest pre-forge; core's
 handler 403s non-AllScopes and browser-session callers itself).
 Neither read-model gate reaches the upsert — the writer census
 is gate-independent (n/a per gate). The writer pool is the
-seventh primary-line term (41 at the seven-term defaults, 59 across all
-sixteen terms against the 124 share under the 2026-12-05 ops-qa
-re-census, leaving 65 per replica to spare; previously 33). Proofs: the seam
+seventh primary-line term (41 at the seven-term defaults, 65 across all
+nineteen terms against the 124 share under the 2026-12-05 ops-qa
+re-census, leaving 59 per replica to spare; previously 33). Proofs: the seam
 matrix, only-this-route guard, RouteClaim, and DefaultTransport
 tripwire (`api/supplychain_suppression_compute_test.go`),
 hermetic differential parity

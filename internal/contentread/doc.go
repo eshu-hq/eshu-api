@@ -12,9 +12,11 @@
 // compute flag is on, the local embedder value is valid,
 // ESHU_QUERY_PROFILE is blank or production, a shared key is configured
 // and the DSN is set. Before opening it, the boot checks the
-// fourteenth poolbudget term (ahead of the fifteenth semantic search
-// reader and the sixteenth and final Wave 2 manifest reader); after
-// opening it, the boot probes
+// fourteen-term poolbudget prefix (ahead of the fifteenth semantic
+// search reader, the sixteenth Wave 2 manifest reader, the seventeenth
+// Wave 2 correlations reader, the eighteenth Wave 2 incident reader,
+// and the nineteenth and final codeowners reader); after opening it,
+// the boot probes
 // the role and builds the mux only after a compatible probe. This package
 // serves only behind those flags, dark by default.
 //
@@ -47,9 +49,11 @@
 //     until the legs are re-censused.
 //
 // The pool-budget condition is cleared for ops-qa by the 2026-12-05
-// primary re-census (internal/poolbudget: 59 of 124 per replica across
-// all sixteen terms including the semantic search reader and Wave 2
-// manifest reader, 65 spare; ops-prod remains uncensused). Live enablement of content
+// primary re-census (internal/poolbudget: 65 of 124 per replica across
+// all nineteen terms including the semantic search reader, Wave 2
+// manifest reader, Wave 2 correlations reader, Wave 2 incident reader,
+// and codeowners reader, 59 spare; ops-prod remains uncensused). Live
+// enablement of content
 // flags still waits on the deployed boot probe and the ruled latency
 // and pool-sizing harness run on the deployed build.
 package contentread

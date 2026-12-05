@@ -20,8 +20,8 @@
 // flag that needs it is on (among them ESHU_API_DELTA_UNION_COMPUTE,
 // ESHU_API_IMPACT_COMPUTE, ESHU_API_SECRETS_IAM_COMPUTE,
 // ESHU_API_IAC_COMPUTE, ESHU_API_DEPENDENCIES_COMPUTE,
-// ESHU_API_RUNTIME_DECLARATIONS_COMPUTE, and
-// ESHU_API_GRAPH_ENTITIES_COMPUTE, all dark by default): with every
+// ESHU_API_RUNTIME_DECLARATIONS_COMPUTE, ESHU_API_GRAPH_ENTITIES_COMPUTE,
+// and ESHU_API_CODEOWNERS_COMPUTE, all dark by default): with every
 // such flag off, this package is never loaded or opened, and it has
 // zero runtime effect.
 // The delta route that mounts its runner adds request-level admission

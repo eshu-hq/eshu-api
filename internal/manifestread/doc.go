@@ -11,10 +11,12 @@
 // in cmd/eshu-api/manifest_dependencies_boot.go and opens this pool only
 // when ESHU_API_MANIFEST_COMPUTE is on, ESHU_QUERY_PROFILE is blank or
 // production, a shared key is configured, and ESHU_API_MANIFEST_READ_DSN
-// is set. Before opening it, the boot checks the sixteenth and final
+// is set. Before opening it, the boot checks the sixteenth
 // primary-line poolbudget term (via Wave 2 reservePrimaryLinePool after
-// the semantic search reader); after opening it, the boot probes the role
-// and mounts
+// the semantic search reader and ahead of the seventeenth Wave 2
+// correlations reader, the eighteenth Wave 2 incident reader, and the
+// nineteenth and final codeowners reader);
+// after opening it, the boot probes the role and mounts
 // the mux only after a compatible verdict. This package serves only behind
 // ESHU_API_MANIFEST_COMPUTE, dark by default.
 //
