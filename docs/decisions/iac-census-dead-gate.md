@@ -25,7 +25,7 @@ request. Five runs; compare medians.
 | G5 | peak RSS with 16 concurrent boundary requests, analyzer allocations included | ≤ 1.5 GiB | 75% of the 2 GiB default pod limit |
 | G6 | cancel mid-load, and budget expiry | no new statement after the in-flight one; return ≤ 1 s; expiry during a content read answers the library's 500 | proves `ctx` stops the loop |
 | G7 | CPU time of `iacreachability.Analyze` on every fixture, and a cancel during it | ≤ 2 s; the cancel returns ≤ 1 s | the budget must be able to interrupt it |
-| G8 | statements per request, R = 10 and F = 10,000 | ≤ 600 | the fallback must read content in batches |
+| G8 | statements per request, R = 10, F = 10,000, mean file 1 KiB (about 98 MiB, under the content cap) | ≤ 600 | the fallback must read content in batches |
 
 - Any miss means DEFER of dead only. The five other routes proceed.
 - The blocker is then an upstream bound in eshu-hq/eshu (batch content

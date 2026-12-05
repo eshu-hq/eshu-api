@@ -360,7 +360,7 @@ per repository, up to 10,000. `ListStatement` returns empty content,
 so **every** relevant file costs one `GetFileContent` round trip. For
 R = 3 and F = 10,000 that is 30,007 statements.
 
-## Dead route gate (proposed, declared before coding)
+## Dead route gate (amended, not run)
 
 Amended and not run; the dead leaf is deferred. The gate is in
 [iac-census-dead-gate.md](iac-census-dead-gate.md).
