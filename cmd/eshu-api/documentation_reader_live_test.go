@@ -26,8 +26,9 @@ import (
 // handler. It proves:
 //
 //   - parity: every census differential request answers byte-identical
-//     status and body, in both Accept shapes, to the pinned library mux
-//     over the same database as the fixture superuser — 200 data, 200
+//     status, body, Content-Type, and Retry-After, in both Accept
+//     shapes, to the pinned library mux over the same database as the
+//     fixture superuser — 200 data, 200
 //     empty, 400, 403, and 404 rows included, and the count/inventory
 //     generation drift copied, not fixed;
 //   - spans: each statement the library runs emits one dest
@@ -66,7 +67,7 @@ func TestDocumentationReaderLive(t *testing.T) {
 				got := documentationLiveServe(dest, target, accept, nil)
 				want := documentationLiveServe(core, target, accept, nil)
 				if got != want {
-					t.Errorf("%s accept=%q:\n dest %d %s\n core %d %s", target, accept, got.code, got.body, want.code, want.body)
+					t.Errorf("%s accept=%q:\n dest %+v\n core %+v", target, accept, got, want)
 				}
 				classes[got.code]++
 			}

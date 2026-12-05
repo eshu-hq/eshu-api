@@ -392,10 +392,37 @@ arrays required. This is upstream behavior; preserve the bytes.
 
 The limit check runs before the anchor check.
 
-Scoped denial (library level, and ON-relay equals OFF-relay
-through dest): out-of-grant `scope_id`, and each non-scope anchor
-without `scope_id`, answer 403
-`scope is outside the scoped token grant`.
+Scoped denial: in the library, an out-of-grant `scope_id`, and each
+non-scope anchor without `scope_id`, answer 403
+`scope is outside the scoped token grant`. Library-level rows for
+it were never written: no eshu-api test produces that 403. Dest
+never computes a 403 on these routes. Scoped callers relay to core:
+`TestSecretsIAMParityRelayClasses` (`api/secretsiam_parity_test.go`)
+compares the flag-on relay with the flag-off forward (status, headers,
+body) for a scoped bearer and a browser session on two routes, and
+`TestSecretsIAMFlagOnRelayPreservation`
+(`api/secretsiam_zero_test.go`) pins that the flag-on gate relays
+them on every flipped list route. For posture-summary the
+counterparts are `TestSecretsIAMSummaryParityRelayClasses`
+(`api/secretsiam_summary_parity_test.go`) and
+`TestSecretsIAMSummaryFlagOnRelayPreservation`
+(`api/secretsiam_summary_zero_test.go`).
+
+Live differential over PostgreSQL: `TestFindingsReaderLive`
+(`cmd/eshu-api/secretsiam_reader_live_parity_test.go`, CI job
+`live-postgres`) compares status, body bytes, `Content-Type`, and
+`Retry-After` in both `Accept` shapes between dest, reading as the
+least-privilege role, and the pinned library mux as the fixture
+superuser. It covers 200 with shaped rows, 200 empty, 400, and 404.
+The 16 answers that are 404 (the slash and subtree spellings of the
+four list routes) are routing misses, not denial rows.
+posture-summary's graph leg is the same empty fake on both sides
+there, so only its PostgreSQL statements are differenced.
+
+Denial behavior is the dest gate's 401 plus that relay. Both are
+proven in memory by the two tests above (the 401 by
+`TestSecretsIAMFlagOnRelayPreservation`), not over PostgreSQL. Dest never computes a 403 on these routes, and
+no eshu-api test produces the library's 403.
 
 ## Error shapes
 
@@ -503,5 +530,6 @@ Merging dark needs none of these; flag ON live needs all.
   directly during router construction, and whether construction
   issues any SQL.
 - The 499, 503, and 504 rows of the error table (read from code).
-- The probe used empty rows; shaped-row byte parity belongs to the
-  PR differential suites.
+- The probe used empty rows; shaped-row byte parity is the PR
+  differential suites and the live differential above, over seeded
+  rows, not rows from a real deployment.
