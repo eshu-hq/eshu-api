@@ -19,7 +19,7 @@ import (
 // below, the 74 L-IMPACT files under theirs, the 8 L-SBOM files
 // under theirs, and the 24 L-SECALERT files under theirs) at the linked
 // parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261203190035-6c4ebd579a0a, coreserve v0.8.1): the store
+// v0.0.0-20261204204624-96d23482bb2d, coreserve v0.8.2): the store
 // SQL the census was taken from, plus the execution-deciding files
 // around it — the two stores and the supports derivation, the
 // winners-gate parse (impact/findings.go), the serve wiring that
@@ -49,7 +49,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/vulnerability_detail_handler.go":        "c64a8cade9d848a4c7c7a69ed2312c4a1173ad2e719fdbb167ad419ad504be11",
 	"internal/query/serve_router.go":                                     "fbeac7dcfe65edddc9a35e5f7c61e1f6a56aeb3df3abafd1094b941769b2147c",
 	"internal/query/serve_adapters_data.go":                              "a9c3de946a4eca24906fb162b214ac5ebe475349ecc59cdc877691a6d060b31d",
-	"internal/query/selector/selector.go":                                "1eafe7331d9095a9300ab3c9c7db9bd7248d4f8c1c6435c811b8add8ce66d7e3",
+	"internal/query/selector/selector.go":                                "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
 	"internal/storage/postgres/advisory/rollup/cte.go":                   "83de22e56cd04ea78c2ac37a49f23eaedef76159a4a76bd5b1d33dde39dfcec3",
 	"internal/storage/postgres/advisory/rollup/sql.go":                   "62d909da298ce54a9dd716933a4fef03d75aa8a8f755fb4bfa8eedae92a86619",
 	"internal/storage/postgres/advisory/rollup/store.go":                 "a5ca92c554ade02cdbcccd99ca44e7c9c490e8fd6a94aaa525cc3827817b5802",
@@ -64,7 +64,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/supply/chain/container_image_identity_aggregates_handler.go":                  "775114fe0c3e5eddaff183d66876db09bd370eebd7faa06ac56c9a188beadc3b",
 	"internal/query/supply/chain/container_image_identity_scope.go":                               "c30f6556e861e0c59664b28fd27d6c4df6057f2c5bb795c4c75eb9816c20cad7",
 	"internal/query/supply/chain/store_container_image.go":                                        "9ede67991e4da77535e000a98e14b7ff43d830a24e2fe6c0697cb2e98e05db17",
-	"internal/query/supply/chain/handler.go":                                                      "009ba542b1e8b5678a9127ebd55490253a8fabd7603559facb57c00ca81c386b",
+	"internal/query/supply/chain/handler.go":                                                      "ba8b78c2e18137efd2f72a1fe5dbc5af29c9a519b32ffa2524a3d628a006db02",
 	"internal/query/supply/chain/collector_readiness.go":                                          "c1f0810def56fb194f569fa526f9fd513610dd5c40cdcbc25824ede70f218a61",
 	"internal/query/container_image_identities.go":                                                "f9369300b179cbe360f5128cbc08c65ae33a7ce4d52af491d955799277568dd6",
 	"internal/query/container_image_identity_aggregates.go":                                       "707716486fa648c0971f494bf33e421b23d9c36f7c8d233b5b029dd9a9dd27aa",

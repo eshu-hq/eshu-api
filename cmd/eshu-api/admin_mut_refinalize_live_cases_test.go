@@ -96,9 +96,18 @@ func requireRefinalizeLaneServes(t *testing.T, db *retireLiveDB, writer liveRole
 		t.Fatalf("phase rows = %d, want 0 (cleared)", got)
 	}
 
+	// The projector row has been claimed four times. From the v0.8.2
+	// parent the re-enqueue keeps attempt_count, the projector claim
+	// fence (eshu-hq/eshu#11185), and records it in
+	// replay_attempt_baseline; v0.8.1 reset it to 0.
+	db.exec(t, `UPDATE fact_work_items SET attempt_count = 4 WHERE scope_id = $1 AND stage = 'projector'`, s.scope)
 	a2 := replayPost(h, refinalizePath, refinalizeRequest(s.scope))
 	if a2.code != http.StatusOK || a2.body["status"] != "accepted" {
 		t.Fatalf("second run = %d %s, want 200 accepted", a2.code, a2.raw)
+	}
+	if got := db.count(t, `SELECT count(*) FROM fact_work_items WHERE scope_id = $1 AND stage = 'projector'
+    AND attempt_count = 4 AND replay_attempt_baseline = 4`, s.scope); got != 1 {
+		t.Fatalf("projector rows keeping attempt_count 4 as the baseline after the second run = %d, want 1", got)
 	}
 	if got := refinalizeNumber(a2, "enqueued"); got != 1 {
 		t.Fatalf("second run enqueued = %d, want 1 (the upsert re-fires)", got)

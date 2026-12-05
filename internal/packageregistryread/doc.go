@@ -26,7 +26,7 @@
 //     reason. There is no per-request standby check: the library
 //     runs the queries, so the connect-time pin is the guard.
 //   - The grant manifest (Grants) and boot probe (Probe).
-//     coreserve v0.8.1 exports no package-registry-read manifest, so
+//     coreserve v0.8.2 exports no package-registry-read manifest, so
 //     the rows are dest-authored from the correlation,
 //     collector-readiness, and selector catalog SQL at the pinned
 //     parent — but in core's own grant vocabulary

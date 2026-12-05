@@ -103,9 +103,9 @@ are built only from `Grant.Statement`, and additionally hold
 | USAGE | schema `public` | — |
 | SELECT | `ingestion_scopes` | `active_generation_id`, `scope_id`, `status` |
 | SELECT | `scope_generations` | `generation_id`, `ingested_at`, `is_delta`, `scope_id`, `status` |
-| SELECT | `fact_work_items` | `claim_until`, `generation_id`, `reopened_at`, `scope_id`, `stage`, `status`, `updated_at`, `visible_at`, `work_item_id` |
+| SELECT | `fact_work_items` | `attempt_count`, `claim_until`, `generation_id`, `reopened_at`, `scope_id`, `stage`, `status`, `updated_at`, `visible_at`, `work_item_id` |
 | INSERT | `fact_work_items` | `admission_wait_attempts`, `attempt_count`, `claim_until`, `created_at`, `domain`, `failure_class`, `failure_details`, `failure_message`, `generation_id`, `last_attempt_at`, `lease_owner`, `next_attempt_at`, `payload`, `scope_id`, `source_paced_waits`, `stage`, `status`, `updated_at`, `visible_at`, `work_item_id` |
-| UPDATE | `fact_work_items` | `admission_wait_attempts`, `attempt_count`, `claim_until`, `failure_class`, `failure_details`, `failure_message`, `lease_owner`, `reopened_at`, `replay_attempt_baseline`, `source_paced_waits`, `status`, `updated_at`, `visible_at` |
+| UPDATE | `fact_work_items` | `admission_wait_attempts`, `claim_until`, `failure_class`, `failure_details`, `failure_message`, `lease_owner`, `reopened_at`, `replay_attempt_baseline`, `source_paced_waits`, `status`, `updated_at`, `visible_at` |
 | DELETE | `fact_work_items` | — (table-level) |
 | INSERT | `repository_reindex_requests` | `requested_at`, `scope_id` |
 | SELECT | `repository_reindex_requests` | `requested_at`, `scope_id` |
@@ -121,6 +121,20 @@ are built only from `Grant.Statement`, and additionally hold
 | INSERT | `admin_replay_requests` | `created_at`, `idempotency_key`, `request_fingerprint`, `status` |
 | SELECT | `admin_replay_requests` | `idempotency_key`, `replayed_count`, `request_fingerprint`, `status`, `work_item_ids` |
 | UPDATE | `admin_replay_requests` | `completed_at`, `replayed_count`, `status`, `work_item_ids` |
+
+**Re-census at coreserve v0.8.2 (parent `96d23482bb2d`).** One column
+moves in the `fact_work_items` rows; the row count does not change. The
+re-enqueue keeps `attempt_count`, the projector claim fence
+(eshu-hq/eshu#11185): its DO UPDATE reads the existing count into
+`replay_attempt_baseline` and no longer resets it to 0. SELECT gains
+`attempt_count` and UPDATE loses it (parent
+`internal/core/admin/mutation/refinalize.go`). The table above is the
+v0.8.2 manifest. Grant SELECT on `fact_work_items.attempt_count` to the
+deployed role before rolling the v0.8.2 build, or its boot probe answers
+incompatible with `privilege_missing`. The probe does not report the
+UPDATE on `attempt_count` that is now surplus. Revoke it only after no
+v0.8.1 build runs and rollback to v0.8.1 is ruled out, because v0.8.1
+still writes that column.
 
 The first 18 rows are byte-identical to the #328 refinalize manifest (18
 rows, `128e2b1:328-refinalize.md` Tables section); rows 19–21 are the

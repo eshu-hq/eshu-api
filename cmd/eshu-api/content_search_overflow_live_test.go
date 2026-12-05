@@ -20,14 +20,16 @@ const searchOverflowNumber = "4242424343"
 // sink holds when the value was decoded into any before being formatted.
 const searchOverflowExponent = "4.242424343e+09"
 
-// searchStoreErrorEvent names the bounded connector's log record, which
-// carries raw driver text.
+// searchStoreErrorEvent names the bounded connector's log record. From
+// coreserve v0.8.2 its error attribute withholds the driver text of data
+// exceptions and of client-side encoding failures.
 const searchStoreErrorEvent = "postgres.store.error"
 
-// TestContentSearchCursorOverflowLive proves neither flipped search
-// shares the content lane's past-int4 log leak: a request integer past
-// int4 never fails driver encoding there. The files search refuses a
-// cursor start_line with 400 before any statement, the entities search
+// TestContentSearchCursorOverflowLive proves a request integer past
+// int4 never fails driver encoding on the files and entities searches,
+// so neither writes a store-error record for it (dockerfile-installs and
+// php-config do: TestContentOverflowStoreRecordLive). The files search
+// refuses a cursor start_line with 400 before any statement, the entities search
 // clamps it to the int32 range (the pinned library's
 // saturateCursorStartLine), and limit and offset are bounded in Go. Each
 // request answers the same flag off and flag on; flag on, none writes a

@@ -853,3 +853,21 @@ EXECUTE on `pg_catalog.pg_notify`, so `grants.go` is unchanged.
 `wake/notify.go` and `wake/channels.go` join the digest pins (15
 files). A cluster that revokes EXECUTE on `pg_notify` from PUBLIC
 breaks this lane.
+
+## Re-census at coreserve v0.8.2 (parent 96d23482bb2d)
+
+Taken against parent `v0.0.0-20261204204624-96d23482bb2d`
+(`go/coreserve` v0.8.2, tag on eshu-hq/eshu d798d26acc).
+
+**Read role (`internal/supplyread`).** Two of the 139 pinned sources
+moved, both in comments only: `internal/query/selector/selector.go`
+and `internal/query/supply/chain/handler.go`. `grants.go` is
+unchanged.
+
+**Write role (`internal/supplywrite`, L-SUPPRESS).** Two sources moved:
+`projector_queue.go` and `projector_queue_sql.go`. The projector claim
+fence now names `work_item_id` (eshu-hq/eshu#11185): Heartbeat, the
+retry updates, Fail and Ack add `AND work_item_id = $n` to their
+predicates. `Enqueue` and `enqueueProjectorWorkQuery`, the only
+projector-queue SQL the upsert runs, are unchanged, so `grants.go` is
+unchanged; the role never runs the fenced statements.

@@ -60,8 +60,9 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`; corpora in
   observations.
 - Signals: `TestContentFlippedTelemetryLive` (lane span, library
   `postgres.query` spans, reader `content read` store spans, `local_ok`
-  series, request-body canaries over logs, metrics and spans). The one
-  exception is the log carve-out below.
+  series, request-body canaries over logs, metrics and spans). The
+  canaries include a cursor `start_line` past `int4` on both routes; see
+  the store-error record below.
 - Panics: no corpus row panics the pinned library on either route.
 
 ## Latency
@@ -106,9 +107,8 @@ Pool sizing: `eshu-hq/eshu-api#720`.
 
 ## Live enablement
 
-Neither flag goes on in any environment until both conditions below hold.
-They outlive the log carve-out: its own live-enablement block below is a
-further condition that ends with that section.
+Neither flag goes on in any environment until both conditions below hold,
+and until the ruled condition in the store-error section below is met.
 
 - **Core profile.** `ESHU_QUERY_PROFILE` is unset or `production` on
   core-api; otherwise every enveloped content answer differs from core's
@@ -121,40 +121,51 @@ further condition that ends with that section.
   reader `WaitCount`/`WaitDuration` per operation
   ([ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7406221563)).
 
-## Log carve-out: a cursor `start_line` past `int4`
+## Store-error record: a cursor `start_line` past `int4`
 
-Declared difference on the flag, logs only. Status, headers and body equal
-the forward's: a fixed 500 on both sides.
+This was a declared log carve-out at coreserve v0.8.1 and earlier. It
+ended with the coreserve v0.8.2 pin (parent `96d23482bb2d`, which
+contains the eshu-hq/eshu#12068 fix for
+[eshu-hq/eshu#12063](https://github.com/eshu-hq/eshu/issues/12063)), and
+its section and its test, `TestContentStoreErrorLogCarveOutLive`, were
+removed in that bump.
 
 - **Trigger.** A cursor `start_line` larger than 2147483647 on either
   route (the dockerfile-installs cursor object, or the decoded php-config
   cursor). pgx refuses to encode the argument, before PostgreSQL sees it.
-- **eshu-api, flag on.** The pinned bounded connector
-  (`coreserve.NewBoundedConnector`) writes one `postgres.store.error`
-  record at level `ERROR`, with an empty `postgres_store.sqlstate`, whose
-  `postgres_store.error` is the driver text and quotes the number. With no
-  SQLSTATE the connector cannot demote it to `WARN`, so a shared-key
-  caller can write `ERROR` records at will.
-- **core-api, the forward.** At the pin core-api's content pool is not
-  bounded (`cmd/core-api/main.go` opens `OpenPostgres`), so core holds the
-  same number in its `postgres.query` span exception event and writes no
-  store record.
-- **Bounds.** Only that integer is exposed. It appears in no other log
-  attribute or record, no metric and no exported span of eshu-api; span
-  error texts are the connector's `postgres store statement failed`; no
-  string value of the request reaches any of them.
+  Status, headers and body equal the forward's: a fixed 500 on both
+  sides (`TestContentOverflowStoreRecordLive`).
+- **eshu-api, flag on.** The pinned bounded connector still writes one
+  `postgres.store.error` record, now at `WARN` (a statement that fails
+  client-side), and its `postgres_store.error` withholds the driver
+  text: `driver error text withheld; types=...`. The number reaches no
+  log, metric or exported span.
+- **Proof.** Both routes' telemetry canaries carry that cursor, so
+  `TestContentFlippedTelemetryLive` fails if the number reaches any dest
+  log line, metric or exported span. At the v0.8.1 parent it fails on both
+  routes (`logs carry the request-body value "424242"`); at v0.8.2 it
+  passes. `TestContentOverflowStoreRecordLive` pins the record itself:
+  exactly one `postgres.store.error` per request, `WARN`, empty
+  SQLSTATE, text starting `driver error text withheld; types=`. At the
+  v0.8.1 parent it fails on both routes (level `ERROR`, the number in
+  the text). It also fails if the 500 body carries the number or a
+  string value of the request, or if a span `exception.message` in the
+  call's window is not the connector's fixed `postgres store statement
+  failed` (the handler may prefix it).
+  `TestContentPointReadOverflowLive` is the proof for the point reads
+  below.
 - **Point reads.** `files/read`, `files/lines` (`start_line` and
-  `end_line` past `int4`) and `entities/read` do not share it: none passes
-  a request integer to SQL.
-- **End.** An upstream fix, outside this repository:
-  [eshu-hq/eshu#12063](https://github.com/eshu-hq/eshu/issues/12063). The
-  proof asserts the number IS in the record, so the pin bump that scrubs it
-  turns the test red and this section goes with it.
+  `end_line` past `int4`) and `entities/read` write no store record, and
+  the number reaches no dest log line, `slog.Default` line, metric or
+  span.
 - **Live enablement.** Binding
   [eshu-api#69 ruling](https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7403888736),
-  verbatim; the fix is
-  [eshu-hq/eshu#12063](https://github.com/eshu-hq/eshu/issues/12063):
+  verbatim:
 
   > No content search flag (`ESHU_API_CONTENT_FILES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE`, `ESHU_API_CONTENT_DOCKERFILE_INSTALLS_SEARCH_COMPUTE`, `ESHU_API_CONTENT_PHP_CONFIG_SEARCH_COMPUTE`) is turned on in any environment until eshu-api `main` pins a `go/coreserve` tag whose parent contains the eshu-hq/eshu#12063 fix, the log carve-out section and its test are removed in that bump, and the deployed build's boot probe answers compatible against the target database's migration ledger. Until then a shared-key caller can write `ERROR` records that quote a cursor integer.
 
-Proof: `TestContentStoreErrorLogCarveOutLive`.
+  This bump pins the `go/coreserve/v0.8.2` tag (eshu-hq/eshu
+  d798d26acc), whose parent contains the fix, and removes the section
+  and its test. Once it is on eshu-api `main`, the open part is the
+  deployed build's boot probe answering compatible against the target
+  database's ledger (446 migrations at this pin).

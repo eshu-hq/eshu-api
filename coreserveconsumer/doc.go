@@ -12,8 +12,8 @@
 // and pins the missing-DEK refusal.
 //
 // Status: LANDED. This module requires exactly
-// github.com/eshu-hq/eshu/go/coreserve v0.8.1 (tag on eshu-hq/eshu
-// 8de5177c20, parent 6c4ebd579a0a), and the proof command
+// github.com/eshu-hq/eshu/go/coreserve v0.8.2 (tag on eshu-hq/eshu
+// d798d26acc, parent 96d23482bb2d), and the proof command
 // `cd coreserveconsumer && go vet ./... && go test -race ./... -count=1`
 // passes locally and in the coreserve-consumer CI job. No replace directive
 // is present in the committed go.mod. Production paths (cmd/eshu-api,

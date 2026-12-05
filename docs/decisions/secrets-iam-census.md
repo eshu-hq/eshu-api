@@ -16,7 +16,10 @@ v0.0.0-20261202222436-ee2db95fe2ec. Re-verified at coreserve
 v0.8.1 (tag on eshu-hq/eshu 8de5177c20, parent
 6c4ebd579a0a): all 15 digest-pinned sources in
 `internal/findingsread/grants_secretsiam_pin_test.go` are
-byte-identical, so only its version constants move. Paths below that start with
+byte-identical, so only its version constants move. Re-verified at coreserve
+v0.8.2 (tag on eshu-hq/eshu d798d26acc), parent 96d23482bb2d: of the 15
+digest-pinned sources only `internal/query/secrets/doc.go` moved, and
+only in a comment, so no grant row changes. Paths below that start with
 `query/` are under `internal/query/` of that module. The pin
 surface is `SecretsIAMReadAdmission` v0
 (`contracts/secretsiam-read-admission.md`, 5 read methods, no

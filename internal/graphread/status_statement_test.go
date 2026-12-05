@@ -12,7 +12,7 @@ import (
 // reviewedStatusStatements is the reviewed, pinned text of the seven
 // status statements (parent internal/query/status.go,
 // status_hosted_readiness.go, status_index_retirement.go, and
-// internal/graph/legacy/workload/cypher.go at coreserve v0.8.1). The
+// internal/graph/legacy/workload/cypher.go at coreserve v0.8.2). The
 // implementation's allowlist keys alias no constant — the handlers
 // build them internally — so these literals are the census, and a pin
 // change upstream must fail here and be re-reviewed in the census.

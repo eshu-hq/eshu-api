@@ -28,7 +28,7 @@ import (
 // proof (cmd/eshu-api TestFindingsReaderLive) is the second guard.
 var pinnedSecretsIAMSources = map[string]string{
 	"internal/query/secrets/authz.go":                                "20c18a52e03e2b913b6fe2da5659358ed8b747c0c5ff1f476457215d57b96044",
-	"internal/query/secrets/doc.go":                                  "2116310cb17826ae9b8300e1c47a023283a9193f205ba880720bc62e833e6c81",
+	"internal/query/secrets/doc.go":                                  "8412e0d8d036182e4153a3c30e8d9f1c21436f841d9841faa22e7146f3ed9675",
 	"internal/query/secrets/grant_posture.go":                        "58ba6913cdc6b7bffdb42826813397c490e36b2c6e862a3083241b8ee8e7789f",
 	"internal/query/secrets/handler.go":                              "36fafb9e9470fb2295ad4e178592df53317fcf2dfcdf5872544d74a55f9b7d6b",
 	"internal/query/secrets/handler_tracing.go":                      "1415d6eeb72dbe04a800a8c00dee9b1fbcddb6df3fd34b902bf13a9a8ca6bcd8",
@@ -56,8 +56,8 @@ const pinnedSecretsIAMDir = "internal/query/secrets"
 // the version assertions make every bump fail here by name, so
 // re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261203190035-6c4ebd579a0a"
-	pinnedCoreserveVersion = "v0.8.1"
+	pinnedParentVersion    = "v0.0.0-20261204204624-96d23482bb2d"
+	pinnedCoreserveVersion = "v0.8.2"
 )
 
 // linkedCoreModule returns the linked core module directory after

@@ -31,7 +31,7 @@
 //     boot on the content_read pool label. The code-content pool is
 //     not reused: it is graph-coupled and over-granted for this family.
 //   - The grant manifest (Grants) and boot probe (Probe). coreserve
-//     v0.8.1 exports no content-read manifest, so the rows are
+//     v0.8.2 exports no content-read manifest, so the rows are
 //     dest-authored in core's grant vocabulary: column SELECT on
 //     content_files, content_entities, ingestion_scopes, and
 //     content_substring_index_state, plus EXECUTE on all three

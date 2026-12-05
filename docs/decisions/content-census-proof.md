@@ -18,7 +18,7 @@ checklist boxes in order. Live tests are `TestContent*Live` in `cmd/eshu-api`, r
 | 10 Newline-terminated panic case | ticked | `TestContentFilesLinesPanicLive` |
 | 11 Recovered panic signals; abort after write | ticked | `TestContentLocalContainsLibraryPanicBeforeWrite`, `TestContentLocalAbortsOnLibraryPanicAfterWrite` |
 | 12 p50/p95 and pool waits at 2 and 4 | ticked | recorded by hand, no CI lane, each at its own commit: [point reads](content-census-point-read-latency.md), [files and entities](../../contracts/content-search-files-entities-compute.md#latency), [dockerfile-installs and php-config](../../contracts/content-search-dockerfile-php-compute.md#latency) |
-| 13 No body values in spans, metrics, logs | **open** | `TestContentFlippedTelemetryLive` holds for its canary bodies, but a cursor `start_line` past `int4` on dockerfile-installs and php-config is quoted in one `postgres.store.error` record: [log carve-out](../../contracts/content-search-dockerfile-php-compute.md#log-carve-out-a-cursor-start_line-past-int4), pinned by `TestContentStoreErrorLogCarveOutLive`. Closes with the upstream fix (eshu-hq/eshu#12063) |
+| 13 No body values in spans, metrics, logs | ticked | `TestContentFlippedTelemetryLive`, whose canaries include a cursor `start_line` past `int4` on dockerfile-installs and php-config; `TestContentOverflowStoreRecordLive` (that cursor's store record is `WARN` with the driver text withheld); `TestContentPointReadOverflowLive` (the point reads); `TestContentSearchCursorOverflowLive` (files and entities search). The former log carve-out ended at coreserve v0.8.2 (eshu-hq/eshu#12068 withholds the driver text): [store-error record](../../contracts/content-search-dockerfile-php-compute.md#store-error-record-a-cursor-start_line-past-int4) |
 | 14 No governance-audit row | ticked | `TestContentMuxDepsCarryNoResolverOrAudit`; live row counts are observations |
 | 15 Flag off restores the forward | ticked | `TestContentSeamFlagOffIsByteIdentical`, `TestContentFlippedRoutesLive` |
 | 16 Job runs and fails on skip | ticked | `.github/workflows/ci.yml`, job `live-postgres-content`, a `ci-complete` need |
@@ -85,4 +85,6 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`. Each per-operation
 - Error-path spans: the library calls `span.RecordError` on store errors. Core's bounded connector
   reduces them to the fixed `postgres store statement failed`. The telemetry proof sends NUL-byte
   canary bodies that take that path and scans every exported span.
+  `TestContentOverflowStoreRecordLive` pins the fixed text on the past-`int4` 500 of the
+  dockerfile-installs and php-config searches.
 - Latency and pool waits: `TestContentPointReadsLatencyTable` results are in [`content-census-point-read-latency.md`](content-census-point-read-latency.md).

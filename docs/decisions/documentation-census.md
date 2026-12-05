@@ -12,6 +12,9 @@ Pins: `github.com/eshu-hq/eshu/go/coreserve` v0.8.0,
 Re-verified at coreserve v0.8.1 (parent 6c4ebd579a0a): the sources
 digest-pinned in `internal/findingsread/grants_documentation_pin_test.go`
 are byte-identical, so only its version constants move.
+Re-verified at coreserve v0.8.2 (tag on eshu-hq/eshu d798d26acc), parent 96d23482bb2d: the 20
+sources in that file are byte-identical again, so nothing in it moves;
+the shared version assertion in `grants_secretsiam_pin_test.go` moves.
 `pin:` paths below are under `internal/query/` of that module. All six
 issues were OPEN when this census was taken.
 

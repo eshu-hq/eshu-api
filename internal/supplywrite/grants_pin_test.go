@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 15 core files the Grants
 // census and the lane's execution rest on at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261203190035-6c4ebd579a0a, coreserve v0.8.1): the
+// v0.0.0-20261204204624-96d23482bb2d, coreserve v0.8.2): the
 // Upsert transaction and every helper whose SQL it executes (the
 // streaming fact upsert with its guard lists, the projector
 // enqueue and its wake notify), the mutation-store adapter and the route handler
@@ -38,15 +38,19 @@ import (
 // sends pg_notify through wake.NotifyProjector after an insert,
 // in the same transaction (wake/notify.go and wake/channels.go
 // pinned here). pg_notify needs only PostgreSQL's default PUBLIC
-// EXECUTE, so grants.go gains no row.
+// EXECUTE, so grants.go gains no row. Re-census at v0.8.2:
+// projector_queue.go and projector_queue_sql.go moved — the claim
+// fence on Heartbeat, the retries, Fail and Ack now names
+// work_item_id (#11185); Enqueue and its SQL are unchanged and the
+// Upsert path runs no fenced statement, so grants.go is unchanged.
 var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/vulnerability_suppression_store.go":              "112f45cc4701283bfb9da2897b1667c00ee68ef25170c43a3b86179783e96d8c",
 	"internal/storage/postgres/facts_streaming.go":                              "0994bf7b89b9c96d0130609c7d7684eae66a98ebc85eb0eea6074cf0def4be2a",
 	"internal/storage/postgres/unchanged_guard.go":                              "7e43293b9b4c784d4f7453b976e9720421302db81a427a2d4d57924b4840bfc0",
-	"internal/storage/postgres/projector_queue.go":                              "20bf04e073b98f7a3fecfaf09823e08bd03daa07ab2f602d0dd87d882ccb2fac",
+	"internal/storage/postgres/projector_queue.go":                              "45a9c6cc2055e39a47efc40991e529a2f5a577b84bf92c05ebf506ac4188240b",
 	"internal/storage/postgres/wake/notify.go":                                  "ce3db8112ae54ef0b74184f5905077279350b50e1c53faf65917dacc05438c5d",
 	"internal/storage/postgres/wake/channels.go":                                "9080d3ddd12e39d58cb29671532e181674f5a113e3b681f902ba0932a083687d",
-	"internal/storage/postgres/projector_queue_sql.go":                          "d70902d14c88c21c57cc73e469fb7ef6bdfb878b3715a4f0b54bcdab763fb731",
+	"internal/storage/postgres/projector_queue_sql.go":                          "7cca0fd37e8769f2d60a7bffa93c91eca17768eefebf14b1e2007fbc047173b3",
 	"internal/query/supply/chain/impact/suppression_mutation_postgres.go":       "7830f99c7b2fbee17112cfea745b40208734038d5db90edf405457c569555cab",
 	"internal/query/supply/chain/suppression_mutation.go":                       "90ee9f20149ac8d36883db5c5db33adf9df65c6552573f6ad9317e0544a016d5",
 	"internal/query/serve_router.go":                                            "fbeac7dcfe65edddc9a35e5f7c61e1f6a56aeb3df3abafd1094b941769b2147c",

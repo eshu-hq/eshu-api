@@ -22,7 +22,7 @@ import (
 // deployment-evidence read model, the CI/CD run correlations,
 // the documentation findings with target-facts/source-only/
 // page-state sub-reads, and the target-support evidence.
-// coreserve v0.8.1 exports no repositories-read manifest, so the
+// coreserve v0.8.2 exports no repositories-read manifest, so the
 // rows are dest-authored — but in core's own grant vocabulary:
 // rendering goes through coreserve.AdminMutationGrant.Statement,
 // so no GRANT text is copied. The boot probe is dest-owned
