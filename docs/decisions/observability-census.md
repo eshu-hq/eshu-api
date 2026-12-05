@@ -101,8 +101,9 @@ LIMIT $13
 
 - `internal/poolbudget/primary.go`: `CorrelationsReadDefaultMaxConns = 2`,
   shared with `#244` (zero additional pool connections for `#246`), raising
-  `PrimaryDefaultDemand()` from `55` to `57` per replica (`57 <= 124` on
-  ops-qa 1+1 replicas, `67` spare; `866 <= 1000` total connections).
+  `PrimaryDefaultDemand()` from `61` to `63` per replica across all `18`
+  primary-line consumers (`63 <= 124` on ops-qa 1+1 replicas, `61` spare;
+  `878 <= 1000` total connections).
 - `internal/correlationsread/probe.go`: PostgreSQL 18.7 safe single-statement
   probe using world-readable `pg_catalog` OID joins
   (`has_schema_privilege(n.oid, 'USAGE')`,
