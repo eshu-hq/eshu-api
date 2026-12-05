@@ -48,23 +48,73 @@ local storeless execution in `eshu-api` behind
 
 - `g2ReadGate` keeps `scoped bearer`, `OIDC`, `eshu_session`, and
   `__Host-eshu_session` callers relaying explicitly to core (`libraryHits == 0`)
-  and fails closed locally with `401` on keyless or junk-cookie requests.
+  and fails closed locally with `401` on keyless, non-Bearer, or junk-cookie
+  requests.
 - Shared-key requests execute on the single boot-built `coreserve.NewCoreServeMux`
   shared with `#312` (`ScopedTokenResolver: nil`, `BrowserSessionResolver: nil`,
-  `GovernanceAudit: nil`), executing zero identity-store lookups.
+  `GovernanceAudit: nil`, `APIKey: apiKey`, `AuthEnforcementConfigured: true`),
+  injecting `coreserve.ContextWithSharedAuthContext` and performing zero
+  identity-store lookups.
+- **Shared-key identity lookup (carve-out, `eshu-hq/eshu-api#69`):** `core-api`
+  runs its scoped-token chain before the shared-key compare, so a shared-key
+  request to core performs a PostgreSQL identity-token lookup (`Q/auth.go`).
+  The storeless local lane judges only the shared key and performs no identity
+  lookup. Three behaviors therefore differ by design:
+  1. While core's identity store is unavailable, core answers `503` and appends
+     a `DecisionUnavailable` governance-audit row, whereas the local lane serves
+     locally and appends no row.
+  2. On any other identity-store error, core answers `401` and appends a denial
+     governance-audit row, whereas the local lane serves locally.
+  3. If the shared key's value is also an issued scoped token (identity table,
+     OIDC, or `ESHU_SCOPED_TOKENS_FILE` registry), core serves the request as
+     that scoped principal, whereas the local lane serves it as the shared
+     principal (`coreserve.ContextWithSharedAuthContext`).
+  - Parity claims for `#445` exclude these three cases. The local lane appends
+    zero governance-audit rows in any case (`GovernanceAudit: nil`).
+  - Characterization proof: `TestG2PureMuxDepsAndCarveOutCharacterization` in
+    `cmd/eshu-api/g2_pure_boot_test.go` verifies both routes (`#312` and `#445`),
+    including an erroring `ScopedTokenResolver` returning `401` on `coreLike` vs
+    `200` locally (`querycontract.ErrIdentityStoreUnavailable` is not exported by
+    `coreserve@v0.8.2`, so the `503` branch is cited at `Q/auth.go`).
+- **Pre-live-enablement checks (mirroring `#69`):** before enabling
+  `ESHU_API_VISUALIZATIONS_COMPUTE` live, record on `#445` / `#69`:
+  1. Owner acceptance of the shared-key identity-lookup carve-out.
+  2. A read-only check that the shared key's token hash is absent from the
+     identity token table and the shared key value is absent from
+     `ESHU_SCOPED_TOKENS_FILE` on the target deployment.
+  3. Whether operators alert on `DecisionUnavailable` rows or
+     `eshu_dp_auth_identity_store_unavailable_total` for visualizations traffic.
+  4. Confirmation that `core-api` runs `ESHU_QUERY_PROFILE` unset or
+     `"production"` and matches `ESHU_API_V0_SUNSET_DATE`.
 
 ## 4. Failure modes, bounded execution, and rollback
 
 - **Flags OFF (default):** Byte-identical to baseline `g2TerminatedHandler`;
-  boot reads only flags and constructs no library mux.
+  boot reads only flags, constructs no library mux, and opens no OTEL providers.
 - **Boot preconditions:** Refuses trimmed `ESHU_QUERY_PROFILE` neither `""`
-  nor `"production"`; logs `"enforcement source (shared key)"` ERROR and leaves
-  library nil when `apiKey == ""`.
+  nor `"production"`. When `apiKey == ""`, boot logs `"enforcement source
+  (shared key)"` `ERROR`, leaves library slots `nil`, and opens no OTEL providers
+  or mux: external HTTP callers receive `401 Unauthorized` from `g2ReadGate`
+  (`api/g2_terminate.go:146`), while `library == nil -> local 503`
+  (`outcomeLocal503`, zero `Retry-After`) is defense-in-depth for direct
+  handler calls bypassing the gate.
 - **`s.core == nil` or `library == nil`:** Permanent local `503`
   (`outcomeLocal503`), zero `Retry-After`.
-- **Timeout & panic containment:** `30s` deadline (`Retry-After: 1` `503`
-  `local_retryable_503`), OTEL span `eshu-api.library.local` with closed-table
-  `eshu.library.route`, `eshu_api_library_panics_total{route="/api/v0/visualizations/derive"}`,
+- **OTEL boot wiring (`cmd/eshu-api/g2_pure_boot.go`):** Reuses any earlier
+  active compute lane's `otelsdk` providers or builds lane-owned `otelsdk`
+  providers (`otel_providers` drain closer, `WithMetricsAppender` appending
+  `target_info` and `eshu_dp_*` to `GET /metrics`, `installGlobals()` installing
+  the OTLP gRPC `TracerProvider` when an OTLP endpoint is set and refusing
+  non-`grpc` protocols), wires `Instruments` into `g2PureMuxDeps`, and passes
+  the built `TracerProvider` (`sdktrace.WithoutPanicRecording()`) via
+  `WithLibraryTracerProvider`.
+- **Timeout, authorizer telemetry & panic containment:** Records
+  `eshu_api_authorizer_total` (`allow`/`deny`) symmetrically with
+  `g2_terminate.go`, measures `time.Since(start)` across local `404`, nil
+  library `503`, and bounded `30s` library execution (`Retry-After: 1` `503`
+  `local_retryable_503` on expiry), OTEL span `eshu-api.library.local` with
+  closed-table `eshu.library.route`, `eshu_api_library_panics_total{route="/api/v0/visualizations/derive"}`,
   single structured `ERROR` log (`route`, `panic_type`, `stack` without panic
-  text), and safe 500 pre-write / `ErrAbortHandler` post-write semantics.
+  text), safe 500 pre-write / clean span end + `ErrAbortHandler` post-write
+  semantics, and zero `"exception"` events on boundary or child spans.
 - **Rollback:** Unset `ESHU_API_VISUALIZATIONS_COMPUTE`. Zero persisted state.

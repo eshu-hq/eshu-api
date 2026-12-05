@@ -248,7 +248,9 @@ func TestG2PureSunsetAndV1AliasParity(t *testing.T) {
 		if recV1.Header().Get("Sunset") != "" || recV1.Header().Get("Deprecation") != "" {
 			t.Fatalf("%s v1 should omit Sunset/Deprecation headers: %v", tc.v1, recV1.Header())
 		}
-		if recV0.Body.String() != recV1.Body.String() {
+		normV0 := g2ParityNormalize(t, recV0.Body.Bytes())
+		normV1 := g2ParityNormalize(t, recV1.Body.Bytes())
+		if !reflect.DeepEqual(normV0, normV1) {
 			t.Fatalf("%s v0 vs v1 body diverged:\nv0=%s\nv1=%s", tc.v0, recV0.Body.String(), recV1.Body.String())
 		}
 	}

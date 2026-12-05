@@ -18,6 +18,9 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/eshu-hq/eshu-api/internal/otelsdk"
 )
 
 type libraryPanicFixture struct {
@@ -34,7 +37,7 @@ func newLibraryPanicFixture(t *testing.T, lib http.Handler, apply ...func(*Serve
 	core := newCountingCore(t)
 
 	spans := tracetest.NewSpanRecorder()
-	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans))
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans), sdktrace.WithoutPanicRecording())
 	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
 
 	srv := NewServer(core.srv.URL, skeletonTestKey).
@@ -96,6 +99,7 @@ func assertLibraryPanicTelemetry(t *testing.T, f *libraryPanicFixture, spans *tr
 	}
 	assertSpanHasAttr(t, sp, libraryRouteSpanAttribute, route)
 	assertSpanHasAttr(t, sp, "eshu.panic.type", wantType)
+	assertSpanNoSecretOrExceptionEvents(t, []sdktrace.ReadOnlySpan{sp}, secret)
 
 	metricsText := f.tel.render()
 	wantRow := `eshu_api_library_panics_total{route="` + route + `"} 1`
@@ -118,6 +122,29 @@ func assertSpanHasAttr(t *testing.T, sp sdktrace.ReadOnlySpan, key, want string)
 		}
 	}
 	t.Fatalf("span missing attribute %s=%q in %v", key, want, sp.Attributes())
+}
+
+func assertSpanNoSecretOrExceptionEvents(t *testing.T, ended []sdktrace.ReadOnlySpan, secret string) {
+	t.Helper()
+	var spanText strings.Builder
+	for _, s := range ended {
+		spanText.WriteString(s.Status().Description)
+		for _, e := range s.Events() {
+			if e.Name == "exception" {
+				t.Fatalf("span %q recorded unexpected exception event: %+v", s.Name(), e)
+			}
+			spanText.WriteString(e.Name)
+			for _, a := range e.Attributes {
+				spanText.WriteString(a.Value.String())
+			}
+		}
+		for _, a := range s.Attributes() {
+			spanText.WriteString(a.Value.String())
+		}
+	}
+	if secret != "" && strings.Contains(spanText.String(), secret) {
+		t.Fatalf("spans leaked panic text %q:\n%s", secret, spanText.String())
+	}
 }
 
 func TestLibraryPanicBeforeWriteReturnsFixed500WithoutLeaking(t *testing.T) {
@@ -240,6 +267,7 @@ func TestLibraryPanicErrAbortHandlerPassthroughSilent(t *testing.T) {
 		t.Fatalf("ended spans = %v, want 1 Unset span", ended)
 	}
 	assertSpanHasAttr(t, ended[0], libraryRouteSpanAttribute, g2SurfaceInventoryPath)
+	assertSpanNoSecretOrExceptionEvents(t, ended, "")
 }
 
 func TestLibraryBoundedTimeoutWritesRetryable503(t *testing.T) {
@@ -303,5 +331,92 @@ func TestLibraryHappyPathSpanAndClosedMetricsVocabulary(t *testing.T) {
 	metricsText := f.tel.render()
 	if strings.Contains(metricsText, "unlisted-route") {
 		t.Fatalf("unclosed route leaked into metrics:\n%s", metricsText)
+	}
+}
+
+func TestLibraryPanicChildSpanUnderOtelSDKRecordsZeroPanicValue(t *testing.T) {
+	t.Parallel()
+
+	for _, writeFirst := range []bool{false, true} {
+		name := "pre-write"
+		if writeFirst {
+			name = "post-write"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			const panicSecret = "secret-child-span-canary-5b2e"
+			exp := tracetest.NewInMemoryExporter()
+			p, err := otelsdk.New(context.Background(), otelsdk.Config{SpanExporter: exp})
+			if err != nil {
+				t.Fatalf("otelsdk.New: %v", err)
+			}
+			t.Cleanup(func() { _ = p.Shutdown(context.Background()) })
+
+			var logs bytes.Buffer
+			tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
+			core := newCountingCore(t)
+
+			lib := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, child := p.TracerProvider().Tracer("child-lib").Start(r.Context(), "child-work")
+				defer child.End(trace.WithStackTrace(true))
+				if writeFirst {
+					w.WriteHeader(http.StatusOK)
+					_, _ = w.Write([]byte(`{"partial":`))
+				}
+				panic(errors.New("child panic: " + panicSecret))
+			})
+
+			h := NewServer(core.srv.URL, skeletonTestKey).
+				WithTelemetry(tel).
+				WithSurfaceInventoryCompute(true).
+				WithSurfaceInventoryLibrary(lib).
+				WithLibraryTracerProvider(p.TracerProvider()).
+				Handler("")
+
+			rec := httptest.NewRecorder()
+			var recovered any
+			func() {
+				defer func() { recovered = recover() }()
+				h.ServeHTTP(rec, g2AuthedReq(http.MethodGet, g2SurfaceInventoryPath, ""))
+			}()
+			if writeFirst {
+				if recovered != http.ErrAbortHandler {
+					t.Fatalf("recovered = %v, want http.ErrAbortHandler", recovered)
+				}
+			} else if recovered != nil || rec.Code != http.StatusInternalServerError {
+				t.Fatalf("recovered=%v status=%d, want nil and 500; body=%s", recovered, rec.Code, rec.Body.String())
+			}
+			if err := p.TracerProvider().ForceFlush(context.Background()); err != nil {
+				t.Fatalf("ForceFlush: %v", err)
+			}
+			stubs := exp.GetSpans()
+			if len(stubs) != 2 {
+				t.Fatalf("exported spans = %d, want 2 (child + library.local)", len(stubs))
+			}
+			for _, stub := range stubs {
+				if strings.Contains(stub.Status.Description, panicSecret) {
+					t.Fatalf("span %q status leaked panic text: %s", stub.Name, stub.Status.Description)
+				}
+				for _, e := range stub.Events {
+					if e.Name == "exception" {
+						t.Fatalf("span %q recorded exception event under otelsdk.New: %+v", stub.Name, e)
+					}
+					if strings.Contains(e.Name, panicSecret) {
+						t.Fatalf("span %q event name leaked panic text: %s", stub.Name, e.Name)
+					}
+					for _, a := range e.Attributes {
+						if strings.Contains(a.Value.String(), panicSecret) {
+							t.Fatalf("span %q event attr leaked panic text: %s", stub.Name, a.Value.String())
+						}
+					}
+				}
+				for _, a := range stub.Attributes {
+					if strings.Contains(a.Value.String(), panicSecret) {
+						t.Fatalf("span %q attr leaked panic text: %s", stub.Name, a.Value.String())
+					}
+				}
+			}
+		})
 	}
 }

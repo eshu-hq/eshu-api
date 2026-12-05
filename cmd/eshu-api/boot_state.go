@@ -105,6 +105,10 @@ type boot struct {
 	// by the first Wave 2 leaf when no earlier lane installed one, so
 	// subsequent Wave 2 leaves reuse it instead of installing a duplicate.
 	waveTelemetry *telemetry
+	// g2PureTel is the OTEL telemetry used by the storeless G2 local
+	// compute lanes (#312, #445), either reused from an earlier lane or
+	// owned by this boot.
+	g2PureTel *telemetry
 }
 
 // opened records one pool the boot opened. Prepending keeps pools in

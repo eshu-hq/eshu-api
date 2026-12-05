@@ -83,6 +83,7 @@ func (s *Server) containLibraryPanic(sw *codeFlowLocalStatusWriter, r *http.Requ
 		return
 	}
 	if v == http.ErrAbortHandler {
+		span.End()
 		panic(http.ErrAbortHandler)
 	}
 	panicType := fmt.Sprintf("%T", v)
@@ -94,6 +95,7 @@ func (s *Server) containLibraryPanic(sw *codeFlowLocalStatusWriter, r *http.Requ
 		writeError(sw, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), libraryPanicMessage)
 		return
 	}
+	span.End()
 	panic(http.ErrAbortHandler)
 }
 

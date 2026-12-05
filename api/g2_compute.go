@@ -138,28 +138,36 @@ func (s *Server) serveVisualizationsDeriveLocalAs(w http.ResponseWriter, r *http
 }
 
 func (s *Server) serveG2LocalLibrary(w http.ResponseWriter, r *http.Request, allScopes bool, method, route string, library http.Handler) {
+	start := time.Now()
 	if s.core == nil {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
 		return
 	}
+	family := classifyFamily(r.URL.Path)
 	if !authorizeG2SharedKey(allScopes) {
+		if tel := s.telemetry; tel != nil {
+			tel.observeAuthorizer(family, decisionDeny)
+		}
 		s.dispatchOutcome(r, viaNative, outcomeDenied, 0, false)
 		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden), g2FamilyDenyMessage)
 		return
 	}
-	if r.Method != method || (r.URL.Path != route && r.URL.Path != route+"/") {
-		s.dispatchOutcome(r, viaNative, outcomeLocalOK, 0, false)
-		http.NotFound(w, r)
-		return
+	if tel := s.telemetry; tel != nil {
+		tel.observeAuthorizer(family, decisionAllow)
 	}
-	if library == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
+	switch {
+	case r.Method != method || (r.URL.Path != route && r.URL.Path != route+"/"):
+		http.NotFound(sw, r)
+		s.fileCodeFlowLocalOutcome(r, sw, time.Since(start))
+	case library == nil:
+		writeError(sw, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: local compute library is not configured for "+route)
-		return
+		s.fileCodeFlowLocalOutcome(r, sw, time.Since(start))
+	default:
+		localReq := r.WithContext(coreserve.ContextWithSharedAuthContext(r.Context()))
+		s.serveBoundedLibrary(w, localReq, route, library)
 	}
-	localReq := r.WithContext(coreserve.ContextWithSharedAuthContext(r.Context()))
-	s.serveBoundedLibrary(w, localReq, route, library)
 }

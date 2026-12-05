@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -22,11 +23,12 @@ import (
 
 type g2PureCountingResolver struct {
 	calls atomic.Int32
+	err   error
 }
 
 func (r *g2PureCountingResolver) ResolveScopedToken(context.Context, string) (coreserve.AuthContext, bool, error) {
 	r.calls.Add(1)
-	return coreserve.AuthContext{}, false, nil
+	return coreserve.AuthContext{}, false, r.err
 }
 
 func g2PureBootEnv(vals map[string]string) func(string) string {
@@ -321,29 +323,63 @@ func TestG2PureMuxDepsAndCarveOutCharacterization(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCoreServeMux(withResolver): %v", err)
 	}
-	recCore := httptest.NewRecorder()
-	coreLike.ServeHTTP(recCore, g2PureAuthedReq(http.MethodGet, "/api/v0/surface-inventory", "", "key"))
-	if recCore.Code != http.StatusOK || resolver.calls.Load() == 0 {
-		t.Fatalf("coreLike status=%d resolverCalls=%d, want 200 and >0", recCore.Code, resolver.calls.Load())
+
+	errResolver := &g2PureCountingResolver{err: errors.New("identity lookup failed")}
+	withErrResolver := deps
+	withErrResolver.ScopedTokenResolver = errResolver
+	coreLikeErr, err := coreserve.NewCoreServeMux(withErrResolver)
+	if err != nil {
+		t.Fatalf("NewCoreServeMux(withErrResolver): %v", err)
 	}
 
 	local, err := buildG2PureMux(nil, "key", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("buildG2PureMux: %v", err)
 	}
-	recLocal := httptest.NewRecorder()
-	local.ServeHTTP(recLocal, g2PureAuthedReq(http.MethodGet, "/api/v0/surface-inventory", "", "key"))
-	if recLocal.Code != http.StatusOK {
-		t.Fatalf("local shared-key status=%d, want 200", recLocal.Code)
+
+	routes := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodGet, "/api/v0/surface-inventory", ""},
+		{http.MethodPost, "/api/v0/visualizations/derive", `{"view":"service_story"}`},
 	}
-	recAnon := httptest.NewRecorder()
-	local.ServeHTTP(recAnon, g2PureAuthedReq(http.MethodGet, "/api/v0/surface-inventory", "", ""))
-	if recAnon.Code != http.StatusUnauthorized {
-		t.Fatalf("local unauthed status=%d, want 401", recAnon.Code)
-	}
-	recWrong := httptest.NewRecorder()
-	local.ServeHTTP(recWrong, g2PureAuthedReq(http.MethodGet, "/api/v0/surface-inventory", "", "wrong-scoped-token"))
-	if recWrong.Code != http.StatusUnauthorized {
-		t.Fatalf("local wrong-bearer status=%d, want 401", recWrong.Code)
+
+	for _, rt := range routes {
+		beforeCalls := resolver.calls.Load()
+		recCore := httptest.NewRecorder()
+		coreLike.ServeHTTP(recCore, g2PureAuthedReq(rt.method, rt.path, rt.body, "key"))
+		if recCore.Code != http.StatusOK || resolver.calls.Load() != beforeCalls+1 {
+			t.Fatalf("%s %s coreLike status=%d resolverCalls=%d, want 200 and +1",
+				rt.method, rt.path, recCore.Code, resolver.calls.Load()-beforeCalls)
+		}
+
+		// Mirror content_carveout_test.go: an erroring ScopedTokenResolver rejects
+		// even the shared key with 401 on coreLike while the local mux serves 200.
+		// (querycontract.ErrIdentityStoreUnavailable is not exported by coreserve@v0.8.2.)
+		beforeErrCalls := errResolver.calls.Load()
+		recCoreErr := httptest.NewRecorder()
+		coreLikeErr.ServeHTTP(recCoreErr, g2PureAuthedReq(rt.method, rt.path, rt.body, "key"))
+		if recCoreErr.Code != http.StatusUnauthorized || errResolver.calls.Load() != beforeErrCalls+1 {
+			t.Fatalf("%s %s coreLikeErr status=%d resolverCalls=%d, want 401 and +1",
+				rt.method, rt.path, recCoreErr.Code, errResolver.calls.Load()-beforeErrCalls)
+		}
+
+		recLocal := httptest.NewRecorder()
+		local.ServeHTTP(recLocal, g2PureAuthedReq(rt.method, rt.path, rt.body, "key"))
+		if recLocal.Code != http.StatusOK {
+			t.Fatalf("%s %s local shared-key status=%d, want 200", rt.method, rt.path, recLocal.Code)
+		}
+		recAnon := httptest.NewRecorder()
+		local.ServeHTTP(recAnon, g2PureAuthedReq(rt.method, rt.path, rt.body, ""))
+		if recAnon.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s local unauthed status=%d, want 401", rt.method, rt.path, recAnon.Code)
+		}
+		recWrong := httptest.NewRecorder()
+		local.ServeHTTP(recWrong, g2PureAuthedReq(rt.method, rt.path, rt.body, "wrong-scoped-token"))
+		if recWrong.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s local wrong-bearer status=%d, want 401", rt.method, rt.path, recWrong.Code)
+		}
 	}
 }

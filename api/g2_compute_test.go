@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -140,6 +141,12 @@ func TestG2PureFlagsOnSharedKeyZeroCoreAndForeignRelay(t *testing.T) {
 	if core.calls.Load() != 0 || libHits.Load() != 2 {
 		t.Fatalf("shared-key coreCalls=%d libHits=%d, want 0 and 2", core.calls.Load(), libHits.Load())
 	}
+	if got := tel.snapshot().authorizer["other"]["allow"]; got != 2 {
+		t.Fatalf("authorizer[other][allow] = %d, want 2", got)
+	}
+	if !strings.Contains(tel.render(), `eshu_api_authorizer_total{family="other",decision="allow"} 2`) {
+		t.Fatalf("metrics missing allow authorizer count:\n%s", tel.render())
+	}
 
 	// 2. Foreign credentials keep relaying via g2ReadGate without touching the library.
 	foreignCases := []struct {
@@ -260,12 +267,20 @@ func TestG2PureLocalFailClosed503And403Branches(t *testing.T) {
 	if !strings.Contains(metricsText, `eshu_api_dispatch_total{family="other",via="native",outcome="local_503"} 2`) {
 		t.Fatalf("metrics missing 2 local_503 dispatches:\n%s", metricsText)
 	}
+	if got := tel.snapshot().authorizer["other"]["allow"]; got != 2 {
+		t.Fatalf("nil-lib authorizer[other][allow] = %d, want 2", got)
+	}
+	if !strings.Contains(metricsText, `eshu_api_authorizer_total{family="other",decision="allow"} 2`) {
+		t.Fatalf("nil-lib metrics missing allow authorizer count:\n%s", metricsText)
+	}
 	if core.calls.Load() != 0 {
 		t.Fatalf("core calls = %d, want 0", core.calls.Load())
 	}
 
 	// Unreachable deny branch (allScopes=false) -> 403.
+	denyTel := NewTelemetry(nil)
 	denySrv := NewServer(core.srv.URL, skeletonTestKey).
+		WithTelemetry(denyTel).
 		WithSurfaceInventoryCompute(true).
 		WithSurfaceInventoryLibrary(lib).
 		WithVisualizationsCompute(true).
@@ -289,6 +304,16 @@ func TestG2PureLocalFailClosed503And403Branches(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &errBody); err != nil || errBody["message"] != g2FamilyDenyMessage {
 			t.Fatalf("%s 403 body = %s, want g2FamilyDenyMessage", fn.name, rec.Body.String())
 		}
+	}
+	if got := denyTel.snapshot().authorizer["other"]["deny"]; got != 2 {
+		t.Fatalf("deny authorizer[other][deny] = %d, want 2", got)
+	}
+	denyMetrics := denyTel.render()
+	if !strings.Contains(denyMetrics, `eshu_api_authorizer_total{family="other",decision="deny"} 2`) {
+		t.Fatalf("deny metrics missing deny authorizer count:\n%s", denyMetrics)
+	}
+	if !strings.Contains(denyMetrics, `eshu_api_dispatch_total{family="other",via="native",outcome="denied"} 2`) {
+		t.Fatalf("deny metrics missing denied dispatch count:\n%s", denyMetrics)
 	}
 }
 
@@ -358,5 +383,36 @@ func TestG2PurePathAndMethodConfinement(t *testing.T) {
 	}
 	if len(seen) != 2 || core.calls.Load() != 0 {
 		t.Fatalf("trailing slash seen=%v core=%d, want 2 library hits and 0 core hits", seen, core.calls.Load())
+	}
+}
+
+func TestG2PureLocalOutcomeMeasuresLatencyOn404AndNilLibrary(t *testing.T) {
+	t.Parallel()
+
+	core := newCountingCore(t)
+	srv := NewServer(core.srv.URL, skeletonTestKey).
+		WithSurfaceInventoryCompute(true).
+		WithVisualizationsCompute(true)
+
+	// Local 404 (wrong path/method) records localLatency > 0 and outcomeLocalOK.
+	rec404 := &dispatchRecord{via: viaNative}
+	req404 := g2AuthedReq(http.MethodGet, g2SurfaceInventoryPath+"/extra", "")
+	req404 = req404.WithContext(context.WithValue(req404.Context(), dispatchRecordKey{}, rec404))
+	w404 := httptest.NewRecorder()
+	srv.serveSurfaceInventoryLocal(w404, req404)
+	if w404.Code != http.StatusNotFound || rec404.outcome != outcomeLocalOK || rec404.localLatency <= 0 {
+		t.Fatalf("local 404 code=%d outcome=%q localLatency=%v, want 404/local_ok/>0",
+			w404.Code, rec404.outcome, rec404.localLatency)
+	}
+
+	// Nil library 503 records localLatency > 0 and outcomeLocal503.
+	rec503 := &dispatchRecord{via: viaNative}
+	req503 := g2AuthedReq(http.MethodPost, g2VisualizationsDerivePath, `{}`)
+	req503 = req503.WithContext(context.WithValue(req503.Context(), dispatchRecordKey{}, rec503))
+	w503 := httptest.NewRecorder()
+	srv.serveVisualizationsDeriveLocal(w503, req503)
+	if w503.Code != http.StatusServiceUnavailable || rec503.outcome != outcomeLocal503 || rec503.localLatency <= 0 {
+		t.Fatalf("nil-lib 503 code=%d outcome=%q localLatency=%v, want 503/local_503/>0",
+			w503.Code, rec503.outcome, rec503.localLatency)
 	}
 }
