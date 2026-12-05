@@ -25,9 +25,9 @@ import (
 // identity it can construct and core re-judges every forwarded call
 // as backstop (tenant scope, permission catalog, governance mode).
 // That binding is the forward terminal. The flag-on local terminals
-// (the two status rows and the five secrets/IAM GETs, see
-// registerW8aWave) run core's library handlers inside eshu-api over
-// dest store handles instead.
+// (the two status rows, the five secrets/IAM GETs, terraform drift,
+// AWS runtime drift, and metrics timeseries, see registerW8aWave) run
+// core's library handlers inside eshu-api over dest handles instead.
 //
 // Transport pins (recorded byte-identical at the core HEAD
 // eshu-hq/eshu#e504e328a7, re-verified in-lane with zero drift since

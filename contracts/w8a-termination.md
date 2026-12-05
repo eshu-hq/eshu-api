@@ -229,9 +229,11 @@ the exceptions: the five secrets/IAM reads in the amendment above
 `contracts/terraform-drift-compute.md`,
 `docs/decisions/terraform-drift-census.md`), `POST
 /api/v0/aws/runtime-drift/findings`
-(`ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE`, in the amendment above), and the
+(`ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE`, in the amendment above), the
 two status rows under their own census (`ESHU_API_STATUS_COMPUTE`,
-`docs/decisions/status-read-census.md`); the remaining seven wave rows
+`docs/decisions/status-read-census.md`), and `GET
+/api/v0/metrics/timeseries` (`ESHU_API_METRICS_COMPUTE`,
+`docs/decisions/metrics-census.md`); the remaining six wave rows
 keep the forward model only. (Sibling shipped flag-on local terminals
 outside W8a are the six documentation GETs behind
 `ESHU_API_DOCUMENTATION_COMPUTE` on the D4 wave in
