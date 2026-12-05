@@ -377,6 +377,7 @@ func TestWaveLaneBootDepsPrimaryLineBudgetAndTelemetry(t *testing.T) {
 			{findingsReader: &findingsReaderRuntime{tel: want}},
 			{packageRegistryReader: &packageRegistryReaderRuntime{tel: want}},
 			{contentReader: &contentReaderRuntime{tel: want}},
+			{g2PureTel: want},
 		}
 		for i, b := range priorCases {
 			tel, owned, err := (waveLaneBootDeps{Boot: b}).waveTelemetry()

@@ -149,6 +149,8 @@ func existingWaveTelemetry(b *boot) *telemetry {
 		return b.packageRegistryReader.tel
 	case b.contentReader != nil && b.contentReader.tel != nil:
 		return b.contentReader.tel
+	case b.g2PureTel != nil:
+		return b.g2PureTel
 	case b.waveTelemetry != nil:
 		return b.waveTelemetry
 	default:

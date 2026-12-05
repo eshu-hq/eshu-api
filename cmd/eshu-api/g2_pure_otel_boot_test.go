@@ -200,6 +200,7 @@ func TestG2PureBootReusesAllEarlierLaneTelemetrySlots(t *testing.T) {
 			b.packageRegistryReader = &packageRegistryReaderRuntime{tel: tel}
 		},
 		"content reader": func(b *boot, tel *telemetry) { b.contentReader = &contentReaderRuntime{tel: tel} },
+		"wave telemetry": func(b *boot, tel *telemetry) { b.waveTelemetry = tel },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

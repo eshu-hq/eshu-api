@@ -451,3 +451,44 @@ func TestG2PureLocalOutcomeMeasuresLatencyOn404AndNilLibrary(t *testing.T) {
 			w503.Code, rec503.outcome, rec503.localLatency)
 	}
 }
+
+func TestG2WaveTerminalPreservesPureAndWaveComputeLanes(t *testing.T) {
+	t.Parallel()
+
+	core := newCountingCore(t)
+	pureLib := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"lane":"pure","path":"` + r.URL.Path + `"}`))
+	})
+	manifestLib := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"lane":"wave_manifest"}`))
+	})
+	h := NewServer(core.srv.URL, skeletonTestKey).
+		WithSurfaceInventoryCompute(true).WithSurfaceInventoryLibrary(pureLib).
+		WithVisualizationsCompute(true).WithVisualizationsLibrary(pureLib).
+		WithManifestCompute(true).WithManifestHandler(manifestLib).
+		Handler("")
+
+	for _, tc := range []struct {
+		method, path, body, wantSub string
+		wantStatus                  int
+		wantCoreDelta               int64
+	}{
+		{http.MethodGet, g2SurfaceInventoryPath, "", `"lane":"pure"`, http.StatusOK, 0},
+		{http.MethodPost, g2VisualizationsDerivePath, `{}`, `"lane":"pure"`, http.StatusOK, 0},
+		{http.MethodGet, g2RepositoryManifestDependenciesPath, "", `"lane":"wave_manifest"`, http.StatusOK, 0},
+		{http.MethodGet, g2CollectorExtractionReadinessPath, "", "", http.StatusTeapot, 1},
+		{http.MethodGet, g2FactSchemaVersionsPath, "", "", http.StatusTeapot, 1},
+	} {
+		before := core.calls.Load()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, g2AuthedReq(tc.method, tc.path, tc.body))
+		if rec.Code != tc.wantStatus || core.calls.Load()-before != tc.wantCoreDelta ||
+			(tc.wantSub != "" && !strings.Contains(rec.Body.String(), tc.wantSub)) {
+			t.Fatalf("%s %s = %d %q coreDelta=%d, want %d %q coreDelta=%d",
+				tc.method, tc.path, rec.Code, rec.Body.String(), core.calls.Load()-before,
+				tc.wantStatus, tc.wantSub, tc.wantCoreDelta)
+		}
+	}
+}
