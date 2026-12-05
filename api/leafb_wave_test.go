@@ -231,8 +231,9 @@ func TestLeafBWaveTerminalRouterPreservesGate(t *testing.T) {
 }
 
 // TestLeafBRegisterUsesWaveTerminal pins that Server.routes() wires the
-// gated leafbWave loop through leafbWaveTerminal rather than calling
-// serveLeafBTerminated directly.
+// gated leafbWave registration loop so every mux.Handle call receives
+// the handler produced by leafbWaveGate(http.HandlerFunc(leafbWaveTerminal(entry)))
+// rather than bypassing the seam or calling serveLeafBTerminated directly.
 func TestLeafBRegisterUsesWaveTerminal(t *testing.T) {
 	t.Parallel()
 
@@ -253,24 +254,116 @@ func TestLeafBRegisterUsesWaveTerminal(t *testing.T) {
 		t.Fatal("routes() not found in router.go")
 	}
 
-	var sawTerminalCall, sawDirectServe bool
+	var leafbLoop *ast.RangeStmt
 	ast.Inspect(routesFn.Body, func(n ast.Node) bool {
-		sel, ok := n.(*ast.SelectorExpr)
-		if !ok {
+		if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "serveLeafBTerminated" {
+			t.Error("routes() references serveLeafBTerminated directly instead of leafbWaveTerminal")
+		}
+		rs, ok := n.(*ast.RangeStmt)
+		if !ok || rs.Body == nil {
 			return true
 		}
-		switch sel.Sel.Name {
-		case "leafbWaveTerminal":
-			sawTerminalCall = true
-		case "serveLeafBTerminated":
-			sawDirectServe = true
+		if id, ok := rs.X.(*ast.Ident); ok && id.Name == "leafbWave" && rangeBodyMentions(rs.Body, "leafbServeGated") {
+			if leafbLoop != nil {
+				t.Error("multiple gated range loops over leafbWave in routes()")
+			}
+			leafbLoop = rs
 		}
 		return true
 	})
-	if !sawTerminalCall {
-		t.Error("routes() does not call leafbWaveTerminal")
+	if leafbLoop == nil || leafbLoop.Body == nil {
+		t.Fatal("range loop over leafbWave not found in routes()")
 	}
-	if sawDirectServe {
-		t.Error("routes() references serveLeafBTerminated directly instead of leafbWaveTerminal")
+	entryIdent, ok := leafbLoop.Value.(*ast.Ident)
+	if !ok || entryIdent.Name == "" || entryIdent.Name == "_" {
+		t.Fatal("leafbWave range loop must bind entry value identifier")
 	}
+
+	// Map local variable assignments inside the leafbWave loop so each
+	// mux.Handle(pattern, handler) argument resolves to its exact RHS.
+	assigned := make(map[string]ast.Expr)
+	var handleArgs []ast.Expr
+	for _, stmt := range leafbLoop.Body.List {
+		switch s := stmt.(type) {
+		case *ast.AssignStmt:
+			if len(s.Lhs) == 1 && len(s.Rhs) == 1 {
+				if id, ok := s.Lhs[0].(*ast.Ident); ok && id.Name != "_" {
+					assigned[id.Name] = s.Rhs[0]
+				}
+			}
+		case *ast.ExprStmt:
+			call, ok := s.X.(*ast.CallExpr)
+			if !ok {
+				continue
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if ok && sel.Sel.Name == "Handle" && len(call.Args) == 2 {
+				handleArgs = append(handleArgs, call.Args[1])
+			}
+		}
+	}
+	if len(handleArgs) != 2 {
+		t.Fatalf("leafbWave loop has %d mux.Handle calls, want 2 (canonical + trailing-slash)", len(handleArgs))
+	}
+
+	for i, arg := range handleArgs {
+		expr := arg
+		if id, ok := arg.(*ast.Ident); ok {
+			rhs, found := assigned[id.Name]
+			if !found {
+				t.Fatalf("mux.Handle call %d registers unassigned identifier %q", i, id.Name)
+			}
+			expr = rhs
+		}
+		if !exprWiresLeafBWaveTerminal(expr, entryIdent.Name) {
+			t.Errorf("mux.Handle call %d handler does not pass leafbWaveTerminal(%s) into leafbWaveGate", i, entryIdent.Name)
+		}
+	}
+}
+
+// rangeBodyMentions reports whether body references the named identifier.
+func rangeBodyMentions(body *ast.BlockStmt, name string) bool {
+	var found bool
+	ast.Inspect(body, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && id.Name == name {
+			found = true
+			return false
+		}
+		return !found
+	})
+	return found
+}
+
+// exprWiresLeafBWaveTerminal verifies that expr invokes leafbWaveGate
+// with leafbWaveTerminal(entryName) (optionally converted via
+// http.HandlerFunc) as its direct argument.
+func exprWiresLeafBWaveTerminal(expr ast.Expr, entryName string) bool {
+	var wired bool
+	ast.Inspect(expr, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "leafbWaveGate" || len(call.Args) != 1 {
+			return true
+		}
+		inner := call.Args[0]
+		if conv, ok := inner.(*ast.CallExpr); ok && len(conv.Args) == 1 {
+			if csel, ok := conv.Fun.(*ast.SelectorExpr); ok && csel.Sel.Name == "HandlerFunc" {
+				inner = conv.Args[0]
+			}
+		}
+		termCall, ok := inner.(*ast.CallExpr)
+		if !ok || len(termCall.Args) != 1 {
+			return false
+		}
+		tsel, ok := termCall.Fun.(*ast.SelectorExpr)
+		argID, argOK := termCall.Args[0].(*ast.Ident)
+		if ok && tsel.Sel.Name == "leafbWaveTerminal" && argOK && argID.Name == entryName {
+			wired = true
+		}
+		return false
+	})
+	return wired
 }
