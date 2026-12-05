@@ -51,7 +51,7 @@ func TestOpenAuthPoolsOpensSessionWrite(t *testing.T) {
 	out := logs.String()
 	for _, want := range []string{
 		"configured=\"[session audit admin_read session_write]\"", "absent=\"[identity_login identity_write admin_write provider_write provider_read provider_probe saml_login oauth_login]\"",
-		"per_replica_conns=10", "primary_line_total=953",
+		"per_replica_conns=10", "primary_line_total=772",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("log %q missing %s", out, want)
@@ -85,11 +85,11 @@ func TestOpenAuthPoolsSessionWriteAbsentListed(t *testing.T) {
 
 // TestOpenAuthPoolsSessionWriteOverShareRefusesBeforeOpen pins the
 // budget through the boot: a session_write ceiling that takes the auth
-// demand past the 33-per-replica share refuses before any pool is built.
+// demand past the 124-per-replica share refuses before any pool is built.
 func TestOpenAuthPoolsSessionWriteOverShareRefusesBeforeOpen(t *testing.T) {
 	opened := stubAuthPoolOpen(t)
 	env := fourAuthPoolEnv()
-	env[authwrite.SessionWriteMaxConnsEnv] = "26" // 4 + 2 + 2 + 26 = 34
+	env[authwrite.SessionWriteMaxConnsEnv] = "117" // 4 + 2 + 2 + 117 = 125
 	_, err := openAuthPools(bootEnv(env), nil)
 	if err == nil || !strings.Contains(err.Error(), "budget") {
 		t.Fatalf("err = %v, want a budget refusal", err)
@@ -101,24 +101,24 @@ func TestOpenAuthPoolsSessionWriteOverShareRefusesBeforeOpen(t *testing.T) {
 
 // TestValidatePrimaryLineCountsSessionWrite pins the joint check with
 // the adminwrite writer pools at the new auth demand of 10. A 22-
-// connection adminwrite reservation (the admin-mutations writer pools)
-// fits with 1 to spare, 10 + 23 = 33 fills the share, and 10 + 24 = 34
-// refuses and names both demands and the share.
+// connection adminwrite reservation fits with 92 to spare, 10 + 114 = 124
+// fills the share, and 10 + 115 = 125 refuses and names both demands and
+// the share.
 func TestValidatePrimaryLineCountsSessionWrite(t *testing.T) {
 	if err := validatePrimaryLine(10, 22); err != nil {
-		t.Fatalf("(10, 22) = 997 must pass: %v", err)
+		t.Fatalf("(10, 22) = 816 must pass: %v", err)
 	}
-	if spare := poolbudget.PrimaryPerReplicaShare() - 10 - 22; spare != 1 {
-		t.Fatalf("share left after auth 10 + adminwrite 22 = %d, want 1", spare)
+	if spare := poolbudget.PrimaryPerReplicaShare() - 10 - 22; spare != 92 {
+		t.Fatalf("share left after auth 10 + adminwrite 22 = %d, want 92", spare)
 	}
-	if err := validatePrimaryLine(10, 23); err != nil {
-		t.Fatalf("(10, 23) = 999 must pass: %v", err)
+	if err := validatePrimaryLine(10, 114); err != nil {
+		t.Fatalf("(10, 114) = 1000 must pass: %v", err)
 	}
-	err := validatePrimaryLine(10, 24)
+	err := validatePrimaryLine(10, 115)
 	if err == nil {
-		t.Fatal("(10, 24) = 1001 must refuse")
+		t.Fatal("(10, 115) = 1002 must refuse")
 	}
-	for _, want := range []string{"auth 10 + adminwrite 24", "share 33"} {
+	for _, want := range []string{"auth 10 + adminwrite 115", "share 124"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error %q must name %q", err, want)
 		}

@@ -112,6 +112,12 @@ The vehicle PR contains, and flips no route:
   validates a thirteen-term prefix and the content check validates
   the full sum; the fourteen consumers at defaults demand 55, twenty-two
   over, so the full set needs sibling pools reduced by at least 22.
+- Correction (append-only, 2026-12-05): the ops-qa primary-line
+  re-census (`internal/poolbudget/primary.go`) replaced the stale 873
+  standing fleet with 692 against live `max_connections = 1000`,
+  raising `PrimaryPerReplicaShare()` from 33 to 124 (all fourteen
+  defaults = 55 fit with 69 per replica to spare; ops-prod remains
+  uncensused).
 
 Vehicle posture: the library mux is built only when both the graph
 source and the probed package-registry reader pool are present

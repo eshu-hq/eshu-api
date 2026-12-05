@@ -171,6 +171,12 @@ wiring and one adapter, not handlers.
   the mandatory read-only re-census (`primary.go:25-26`) must
   clear it before any live enablement. Dark merge is unblocked:
   flag OFF opens no pool.
+  Correction (append-only, 2026-12-05): the ops-qa primary re-census
+  is now recorded in `internal/poolbudget/primary.go` (`max_connections`
+  1000, standing fleet 692, raising `PrimaryPerReplicaShare()` from 33
+  to 124; all fourteen defaults = 55 fit with 69 per replica to spare).
+  The pool-budget gate is cleared for `ops-qa` (`ops-prod` remains
+  uncensused).
 - Boot inserts after the last reader lane (the status reader,
   whose joint check is the final full-sum validation) and before
   localAuth; impact adds no term to that sum in this PR, so the
@@ -688,7 +694,9 @@ a latency multiplier (paired bench: ~3.7 ms/op at pool 2 vs
 Neither flip is stopped by the fan-out; raising
 `ESHU_API_IMPACT_READ_MAX_CONNS` toward the fan-out width
 is an operator latency lever, still owed to the 45/33 pool
-re-census before any live enablement.
+re-census before any live enablement (pool-budget gate cleared for
+`ops-qa` by the 2026-12-05 re-census in `internal/poolbudget/primary.go`:
+share 124 per replica; `ops-prod` remains uncensused).
 
 DEFER (live data parity, L8): shaped deployment rows are
 not available hermetically beyond the dead DB, so byte

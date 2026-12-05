@@ -48,8 +48,8 @@ func TestMaxConnsAboveServerCapRefuses(t *testing.T) {
 }
 
 // TestMaxConnsAtServerCapParsesButBudgetRefuses pins the edge: the cap
-// itself parses per operation, and the joint budget (2 x cap + 933 > cap)
-// is what refuses it. The largest value the live line admits is 33.
+// itself parses per operation, and the joint budget is what refuses it.
+// The largest value the live line admits is PrimaryPerReplicaShare (124).
 func TestMaxConnsAtServerCapParsesButBudgetRefuses(t *testing.T) {
 	capN := poolbudget.PrimaryServerMaxConnections
 	env := map[string]string{Replay.DSNEnv(): dsnFor("a"), Replay.MaxConnsEnv(): fmt.Sprint(capN)}
@@ -61,13 +61,14 @@ func TestMaxConnsAtServerCapParsesButBudgetRefuses(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "budget") {
 		t.Fatalf("LoadConfig at cap err = %v, want a budget refusal", err)
 	}
-	env[Replay.MaxConnsEnv()] = "33"
+	share := poolbudget.PrimaryPerReplicaShare()
+	env[Replay.MaxConnsEnv()] = fmt.Sprint(share)
 	if _, err := LoadConfig(envMap(env), []Operation{Replay}); err != nil {
-		t.Fatalf("33 fits the live line: %v", err)
+		t.Fatalf("%d fits the live line: %v", share, err)
 	}
-	env[Replay.MaxConnsEnv()] = "34"
+	env[Replay.MaxConnsEnv()] = fmt.Sprint(share + 1)
 	if _, err := LoadConfig(envMap(env), []Operation{Replay}); err == nil {
-		t.Fatal("34 must refuse on the budget")
+		t.Fatalf("%d must refuse on the budget", share+1)
 	}
 }
 

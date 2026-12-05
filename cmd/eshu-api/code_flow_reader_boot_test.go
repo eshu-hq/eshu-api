@@ -110,33 +110,33 @@ func TestCodeFlowReaderSourceWithoutDSNIsMissing(t *testing.T) {
 
 // TestCodeFlowReaderBudgetOverflowRefusesBoot pins the joint
 // check so a regression dropping any sibling term from the sum
-// flips the verdict: adminwrite 30 + an opened supply-chain
-// reader pool of 2 + the code-flow pool's 2 = 34 overflows the 33
+// flips the verdict: adminwrite 121 + an opened supply-chain
+// reader pool of 2 + the code-flow pool's 2 = 125 overflows the 124
 // share and the boot refuses — but without the supply-chain term
-// the same demand is 32 and wires the lane (the control leg
+// the same demand is 123 and wires the lane (the control leg
 // below). Two passing prefix checks must not mask the full sum.
 func TestCodeFlowReaderBudgetOverflowRefusesBoot(t *testing.T) {
 	t.Parallel()
 
 	rt, b, _, _, opens := newTestCodeFlowRuntime(t, codeFlowEnv(nil))
-	b.adminMutation = &adminMutationRuntime{perReplicaConns: 30}
+	b.adminMutation = &adminMutationRuntime{perReplicaConns: 121}
 	supplyDB := sql.OpenDB(&emptyRowsDB{})
 	supplyDB.SetMaxOpenConns(2)
 	t.Cleanup(func() { _ = supplyDB.Close() })
 	b.supplyChainReader = &supplyChainReaderRuntime{db: supplyDB}
 	_, _, err := rt.source()
-	want := "auth 0 + adminwrite 30 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 2 + supply-chain suppression writer 0 + code-flow reader 2"
+	want := "auth 0 + adminwrite 121 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 2 + supply-chain suppression writer 0 + code-flow reader 2"
 	if err == nil || !strings.Contains(err.Error(), want) || opens.Load() != 0 {
 		t.Fatalf("source err = %v (opens %d), want the joint budget refusal naming %q before any open", err, opens.Load(), want)
 	}
 
 	// Control: the identical demand minus the supply-chain term
-	// (30 + 2 = 32 of 33) wires the lane, proving the supply term
+	// (121 + 2 = 123 of 124) wires the lane, proving the supply term
 	// is what tips the refusal above.
 	rt2, b2, _, _, opens2 := newTestCodeFlowRuntime(t, codeFlowEnv(nil))
-	b2.adminMutation = &adminMutationRuntime{perReplicaConns: 30}
+	b2.adminMutation = &adminMutationRuntime{perReplicaConns: 121}
 	handler, missing, err := rt2.source()
 	if err != nil || len(missing) != 0 || handler == nil || opens2.Load() != 1 {
-		t.Fatalf("control source = (%v, %v, %v) opens %d, want 30 + 2 = 32 to wire the lane", handler, missing, err, opens2.Load())
+		t.Fatalf("control source = (%v, %v, %v) opens %d, want 121 + 2 = 123 to wire the lane", handler, missing, err, opens2.Load())
 	}
 }

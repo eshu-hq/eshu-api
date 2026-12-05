@@ -361,11 +361,16 @@ arbiter ruling as an upstream change; this drive does not make it.
 
 Dark merge is unblocked: flag OFF opens no pool.
 
-1. Pool budget: the primary line is over share (51 of 33 with the
+1. Pool budget: the primary line was over share (51 of 33 with the
    findings reader, eighteen over; 53 of 33 with the package-registry
    reader's thirteenth term; 55 of 33 with the content reader's
-   fourteenth term, so the required reduction of sibling pools is
-   22). A read-only re-census must clear it.
+   fourteenth term, so the required reduction of sibling pools was
+   22). **Cleared for ops-qa (2026-12-05 re-census):**
+   `internal/poolbudget/primary.go` replaces the stale 873 standing
+   fleet with the configured-maxima ops-qa census of 692 against live
+   `max_connections = 1000`, raising `PrimaryPerReplicaShare()` from 33
+   to 124 (all 14 defaults = 55 fit with 69 per replica to spare;
+   ops-prod remains uncensused).
 2. Migration set: the target database's applied migrations must match
    the pinned library's set, read from the primary's ledger.
 3. Grant first, deploy second: the role and column grants exist before

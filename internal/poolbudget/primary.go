@@ -15,26 +15,43 @@ package poolbudget
 // the boot validates their summed per-replica demand. At the sibling
 // defaults that sum is
 // 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 55 per
-// replica (PrimaryDefaultDemand), twenty-two over the 33 share below.
+// replica (PrimaryDefaultDemand), fitting inside the 124 share below
+// with 69 connections per replica to spare.
 //
-// Provenance, recorded so the next census can replace the numbers:
-//   - 1000 is the QA primary's max_connections after the eshu#11301
-//     knob change (iac#767, QA overlay only). No live SHOW
-//     max_connections backs it, and the ops-prod line is unknown.
-//   - 873 is the worst-case standing fleet from the eshu#11301 census,
-//     taken before the knob change and not re-censused since.
-//   - 10 reserved plus a 50 floor come from the auth-G2 arbiter ruling
-//     summary on eshu-hq/eshu-api#69.
-//
-// A read-only census is required before any primary-line pool is
-// enabled live.
+// Provenance (ops-qa read-only re-census, 2026-12-05, eshu-hq/eshu-api#69,
+// replacing the pre-cap eshu#11301 standing-fleet number of 873; follows
+// docs/public/reference/postgres-connection-budget.md by configured pool
+// maxima, resizing no pool):
+//   - 1000 is the live ops-qa primary max_connections (SHOW max_connections
+//     = 1000; SHOW superuser_reserved_connections = 3; live client backends
+//     = 119; ops-prod is not censused here).
+//   - 692 is the worst-case standing fleet on ops-qa (excl. eshu-extracted-api):
+//     56 active eshu-cx-* extensions x 6 (ESHU_POSTGRES_MAX_OPEN_CONNS=6;
+//     4 parked at replicas=0 contribute 0)                         = 336
+//     4 single-pool core workloads at default 30 (cicd-run-collector,
+//     webhook-intake-host, workflow-coordinator, StatefulSet/eshu)
+//     plus 1 ingester work-wake-projector LISTEN conn              = 121
+//     3 reader/writer-split serving workloads at 30/2 = 15 writer half
+//     (eshu-api, eshu-core, eshu-mcp-server; read DSN targets standby
+//     eshu-postgresql-read-0) + eshu-core commit listener (:8089) 15 =  60
+//     5 resolution-engine workloads: maintenance 36 + 18 (staged-audits
+//     pgaccess writer half) + 1 (secret-lines lock pool) = 55;
+//     vuln-impact 24 + 12 (lsn-fenced pgaccess writer half) + 1
+//     (work-wake-reducer) = 37; cloud-infra/code-search/correlation
+//     3 x (16 + 1 work-wake-reducer) = 51                          = 143
+//     eshu-workflow-claim-plane (pgxpool on workflow_claims DB, uncapped
+//     max(4, NumCPU); 4 on current 2-vCPU node, 32 worst case on
+//     untainted 8xlarge NodePool)                                  =  32
+//   - 10 reserved (covers superuser_reserved_connections=3, postgres
+//     metrics sidecar, operator psql) plus a 50 free-slot floor come
+//     from the auth-G2 arbiter ruling summary on eshu-hq/eshu-api#69.
 const (
 	// PrimaryServerMaxConnections is the primary's max_connections.
 	PrimaryServerMaxConnections = 1000
 	// PrimaryStandingFleet is the worst-case connection demand of every
 	// other primary consumer (core-api and the rest of the fleet). It
 	// fills Budget.CoreAPIBudget on this line.
-	PrimaryStandingFleet = 873
+	PrimaryStandingFleet = 692
 	// PrimaryReservedConnections is the server's reserved superuser
 	// slots.
 	PrimaryReservedConnections = 10
@@ -51,7 +68,7 @@ const (
 // PrimaryPerReplicaShare is the largest summed per-replica demand the
 // live primary line admits: (PrimaryServerMaxConnections -
 // PrimaryStandingFleet - PrimaryHeadroom) / (PrimaryMaxReplicas +
-// PrimarySurgeReplicas), 33 today. All fourteen primary-line consumers
+// PrimarySurgeReplicas), 124 today. All fourteen primary-line consumers
 // (authwrite, adminwrite, the delta-union reader, the collector-failure
 // reader, the supply-chain reader, the supply-chain suppression
 // writer, the code-flow reader, the code-content reader, the status
@@ -59,7 +76,7 @@ const (
 // reader, the package-registry reader, and the content reader —
 // 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 55 at
 // their defaults, PrimaryDefaultDemand) split it, so the full set at
-// defaults does not fit.
+// defaults fits with 69 per replica to spare.
 func PrimaryPerReplicaShare() int {
 	return (PrimaryServerMaxConnections - PrimaryStandingFleet - PrimaryHeadroom) /
 		(PrimaryMaxReplicas + PrimarySurgeReplicas)

@@ -63,7 +63,7 @@ func TestOpenAuthPoolsOpensIdentityPools(t *testing.T) {
 	for _, want := range []string{
 		"configured=\"[session audit admin_read session_write identity_login identity_write]\"",
 		"absent=\"[admin_write provider_write provider_read provider_probe saml_login oauth_login]\"",
-		"per_replica_conns=14", "primary_line_total=961",
+		"per_replica_conns=14", "primary_line_total=780",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("log %q missing %s", out, want)
@@ -133,13 +133,13 @@ func TestOpenAuthPoolsIdentityPoolsAbsentListed(t *testing.T) {
 
 // TestOpenAuthPoolsIdentityOverShareRefusesBeforeOpen pins the budget
 // through the boot: an identity ceiling that takes the auth demand past
-// the 33-per-replica share refuses before any pool is built.
+// the 124-per-replica share refuses before any pool is built.
 func TestOpenAuthPoolsIdentityOverShareRefusesBeforeOpen(t *testing.T) {
 	for _, maxEnv := range []string{authwrite.IdentityLoginMaxConnsEnv, authwrite.IdentityWriteMaxConnsEnv} {
 		t.Run(maxEnv, func(t *testing.T) {
 			opened := stubAuthPoolOpen(t)
 			env := sixAuthPoolEnv()
-			env[maxEnv] = "22" // 4 + 2 + 2 + 2 + 2 + 22 = 34
+			env[maxEnv] = "113" // 4 + 2 + 2 + 2 + 2 + 113 = 125
 			_, err := openAuthPools(bootEnv(env), nil)
 			if err == nil || !strings.Contains(err.Error(), "budget") {
 				t.Fatalf("err = %v, want a budget refusal", err)
@@ -147,10 +147,10 @@ func TestOpenAuthPoolsIdentityOverShareRefusesBeforeOpen(t *testing.T) {
 			if len(*opened) != 0 {
 				t.Fatal("an over-budget boot must open nothing")
 			}
-			env[maxEnv] = "21" // 33 fills the share
+			env[maxEnv] = "112" // 124 fills the share
 			pools, err := openAuthPools(bootEnv(env), nil)
 			if err != nil {
-				t.Fatalf("33 must pass: %v", err)
+				t.Fatalf("124 must pass: %v", err)
 			}
 			t.Cleanup(func() { _ = pools.Close() })
 		})
@@ -159,23 +159,23 @@ func TestOpenAuthPoolsIdentityOverShareRefusesBeforeOpen(t *testing.T) {
 
 // TestValidatePrimaryLineCountsIdentityPools pins the joint check with
 // the admin mutation writer pools at the new auth demand of 14. One
-// enabled lane's 4 makes 18 of the 33 share; 14 + 19 = 33 fills it, and
-// 14 + 20 = 34 refuses and names both demands and the share.
+// enabled lane's 4 makes 18 of the 124 share; 14 + 110 = 124 fills it, and
+// 14 + 111 = 125 refuses and names both demands and the share.
 func TestValidatePrimaryLineCountsIdentityPools(t *testing.T) {
 	if err := validatePrimaryLine(14, 4); err != nil {
-		t.Fatalf("(14, 4) = 969 must pass: %v", err)
+		t.Fatalf("(14, 4) = 788 must pass: %v", err)
 	}
-	if spare := poolbudget.PrimaryPerReplicaShare() - 14 - 4; spare != 15 {
-		t.Fatalf("share left after auth 14 + adminwrite 4 = %d, want 15", spare)
+	if spare := poolbudget.PrimaryPerReplicaShare() - 14 - 4; spare != 106 {
+		t.Fatalf("share left after auth 14 + adminwrite 4 = %d, want 106", spare)
 	}
-	if err := validatePrimaryLine(14, 19); err != nil {
-		t.Fatalf("(14, 19) = 999 must pass: %v", err)
+	if err := validatePrimaryLine(14, 110); err != nil {
+		t.Fatalf("(14, 110) = 1000 must pass: %v", err)
 	}
-	err := validatePrimaryLine(14, 20)
+	err := validatePrimaryLine(14, 111)
 	if err == nil {
-		t.Fatal("(14, 20) = 1001 must refuse")
+		t.Fatal("(14, 111) = 1002 must refuse")
 	}
-	for _, want := range []string{"auth 14 + adminwrite 20", "share 33"} {
+	for _, want := range []string{"auth 14 + adminwrite 111", "share 124"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error %q must name %q", err, want)
 		}

@@ -266,7 +266,7 @@ func TestApplyDeltaUnionComputeRefusals(t *testing.T) {
 	t.Parallel()
 
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
-	boom := fmt.Errorf("primary-line pool budget (auth 0 + adminwrite 0 + delta-union reader 34 per replica, share 33): over")
+	boom := fmt.Errorf("primary-line pool budget (auth 0 + adminwrite 0 + delta-union reader 125 per replica, share 124): over")
 	for name, tc := range map[string]struct {
 		source deltaUnionReadSource
 		vars   map[string]string
@@ -356,7 +356,7 @@ func TestBuildRefusesDeltaUnionPrimaryLineOverflow(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_COMPUTE", "")
 	t.Setenv(deltaunionread.DSNEnv, "postgres://delta:5768/db?sslmode=disable")
-	t.Setenv(deltaunionread.MaxConnsEnv, "34")
+	t.Setenv(deltaunionread.MaxConnsEnv, "125")
 	t.Setenv(graphBackendEnvVar, "neo4j")
 	t.Setenv(graphread.EnvURI, "bolt://127.0.0.1:1")
 	t.Setenv(graphread.EnvUsername, "reader")

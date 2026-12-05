@@ -142,7 +142,8 @@ func TestLoginIdentityIncludesRole(t *testing.T) {
 }
 
 // TestLoadConfigBudgetEdges drives the live primary line through the
-// loader: a per-replica sum of 33 passes, 34 refuses.
+// loader: a per-replica sum at PrimaryPerReplicaShare (124) passes,
+// share + 1 (125) refuses.
 func TestLoadConfigBudgetEdges(t *testing.T) {
 	build := func(total int) (map[string]string, []Operation) {
 		env := map[string]string{}
@@ -152,7 +153,7 @@ func TestLoadConfigBudgetEdges(t *testing.T) {
 			if left <= 0 {
 				break
 			}
-			n := min(left, 5)
+			n := min(left, 20)
 			if left-n == 1 { // never leave a remainder below the floor
 				n = left - MinMaxConns
 			}
@@ -163,13 +164,14 @@ func TestLoadConfigBudgetEdges(t *testing.T) {
 		}
 		return env, enabled
 	}
-	env, enabled := build(33)
+	share := poolbudget.PrimaryPerReplicaShare()
+	env, enabled := build(share)
 	if _, err := LoadConfig(envMap(env), enabled); err != nil {
-		t.Fatalf("33 must pass: %v", err)
+		t.Fatalf("%d must pass: %v", share, err)
 	}
-	env, enabled = build(34)
+	env, enabled = build(share + 1)
 	if _, err := LoadConfig(envMap(env), enabled); err == nil {
-		t.Fatal("34 must refuse")
+		t.Fatalf("%d must refuse", share+1)
 	}
 }
 
@@ -182,7 +184,7 @@ func TestLoadConfigAllOperationsAtDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("all at default must fit: %v", err)
 	}
-	if got := poolbudget.PrimaryLine(cfg.PerReplicaConns()).Total(); got != 977 {
-		t.Fatalf("total = %d, want 977", got)
+	if got := poolbudget.PrimaryLine(cfg.PerReplicaConns()).Total(); got != 796 {
+		t.Fatalf("total = %d, want 796", got)
 	}
 }

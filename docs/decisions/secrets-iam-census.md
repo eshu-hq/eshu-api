@@ -428,6 +428,11 @@ Merging dark needs none of these; flag ON live needs all.
    reader (#400-#406) after that as the fourteenth and last, so the
    findings check validates a twelve-term prefix and the content
    check validates the full sum (see `content-census.md`).
+   **Cleared for ops-qa (2026-12-05 re-census):**
+   `internal/poolbudget/primary.go` replaces the stale 873 standing
+   fleet with the configured-maxima ops-qa census of 692 against live
+   `max_connections = 1000`, raising `PrimaryPerReplicaShare()` from 33
+   to 124 (55 of 124, spare 69; ops-prod remains uncensused).
 2. Migration set. The target database's migration ledger must
    match the pinned module's migration set. UNVERIFIED: no
    database was contacted.

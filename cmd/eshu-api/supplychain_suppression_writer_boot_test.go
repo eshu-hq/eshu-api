@@ -77,31 +77,31 @@ func fakePoolDemand(t *testing.T, n int) *sql.DB {
 
 // TestCodeFlowFullSumIncludesSuppressionWriter pins the seventh
 // term at the code-flow reader's joint check (the pattern
-// extended exactly): adminwrite 29 + the opened suppression
-// writer pool's 2 + the code-flow pool's 2 = 33 wires the lane,
+// extended exactly): adminwrite 120 + the opened suppression
+// writer pool's 2 + the code-flow pool's 2 = 124 wires the lane,
 // while one more writer connection — the identical demand with
 // the writer at 3 — refuses the boot naming the writer term.
 func TestCodeFlowFullSumIncludesSuppressionWriter(t *testing.T) {
 	t.Parallel()
 
 	rt, b, _, _, opens := newTestCodeFlowRuntime(t, codeFlowEnv(nil))
-	b.adminMutation = &adminMutationRuntime{perReplicaConns: 29}
+	b.adminMutation = &adminMutationRuntime{perReplicaConns: 120}
 	b.supplyChainSuppressionWriter = &supplyChainSuppressionWriterRuntime{db: fakePoolDemand(t, 3)}
 	_, _, err := rt.source()
-	want := "auth 0 + adminwrite 29 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 0 + supply-chain suppression writer 3 + code-flow reader 2"
+	want := "auth 0 + adminwrite 120 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 0 + supply-chain suppression writer 3 + code-flow reader 2"
 	if err == nil || !strings.Contains(err.Error(), want) || opens.Load() != 0 {
 		t.Fatalf("source err = %v (opens %d), want the joint budget refusal naming %q before any open", err, opens.Load(), want)
 	}
 
 	// Control: the identical demand with the writer at 2
-	// (29 + 2 + 2 = 33 of 33) wires the lane, proving the writer
+	// (120 + 2 + 2 = 124 of 124) wires the lane, proving the writer
 	// term is summed, not ignored.
 	rt2, b2, _, _, opens2 := newTestCodeFlowRuntime(t, codeFlowEnv(nil))
-	b2.adminMutation = &adminMutationRuntime{perReplicaConns: 29}
+	b2.adminMutation = &adminMutationRuntime{perReplicaConns: 120}
 	b2.supplyChainSuppressionWriter = &supplyChainSuppressionWriterRuntime{db: fakePoolDemand(t, 2)}
 	handler, missing, err := rt2.source()
 	if err != nil || len(missing) != 0 || handler == nil || opens2.Load() != 1 {
-		t.Fatalf("control source = (%v, %v, %v) opens %d, want 29 + 2 + 2 = 33 to wire the lane", handler, missing, err, opens2.Load())
+		t.Fatalf("control source = (%v, %v, %v) opens %d, want 120 + 2 + 2 = 124 to wire the lane", handler, missing, err, opens2.Load())
 	}
 }
 
@@ -170,11 +170,11 @@ func TestSupplyChainSuppressionWriterSourceRefusals(t *testing.T) {
 		want      string
 	}{
 		"max without dsn":   {map[string]string{supplywrite.DSNEnv: "", supplywrite.MaxConnsEnv: "4"}, 0, 0, 0, supplywrite.MaxConnsEnv},
-		"writer over share": {map[string]string{supplywrite.MaxConnsEnv: "34"}, 0, 0, 0, "auth 0 + adminwrite 0 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 0 + supply-chain suppression writer 34"},
-		"joint over share":  {map[string]string{supplywrite.MaxConnsEnv: "10"}, 20, 4, 0, "auth 0 + adminwrite 20 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 0 + supply-chain suppression writer 10"},
-		// The supply-chain reader demand joins the sum: 20 + 4 + 2 + 8
-		// passed without the reader term (32) and refuses with it (34).
-		"reader tips the sum": {map[string]string{supplywrite.MaxConnsEnv: "8"}, 20, 4, 2, "auth 0 + adminwrite 20 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 8"},
+		"writer over share": {map[string]string{supplywrite.MaxConnsEnv: "125"}, 0, 0, 0, "auth 0 + adminwrite 0 + delta-union reader 0 + collector-failure reader 0 + supply-chain reader 0 + supply-chain suppression writer 125"},
+		"joint over share":  {map[string]string{supplywrite.MaxConnsEnv: "10"}, 111, 4, 0, "auth 0 + adminwrite 111 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 0 + supply-chain suppression writer 10"},
+		// The supply-chain reader demand joins the sum: 111 + 4 + 2 + 8
+		// passed without the reader term (123) and refuses with it (125).
+		"reader tips the sum": {map[string]string{supplywrite.MaxConnsEnv: "8"}, 111, 4, 2, "auth 0 + adminwrite 111 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 8"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -197,19 +197,19 @@ func TestSupplyChainSuppressionWriterSourceRefusals(t *testing.T) {
 }
 
 // TestSupplyChainSuppressionWriterSixTermBoundary pins the joint
-// share at the writer's prefix: 20 + 3 + 2 + 2 + 6 = 33 still wires
+// share at the writer's prefix: 111 + 3 + 2 + 2 + 6 = 124 still wires
 // the pool, one more connection refuses (covered in the refusals
 // above).
 func TestSupplyChainSuppressionWriterSixTermBoundary(t *testing.T) {
 	t.Parallel()
 
 	rt, b, _, _, _ := newTestSuppressionWriterRuntime(t, suppressionWriterEnv(map[string]string{supplywrite.MaxConnsEnv: "6"}))
-	b.adminMutation = &adminMutationRuntime{perReplicaConns: 20}
+	b.adminMutation = &adminMutationRuntime{perReplicaConns: 111}
 	b.deltaUnionPerReplicaConns = 3
 	b.collectorFailureReader = &collectorFailureReaderRuntime{db: fakePoolDemand(t, 2)}
 	b.supplyChainReader = &supplyChainReaderRuntime{db: fakePoolDemand(t, 2)}
 	if writer, missing, err := rt.source(); err != nil || writer == nil || len(missing) != 0 {
-		t.Fatalf("source = (%v, %v, %v), want 20 + 3 + 2 + 2 + 6 = 33 to pass", writer, missing, err)
+		t.Fatalf("source = (%v, %v, %v), want 111 + 3 + 2 + 2 + 6 = 124 to pass", writer, missing, err)
 	}
 }
 

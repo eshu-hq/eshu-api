@@ -452,9 +452,12 @@ None overturns it. Each needs an answer in the leaf named.
    package-registry reader's thirteenth term adds 2 more, making 53
    (twenty over), and the
    content reader's fourteenth term adds 2 more, making 55
-   (twenty-two over), so the required reduction of sibling pools is
-   22. A read-only census of the primary is required before enabling
-   any pool.
+   (twenty-two over), so the required reduction of sibling pools was
+   22. **Cleared for ops-qa (2026-12-05 re-census):**
+   `internal/poolbudget/primary.go` replaces the stale 873 standing
+   fleet with the configured-maxima ops-qa census of 692 against live
+   `max_connections = 1000`, raising `PrimaryPerReplicaShare()` from 33
+   to 124 (55 of 124, spare 69; ops-prod remains uncensused).
 3. **Tables present.** `iac_reachability_rows` (migration 016) and the
    `infra_resource_entit*` tables (migration 109) must exist in the
    target database, and the read-model backfill state should be known.

@@ -210,11 +210,11 @@ func TestFindingsReaderSourceRefusals(t *testing.T) {
 	}{
 		"max without dsn":   {map[string]string{findingsread.DSNEnv: "", findingsread.MaxConnsEnv: "4"}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, findingsread.MaxConnsEnv},
 		"below floor":       {map[string]string{findingsread.MaxConnsEnv: "1"}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, findingsread.MaxConnsEnv},
-		"reader over share": {map[string]string{findingsread.MaxConnsEnv: "34"}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "+ findings reader 34"},
-		"joint over share":  {map[string]string{findingsread.MaxConnsEnv: "8"}, 16, 0, 4, 2, 2, 2, 0, 2, 2, 2, "auth 0 + adminwrite 16 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 2 + impact reader 2 + repositories reader 2 + findings reader 8"},
-		// Without the repositories term this sum is exactly the 33
+		"reader over share": {map[string]string{findingsread.MaxConnsEnv: "125"}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "+ findings reader 125"},
+		"joint over share":  {map[string]string{findingsread.MaxConnsEnv: "8"}, 107, 0, 4, 2, 2, 2, 0, 2, 2, 2, "auth 0 + adminwrite 107 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 2 + impact reader 2 + repositories reader 2 + findings reader 8"},
+		// Without the repositories term this sum is exactly the 124
 		// share; its 2 connections tip the twelve-term sum over.
-		"repositories tips the sum": {map[string]string{findingsread.MaxConnsEnv: "2"}, 14, 3, 2, 2, 2, 2, 2, 2, 2, 2, "+ impact reader 2 + repositories reader 2 + findings reader 2"},
+		"repositories tips the sum": {map[string]string{findingsread.MaxConnsEnv: "2"}, 105, 3, 2, 2, 2, 2, 2, 2, 2, 2, "+ impact reader 2 + repositories reader 2 + findings reader 2"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -257,23 +257,23 @@ func TestFindingsReaderSourceRefusals(t *testing.T) {
 }
 
 // TestFindingsReaderTwelveTermBoundary pins the findings lane's
-// twelve-term primary-line prefix at the share: auth 4 + adminwrite 6 +
+// twelve-term primary-line prefix at the share: auth 4 + adminwrite 97 +
 // delta-union 3 + collector-failure 2 + supply-chain 2 + suppression
 // 2 + code-flow 2 + code-content 2 + status 2 + impact 2 +
-// repositories 2 + findings 4 = 33 still wires the pool (the content
+// repositories 2 + findings 4 = 124 still wires the pool (the content
 // lane validates the full sum). Every term is nonzero, so dropping any
 // one of the twelve logs a smaller total.
 func TestFindingsReaderTwelveTermBoundary(t *testing.T) {
 	t.Parallel()
 
 	rt, b, logs, _, _ := newTestFindingsReaderRuntime(t, findingsReaderEnv(map[string]string{findingsread.MaxConnsEnv: "4"}))
-	contentPredecessors{auth: 4, writer: 6, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2}.attach(t, b)
+	contentPredecessors{auth: 4, writer: 97, delta: 3, collector: 2, supply: 2, suppression: 2, codeFlow: 2, codeContent: 2, status: 2, impact: 2, repositories: 2}.attach(t, b)
 	if reader, missing, err := rt.source(); err != nil || reader == nil || len(missing) != 0 {
-		t.Fatalf("source = (%v, %v, %v), want the twelve-term sum of 33 to pass", reader, missing, err)
+		t.Fatalf("source = (%v, %v, %v), want the twelve-term sum of 124 to pass", reader, missing, err)
 	}
 	// The log carries the fleet connection total, so it pins the sum
 	// at the share: any dropped or shrunk term logs a smaller one.
-	want := fmt.Sprintf(`"primary_line_total":%d}`, poolbudget.PrimaryLine(33).Total())
+	want := fmt.Sprintf(`"primary_line_total":%d}`, poolbudget.PrimaryLine(124).Total())
 	if !strings.Contains(logs.String(), want) {
 		t.Fatalf("logs lack %s:\n%s", want, logs.String())
 	}
@@ -372,7 +372,7 @@ func TestFindingsReaderBootRefusals(t *testing.T) {
 		t.Parallel()
 
 		rt, _, _, _, _ := newTestFindingsReaderRuntime(t, findingsReaderEnv(map[string]string{findingsread.MaxConnsEnv: "8"}))
-		rt.b.adminMutation = &adminMutationRuntime{perReplicaConns: 26}
+		rt.b.adminMutation = &adminMutationRuntime{perReplicaConns: 117}
 		if _, _, err := rt.source(); err == nil || !strings.Contains(err.Error(), "primary-line pool budget") {
 			t.Fatalf("err = %v, want the primary-line refusal", err)
 		}

@@ -106,7 +106,7 @@ func TestLoadConfigAuditRefusals(t *testing.T) {
 		"unparseable dsn":  {map[string]string{Replay.DSNEnv(): dsnFor("r"), AuditDSNEnv: "postgres://u:p@h:notaport/db"}, AuditDSNEnv},
 		"same login as op": {map[string]string{Replay.DSNEnv(): dsnFor("same"), AuditDSNEnv: dsnFor("same")}, ""},
 		"budget overrun": {map[string]string{
-			Replay.DSNEnv(): dsnFor("r"), Replay.MaxConnsEnv(): "30", AuditDSNEnv: dsnFor("a"), AuditMaxConnsEnv: "10",
+			Replay.DSNEnv(): dsnFor("r"), Replay.MaxConnsEnv(): "120", AuditDSNEnv: dsnFor("a"), AuditMaxConnsEnv: "10",
 		}, ""},
 	}
 	for name, tc := range cases {

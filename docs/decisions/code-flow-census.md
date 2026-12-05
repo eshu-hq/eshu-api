@@ -3,7 +3,8 @@
 **Status** — P0 census + decision record. The dark pilot lane it
 authorizes has landed behind
 `ESHU_API_CODE_FLOW_CFG_SUMMARY_COMPUTE` (default OFF; live
-enablement remains BLOCKED on the re-census and selector parity
+enablement remains BLOCKED on selector parity and the non-budget
+gates below; the ops-qa pool re-census landed 2026-12-05, recorded
 below). The pdg-summary lane (#384) has since landed dark behind
 `ESHU_API_CODE_FLOW_PDG_SUMMARY_COMPUTE` on this same census: same
 pin, same 1-method admission, same grant manifest, same reader
@@ -165,6 +166,16 @@ below, and is not claimed by the dark lane.
   (`internal/poolbudget/primary.go:13-22`: 1000 is the post-knob QA
   `max_connections` with no live `SHOW` backing; 873 is the
   pre-knob-change worst-case fleet and was never re-censused).
+- **Correction (append-only, dated 2026-12-05):** the read-only
+  `ops-qa` primary re-census is recorded in
+  `internal/poolbudget/primary.go` (`SHOW max_connections = 1000`,
+  `SHOW superuser_reserved_connections = 3`, live client backends =
+  `119`, configured-maxima standing fleet = `692`, raising
+  `PrimaryPerReplicaShare()` from `33` to `124`; all fourteen
+  primary-line defaults = `55` fit with `69` per replica to spare).
+  This clears the pool-budget gate for `ops-qa` only (`ops-prod`
+  remains uncensused); selector parity, the local live-PG
+  least-privilege proof, and the latency gate remain open.
 
 ### Re-census procedure (operator-run, read-only, later — NOT run by this census)
 

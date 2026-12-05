@@ -203,6 +203,12 @@ reader pool, not handlers.
   re-formula. Only configured pools count, so L0 (no DSN)
   adds 0. A fresh primary connection census must still precede
   any live enablement (`primary.go:25-26`).
+  Correction (append-only, 2026-12-05): the ops-qa primary re-census
+  is now recorded in `internal/poolbudget/primary.go` (`max_connections`
+  1000, standing fleet 692, raising `PrimaryPerReplicaShare()` from 33
+  to 124; all fourteen defaults = 55 fit with 69 per replica to spare).
+  The pool-budget gate is cleared for `ops-qa` (`ops-prod` remains
+  uncensused).
 - Boot inserts after the last reader lane (the impact reader,
   whose joint check is the final full-sum validation) and
   before localAuth; the repositories lane's ten-term check

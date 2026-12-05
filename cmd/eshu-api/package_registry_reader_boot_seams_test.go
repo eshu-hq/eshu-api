@@ -207,16 +207,16 @@ func TestPackageRegistryReaderSourceRefusals(t *testing.T) {
 	}{
 		"max without dsn":   {map[string]string{packageregistryread.DSNEnv: "", packageregistryread.MaxConnsEnv: "4"}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, packageregistryread.MaxConnsEnv},
 		"below floor":       {map[string]string{packageregistryread.MaxConnsEnv: "1"}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, packageregistryread.MaxConnsEnv},
-		"reader over share": {map[string]string{packageregistryread.MaxConnsEnv: "34"}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "+ package registry reader 34"},
-		"joint over share":  {map[string]string{packageregistryread.MaxConnsEnv: "8"}, 18, 0, 4, 2, 2, 2, 0, 2, 2, 2, 0, "auth 0 + adminwrite 18 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 2 + impact reader 2 + repositories reader 2 + findings reader 0 + package registry reader 8"},
-		// Without the findings term this sum is exactly the 33 share
-		// (29 + 4); its 2 connections tip the thirteen-term sum over.
-		"findings tips the sum": {map[string]string{packageregistryread.MaxConnsEnv: "4"}, 12, 3, 2, 2, 2, 2, 0, 2, 2, 2, 2, "+ repositories reader 2 + findings reader 2 + package registry reader 4"},
-		// Without the repositories term this sum is exactly the 33
-		// share (29 + 4); its 2 connections tip the sum over.
-		"repositories tips the sum": {map[string]string{packageregistryread.MaxConnsEnv: "4"}, 14, 3, 2, 2, 2, 2, 0, 2, 2, 2, 0, "+ repositories reader 2 + findings reader 0 + package registry reader 4"},
-		// Without the impact term this sum is exactly the 33 share.
-		"impact tips the sum": {map[string]string{packageregistryread.MaxConnsEnv: "4"}, 16, 3, 2, 2, 2, 2, 0, 2, 2, 0, 0, "+ impact reader 2 + repositories reader 0 + findings reader 0 + package registry reader 4"},
+		"reader over share": {map[string]string{packageregistryread.MaxConnsEnv: "125"}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "+ package registry reader 125"},
+		"joint over share":  {map[string]string{packageregistryread.MaxConnsEnv: "8"}, 109, 0, 4, 2, 2, 2, 0, 2, 2, 2, 0, "auth 0 + adminwrite 109 + delta-union reader 0 + collector-failure reader 4 + supply-chain reader 2 + supply-chain suppression writer 2 + code-flow reader 2 + code-content reader 0 + status reader 2 + impact reader 2 + repositories reader 2 + findings reader 0 + package registry reader 8"},
+		// Without the findings term this sum is exactly the 124 share
+		// (120 + 4); its 2 connections tip the thirteen-term sum over.
+		"findings tips the sum": {map[string]string{packageregistryread.MaxConnsEnv: "4"}, 103, 3, 2, 2, 2, 2, 0, 2, 2, 2, 2, "+ repositories reader 2 + findings reader 2 + package registry reader 4"},
+		// Without the repositories term this sum is exactly the 124
+		// share (120 + 4); its 2 connections tip the sum over.
+		"repositories tips the sum": {map[string]string{packageregistryread.MaxConnsEnv: "4"}, 105, 3, 2, 2, 2, 2, 0, 2, 2, 2, 0, "+ repositories reader 2 + findings reader 0 + package registry reader 4"},
+		// Without the impact term this sum is exactly the 124 share.
+		"impact tips the sum": {map[string]string{packageregistryread.MaxConnsEnv: "4"}, 107, 3, 2, 2, 2, 2, 0, 2, 2, 0, 0, "+ impact reader 2 + repositories reader 0 + findings reader 0 + package registry reader 4"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -262,8 +262,8 @@ func TestPackageRegistryReaderSourceRefusals(t *testing.T) {
 }
 
 // TestPackageRegistryReaderThirteenTermBoundary pins the
-// thirteen-term primary-line prefix at the share: 10 + 3 + 2 + 2 +
-// 2 + 2 + 0 + 2 + 2 + 2 + 2 + 4 = 33 still wires the pool (the auth
+// thirteen-term primary-line prefix at the share: 101 + 3 + 2 + 2 +
+// 2 + 2 + 0 + 2 + 2 + 2 + 2 + 4 = 124 still wires the pool (the auth
 // and code-content lanes opened nothing here), and this prefix check
 // sees every earlier term, the findings reader's included (the
 // content lane validates the full sum).
@@ -271,7 +271,7 @@ func TestPackageRegistryReaderThirteenTermBoundary(t *testing.T) {
 	t.Parallel()
 
 	rt, b, _, _, _ := newTestPackageRegistryReaderRuntime(t, packageRegistryReaderEnv(map[string]string{packageregistryread.MaxConnsEnv: "4"}))
-	b.adminMutation = &adminMutationRuntime{perReplicaConns: 10}
+	b.adminMutation = &adminMutationRuntime{perReplicaConns: 101}
 	b.deltaUnionPerReplicaConns = 3
 	b.collectorFailureReader = &collectorFailureReaderRuntime{db: statusFakePool(t, 2)}
 	b.supplyChainReader = &supplyChainReaderRuntime{db: statusFakePool(t, 2)}
@@ -282,7 +282,7 @@ func TestPackageRegistryReaderThirteenTermBoundary(t *testing.T) {
 	b.repositoriesReader = &repositoriesReaderRuntime{db: statusFakePool(t, 2)}
 	b.findingsReader = &findingsReaderRuntime{db: statusFakePool(t, 2)}
 	if reader, missing, err := rt.source(); err != nil || reader == nil || len(missing) != 0 {
-		t.Fatalf("source = (%v, %v, %v), want the thirteen-term sum of 33 to pass", reader, missing, err)
+		t.Fatalf("source = (%v, %v, %v), want the thirteen-term sum of 124 to pass", reader, missing, err)
 	}
 }
 
@@ -380,7 +380,7 @@ func TestPackageRegistryReaderBootRefusals(t *testing.T) {
 		t.Parallel()
 
 		rt, _, _, _, _ := newTestPackageRegistryReaderRuntime(t, packageRegistryReaderEnv(map[string]string{packageregistryread.MaxConnsEnv: "8"}))
-		rt.b.adminMutation = &adminMutationRuntime{perReplicaConns: 26}
+		rt.b.adminMutation = &adminMutationRuntime{perReplicaConns: 117}
 		if _, _, err := rt.source(); err == nil || !strings.Contains(err.Error(), "primary-line pool budget") {
 			t.Fatalf("err = %v, want the primary-line refusal", err)
 		}

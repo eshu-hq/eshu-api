@@ -99,7 +99,7 @@
 // LoadConfig validates this package's demand on the live primary line
 // (poolbudget.PrimaryLine): with all twelve pools set, 4 plus eleven
 // pools at 2 is 26 per replica, 26 x (1 + 1) = 52 at the defaults,
-// against the 33-per-replica share (poolbudget.PrimaryPerReplicaShare).
+// against the 124-per-replica share (poolbudget.PrimaryPerReplicaShare).
 // Only configured pools count, so an unset DSN adds nothing. The boot
 // re-validates it summed with the adminwrite demand.
 //
