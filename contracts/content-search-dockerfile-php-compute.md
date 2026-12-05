@@ -138,8 +138,8 @@ removed in that bump.
 - **eshu-api, flag on.** The pinned bounded connector still writes one
   `postgres.store.error` record, now at `WARN` (a statement that fails
   client-side), and its `postgres_store.error` withholds the driver
-  text: `driver error text withheld; types=...`. The number reaches no
-  dest log line, metric or exported span.
+  text: `driver error text withheld; types=...`. On eshu-api the number
+  reaches no dest log line, metric or exported span.
 - **core-api, the forward.** At the pin core-api's content pool is not
   bounded (`cmd/core-api/main.go` opens `OpenPostgres`), so core holds
   the number in its `postgres.query` span exception event on the forward

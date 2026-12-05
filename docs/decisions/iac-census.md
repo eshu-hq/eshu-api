@@ -362,43 +362,8 @@ R = 3 and F = 10,000 that is 30,007 statements.
 
 ## Dead route gate (proposed, declared before coding)
 
-Status: amended by arbiter ruling (2026-12-05) and not run; the dead
-leaf is deferred (eshu-api#410, eshu-hq/eshu#12145). At parent
-`96d23482bb2d`, G7 measured 2.5 to 2.7 s against its 2 s limit. On
-resume: G1 to G4 and G6 as written; add fixtures at the 10-repository
-and 128 MiB bounds; G5 is peak RSS at most 1.5 GiB with 16 concurrent
-boundary requests; G7 applies to every fixture and a cancel must return
-within 1 s; new G8, at most 600 statements per request.
-
-Fixture: real PostgreSQL on the same host (not a fake driver), the
-production reader with `MAX_CONNS=2`, no materialized reachability
-rows. Repositories of 10,000 relevant files at 4 KiB mean content.
-Two bodies: R = 1 and R = 3. Concurrent victim load: four workers
-looping status and unmanaged on the same pool. Dead concurrency N = 1
-and N = 2 (the pool size). Baseline: the same victim load with no dead
-request. Five runs; compare medians.
-
-| # | Measure | Pass | Why |
-|---|---|---|---|
-| G1 | dead wall time, N = 1 | R = 1: p95 ≤ 10 s. R = 3: p95 ≤ 15 s | 15 s is half the 30 s request budget used by the sibling lanes, leaving room for network round trips the loopback fixture lacks |
-| G2 | victim p50 and p95, N = 1 and 2 | ≤ 1.50 × baseline | the ratio budget the latency docs already enforce (`docs/dead-code-latency.md`, `scripts/measure-iac-latency.sh`) |
-| G3 | pool wait added per victim request (`sql.DBStats.WaitDuration`) | ≤ 0.50 × baseline victim p95 | pool wait alone must not consume the whole G2 allowance |
-| G4 | victim errors and budget expiries | zero | a starved read is a regression at any latency |
-| G5 | peak `HeapInuse` growth, R = 3 | N = 1: ≤ 256 MiB. N = 2: ≤ 512 MiB | raw content is about 117 MiB per request; the bound allows about 2 × that |
-| G6 | cancel mid-load, and budget expiry | no new statement after the in-flight one; return ≤ 1 s; expiry during a content read answers the library's 500 | proves `ctx` stops the loop |
-| G7 | CPU time of `iacreachability.Analyze` on R = 3 | ≤ 2 s | `Analyze` takes no `ctx`, so the budget cannot interrupt it |
-
-- Any miss means DEFER of dead only. The five other routes proceed.
-- The blocker is then an upstream bound in eshu-hq/eshu (batch content
-  read, file or repository cap, `ctx` in the analyzer). The batch
-  statement `GetFilesStatement` already exists upstream but this
-  handler does not use it.
-- Report statements per request. At 0.5 ms network round trip, 30,007
-  statements add about 15 s; G1 on loopback does not prove a live
-  deployment.
-- The pod memory limit is UNVERIFIED (no manifest in this
-  repository). Check G5 against it before enabling.
-- G5 assumes the fixture's 4 KiB mean. Real file sizes are UNVERIFIED.
+Amended and not run; the dead leaf is deferred. The gate is in
+[iac-census-dead-gate.md](iac-census-dead-gate.md).
 
 ## Leaves
 
@@ -411,7 +376,7 @@ request. Five runs; compare medians.
 | L4 | tfplan (#413) | L2 |
 | L5 | resources (#230): graph-ready seam, scanner corpus | L2 |
 | L6 | live least-privilege and store-span proofs | L3–L5 |
-| L7 | dead (#410), `ESHU_API_IAC_DEAD_COMPUTE`, gate G1–G7 | L2, accepted gate; last |
+| L7 | dead (#410), `ESHU_API_IAC_DEAD_COMPUTE`, gate G1–G8 | L2, accepted gate; last |
 
 Each flip leaf adds one selector case per route, a `RouteClaim` zero-core
 entry, a differential suite, and trailing-slash parity. Rollback is
