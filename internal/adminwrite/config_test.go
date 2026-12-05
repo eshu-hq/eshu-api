@@ -142,7 +142,8 @@ func TestLoginIdentityIncludesRole(t *testing.T) {
 }
 
 // TestLoadConfigBudgetEdges drives the live primary line through the
-// loader: a per-replica sum of 33 passes, 34 refuses.
+// loader: a per-replica sum at PrimaryPerReplicaShare (124) passes,
+// share + 1 (125) refuses.
 func TestLoadConfigBudgetEdges(t *testing.T) {
 	build := func(total int) (map[string]string, []Operation) {
 		env := map[string]string{}

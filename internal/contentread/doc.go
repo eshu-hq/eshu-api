@@ -44,8 +44,9 @@
 //     module versions by name, so any bump or edit fails a test here
 //     until the legs are re-censused.
 //
-// Live enablement stays blocked on the read-only primary re-census
-// (internal/poolbudget): the content reader is the fourteenth and
-// last primary-line term, and the full default demand (55) does not
-// fit the 33 share.
+// The pool-budget condition is cleared for ops-qa by the 2026-12-05
+// primary re-census (internal/poolbudget: 55 of 124 per replica, 69
+// spare; ops-prod remains uncensused). Live enablement of content
+// flags still waits on the deployed boot probe and the ruled latency
+// and pool-sizing harness run on the deployed build.
 package contentread
