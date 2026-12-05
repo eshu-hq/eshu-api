@@ -15,10 +15,12 @@
 // production, a shared key is configured, the provider-profiles guard does not
 // block the lane, and the DSN is set. Before opening it, the boot checks the
 // fifteenth poolbudget term (validating the fifteen-term prefix ahead of the
-// sixteenth Wave 2 manifest reader, the seventeenth Wave 2 correlations reader,
-// the eighteenth Wave 2 incident reader, and the nineteenth and final
-// codeowners reader); after opening it, the boot
-// probes the role and
+// sixteenth work-item evidence reader, the seventeenth service-catalog reader,
+// the eighteenth Wave 2 manifest reader, the nineteenth Wave 2 correlations
+// reader, the twentieth Wave 2 incident reader, and the twenty-first and final
+// codeowners reader; 69 of 124 across all twenty-one consumers, 55 spare, 890
+// of 1000 on 1+1 replicas, 959 of 1000 on 2+1 replicas); after opening it, the
+// boot probes the role and
 // builds the mux only after a compatible probe. This package serves only behind
 // that flag, dark by default.
 //

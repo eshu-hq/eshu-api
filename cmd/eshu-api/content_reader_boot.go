@@ -70,13 +70,14 @@ type contentReaderRuntime struct {
 
 // newContentReaderRuntime returns a runtime over the production seams.
 // It must be built after the package-registry reader lane, whose pool
-// it budgets with, and before the semantic search, Wave 2
-// manifest/correlations/incident, and codeowners reader lanes: its
-// joint check validates the fourteen-term primary-line prefix (the
-// package-registry lane's thirteen-term check becomes a prefix, search
-// validates fifteen, Wave 2 manifest sixteen, Wave 2 correlations
-// seventeen, Wave 2 incident eighteen, and codeowners nineteen as
-// final).
+// it budgets with, and before the semantic search, work-item evidence,
+// service-catalog, Wave 2 manifest/correlations/incident, and
+// codeowners reader lanes: its joint check validates the fourteen-term
+// primary-line prefix (the package-registry lane's thirteen-term check
+// becomes a prefix, search validates fifteen, work-item evidence
+// sixteen, service-catalog seventeen, Wave 2 manifest eighteen, Wave 2
+// correlations nineteen, Wave 2 incident twenty, and codeowners
+// twenty-one as final).
 func newContentReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *contentReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -139,10 +140,10 @@ func (rt *contentReaderRuntime) contentPrimaryLine(own int) []primaryLineTerm {
 //     reader, findings reader, package-registry reader — plus this
 //     one. Overflow refuses the boot. This lane opens fourteenth, so
 //     it validates the fourteen-term prefix; semantic search validates
-//     fifteen, Wave 2's manifest reader sixteen, Wave 2's correlations
-//     reader seventeen, Wave 2's incident reader eighteen, and the
-//     codeowners reader opens last and validates the full nineteen-term
-//     sum.
+//     fifteen, work-item evidence sixteen, service-catalog seventeen,
+//     Wave 2's manifest reader eighteen, Wave 2's correlations reader
+//     nineteen, Wave 2's incident reader twenty, and the codeowners
+//     reader opens last and validates the full twenty-one-term sum.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting

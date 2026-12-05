@@ -12,9 +12,11 @@
 // blank or production, a shared key is configured, and the DSN is set.
 // Before opening it, the boot checks the sixteenth primary-line
 // poolbudget term (after the semantic search reader, validating the
-// 59-of-124 prefix ahead of the service-catalog reader and Wave 2's
-// eighteenth and final manifest reader, whose full default sum is 63
-// of 124 with 61 spare); after opening it, the boot
+// 59-of-124 prefix ahead of the service-catalog reader, Wave 2's
+// manifest, correlations, and incident readers, and the twenty-first
+// and final codeowners reader, whose full default sum is 69 of 124
+// with 55 spare, 890 of 1000 on 1+1 replicas, and 959 of 1000 on 2+1
+// replicas); after opening it, the boot
 // probes the role and builds the mux only after a compatible probe. This
 // package serves only behind that flag, dark by default.
 //

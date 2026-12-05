@@ -45,9 +45,10 @@ const (
 // manifest/correlations/incident, and codeowners lanes and localAuth;
 // its reader pool joins the primary line as the twelfth term, so its
 // joint check validates the twelve-term prefix; package-registry
-// validates thirteen, content fourteen, semantic search fifteen, Wave 2
-// manifest sixteen, Wave 2 correlations seventeen, Wave 2 incident
-// eighteen, and the codeowners reader's nineteen-term check is the
+// validates thirteen, content fourteen, semantic search fifteen,
+// work-item evidence sixteen, service-catalog seventeen, Wave 2
+// manifest eighteen, Wave 2 correlations nineteen, Wave 2 incident
+// twenty, and the codeowners reader's twenty-one-term check is the
 // final full sum. OFF
 // everywhere (default) reads only the six flags: no reader runtime, no
 // pool, no graph, no

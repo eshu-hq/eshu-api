@@ -7,8 +7,9 @@ package main
 // findings drive PR1): the memoized source, the twelve-term
 // primary-line budget (this lane is the twelfth term, so it validates
 // the twelve-term prefix; the package-registry, content, semantic
-// search, Wave 2 manifest/correlations/incident, and codeowners readers
-// open after it, and codeowners validates the full nineteen-term sum),
+// search, work-item evidence, service-catalog, Wave 2
+// manifest/correlations/incident, and codeowners readers open after
+// it, and codeowners validates the full twenty-one-term sum),
 // the probe policy and its closed reasons, the telemetry reuse order,
 // and the boot refusals. Mirrors the
 // repositories reader suite (repositories_reader_boot_seams_test.go)

@@ -343,7 +343,7 @@ func (s *server) build() (*boot, error) {
 	}
 	// #394 secrets lane (dark): ON mounts core's hardcoded-secrets route over the
 	// shared content reader; runs after shared stores, before the status reader
-	// (nine-term prefix; the codeowners lane's nineteen-term check is final).
+	// (nine-term prefix; the codeowners lane's twenty-one-term check is final).
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -358,10 +358,11 @@ func (s *server) build() (*boot, error) {
 	// (cmd/eshu-api/status_boot.go,
 	// cmd/eshu-api/status_reader_boot.go). It runs before the
 	// impact, repositories, findings, package-registry, content,
-	// semantic search, Wave 2 manifest/correlations/incident, and codeowners
-	// readers, so its joint primary-line check validates its nine-term
-	// prefix; the codeowners lane's check below is the final full-sum
-	// validation.
+	// semantic search, work-item evidence, service-catalog, Wave 2
+	// manifest/correlations/incident, and codeowners readers, so its
+	// joint primary-line check validates its nine-term prefix; the
+	// codeowners lane's check below is the final twenty-one-term
+	// full-sum validation.
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders
 	// The status graph adapter (PR5) shares the already-open
@@ -389,9 +390,9 @@ func (s *server) build() (*boot, error) {
 	// ON wires the lane, and with a valid embedder and query profile, a
 	// shared key and a set DSN it opens the content reader pool, the
 	// fourteenth primary-line term (fourteen-term prefix), after the
-	// package-registry reader and before the semantic search reader,
-	// Wave 2, and codeowners (cmd/eshu-api/content_boot.go,
-	// cmd/eshu-api/content_reader_boot.go).
+	// package-registry reader and before the semantic search, work-item
+	// evidence, service-catalog, Wave 2, and codeowners readers
+	// (cmd/eshu-api/content_boot.go, cmd/eshu-api/content_reader_boot.go).
 	b.contentReader = newContentReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applyContentCompute(srv, os.Getenv, s.apiKey, b.contentReader.source, buildContentMux, s.log); err != nil {
 		return fail(err)
