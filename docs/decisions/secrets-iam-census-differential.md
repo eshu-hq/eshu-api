@@ -61,15 +61,17 @@ counterparts are `TestSecretsIAMSummaryParityRelayClasses`
 (`api/secretsiam_summary_zero_test.go`).
 
 Live differential over PostgreSQL: `TestFindingsReaderLive`
-(`cmd/eshu-api/secretsiam_reader_live_parity_test.go`, CI job
-`live-postgres`) compares status, body bytes, `Content-Type`, and
-`Retry-After` in both `Accept` shapes between dest, reading as the
-least-privilege role, and the pinned library mux as the fixture
-superuser. It covers 200 with shaped rows, 200 empty, 400, and 404.
-The 16 answers that are 404 (the slash and subtree spellings of the
-four list routes) are routing misses, not denial rows.
-posture-summary's graph leg is the same empty fake on both sides
-there, so only its PostgreSQL statements are differenced.
+(`cmd/eshu-api/findings_reader_live_test.go`, CI job
+`live-postgres`; differential helpers in
+`cmd/eshu-api/secretsiam_reader_live_parity_test.go`) compares
+status, body bytes, `Content-Type`, and `Retry-After` in both
+`Accept` shapes between dest, reading as the least-privilege role,
+and the pinned library mux as the fixture superuser. It covers 200
+with shaped rows, 200 empty, 400, and 404. The 16 answers that are
+404 (the slash and subtree spellings of the four list routes) are
+routing misses, not denial rows. posture-summary's graph leg is
+the same empty fake on both sides there, so only its PostgreSQL
+statements are differenced.
 
 Denial behavior is the dest gate's 401 plus that relay. Both are
 proven in memory by the tests named above, not over PostgreSQL. The
