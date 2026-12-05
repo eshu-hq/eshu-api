@@ -143,21 +143,15 @@ func TestContentPointReadOverflowLive(t *testing.T) {
 	}
 }
 
-// TestContentOverflowStoreRecordLive pins the record a cursor start_line
-// past int4 still writes on the dockerfile-installs and php-config
-// searches: the fixed 500 from the library, equal to the forward's in
-// status, headers and body, and exactly one postgres.store.error record,
-// at WARN (the callers must not be able to write ERROR records), with no
-// SQLSTATE and the driver text withheld. The 500 body carries neither
-// the number nor a string value of the request, and the span errors stay
-// the connector's fixed text (assertContentBoundedSpanErrors).
-// TestContentFlippedTelemetryLive proves the number reaches no dest log
-// line, metric, or span. The flag-off forward writes no store record on
-// eshu-api. The harness reference stands for core-api, whose content
-// pool at the pin is unbounded: on the forward a postgres.query span
-// exception event holds the number. It needs ESHU_TEST_PG_DSN naming a
-// superuser on a throwaway cluster; the live-postgres-content CI job
-// selects it by name and fails on a skip.
+// TestContentOverflowStoreRecordLive pins the pre-SQL 400 rejection for a
+// cursor start_line past int4 on the dockerfile-installs and php-config
+// searches (since coreserve v0.9.0 / eshu-hq/eshu#12168): both routes validate
+// cursor.StartLine <= math.MaxInt32 before touching PostgreSQL, so the library
+// answers 400 equal to the forward in status, headers and body, writes zero
+// postgres.query spans and zero postgres.store.error records, and echoes
+// neither the number nor any request string. It needs ESHU_TEST_PG_DSN naming
+// a superuser on a throwaway cluster; the live-postgres-content CI job selects
+// it by name and fails on a skip.
 func TestContentOverflowStoreRecordLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
@@ -171,18 +165,18 @@ func TestContentOverflowStoreRecordLive(t *testing.T) {
 	cursor := contentPHPCursor("php_directive:"+name, repo, repo, path, line, entity)
 	for _, c := range []struct {
 		route, body, message string
-		values               []string // request strings the 500 body must not echo
+		values               []string // request strings the 400 body must not echo
 	}{
 		{
 			contentDockerfileInstallsPath,
 			contentDockerfileCursorBody(path, repo, repo, path, line, entity),
-			"Dockerfile install search failed",
+			"cursor start_line must be between 1 and 2147483647",
 			[]string{path, repo, entity, contentDockerfileBasis(path, repo)},
 		},
 		{
 			contentPHPConfigPath,
 			`{"directive":"` + name + `","repo_id":"` + repo + `","limit":2,"cursor":"` + cursor + `"}`,
-			"content entity search failed",
+			"invalid cursor",
 			[]string{name, repo, path, entity, cursor},
 		},
 	} {
@@ -192,16 +186,16 @@ func TestContentOverflowStoreRecordLive(t *testing.T) {
 			start := len(canary.ended(t, on.rt.tel))
 			want, forwarded, _ := off.serve(contentLivePost(c.route, c.body))
 			before := len(canary.ended(t, on.rt.tel))
-			if !contentQuerySpanHoldsOverflow(canary.ended(t, on.rt.tel)[start:before]) {
-				t.Errorf("no postgres.query exception event of the forward holds the number: the declared core-side fact no longer holds")
+			if contentQuerySpanHoldsOverflow(canary.ended(t, on.rt.tel)[start:before]) {
+				t.Errorf("forward recorded a postgres.query overflow exception; expected pre-SQL 400 under eshu#12168")
 			}
 			if logs := off.logs.String(); !strings.Contains(logs, `"msg":"api request"`) || strings.Contains(logs, searchStoreErrorEvent) {
 				t.Errorf("forward log lacks the request line or carries a %s record on eshu-api:\n%s", searchStoreErrorEvent, logs)
 			}
 			got, core, library := on.serve(contentLivePost(c.route, c.body))
-			assertContentBoundedSpanErrors(t, canary.ended(t, on.rt.tel)[before:])
-			if got.status != http.StatusInternalServerError || !strings.Contains(got.body, c.message) || core != 0 || library != 1 {
-				t.Fatalf("POST %s: %d (core %d library %d) %s, want the fixed 500 %q from the library", c.route, got.status, core, library, got.body, c.message)
+			assertContentNoQuerySpans(t, canary.ended(t, on.rt.tel)[before:])
+			if got.status != http.StatusBadRequest || !strings.Contains(got.body, c.message) || core != 0 || library != 1 {
+				t.Fatalf("POST %s: %d (core %d library %d) %s, want 400 %q from the library", c.route, got.status, core, library, got.body, c.message)
 			}
 			if d := diffContentAnswers(got, want); forwarded != 1 || d != "" {
 				t.Errorf("POST %s: %d core hits on the forward, want 1; ON differs from it: %s", c.route, forwarded, d)
@@ -220,19 +214,12 @@ func TestContentOverflowStoreRecordLive(t *testing.T) {
 				if err := json.Unmarshal([]byte(raw), &record); err != nil {
 					t.Fatalf("log line %q: %v", raw, err)
 				}
-				if record["event_name"] != searchStoreErrorEvent {
-					continue
-				}
-				records++
-				if record["level"] != slog.LevelWarn.String() || record["postgres_store.sqlstate"] != "" {
-					t.Errorf("store record level %v sqlstate %q, want WARN and empty: %s", record["level"], record["postgres_store.sqlstate"], raw)
-				}
-				if text, _ := record["postgres_store.error"].(string); !strings.HasPrefix(text, "driver error text withheld; types=") {
-					t.Errorf("postgres_store.error = %q, want the driver text withheld", text)
+				if record["event_name"] == searchStoreErrorEvent {
+					records++
 				}
 			}
-			if records != 1 {
-				t.Errorf("%s records = %d, want exactly 1\n%s", searchStoreErrorEvent, records, on.logs)
+			if records != 0 {
+				t.Errorf("%s records = %d, want 0 (rejected pre-SQL)\n%s", searchStoreErrorEvent, records, on.logs)
 			}
 		})
 	}
@@ -256,33 +243,20 @@ func contentQuerySpanHoldsOverflow(window tracetest.SpanStubs) bool {
 	return false
 }
 
-// contentBoundedStoreText is the bounded connector's fixed error text.
-const contentBoundedStoreText = "postgres store statement failed"
-
-// assertContentBoundedSpanErrors requires exactly one library
-// postgres.query span in window to record the connector's fixed text,
-// and every exception message in window to end with it (the handler
-// wraps the error with its own fixed prefix).
-func assertContentBoundedSpanErrors(t *testing.T, window tracetest.SpanStubs) {
+// assertContentNoQuerySpans verifies that a pre-SQL 400 rejection neither
+// executes a library postgres.query span nor records any span exception.
+func assertContentNoQuerySpans(t *testing.T, window tracetest.SpanStubs) {
 	t.Helper()
-	store := 0
 	for _, span := range window {
+		if span.Name == "postgres.query" {
+			t.Errorf("unexpected postgres.query span on pre-SQL 400 path")
+		}
 		for _, event := range span.Events {
 			for _, kv := range event.Attributes {
-				if kv.Key != "exception.message" {
-					continue
-				}
-				text := kv.Value.AsString()
-				if span.Name == "postgres.query" && text == contentBoundedStoreText {
-					store++
-				}
-				if !strings.HasSuffix(text, contentBoundedStoreText) {
-					t.Errorf("span %s exception.message = %q, want the fixed %q", span.Name, text, contentBoundedStoreText)
+				if kv.Key == "exception.message" {
+					t.Errorf("unexpected span %s exception.message = %q on pre-SQL 400 path", span.Name, kv.Value.AsString())
 				}
 			}
 		}
-	}
-	if store != 1 {
-		t.Errorf("postgres.query spans recording %q = %d, want 1", contentBoundedStoreText, store)
 	}
 }

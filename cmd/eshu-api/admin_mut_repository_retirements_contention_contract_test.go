@@ -27,9 +27,10 @@ import (
 //     done, scope gone); "blocked" means the fenced tombstone stays open
 //     (state pending, phase fenced, scope intact) with a designed
 //     blocked_reason.
-//   - 500 on the masked already-open mark (record: Measured deviation):
-//     the fixed detail, one entry per requested repository in order, the
-//     marked prefix and the failing repository "failed", the remainder
+//   - 409 on the already-open mark under a different idempotency key
+//     (coreserve v0.9.0, eshu-hq/eshu#12148): the fixed conflict detail,
+//     one entry per requested repository in order, the marked prefix and
+//     the conflicting repository "refused", the remainder
 //     "not_attempted". Marked repositories keep their open row.
 //   - 400 when a selector stopped resolving: the fixed prefix plus one
 //     `"<selector>": no repository matched` part per unmatched selector
@@ -37,6 +38,7 @@ import (
 
 const (
 	rrDetailFailed       = "repository retirement request failed"
+	rrDetailConflict     = "repository retirement refused: a retirement is already open for this repository under a different idempotency key"
 	rrDetailUnresolved   = "no retirement recorded; every repository must resolve to one git repository: "
 	rrDetailFenceRefused = "repository retirement refused at fence: "
 )
@@ -221,8 +223,8 @@ func rrCheckRow(repo string, e rrRepoExpect, s rrRowSnap) error {
 // rrCheckOverlap checks the two overlapping requests against core's
 // contract and the snapshot taken before any retry. The shared repo can
 // hold one tombstone, so exactly one request answers 202; the other
-// fails its mark on the shared repo (500) or finds it already purged
-// (400). It returns each repository's expectation for convergence.
+// conflicts on its mark on the shared repo (409) or finds it already
+// purged (400). It returns each repository's expectation for convergence.
 func rrCheckOverlap(reqs [2]rrOverlapReq, answers [2]skipAnswer, snap map[string]rrRowSnap) (map[string]rrRepoExpect, error) {
 	winner := -1
 	for i, a := range answers {
@@ -289,46 +291,46 @@ func rrCheckLoser(reqs [2]rrOverlapReq, winner int, a skipAnswer, expect map[str
 			return fmt.Errorf("overlap 400: %w", err)
 		}
 		return nil
-	case http.StatusInternalServerError:
+	case http.StatusConflict:
 	default:
-		return fmt.Errorf("overlap loser = %d %s, want the masked already-open 500 or the post-purge 400", a.code, a.raw)
+		return fmt.Errorf("overlap loser = %d %s, want 409 Conflict (already open) or post-purge 400", a.code, a.raw)
 	}
 	fresh := false
 	entries, err := rrBodyEntries(a, req.key, req.seeds, rrFailureKeys, &fresh)
 	if err != nil {
-		return fmt.Errorf("overlap 500: %w", err)
+		return fmt.Errorf("overlap 409: %w", err)
 	}
-	if a.body["error"] != http.StatusText(http.StatusInternalServerError) || a.body["detail"] != rrDetailFailed {
-		return fmt.Errorf("overlap 500 error/detail = %v/%v, want core's fixed failure", a.body["error"], a.body["detail"])
+	if a.body["error"] != http.StatusText(http.StatusConflict) || a.body["detail"] != rrDetailConflict {
+		return fmt.Errorf("overlap 409 error/detail = %v/%v, want Conflict / %q", a.body["error"], a.body["detail"], rrDetailConflict)
 	}
 	failedAt := -1
 	for i, entry := range entries {
-		if err := rrKeysAre("500 entry", entry, rrEntryKeys); err != nil {
+		if err := rrKeysAre("409 entry", entry, rrEntryKeys); err != nil {
 			return err
 		}
 		switch entry["outcome"] {
-		case "failed":
+		case "refused":
 			if failedAt != i-1 {
-				return fmt.Errorf("overlap 500 entry %d failed after not_attempted: %s", i, a.raw)
+				return fmt.Errorf("overlap 409 entry %d refused after not_attempted: %s", i, a.raw)
 			}
 			failedAt = i
 		case "not_attempted":
 		default:
-			return fmt.Errorf("overlap 500 outcome = %v, want failed or not_attempted", entry["outcome"])
+			return fmt.Errorf("overlap 409 outcome = %v, want refused or not_attempted", entry["outcome"])
 		}
 	}
 	if failedAt < 0 {
-		return fmt.Errorf("overlap 500 names no failing repository: %s", a.raw)
+		return fmt.Errorf("overlap 409 names no refused repository: %s", a.raw)
 	}
 	for i, entry := range entries[:failedAt+1] {
 		repo := entry["repository_id"].(string)
 		owned := expect[repo].kind != rrNoRow
 		if i == failedAt && !owned {
-			return fmt.Errorf("overlap 500 failed on %s, which the 202 did not mark", repo)
+			return fmt.Errorf("overlap 409 refused on %s, which the 202 did not mark", repo)
 		}
 		if i < failedAt {
 			if owned {
-				return fmt.Errorf("overlap 500 marked %s, which the 202 also owns", repo)
+				return fmt.Errorf("overlap 409 marked %s, which the 202 also owns", repo)
 			}
 			expect[repo] = rrRepoExpect{kind: rrOpenRow, id: entry["retirement_id"].(string), key: req.key}
 		}

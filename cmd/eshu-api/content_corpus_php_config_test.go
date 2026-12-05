@@ -116,18 +116,18 @@ func contentPHPConfigCases() []contentDifferentialCase {
 		// A canonical id runs no lookup, so the NUL reaches the page query.
 		row(http.StatusInternalServerError, `{`+mem+`,"repo_id":"repo-alpha\u0000"}`),
 		row(http.StatusInternalServerError, withCursor(mem, contentPHPCursor("php_directive:memory_limit", "", "repo-alpha", `config\u0000`, 1, "php-mem-1"))),
-		// start_line past int4: pgx refuses to encode the argument.
-		row(http.StatusInternalServerError, withCursor(mem, contentPHPCursor("php_directive:memory_limit", "", "repo-alpha", "config/php.ini", 4294967296, "php-mem-1"))),
+		// start_line past int4: rejected pre-SQL with 400 (eshu-hq/eshu#12168).
+		row(http.StatusBadRequest, withCursor(mem, contentPHPCursor("php_directive:memory_limit", "", "repo-alpha", "config/php.ini", 4294967296, "php-mem-1"))),
 		{contentPHPConfigPath + "/", `{` + mem + `,"repo_id":"repo-alpha"}`, http.StatusNotFound},
 	}
 }
 
 // contentPHPConfigCanary are the telemetry-proof bodies: every answer
 // class with request-body canary values, the decoded cursor fields
-// included, and a cursor start_line past int4 that fails pgx argument
-// encoding: since the v0.8.2 parent (eshu-hq/eshu#12068) the
-// connector's postgres.store.error record withholds the driver text
-// that quoted it, so the former log carve-out is gone.
+// included, plus a cursor start_line past int4 that is rejected
+// pre-SQL with 400 since the v0.9.0 parent (eshu-hq/eshu#12168),
+// writing no postgres.store.error record (NUL-byte canaries still drive
+// store 500s).
 func contentPHPConfigCanary() []string {
 	const name = "php_directive:canary-selector-3a7c"
 	body := func(rest, repo, path string, line int64) string {

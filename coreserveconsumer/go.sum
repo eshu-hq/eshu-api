@@ -352,12 +352,12 @@ github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261203170647-732342ee5fe
 github.com/eshu-hq/eshu-sdk/factschema v0.1.0-rc.19.0.20261203170647-732342ee5fe1/go.mod h1:RMbJDCt4i9vvXxjUISohFwxUXWqVOmKkPTAg/EudUno=
 github.com/eshu-hq/eshu-workflow v0.2.0 h1:ZBzeMONwvGc5gns2sa13J9Z0I7GuH1BDsMSGj8/hvZU=
 github.com/eshu-hq/eshu-workflow v0.2.0/go.mod h1:75giclkExwlfslZf9p1nLK/5TnC+WHkN5jMoxJBohg0=
-github.com/eshu-hq/eshu/go v0.0.0-20261204204624-96d23482bb2d h1:6WqdKRynRmXF9+OI30mnXV6oKSk6yuguzpX85S21Ngo=
-github.com/eshu-hq/eshu/go v0.0.0-20261204204624-96d23482bb2d/go.mod h1:HttTIEFsihcBJW7KERSjlJ+gmBE4D+XHNyDFdbXWtHA=
+github.com/eshu-hq/eshu/go v0.0.0-20261205165236-2a7f38a1b7d7 h1:97TdVKHDVgXNp3xrYqJ+zhqBGCi8yrdMWaLEpp0jeC4=
+github.com/eshu-hq/eshu/go v0.0.0-20261205165236-2a7f38a1b7d7/go.mod h1:HttTIEFsihcBJW7KERSjlJ+gmBE4D+XHNyDFdbXWtHA=
 github.com/eshu-hq/eshu/go/apilib v0.5.0 h1:TMeMczLZ5tBvUaEKiB5eQP7urtPCa9EViGd9KbNk5OQ=
 github.com/eshu-hq/eshu/go/apilib v0.5.0/go.mod h1:4Jf1OXsevL4cybLhejTkcCARDtDfSO1oitbvYCdR/ro=
-github.com/eshu-hq/eshu/go/coreserve v0.8.2 h1:NYTXmoCudeHmEsOJbo7QTxneFlV8iliEmySvo0yPGuI=
-github.com/eshu-hq/eshu/go/coreserve v0.8.2/go.mod h1:7rryNcIYeyxXn6Ln5klBc1149s4BEB5grZsImPG7hJg=
+github.com/eshu-hq/eshu/go/coreserve v0.9.0 h1:nPQYNrIx06g2D2e9kWacfbVYfYoZG4l/oQgz3d6JR38=
+github.com/eshu-hq/eshu/go/coreserve v0.9.0/go.mod h1:BPAr9ir1QmjPgedrVCTCoSLGuxdT6HGxBLtj2YUYZ2M=
 github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1 h1:zAupu1Xw37qOoIGN42D9kPT7bwJkZKzS3j4vwWYD+Ew=
 github.com/eshu-hq/tree-sitter-elixir v0.3.5-eshu.1/go.mod h1:TJf4vKWkKms+yGGO9yQU3Ly7oo6OwVxxsp0bIFkLCsc=
 github.com/go-jose/go-jose/v4 v4.1.6 h1:sNRkftxFJxwsILiQukqp5z83QBSmntVwmgRY7AqBDO4=

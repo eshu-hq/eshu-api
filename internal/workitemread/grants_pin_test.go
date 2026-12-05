@@ -17,9 +17,9 @@ import (
 
 const (
 	pinnedParentMod     = "github.com/eshu-hq/eshu/go"
-	pinnedParentVersion = "v0.0.0-20261204204624-96d23482bb2d"
+	pinnedParentVersion = "v0.0.0-20261205165236-2a7f38a1b7d7"
 	pinnedCoreServeMod  = "github.com/eshu-hq/eshu/go/coreserve"
-	pinnedCoreServeVer  = "v0.8.2"
+	pinnedCoreServeVer  = "v0.9.0"
 )
 
 func TestGrants_CoreWorkItemFilesPinned(t *testing.T) {
