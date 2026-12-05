@@ -42,7 +42,7 @@ Parity claims for the work-item evidence compute lane exclude these three cases,
 
 ## Primary-line pool budget
 
-- Opens as the **16th** primary-line term after `searchReader` (validating the 16-term prefix of `59`, `870` of `1000` on `1+1`), ahead of `serviceCatalogReader` (17th, `61` prefix, `874` total), Wave 2's `manifestReader` (18th, `63` prefix, `878` total), `correlationsReader` (19th, `65` prefix, `882` total), and `incidentReader` (20th, `67` prefix, `886` total, via `reservePrimaryLinePool`), and `codeownersReader` (21st and final: `PrimaryDefaultDemand() = 69` across 21 consumers, `55` connections per replica spare on the `124` share, `890` of `1000` on `1+1`, `959` of `1000` on `2+1` where `69 <= 82`).
+- Opens as the **16th** primary-line term after `searchReader` (validating the 16-term prefix of `59`, `870` of `1000` on `1+1`), ahead of `serviceCatalogReader` (17th, `61` prefix, `874` total), Wave 2's `manifestReader` (18th, `63` prefix, `878` total), `correlationsReader` (19th, `65` prefix, `882` total), and `incidentReader` (20th, `67` prefix, `886` total, via `reservePrimaryLinePool`), `codeownersReader` (21st, `69` prefix, `890` total), and `compareReader` (22nd and final: `PrimaryDefaultDemand() = 71` across 22 consumers, `53` connections per replica spare on the `124` share, `894` of `1000` on `1+1`, `965` of `1000` on `2+1` where `71 <= 82`).
 
 ## Upstream digest pins (`coreserve v0.8.2`)
 

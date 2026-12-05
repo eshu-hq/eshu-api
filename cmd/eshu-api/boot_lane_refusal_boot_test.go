@@ -128,6 +128,11 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_CODEOWNERS_COMPUTE":  "1",
 		"ESHU_API_CODEOWNERS_READ_DSN": ":::bogus:::",
 	},
+	// The compare reader leg refuses before opening its pool.
+	"compare reader": {
+		"ESHU_API_COMPARE_COMPUTE":  "1",
+		"ESHU_API_COMPARE_READ_DSN": ":::bogus:::",
+	},
 }
 
 // TestBootLaneRefusals pins the boot unwind per lane: with the lane

@@ -65,14 +65,15 @@ type codeownersReaderRuntime struct {
 // newCodeownersReaderRuntime returns a runtime over the production
 // seams. It must be built after applyWaveComputeLanes, whose primary-line
 // pools (the manifest, correlations, and incident readers) it budgets
-// with: it opens last among the primary-line consumers, so its joint
-// check validates the final full twenty-one-term primary-line sum (the
-// content reader's fourteen-term check, the semantic search reader's
-// fifteen-term check, the work-item evidence reader's sixteen-term
-// check, the service-catalog reader's seventeen-term check, the Wave 2
-// manifest reader's eighteen-term check, the Wave 2 correlations
-// reader's nineteen-term check, and the Wave 2 incident reader's
-// twenty-term check are prefixes).
+// with, and before the compare reader lane: its joint check validates
+// the twenty-one-term primary-line prefix (the content reader's
+// fourteen-term check, the semantic search reader's fifteen-term check,
+// the work-item evidence reader's sixteen-term check, the
+// service-catalog reader's seventeen-term check, the Wave 2 manifest
+// reader's eighteen-term check, the Wave 2 correlations reader's
+// nineteen-term check, and the Wave 2 incident reader's twenty-term
+// check are earlier prefixes), and the compare reader's twenty-two-term
+// check is the final full sum.
 func newCodeownersReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *codeownersReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -96,17 +97,17 @@ func (rt *codeownersReaderRuntime) source() (*codeownersReader, []string, error)
 	return rt.reader, rt.missing, rt.err
 }
 
-// codeownersPrimaryLine returns all twenty-one primary-line terms in boot
-// open order (the seventeen pre-Wave-2 terms, Wave 2 primary-line pools
-// such as the manifest, correlations, and incident readers, and this
-// lane's ceiling last): the full twenty-one-term sum.
+// codeownersPrimaryLine returns the twenty-one primary-line prefix terms
+// in boot open order (the seventeen pre-Wave-2 terms, Wave 2 primary-line
+// pools such as the manifest, correlations, and incident readers, and
+// this lane's ceiling last, ahead of the compare reader lane).
 func (rt *codeownersReaderRuntime) codeownersPrimaryLine(own int) []primaryLineTerm {
 	return wavePrimaryLineTerms(rt.b, "codeowners reader", own)
 }
 
 // build runs the codeowners reader boot steps in order:
 //  1. Load codeownersread.Config (invalid refuses boot; unset DSN is a missing piece).
-//  2. Validate the full twenty-one-term primary-line budget sum.
+//  2. Validate the twenty-one-term primary-line budget prefix.
 //  3. Acquire shared or lane-owned telemetry providers.
 //  4. Open the lazily connecting primary-pinned pool with core's bounded connector.
 //  5. Probe the role against codeownersread.Grants with codeownersread.Probe.

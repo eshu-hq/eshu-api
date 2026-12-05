@@ -222,8 +222,8 @@ func TestBuildCodeownersMuxRefusesNilDependencies(t *testing.T) {
 	}
 }
 
-// TestCodeownersReaderTwentyOneTermBoundary pins the full twenty-one-term
-// primary-line sum at the 124 share and refuses at 126.
+// TestCodeownersReaderTwentyOneTermBoundary pins the twenty-one-term
+// primary-line prefix sum at the 124 share and refuses at 126.
 func TestCodeownersReaderTwentyOneTermBoundary(t *testing.T) {
 	t.Parallel()
 	t.Run("124 passes", func(t *testing.T) {

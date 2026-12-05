@@ -56,8 +56,9 @@ func (s *server) applyD4FamilyLanes(b *boot, srv *api.Server, graph *graphReadRu
 	// seventeen-term prefix, the Wave 2 manifest reader's validates the
 	// eighteen-term prefix, the Wave 2 correlations reader's validates
 	// the nineteen-term prefix, the Wave 2 incident reader's validates
-	// the twenty-term prefix, and the codeowners reader's is the final
-	// twenty-one-term full sum.
+	// the twenty-term prefix, the codeowners reader's validates the
+	// twenty-one-term prefix, and the compare reader's is the final
+	// twenty-two-term full sum.
 	if err := applyFindingsLanes(b, srv, os.Getenv, s.apiKey, graph, supplyChains, s.log); err != nil {
 		return err
 	}
@@ -71,8 +72,9 @@ func (s *server) applyD4FamilyLanes(b *boot, srv *api.Server, graph *graphReadRu
 	// thirteenth primary-line term, ahead of the content (fourteenth),
 	// semantic search (fifteenth), work-item evidence (sixteenth),
 	// service-catalog (seventeenth), Wave 2 manifest (eighteenth), Wave 2
-	// correlations (nineteenth), Wave 2 incident (twentieth), and
-	// codeowners (twenty-first and final) lanes (cmd/eshu-api/boot.go).
+	// correlations (nineteenth), Wave 2 incident (twentieth), codeowners
+	// (twenty-first), and compare (twenty-second and final) lanes
+	// (cmd/eshu-api/boot.go).
 	packageRegistryReaders := newPackageRegistryReaderRuntime(b, srv, os.Getenv, s.log)
 	b.packageRegistryReader = packageRegistryReaders
 	return applyPackageRegistryCompute(srv, os.Getenv, s.apiKey, graph, packageRegistryReaders.source, supplyChains, s.log)

@@ -69,10 +69,10 @@ GRANT SELECT (
 - Env vars: `ESHU_API_MANIFEST_READ_DSN` (secret, unread when flag OFF), `ESHU_API_MANIFEST_READ_MAX_CONNS` (default/min `2`, max `1000`).
 - Pool name: `manifest_read` (`eshu_api_db_pool_*` gauges + connect-failure counter by closed reason; `"manifest read"` `postgresql/read` OTel store spans).
 - Primary-line registration (`internal/poolbudget/primary.go`):
-  - `ManifestReadDefaultMaxConns = 2` (18th primary-line consumer, opened after `service_catalog_read` in `applyWaveComputeLanes` via `reservePrimaryLinePool`, ahead of `correlations_read` 19th, `incident_read` 20th, and `codeowners_read` 21st and final).
-  - 18-term prefix `63` (`878 <= 1000` on `1 + 1`); full 21-term `PrimaryDefaultDemand()` is `69` per replica (`<= 124` share under the 2026-12-05 ops-qa standing-fleet census of 692, leaving `55` connections/replica spare).
-  - Full 21-term demand across `1 + 1` surge replicas: `69 * 2 + 692 + 60 = 890 <= 1000`.
-  - Full 21-term demand across `2 + 1` surge replicas: `69 * 3 + 692 + 60 = 959 <= 1000` (`69 <= 82` share).
+  - `ManifestReadDefaultMaxConns = 2` (18th primary-line consumer, opened after `service_catalog_read` in `applyWaveComputeLanes` via `reservePrimaryLinePool`, ahead of `correlations_read` 19th, `incident_read` 20th, `codeowners_read` 21st, and `compare_read` 22nd and final).
+  - 18-term prefix `63` (`878 <= 1000` on `1 + 1`); full 22-term `PrimaryDefaultDemand()` is `71` per replica (`<= 124` share under the 2026-12-05 ops-qa standing-fleet census of 692, leaving `53` connections/replica spare).
+  - Full 22-term demand across `1 + 1` surge replicas: `71 * 2 + 692 + 60 = 894 <= 1000`.
+  - Full 22-term demand across `2 + 1` surge replicas: `71 * 3 + 692 + 60 = 965 <= 1000` (`71 <= 82` share).
   - Atomic boot validation pinned by `TestBootOpenOrderPinsPrimaryLineChecks/service-catalog_reader_before_manifest_reader` (`63 + 63 = 126 > 124` refuses boot and unwinds prior pools).
 
 ## 6. Hermetic parity & latency benchmark (`api/manifest_dependencies_parity_test.go`)

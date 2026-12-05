@@ -71,12 +71,11 @@ type impactReaderRuntime struct {
 // seams. It must be built after the status reader lane, whose
 // pool it budgets with, and before the repositories, findings,
 // package-registry, content, semantic search, work-item evidence,
-// service-catalog, Wave 2 manifest/correlations/incident, and
-// codeowners reader lanes, which extend the sum to twenty-one terms;
-// the codeowners lane's joint check validates the full twenty-one-term
-// primary-line sum: this lane
-// validates its ten-term prefix (the status lane's nine-term check
-// becomes a prefix too).
+// service-catalog, Wave 2 manifest/correlations/incident, codeowners,
+// and compare reader lanes, which extend the sum to twenty-two terms;
+// the compare lane's joint check validates the full twenty-two-term
+// primary-line sum: this lane validates its ten-term prefix (the status
+// lane's nine-term check becomes a prefix too).
 func newImpactReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *impactReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -110,9 +109,9 @@ func (rt *impactReaderRuntime) source() (*impactReader, []string, error) {
 //     code-content reader, status reader — plus this one. Overflow
 //     refuses the boot. The repositories, findings, package-registry,
 //     content, semantic search, work-item evidence, service-catalog,
-//     Wave 2 manifest/correlations/incident, and codeowners readers
-//     open after this lane, and the codeowners reader validates the
-//     full twenty-one-term sum; this check
+//     Wave 2 manifest/correlations/incident, codeowners, and compare
+//     readers open after this lane, and the compare reader validates
+//     the full twenty-two-term sum; this check
 //     validates its ten-term prefix, as every earlier opener validated
 //     its own.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers

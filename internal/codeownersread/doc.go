@@ -10,10 +10,10 @@
 // (service.NewPostgresServiceCatalogCorrelationStoreWithReadStore in
 // pin serve_router.go). It mirrors internal/packageregistryread and
 // internal/contentread. No boot wiring lives here: the boot step that
-// opens this pool, joins the twenty-first and final poolbudget term (69 of 124
-// per replica at full defaults, 55 spare, 890 of 1000 on 1+1 replicas, 959 of
-// 1000 on 2+1 replicas), and hands the
-// handle to the codeowners mux is
+// opens this pool, joins the twenty-first poolbudget term (ahead of
+// the twenty-second and final compare reader; 71 of 124 per replica at
+// full defaults, 53 spare, 894 of 1000 on 1+1 replicas, 965 of 1000 on
+// 2+1 replicas), and hands the handle to the codeowners mux is
 // cmd/eshu-api/codeowners_reader_boot.go; this package serves only
 // behind ESHU_API_CODEOWNERS_COMPUTE, dark by default.
 //

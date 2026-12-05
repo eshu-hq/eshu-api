@@ -89,9 +89,9 @@ LIMIT $11
 
 - `internal/poolbudget/primary.go`: `CorrelationsReadDefaultMaxConns = 2`
   (19th primary-line consumer via Wave 2 `reservePrimaryLinePool`, 19-term
-  prefix `65`); full 21-term `PrimaryDefaultDemand()` is `69` per replica
-  across all `21` primary-line consumers (`69 <= 124` on ops-qa 1+1
-  replicas, `55` spare; `890 <= 1000` on `1+1`, `959 <= 1000` on `2+1`).
+  prefix `65`); full 22-term `PrimaryDefaultDemand()` is `71` per replica
+  across all `22` primary-line consumers (`71 <= 124` on ops-qa 1+1
+  replicas, `53` spare; `894 <= 1000` on `1+1`, `965 <= 1000` on `2+1`).
 - `internal/correlationsread/probe.go`: PostgreSQL 18.7 safe single-statement
   probe using world-readable `pg_catalog` OID joins
   (`has_schema_privilege(n.oid, 'USAGE')`,

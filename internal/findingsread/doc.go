@@ -15,8 +15,9 @@
 // fifteenth, the work-item evidence reader as the sixteenth, the
 // service-catalog reader as the seventeenth, Wave 2's manifest reader
 // as the eighteenth, Wave 2's correlations reader as the nineteenth,
-// Wave 2's incident reader as the twentieth, and the codeowners reader
-// as the twenty-first and final), is
+// Wave 2's incident reader as the twentieth, the codeowners reader as
+// the twenty-first, and the compare reader as the twenty-second and
+// final), is
 // cmd/eshu-api/findings_reader_boot.go. findings_boot.go hands the
 // handle to the findings mux. This package serves only behind the six
 // findings compute flags, dark by default.

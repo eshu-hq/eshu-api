@@ -21,9 +21,9 @@
 // ESHU_API_IMPACT_COMPUTE, ESHU_API_SECRETS_IAM_COMPUTE,
 // ESHU_API_IAC_COMPUTE, ESHU_API_DEPENDENCIES_COMPUTE,
 // ESHU_API_RUNTIME_DECLARATIONS_COMPUTE, ESHU_API_GRAPH_ENTITIES_COMPUTE,
-// and ESHU_API_CODEOWNERS_COMPUTE, all dark by default): with every
-// such flag off, this package is never loaded or opened, and it has
-// zero runtime effect.
+// ESHU_API_CODEOWNERS_COMPUTE, and ESHU_API_COMPARE_COMPUTE, all dark by
+// default): with every such flag off, this package is never loaded or
+// opened, and it has zero runtime effect.
 // The delta route that mounts its runner adds request-level admission
 // and a 30 s deadline around the checker (api/delta_union_store.go);
 // the impact seam supplies its own whole-request budget
@@ -98,6 +98,18 @@
 // label-bounded list). Dark merge needs no consent (flag OFF opens
 // nothing); live enablement requires a recorded owner sign-off extending
 // the shared credential scope, and the Community caveat holds here too.
+//
+// The shared credential is also wired (dark by default) for POST
+// /api/v0/compare/environments under ESHU_API_COMPARE_COMPUTE
+// (eshu-hq/eshu-api#399, docs/decisions/compare-census.md). Its four
+// read-only MATCH ... RETURN statements (workload lookup by id and by
+// name handle ladder, WorkloadInstance lookup, and bounded
+// CloudResource traversal) run through QueryRunner.WithCoreCallerDeadline
+// behind the runtime write-token scanner below and join the scanner
+// corpus in api/compare_zero_test.go. Dark merge needs no live consent
+// (flag OFF opens nothing); live flag-ON enablement requires recorded
+// owner consent and the Community caveat above still holds (ops-prod
+// needs its own Community user first).
 //
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a

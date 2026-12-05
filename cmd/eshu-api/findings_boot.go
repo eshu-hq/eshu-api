@@ -42,14 +42,14 @@ const (
 // applyFindingsLanes reads the six findings flags once at boot and
 // wires the lanes. It runs after the repositories reader, before the
 // package-registry, content, semantic search, Wave 2
-// manifest/correlations/incident, and codeowners lanes and localAuth;
-// its reader pool joins the primary line as the twelfth term, so its
-// joint check validates the twelve-term prefix; package-registry
-// validates thirteen, content fourteen, semantic search fifteen,
-// work-item evidence sixteen, service-catalog seventeen, Wave 2
-// manifest eighteen, Wave 2 correlations nineteen, Wave 2 incident
-// twenty, and the codeowners reader's twenty-one-term check is the
-// final full sum. OFF
+// manifest/correlations/incident, codeowners, and compare lanes and
+// localAuth; its reader pool joins the primary line as the twelfth
+// term, so its joint check validates the twelve-term prefix;
+// package-registry validates thirteen, content fourteen, semantic
+// search fifteen, work-item evidence sixteen, service-catalog
+// seventeen, Wave 2 manifest eighteen, Wave 2 correlations nineteen,
+// Wave 2 incident twenty, codeowners twenty-one, and the compare
+// reader's twenty-two-term check is the final full sum. OFF
 // everywhere (default) reads only the six flags: no reader runtime, no
 // pool, no graph, no
 // mux, and every findings route keeps its core forward byte for byte.
