@@ -7,6 +7,8 @@ Status: Censused and implemented behind `ESHU_API_SERVICE_CATALOG_COMPUTE` (dark
 - Route: `GET /api/v0/service-catalog/correlations` (v0 canonical and v1 alias via `Server.Handler`).
 - Flag: `ESHU_API_SERVICE_CATALOG_COMPUTE` (`1` / `true`, trimmed, case-insensitive). Default OFF forwards byte-for-byte to core.
 - Auth: `w8bNarrowReadGate` terminates valid shared-key callers locally, relays scoped/OIDC bearers and session cookies to core, and rejects keyless or junk-cookie callers locally with `401`. Empty `ESHU_API_KEY` logs an error at boot, opens no reader pool or mux, and answers `401` on every caller even when `ESHU_SCOPED_TOKENS_FILE` is set.
+- Method & subpath confinement: exact `GET /api/v0/service-catalog/correlations` executes in the pinned `coreserve` mux for shared-key callers; trailing-slash `GET /api/v0/service-catalog/correlations/` reaches the pinned `coreserve` mux and answers `404` matching core's exact-path mount; for shared-key callers, `HEAD` and `GET` subpaths beyond `/` (e.g. `/extra`) answer `404` locally with zero library and zero core contact; foreign credentials (scoped/OIDC bearer, browser session cookies) relay to core at `w8bNarrowReadGate` (including on `GET` subpaths beyond `/`) with zero local library contact; non-`GET`/non-`HEAD` methods (`POST`, `PUT`, `OPTIONS`) do not match the `GET` pattern on `w8bNarrowWave` and fall through to the generic `/api/` core relay (identical to flag-OFF, never invoking the local library).
+- Request budget: `30s` (`ServiceCatalogRequestBudget`). Retryable `503` with `Retry-After: 1` applies only when the `30s` request budget expires with nothing written by the library, while any status written by the pinned library on context deadline (for example `500`) passes through unchanged with no `Retry-After`.
 - Graph dependency: None (`CoreServeDeps.Graph = nil`; upstream `CatalogHandler` mounts with graph disabled when Postgres-only correlations run).
 - Query profile: `ESHU_QUERY_PROFILE` must be empty or `"production"`; any other value refuses boot.
 
@@ -45,7 +47,7 @@ Parity claims for the service-catalog correlations compute lane exclude these th
 
 ## Primary-line pool budget
 
-- Opens as the **16th** primary-line term after `workItemReader` (`PrimaryDefaultDemand() = 59` across 16 consumers, `65` connections per replica spare on the `124` share).
+- Opens as the **17th** primary-line term after `workItemReader` (validating the 17-term prefix of `61`, `874` of `1000` on `1+1`), ahead of Wave 2's `manifestReader` (18th and final via `reservePrimaryLinePool`: `PrimaryDefaultDemand() = 63` across 18 consumers, `61` connections per replica spare on the `124` share, `878` of `1000` on `1+1`, `941` of `1000` on `2+1` where `63 <= 82`).
 
 ## Upstream digest pins (`coreserve v0.8.2`)
 

@@ -217,6 +217,18 @@ func existingBootTelemetry(b *boot) *telemetry {
 			return nil
 		},
 		func() *telemetry {
+			if b.workItemReader != nil {
+				return b.workItemReader.tel
+			}
+			return nil
+		},
+		func() *telemetry {
+			if b.serviceCatalogReader != nil {
+				return b.serviceCatalogReader.tel
+			}
+			return nil
+		},
+		func() *telemetry {
 			return b.waveTelemetry
 		},
 	} {

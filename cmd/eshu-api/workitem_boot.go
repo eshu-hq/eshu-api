@@ -149,6 +149,7 @@ func (rt *workItemReaderRuntime) workItemPrimaryLine(own int) []primaryLineTerm 
 		{"findings reader", findingsReaderPerReplicaConns(rt.b)},
 		{"package registry reader", packageRegistryReaderPerReplicaConns(rt.b)},
 		{"content reader", contentReaderPerReplicaConns(rt.b)},
+		{"search reader", searchReaderPerReplicaConns(rt.b)},
 		{"work-item evidence reader", own},
 	}
 }
@@ -209,6 +210,14 @@ func reuseOrBuildLaneTelemetry(b *boot, self *workItemReaderRuntime, getenv func
 				return ctel, false, nil
 			}
 		}
+		if sr := b.searchReader; sr != nil {
+			sr.mu.Lock()
+			stel := sr.tel
+			sr.mu.Unlock()
+			if stel != nil {
+				return stel, false, nil
+			}
+		}
 		if wr := b.workItemReader; wr != nil && wr != self {
 			wr.mu.Lock()
 			wtel := wr.tel
@@ -226,22 +235,6 @@ func reuseOrBuildLaneTelemetry(b *boot, self *workItemReaderRuntime, getenv func
 		b.opened(otelProvidersCloser, tel.shutdown)
 	}
 	return tel, true, nil
-}
-
-func contentReaderPerReplicaConns(b *boot) int {
-	if b == nil || b.contentReader == nil {
-		return 0
-	}
-	b.contentReader.mu.Lock()
-	db := b.contentReader.db
-	if db == nil && b.contentReader.reader != nil {
-		db = b.contentReader.reader.DB
-	}
-	b.contentReader.mu.Unlock()
-	if db == nil {
-		return 0
-	}
-	return db.Stats().MaxOpenConnections
 }
 
 func workItemReaderPerReplicaConns(b *boot) int {

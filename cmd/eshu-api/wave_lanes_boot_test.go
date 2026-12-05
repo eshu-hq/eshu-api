@@ -324,6 +324,8 @@ func TestWaveLaneBootDepsPrimaryLineBudgetAndTelemetry(t *testing.T) {
 			deltaUnionPerReplicaConns: 20,
 			contentReader:             &contentReaderRuntime{},
 			searchReader:              &searchReaderRuntime{},
+			workItemReader:            &workItemReaderRuntime{},
+			serviceCatalogReader:      &serviceCatalogReaderRuntime{},
 		}
 		if got := contentReaderPerReplicaConns(nil); got != 0 {
 			t.Fatalf("contentReaderPerReplicaConns(nil) = %d, want 0", got)
@@ -337,6 +339,18 @@ func TestWaveLaneBootDepsPrimaryLineBudgetAndTelemetry(t *testing.T) {
 		if got := searchReaderPerReplicaConns(b); got != 0 {
 			t.Fatalf("searchReaderPerReplicaConns(nil db) = %d, want 0", got)
 		}
+		if got := workItemReaderPerReplicaConns(nil); got != 0 {
+			t.Fatalf("workItemReaderPerReplicaConns(nil) = %d, want 0", got)
+		}
+		if got := workItemReaderPerReplicaConns(b); got != 0 {
+			t.Fatalf("workItemReaderPerReplicaConns(nil db) = %d, want 0", got)
+		}
+		if got := serviceCatalogReaderPerReplicaConns(nil); got != 0 {
+			t.Fatalf("serviceCatalogReaderPerReplicaConns(nil) = %d, want 0", got)
+		}
+		if got := serviceCatalogReaderPerReplicaConns(b); got != 0 {
+			t.Fatalf("serviceCatalogReaderPerReplicaConns(nil db) = %d, want 0", got)
+		}
 		stubDB := &sql.DB{}
 		stubDB.SetMaxOpenConns(12)
 		b.contentReader.db = stubDB
@@ -349,19 +363,31 @@ func TestWaveLaneBootDepsPrimaryLineBudgetAndTelemetry(t *testing.T) {
 		if got := searchReaderPerReplicaConns(b); got != 2 {
 			t.Fatalf("searchReaderPerReplicaConns(2) = %d, want 2", got)
 		}
+		workItemStubDB := &sql.DB{}
+		workItemStubDB.SetMaxOpenConns(2)
+		b.workItemReader.db = workItemStubDB
+		if got := workItemReaderPerReplicaConns(b); got != 2 {
+			t.Fatalf("workItemReaderPerReplicaConns(2) = %d, want 2", got)
+		}
+		serviceCatalogStubDB := &sql.DB{}
+		serviceCatalogStubDB.SetMaxOpenConns(2)
+		b.serviceCatalogReader.db = serviceCatalogStubDB
+		if got := serviceCatalogReaderPerReplicaConns(b); got != 2 {
+			t.Fatalf("serviceCatalogReaderPerReplicaConns(2) = %d, want 2", got)
+		}
 		deps := waveLaneBootDeps{Boot: b}
 		total, err := deps.reservePrimaryLinePool("manifest reader", 50)
-		if err != nil || total != poolbudget.PrimaryLine(94).Total() {
-			t.Fatalf("first reserve = (%d, %v), want (%d, nil)", total, err, poolbudget.PrimaryLine(94).Total())
+		if err != nil || total != poolbudget.PrimaryLine(98).Total() {
+			t.Fatalf("first reserve = (%d, %v), want (%d, nil)", total, err, poolbudget.PrimaryLine(98).Total())
 		}
-		over := share - 94 + 1
+		over := share - 98 + 1
 		if _, err := deps.reservePrimaryLinePool("correlations reader", over); err == nil {
 			t.Fatalf("overflow reserve (%d) succeeded, want error", over)
 		}
 		if len(b.wavePrimaryPools) != 1 {
 			t.Fatalf("wavePrimaryPools len = %d after overflow, want 1", len(b.wavePrimaryPools))
 		}
-		total, err = deps.reservePrimaryLinePool("correlations reader", share-94)
+		total, err = deps.reservePrimaryLinePool("correlations reader", share-98)
 		if err != nil || total != poolbudget.PrimaryLine(share).Total() {
 			t.Fatalf("exact-share reserve = (%d, %v), want (%d, nil)", total, err, poolbudget.PrimaryLine(share).Total())
 		}
@@ -392,9 +418,17 @@ func TestWaveLaneBootDepsPrimaryLineBudgetAndTelemetry(t *testing.T) {
 			{contentReader: &contentReaderRuntime{tel: want}},
 			{g2PureTel: want},
 			{searchReader: &searchReaderRuntime{tel: want}},
+			{workItemReader: &workItemReaderRuntime{tel: want}},
+			{serviceCatalogReader: &serviceCatalogReaderRuntime{tel: want}},
 		}
 		if got := existingBootTelemetry(&boot{searchReader: &searchReaderRuntime{tel: want}}); got != want {
 			t.Fatalf("existingBootTelemetry(searchReader) = %p, want %p", got, want)
+		}
+		if got := existingBootTelemetry(&boot{workItemReader: &workItemReaderRuntime{tel: want}}); got != want {
+			t.Fatalf("existingBootTelemetry(workItemReader) = %p, want %p", got, want)
+		}
+		if got := existingBootTelemetry(&boot{serviceCatalogReader: &serviceCatalogReaderRuntime{tel: want}}); got != want {
+			t.Fatalf("existingBootTelemetry(serviceCatalogReader) = %p, want %p", got, want)
 		}
 		for i, b := range priorCases {
 			tel, owned, err := (waveLaneBootDeps{Boot: b}).waveTelemetry()

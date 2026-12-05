@@ -51,7 +51,7 @@ Environment variables: `ESHU_API_SEARCH_READ_DSN` (secret), `ESHU_API_SEARCH_REA
 
 ## Pool budget arithmetic
 
-`search_read` joins `internal/poolbudget/primary.go` as the **15th** primary-line term (`DefaultMaxConns = 2`, validating the 15-term prefix of `57`, ahead of Wave 2's 16th and final `manifest_read` term via `reservePrimaryLinePool`). Across the 2026-12-05 ops-qa standing-fleet census (`server 1000`, `standing fleet 692`, `headroom 60`, `1 + 1` replicas -> `124` per replica), all 16 defaults demand `59` (`55 + 2 + 2`), leaving `65` spare connections per replica (`870` of `1000` server connections on `1 + 1` replicas; `929` of `1000` on `2 + 1` replicas, `59 <= 82` share). `cmd/eshu-api/search_reader_boot.go` enforces the joint `SaturatingAdd` primary-line budget check before dialing.
+`search_read` joins `internal/poolbudget/primary.go` as the **15th** primary-line term (`DefaultMaxConns = 2`, validating the 15-term prefix of `57`, ahead of `work_items_read` 16th, `service_catalog_read` 17th, and Wave 2's 18th and final `manifest_read` term via `reservePrimaryLinePool`). Across the 2026-12-05 ops-qa standing-fleet census (`server 1000`, `standing fleet 692`, `headroom 60`, `1 + 1` replicas -> `124` per replica), all 18 defaults demand `63` (`55 + 2 + 2 + 2 + 2`), leaving `61` spare connections per replica (`878` of `1000` server connections on `1 + 1` replicas; `941` of `1000` on `2 + 1` replicas, `63 <= 82` share). `cmd/eshu-api/search_reader_boot.go` enforces the joint `SaturatingAdd` primary-line budget check before dialing.
 
 ## Flag & rollback
 

@@ -69,11 +69,11 @@ GRANT SELECT (
 - Env vars: `ESHU_API_MANIFEST_READ_DSN` (secret, unread when flag OFF), `ESHU_API_MANIFEST_READ_MAX_CONNS` (default/min `2`, max `1000`).
 - Pool name: `manifest_read` (`eshu_api_db_pool_*` gauges + connect-failure counter by closed reason; `"manifest read"` `postgresql/read` OTel store spans).
 - Primary-line registration (`internal/poolbudget/primary.go`):
-  - `ManifestReadDefaultMaxConns = 2` (16th and final primary-line consumer, opened after `search_read` in `applyWaveComputeLanes` via `reservePrimaryLinePool`).
-  - `PrimaryDefaultDemand()`: `57 -> 59` per replica (`<= 124` share under the 2026-12-05 ops-qa standing-fleet census of 692, leaving `65` connections/replica spare).
-  - Across `1 + 1` surge replicas: `59 * 2 + 692 + 60 = 870 <= 1000`.
-  - Across `2 + 1` surge replicas: `59 * 3 + 692 + 60 = 929 <= 1000` (`59 <= 82` share).
-  - Atomic boot validation pinned by `TestBootOpenOrderPinsPrimaryLineChecks/search_reader_before_manifest_reader` (`63 + 63 = 126 > 124` refuses boot and unwinds prior pools).
+  - `ManifestReadDefaultMaxConns = 2` (18th and final primary-line consumer, opened after `service_catalog_read` in `applyWaveComputeLanes` via `reservePrimaryLinePool`).
+  - `PrimaryDefaultDemand()`: `61 -> 63` per replica (`<= 124` share under the 2026-12-05 ops-qa standing-fleet census of 692, leaving `61` connections/replica spare).
+  - Across `1 + 1` surge replicas: `63 * 2 + 692 + 60 = 878 <= 1000`.
+  - Across `2 + 1` surge replicas: `63 * 3 + 692 + 60 = 941 <= 1000` (`63 <= 82` share).
+  - Atomic boot validation pinned by `TestBootOpenOrderPinsPrimaryLineChecks/service-catalog_reader_before_manifest_reader` (`63 + 63 = 126 > 124` refuses boot and unwinds prior pools).
 
 ## 6. Hermetic parity & latency benchmark (`api/manifest_dependencies_parity_test.go`)
 

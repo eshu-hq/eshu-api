@@ -149,9 +149,26 @@ func (rt *serviceCatalogReaderRuntime) serviceCatalogPrimaryLine(own int) []prim
 		{"findings reader", findingsReaderPerReplicaConns(rt.b)},
 		{"package registry reader", packageRegistryReaderPerReplicaConns(rt.b)},
 		{"content reader", contentReaderPerReplicaConns(rt.b)},
+		{"search reader", searchReaderPerReplicaConns(rt.b)},
 		{"work-item evidence reader", workItemReaderPerReplicaConns(rt.b)},
 		{"service-catalog reader", own},
 	}
+}
+
+func serviceCatalogReaderPerReplicaConns(b *boot) int {
+	if b == nil || b.serviceCatalogReader == nil {
+		return 0
+	}
+	b.serviceCatalogReader.mu.Lock()
+	db := b.serviceCatalogReader.db
+	if db == nil && b.serviceCatalogReader.reader != nil {
+		db = b.serviceCatalogReader.reader.DB
+	}
+	b.serviceCatalogReader.mu.Unlock()
+	if db == nil {
+		return 0
+	}
+	return db.Stats().MaxOpenConnections
 }
 
 func probeServiceCatalogRole(ctx context.Context, probe func(context.Context, *sql.DB) (servicecatalogread.Report, error), log *slog.Logger, db *sql.DB) []string {

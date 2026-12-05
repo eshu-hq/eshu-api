@@ -320,7 +320,7 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		}
 	})
 
-	t.Run("500 written after DeadlineExceeded converts to 503 Retry-After 1 timeout", func(t *testing.T) {
+	t.Run("500 written after DeadlineExceeded passes through unchanged without Retry-After", func(t *testing.T) {
 		t.Parallel()
 		core := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 		defer core.Close()
@@ -339,16 +339,11 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 		rec := httptest.NewRecorder()
 		srv.Handler("").ServeHTTP(rec, req)
-		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "1" {
-			t.Fatalf("code=%d Retry-After=%q, want 503/1", rec.Code, rec.Header().Get("Retry-After"))
+		if rec.Code != http.StatusInternalServerError || rec.Header().Get("Retry-After") != "" {
+			t.Fatalf("code=%d Retry-After=%q, want 500/empty", rec.Code, rec.Header().Get("Retry-After"))
 		}
-		var body map[string]any
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-			t.Fatalf("decode 503 body: %v", err)
-		}
-		details, _ := body["details"].(map[string]any)
-		if body["error_code"] != backendUnavailableCode || details["reason"] != reasonTimeout {
-			t.Fatalf("body = %v, want error_code=%q reason=%q", body, backendUnavailableCode, reasonTimeout)
+		if !strings.Contains(rec.Body.String(), `"internal_error"`) {
+			t.Fatalf("body = %q, want library 500 body preserved", rec.Body.String())
 		}
 	})
 
@@ -358,16 +353,13 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		defer core.Close()
 
 		started := make(chan struct{})
-		release := make(chan struct{})
-		handlerDone := make(chan struct{})
 		srv := NewServer(core.URL, apiKey).
 			WithServiceCatalogCompute(true).
 			WithServiceCatalogDBReady(true).
 			WithServiceCatalogBudget(5 * time.Second).
 			WithServiceCatalogHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				defer close(handlerDone)
 				close(started)
-				<-release
+				<-r.Context().Done()
 			}))
 
 		reqCtx, cancel := context.WithCancel(context.Background())
@@ -382,8 +374,6 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		<-started
 		cancel()
 		<-serveDone
-		close(release)
-		<-handlerDone
 
 		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 			t.Fatalf("code=%d Retry-After=%q, want 503/empty", rec.Code, rec.Header().Get("Retry-After"))

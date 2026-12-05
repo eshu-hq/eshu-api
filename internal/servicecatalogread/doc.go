@@ -10,8 +10,10 @@
 // boot step is cmd/eshu-api/servicecatalog_boot.go. It opens this pool
 // only when ESHU_API_SERVICE_CATALOG_COMPUTE is on, ESHU_QUERY_PROFILE is
 // blank or production, a shared key is configured, and the DSN is set.
-// Before opening it, the boot checks the sixteenth primary-line poolbudget
-// term (after the work-item evidence reader); after opening it, the boot
+// Before opening it, the boot checks the seventeenth primary-line poolbudget
+// term (after the work-item evidence reader, validating the 61-of-124
+// prefix ahead of Wave 2's eighteenth and final manifest reader, whose
+// full default sum is 63 of 124 with 61 spare); after opening it, the boot
 // probes the role and builds the mux only after a compatible probe. This
 // package serves only behind that flag, dark by default.
 //
