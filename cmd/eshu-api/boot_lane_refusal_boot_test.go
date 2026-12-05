@@ -10,6 +10,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
 // bootLaneRefusalSeeds drive build() legs that refuse the boot: one
@@ -79,6 +80,12 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 	"content reader": {
 		"ESHU_API_CONTENT_FILES_READ_COMPUTE": "1",
 		"ESHU_API_CONTENT_READ_DSN":           ":::bogus:::",
+	},
+	// The dependencies lane (#212) is Neo4j-only: invalid graph config
+	// refuses the boot before any driver dials.
+	"dependencies": {
+		api.DependenciesComputeEnvVar: "1",
+		graphread.EnvURI:              ":::bogus:::",
 	},
 	// The content embedder leg refuses before the content pool opens.
 	"content embedder": {

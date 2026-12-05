@@ -112,3 +112,23 @@ the gate 401, the future-resolver family 403, and the permanent local
 503 when no core origin is configured (never Retry-After). Rollback
 is revert-to-relay: remove the `registerW8bNarrowWave` call and the
 15 routes return to the generic relay behind RequireAuth.
+
+## Dark local-compute opt-ins
+
+`w8bNarrowWaveTerminal` (`api/wave_compute_terminal.go`) defaults every frozen
+entry to `serveW8bNarrowTerminated` and routes opted-in leaves to their
+flag-gated local compute handlers (all default OFF, keeping the core
+forward byte for byte when unset):
+
+- **`GET /api/v0/dependencies`** (`eshu-hq/eshu-api#212`,
+  `ESHU_API_DEPENDENCIES_COMPUTE`, default OFF): implemented in
+  `api/dependencies_compute.go` and wired in
+  `cmd/eshu-api/dependencies_boot.go` over the shared `graphread`
+  `QueryRunner` (`DB: nil`, zero PostgreSQL pools, zero `poolbudget`
+  delta). Flag ON serves shared-key callers locally via the pinned
+  `coreserve` mux (or answers local 503 when unready, never falling back
+  to core); `w8bNarrowReadGate` stays untouched so foreign credentials
+  still relay explicitly and unauthenticated callers still receive the
+  standing dest 401. The other 14 frozen wave entries stay on
+  `serveW8bNarrowTerminated`. Rollback is unsetting
+  `ESHU_API_DEPENDENCIES_COMPUTE`.
