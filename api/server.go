@@ -258,6 +258,7 @@ type Server struct {
 	compare          compareLane               // compare compute lane, zero value off (api/compare_compute.go)
 	waveCompute      waveComputeHost           // Wave 2 flag-gated local compute lanes (api/wave_compute_lanes.go); zero value: every lane OFF.
 	g2Compute        g2PureComputeHost         // Storeless G2 local compute lanes (api/g2_compute.go); zero value: both lanes OFF.
+	serviceReport    serviceReportComputeHost  // Storeless service-report compose compute lane (api/service_report_compute.go); zero value: OFF.
 	dependencies     dependenciesLane          // dependencies compute lane, zero value off (api/dependencies_compute.go)
 	semanticSearch   semanticSearchComputeHost // #441 semantic search local compute state (api/semantic_search_compute.go); zero value: OFF.
 	w8bPGLanes                                 // work-item evidence (#313) and service-catalog (#276) compute state (api/w8b_pg_compute.go)

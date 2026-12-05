@@ -231,6 +231,9 @@ func existingBootTelemetry(b *boot) *telemetry {
 		func() *telemetry {
 			return b.waveTelemetry
 		},
+		func() *telemetry {
+			return b.g2PureTel
+		},
 	} {
 		if t := tel(); t != nil {
 			return t
