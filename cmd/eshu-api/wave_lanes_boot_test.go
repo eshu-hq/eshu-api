@@ -21,20 +21,21 @@ import (
 )
 
 type waveBootRouteCase struct {
-	lane   api.WaveComputeLane
-	method string
-	path   string
-	body   string
+	lane      api.WaveComputeLane
+	method    string
+	path      string
+	body      string
+	stateless bool
 }
 
 var waveBootRoutes = []waveBootRouteCase{
-	{api.WaveLaneManifest, http.MethodGet, "/api/v0/repository/manifest-dependencies", ""},
-	{api.WaveLaneRuntimeDeclarations, http.MethodPost, "/api/v0/runtime-declarations/query", `{"repo_id":"r1"}`},
-	{api.WaveLaneKubernetes, http.MethodGet, "/api/v0/kubernetes/correlations", ""},
-	{api.WaveLaneObservability, http.MethodGet, "/api/v0/observability/coverage/correlations", ""},
-	{api.WaveLaneIncident, http.MethodGet, "/api/v0/incidents/inc-1/context", ""},
-	{api.WaveLaneMetrics, http.MethodGet, "/api/v0/metrics/timeseries", ""},
-	{api.WaveLaneInvestigationPacketRender, http.MethodPost, "/api/v0/investigation/packet/render", `{"incident_id":"inc-1"}`},
+	{api.WaveLaneManifest, http.MethodGet, "/api/v0/repository/manifest-dependencies", "", false},
+	{api.WaveLaneRuntimeDeclarations, http.MethodPost, "/api/v0/runtime-declarations/query", `{"repo_id":"r1"}`, false},
+	{api.WaveLaneKubernetes, http.MethodGet, "/api/v0/kubernetes/correlations", "", false},
+	{api.WaveLaneObservability, http.MethodGet, "/api/v0/observability/coverage/correlations", "", false},
+	{api.WaveLaneIncident, http.MethodGet, "/api/v0/incidents/inc-1/context", "", false},
+	{api.WaveLaneMetrics, http.MethodGet, "/api/v0/metrics/timeseries?metric=queue_depth", "", true},
+	{api.WaveLaneInvestigationPacketRender, http.MethodPost, "/api/v0/investigation/packet/render", `{"incident_id":"inc-1"}`, false},
 }
 
 func waveBootReq(method, path, body, auth string) *http.Request {
@@ -273,6 +274,9 @@ func TestHandlerWaveComputeBinaryBuildFailClosed503(t *testing.T) {
 				t.Setenv(api.WaveComputeEnvVar(tc.lane), flagVal)
 				t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 				t.Setenv("ESHU_API_AUTH_READ_DSN", "")
+				t.Setenv("ESHU_QUERY_PROFILE", "")
+				t.Setenv("ESHU_COLLECTOR_INSTANCES_JSON", "")
+				t.Setenv("ESHU_PROMETHEUS_MIMIR_COLLECTOR_INSTANCE_ID", "")
 
 				handler, err := testHandler(t, newServer(core.URL, "key", nil))
 				if err != nil {
@@ -281,7 +285,11 @@ func TestHandlerWaveComputeBinaryBuildFailClosed503(t *testing.T) {
 
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, waveBootReq(tc.method, tc.path, tc.body, "Bearer key"))
-				if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				if tc.stateless {
+					if rec.Code != http.StatusOK {
+						t.Fatalf("%s=%s stateless lane shared-key = %d %q, want 200 local response (0 core hits)", api.WaveComputeEnvVar(tc.lane), flagVal, rec.Code, rec.Body.String())
+					}
+				} else if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
 					t.Fatalf("%s=%s shared-key = %d %q, want fail-closed 503", api.WaveComputeEnvVar(tc.lane), flagVal, rec.Code, rec.Body.String())
 				}
 
