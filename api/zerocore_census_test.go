@@ -480,12 +480,12 @@ func TestZeroCore_CensusUnresolvableHandlerFailsClosed(t *testing.T) {
 }
 
 // TestZeroCore_AssertNoCorePathPassThrough pins the exported wrapper's
-// pass path on a real pure-local handler.
+// pass path on pure-local handlers.
 func TestZeroCore_AssertNoCorePathPassThrough(t *testing.T) {
 	t.Parallel()
-
 	AssertNoCorePath(t, []RouteClaim{
 		{Pattern: "GET /health", Handler: "Server.health", Credential: "none"},
+		{Pattern: "POST /api/v0/service/report/compose", Handler: "Server.serveServiceReportComposeLocal", Credential: "shared-key"},
 	})
 }
 

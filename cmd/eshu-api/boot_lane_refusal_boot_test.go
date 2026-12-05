@@ -133,6 +133,11 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_COMPARE_COMPUTE":  "1",
 		"ESHU_API_COMPARE_READ_DSN": ":::bogus:::",
 	},
+	// The storeless service-report compose leg refuses a non-production profile.
+	"service report compose": {
+		api.ServiceReportComputeEnvVar: "1",
+		g2PureQueryProfileEnv:          "local_lightweight",
+	},
 }
 
 // TestBootLaneRefusals pins the boot unwind per lane: with the lane
