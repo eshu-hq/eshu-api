@@ -64,6 +64,8 @@ type telemetrySnapshot struct {
 
 	// contentPanics is by content route path.
 	contentPanics map[string]uint64
+	// libraryPanics is by storeless local compute route path.
+	libraryPanics map[string]uint64
 }
 
 // Telemetry is the in-process destination signal registry behind
@@ -123,6 +125,10 @@ type Telemetry struct {
 	// panic by route path (see api/content_panic.go). Allocated on
 	// first use.
 	contentPanics map[string]uint64
+	// libraryPanics files one count per contained storeless compute
+	// library panic by route path (see api/library_panic.go).
+	// Allocated on first use.
+	libraryPanics map[string]uint64
 }
 
 // NewTelemetry builds a registry that logs request lines through
@@ -336,6 +342,9 @@ func (t *Telemetry) snapshot() telemetrySnapshot {
 	}
 	if len(t.contentPanics) > 0 {
 		snap.contentPanics = maps.Clone(t.contentPanics)
+	}
+	if len(t.libraryPanics) > 0 {
+		snap.libraryPanics = maps.Clone(t.libraryPanics)
 	}
 	snap.auditDrops = t.auditDrops
 	snap.auditDroppedEvents = t.auditDroppedEvents

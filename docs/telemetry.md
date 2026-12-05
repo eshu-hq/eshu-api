@@ -25,6 +25,7 @@ cardinality is bounded by (families x classes x lanes x outcomes).
 | `eshu_api_admin_mutation_lane_total` | `operation` (the eleven ops in `api/admin_mutation_lane.go`), `result` (`ok` 2xx, `rejected` 4xx, `failed` any other status or a panicking handler, `unconfigured`) | Admin mutation requests answered by a flag-on local lane (`eshu-hq/eshu-api#497`). `eshu_api_dispatch_total` is keyed by family, and `admin` and `recovery` each hold four mutations, so only this counter names the operation. `unconfigured` means the lane answered the local 503 without running a handler. While every flag is off, `/metrics` shows only its HELP and TYPE lines. |
 | `eshu_api_terminal_failure_reads_total` | `operation` (`collector_failures_query`, `acknowledgements_query`), `result` (`ok`, `bad_request`, `denied`, `unconfigured`, `projection_not_current`, `client_canceled`, `failed`) | Terminal-failure reads answered by a flag-on local lane (`eshu-hq/eshu-api#322` collector failures, `eshu-hq/eshu-api#321` acknowledgements). `unconfigured` covers the unset reader DSN, a reader role whose boot schema probe did not pass, and a standby (503); `projection_not_current` is an enabled instance (#322), or the instance of a hosted-sensitive acknowledgement (#321), whose #11715 projection is not current (fixed 500; compare core's `eshu_dp_collector_instance_projection_not_current_rows` gauge). Silent while the flag is off. |
 | `eshu_api_content_library_panics_total` | `route` (the seven content POST paths in `api/content_compute.go`) | Content compute library panics the local lane contained (`eshu-hq/eshu-api#69` content section). Each contained panic also writes one error log (`content compute library panicked; contained`, with `route`, the panic Go type `panic_type`, and `stack` as `function file:line` frames, never the panic value) and sets error status on that request's `eshu-api.content.local` span, which wraps every local library call and carries `eshu.content.route`. If the library has not written yet, the caller gets a fixed 500. If it has, the connection aborts (`http.ErrAbortHandler`). While every content flag is off, `/metrics` shows only its HELP and TYPE lines. |
+| `eshu_api_library_panics_total` | `route` (storeless local compute paths in `api/library_panic.go`: `/api/v0/surface-inventory`, `/api/v0/visualizations/derive`) | Storeless local compute library panics the local lane contained (`eshu-hq/eshu-api#312`, `#445`). `http.ErrAbortHandler` passes straight through after ending the span cleanly with zero panic telemetry and zero `"exception"` events; any other panic records one error log (`local compute library panicked; contained`, with `route`, `panic_type`, and `stack` as `function file:line` frames, never the panic value) and marks error status on that request's `eshu-api.library.local` span, which wraps every bounded local library call (`30s` budget) and carries closed-table `eshu.library.route`. Pre-write panics answer a fixed 500 error envelope; post-write panics end the span cleanly and abort (`http.ErrAbortHandler`). `internal/otelsdk` uses `sdktrace.WithoutPanicRecording()` so boundary and child spans ending inside a panicking library never record panic-value `"exception"` events. With zero panic traffic, `/metrics` shows only its HELP and TYPE lines. |
 | `eshu_api_audit_drops_total`, `eshu_api_audit_dropped_events_total` | none | Swallowed audit-append failures observed through the Leaf A drop-observer hook. Dest emits no audits today, so these rest at zero until the audit-append port lands. |
 
 Outcome semantics follow the read-transport error rules: a `local_503`
@@ -32,8 +33,8 @@ is synthesized by dest (unconfigured origin, unreachable core,
 unbuildable request) and never carries `Retry-After`; a
 `local_retryable_503` is a dest-side retryable verdict that does carry
 it (the flag-on delta-union lane: graph unavailable or its admission
-cap full; and the flag-on admin mutation lane, when a handler's 503
-carries `Retry-After`); a relayed core
+cap full; the flag-on admin mutation lane, when a handler's 503
+carries `Retry-After`; and the flag-on storeless local compute lane when a library exceeds the `30s` dispatch budget with `Retry-After: 1`); a relayed core
 503 keeps the `Retry-After` the core sent only when the verdict was
 marked retryable (`core_retryable_503` vs `core_503`). A truncated
 mid-body relay keeps the already-sent core status and outcome: the
@@ -53,11 +54,15 @@ eshu-hq/eshu-api#130).
 
 ## OTEL tail (compute flag on)
 
-With `ESHU_API_AUTH_COMPUTE` on, the boot builds an OpenTelemetry SDK
+With `ESHU_API_AUTH_COMPUTE` on — or any active compute lane that
+initializes or reuses `otelsdk` providers (the reader/writer lanes, or the
+storeless G2 local compute lanes `ESHU_API_SURFACE_INVENTORY_COMPUTE` /
+`ESHU_API_VISUALIZATIONS_COMPUTE` with a non-empty `ESHU_API_KEY`) — the
+boot builds an OpenTelemetry SDK
 meter provider over a private Prometheus registry
 (`internal/otelsdk`, `eshu-hq/eshu-api#513`) and `GET /metrics` writes
 that registry after every series above. The hand-rolled bytes do not
-change: with the flag off there is no tail and the body matches
+change: with every compute flag off there is no tail and the body matches
 `api/testdata/metrics_flag_off.golden`. No family is declared in both
 halves. Every tail series carries the constant labels
 `service_name="eshu-api"` and `service_namespace="eshu"` (core-api is
@@ -746,6 +751,11 @@ findings reader pool, opened only when a findings compute flag is on
 and `ESHU_API_FINDINGS_READ_DSN` is set. When the reader builds its own
 OTEL providers (no auth library and no mutation runtime), `otel_providers` is
 opened first and closes after this pool, which closes in reverse open order.
+The storeless G2 local compute lanes (`ESHU_API_SURFACE_INVENTORY_COMPUTE`,
+`ESHU_API_VISUALIZATIONS_COMPUTE` with non-empty `ESHU_API_KEY`) reuse any
+earlier active lane's providers or build lane-owned `otel_providers` (with
+no DB pool) and wire `WithLibraryTracerProvider` + `installGlobals()` so
+`eshu-api.library.local` spans export when an OTLP endpoint is set.
 With the compute flag on, `otel_providers` closes first: it
 flushes queued spans and stops the OTEL providers within its own 2 s
 sub-bound, so a stuck collector cannot starve the pools behind it. If

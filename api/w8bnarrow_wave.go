@@ -131,9 +131,9 @@ var w8bNarrowWave = []w8bNarrowRoute{
 // except the incident context route whose {incident_id} segment keeps
 // a single spelling (the trailing-slash twin rides the same gate).
 // Lives here (not in routes()) so the shared router stays under the
-// file-size cap. Terminals come from w8bNarrowWaveTerminal, which
-// defaults every entry to serveW8bNarrowTerminated until a local
-// compute leaf flips its route.
+// file-size cap. Terminals come from w8bNarrowWaveTerminal
+// (api/wave_compute_terminal.go), which defaults every entry to
+// serveW8bNarrowTerminated until a local compute leaf flips its route.
 func (s *Server) registerW8bNarrowWave(mux *http.ServeMux) {
 	for _, entry := range w8bNarrowWave {
 		pattern := entry.Method + " " + entry.Path

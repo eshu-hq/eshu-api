@@ -20,6 +20,8 @@
 # TYPE eshu_api_terminal_failure_reads_total counter
 # HELP eshu_api_content_library_panics_total Content compute library panics the local lane contained, by route.
 # TYPE eshu_api_content_library_panics_total counter
+# HELP eshu_api_library_panics_total Storeless local compute library panics the local lane contained, by route.
+# TYPE eshu_api_library_panics_total counter
 # HELP eshu_api_audit_drops_total Swallowed audit-append failures observed through the Leaf A drop-observer hook.
 # TYPE eshu_api_audit_drops_total counter
 eshu_api_audit_drops_total 0
