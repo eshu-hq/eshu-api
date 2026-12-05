@@ -362,7 +362,13 @@ R = 3 and F = 10,000 that is 30,007 statements.
 
 ## Dead route gate (proposed, declared before coding)
 
-Status: PROPOSED. It must be accepted before the dead leaf is written.
+Status: amended by arbiter ruling (2026-12-05) and not run; the dead
+leaf is deferred (eshu-api#410, eshu-hq/eshu#12145). At parent
+`96d23482bb2d`, G7 measured 2.5 to 2.7 s against its 2 s limit. On
+resume: G1 to G4 and G6 as written; add fixtures at the 10-repository
+and 128 MiB bounds; G5 is peak RSS at most 1.5 GiB with 16 concurrent
+boundary requests; G7 applies to every fixture and a cancel must return
+within 1 s; new G8, at most 600 statements per request.
 
 Fixture: real PostgreSQL on the same host (not a fake driver), the
 production reader with `MAX_CONNS=2`, no materialized reachability
