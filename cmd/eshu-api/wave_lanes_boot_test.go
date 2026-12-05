@@ -35,7 +35,7 @@ var waveBootRoutes = []waveBootRouteCase{
 	{api.WaveLaneObservability, http.MethodGet, "/api/v0/observability/coverage/correlations", "", false},
 	{api.WaveLaneIncident, http.MethodGet, "/api/v0/incidents/inc-1/context", "", false},
 	{api.WaveLaneMetrics, http.MethodGet, "/api/v0/metrics/timeseries?metric=queue_depth", "", true},
-	{api.WaveLaneInvestigationPacketRender, http.MethodPost, "/api/v0/investigation/packet/render", `{"incident_id":"inc-1"}`, false},
+	{api.WaveLaneInvestigationPacketRender, http.MethodPost, "/api/v0/investigation/packet/render", `{"packet":{"packet_id":"pkt-1"}}`, true},
 }
 
 func waveBootReq(method, path, body, auth string) *http.Request {
@@ -262,7 +262,7 @@ func TestHandlerWaveComputeBinaryBuildErrorRefusesBoot(t *testing.T) {
 	}
 }
 
-func TestHandlerWaveComputeBinaryBuildFailClosed503(t *testing.T) {
+func TestHandlerWaveComputeBinaryBuildOutcome(t *testing.T) {
 	for _, tc := range waveBootRoutes {
 		for _, flagVal := range []string{"1", "true"} {
 			t.Run(string(tc.lane)+"="+flagVal, func(t *testing.T) {
