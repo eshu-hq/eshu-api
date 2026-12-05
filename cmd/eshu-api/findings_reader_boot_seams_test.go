@@ -6,8 +6,9 @@ package main
 // Findings reader runtime seams (epic eshu-hq/eshu-api#69
 // findings drive PR1): the memoized source, the twelve-term
 // primary-line budget (this lane is the twelfth term, so it validates
-// the twelve-term prefix; the package-registry and content readers
-// open after it, and the content reader validates the full sum), the
+// the twelve-term prefix; the package-registry, content, and semantic
+// search readers open after it, and the semantic search reader
+// validates the full sum), the
 // probe policy and its closed reasons, the telemetry reuse order, and
 // the boot refusals. Mirrors the
 // repositories reader suite (repositories_reader_boot_seams_test.go)
@@ -260,8 +261,8 @@ func TestFindingsReaderSourceRefusals(t *testing.T) {
 // twelve-term primary-line prefix at the share: auth 4 + adminwrite 97 +
 // delta-union 3 + collector-failure 2 + supply-chain 2 + suppression
 // 2 + code-flow 2 + code-content 2 + status 2 + impact 2 +
-// repositories 2 + findings 4 = 124 still wires the pool (the content
-// lane validates the full sum). Every term is nonzero, so dropping any
+// repositories 2 + findings 4 = 124 still wires the pool (the semantic
+// search lane validates the full sum). Every term is nonzero, so dropping any
 // one of the twelve logs a smaller total.
 func TestFindingsReaderTwelveTermBoundary(t *testing.T) {
 	t.Parallel()

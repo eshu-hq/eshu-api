@@ -29,7 +29,8 @@
 //     public and column-level SELECT across the exact 10 tables read by core's
 //     SemanticSearchHandler (including the 64-way hash-partitioned
 //     eshu_search_index_terms, relkind = 'p'). Probe inspects pg_catalog and
-//     never reads eshu_schema_migrations. grants_pin_test.go digest-pins every
-//     upstream search and Postgres storage file at the pinned go/coreserve
+//     never reads eshu_schema_migrations. grants_pin_test.go SHA-256 pins the 37
+//     upstream search, embedder runtime, router adapter, postgres search store,
+//     and core table/partition DDL migration files at the pinned go/coreserve
 //     version so module bumps fail here until re-censused.
 package searchread

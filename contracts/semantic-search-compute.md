@@ -8,7 +8,7 @@
   - Missing or malformed credentials answer `401` with zero core or library contact.
   - Foreign credentials (scoped tokens `eshu_tok_*`, OIDC bearers, browser session cookies) relay straight to core.
   - Shared-key requests execute locally through the pinned `coreserve.NewCoreServeMux` without falling back to core (`AssertNoCorePath` green).
-- Exact path and method confinement: non-`POST` requests or subpaths beyond `/` (for example `/api/v0/search/semantic/probe`) answer `404` locally before entering the library mux.
+- Exact path and method confinement: `api/w8a_wave.go` registers `POST /api/v0/search/semantic` and `POST /api/v0/search/semantic/`; `POST` subpaths beyond `/` (for example `/api/v0/search/semantic/probe`) answer `404` locally with zero library and zero core contact; non-`POST` methods (for example `GET`, `PUT`, `OPTIONS`) do not match the `POST` W8a pattern and fall through to the generic `/api/` core relay (identical to flag-OFF, never invoking the local library).
 
 ## Fail-Closed Status Semantics
 

@@ -139,6 +139,8 @@ func TestSemanticSearchComputeFlagONCredentialMatrix(t *testing.T) {
 	})
 
 	t.Run("foreign token and session cookie relay to core", func(t *testing.T) {
+		beforeCore := coreHits.Load()
+		beforeLib := libHits.Load()
 		cases := []func(*http.Request){
 			func(r *http.Request) { r.Header.Set("Authorization", "Bearer eshu_tok_foreign_scoped_123") },
 			func(r *http.Request) {
@@ -155,16 +157,17 @@ func TestSemanticSearchComputeFlagONCredentialMatrix(t *testing.T) {
 				t.Fatalf("foreign[%d] status = %d; want 200", i, rec.Code)
 			}
 		}
-		if got := coreHits.Load(); got != int64(len(cases)) {
-			t.Fatalf("coreHits = %d; want %d", got, len(cases))
+		if got := coreHits.Load(); got != beforeCore+int64(len(cases)) {
+			t.Fatalf("coreHits = %d; want %d", got, beforeCore+int64(len(cases)))
 		}
-		if libHits.Load() != 0 {
-			t.Fatalf("libHits = %d; want 0 for foreign credentials", libHits.Load())
+		if libHits.Load() != beforeLib {
+			t.Fatalf("libHits = %d; want %d for foreign credentials", libHits.Load(), beforeLib)
 		}
 	})
 
 	t.Run("shared key executes locally with zero core calls", func(t *testing.T) {
 		beforeCore := coreHits.Load()
+		beforeLib := libHits.Load()
 		req := w8aAuthedPost("/api/v0/search/semantic", "application/json")
 		req.Body = io.NopCloser(strings.NewReader(`{"query":"q","mode":"keyword"}`))
 		rec := httptest.NewRecorder()
@@ -172,22 +175,60 @@ func TestSemanticSearchComputeFlagONCredentialMatrix(t *testing.T) {
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"local":true`) {
 			t.Fatalf("shared-key status=%d body=%s", rec.Code, rec.Body.String())
 		}
-		if coreHits.Load() != beforeCore || libHits.Load() != 1 {
-			t.Fatalf("hits = core +%d / lib %d; want +0 / 1", coreHits.Load()-beforeCore, libHits.Load())
+		if coreHits.Load() != beforeCore || libHits.Load() != beforeLib+1 {
+			t.Fatalf("hits = core +%d / lib +%d; want +0 / +1", coreHits.Load()-beforeCore, libHits.Load()-beforeLib)
 		}
 	})
 
 	t.Run("non-shared scope denied 403 before library", func(t *testing.T) {
+		before := libHits.Load()
 		req := httptest.NewRequest(http.MethodPost, "/api/v0/search/semantic", strings.NewReader(`{"query":"q"}`))
 		rec := httptest.NewRecorder()
 		srv.serveSemanticSearchLocalAs(rec, req, false)
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d; want 403", rec.Code)
 		}
-		if libHits.Load() != 1 {
-			t.Fatalf("library invoked on denied scope")
+		if libHits.Load() != before {
+			t.Fatalf("library invoked on denied scope: got %d, want %d", libHits.Load(), before)
 		}
 	})
+}
+
+func TestSemanticSearchComputeNonPostRelaysToCore(t *testing.T) {
+	t.Parallel()
+
+	var coreHits, libHits atomic.Int64
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		coreHits.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"relayed":true,"method":"`+r.Method+`"}`)
+	}))
+	defer core.Close()
+
+	lib := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		libHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	})
+
+	h := NewServer(core.URL, skeletonTestKey).
+		WithSemanticSearchCompute(true).
+		WithSemanticSearchDBReady(true).
+		WithSemanticSearchLibrary(lib).
+		Handler("")
+
+	before := coreHits.Load()
+	req := authedRequest(http.MethodGet, "/api/v0/search/semantic")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
+		t.Fatalf("GET /api/v0/search/semantic status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if got := coreHits.Load(); got != before+1 {
+		t.Fatalf("coreHits = %d; want %d (before+1)", got, before+1)
+	}
+	if got := libHits.Load(); got != 0 {
+		t.Fatalf("libHits = %d; want 0 for non-POST relay", got)
+	}
 }
 
 func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
