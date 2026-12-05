@@ -5,8 +5,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"flag"
 	"net/http"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -34,62 +38,96 @@ var secretsIAMLiveListRoutes = []string{
 	"identity-trust-chains", "privilege-posture-observations", "secret-access-paths", "posture-gaps",
 }
 
-// requireSecretsIAMParityLive runs the differential subtests.
-func requireSecretsIAMParityLive(t *testing.T, db *retireLiveDB, role liveRole) {
+// What a census target must answer. Each target declares one, so a
+// filter that later matches nothing cannot pass as empty == empty.
+const (
+	secretsIAMLiveData     = "200 data"
+	secretsIAMLiveEmpty    = "200 empty"
+	secretsIAMLiveRefused  = "400"
+	secretsIAMLiveUnrouted = "404"
+)
+
+// secretsIAMLiveTarget is one census request and its declared answer.
+type secretsIAMLiveTarget struct{ path, want string }
+
+// secretsIAMLiveOutcome names what an answer carried. A 200 is data or
+// empty only on positive evidence: a list count, or for posture-summary
+// a bucket or a null bucket array.
+func secretsIAMLiveOutcome(got documentationLiveAnswer) string {
+	switch {
+	case got.code != http.StatusOK:
+		return strconv.Itoa(got.code)
+	case strings.Contains(got.body, `"count":0,`),
+		strings.Contains(got.body, `"identity_trust_chains_by_state":null`):
+		return secretsIAMLiveEmpty
+	case strings.Contains(got.body, `"count":`):
+		return secretsIAMLiveData
+	default:
+		return "200 unrecognized"
+	}
+}
+
+// requireSecretsIAMDifferentialRan fails unless every census target was
+// compared in both Accept shapes. A -run pattern that picks one subtest
+// is exempt; the CI selector names no subtest.
+func requireSecretsIAMDifferentialRan(t *testing.T, compared int) {
+	t.Helper()
+	if run := flag.Lookup("test.run"); run != nil && strings.Contains(run.Value.String(), "/") {
+		return
+	}
+	if want := 2 * len(secretsIAMLiveTargets()); compared != want {
+		t.Errorf("secrets/IAM differential compared %d answers, want %d: the comparison with the pinned library did not run in full", compared, want)
+	}
+}
+
+// requireSecretsIAMParityLive runs the differential subtests and returns
+// how many answers it compared with core.
+func requireSecretsIAMParityLive(t *testing.T, db *retireLiveDB, role liveRole) (compared int) {
 	t.Helper()
 	dest := findingsLiveServerWithDSN(t, documentationLiveRoleDSN(db, role, "UTC"), role, &fakeGraphFactory{})
 	core := findingsLiveCoreMux(t, db, "UTC", secretsIAMLiveCoreGraph(t))
 
 	t.Run("dest answers byte-equal core on the census set", func(t *testing.T) {
-		classes := map[int]int{}
+		outcomes := map[string]int{}
 		data, empty := map[string]int{}, map[string]int{}
 		targets := secretsIAMLiveTargets()
 		for _, target := range targets {
 			for _, accept := range []string{"", api.EnvelopeMIME} {
-				got := documentationLiveServe(dest, target, accept, nil)
-				want := documentationLiveServe(core, target, accept, nil)
+				got := documentationLiveServe(dest, target.path, accept, nil)
+				want := documentationLiveServe(core, target.path, accept, nil)
+				compared++
 				if got != want {
-					t.Errorf("%s accept=%q:\n dest %+v\n core %+v", target, accept, got, want)
+					t.Errorf("%s accept=%q:\n dest %+v\n core %+v", target.path, accept, got, want)
 				}
-				classes[got.code]++
-				route, _, _ := strings.Cut(strings.TrimPrefix(target, secretsIAMLiveBase), "?")
-				switch {
-				case got.code != http.StatusOK:
-				case strings.Contains(got.body, `"count":0,`):
-					empty[route]++
-				default:
+				outcome := secretsIAMLiveOutcome(got)
+				if outcome != target.want {
+					t.Errorf("%s accept=%q answered %s, want %s: %s", target.path, accept, outcome, target.want, got.body)
+				}
+				outcomes[outcome]++
+				route, _, _ := strings.Cut(strings.TrimPrefix(target.path, secretsIAMLiveBase), "?")
+				switch outcome {
+				case secretsIAMLiveData:
 					data[route]++
+				case secretsIAMLiveEmpty:
+					empty[route]++
 				}
 			}
 		}
-		for _, code := range []int{http.StatusOK, http.StatusBadRequest, http.StatusNotFound} {
-			if classes[code] == 0 {
-				t.Errorf("no target answered %d: the census set lost a status class (classes %v)", code, classes)
+		for _, want := range []string{secretsIAMLiveData, secretsIAMLiveEmpty, secretsIAMLiveRefused, secretsIAMLiveUnrouted} {
+			if outcomes[want] == 0 {
+				t.Errorf("no target answered %s: the census set lost an outcome (outcomes %v)", want, outcomes)
 			}
-		}
-		if len(classes) != 3 {
-			t.Errorf("status classes = %v, want only 200, 400, and 404", classes)
 		}
 		for _, route := range secretsIAMLiveListRoutes {
 			if data[route] == 0 || empty[route] == 0 {
 				t.Errorf("%s: %d data and %d empty 200s, want both", route, data[route], empty[route])
 			}
 		}
-		t.Logf("differential: %d targets x 2 Accept shapes, classes %v", len(targets), classes)
+		t.Logf("differential: %d targets x 2 Accept shapes, outcomes %v", len(targets), outcomes)
 	})
 
 	t.Run("seeded rows reach the wire shaped", func(t *testing.T) {
-		for route, wants := range secretsIAMLiveShapedWants() {
-			got := documentationLiveServe(dest, secretsIAMLiveBase+route+"?scope_id="+findingsLiveScope+"&limit=10", "", nil)
-			if got.code != http.StatusOK {
-				t.Fatalf("%s = %d %s, want 200", route, got.code, got.body)
-			}
-			for _, w := range wants {
-				if !strings.Contains(got.body, w) {
-					t.Errorf("%s = %s, want it to contain %s", route, got.body, w)
-				}
-			}
-		}
+		requireSecretsIAMShapedRows(t, dest)
 	})
 
 	t.Run("one dest store span per statement", func(t *testing.T) {
@@ -121,6 +159,7 @@ func requireSecretsIAMParityLive(t *testing.T, db *retireLiveDB, role liveRole) 
 			}
 		}
 	})
+	return compared
 }
 
 // secretsIAMLiveCoreGraph is the core side's graph: the same empty fake
@@ -138,23 +177,23 @@ func secretsIAMLiveCoreGraph(t *testing.T) coreserve.GraphQuery {
 // secretsIAMLiveTargets is the census differential request set
 // (docs/decisions/secrets-iam-census.md "Handler-valid differential
 // request set") over the live seed's identifiers, plus every
-// findingsLiveTargets entry.
-func secretsIAMLiveTargets() []string {
+// findingsLiveTargets entry (each of which expects rows).
+func secretsIAMLiveTargets() []secretsIAMLiveTarget {
 	s := "scope_id=" + findingsLiveScope
-	var out []string
-	add := func(suffixes ...string) {
+	var out []secretsIAMLiveTarget
+	add := func(want string, suffixes ...string) {
 		for _, suffix := range suffixes {
-			out = append(out, secretsIAMLiveBase+suffix)
+			out = append(out, secretsIAMLiveTarget{secretsIAMLiveBase + suffix, want})
 		}
 	}
 	for _, route := range secretsIAMLiveListRoutes {
-		add(route+"?"+s+"&limit=10", route+"?"+s+"&limit=1", route+"?"+s+"&limit=200",
-			route+"?scope_id=nope&limit=10",
-			route+"?"+s, route+"?"+s+"&limit=0", route+"?"+s+"&limit=201", route+"?"+s+"&limit=x",
-			route+"?limit=10", route,
-			route+"/?"+s+"&limit=10", route+"/extra?"+s+"&limit=10")
+		add(secretsIAMLiveData, route+"?"+s+"&limit=10", route+"?"+s+"&limit=1", route+"?"+s+"&limit=200")
+		add(secretsIAMLiveEmpty, route+"?scope_id=nope&limit=10")
+		add(secretsIAMLiveRefused, route+"?"+s, route+"?"+s+"&limit=0", route+"?"+s+"&limit=201",
+			route+"?"+s+"&limit=x", route+"?limit=10", route)
+		add(secretsIAMLiveUnrouted, route+"/?"+s+"&limit=10", route+"/extra?"+s+"&limit=10")
 	}
-	add(
+	add(secretsIAMLiveData,
 		"identity-trust-chains?chain_id=fl-chain-a&limit=10",
 		"identity-trust-chains?workload_object_id=wl-1&limit=10",
 		"identity-trust-chains?service_account_join_key=sa-1&limit=10",
@@ -173,33 +212,73 @@ func secretsIAMLiveTargets() []string {
 		"posture-gaps?service_account_join_key=sa-1&limit=10",
 		"posture-gaps?"+s+"&gap_type=missing_binding&state=open&limit=10",
 		"posture-gaps?"+s+"&after_gap_id=fl-gap-a&limit=10",
-		"posture-summary?"+s, "posture-summary?scope_id=nope", "posture-summary", "posture-summary?scope_id=%20",
+		"posture-summary?"+s,
 	)
+	add(secretsIAMLiveEmpty, "posture-summary?scope_id=nope")
+	add(secretsIAMLiveRefused, "posture-summary", "posture-summary?scope_id=%20")
 	for target := range findingsLiveTargets() {
-		if !slices.Contains(out, target) {
-			out = append(out, target)
+		if !slices.ContainsFunc(out, func(have secretsIAMLiveTarget) bool { return have.path == target }) {
+			out = append(out, secretsIAMLiveTarget{target, secretsIAMLiveData})
 		}
 	}
 	return out
 }
 
-// secretsIAMLiveShapedWants is what each list route's scope page must
-// carry from the seed: every string-list column and a non-ASCII value.
-func secretsIAMLiveShapedWants() map[string][]string {
-	return map[string][]string{
-		"identity-trust-chains": {
-			`"workload_kind":"Déploiement"`, `"vault_policy_join_keys":["pol-1","pol-2"]`, `"evidence_fact_ids":["ev-1"]`,
-			`"missing_evidence":["trust_policy"]`, `"source_scopes":["src-s"]`, `"source_generations":["src-g"]`,
-		},
-		"privilege-posture-observations": {
-			`"reason":"rôle <wild> & open"`, `"subject_fingerprint":"subj-1"`, `"evidence_fact_ids":["ev-2"]`,
-		},
-		"secret-access-paths": {
-			`"kv_path_fingerprint":"kvp-1"`, `"vault_policy_join_key":"pol-1"`, `"capabilities":["read","écrire"]`, `"evidence_fact_ids":["ev-3"]`,
-		},
-		"posture-gaps": {
-			`"reason":"liaison manquée"`, `"evidence_fact_ids":["ev-4"]`, `"missing_evidence":["binding"]`, `"unsupported_layers":["vault"]`,
-		},
+// secretsIAMLiveShapedRow is the seed's first row of one list route as
+// the wire must carry it: every key the route decodes, no more.
+type secretsIAMLiveShapedRow struct{ list, idKey, row string }
+
+// secretsIAMLiveShapedRows keys the expected -a rows by list route. An
+// optional key whose seed spelling is wrong would be omitted by dest and
+// core alike, so the differential alone cannot see it.
+func secretsIAMLiveShapedRows() map[string]secretsIAMLiveShapedRow {
+	return map[string]secretsIAMLiveShapedRow{
+		"identity-trust-chains": {"identity_trust_chains", "chain_id", `{"chain_id":"fl-chain-a","state":"exact",
+			"confidence":"high","service_account_join_key":"sa-1","workload_object_id":"wl-1","workload_kind":"Déploiement",
+			"iam_role_fingerprint":"role-1","vault_role_join_key":"vr-1","vault_mount_join_key":"kv-1",
+			"vault_policy_join_keys":["pol-1","pol-2"],"evidence_fact_ids":["ev-1"],"missing_evidence":["trust_policy"],
+			"source_scopes":["src-s"],"source_generations":["src-g"]}`},
+		"privilege-posture-observations": {"privilege_posture_observations", "observation_id", `{"observation_id":"fl-obs-a",
+			"risk_type":"external_trust","severity":"high","state":"open","confidence":"high","subject_fingerprint":"subj-1",
+			"reason":"rôle <wild> & open","evidence_fact_ids":["ev-2"]}`},
+		"secret-access-paths": {"secret_access_paths", "path_id", `{"path_id":"fl-path-a","chain_id":"fl-chain-a","state":"exact",
+			"confidence":"high","kv_path_fingerprint":"kvp-1","vault_mount_join_key":"kv-1","vault_policy_join_key":"pol-1",
+			"capabilities":["read","écrire"],"evidence_fact_ids":["ev-3"]}`},
+		"posture-gaps": {"posture_gaps", "gap_id", `{"gap_id":"fl-gap-a","gap_type":"missing_binding","state":"open",
+			"reason":"liaison manquée","service_account_join_key":"sa-1","evidence_fact_ids":["ev-4"],
+			"missing_evidence":["binding"],"unsupported_layers":["vault"]}`},
+	}
+}
+
+// requireSecretsIAMShapedRows compares each route's served -a row, key
+// for key, with the row the seed must produce.
+func requireSecretsIAMShapedRows(t *testing.T, dest http.Handler) {
+	t.Helper()
+	for route, shaped := range secretsIAMLiveShapedRows() {
+		got := documentationLiveServe(dest, secretsIAMLiveBase+route+"?scope_id="+findingsLiveScope+"&limit=10", "", nil)
+		if got.code != http.StatusOK {
+			t.Fatalf("%s = %d %s, want 200", route, got.code, got.body)
+		}
+		var want map[string]any
+		if err := json.Unmarshal([]byte(shaped.row), &want); err != nil {
+			t.Fatalf("%s: expected row: %v", route, err)
+		}
+		var body map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(got.body), &body); err != nil {
+			t.Fatalf("%s: body %s: %v", route, got.body, err)
+		}
+		var rows []map[string]any
+		if err := json.Unmarshal(body[shaped.list], &rows); err != nil {
+			t.Fatalf("%s: %q rows in %s: %v", route, shaped.list, got.body, err)
+		}
+		i := slices.IndexFunc(rows, func(row map[string]any) bool { return row[shaped.idKey] == want[shaped.idKey] })
+		if i < 0 {
+			t.Errorf("%s = %s, want the %v row", route, got.body, want[shaped.idKey])
+			continue
+		}
+		if !reflect.DeepEqual(rows[i], want) {
+			t.Errorf("%s row:\n got %v\n want %v", route, rows[i], want)
+		}
 	}
 }
 

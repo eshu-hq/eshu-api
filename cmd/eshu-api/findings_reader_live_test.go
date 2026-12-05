@@ -70,8 +70,9 @@ func TestFindingsReaderLive(t *testing.T) {
 		}
 	})
 
+	compared := 0
 	t.Run("differential against the pinned library", func(t *testing.T) {
-		requireSecretsIAMParityLive(t, db, role)
+		compared = requireSecretsIAMParityLive(t, db, role)
 	})
 
 	t.Run("posture-summary without a graph answers the local 503", func(t *testing.T) {
@@ -166,6 +167,8 @@ func TestFindingsReaderLive(t *testing.T) {
 			t.Fatalf("Missing = %v, want [table scope_generations]", report.Missing)
 		}
 	})
+
+	requireSecretsIAMDifferentialRan(t, compared)
 }
 
 // findingsLiveServer boots the findings lanes as the real binary does,
