@@ -25,7 +25,7 @@
 
 - When core handles a scoped token for `GET /api/v0/incidents/{incident_id}/context`, callers lacking `incident.context.read` receive `403 Forbidden`.
 - When authorized by capability, `PostgresIncidentRepositoryAuthorizer.ResolveDurableIncidentRepositories` resolves confident (`exact`/`derived`) `reducer_incident_repository_correlation` facts in `fact_records`. Ambiguous, unresolved, rejected, or fuzzy service-name-only links yield an empty repository list (`[]string{}`), so the handler fails closed with `404 Not Found` instead of disclosing incident existence outside the caller's durable repository grants.
-- Because `w8bNarrowReadGate` forwards foreign bearers and session cookies to core, scoped-token `403`/`404` non-disclosure semantics and governance audit records remain completely intact. When `APIKey == ""` at boot with `ESHU_API_INCIDENT_COMPUTE=1`, `wireIncidentCompute` reports `"enforcement source (shared key)"` missing and leaves the lane unwired, and `w8bNarrowReadGate` rejects requests with `401 Unauthorized` (zero core calls). When a shared key is configured but `ESHU_API_INCIDENT_READ_DSN` is unset or the role probe fails, requests fail closed locally with `503 backend_unavailable` and zero core calls.
+- Because `w8bNarrowReadGate` forwards foreign bearers and session cookies to core, scoped-token `403`/`404` non-disclosure semantics and governance audit records remain completely intact. When `APIKey == ""` at boot with `ESHU_API_INCIDENT_COMPUTE=1`, `wireIncidentCompute` reports `"enforcement source (shared key)"` missing and leaves the lane unwired, and `w8bNarrowReadGate` rejects requests with `401 Unauthorized` (zero core calls). When a shared key is configured but `ESHU_API_INCIDENT_READ_DSN` is unset or the role probe fails, shared-key requests fail closed locally with `503 backend_unavailable` and zero core calls.
 
 ## 3. Least-Privilege Grants & `SECURITY INVOKER` View (`internal/incidentread`)
 
@@ -53,9 +53,9 @@ Because PostgreSQL 18 evaluates `SECURITY INVOKER` privileges across both UNION 
 
 ## 4. Pool-Budget Impact (`internal/poolbudget`)
 
-- Added `IncidentReadDefaultMaxConns = 2` (15th primary-line consumer).
-- `PrimaryDefaultDemand()` increased from `55` to `57` connections per replica (`+2`), leaving `67` connections per replica spare under the `124` `PrimaryPerReplicaShare` across `1 + 1` replicas (`866 / 1000` primary server max connections).
-- `wireIncidentCompute` validates the full 15-term joint primary-line budget (`auth` + `adminwrite` + `13` primary readers including `contentReader`) before acquiring telemetry or opening the pool; overflow refuses boot with zero pools opened.
+- Added `IncidentReadDefaultMaxConns = 2` (16th primary-line consumer after `manifestread`).
+- `PrimaryDefaultDemand()` increased from `57` to `59` connections per replica (`+2`), leaving `65` connections per replica spare under the `124` `PrimaryPerReplicaShare` across `1 + 1` replicas (`870 / 1000` primary server max connections).
+- `wireIncidentCompute` validates the cumulative primary-line budget via `reservePrimaryLinePool` (all 14 earlier primary pools plus any earlier Wave 2 primary-line pools plus `incident reader`) before acquiring telemetry or opening the pool; overflow refuses boot with zero pools opened.
 
 ## 5. Verification Evidence
 

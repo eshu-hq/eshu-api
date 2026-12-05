@@ -223,22 +223,38 @@ func TestIncidentComputeBootRefusesInvalidConfigAndBudgetOverflow(t *testing.T) 
 		b.contentReader = &contentReaderRuntime{db: contentDB}
 		b.authPools = &authwrite.Pools{}
 
-		// 4 (adminwrite) + 3 (delta) + 23 (content) + 94 (incident) = 124 fits.
-		fitRT, _, fitBuf, _, _ := newTestIncidentRuntime(t, incidentEnv(map[string]string{incidentread.MaxConnsEnv: "94"}), "k")
-		fitRT.b = b
-		if _, missing, err := fitRT.wire(); err != nil || len(missing) != 0 {
-			t.Fatalf("124 share fit = (%v, %v), want wired", missing, err)
-		}
-		if want := fmt.Sprintf(`"primary_line_total":%d}`, poolbudget.PrimaryLine(124).Total()); !strings.Contains(fitBuf.String(), want) {
-			t.Fatalf("log = %q, want %s", fitBuf.String(), want)
-		}
-
 		// 4 (adminwrite) + 3 (delta) + 23 (content) + 95 (incident) = 125 > 124 share.
 		if _, _, err := rt.wire(); err == nil || !strings.Contains(err.Error(), "primary-line pool budget") {
 			t.Fatalf("want primary-line overflow, got %v", err)
 		}
 		if opens.Load() != 0 {
 			t.Fatalf("overflow opened %d pools, want 0", opens.Load())
+		}
+		if got := len(b.wavePrimaryPools); got != 0 {
+			t.Fatalf("refused overflow left %d wavePrimaryPools, want 0", got)
+		}
+
+		// 4 (adminwrite) + 3 (delta) + 23 (content) + 94 (incident) = 124 fits.
+		fitRT, _, fitBuf, _, _ := newTestIncidentRuntime(t, incidentEnv(map[string]string{incidentread.MaxConnsEnv: "94"}), "k")
+		fitRT.b = b
+		if _, missing, err := fitRT.wire(); err != nil || len(missing) != 0 {
+			t.Fatalf("124 share fit = (%v, %v), want wired", missing, err)
+		}
+		if got := len(b.wavePrimaryPools); got != 1 {
+			t.Fatalf("fitted reservation left %d wavePrimaryPools, want 1", got)
+		}
+		if want := fmt.Sprintf(`"primary_line_total":%d}`, poolbudget.PrimaryLine(124).Total()); !strings.Contains(fitBuf.String(), want) {
+			t.Fatalf("log = %q, want %s", fitBuf.String(), want)
+		}
+
+		// Cumulative Wave 2 overflow: 124 already reserved + 2 more = 126 > 124 share.
+		extraRT, _, _, _, extraOpens := newTestIncidentRuntime(t, incidentEnv(map[string]string{incidentread.MaxConnsEnv: "2"}), "k")
+		extraRT.b = b
+		if _, _, err := extraRT.wire(); err == nil || !strings.Contains(err.Error(), "primary-line pool budget") {
+			t.Fatalf("want cumulative Wave 2 overflow, got %v", err)
+		}
+		if extraOpens.Load() != 0 {
+			t.Fatalf("cumulative overflow opened %d pools, want 0", extraOpens.Load())
 		}
 	})
 }
