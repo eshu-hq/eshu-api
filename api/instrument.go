@@ -105,6 +105,13 @@ func (w *statusWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	return nil, nil, errors.New("api: underlying writer does not support hijacking")
 }
 
+// Unwrap exposes the underlying http.ResponseWriter so
+// http.NewResponseController can traverse the telemetry middleware (for
+// example, SetWriteDeadline and Flush in the local Ask lane).
+func (w *statusWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
 // instrumented wraps one dispatch handler with the telemetry chain:
 // echo-or-mint the correlation ID on the response, file the request
 // row and duration, file the dispatch row when a dispatch step ran,

@@ -461,6 +461,9 @@ func (s *server) build() (*boot, error) {
 	if err := applyCapabilitiesCompute(srv, os.Getenv, s.apiKey, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
+	// The Ask lane (#338) rides dark behind ESHU_API_ASK_COMPUTE with a
+	// deferred in-process handler bound to b.handler below (zero pools).
+	askDeferred := applyAskCompute(srv, os.Getenv, s.apiKey, s.log)
 	// The codeowners lane (#205, Option 3A) rides dark behind
 	// ESHU_API_CODEOWNERS_COMPUTE. ON builds the codeowners library mux
 	// only when both the shared graph source and the probed codeowners
@@ -487,5 +490,8 @@ func (s *server) build() (*boot, error) {
 		srv.WithCredentialResolver(res)
 	}
 	b.handler = srv.Handler(api.V0SunsetFromEnv(os.Getenv))
+	if askDeferred != nil {
+		askDeferred.set(b.handler)
+	}
 	return b, nil
 }

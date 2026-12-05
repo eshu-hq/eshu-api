@@ -15,13 +15,14 @@ import (
 )
 
 // TestLeafBWaveTerminalDefaultsToCoreForward pins the Leaf B terminal
-// seam: /api/v0/capabilities returns serveCapabilitiesRouted and
-// /api/v0/service/report/compose returns serveServiceReportComposeRouted
-// (whose default-OFF paths call serveLeafBTerminated), Wave 2 compute
-// routes return their per-request waveComputeSwitch wrapper (whose
-// default-OFF path calls serveLeafBTerminated), and every other
-// leafbWave entry (including /api/v0/ask) and any unlisted path return
-// serveLeafBTerminated until a family leaf claims its route.
+// seam: /api/v0/capabilities returns serveCapabilitiesRouted,
+// /api/v0/service/report/compose returns serveServiceReportComposeRouted,
+// and /api/v0/ask returns serveAskRouted (all whose default-OFF paths
+// call serveLeafBTerminated), Wave 2 compute routes return their
+// per-request waveComputeSwitch wrapper (whose default-OFF path calls
+// serveLeafBTerminated), and every other leafbWave entry and any
+// unlisted path return serveLeafBTerminated until a family leaf claims
+// its route.
 func TestLeafBWaveTerminalDefaultsToCoreForward(t *testing.T) {
 	t.Parallel()
 
@@ -29,6 +30,7 @@ func TestLeafBWaveTerminalDefaultsToCoreForward(t *testing.T) {
 	wantDefault := reflect.ValueOf(srv.serveLeafBTerminated).Pointer()
 	wantCap := reflect.ValueOf(srv.serveCapabilitiesRouted).Pointer()
 	wantServiceReport := reflect.ValueOf(srv.serveServiceReportComposeRouted).Pointer()
+	wantAsk := reflect.ValueOf(srv.serveAskRouted).Pointer()
 
 	seen := map[string]bool{}
 	for _, entry := range leafbWave {
@@ -47,8 +49,12 @@ func TestLeafBWaveTerminalDefaultsToCoreForward(t *testing.T) {
 			if gotPtr != wantServiceReport {
 				t.Errorf("%s %s: leafbWaveTerminal did not return serveServiceReportComposeRouted", entry.Method, entry.Path)
 			}
+		case entry.Path == askPath:
+			if gotPtr != wantAsk {
+				t.Errorf("%s %s: leafbWaveTerminal did not return serveAskRouted", entry.Method, entry.Path)
+			}
 		case isWaveCompute:
-			if gotPtr == wantDefault || gotPtr == wantCap || gotPtr == wantServiceReport {
+			if gotPtr == wantDefault || gotPtr == wantCap || gotPtr == wantServiceReport || gotPtr == wantAsk {
 				t.Errorf("%s %s: leafbWaveTerminal did not return a waveComputeSwitch handler", entry.Method, entry.Path)
 			}
 		default:
