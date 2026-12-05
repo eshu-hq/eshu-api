@@ -258,8 +258,8 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	// eleven (49 -> 850), twelve through findings (51 -> 854), thirteen
 	// through package registry (53 -> 858), fourteen through content
 	// (55 -> 862), fifteen through semantic search (57 -> 866), sixteen
-	// through manifest (59 -> 870), seventeen through incident (61 -> 874),
-	// and all eighteen through correlations (63 -> 878, spare 61).
+	// through manifest (59 -> 870), seventeen through correlations (61 -> 874),
+	// and all eighteen through incident (63 -> 878, spare 61).
 	if got := PrimaryLine(49).Total(); got != 850 {
 		t.Fatalf("all eleven defaults total = %d, want 850", got)
 	}
@@ -281,14 +281,14 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if got := PrimaryLine(59).Total(); got != 870 {
 		t.Fatalf("sixteen defaults through manifest total = %d, want 870", got)
 	}
-	if IncidentReadDefaultMaxConns != 2 {
-		t.Fatalf("IncidentReadDefaultMaxConns = %d, want 2", IncidentReadDefaultMaxConns)
-	}
-	if got := PrimaryLine(61).Total(); got != 874 {
-		t.Fatalf("seventeen defaults through incident total = %d, want 874", got)
-	}
 	if CorrelationsReadDefaultMaxConns != 2 {
 		t.Fatalf("CorrelationsReadDefaultMaxConns = %d, want 2", CorrelationsReadDefaultMaxConns)
+	}
+	if got := PrimaryLine(61).Total(); got != 874 {
+		t.Fatalf("seventeen defaults through correlations total = %d, want 874", got)
+	}
+	if IncidentReadDefaultMaxConns != 2 {
+		t.Fatalf("IncidentReadDefaultMaxConns = %d, want 2", IncidentReadDefaultMaxConns)
 	}
 	if got := PrimaryDefaultDemand(); got != 63 {
 		t.Fatalf("PrimaryDefaultDemand() = %d, want 63", got)

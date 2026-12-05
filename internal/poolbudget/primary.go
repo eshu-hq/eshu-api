@@ -12,7 +12,7 @@ package poolbudget
 // the status reader pool, the impact reader pool, the repositories
 // reader pool, the findings reader pool, the package-registry reader
 // pool, the content reader pool, the semantic search reader pool, the
-// manifest reader pool, the incident reader pool, and the correlations
+// manifest reader pool, the correlations reader pool, and the incident
 // reader pool) sizes against PrimaryLine, and the boot validates their
 // summed per-replica demand. At the sibling defaults that sum is
 // 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 63
@@ -85,8 +85,8 @@ const (
 // writer, the code-flow reader, the code-content reader, the status
 // reader, the impact reader, the repositories reader, the findings
 // reader, the package-registry reader, the content reader, the semantic
-// search reader, the manifest reader, the incident reader, and the
-// correlations reader —
+// search reader, the manifest reader, the correlations reader, and the
+// incident reader —
 // 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 63
 // at their defaults, PrimaryDefaultDemand) split it, so the full set at
 // defaults fits with 61 per replica to spare.
@@ -102,11 +102,11 @@ func PrimaryPerReplicaShare() int {
 // suppression writer, code-flow reader, code-content reader, status
 // reader, impact reader, repositories reader, findings reader,
 // package-registry reader, content reader, semantic search reader,
-// manifest reader, incident reader, and correlations reader. The
+// manifest reader, correlations reader, and incident reader. The
 // defaults live in the consumer packages (which import this one), so
 // this is the census record, pinned by test, not a live sum.
 func PrimaryDefaultDemand() int {
-	return 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + ManifestReadDefaultMaxConns + IncidentReadDefaultMaxConns + CorrelationsReadDefaultMaxConns
+	return 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + ManifestReadDefaultMaxConns + CorrelationsReadDefaultMaxConns + IncidentReadDefaultMaxConns
 }
 
 // PrimaryLine returns the live primary-line budget for a per-replica

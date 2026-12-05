@@ -24,11 +24,11 @@
 // (internal/packageregistryread), the content reader pool
 // (internal/contentread), the semantic search reader pool
 // (internal/searchread; 2 at its default), the manifest reader pool
-// (internal/manifestread; 2 at its default), the incident reader pool
-// (internal/incidentread; 2 at its default), and, as the eighteenth
-// term, the correlations reader pool (internal/correlationsread; 2 at
-// its default, making the boot's full default sum 63, inside the 124
-// share). The other reader lanes
+// (internal/manifestread; 2 at its default), the correlations reader
+// pool (internal/correlationsread; 2 at its default), and, as the
+// eighteenth term, the incident reader pool (internal/incidentread; 2
+// at its default, making the boot's full default sum 63, inside the
+// 124 share). The other reader lanes
 // (internal/adminread, internal/authread) size their replica line
 // with the same Budget and their own inputs.
 //
@@ -50,8 +50,8 @@
 // code-content reader pool, the status reader pool, the impact reader
 // pool, the repositories reader pool, the findings reader pool, the
 // package-registry reader pool, the content reader pool, the semantic
-// search reader pool, the manifest reader pool, the incident reader
-// pool, and the correlations reader pool split the same share too, 2
+// search reader pool, the manifest reader pool, the correlations reader
+// pool, and the incident reader pool split the same share too, 2
 // each at their defaults except delta-union's 3. At full sibling
 // defaults the eighteen consumers therefore demand
 // 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 63

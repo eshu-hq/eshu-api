@@ -18,6 +18,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/failureread"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/impactread"
+	"github.com/eshu-hq/eshu-api/internal/incidentread"
 	"github.com/eshu-hq/eshu-api/internal/manifestread"
 	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
 	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
@@ -65,6 +66,7 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 	{"search reader", api.SemanticSearchComputeEnvVar, searchread.DSNEnv, searchread.MaxConnsEnv, "search_read", nil},
 	{"manifest reader", api.ManifestComputeEnvVar, manifestread.DSNEnv, manifestread.MaxConnsEnv, "manifest_read", nil},
 	{"correlations reader", api.KubernetesComputeEnvVar, correlationsread.DSNEnv, correlationsread.MaxConnsEnv, "correlations_read", nil},
+	{"incident reader", api.IncidentComputeEnvVar, incidentread.DSNEnv, incidentread.MaxConnsEnv, "incident_read", nil},
 }
 
 // TestBootOpenOrderPinsPrimaryLineChecks drives build() with two
@@ -75,7 +77,7 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 // a refusal, so the overflow is the only refusal. Swapping the two
 // openers in build() moves the later lane ahead, where neither check
 // sees the other's pool, and the boot serves 126 connections over the
-// share. The chain runs from the delta-union reader to the correlations
+// share. The chain runs from the delta-union reader to the incident
 // reader; the auth library and admin writer terms open earlier and are
 // not driven here.
 func TestBootOpenOrderPinsPrimaryLineChecks(t *testing.T) {
