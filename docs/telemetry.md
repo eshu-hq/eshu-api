@@ -563,7 +563,11 @@ The flag-on impact lane's graph reads file
 `graphread.impact_graph_query` (`neo4j`/`read`) once per
 driver statement attempt. The flag-on secrets/IAM posture-summary
 graph leg files `graphread.findings_graph_query` (`neo4j`/`read`)
-the same way, on the same shared runner and statement cap.
+the same way, on the same shared runner and statement cap. The flag-on
+graph-entities lane (`ESHU_API_GRAPH_ENTITIES_COMPUTE`,
+`GET /api/v0/graph/entities`) files `graphread.graph_entities_query`
+(`neo4j`/`read`, `graphread.GraphEntitiesSpanName`) once per driver
+statement attempt on the same shared runner and statement cap.
 A flag-on admin mutation lane adds one `admin mutation lane request`
 line per request, keyed on the same correlation ID. It carries
 `operation`, `result` (the counter label), `status`, `duration_ms`, and
