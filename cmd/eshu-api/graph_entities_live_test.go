@@ -69,7 +69,8 @@ CREATE (:ExternalPrincipal {id: $epID, principal_value: $epVal, principal_accoun
 	})
 
 	core, coreHits := countingCore(t)
-	buildWith := func(flag string) (*boot, *bytes.Buffer) {
+	buildWith := func(t *testing.T, flag string) (*boot, *bytes.Buffer) {
+		t.Helper()
 		for k, v := range statusGraphGates(neoURI, user, pass) {
 			t.Setenv(k, v)
 		}
@@ -104,7 +105,7 @@ CREATE (:ExternalPrincipal {id: $epID, principal_value: $epVal, principal_accoun
 	}
 
 	t.Run("flag on serves live Neo4j with zero core hits", func(t *testing.T) {
-		b, logs := buildWith("1")
+		b, logs := buildWith(t, "1")
 		if !strings.Contains(logs.String(), `"graph_ready":true`) {
 			t.Fatalf("boot not graph_ready; logs:\n%s", logs.String())
 		}
@@ -148,7 +149,7 @@ CREATE (:ExternalPrincipal {id: $epID, principal_value: $epVal, principal_accoun
 
 	t.Run("flag off forwards to core", func(t *testing.T) {
 		before := coreHits.Load()
-		b, _ := buildWith("")
+		b, _ := buildWith(t, "")
 		rec := get(b, "/api/v0/graph/entities", "")
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
 			t.Errorf("flag OFF = %d %q, want relayed 200", rec.Code, rec.Body.String())

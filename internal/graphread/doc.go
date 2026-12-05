@@ -19,7 +19,7 @@
 // connections. cmd/eshu-api opens the shared source only when a compute
 // flag that needs it is on (among them ESHU_API_DELTA_UNION_COMPUTE,
 // ESHU_API_IMPACT_COMPUTE, ESHU_API_SECRETS_IAM_COMPUTE,
-// ESHU_API_IAC_COMPUTE, ESHU_API_DEPENDENCIES_COMPUTE, and
+// ESHU_API_IAC_COMPUTE, ESHU_API_DEPENDENCIES_COMPUTE,
 // ESHU_API_RUNTIME_DECLARATIONS_COMPUTE, and
 // ESHU_API_GRAPH_ENTITIES_COMPUTE, all dark by default): with every
 // such flag off, this package is never loaded or opened, and it has
@@ -163,11 +163,12 @@
 //     cannot widen that window — the delta statement still fails fast
 //     past them. Every graph consumer shares these slots: a runner
 //     derived with WithSpanName or WithCoreCallerDeadline (the findings
-//     lane, through ForFindingsLane, and the runtime-declarations lane,
-//     through ForRuntimeDeclarationsLane) is a copy over the same
-//     semaphore, so impact, repositories, findings, and
-//     runtime-declarations statements queue on each other, and the
-//     delta-union Runner (and the status runner derived from it,
+//     lane through ForFindingsLane, the runtime-declarations lane
+//     through ForRuntimeDeclarationsLane, and the graph-entities lane
+//     through ForGraphEntitiesLane) is a copy over the same semaphore,
+//     so impact, repositories, findings, runtime-declarations, and
+//     graph-entities statements queue on each other, and the delta-union
+//     Runner (and the status runner derived from it,
 //     Runner.StatusRunner) fails fast against all of them, inside the
 //     one per-replica cap.
 //
