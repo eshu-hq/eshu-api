@@ -139,7 +139,11 @@ removed in that bump.
   `postgres.store.error` record, now at `WARN` (a statement that fails
   client-side), and its `postgres_store.error` withholds the driver
   text: `driver error text withheld; types=...`. The number reaches no
-  log, metric or exported span.
+  dest log line, metric or exported span.
+- **core-api, the forward.** At the pin core-api's content pool is not
+  bounded (`cmd/core-api/main.go` opens `OpenPostgres`), so core holds
+  the number in its `postgres.query` span exception event on the forward
+  and eshu-api writes no store record.
 - **Proof.** Both routes' telemetry canaries carry that cursor, so
   `TestContentFlippedTelemetryLive` fails if the number reaches any dest
   log line, metric or exported span. At the v0.8.1 parent it fails on both
@@ -151,7 +155,10 @@ removed in that bump.
   the text). It also fails if the 500 body carries the number or a
   string value of the request, or if a span `exception.message` in the
   call's window is not the connector's fixed `postgres store statement
-  failed` (the handler may prefix it).
+  failed` (the handler may prefix it). It fails too if the forward
+  writes a store record on eshu-api, or if no `postgres.query` exception
+  event of the harness reference, which stands for core-api, holds the
+  number.
   `TestContentPointReadOverflowLive` is the proof for the point reads
   below.
 - **Point reads.** `files/read`, `files/lines` (`start_line` and
