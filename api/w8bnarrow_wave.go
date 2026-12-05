@@ -144,11 +144,14 @@ func (s *Server) registerW8bNarrowWave(mux *http.ServeMux) {
 }
 
 // w8bNarrowWaveTerminal picks the terminal behind w8bNarrowReadGate
-// for one w8bNarrowWave entry. This seam names no route yet, so all
-// 15 entries keep the core forward (serveW8bNarrowTerminated); each
-// local-compute leaf adds one `case` per path here, behind its flag,
-// pointing at its routed handler.
+// for one w8bNarrowWave entry. Wave 2 table entries switch per request
+// via w8bNarrowWaveComputeTerminal (api/wave_compute_terminal.go);
+// other local-compute leaves add one `case` per path below, behind
+// their flag, with serveW8bNarrowTerminated as the core-forward fallback.
 func (s *Server) w8bNarrowWaveTerminal(entry w8bNarrowRoute) http.HandlerFunc {
+	if fn := s.w8bNarrowWaveComputeTerminal(entry); fn != nil {
+		return fn
+	}
 	switch entry.Path {
 	default:
 		return s.serveW8bNarrowTerminated

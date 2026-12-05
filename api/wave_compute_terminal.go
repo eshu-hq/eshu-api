@@ -18,12 +18,15 @@ func (s *Server) g2WaveTerminal(entry g2Route) http.HandlerFunc {
 		authorizeG2SharedKey, g2FamilyDenyMessage)
 }
 
-// w8bNarrowWaveTerminal returns the terminal behind w8bNarrowReadGate for
-// one W8b-narrow wave entry: Wave 2 compute routes switch per request on
-// their compute flag while every other row uses serveW8bNarrowTerminated.
-func (s *Server) w8bNarrowWaveTerminal(entry w8bNarrowRoute) http.HandlerFunc {
-	return s.waveComputeTerminal(entry.Method, entry.Path, s.serveW8bNarrowTerminated,
-		authorizeW8bNarrowSharedKey, w8bNarrowFamilyDenyMessage)
+// w8bNarrowWaveComputeTerminal returns the per-request flag-switch
+// terminal if entry is a Wave 2 compute route, or nil otherwise so
+// w8bNarrowWaveTerminal keeps its existing switch and fallback.
+func (s *Server) w8bNarrowWaveComputeTerminal(entry w8bNarrowRoute) http.HandlerFunc {
+	idx, ok := waveComputeRouteIndex(entry.Method, entry.Path)
+	if !ok {
+		return nil
+	}
+	return s.waveComputeSwitch(idx, s.serveW8bNarrowTerminated, authorizeW8bNarrowSharedKey, w8bNarrowFamilyDenyMessage)
 }
 
 // w8aWaveComputeTerminal returns the per-request flag-switch terminal if
