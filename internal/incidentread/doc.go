@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package incidentread owns the incident reader pool and the least-privilege
+// grant manifest of its role (issue eshu-hq/eshu-api#233, epic
+// eshu-hq/eshu-api#69 incidents section, record
+// docs/decisions/incidents-census.md): one primary-pinned pool for the
+// GET /api/v0/incidents/{incident_id}/context handler (and its /api/v1 alias),
+// handed to the pinned coreserve.NewCoreServeMux as CoreServeDeps.DB, which
+// builds core's Postgres incident context store, repository authorizer, and
+// service-catalog/CI-CD/container-image sub-stores from it (serve_router.go).
+//
+// No boot wiring lives here: the boot step is cmd/eshu-api/incidents_boot.go.
+// It opens this pool only when ESHU_API_INCIDENT_COMPUTE is on, checks the
+// seventeenth poolbudget term, probes the role, and builds the mux only after a
+// compatible probe. When the flag is off, this package is untouched.
+//
+// The reads themselves are core's: the library mux runs core's incident
+// context handler at the pinned parent, so this package keeps no copy of any
+// SQL query. What the host owns here:
+//
+//   - The pool. One lazily connecting, primary-pinned *sql.DB opened through
+//     adminwrite.OpenPinnedWith, so the superuser, standby, and read-only
+//     refusals and the forced search_path=public have one implementation. Every
+//     statement emits one "incident read" postgresql/read span (codeflowread's
+//     connector shape). Connect errors are a ConnectError with fixed text and a
+//     closed reason, counted by the boot on the incident_read pool label.
+//   - The grant manifest (Grants) and boot probe (Probe). coreserve v0.8.2
+//     exports no incident-read manifest, so the rows are dest-authored in
+//     core's grant vocabulary (coreserve.AdminMutationGrant): USAGE on schema
+//     public plus column SELECT on fact_records, ingestion_scopes,
+//     scope_generations, content_entities, webhook_refresh_triggers,
+//     container_image_identity_current_supports (a SECURITY INVOKER view), and
+//     its underlying container_image_identity_supports and
+//     container_image_identity_scope_state tables. Probe uses pg_catalog OID
+//     joins so PG 18.7 never raises on absent schema USAGE, verifies
+//     pg_catalog.jsonb on fact_records.payload and content_entities.metadata,
+//     and checks relkind='v' + security_invoker=true on
+//     container_image_identity_current_supports (requiring relkind IN ('r','p')
+//     on all other tables). grants_pin_test.go digest-pins every core file
+//     the census rests on and asserts the parent and coreserve module versions
+//     by name.
+package incidentread
