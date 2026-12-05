@@ -4,6 +4,9 @@
 package api
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -164,5 +167,50 @@ func TestW8bNarrowWaveTerminalUnknownPathTerminates(t *testing.T) {
 	}
 	if res.Header.Get("Retry-After") != "" {
 		t.Errorf("Retry-After = %q, want empty (permanent 503)", res.Header.Get("Retry-After"))
+	}
+}
+
+// TestW8bNarrowRegisterUsesWaveTerminal pins that registerW8bNarrowWave
+// routes every frozen entry through w8bNarrowWaveTerminal rather than
+// bypassing the seam with a direct serveW8bNarrowTerminated reference.
+func TestW8bNarrowRegisterUsesWaveTerminal(t *testing.T) {
+	t.Parallel()
+
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "w8bnarrow_wave.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse w8bnarrow_wave.go: %v", err)
+	}
+	var regFn *ast.FuncDecl
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if ok && fn.Name.Name == "registerW8bNarrowWave" {
+			regFn = fn
+			break
+		}
+	}
+	if regFn == nil || regFn.Body == nil {
+		t.Fatal("registerW8bNarrowWave not found in w8bnarrow_wave.go")
+	}
+
+	var sawTerminalCall, sawDirectServe bool
+	ast.Inspect(regFn.Body, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		switch sel.Sel.Name {
+		case "w8bNarrowWaveTerminal":
+			sawTerminalCall = true
+		case "serveW8bNarrowTerminated":
+			sawDirectServe = true
+		}
+		return true
+	})
+	if !sawTerminalCall {
+		t.Error("registerW8bNarrowWave does not call w8bNarrowWaveTerminal")
+	}
+	if sawDirectServe {
+		t.Error("registerW8bNarrowWave references serveW8bNarrowTerminated directly instead of w8bNarrowWaveTerminal")
 	}
 }
