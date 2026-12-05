@@ -116,6 +116,26 @@ esac`,
 	return string(calls), runErr
 }
 
+// TestDockerfileBuildStageDeclaresThePlatformArgs pins the ARG
+// declarations the RUN scripts read. BuildKit sets them only for a stage
+// that declares them; without one the script sees an empty value, and the
+// stub runs below would not notice because they inject it.
+func TestDockerfileBuildStageDeclaresThePlatformArgs(t *testing.T) {
+	t.Parallel()
+
+	instructions := dockerInstructions(t)
+	end := slices.IndexFunc(instructions[1:], func(in string) bool { return strings.HasPrefix(in, "FROM ") })
+	if end < 0 {
+		t.Fatal("Dockerfile has no second FROM")
+	}
+	stage := instructions[:end+1]
+	for _, arg := range []string{"ARG BUILDARCH", "ARG TARGETOS", "ARG TARGETARCH"} {
+		if !slices.Contains(stage, arg) {
+			t.Errorf("build stage lacks %q", arg)
+		}
+	}
+}
+
 // TestDockerfileBuildStageRunsOnTheBuildPlatform pins the cross-compile
 // shape: the build stage runs natively on the builder so no compile happens
 // under emulation, while the runtime stage follows the target platform.
