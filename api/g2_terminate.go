@@ -102,12 +102,15 @@ func (s *Server) serveG2TerminatedAs(w http.ResponseWriter, r *http.Request, all
 }
 
 // g2TerminatedHandler selects the terminated handler for one G2
-// route: every pinned leg terminates through the shared reader, and
-// any other route fails closed with 404 instead of silently riding a
-// leg. Routes() only passes g2Wave entries, so a future table add
-// without a handler here (and in the mirror test) breaks loudly.
-// Lives here (not in routes()) so the shared router stays under the
-// file-size cap.
+// route: every pinned leg terminates through the shared reader
+// (with Wave 2 legs listed in waveComputeTable, such as
+// GET /api/v0/repository/manifest-dependencies, switching behind
+// their per-route flag in g2WaveComputeTerminal before falling back
+// to serveG2Terminated), and any other route fails closed with 404
+// instead of silently riding a leg. Routes() only passes g2Wave entries,
+// so a future table add without a handler here (and in the mirror test)
+// breaks loudly. Lives here (not in routes()) so the shared router
+// stays under the file-size cap.
 func (s *Server) g2TerminatedHandler(route string) func(http.ResponseWriter, *http.Request) {
 	switch route {
 	case g2CollectorExtractionReadinessPath,

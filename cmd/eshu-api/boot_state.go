@@ -101,6 +101,14 @@ type boot struct {
 	// Wave 2 leaf validates the full cumulative primary-line sum across
 	// all prior pools and all earlier Wave 2 leaves.
 	wavePrimaryPools []primaryLineTerm
+	// waveNonPrimaryClosers counts drain closers registered by Wave 2
+	// compute leaves for non-primary resources (such as shared OTEL
+	// providers) so applyWaveComputeLanes can verify no Wave 2 leaf
+	// appended an unaccounted pool directly to b.pools.
+	waveNonPrimaryClosers int
+	// waveShared stores per-boot shared runtimes keyed by lane family
+	// (e.g. a shared correlations reader pool) without package globals.
+	waveShared map[string]any
 	// waveTelemetry holds the lane-owned OTEL telemetry provider created
 	// by the first Wave 2 leaf when no earlier lane installed one, so
 	// subsequent Wave 2 leaves reuse it instead of installing a duplicate.

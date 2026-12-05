@@ -139,8 +139,11 @@ var w8aWave = []w8aRoute{
 // api/status_graph_compute.go). The five secrets/IAM GETs go
 // through findingsTerminal's selector, which serves them locally
 // behind ESHU_API_SECRETS_IAM_COMPUTE (api/secretsiam_compute.go)
-// and forwards them with the flag off. Every other entry keeps
-// serveW8aTerminated.
+// and forwards them with the flag off. Wave 2 entries listed in
+// waveComputeTable (such as GET /api/v0/metrics/timeseries behind
+// ESHU_API_METRICS_COMPUTE) route through w8aWaveComputeTerminal
+// (api/wave_compute_terminal.go) before falling back to
+// serveW8aTerminated for every remaining entry.
 func (s *Server) registerW8aWave(mux *http.ServeMux) {
 	for _, entry := range w8aWave {
 		pattern := entry.Method + " " + entry.Path

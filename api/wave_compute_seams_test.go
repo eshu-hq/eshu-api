@@ -155,8 +155,22 @@ func TestWaveComputeFlagsAndEnvVars(t *testing.T) {
 				t.Errorf("%s=%q: WaveComputeEnabled = %v, want %v", tc.envVar, val, got, want)
 			}
 		}
+		empty := func(string) string { return "" }
+		if tc.enabledFn(empty) {
+			t.Errorf("%s with empty getenv must default OFF", tc.envVar)
+		}
+	}
+}
+
+func TestWaveComputeEnabledNilGetenvUsesProcessEnv(t *testing.T) {
+	for _, tc := range waveSeamCases {
+		t.Setenv(tc.envVar, "")
 		if tc.enabledFn(nil) {
-			t.Errorf("%s with nil getenv must default OFF", tc.envVar)
+			t.Errorf("%s=\"\" with nil getenv = true, want false", tc.envVar)
+		}
+		t.Setenv(tc.envVar, "1")
+		if !tc.enabledFn(nil) {
+			t.Errorf("%s=\"1\" with nil getenv = false, want true", tc.envVar)
 		}
 	}
 }

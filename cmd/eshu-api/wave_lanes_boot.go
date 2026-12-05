@@ -4,6 +4,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -15,16 +17,14 @@ import (
 )
 
 // waveLaneBootDeps is what a Wave 2 leaf wirer receives at boot.
-// Getenv and Log default to the boot getenv and logger; Boot, Server,
-// APIKey, Graph, and SupplyChains let independent Wave 2 leaves open
-// or reuse shared pools and register drain closers without editing
-// cmd/eshu-api/boot.go. Any Wave 2 leaf opening a primary-line pool
-// MUST reserve its ceiling through reservePrimaryLinePool before
-// opening the pool (enforcing the cumulative primary-line budget across
-// all 14 prior pools plus every previously reserved Wave 2 pool) and
-// obtain its telemetry provider through waveTelemetry.
+// Raw *boot access is intentionally withheld so every Wave 2 primary
+// pool opens and registers its drain closer atomically through
+// openPrimaryPool (enforcing the cumulative primary-line budget across
+// all 14 prior pools plus every previously opened Wave 2 pool), every
+// non-primary closer registers through registerNonPrimaryCloser, and
+// shared per-boot lane state lives in sharedState.
 type waveLaneBootDeps struct {
-	Boot           *boot
+	state          *boot
 	Server         *api.Server
 	Getenv         func(string) string
 	APIKey         string
@@ -34,6 +34,26 @@ type waveLaneBootDeps struct {
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 }
 
+func newWaveLaneBootDeps(
+	b *boot,
+	srv *api.Server,
+	getenv func(string) string,
+	apiKey string,
+	graph *graphReadRuntime,
+	supplyChains *supplyChainChainSource,
+	log *slog.Logger,
+) waveLaneBootDeps {
+	return waveLaneBootDeps{
+		state:        b,
+		Server:       srv,
+		Getenv:       getenv,
+		APIKey:       apiKey,
+		Graph:        graph,
+		SupplyChains: supplyChains,
+		Log:          log,
+	}
+}
+
 func contentReaderPerReplicaConns(b *boot) int {
 	if b == nil || b.contentReader == nil || b.contentReader.db == nil {
 		return 0
@@ -41,14 +61,101 @@ func contentReaderPerReplicaConns(b *boot) int {
 	return b.contentReader.db.Stats().MaxOpenConnections
 }
 
-// reservePrimaryLinePool validates that adding (name, conns) on top of
-// every primary-line pool opened before Wave 2 and every previously
-// reserved Wave 2 primary-line pool stays within
-// poolbudget.PrimaryPerReplicaShare(). On success it records the term
-// on d.Boot and returns the cumulative total; on overflow it refuses
-// without recording the term.
-func (d waveLaneBootDeps) reservePrimaryLinePool(name string, conns int) (int, error) {
-	terms := wavePrimaryLineTerms(d.Boot, name, conns)
+// openPrimaryPool validates that adding (name, conns) on top of every
+// primary-line pool opened before Wave 2 and every previously opened
+// Wave 2 primary-line pool stays within poolbudget.PrimaryPerReplicaShare()
+// before calling openFn, then atomically records the budget term and
+// registers the drain closer on the boot state. Nil state, non-positive
+// conns, empty name, nil openFn, or nil returned closer fail closed.
+func (d waveLaneBootDeps) openPrimaryPool(
+	name string,
+	conns int,
+	openFn func() (func(context.Context), error),
+) (int, error) {
+	if d.state == nil {
+		return 0, errors.New("wave primary-line pool open requires non-nil boot state")
+	}
+	if strings.TrimSpace(name) == "" {
+		return 0, errors.New("wave primary-line pool name must not be empty")
+	}
+	if conns <= 0 {
+		return 0, fmt.Errorf("wave primary-line pool %q requires positive conns, got %d", name, conns)
+	}
+	if openFn == nil {
+		return 0, fmt.Errorf("wave primary-line pool %q requires non-nil opener", name)
+	}
+	total, err := validatePrimaryLineTerms(wavePrimaryLineTerms(d.state, primaryLineTerm{name: name, conns: conns}))
+	if err != nil {
+		return 0, err
+	}
+	closeFn, err := openFn()
+	if err != nil {
+		return 0, err
+	}
+	if closeFn == nil {
+		return 0, fmt.Errorf("wave primary-line pool %q opener returned nil closer", name)
+	}
+	d.state.wavePrimaryPools = append(d.state.wavePrimaryPools, primaryLineTerm{name: name, conns: conns})
+	d.state.opened(name, closeFn)
+	return total, nil
+}
+
+// registerNonPrimaryCloser registers a drain closer for a non-primary
+// resource (for example a shared telemetry provider or HTTP transport)
+// and accounts for it in waveNonPrimaryClosers.
+func (d waveLaneBootDeps) registerNonPrimaryCloser(name string, closeFn func(context.Context)) error {
+	if d.state == nil {
+		return errors.New("wave closer registration requires non-nil boot state")
+	}
+	if strings.TrimSpace(name) == "" {
+		return errors.New("wave closer name must not be empty")
+	}
+	if closeFn == nil {
+		return fmt.Errorf("wave closer %q requires non-nil close function", name)
+	}
+	d.state.waveNonPrimaryClosers++
+	d.state.opened(name, closeFn)
+	return nil
+}
+
+// sharedState returns the per-boot value memoized under key, calling
+// initFn once on first access. Nil state, empty key, or nil initFn
+// fail closed.
+func (d waveLaneBootDeps) sharedState(key string, initFn func() (any, error)) (any, error) {
+	if d.state == nil {
+		return nil, errors.New("wave shared state requires non-nil boot state")
+	}
+	if strings.TrimSpace(key) == "" {
+		return nil, errors.New("wave shared state key must not be empty")
+	}
+	if d.state.waveShared != nil {
+		if existing, ok := d.state.waveShared[key]; ok {
+			return existing, nil
+		}
+	}
+	if initFn == nil {
+		return nil, fmt.Errorf("wave shared state %q requires non-nil initializer", key)
+	}
+	val, err := initFn()
+	if err != nil {
+		return nil, err
+	}
+	if d.state.waveShared == nil {
+		d.state.waveShared = make(map[string]any)
+	}
+	d.state.waveShared[key] = val
+	return val, nil
+}
+
+func validateWavePrimaryLine(b *boot) error {
+	if b == nil || len(b.wavePrimaryPools) == 0 {
+		return nil
+	}
+	_, err := validatePrimaryLineTerms(wavePrimaryLineTerms(b))
+	return err
+}
+
+func validatePrimaryLineTerms(terms []primaryLineTerm) (int, error) {
 	total := 0
 	parts := make([]string, 0, len(terms))
 	for _, term := range terms {
@@ -59,13 +166,10 @@ func (d waveLaneBootDeps) reservePrimaryLinePool(name string, conns int) (int, e
 		return 0, fmt.Errorf("primary-line pool budget (%s per replica, share %d): %w",
 			strings.Join(parts, " + "), poolbudget.PrimaryPerReplicaShare(), err)
 	}
-	if d.Boot != nil {
-		d.Boot.wavePrimaryPools = append(d.Boot.wavePrimaryPools, primaryLineTerm{name: name, conns: conns})
-	}
 	return poolbudget.PrimaryLine(total).Total(), nil
 }
 
-func wavePrimaryLineTerms(b *boot, name string, conns int) []primaryLineTerm {
+func wavePrimaryLineTerms(b *boot, extra ...primaryLineTerm) []primaryLineTerm {
 	var authConns, writers, deltaConns int
 	if b != nil {
 		authConns = authPerReplicaConns(b.authPools)
@@ -93,14 +197,17 @@ func wavePrimaryLineTerms(b *boot, name string, conns int) []primaryLineTerm {
 	if b != nil {
 		terms = append(terms, b.wavePrimaryPools...)
 	}
-	return append(terms, primaryLineTerm{name: name, conns: conns})
+	return append(terms, extra...)
 }
 
 // waveTelemetry returns the telemetry provider already installed by an
 // earlier lane or an earlier Wave 2 leaf, or builds one once, records
-// its shutdown closer on d.Boot, and caches it on d.Boot.waveTelemetry.
+// its shutdown closer on d.state, and caches it on d.state.waveTelemetry.
 func (d waveLaneBootDeps) waveTelemetry() (*telemetry, bool, error) {
-	if tel := existingWaveTelemetry(d.Boot); tel != nil {
+	if d.state == nil {
+		return nil, false, errors.New("wave telemetry requires non-nil boot state")
+	}
+	if tel := existingWaveTelemetry(d.state); tel != nil {
 		return tel, false, nil
 	}
 	builder := d.buildTelemetry
@@ -111,10 +218,9 @@ func (d waveLaneBootDeps) waveTelemetry() (*telemetry, bool, error) {
 	if err != nil {
 		return nil, false, fmt.Errorf("otel providers: %w", err)
 	}
-	if d.Boot != nil {
-		d.Boot.waveTelemetry = tel
-		d.Boot.opened(otelProvidersCloser, tel.shutdown)
-	}
+	d.state.waveTelemetry = tel
+	d.state.waveNonPrimaryClosers++
+	d.state.opened(otelProvidersCloser, tel.shutdown)
 	return tel, true, nil
 }
 
@@ -197,7 +303,9 @@ func addWaveLaneWirer(registry map[api.WaveComputeLane]waveLaneWirer, lane api.W
 //     closed locally with 503 and makes zero core calls.
 //   - ON with a registered wirer returning a handler and no missing
 //     pieces: attaches the handler and marks the lane ready.
-//   - ON with a wirer error: refuses the boot and unwinds prior pools.
+//   - ON with a wirer error, an unaccounted pool closer on boot state,
+//     or a cumulative primary-line budget overflow: refuses the boot and
+//     unwinds prior pools.
 func applyWaveComputeLanes(srv *api.Server, wirers map[api.WaveComputeLane]waveLaneWirer, deps waveLaneBootDeps) error {
 	if deps.Getenv == nil {
 		deps.Getenv = os.Getenv
@@ -218,6 +326,9 @@ func applyWaveComputeLanes(srv *api.Server, wirers map[api.WaveComputeLane]waveL
 			return err
 		}
 	}
+	if err := validateWavePrimaryLine(deps.state); err != nil {
+		return fmt.Errorf("eshu-api: wave compute post-wiring budget check: %w", err)
+	}
 	return nil
 }
 
@@ -228,10 +339,27 @@ func wireWaveComputeLane(srv *api.Server, lane api.WaveComputeLane, wirer waveLa
 	if wirer == nil {
 		missing = []string{"lane handler (no wirer registered in this build)"}
 	} else {
+		var poolsBefore, primaryBefore, nonPrimaryBefore int
+		if deps.state != nil {
+			poolsBefore = len(deps.state.pools)
+			primaryBefore = len(deps.state.wavePrimaryPools)
+			nonPrimaryBefore = deps.state.waveNonPrimaryClosers
+		}
 		var err error
 		handler, missing, err = wirer(deps)
 		if err != nil {
 			return fmt.Errorf("eshu-api: wave compute %s (%s): %w", lane, flag, err)
+		}
+		if deps.state != nil {
+			openedPools := len(deps.state.pools) - poolsBefore
+			accountedPools := (len(deps.state.wavePrimaryPools) - primaryBefore) +
+				(deps.state.waveNonPrimaryClosers - nonPrimaryBefore)
+			if openedPools != accountedPools {
+				return fmt.Errorf(
+					"eshu-api: wave compute %s (%s): registered %d pool closer(s) without primary-line budget accounting (accounted %d)",
+					lane, flag, openedPools, accountedPools,
+				)
+			}
 		}
 		if len(missing) == 0 && handler == nil {
 			missing = []string{"lane handler (wirer returned none)"}

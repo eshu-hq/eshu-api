@@ -393,15 +393,9 @@ func (s *server) build() (*boot, error) {
 	// handler nil and fail-closed at the seam (local 503, zero core
 	// calls); leaves register via registerWaveLaneWirer without editing
 	// boot.go (cmd/eshu-api/wave_lanes_boot.go).
-	if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
-		Boot:         b,
-		Server:       srv,
-		Getenv:       os.Getenv,
-		APIKey:       s.apiKey,
-		Graph:        graph,
-		SupplyChains: supplyChains,
-		Log:          s.log,
-	}); err != nil {
+	if err := applyWaveComputeLanes(srv, waveLaneWirers, newWaveLaneBootDeps(
+		b, srv, os.Getenv, s.apiKey, graph, supplyChains, s.log,
+	)); err != nil {
 		return fail(err)
 	}
 	if res := localAuthResolver(os.Getenv, s.apiKey); res != nil {
