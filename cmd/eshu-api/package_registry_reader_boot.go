@@ -80,12 +80,13 @@ type packageRegistryReaderRuntime struct {
 
 // newPackageRegistryReaderRuntime returns a runtime over the production
 // seams. It must be built after the findings reader lane, whose pool
-// it budgets with, and before the content and semantic search reader
-// lanes: its joint check validates the thirteen-term primary-line
-// prefix (the findings lane's twelve-term check becomes a prefix too),
-// the content reader's check validates the fourteen-term prefix, and
-// the semantic search reader's fifteen-term check is the final full
-// sum.
+// it budgets with, and before the content, semantic search, and Wave 2
+// manifest reader lanes: its joint check validates the thirteen-term
+// primary-line prefix (the findings lane's twelve-term check becomes a
+// prefix too), the content reader's check validates the fourteen-term
+// prefix, the semantic search reader's check validates the fifteen-term
+// prefix, and Wave 2's manifest reader sixteen-term check (via
+// reservePrimaryLinePool) is the final full sum.
 func newPackageRegistryReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *packageRegistryReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -146,9 +147,10 @@ func (rt *packageRegistryReaderRuntime) packageRegistryPrimaryLine(own int) []pr
 //     code-content reader, status reader, impact reader,
 //     repositories reader, findings reader — plus this one.
 //     Overflow refuses the boot. This lane opens thirteenth, so it
-//     validates the thirteen-term prefix; the content and semantic
-//     search readers open after it, and the semantic search reader
-//     validates the full fifteen-term sum.
+//     validates the thirteen-term prefix; the content, semantic
+//     search, and Wave 2 manifest readers open after it, and Wave 2's
+//     manifest reader (via reservePrimaryLinePool) validates the full
+//     sixteen-term sum.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting

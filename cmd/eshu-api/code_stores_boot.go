@@ -91,8 +91,8 @@ type codeStoresRuntime struct {
 // newCodeStoresRuntime returns a runtime over the production
 // seams. It is built after the code-flow lanes, whose pool its
 // joint check budgets with, and before the status reader lane,
-// whose joint check sums its demand; the semantic search reader lane
-// validates the final full sum.
+// whose joint check sums its demand; Wave 2's manifest reader lane
+// (via reservePrimaryLinePool) validates the final sixteen-term full sum.
 func newCodeStoresRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *codeStoresRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)

@@ -180,10 +180,13 @@ The semantic search reader pool (`eshu-hq/eshu-api#441`,
 `ESHU_API_SEMANTIC_SEARCH_COMPUTE` on with a valid local embedder value, a
 blank or `production` `ESHU_QUERY_PROFILE`, a shared key, no
 provider-profiles block, and a set `ESHU_API_SEARCH_READ_DSN`) registers as
-`search_read`, adds 2 at the default ceiling as the fifteenth and last
-term of the same joint primary-line check (57 of 124 at full sibling
-defaults; it validates the full sum), and reuses an earlier lane's
-providers, the content reader's included, before building its own.
+`search_read`, adds 2 at the default ceiling as the fifteenth term of
+the same joint primary-line check (57 of 124 at the fifteen-term prefix;
+it validates that fifteen-term prefix ahead of Wave 2's manifest reader
+pool `manifest_read`, which adds 2 via `reservePrimaryLinePool` as the
+sixteenth and final term, bringing full sibling defaults to 59 of 124
+with 65 spare), and reuses an earlier lane's providers, the content
+reader's included, before building its own.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity

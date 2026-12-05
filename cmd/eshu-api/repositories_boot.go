@@ -41,11 +41,12 @@ const (
 
 // applyRepositoriesCompute reads the repositories compute flag once
 // at boot and wires the lane. It runs after the impact reader,
-// before the findings, package-registry, content, and semantic search
-// readers; its reader pool (repositories_reader_boot.go) joins the
-// primary line as the eleventh of fifteen terms, so this lane's joint
-// check validates its eleven-term prefix (the semantic search lane's
-// fifteen-term check is the final full-sum validation).
+// before the findings, package-registry, content, semantic search,
+// and Wave 2 manifest readers; its reader pool
+// (repositories_reader_boot.go) joins the primary line as the
+// eleventh of sixteen terms, so this lane's joint check validates its
+// eleven-term prefix (Wave 2's manifest reader sixteen-term check via
+// reservePrimaryLinePool is the final full-sum validation).
 //
 //   - OFF (default): only the flag is read; no mux is built, the
 //     graph source is never asked, and the family keeps its core

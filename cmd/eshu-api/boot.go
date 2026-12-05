@@ -200,8 +200,8 @@ func (s *server) build() (*boot, error) {
 	// everywhere opens nothing. It runs after the code-flow lanes,
 	// whose pool its joint check budgets with, and before the
 	// status reader, whose joint check sums its demand into its
-	// own prefix of the primary line; the search lane's check is
-	// the final full-sum validation.
+	// own prefix of the primary line; Wave 2's manifest reader
+	// (via reservePrimaryLinePool) is the final full-sum validation.
 	codeStores := newCodeStoresRuntime(b, srv, os.Getenv, s.log)
 	b.codeStores = codeStores
 	if err := applyCodeStoresCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
@@ -343,7 +343,7 @@ func (s *server) build() (*boot, error) {
 	}
 	// #394 secrets lane (dark): ON mounts core's hardcoded-secrets route over the
 	// shared content reader; runs after shared stores, before the status reader
-	// (nine-term prefix; the search lane's fifteen-term check is final).
+	// (nine-term prefix; Wave 2's manifest reader sixteen-term check is final).
 	if err := applyCodeSecretsCompute(srv, os.Getenv, codeStores.source, s.log); err != nil {
 		return fail(err)
 	}
@@ -357,10 +357,11 @@ func (s *server) build() (*boot, error) {
 	// otherwise — and the shared-key class serves locally
 	// (cmd/eshu-api/status_boot.go,
 	// cmd/eshu-api/status_reader_boot.go). It runs before the
-	// impact, repositories, findings, and package-registry readers,
-	// so its joint primary-line check validates its nine-term
-	// prefix; the search lane's check below is the final full-sum
-	// validation.
+	// impact, repositories, findings, package-registry, content,
+	// semantic search, and Wave 2 manifest readers, so its joint
+	// primary-line check validates its nine-term prefix; Wave 2's
+	// manifest reader check below (via reservePrimaryLinePool) is
+	// the final full-sum validation.
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders
 	// The status graph adapter (PR5) shares the already-open
@@ -399,9 +400,10 @@ func (s *server) build() (*boot, error) {
 	// ESHU_API_SEMANTIC_SEARCH_COMPUTE; ON wires the lane, and with a
 	// valid embedder and query profile, a shared key, no
 	// provider-profiles block, and a set DSN it opens the search reader
-	// pool, the fifteenth and final primary-line term, after the
-	// content reader (cmd/eshu-api/search_boot.go,
-	// cmd/eshu-api/search_reader_boot.go).
+	// pool, the fifteenth primary-line term (validating the fifteen-term
+	// prefix), after the content reader (cmd/eshu-api/search_boot.go,
+	// cmd/eshu-api/search_reader_boot.go) and before Wave 2's manifest
+	// reader (sixteenth and final term via reservePrimaryLinePool).
 	b.searchReader = newSearchReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applySemanticSearchCompute(srv, os.Getenv, s.apiKey, b.searchReader.source, buildSearchMux, s.log); err != nil {
 		return fail(err)

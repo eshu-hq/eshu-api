@@ -14,7 +14,9 @@
 // ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER is valid, ESHU_QUERY_PROFILE is blank or
 // production, a shared key is configured, the provider-profiles guard does not
 // block the lane, and the DSN is set. Before opening it, the boot checks the
-// fifteenth poolbudget term; after opening it, the boot probes the role and
+// fifteenth poolbudget term (validating the fifteen-term prefix ahead of the
+// sixteenth and final Wave 2 manifest reader); after opening it, the boot
+// probes the role and
 // builds the mux only after a compatible probe. This package serves only behind
 // that flag, dark by default.
 //

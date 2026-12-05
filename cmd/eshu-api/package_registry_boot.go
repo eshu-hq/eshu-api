@@ -35,10 +35,12 @@ const (
 
 // applyPackageRegistryCompute reads the package-registry compute flag
 // once at boot and wires the lane. It runs after the findings
-// lanes and before the content and semantic search lanes; its reader
-// pool (package_registry_reader_boot.go) is the thirteenth primary-line
-// term, so its joint check validates the thirteen-term prefix and the
-// semantic search reader's check is the final full-sum validation. The
+// lanes and before the content, semantic search, and Wave 2 manifest
+// lanes; its reader pool (package_registry_reader_boot.go) is the
+// thirteenth primary-line term, so its joint check validates the
+// thirteen-term prefix and Wave 2's manifest reader check (via
+// reservePrimaryLinePool) is the final sixteen-term full-sum
+// validation. The
 // vehicle added the lane without flipping a route; all seven routes
 // are now flipped through packageRegistryWaveTerminal, so with the
 // flag ON the family answers locally and nothing in it forwards for

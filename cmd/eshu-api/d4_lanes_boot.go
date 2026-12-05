@@ -50,8 +50,9 @@ func (s *server) applyD4FamilyLanes(b *boot, srv *api.Server, graph *graphReadRu
 	// primary-line term, so its joint check validates the twelve-term
 	// prefix; the package-registry reader's check below validates the
 	// thirteen-term prefix, the content reader's validates the
-	// fourteen-term prefix, and the search reader's is the final full
-	// sum.
+	// fourteen-term prefix, the search reader's validates the
+	// fifteen-term prefix, and Wave 2's manifest reader (via
+	// reservePrimaryLinePool) is the final sixteen-term full sum.
 	if err := applyFindingsLanes(b, srv, os.Getenv, s.apiKey, graph, supplyChains, s.log); err != nil {
 		return err
 	}
@@ -62,9 +63,9 @@ func (s *server) applyD4FamilyLanes(b *boot, srv *api.Server, graph *graphReadRu
 	// probed ready (cmd/eshu-api/package_registry_boot.go,
 	// cmd/eshu-api/package_registry_reader_boot.go). It runs after
 	// the findings lanes, whose reader pool it budgets with as the
-	// thirteenth primary-line term, ahead of the content and search
-	// lanes (cmd/eshu-api/boot.go), whose search reader is the
-	// fifteenth and last.
+	// thirteenth primary-line term, ahead of the content (fourteenth),
+	// semantic search (fifteenth), and Wave 2 manifest (sixteenth and
+	// last via reservePrimaryLinePool) lanes (cmd/eshu-api/boot.go).
 	packageRegistryReaders := newPackageRegistryReaderRuntime(b, srv, os.Getenv, s.log)
 	b.packageRegistryReader = packageRegistryReaders
 	return applyPackageRegistryCompute(srv, os.Getenv, s.apiKey, graph, packageRegistryReaders.source, supplyChains, s.log)

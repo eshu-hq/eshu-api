@@ -65,9 +65,10 @@ type contentMuxBuilder func(getenv func(string) string, apiKey string, db *sql.D
 
 // applyContentCompute reads the seven content compute flags once at
 // boot and wires the lane. It runs after the package-registry reader
-// and before the semantic search reader; its pool joins the primary
-// line as the fourteenth term, so its joint check validates the
-// fourteen-term prefix ahead of the search lane.
+// and before the semantic search and Wave 2 manifest readers; its
+// pool joins the primary line as the fourteenth term, so its joint
+// check validates the fourteen-term prefix ahead of the search
+// (fifteenth) and Wave 2 manifest (sixteenth and final) lanes.
 //
 //   - Every flag OFF (default): only the seven flags are read; the
 //     pool source and the mux builder are never called, and every
