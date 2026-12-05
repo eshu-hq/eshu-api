@@ -111,8 +111,15 @@ func TestWaveComputeSeam_BudgetOriginDenyAndSiblings(t *testing.T) {
 		WithKubernetesHandler(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			<-r.Context().Done()
 		}))
+	if got := srv.waveCompute.lanes[mustWaveComputeLaneIndex(WaveLaneKubernetes)].requestBudget(); got != 20*time.Millisecond {
+		t.Fatalf("configured budget = %v, want 20ms", got)
+	}
+	start := time.Now()
 	rec := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, waveReq(http.MethodGet, "/api/v0/kubernetes/correlations", "", "Bearer "+skeletonTestKey, ""))
+	if elapsed := time.Since(start); elapsed >= 2*time.Second {
+		t.Errorf("budget expiry took %v, want < 2s (20ms override must be honored)", elapsed)
+	}
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "1" {
 		t.Fatalf("budget expiry = %d Retry-After=%q, want 503 with Retry-After 1", rec.Code, rec.Header().Get("Retry-After"))
 	}

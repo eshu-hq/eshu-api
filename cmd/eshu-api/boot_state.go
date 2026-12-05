@@ -96,6 +96,15 @@ type boot struct {
 	// its own pool is nil unless the ON status lane opened it
 	// (an adapter derived from the shared source owns none).
 	statusGraph *statusGraphRuntime
+	// wavePrimaryPools records the primary-line per-replica connection
+	// ceilings reserved by Wave 2 compute leaves (in open order) so every
+	// Wave 2 leaf validates the full cumulative primary-line sum across
+	// all prior pools and all earlier Wave 2 leaves.
+	wavePrimaryPools []primaryLineTerm
+	// waveTelemetry holds the lane-owned OTEL telemetry provider created
+	// by the first Wave 2 leaf when no earlier lane installed one, so
+	// subsequent Wave 2 leaves reuse it instead of installing a duplicate.
+	waveTelemetry *telemetry
 }
 
 // opened records one pool the boot opened. Prepending keeps pools in

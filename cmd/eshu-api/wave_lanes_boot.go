@@ -11,21 +11,149 @@ import (
 	"strings"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
 
 // waveLaneBootDeps is what a Wave 2 leaf wirer receives at boot.
 // Getenv and Log default to the boot getenv and logger; Boot, Server,
 // APIKey, Graph, and SupplyChains let independent Wave 2 leaves open
 // or reuse shared pools and register drain closers without editing
-// cmd/eshu-api/boot.go.
+// cmd/eshu-api/boot.go. Any Wave 2 leaf opening a primary-line pool
+// MUST reserve its ceiling through reservePrimaryLinePool before
+// opening the pool (enforcing the cumulative primary-line budget across
+// all 14 prior pools plus every previously reserved Wave 2 pool) and
+// obtain its telemetry provider through waveTelemetry.
 type waveLaneBootDeps struct {
-	Boot         *boot
-	Server       *api.Server
-	Getenv       func(string) string
-	APIKey       string
-	Graph        *graphReadRuntime
-	SupplyChains *supplyChainChainSource
-	Log          *slog.Logger
+	Boot           *boot
+	Server         *api.Server
+	Getenv         func(string) string
+	APIKey         string
+	Graph          *graphReadRuntime
+	SupplyChains   *supplyChainChainSource
+	Log            *slog.Logger
+	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
+}
+
+func contentReaderPerReplicaConns(b *boot) int {
+	if b == nil || b.contentReader == nil || b.contentReader.db == nil {
+		return 0
+	}
+	return b.contentReader.db.Stats().MaxOpenConnections
+}
+
+// reservePrimaryLinePool validates that adding (name, conns) on top of
+// every primary-line pool opened before Wave 2 and every previously
+// reserved Wave 2 primary-line pool stays within
+// poolbudget.PrimaryPerReplicaShare(). On success it records the term
+// on d.Boot and returns the cumulative total; on overflow it refuses
+// without recording the term.
+func (d waveLaneBootDeps) reservePrimaryLinePool(name string, conns int) (int, error) {
+	terms := wavePrimaryLineTerms(d.Boot, name, conns)
+	total := 0
+	parts := make([]string, 0, len(terms))
+	for _, term := range terms {
+		total = poolbudget.SaturatingAdd(total, term.conns)
+		parts = append(parts, fmt.Sprintf("%s %d", term.name, term.conns))
+	}
+	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
+		return 0, fmt.Errorf("primary-line pool budget (%s per replica, share %d): %w",
+			strings.Join(parts, " + "), poolbudget.PrimaryPerReplicaShare(), err)
+	}
+	if d.Boot != nil {
+		d.Boot.wavePrimaryPools = append(d.Boot.wavePrimaryPools, primaryLineTerm{name: name, conns: conns})
+	}
+	return poolbudget.PrimaryLine(total).Total(), nil
+}
+
+func wavePrimaryLineTerms(b *boot, name string, conns int) []primaryLineTerm {
+	var authConns, writers, deltaConns int
+	if b != nil {
+		authConns = authPerReplicaConns(b.authPools)
+		if b.adminMutation != nil {
+			writers = b.adminMutation.perReplicaConns
+		}
+		deltaConns = b.deltaUnionPerReplicaConns
+	}
+	terms := []primaryLineTerm{
+		{"auth", authConns},
+		{"adminwrite", writers},
+		{"delta-union reader", deltaConns},
+		{"collector-failure reader", collectorReaderPerReplicaConns(b)},
+		{"supply-chain reader", supplyChainReaderPerReplicaConns(b)},
+		{"supply-chain suppression writer", supplyChainSuppressionWriterPerReplicaConns(b)},
+		{"code-flow reader", codeFlowReaderPerReplicaConns(b)},
+		{"code-content reader", codeContentReaderPerReplicaConns(b)},
+		{"status reader", statusReaderPerReplicaConns(b)},
+		{"impact reader", impactReaderPerReplicaConns(b)},
+		{"repositories reader", repositoriesReaderPerReplicaConns(b)},
+		{"findings reader", findingsReaderPerReplicaConns(b)},
+		{"package registry reader", packageRegistryReaderPerReplicaConns(b)},
+		{"content reader", contentReaderPerReplicaConns(b)},
+	}
+	if b != nil {
+		terms = append(terms, b.wavePrimaryPools...)
+	}
+	return append(terms, primaryLineTerm{name: name, conns: conns})
+}
+
+// waveTelemetry returns the telemetry provider already installed by an
+// earlier lane or an earlier Wave 2 leaf, or builds one once, records
+// its shutdown closer on d.Boot, and caches it on d.Boot.waveTelemetry.
+func (d waveLaneBootDeps) waveTelemetry() (*telemetry, bool, error) {
+	if tel := existingWaveTelemetry(d.Boot); tel != nil {
+		return tel, false, nil
+	}
+	builder := d.buildTelemetry
+	if builder == nil {
+		builder = telemetryBuilder
+	}
+	tel, err := builder(d.Getenv, d.Log)
+	if err != nil {
+		return nil, false, fmt.Errorf("otel providers: %w", err)
+	}
+	if d.Boot != nil {
+		d.Boot.waveTelemetry = tel
+		d.Boot.opened(otelProvidersCloser, tel.shutdown)
+	}
+	return tel, true, nil
+}
+
+func existingWaveTelemetry(b *boot) *telemetry {
+	if b == nil {
+		return nil
+	}
+	switch {
+	case b.libraryAuth != nil && b.libraryAuth.telemetry != nil:
+		return b.libraryAuth.telemetry
+	case b.adminMutation != nil && b.adminMutation.tel != nil:
+		return b.adminMutation.tel
+	case b.collectorFailureReader != nil && b.collectorFailureReader.tel != nil:
+		return b.collectorFailureReader.tel
+	case b.supplyChainReader != nil && b.supplyChainReader.tel != nil:
+		return b.supplyChainReader.tel
+	case b.supplyChainSuppressionWriter != nil && b.supplyChainSuppressionWriter.tel != nil:
+		return b.supplyChainSuppressionWriter.tel
+	case b.codeFlowReader != nil && b.codeFlowReader.tel != nil:
+		return b.codeFlowReader.tel
+	case b.codeStores != nil && b.codeStores.tel != nil:
+		return b.codeStores.tel
+	case b.statusReader != nil && b.statusReader.tel != nil:
+		return b.statusReader.tel
+	case b.impactReader != nil && b.impactReader.tel != nil:
+		return b.impactReader.tel
+	case b.repositoriesReader != nil && b.repositoriesReader.tel != nil:
+		return b.repositoriesReader.tel
+	case b.findingsReader != nil && b.findingsReader.tel != nil:
+		return b.findingsReader.tel
+	case b.packageRegistryReader != nil && b.packageRegistryReader.tel != nil:
+		return b.packageRegistryReader.tel
+	case b.contentReader != nil && b.contentReader.tel != nil:
+		return b.contentReader.tel
+	case b.waveTelemetry != nil:
+		return b.waveTelemetry
+	default:
+		return nil
+	}
 }
 
 // waveLaneWirer builds one Wave 2 compute lane's local http.Handler.

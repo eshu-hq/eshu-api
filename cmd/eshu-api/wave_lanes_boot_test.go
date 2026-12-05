@@ -4,8 +4,11 @@
 package main
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -14,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
 
 type waveBootRouteCase struct {
@@ -307,4 +311,125 @@ func TestHandlerWaveComputeBinaryBuildFailClosed503(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestWaveLaneBootDepsPrimaryLineBudgetAndTelemetry(t *testing.T) {
+	t.Parallel()
+
+	t.Run("cumulative primary-line budget rejects overflow across prior and Wave 2 pools", func(t *testing.T) {
+		t.Parallel()
+		share := poolbudget.PrimaryPerReplicaShare()
+		b := &boot{
+			adminMutation:             &adminMutationRuntime{perReplicaConns: 10},
+			deltaUnionPerReplicaConns: 20,
+			contentReader:             &contentReaderRuntime{},
+		}
+		if got := contentReaderPerReplicaConns(nil); got != 0 {
+			t.Fatalf("contentReaderPerReplicaConns(nil) = %d, want 0", got)
+		}
+		if got := contentReaderPerReplicaConns(b); got != 0 {
+			t.Fatalf("contentReaderPerReplicaConns(nil db) = %d, want 0", got)
+		}
+		stubDB := &sql.DB{}
+		stubDB.SetMaxOpenConns(14)
+		b.contentReader.db = stubDB
+		if got := contentReaderPerReplicaConns(b); got != 14 {
+			t.Fatalf("contentReaderPerReplicaConns(14) = %d, want 14", got)
+		}
+		deps := waveLaneBootDeps{Boot: b}
+		total, err := deps.reservePrimaryLinePool("manifest reader", 50)
+		if err != nil || total != poolbudget.PrimaryLine(94).Total() {
+			t.Fatalf("first reserve = (%d, %v), want (%d, nil)", total, err, poolbudget.PrimaryLine(94).Total())
+		}
+		over := share - 94 + 1
+		if _, err := deps.reservePrimaryLinePool("correlations reader", over); err == nil {
+			t.Fatalf("overflow reserve (%d) succeeded, want error", over)
+		}
+		if len(b.wavePrimaryPools) != 1 {
+			t.Fatalf("wavePrimaryPools len = %d after overflow, want 1", len(b.wavePrimaryPools))
+		}
+		total, err = deps.reservePrimaryLinePool("correlations reader", share-94)
+		if err != nil || total != poolbudget.PrimaryLine(share).Total() {
+			t.Fatalf("exact-share reserve = (%d, %v), want (%d, nil)", total, err, poolbudget.PrimaryLine(share).Total())
+		}
+		if _, err := (waveLaneBootDeps{}).reservePrimaryLinePool("solo", 2); err != nil {
+			t.Fatalf("nil-Boot reserve = %v, want nil", err)
+		}
+	})
+
+	t.Run("waveTelemetry reuses earlier lane telemetry and caches wave-owned provider once", func(t *testing.T) {
+		t.Parallel()
+		if got := existingWaveTelemetry(nil); got != nil {
+			t.Fatalf("existingWaveTelemetry(nil) = %v, want nil", got)
+		}
+		want := &telemetry{}
+		priorCases := []*boot{
+			{libraryAuth: &libraryAuth{telemetry: want}},
+			{adminMutation: &adminMutationRuntime{tel: want}},
+			{collectorFailureReader: &collectorFailureReaderRuntime{tel: want}},
+			{supplyChainReader: &supplyChainReaderRuntime{tel: want}},
+			{supplyChainSuppressionWriter: &supplyChainSuppressionWriterRuntime{tel: want}},
+			{codeFlowReader: &codeFlowReaderRuntime{tel: want}},
+			{codeStores: &codeStoresRuntime{tel: want}},
+			{statusReader: &statusReaderRuntime{tel: want}},
+			{impactReader: &impactReaderRuntime{tel: want}},
+			{repositoriesReader: &repositoriesReaderRuntime{tel: want}},
+			{findingsReader: &findingsReaderRuntime{tel: want}},
+			{packageRegistryReader: &packageRegistryReaderRuntime{tel: want}},
+			{contentReader: &contentReaderRuntime{tel: want}},
+		}
+		for i, b := range priorCases {
+			tel, owned, err := (waveLaneBootDeps{Boot: b}).waveTelemetry()
+			if err != nil || owned || tel != want {
+				t.Fatalf("priorCase[%d] = (%p, %v, %v), want (%p, false, nil)", i, tel, owned, err, want)
+			}
+		}
+
+		errBoom := errors.New("otel boom")
+		bErr := &boot{}
+		if _, _, err := (waveLaneBootDeps{
+			Boot: bErr,
+			buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
+				return nil, errBoom
+			},
+		}).waveTelemetry(); !errors.Is(err, errBoom) {
+			t.Fatalf("waveTelemetry error = %v, want %v", err, errBoom)
+		}
+		if bErr.waveTelemetry != nil || len(bErr.pools) != 0 {
+			t.Fatalf("failed telemetry mutated boot: tel=%v pools=%d", bErr.waveTelemetry, len(bErr.pools))
+		}
+
+		b := &boot{}
+		var builds int
+		built := &telemetry{}
+		deps := waveLaneBootDeps{
+			Boot: b,
+			buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
+				builds++
+				return built, nil
+			},
+		}
+		tel1, owned1, err := deps.waveTelemetry()
+		if err != nil || !owned1 || tel1 != built {
+			t.Fatalf("first waveTelemetry = (%p, %v, %v), want (%p, true, nil)", tel1, owned1, err, built)
+		}
+		tel2, owned2, err := deps.waveTelemetry()
+		if err != nil || owned2 || tel2 != built {
+			t.Fatalf("second waveTelemetry = (%p, %v, %v), want (%p, false, nil)", tel2, owned2, err, built)
+		}
+		if builds != 1 || len(b.pools) != 1 || b.pools[0].name != otelProvidersCloser {
+			t.Fatalf("builds=%d pools=%d, want 1 and 1 otel_providers closer", builds, len(b.pools))
+		}
+
+		bDef := &boot{}
+		telDef, ownedDef, err := (waveLaneBootDeps{
+			Boot:   bDef,
+			Getenv: func(string) string { return "" },
+			Log:    slog.New(slog.DiscardHandler),
+		}).waveTelemetry()
+		if err != nil || !ownedDef || telDef == nil {
+			t.Fatalf("default waveTelemetry = (%v, %v, %v), want non-nil owned", telDef, ownedDef, err)
+		}
+		bDef.pools[0].close(context.Background())
+	})
 }
