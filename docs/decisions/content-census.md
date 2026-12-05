@@ -43,9 +43,10 @@ Live enablement of every content flag stays blocked until the "Live enablement" 
 `v0.0.0-20261202222436-ee2db95fe2ec`. Source paths below are relative to the second module; `Q/`
 means `internal/query/`.
 
-Re-verified at `coreserve` v0.8.1 (parent `6c4ebd579a0a`): the 37 sources digest-pinned in
-`internal/contentread/grants_pin_test.go` are byte-identical, so no grant changes and only the
-version constants move. That parent predates the log fix in eshu-hq/eshu#12068, so the content
+Re-verified at `coreserve` v0.8.1 (parent `6c4ebd579a0a`): the 42 sources then digest-pinned in
+`internal/contentread/grants_pin_test.go` matched their digests, unchanged from v0.8.0, so no
+grant changed and only the version constants moved (`content_handler.go` moved later, at
+v0.8.2, below). That parent predates the log fix in eshu-hq/eshu#12068, so the content
 search live-enablement condition below is unchanged.
 
 Re-verified at `coreserve` v0.8.2 (tag on eshu-hq/eshu d798d26acc, parent `96d23482bb2d`): of

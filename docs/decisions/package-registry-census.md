@@ -7,9 +7,10 @@ in the `package_registry` section of eshu-hq/eshu-api#69
 `github.com/eshu-hq/eshu/go`
 v0.0.0-20261202222436-ee2db95fe2ec. Re-verified at coreserve
 v0.8.1 (tag on eshu-hq/eshu 8de5177c20, parent
-6c4ebd579a0a): all 27 digest-pinned sources are byte-identical, so
-only the version constants in
-`internal/packageregistryread/grants_pin_test.go` move. Re-verified at coreserve
+6c4ebd579a0a): the 32 sources then digest-pinned matched their
+digests, unchanged from v0.8.0, so only the version constants in
+`internal/packageregistryread/grants_pin_test.go` moved
+(`internal/query/selector/selector.go` moved later, at v0.8.2). Re-verified at coreserve
 v0.8.2 (tag on eshu-hq/eshu d798d26acc), parent 96d23482bb2d: of the 32
 digest-pinned sources only `internal/query/selector/selector.go`
 moved, and only in a comment, so no grant row changes. At this pin all seven rows

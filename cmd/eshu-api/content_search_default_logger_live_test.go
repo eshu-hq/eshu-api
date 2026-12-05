@@ -159,10 +159,25 @@ func TestContentSearchDefaultLoggerLive(t *testing.T) {
 		if record["error"] != "postgres store statement failed" {
 			t.Errorf("snippet line error = %v, want the bounded store error text", record["error"])
 		}
-		// The injected logger is wired into the library's pool: the driver
-		// detail of the same failure lands there.
-		if !strings.Contains(on.logs.String(), searchStoreErrorEvent) {
-			t.Errorf("injected logger lacks the %s record:\n%s", searchStoreErrorEvent, on.logs)
+		// The injected logger is wired into the library's pool. This
+		// failure is a server error outside SQLSTATE class 22, so its
+		// record keeps the server's severity, message and SQLSTATE. At the
+		// pin the record withholds driver text for class 22 and for a
+		// failure that is neither a server nor a connect error
+		// (TestContentOverflowStoreRecordLive pins the latter).
+		var stores []map[string]any
+		for _, line := range defaultLines(t, on.logs.String(), "postgres store call failed") {
+			if line["event_name"] == searchStoreErrorEvent {
+				stores = append(stores, line)
+			}
+		}
+		if len(stores) != 1 {
+			t.Fatalf("injected logger has %d %s records, want 1:\n%s", len(stores), searchStoreErrorEvent, on.logs)
+		}
+		const detail = "ERROR: permission denied for table content_files (SQLSTATE 42501)"
+		if stores[0]["postgres_store.sqlstate"] != "42501" || stores[0]["postgres_store.error"] != detail {
+			t.Errorf("store record sqlstate %v error %q, want 42501 and %q",
+				stores[0]["postgres_store.sqlstate"], stores[0]["postgres_store.error"], detail)
 		}
 	})
 }

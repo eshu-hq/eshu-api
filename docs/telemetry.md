@@ -589,8 +589,11 @@ On the dockerfile-installs and php-config searches a cursor `start_line`
 past `int4` fails argument encoding; since coreserve v0.8.2
 (eshu-hq/eshu#12068) that record is at `WARN` and its
 `postgres_store.error` withholds the driver text, so the number reaches
-no log line (it was a declared log carve-out at v0.8.1 and earlier). The
-record, its proof and the content search live-enablement condition are
+no dest log line (it was a declared log carve-out at v0.8.1 and
+earlier). core-api's content pool at the pin is not bounded: on the
+forward core holds the number in a span exception event and eshu-api
+writes no such record. The record, its proof and the content search
+live-enablement condition are
 in `contracts/content-search-dockerfile-php-compute.md`.
 The flag-on acknowledgements lane (`eshu-hq/eshu-api#321`) writes the
 same line with `operation` `acknowledgements_query`: `items` is the

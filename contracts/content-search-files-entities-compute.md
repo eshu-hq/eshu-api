@@ -131,15 +131,22 @@ None carries the search pattern. `budget_ms`, `limit` and `offset` reflect reque
 
 The snippet line's `error` is not driver text in eshu-api: its content reader pool is bounded
 (`coreserve.NewBoundedConnector`), so a driver failure reads as a fixed text such as
-`postgres store statement failed`, and the driver detail goes to the `postgres.store.error` record
-on the logger eshu-api configures. core-api writes the same lines to its default logger, but at
-this pin it opens its pool with `runtime.OpenPostgres`, which does not bound errors, so its snippet
-line carries the raw driver text. Whether that text can quote a request value is not proven.
+`postgres store statement failed`, and the failure detail goes to the `postgres.store.error` record
+on the logger eshu-api configures. For a server error outside SQLSTATE class 22, such as a revoked
+column, that record carries the server's severity, message and SQLSTATE. At coreserve v0.8.2 it
+withholds driver text for a class 22 error and for a failure that is neither a server nor a connect
+error (see the store-error record section in
+`contracts/content-search-dockerfile-php-compute.md`).
+
+core-api writes the same lines to its default logger, but at this pin it opens its pool with
+`runtime.OpenPostgres`, which does not bound errors, so its snippet line carries the raw driver
+text. Whether that text can quote a request value is not proven.
 
 Collect stderr and match these lines by message. Upstream:
 <https://github.com/eshu-hq/eshu/issues/12069>; it names the first and third rows only, and the
 fourth calls `slog.Default` directly, so passing the mux logger down would not move it.
-`TestContentSearchDefaultLoggerLive` pins the four rows.
+`TestContentSearchDefaultLoggerLive` pins the four rows and, for a revoked `content` column, the
+`postgres.store.error` record's SQLSTATE `42501` and server text.
 
 ## Signals
 

@@ -152,8 +152,12 @@ func TestContentPointReadOverflowLive(t *testing.T) {
 // the number nor a string value of the request, and the span errors stay
 // the connector's fixed text (assertContentBoundedSpanErrors).
 // TestContentFlippedTelemetryLive proves the number reaches no dest log
-// line, metric, or span. It needs ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
-// live-postgres-content CI job selects it by name and fails on a skip.
+// line, metric, or span. The flag-off forward writes no store record on
+// eshu-api. The harness reference stands for core-api, whose content
+// pool at the pin is unbounded: on the forward a postgres.query span
+// exception event holds the number. It needs ESHU_TEST_PG_DSN naming a
+// superuser on a throwaway cluster; the live-postgres-content CI job
+// selects it by name and fails on a skip.
 func TestContentOverflowStoreRecordLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
@@ -185,8 +189,15 @@ func TestContentOverflowStoreRecordLive(t *testing.T) {
 		t.Run(c.route, func(t *testing.T) {
 			off := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "false")})
 			on := h.dest(t, contentDestOptions{env: onlyContentFlag(c.route, "true"), coreDown: true})
+			start := len(canary.ended(t, on.rt.tel))
 			want, forwarded, _ := off.serve(contentLivePost(c.route, c.body))
 			before := len(canary.ended(t, on.rt.tel))
+			if !contentQuerySpanHoldsOverflow(canary.ended(t, on.rt.tel)[start:before]) {
+				t.Errorf("no postgres.query exception event of the forward holds the number: the declared core-side fact no longer holds")
+			}
+			if logs := off.logs.String(); !strings.Contains(logs, `"msg":"api request"`) || strings.Contains(logs, searchStoreErrorEvent) {
+				t.Errorf("forward log lacks the request line or carries a %s record on eshu-api:\n%s", searchStoreErrorEvent, logs)
+			}
 			got, core, library := on.serve(contentLivePost(c.route, c.body))
 			assertContentBoundedSpanErrors(t, canary.ended(t, on.rt.tel)[before:])
 			if got.status != http.StatusInternalServerError || !strings.Contains(got.body, c.message) || core != 0 || library != 1 {
@@ -225,6 +236,24 @@ func TestContentOverflowStoreRecordLive(t *testing.T) {
 			}
 		})
 	}
+}
+
+// contentQuerySpanHoldsOverflow reports whether a postgres.query span
+// in window records an exception message holding the past-int4 number.
+func contentQuerySpanHoldsOverflow(window tracetest.SpanStubs) bool {
+	for _, span := range window {
+		if span.Name != "postgres.query" {
+			continue
+		}
+		for _, event := range span.Events {
+			for _, kv := range event.Attributes {
+				if kv.Key == "exception.message" && contentCarriesOverflow(kv.Value.AsString()) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // contentBoundedStoreText is the bounded connector's fixed error text.
