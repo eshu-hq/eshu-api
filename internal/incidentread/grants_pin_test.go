@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package incidentread
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// pinnedCensusSources pins, by sha256, every core file the Grants census and
+// incident route dispatch rest on at the linked parent module.
+var pinnedCensusSources = map[string]string{
+	"internal/query/incident/handler.go":                                                          "d351b830346e360e73ba2b7a85dc00ca3eb7e43adeee36042e02ad42cf77b7f6",
+	"internal/query/incident/scope.go":                                                            "7c81a51066467b6b0a61947807192b796b3ae6a15ca7fd6f34fb43087ebc2586",
+	"internal/query/incident/answer.go":                                                           "64b5455ae55a844adc9e11ae3e6f3305d40035a719644b1abae0d41856f905e4",
+	"internal/query/incident/capabilities.go":                                                     "2f08e0f3c466cc1456214a2889740a1d538751ebda832cd1b8baf2f88bb070ce",
+	"internal/query/incident/context_read_admission.go":                                           "41992d662a150adffd0afd8837d24fe64a3765ea3d45258f8c346b502f89e8c8",
+	"internal/query/incident/sql/context.go":                                                      "0767d6bd6ac926cb1c49ae4882a6ed8071bcdf942f65b3139cb5c622d5bbf86e",
+	"internal/query/incident/sql/review.go":                                                       "4c348177d42d62b29785d225ba5979557637d6c1dab758e16ba9bd875b3d6011",
+	"internal/query/incident/sql/routing.go":                                                      "6710bdd8d9d640e370d23e8e2fcb49b8eec181282aaacd8a8dc0259ef3d73585",
+	"internal/query/incident/sql/runtime.go":                                                      "2d6d577e1fd9d6ede25ff4345d50a1bf943757d362306a86348ddcbd20bc5454",
+	"internal/query/incident/store/access.go":                                                     "2ade447e6805275f9a1c56715e8fb1405457c1f497f7bcd90e264ff9f0819cf0",
+	"internal/query/incident/store/authorizer.go":                                                 "6b6a345cad68e9ad9ebcbee87a375fc7bd09e0e58fb012346cb7dafa5fc87746",
+	"internal/query/incident/store/candidates.go":                                                 "09c4f0735779e7e150ab6e72ea026ddca96c7c1a56ee654af4a1b4a26f772814",
+	"internal/query/incident/store/commit.go":                                                     "7ed4bcb10fd03cd226dad98cc624bccd52e98ac8d44805c4ed3c438655fa109d",
+	"internal/query/incident/store/context.go":                                                    "17951a1e7d986826bb3ac555d1d9349dfc24868b8533f76e56ee6d4484e095e1",
+	"internal/query/incident/store/decode.go":                                                     "7491ea59a574b7f5d033ddc35b1eed29d3a67db0513a3352ba6199eb5ab1c904",
+	"internal/query/incident/store/factschema_decode_incident.go":                                 "ed4008f71426f04c531f8678389fbcfa6fcd945045f780a8edcb88e6a7e1b217",
+	"internal/query/incident/store/review.go":                                                     "2bd31bb17e0c665db06038648a3e7adb06b0f2f21e90becf127f63d8a6d9ce22",
+	"internal/query/incident/store/review_evidence.go":                                            "9e99edf77d24729773174685a05a35da658137b9b1b24252e4739ece9eb1d1a3",
+	"internal/query/incident/store/routing.go":                                                    "936fb91da902f7e578958687566371c91a3919ba5e88651cd71a319738eaf959",
+	"internal/query/incident/store/routing_evidence.go":                                           "143c1e128596903bcc5264d746a71d7253ebc1017fad6327c5a6aafc91d0c464",
+	"internal/query/incident/store/runtime.go":                                                    "310ae2959aa9cecf7bc61e2086fa31b3495158eb943ee2e7c010d54be0c92826",
+	"internal/query/incident/store/runtime_evidence.go":                                           "87ff1512557df3bf4e558fc90f74f84a4b9cf29ae1bae685ef82f4c879a7ea4c",
+	"internal/query/incident/store/stage_telemetry.go":                                            "3b279af143b735d31ecd01679d5608bdf0ca8f9f35e29b556dcafeacd2b54308",
+	"internal/query/service/catalog_correlations.go":                                              "0e29ddcde9d183e79e95cec634c52016327b042aefa6fcab6431d098c4271e65",
+	"internal/query/cicd/run_correlations.go":                                                     "aabd376fa0e78252bf08afa3be4ddc7cc8f6aaeef9c9a567ae1d0c04b070fbe3",
+	"internal/query/container_image_identities.go":                                                "f9369300b179cbe360f5128cbc08c65ae33a7ce4d52af491d955799277568dd6",
+	"internal/query/container_image_identity_v3_sql.go":                                           "526a6d811449a5202d5788992623a85c5adda6f657bede0da209eb37a18c39bf",
+	"internal/query/supply/chain/container_images.go":                                             "910804eb11f92c8b329986284b4544dba6be4e424b06d7b965c01dce26bb9037",
+	"internal/query/supply/chain/container_image_identity_scope.go":                               "c30f6556e861e0c59664b28fd27d6c4df6057f2c5bb795c4c75eb9816c20cad7",
+	"internal/query/supply/chain/store_container_image.go":                                        "9ede67991e4da77535e000a98e14b7ff43d830a24e2fe6c0697cb2e98e05db17",
+	"internal/query/serve_router.go":                                                              "fbeac7dcfe65edddc9a35e5f7c61e1f6a56aeb3df3abafd1094b941769b2147c",
+	"internal/query/serve_adapters_data.go":                                                       "a9c3de946a4eca24906fb162b214ac5ebe475349ecc59cdc877691a6d060b31d",
+	"internal/query/incident_alias.go":                                                            "56b1bb587cd29f40bbf38211497daa3e035778cccb66ca17d9c88882a30df923",
+	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                               "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
+	"internal/storage/postgres/migrations/002_scope_generations.sql":                              "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
+	"internal/storage/postgres/migrations/003_fact_records.sql":                                   "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
+	"internal/storage/postgres/migrations/004_content_store.sql":                                  "236862da7ff45760fad77bd97d7bb82d323f0f3509e52032def81da77476b1cc",
+	"internal/storage/postgres/migrations/017_webhook_refresh_triggers.sql":                       "704751513920912dc06ab972528e144456db1ebcaabc49018539b857886f69a1",
+	"internal/storage/postgres/migrations/092_container_image_identity_support_store.sql":         "51087593ff2ef2636a9296b74b4975fafd3f982233abcd5cee37cb1a407ed7e5",
+	"internal/storage/postgres/migrations/092a_container_image_identity_support_current_view.sql": "011766e601f76cfd23d5c0ed765b72f416faff748bd252478ca26edf7d0cd5bd",
+	"internal/storage/postgres/migrations/168_webhook_refresh_triggers_claim_fencing.sql":         "67f9b9e1af559735d3ed01f42109145f7bfe383c9480b4bf20d5d29fa80bb4f0",
+}
+
+var legDispatchSources = []string{
+	"internal/query/incident/handler.go",
+	"internal/query/incident/scope.go",
+	"internal/query/incident/answer.go",
+	"internal/query/incident/capabilities.go",
+	"internal/query/incident/context_read_admission.go",
+	"internal/query/incident/store/access.go",
+	"internal/query/incident/store/context.go",
+	"internal/query/incident/store/review.go",
+	"internal/query/incident/store/routing.go",
+	"internal/query/incident/store/runtime.go",
+	"internal/query/supply/chain/container_images.go",
+	"internal/query/serve_router.go",
+	"internal/query/serve_adapters_data.go",
+	"internal/query/incident_alias.go",
+}
+
+const (
+	pinnedParentVersion    = "v0.0.0-20261204204624-96d23482bb2d"
+	pinnedCoreserveVersion = "v0.8.2"
+)
+
+func TestPinnedDispatchSourcesPresent(t *testing.T) {
+	if len(pinnedCensusSources) != 41 {
+		t.Errorf("pinnedCensusSources has %d files, want 41", len(pinnedCensusSources))
+	}
+	for _, rel := range legDispatchSources {
+		if _, ok := pinnedCensusSources[rel]; !ok {
+			t.Errorf("%s is a leg-dispatch source but has no digest pin", rel)
+		}
+	}
+}
+
+func TestPinnedCensusSource(t *testing.T) {
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}} {{.Version}}", "github.com/eshu-hq/eshu/go").Output()
+	if err != nil {
+		t.Fatalf("locate the linked core module: %v", err)
+	}
+	dir, version, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+	if version != pinnedParentVersion {
+		t.Fatalf("parent module = %s, pinned %s: re-census grants.go and re-pin this file", version, pinnedParentVersion)
+	}
+	out, err = exec.Command("go", "list", "-m", "-f", "{{.Version}}", "github.com/eshu-hq/eshu/go/coreserve").Output()
+	if err != nil {
+		t.Fatalf("locate the linked coreserve module: %v", err)
+	}
+	if got := strings.TrimSpace(string(out)); got != pinnedCoreserveVersion {
+		t.Fatalf("coreserve = %s, pinned %s: re-census grants.go and re-pin this file", got, pinnedCoreserveVersion)
+	}
+	for rel, want := range pinnedCensusSources {
+		src, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatalf("read %s: %v", rel, err)
+		}
+		sum := sha256.Sum256(src)
+		if got := hex.EncodeToString(sum[:]); got != want {
+			t.Errorf("%s at %s = %s, pinned %s: re-census grants.go against the new SQL", rel, version, got, want)
+		}
+	}
+}
