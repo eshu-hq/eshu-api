@@ -71,10 +71,12 @@ type findingsReaderRuntime struct {
 // too), the package-registry reader's check validates the
 // thirteen-term prefix, the content reader's validates the
 // fourteen-term prefix, the semantic search reader's validates the
-// fifteen-term prefix, the Wave 2 manifest reader's validates the
-// sixteen-term prefix, the Wave 2 correlations reader's validates the
-// seventeen-term prefix, the Wave 2 incident reader's validates the
-// eighteen-term prefix, and the codeowners reader's nineteen-term
+// fifteen-term prefix, the work-item evidence reader's validates the
+// sixteen-term prefix, the service-catalog reader's validates the
+// seventeen-term prefix, the Wave 2 manifest reader's validates the
+// eighteen-term prefix, the Wave 2 correlations reader's validates the
+// nineteen-term prefix, the Wave 2 incident reader's validates the
+// twenty-term prefix, and the codeowners reader's twenty-one-term
 // check is the final full sum.
 func newFindingsReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *findingsReaderRuntime {
 	if log == nil {
@@ -135,10 +137,10 @@ func (rt *findingsReaderRuntime) findingsPrimaryLine(own int) []primaryLineTerm 
 //  2. Validate the joint primary-line demand of every primary-line pool
 //     the boot opened plus this one. Overflow refuses the boot. This lane
 //     is the twelfth term, so it validates the twelve-term prefix; the
-//     package-registry, content, semantic search, and Wave 2
-//     manifest/correlations/incident readers open after it, and the
-//     codeowners reader opens last and validates the full nineteen-term
-//     sum.
+//     package-registry, content, semantic search, work-item evidence,
+//     service-catalog, and Wave 2 manifest/correlations/incident
+//     readers open after it, and the codeowners reader opens last and
+//     validates the full twenty-one-term sum.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting

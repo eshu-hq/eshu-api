@@ -12,10 +12,11 @@
 // and joins it as the twelfth primary-line poolbudget term (the
 // package-registry reader opens after it as the thirteenth, the
 // content reader as the fourteenth, the semantic search reader as the
-// fifteenth, Wave 2's manifest reader as the sixteenth, Wave 2's
-// correlations reader as the seventeenth, Wave 2's incident reader as
-// the eighteenth, and the codeowners reader as the nineteenth and
-// final), is
+// fifteenth, the work-item evidence reader as the sixteenth, the
+// service-catalog reader as the seventeenth, Wave 2's manifest reader
+// as the eighteenth, Wave 2's correlations reader as the nineteenth,
+// Wave 2's incident reader as the twentieth, and the codeowners reader
+// as the twenty-first and final), is
 // cmd/eshu-api/findings_reader_boot.go. findings_boot.go hands the
 // handle to the findings mux. This package serves only behind the six
 // findings compute flags, dark by default.

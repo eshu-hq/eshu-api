@@ -9,7 +9,7 @@
 //
 // PrimaryLine is the single source of the live primary-line inputs
 // (primary.go), and PrimaryPerReplicaShare is the per-replica demand
-// they admit, which nineteen consumers split: the authwrite pool family,
+// they admit, which twenty-one consumers split: the authwrite pool family,
 // the adminwrite pool family, the delta-union reader pool
 // (internal/deltaunionread), the collector-failure reader pool
 // (internal/failureread), the supply-chain reader pool
@@ -23,13 +23,16 @@
 // (internal/findingsread), the package-registry reader pool
 // (internal/packageregistryread), the content reader pool
 // (internal/contentread), the semantic search reader pool
-// (internal/searchread; 2 at its default), the manifest reader pool
-// (internal/manifestread; 2 at its default), the correlations reader
-// pool (internal/correlationsread; 2 at its default), the incident
-// reader pool (internal/incidentread; 2 at its default), and, as the
-// nineteenth and final term, the codeowners reader pool
-// (internal/codeownersread; 2 at its default, making the boot's full
-// default sum 65, inside the 124 share). The other reader lanes
+// (internal/searchread; 2 at its default), the work-item evidence
+// reader pool (internal/workitemread; 2 at its default), the
+// service-catalog reader pool (internal/servicecatalogread; 2 at its
+// default), the manifest reader pool (internal/manifestread; 2 at its
+// default), the correlations reader pool (internal/correlationsread;
+// 2 at its default), the incident reader pool (internal/incidentread;
+// 2 at its default), and, as the twenty-first and final term, the
+// codeowners reader pool (internal/codeownersread; 2 at its default,
+// making the boot's full default sum 69, inside the 124 share). The
+// other reader lanes
 // (internal/adminread, internal/authread) size their replica line
 // with the same Budget and their own inputs.
 //
@@ -51,18 +54,20 @@
 // code-content reader pool, the status reader pool, the impact reader
 // pool, the repositories reader pool, the findings reader pool, the
 // package-registry reader pool, the content reader pool, the semantic
-// search reader pool, the manifest reader pool, the correlations reader
-// pool, the incident reader pool, and the codeowners reader pool split
-// the same share too, 2 each at their defaults except delta-union's 3.
-// At full sibling defaults the nineteen consumers therefore demand
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 65
-// per replica (PrimaryDefaultDemand), leaving 59 per replica to spare
-// on the 124 share (882 of 1000 server connections across 1 + 1
+// search reader pool, the work-item evidence reader pool, the
+// service-catalog reader pool, the manifest reader pool, the
+// correlations reader pool, the incident reader pool, and the
+// codeowners reader pool split the same share too, 2 each at their
+// defaults except delta-union's 3. At full sibling defaults the
+// twenty-one consumers therefore demand
+// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 69
+// per replica (PrimaryDefaultDemand), leaving 55 per replica to spare
+// on the 124 share (890 of 1000 server connections across 1 + 1
 // replicas). Next to the twelve auth pools at the defaults the joint
 // check admits at most 98 adminwrite connections per replica (26 + 98 =
 // 124, 26 + 99 refuses). A second steady replica (2 + 1 surge) cuts the
-// share to (1000 - 692 - 60) / 3 = 82, which still fits all nineteen
-// consumers at their defaults (65 of 82, 947 of 1000 server
+// share to (1000 - 692 - 60) / 3 = 82, which still fits all twenty-one
+// consumers at their defaults (69 of 82, 959 of 1000 server
 // connections).
 //
 // These inputs describe the ops-qa primary line as of 2026-12-05;

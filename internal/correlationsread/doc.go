@@ -37,7 +37,8 @@
 //     on fact_records.payload. grants_pin_test.go digest-pins every core
 //     file the census rests on and asserts both module versions by name.
 //
-// Pool budget: DefaultMaxConns = 2 (internal/poolbudget: seventeenth term
-// via Wave 2 reservePrimaryLinePool; 65 of 124 per replica across all
-// nineteen primary-line consumers, 59 spare on ops-qa).
+// Pool budget: DefaultMaxConns = 2 (internal/poolbudget: nineteenth term
+// via Wave 2 reservePrimaryLinePool; 69 of 124 per replica across all
+// twenty-one primary-line consumers, 55 spare, 890 of 1000 on 1+1
+// replicas, 959 of 1000 on 2+1 replicas on ops-qa).
 package correlationsread

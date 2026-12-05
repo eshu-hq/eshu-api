@@ -101,6 +101,13 @@ QueryProfile are handler behavior OUT of every pin.
 | `GET /api/v0/service-catalog/correlations` | `ListServiceCatalogCorrelations`, `ListServiceCatalogLocalDescriptorEvidence`, `MatchRepositories` |
 | `GET /api/v0/codeowners/ownership` | `Run`, `RunSingle`, `ListServiceCatalogCorrelations` (ownership-scoped re-declaration) |
 
+## Dark local compute overrides
+
+Two of the 15 W8b-narrow routes also carry dark, flag-gated local compute paths (default OFF; OFF keeps the versioned forward transport above byte-for-byte, and foreign credential classes still relay even when ON):
+
+- `GET /api/v0/work-items/evidence` (`#313`, `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`): see `contracts/work-items-compute.md` and `docs/decisions/work-items-census.md`.
+- `GET /api/v0/service-catalog/correlations` (`#276`, `ESHU_API_SERVICE_CATALOG_COMPUTE`): see `contracts/service-catalog-compute.md` and `docs/decisions/service-catalog-census.md`.
+
 ## Relay posture
 
 Shared-key callers terminate on the native lane; foreign credential
@@ -152,8 +159,9 @@ flag-gated local compute handlers behind the untouched `w8bNarrowReadGate`
   `cmd/eshu-api/codeowners_boot.go` over the shared
   `graphread.QueryRunner` and the dedicated primary-pinned
   `internal/codeownersread` pool (11 column `SELECT` grants across
-  `fact_records`, `ingestion_scopes`, and `scope_generations`, 19th and
-  final `poolbudget` term `63 -> 65 <= 124`, 59 spare). Flag ON enforces
+  `fact_records`, `ingestion_scopes`, and `scope_generations`, 21st and
+  final `poolbudget` term `67 -> 69 <= 124`, 55 spare, 890 of 1000 on
+  1+1 replicas, 959 of 1000 on 2+1 replicas). Flag ON enforces
   mandatory dual-store readiness (`s.core != nil && library != nil &&
   graphReady && dbReady`), answering dest local `503` (no `Retry-After`)
   whenever either store or the core origin is unready, and bounds each

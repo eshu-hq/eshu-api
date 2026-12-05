@@ -184,37 +184,53 @@ the default ceiling as the fifteenth term of the same joint
 primary-line check (57 across the fifteen-term prefix against the 124
 share; its check validates that fifteen-term prefix), and reuses an
 earlier lane's providers, the content reader's included, before
+building its own. The work-item evidence reader pool
+(`eshu-hq/eshu-api#313`, `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE` on with
+a blank or `production` `ESHU_QUERY_PROFILE`, a shared key, and a set
+`ESHU_API_WORK_ITEMS_READ_DSN`) registers as `work_items_read`, adds 2
+at the default ceiling as the sixteenth term of the same joint
+primary-line check (59 across the sixteen-term prefix against the 124
+share; its check validates that sixteen-term prefix), and reuses an
+earlier lane's providers before building its own. The service-catalog
+reader pool (`eshu-hq/eshu-api#276`, `ESHU_API_SERVICE_CATALOG_COMPUTE`
+on with a blank or `production` `ESHU_QUERY_PROFILE`, a shared key, and
+a set `ESHU_API_SERVICE_CATALOG_READ_DSN`) registers as
+`service_catalog_read`, adds 2 at the default ceiling as the
+seventeenth term of the same joint primary-line check (61 across the
+seventeen-term prefix against the 124 share; its check validates that
+seventeen-term prefix), and reuses an earlier lane's providers before
 building its own. The Wave 2 manifest reader pool
 (`eshu-hq/eshu-api#268`, `ESHU_API_MANIFEST_COMPUTE` on with a shared
 key and a set `ESHU_API_MANIFEST_READ_DSN`) registers as
 `manifest_read`, adds 2 at the default ceiling via
-`reservePrimaryLinePool` as the sixteenth term (59 across the
-sixteen-term prefix against the 124 share; its check validates that
-sixteen-term prefix), and reuses an earlier lane's providers before
+`reservePrimaryLinePool` as the eighteenth term (63 across the
+eighteen-term prefix against the 124 share; its check validates that
+eighteen-term prefix), and reuses an earlier lane's providers before
 building its own. The Wave 2 correlations reader pool
 (`eshu-hq/eshu-api#244`, `#246`, `ESHU_API_KUBERNETES_COMPUTE` or
 `ESHU_API_OBSERVABILITY_COMPUTE` on with a shared key and a set
 `ESHU_API_CORRELATIONS_READ_DSN`) registers as `correlations_read`,
 adds 2 at the default ceiling via `reservePrimaryLinePool` as the
-seventeenth term (61 across the seventeen-term prefix against the 124
-share; its check validates that seventeen-term prefix), and reuses an
+nineteenth term (65 across the nineteen-term prefix against the 124
+share; its check validates that nineteen-term prefix), and reuses an
 earlier lane's providers before building its own. The Wave 2 incident
 reader pool (`eshu-hq/eshu-api#233`, `ESHU_API_INCIDENT_COMPUTE` on
 with a shared key and a set `ESHU_API_INCIDENT_READ_DSN`) registers as
 `incident_read`, adds 2 at the default ceiling via
-`reservePrimaryLinePool` as the eighteenth term (63 across the
-eighteen-term prefix against the 124 share; its check validates that
-eighteen-term prefix), and reuses an earlier lane's providers before
+`reservePrimaryLinePool` as the twentieth term (67 across the
+twenty-term prefix against the 124 share; its check validates that
+twenty-term prefix), and reuses an earlier lane's providers before
 building its own. The codeowners reader pool
 (`eshu-hq/eshu-api#205`, `ESHU_API_CODEOWNERS_COMPUTE` on with an
 enforcement source and a set `ESHU_API_CODEOWNERS_READ_DSN`) registers
-as `codeowners_read`, adds 2 at the default ceiling as the nineteenth
-and final term of the same joint primary-line check (65 of 124 at full
-sibling defaults, leaving 59 spare; it validates the full
-nineteen-term sum), and reuses an earlier lane's providers, the
-findings, package-registry, content, semantic search, Wave 2 manifest,
-Wave 2 correlations, and Wave 2 incident readers' included, before
-building its own.
+as `codeowners_read`, adds 2 at the default ceiling as the twenty-first
+and final term of the same joint primary-line check (69 of 124 at full
+sibling defaults, leaving 55 spare, 890 of 1000 across 1 + 1 replicas,
+and 959 of 1000 across 2 + 1 replicas with 69 <= 82; it validates the
+full twenty-one-term sum), and reuses an earlier lane's providers, the
+findings, package-registry, content, semantic search, work-item
+evidence, service-catalog, Wave 2 manifest, Wave 2 correlations, and
+Wave 2 incident readers' included, before building its own.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity
@@ -791,6 +807,33 @@ with `library_ready`, or one error line naming the missing piece
 with blank embedder, or `missing` reader items). Its gauges and
 `eshu_api_db_pool_connect_failures_total` register under
 `pool="search_read"`.
+
+The flag-on work-item evidence (`ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`,
+`eshu-hq/eshu-api#313`, `GET /api/v0/work-items/evidence`, family
+`work_items`) and service-catalog correlations
+(`ESHU_API_SERVICE_CATALOG_COMPUTE`, `eshu-hq/eshu-api#276`,
+`GET /api/v0/service-catalog/correlations`, family `service_catalog`)
+lanes execute exact `GET`/`HEAD` in the pinned `coreserve` mux for
+shared-key callers (matching Go's `GET` pattern parity with core);
+trailing-slash `GET`/`HEAD .../` reach the pinned `coreserve` mux and
+answer `404` matching core's exact-path mount; `GET`/`HEAD` subpaths
+beyond `/` (e.g. `/extra`) answer `404` locally for shared-key callers
+with zero library and zero core contact; foreign credentials (scoped/OIDC
+bearer, browser session cookies) relay to core at `w8bNarrowReadGate`
+(including on `GET`/`HEAD` subpaths beyond `/`) with zero local library
+contact; and non-`GET`/non-`HEAD` methods (`POST`, `PUT`, `OPTIONS`) do
+not match the `GET` pattern on `w8bNarrowWave` and fall through to the
+generic `/api/` core relay (identical to flag-OFF, never invoking the
+local library). On the native lane, dispatch records `local_ok` for non-`503`
+library answers, `local_503` on missing core origin or unconfigured/unready
+reader (no `Retry-After`), `local_retryable_503` carrying `Retry-After: 1`
+only when the `30s` request budget expires with nothing written by the
+library (any status written by the pinned library on context deadline, for
+example `500`, passes through unchanged with no `Retry-After`), and
+`denied` on the family authorizer's deny branch. Their store spans are
+`work item read` and `service catalog read` `postgresql/read` spans, and
+their pool stats and connect failures register under
+`pool="work_items_read"` and `pool="service_catalog_read"`.
 Shutdown drain (`eshu-hq/eshu-api#499`) logs at most four kinds of
 line, all closed vocabularies or integers (no DSN, key, or error
 text). `eshu-api drain started` (info) carries `signal` (`SIGTERM`,
@@ -808,7 +851,7 @@ three, since no request was forced.
 began), `abandoned_requests` (still running after the 5 s settle), and
 `drain_budget_ms`; the process then exits `1`. `eshu-api pool close
 timed out` (error) carries `pool` (`otel_providers`, `auth_library_pools`,
-`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `findings_read_pool`, `content_read_pool`, `search_read_pool`, `codeowners_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
+`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `findings_read_pool`, `content_read_pool`, `search_read_pool`, `work_items_read_pool`, `service_catalog_read_pool`, `codeowners_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
 within the 5 s bound. `auth_library_pools` is the auth library session,
 audit, admin read, session write, identity login, identity write, admin write, provider write, provider read, provider probe, SAML login, and OAuth login pools, opened only with `ESHU_API_AUTH_COMPUTE` on
 and one of their DSNs set; it closes last, because pools close in reverse open order and

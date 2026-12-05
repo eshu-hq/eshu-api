@@ -68,9 +68,18 @@ import (
 // inventory, incident context, SSM host inventory, service catalog
 // correlation, and codeowners ownership (see
 // contracts/w8b-narrow-termination.md for the pin table). Each pin
-// carries no transport constructor by design: dest serves the reads
-// through the versioned forward transport only, and any other backend
-// pairing needs a new arbiter ruling. Handler behavior stays
+// carries no transport constructor by design: when its dark local
+// compute flag is off (the default for all 15 routes), dest serves the
+// read through the versioned forward transport only, and any other
+// backend pairing needs a new arbiter ruling. Two routes carry dark local
+// compute flags (`ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE` for
+// GET /api/v0/work-items/evidence in api/workitem_compute.go and
+// `ESHU_API_SERVICE_CATALOG_COMPUTE` for
+// GET /api/v0/service-catalog/correlations in
+// api/servicecatalog_compute.go, sharing api/w8b_pg_compute.go),
+// dispatched via w8bNarrowWaveTerminal (see
+// contracts/work-items-compute.md and
+// contracts/service-catalog-compute.md). Handler behavior stays
 // satellite-side and unpinned: grant checks, fixed failure messages,
 // packet bounds, QueryProfile. This lane cites no other pin, and no
 // other family may cite these pins.

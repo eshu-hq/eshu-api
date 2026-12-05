@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package servicecatalogread owns the service-catalog correlations reader
+// pool and the least-privilege grant manifest of its role
+// (eshu-hq/eshu-api#276; record docs/decisions/service-catalog-census.md):
+// one pool for GET /api/v0/service-catalog/correlations, handed to the
+// pinned coreserve.NewCoreServeMux as CoreServeDeps.DB, which builds core's
+// CatalogHandler from it with Graph nil. No boot wiring lives here: the
+// boot step is cmd/eshu-api/servicecatalog_boot.go. It opens this pool
+// only when ESHU_API_SERVICE_CATALOG_COMPUTE is on, ESHU_QUERY_PROFILE is
+// blank or production, a shared key is configured, and the DSN is set.
+// Before opening it, the boot checks the seventeenth primary-line poolbudget
+// term (after the work-item evidence reader, validating the 61-of-124
+// prefix ahead of Wave 2's manifest, correlations, and incident readers and
+// the twenty-first and final codeowners reader, whose full default sum is
+// 69 of 124 with 55 spare, 890 of 1000 on 1+1 replicas, and 959 of 1000 on
+// 2+1 replicas); after opening it, the boot
+// probes the role and builds the mux only after a compatible probe. This
+// package serves only behind that flag, dark by default.
+//
+// The reads themselves are core's: the library mux runs core's service
+// catalog handler at the pinned parent, so this package keeps no copy of
+// any query. What the host owns here:
+//
+//   - The pool. One lazily connecting, primary-pinned *sql.DB opened
+//     through adminwrite.OpenPinnedWith, so the superuser, standby, and
+//     read-only refusals and the forced search_path=public have one
+//     implementation. Every statement emits one "service catalog read"
+//     postgresql/read span (codeflowread's connector shape). Connect
+//     errors are a ConnectError with fixed text and a closed reason,
+//     counted by the boot on the service_catalog_read pool label.
+//   - The grant manifest (Grants) and boot probe (Probe). coreserve
+//     v0.8.2 exports no service-catalog read manifest, so the rows are
+//     dest-authored in core's grant vocabulary: column SELECT on
+//     fact_records (7 columns, explicitly including source_uri so local
+//     descriptor evidence never silently degrades), ingestion_scopes
+//     (4 columns, including payload and scope_kind for non-canonical
+//     repository_id matching), and scope_generations (3 columns), plus
+//     USAGE on schema public. Probe validates both fact_records.payload
+//     and ingestion_scopes.payload as pg_catalog.jsonb and never queries
+//     eshu_schema_migrations. grants_pin_test.go digest-pins every core
+//     file the census rests on.
+package servicecatalogread

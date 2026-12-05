@@ -32,7 +32,7 @@ const (
 // applyCodeownersCompute reads ESHU_API_CODEOWNERS_COMPUTE once at
 // boot and wires the lane. It runs after applyWaveComputeLanes (and
 // applyCapabilitiesCompute); its reader pool (codeowners_reader_boot.go)
-// is the nineteenth and final primary-line term.
+// is the twenty-first and final primary-line term.
 func applyCodeownersCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source codeownersReaderSource, chains *supplyChainChainSource, log *slog.Logger) error {
 	on := api.CodeownersComputeEnabled(getenv)
 	srv.WithCodeownersCompute(on)

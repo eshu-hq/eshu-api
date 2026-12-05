@@ -39,10 +39,10 @@ const (
 // manifest/correlations/incident, and codeowners lanes; its reader pool
 // (package_registry_reader_boot.go) is the thirteenth primary-line
 // term, so its joint check validates the thirteen-term prefix (content
-// validates fourteen, semantic search fifteen, Wave 2 manifest
-// sixteen, Wave 2 correlations seventeen, Wave 2 incident eighteen)
-// and the codeowners reader's nineteen-term check is the final
-// full-sum validation. The
+// validates fourteen, semantic search fifteen, work-item evidence
+// sixteen, service-catalog seventeen, Wave 2 manifest eighteen, Wave 2
+// correlations nineteen, Wave 2 incident twenty) and the codeowners
+// reader's twenty-one-term check is the final full-sum validation. The
 // vehicle added the lane without flipping a route; all seven routes
 // are now flipped through packageRegistryWaveTerminal, so with the
 // flag ON the family answers locally and nothing in it forwards for

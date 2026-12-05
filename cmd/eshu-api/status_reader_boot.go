@@ -70,7 +70,7 @@ type statusReaderRuntime struct {
 // seams. It must be built after the code-stores runtime, whose
 // content pool it budgets with, and before the impact reader
 // lane, whose joint check extends toward the codeowners lane's
-// final nineteen-term full-sum validation; this lane validates its
+// final twenty-one-term full-sum validation; this lane validates its
 // nine-term prefix.
 func newStatusReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *statusReaderRuntime {
 	if log == nil {
@@ -104,9 +104,10 @@ func (rt *statusReaderRuntime) source() (*statusReader, []string, error) {
 //     reader, supply-chain suppression writer, code-flow reader,
 //     code-content reader — plus this one. Overflow refuses the
 //     boot. The impact, repositories, findings, package-registry,
-//     content, semantic search, Wave 2 manifest/correlations/incident,
-//     and codeowners readers open after this lane toward the full
-//     nineteen-term demand; this check validates its nine-term prefix,
+//     content, semantic search, work-item evidence, service-catalog,
+//     Wave 2 manifest/correlations/incident, and codeowners readers
+//     open after this lane toward the full twenty-one-term demand;
+//     this check validates its nine-term prefix,
 //     as every earlier opener validated its own.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.

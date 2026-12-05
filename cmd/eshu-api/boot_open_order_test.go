@@ -24,9 +24,11 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
 	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
 	"github.com/eshu-hq/eshu-api/internal/searchread"
+	"github.com/eshu-hq/eshu-api/internal/servicecatalogread"
 	"github.com/eshu-hq/eshu-api/internal/statusread"
 	"github.com/eshu-hq/eshu-api/internal/supplyread"
 	"github.com/eshu-hq/eshu-api/internal/supplywrite"
+	"github.com/eshu-hq/eshu-api/internal/workitemread"
 )
 
 // bootOpenOrderLane is one primary-line reader lane in build() open
@@ -65,6 +67,8 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 	{"package registry reader", api.PackageRegistryComputeEnvVar, packageregistryread.DSNEnv, packageregistryread.MaxConnsEnv, "package_registry_read", nil},
 	{"content reader", api.ContentFilesReadComputeEnvVar, contentread.DSNEnv, contentread.MaxConnsEnv, "content_read", nil},
 	{"search reader", api.SemanticSearchComputeEnvVar, searchread.DSNEnv, searchread.MaxConnsEnv, "search_read", nil},
+	{"work-item evidence reader", api.WorkItemEvidenceComputeEnvVar, workitemread.DSNEnv, workitemread.MaxConnsEnv, "work_items_read", nil},
+	{"service-catalog reader", api.ServiceCatalogComputeEnvVar, servicecatalogread.DSNEnv, servicecatalogread.MaxConnsEnv, "service_catalog_read", nil},
 	{"manifest reader", api.ManifestComputeEnvVar, manifestread.DSNEnv, manifestread.MaxConnsEnv, "manifest_read", nil},
 	{"correlations reader", api.KubernetesComputeEnvVar, correlationsread.DSNEnv, correlationsread.MaxConnsEnv, "correlations_read", nil},
 	{"incident reader", api.IncidentComputeEnvVar, incidentread.DSNEnv, incidentread.MaxConnsEnv, "incident_read", nil},

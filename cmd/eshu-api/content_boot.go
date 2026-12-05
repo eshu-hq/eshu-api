@@ -68,9 +68,10 @@ type contentMuxBuilder func(getenv func(string) string, apiKey string, db *sql.D
 // and before the semantic search, Wave 2 manifest/correlations/incident,
 // and codeowners lanes; its pool joins the primary line as the
 // fourteenth term, so its joint check validates the fourteen-term
-// prefix ahead of search (fifteenth), Wave 2 manifest (sixteenth),
-// Wave 2 correlations (seventeenth), Wave 2 incident (eighteenth), and
-// codeowners (nineteenth and final full-sum validation).
+// prefix ahead of search (fifteenth), work-item evidence (sixteenth),
+// service-catalog (seventeenth), Wave 2 manifest (eighteenth), Wave 2
+// correlations (nineteenth), Wave 2 incident (twentieth), and
+// codeowners (twenty-first and final full-sum validation).
 //
 //   - Every flag OFF (default): only the seven flags are read; the
 //     pool source and the mux builder are never called, and every

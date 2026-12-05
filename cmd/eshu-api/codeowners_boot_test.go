@@ -222,29 +222,31 @@ func TestBuildCodeownersMuxRefusesNilDependencies(t *testing.T) {
 	}
 }
 
-// TestCodeownersReaderNineteenTermBoundary pins the full nineteen-term
+// TestCodeownersReaderTwentyOneTermBoundary pins the full twenty-one-term
 // primary-line sum at the 124 share and refuses at 126.
-func TestCodeownersReaderNineteenTermBoundary(t *testing.T) {
+func TestCodeownersReaderTwentyOneTermBoundary(t *testing.T) {
 	t.Parallel()
 	t.Run("124 passes", func(t *testing.T) {
 		t.Parallel()
 		rt, b, logs, _ := newTestCodeownersReaderRuntime(t, codeownersReaderEnv(nil))
 		contentPredecessors{
-			auth: 4, writer: 85, delta: 3, collector: 2, supply: 2,
+			auth: 4, writer: 81, delta: 3, collector: 2, supply: 2,
 			suppression: 2, codeFlow: 2, codeContent: 2, status: 2,
 			impact: 2, repositories: 2, findings: 2, packageRegistry: 2,
 		}.attach(t, b)
 		b.contentReader = &contentReaderRuntime{db: statusFakePool(t, 2)}
 		b.searchReader = &searchReaderRuntime{db: statusFakePool(t, 2)}
+		b.workItemReader = &workItemReaderRuntime{db: statusFakePool(t, 2)}
+		b.serviceCatalogReader = &serviceCatalogReaderRuntime{db: statusFakePool(t, 2)}
 		b.wavePrimaryPools = []primaryLineTerm{
 			{name: "manifest reader", conns: 2},
 			{name: "correlations reader", conns: 2},
 			{name: "incident reader", conns: 2},
 		}
-		// 4 + 85 + 3 + 2*16 = 124
+		// 4 + 81 + 3 + 2*18 = 124
 		reader, missing, err := rt.source()
 		if err != nil || reader == nil || len(missing) != 0 {
-			t.Fatalf("source = (%v, %v, %v), want 19-term sum of 124 to pass", reader, missing, err)
+			t.Fatalf("source = (%v, %v, %v), want 21-term sum of 124 to pass", reader, missing, err)
 		}
 		want := fmt.Sprintf(`"primary_line_total":%d}`, poolbudget.PrimaryLine(124).Total())
 		if !strings.Contains(logs.String(), want) {
@@ -255,12 +257,14 @@ func TestCodeownersReaderNineteenTermBoundary(t *testing.T) {
 		t.Parallel()
 		rt, b, _, opens := newTestCodeownersReaderRuntime(t, codeownersReaderEnv(nil))
 		contentPredecessors{
-			auth: 4, writer: 87, delta: 3, collector: 2, supply: 2,
+			auth: 4, writer: 83, delta: 3, collector: 2, supply: 2,
 			suppression: 2, codeFlow: 2, codeContent: 2, status: 2,
 			impact: 2, repositories: 2, findings: 2, packageRegistry: 2,
 		}.attach(t, b)
 		b.contentReader = &contentReaderRuntime{db: statusFakePool(t, 2)}
 		b.searchReader = &searchReaderRuntime{db: statusFakePool(t, 2)}
+		b.workItemReader = &workItemReaderRuntime{db: statusFakePool(t, 2)}
+		b.serviceCatalogReader = &serviceCatalogReaderRuntime{db: statusFakePool(t, 2)}
 		b.wavePrimaryPools = []primaryLineTerm{
 			{name: "manifest reader", conns: 2},
 			{name: "correlations reader", conns: 2},
@@ -268,7 +272,7 @@ func TestCodeownersReaderNineteenTermBoundary(t *testing.T) {
 		}
 		// 124 + 2 = 126 > 124
 		_, _, err := rt.source()
-		want := "+ content reader 2 + search reader 2 + manifest reader 2 + correlations reader 2 + incident reader 2 + codeowners reader 2"
+		want := "+ content reader 2 + search reader 2 + work-item evidence reader 2 + service-catalog reader 2 + manifest reader 2 + correlations reader 2 + incident reader 2 + codeowners reader 2"
 		if err == nil || !strings.Contains(err.Error(), want) || opens.Load() != 0 {
 			t.Fatalf("err = %v (opens %d), want refusal naming %q before open", err, opens.Load(), want)
 		}
