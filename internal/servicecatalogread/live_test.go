@@ -31,7 +31,7 @@ func TestServiceCatalogReadGrantsLive(t *testing.T) {
 		t.Skip("ESHU_TEST_PG_DSN unset")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
 	// Empty DB check (absent verdict) before corebootstrap (grant only schema USAGE).

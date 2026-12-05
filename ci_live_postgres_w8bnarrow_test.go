@@ -42,7 +42,7 @@ func TestLivePostgresW8bNarrowPGJobShape(t *testing.T) {
 		"set -euo pipefail",
 		"pkgs=(./cmd/eshu-api/ ./internal/workitemread/ ./internal/servicecatalogread/)",
 		`listing="$(go test -race "${pkgs[@]}" -list '^Test(WorkItem|ServiceCatalog).*Live$')"`,
-		`go test -race "${pkgs[@]}" -run '^Test(WorkItem|ServiceCatalog).*Live$' -count=1 -timeout 5m -v`,
+		`go test -race "${pkgs[@]}" -run '^Test(WorkItem|ServiceCatalog).*Live$' -count=1 -timeout 10m -v -p 1`,
 		"--- SKIP",
 	} {
 		if !strings.Contains(script, want) {

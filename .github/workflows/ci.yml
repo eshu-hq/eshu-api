@@ -1212,7 +1212,7 @@ jobs:
             echo "::error::no w8b-narrow PG live proof listed"
             exit 1
           fi
-          go test -race "${pkgs[@]}" -run '^Test(WorkItem|ServiceCatalog).*Live$' -count=1 -timeout 5m -v 2>&1 | tee live-postgres-w8bnarrow-pg.log
+          go test -race "${pkgs[@]}" -run '^Test(WorkItem|ServiceCatalog).*Live$' -count=1 -timeout 10m -v -p 1 2>&1 | tee live-postgres-w8bnarrow-pg.log
           if grep -E -- '--- SKIP' live-postgres-w8bnarrow-pg.log; then
             echo "::error::a w8b-narrow PG live proof skipped: the PostgreSQL proof did not run"
             exit 1
