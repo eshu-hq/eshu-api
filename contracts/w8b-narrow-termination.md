@@ -121,8 +121,8 @@ relay behind RequireAuth.
 
 `w8bNarrowWaveTerminal` (`api/wave_compute_terminal.go`) defaults every frozen
 entry to `serveW8bNarrowTerminated` and routes opted-in leaves to their
-flag-gated local compute handlers (all default OFF, keeping the core
-forward byte for byte when unset):
+flag-gated local compute handlers behind the untouched `w8bNarrowReadGate`
+(all default OFF, keeping the core forward byte for byte when unset):
 
 - **`GET /api/v0/dependencies`** (`eshu-hq/eshu-api#212`,
   `ESHU_API_DEPENDENCIES_COMPUTE`, default OFF): implemented in
@@ -133,6 +133,17 @@ forward byte for byte when unset):
   `coreserve` mux (or answers local 503 when unready, never falling back
   to core); `w8bNarrowReadGate` stays untouched so foreign credentials
   still relay explicitly and unauthenticated callers still receive the
-  standing dest 401. The other 14 frozen wave entries stay on
-  `serveW8bNarrowTerminated`. Rollback is unsetting
+  standing dest 401. Rollback is unsetting
   `ESHU_API_DEPENDENCIES_COMPUTE`.
+- **`GET /api/v0/graph/entities`** (`eshu-hq/eshu-api#229`,
+  `ESHU_API_GRAPH_ENTITIES_COMPUTE`, default OFF): implemented in
+  `api/graph_entities_compute.go` and wired in
+  `cmd/eshu-api/graph_entities_boot.go` over the shared Neo4j
+  `internal/graphread` runtime (`DB: nil`, zero PG, zero `poolbudget`
+  delta, 30 s end-to-end request budget, fail-closed local 503 when
+  unconfigured or `!graphReady`); foreign credential classes continue to
+  relay explicitly on `viaRelay` and credential-less / junk-cookie callers
+  keep the standing dest 401. Rollback is unsetting
+  `ESHU_API_GRAPH_ENTITIES_COMPUTE`.
+
+The other 13 frozen wave entries stay on `serveW8bNarrowTerminated`.

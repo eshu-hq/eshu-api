@@ -254,3 +254,41 @@ func TestForFindingsLaneAppliesSpanNameAndCallerDeadlinePolicy(t *testing.T) {
 	_, err = derived.Run(ctx, "MATCH (n) RETURN n", nil)
 	wantRawDeadline(t, err)
 }
+
+// TestForGraphEntitiesLaneAppliesSpanNameAndCallerDeadlinePolicy pins
+// the graph-entities lane derivation (#229): GraphEntitiesSpanName plus
+// core's caller-deadline policy, sharing the source's slots and
+// sessions without mutating the source runner.
+func TestForGraphEntitiesLaneAppliesSpanNameAndCallerDeadlinePolicy(t *testing.T) {
+	t.Parallel()
+
+	if GraphEntitiesSpanName != "graphread.graph_entities_query" {
+		t.Fatalf("GraphEntitiesSpanName = %q", GraphEntitiesSpanName)
+	}
+	var nilRunner *QueryRunner
+	if got := nilRunner.ForGraphEntitiesLane(); got != nil {
+		t.Fatalf("nil ForGraphEntitiesLane = %v, want nil", got)
+	}
+
+	src, err := NewSource(&fakeFactory{}, smallConfig(t))
+	if err != nil {
+		t.Fatalf("NewSource: %v", err)
+	}
+	base := src.QueryRunner()
+	derived := base.ForGraphEntitiesLane()
+	if derived == base || base.callerDeadlineRaw || base.storeSpanName() != ImpactSpanName {
+		t.Fatal("ForGraphEntitiesLane must return a new runner and leave the source unchanged")
+	}
+	if !derived.callerDeadlineRaw || derived.storeSpanName() != GraphEntitiesSpanName {
+		t.Fatalf("derived span %q policy %v, want %q with core caller-deadline policy",
+			derived.storeSpanName(), derived.callerDeadlineRaw, GraphEntitiesSpanName)
+	}
+	if derived.slots != src.query.slots || derived.sessions != base.sessions {
+		t.Fatal("derived runner must share the source's slots and sessions")
+	}
+
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	_, err = derived.Run(ctx, "MATCH (n) RETURN n", nil)
+	wantRawDeadline(t, err)
+}

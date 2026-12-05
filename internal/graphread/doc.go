@@ -20,9 +20,10 @@
 // flag that needs it is on (among them ESHU_API_DELTA_UNION_COMPUTE,
 // ESHU_API_IMPACT_COMPUTE, ESHU_API_SECRETS_IAM_COMPUTE,
 // ESHU_API_IAC_COMPUTE, ESHU_API_DEPENDENCIES_COMPUTE, and
-// ESHU_API_RUNTIME_DECLARATIONS_COMPUTE, all dark by default): with
-// every such flag off, this package is never loaded or opened, and it
-// has zero runtime effect.
+// ESHU_API_RUNTIME_DECLARATIONS_COMPUTE, and
+// ESHU_API_GRAPH_ENTITIES_COMPUTE, all dark by default): with every
+// such flag off, this package is never loaded or opened, and it has
+// zero runtime effect.
 // The delta route that mounts its runner adds request-level admission
 // and a 30 s deadline around the checker (api/delta_union_store.go);
 // the impact seam supplies its own whole-request budget
@@ -72,7 +73,7 @@
 // (WithCoreCallerDeadline); its two read-only MATCH ... RETURN
 // statements (ForwardCypher and reverseCypher) run behind the runtime
 // write-token scanner below and join the recorded-statement scanner
-// corpus (api/dependencies_parity_test.go). Dark merge needs no consent
+// corpus (api/dependencies_zero_test.go). Dark merge needs no consent
 // (flag OFF opens nothing); live flag-ON enablement is gated on recorded
 // owner sign-off extending the shared credential to this route and live
 // Neo4j proof per docs/decisions/dependencies-census.md, and the
@@ -90,6 +91,13 @@
 // ten-section epic #69 drive
 // (https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7439438246);
 // production is not granted and the Community caveat above still holds.
+//
+// GET /api/v0/graph/entities under ESHU_API_GRAPH_ENTITIES_COMPUTE
+// (eshu-hq/eshu-api#229) shares this runner through ForGraphEntitiesLane
+// for its two read-only queries (8-subquery facet counts plus optional
+// label-bounded list). Dark merge needs no consent (flag OFF opens
+// nothing); live enablement requires a recorded owner sign-off extending
+// the shared credential scope, and the Community caveat holds here too.
 //
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a

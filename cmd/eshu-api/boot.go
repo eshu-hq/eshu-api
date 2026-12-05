@@ -408,6 +408,12 @@ func (s *server) build() (*boot, error) {
 	if err := applySemanticSearchCompute(srv, os.Getenv, s.apiKey, b.searchReader.source, buildSearchMux, s.log); err != nil {
 		return fail(err)
 	}
+	// The graph-entities lane (#229) rides dark behind its own flag
+	// (cmd/eshu-api/graph_entities_boot.go): Neo4j-only over the shared
+	// graph source (zero PG, zero poolbudget delta).
+	if err := applyGraphEntitiesCompute(srv, os.Getenv, s.apiKey, graph, supplyChains, s.log); err != nil {
+		return fail(err)
+	}
 	// The Wave 2 route lanes (#268, #440, #244, #246, #233, #245, #431)
 	// ride dark behind per-route flags. ON with no leaf wirer leaves the
 	// handler nil and fail-closed at the seam (local 503, zero core

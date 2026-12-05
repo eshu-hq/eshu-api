@@ -114,6 +114,15 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_SEMANTIC_SEARCH_COMPUTE":    "1",
 		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER": "bogus",
 	},
+	// The graph-entities leg refuses on invalid graph config before any dial.
+	"graph entities": {
+		api.GraphEntitiesComputeEnvVar: "1",
+		"ESHU_GRAPH_BACKEND":           "neo4j",
+		"ESHU_API_GRAPH_READ_URI":      "bolt://127.0.0.1:7687",
+		"ESHU_API_GRAPH_READ_USERNAME": "reader",
+		"ESHU_API_GRAPH_READ_PASSWORD": "pw",
+		"ESHU_API_GRAPH_READ_DATABASE": "system",
+	},
 }
 
 // TestBootLaneRefusals pins the boot unwind per lane: with the lane

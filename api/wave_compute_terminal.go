@@ -30,6 +30,9 @@ func (s *Server) w8bNarrowWaveTerminal(entry w8bNarrowRoute) http.HandlerFunc {
 	if entry.Path == dependenciesPath {
 		return s.serveDependenciesRouted
 	}
+	if entry.Path == graphEntitiesPath {
+		return s.serveGraphEntitiesRouted
+	}
 	return s.waveComputeTerminal(entry.Method, entry.Path, s.serveW8bNarrowTerminated,
 		authorizeW8bNarrowSharedKey, w8bNarrowFamilyDenyMessage)
 }
