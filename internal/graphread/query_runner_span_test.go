@@ -103,3 +103,36 @@ func TestQueryRunner_WithSpanNameSharesTheSlots(t *testing.T) {
 		t.Fatalf("findings run after release: %v, want served on the shared slot", runErr)
 	}
 }
+
+// TestQueryRunner_ForRuntimeDeclarationsLane pins the runtime-declarations
+// derivation: fixed span name, raw caller-deadline policy, shared slots,
+// and nil receiver handling.
+func TestQueryRunner_ForRuntimeDeclarationsLane(t *testing.T) {
+	t.Parallel()
+
+	if RuntimeDeclarationsSpanName != "graphread.runtime_declaration_query" {
+		t.Fatalf("RuntimeDeclarationsSpanName = %q", RuntimeDeclarationsSpanName)
+	}
+	var nilRunner *QueryRunner
+	if got := nilRunner.ForRuntimeDeclarationsLane(); got != nil {
+		t.Fatalf("nil ForRuntimeDeclarationsLane = %v, want nil", got)
+	}
+
+	fake := &fakeFactory{rows: []map[string]any{{"repo_id": "r1"}}}
+	base := newTestQueryRunner(t, fake)
+	derived := base.ForRuntimeDeclarationsLane()
+	if derived == base {
+		t.Fatal("ForRuntimeDeclarationsLane must return a derived copy")
+	}
+	if !derived.callerDeadlineRaw || base.callerDeadlineRaw {
+		t.Fatalf("callerDeadlineRaw = (derived %v, base %v), want (true, false)", derived.callerDeadlineRaw, base.callerDeadlineRaw)
+	}
+	ctx, rec := withRecorder(context.Background())
+	if _, err := derived.Run(ctx, "MATCH (d:RuntimeDeclaration) RETURN d.repo_id AS repo_id", nil); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	spans := rec.Snapshot()
+	if len(spans) != 1 || spans[0].Name != RuntimeDeclarationsSpanName || spans[0].System != "neo4j" || spans[0].Operation != "read" {
+		t.Fatalf("spans = %+v, want one %s neo4j read span", spans, RuntimeDeclarationsSpanName)
+	}
+}

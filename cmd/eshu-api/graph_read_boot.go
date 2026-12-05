@@ -44,7 +44,12 @@ const graphReadPoolCloser = "graph_read"
 // https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7398694517,
 // which covers the QA environment only, not production. Its runner is
 // the shared QueryRunner with the findings span name and core's
-// caller-deadline policy, on the same slots.
+// caller-deadline policy, on the same slots. The runtime-declarations
+// lane (eshu-hq/eshu-api#440, ESHU_API_RUNTIME_DECLARATIONS_COMPUTE,
+// default OFF) asks through the same shared QueryRunner with
+// ForRuntimeDeclarationsLane() (QA-only consent recorded on epic #69,
+// https://github.com/eshu-hq/eshu-api/issues/69#issuecomment-7439438246;
+// production not granted).
 type graphReadRuntime struct {
 	b      *boot
 	getenv func(string) string
