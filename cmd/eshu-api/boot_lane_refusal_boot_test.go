@@ -85,6 +85,11 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_CONTENT_FILES_READ_COMPUTE": "1",
 		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER": "bogus",
 	},
+	// The capabilities lane refuses a broken scoped-token registry.
+	"capabilities": {
+		api.CapabilitiesComputeEnvVar: "1",
+		scopedTokensFileEnv:           "/nonexistent/scoped-tokens.json",
+	},
 }
 
 // TestBootLaneRefusals pins the boot unwind per lane: with the lane

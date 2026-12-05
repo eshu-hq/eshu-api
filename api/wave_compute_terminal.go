@@ -42,9 +42,14 @@ func (s *Server) w8aWaveComputeTerminal(entry w8aRoute) http.HandlerFunc {
 }
 
 // leafbWaveTerminal returns the terminal behind leafbWaveGate for one
-// Leaf B gated wave entry: Wave 2 compute routes switch per request on
-// their compute flag while every other row uses serveLeafBTerminated.
+// Leaf B gated wave entry: capabilities routes through its dark compute
+// switch (api/capabilities_compute.go), Wave 2 compute routes switch
+// per request on their compute flag, and every other row uses
+// serveLeafBTerminated.
 func (s *Server) leafbWaveTerminal(entry leafbRoute) http.HandlerFunc {
+	if entry.Path == capabilitiesPath {
+		return s.serveCapabilitiesRouted
+	}
 	return s.waveComputeTerminal(entry.Method, entry.Path, s.serveLeafBTerminated,
 		authorizeLeafBSharedKey, leafbFamilyDenyMessage)
 }
