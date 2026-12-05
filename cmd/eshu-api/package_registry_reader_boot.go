@@ -81,13 +81,14 @@ type packageRegistryReaderRuntime struct {
 // newPackageRegistryReaderRuntime returns a runtime over the production
 // seams. It must be built after the findings reader lane, whose pool
 // it budgets with, and before the content, semantic search, Wave 2
-// manifest/correlations/incident, and codeowners reader lanes: its
-// joint check validates the thirteen-term primary-line prefix (the
-// findings lane's twelve-term check becomes a prefix too), content
-// validates fourteen, semantic search fifteen, work-item evidence
-// sixteen, service-catalog seventeen, Wave 2 manifest eighteen, Wave 2
-// correlations nineteen, Wave 2 incident twenty, and the codeowners
-// reader's twenty-one-term check is the final full sum.
+// manifest/correlations/incident, codeowners, and compare reader
+// lanes: its joint check validates the thirteen-term primary-line
+// prefix (the findings lane's twelve-term check becomes a prefix too),
+// content validates fourteen, semantic search fifteen, work-item
+// evidence sixteen, service-catalog seventeen, Wave 2 manifest
+// eighteen, Wave 2 correlations nineteen, Wave 2 incident twenty,
+// codeowners twenty-one, and the compare reader's twenty-two-term
+// check is the final full sum.
 func newPackageRegistryReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *packageRegistryReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -149,10 +150,10 @@ func (rt *packageRegistryReaderRuntime) packageRegistryPrimaryLine(own int) []pr
 //     repositories reader, findings reader — plus this one.
 //     Overflow refuses the boot. This lane opens thirteenth, so it
 //     validates the thirteen-term prefix; the content, semantic
-//     search, work-item evidence, service-catalog, and Wave 2
-//     manifest/correlations/incident readers open after it, and the
-//     codeowners reader opens last and validates the full
-//     twenty-one-term sum.
+//     search, work-item evidence, service-catalog, Wave 2
+//     manifest/correlations/incident, and codeowners readers open
+//     after it, and the compare reader opens last and validates the
+//     full twenty-two-term sum.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting

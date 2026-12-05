@@ -71,13 +71,13 @@ type contentReaderRuntime struct {
 // newContentReaderRuntime returns a runtime over the production seams.
 // It must be built after the package-registry reader lane, whose pool
 // it budgets with, and before the semantic search, work-item evidence,
-// service-catalog, Wave 2 manifest/correlations/incident, and
-// codeowners reader lanes: its joint check validates the fourteen-term
+// service-catalog, Wave 2 manifest/correlations/incident, codeowners,
+// and compare reader lanes: its joint check validates the fourteen-term
 // primary-line prefix (the package-registry lane's thirteen-term check
 // becomes a prefix, search validates fifteen, work-item evidence
 // sixteen, service-catalog seventeen, Wave 2 manifest eighteen, Wave 2
-// correlations nineteen, Wave 2 incident twenty, and codeowners
-// twenty-one as final).
+// correlations nineteen, Wave 2 incident twenty, codeowners twenty-one,
+// and compare twenty-two as final).
 func newContentReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *contentReaderRuntime {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
@@ -103,8 +103,9 @@ func (rt *contentReaderRuntime) source() (*contentReader, []string, error) {
 
 // contentPrimaryLine returns the primary-line terms the boot opened
 // before this lane, in open order, plus this lane's ceiling last: the
-// fourteen-term prefix ahead of the semantic search, Wave 2 manifest
-// and incident, and codeowners lanes.
+// fourteen-term prefix ahead of the semantic search, work-item
+// evidence, service-catalog, Wave 2 manifest/correlations/incident,
+// codeowners, and compare lanes.
 func (rt *contentReaderRuntime) contentPrimaryLine(own int) []primaryLineTerm {
 	writers := 0
 	if m := rt.b.adminMutation; m != nil {
@@ -142,8 +143,9 @@ func (rt *contentReaderRuntime) contentPrimaryLine(own int) []primaryLineTerm {
 //     it validates the fourteen-term prefix; semantic search validates
 //     fifteen, work-item evidence sixteen, service-catalog seventeen,
 //     Wave 2's manifest reader eighteen, Wave 2's correlations reader
-//     nineteen, Wave 2's incident reader twenty, and the codeowners
-//     reader opens last and validates the full twenty-one-term sum.
+//     nineteen, Wave 2's incident reader twenty, codeowners twenty-one,
+//     and the compare reader opens last and validates the full
+//     twenty-two-term sum.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting

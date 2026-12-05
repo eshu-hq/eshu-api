@@ -38,7 +38,7 @@
 //     file the census rests on and asserts both module versions by name.
 //
 // Pool budget: DefaultMaxConns = 2 (internal/poolbudget: nineteenth term
-// via Wave 2 reservePrimaryLinePool; 69 of 124 per replica across all
-// twenty-one primary-line consumers, 55 spare, 890 of 1000 on 1+1
-// replicas, 959 of 1000 on 2+1 replicas on ops-qa).
+// via Wave 2 reservePrimaryLinePool; 71 of 124 per replica across all
+// twenty-two primary-line consumers, 53 spare, 894 of 1000 on 1+1
+// replicas, 965 of 1000 on 2+1 replicas on ops-qa).
 package correlationsread

@@ -108,9 +108,9 @@ func (rt *supplyChainReaderRuntime) source() (*supplyChainReader, []string, erro
 //     reader, repositories reader, findings reader, package-registry
 //     reader, content reader, semantic search reader, work-item
 //     evidence reader, service-catalog reader, Wave 2
-//     manifest/correlations/incident readers, and codeowners reader)
-//     extend this five-term prefix toward the full twenty-one-term
-//     demand; every earlier opener validates its own prefix.
+//     manifest/correlations/incident readers, codeowners reader, and
+//     compare reader) extend this five-term prefix toward the full
+//     twenty-two-term demand; every earlier opener validates its own prefix.
 //  3. Acquire telemetry: the auth library's, else the mutation
 //     runtime's, else the collector-failure reader's, else
 //     lane-owned providers whose closer is recorded. (The delta-union

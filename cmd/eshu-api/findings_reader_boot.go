@@ -76,7 +76,8 @@ type findingsReaderRuntime struct {
 // seventeen-term prefix, the Wave 2 manifest reader's validates the
 // eighteen-term prefix, the Wave 2 correlations reader's validates the
 // nineteen-term prefix, the Wave 2 incident reader's validates the
-// twenty-term prefix, and the codeowners reader's twenty-one-term
+// twenty-term prefix, the codeowners reader's validates the
+// twenty-one-term prefix, and the compare reader's twenty-two-term
 // check is the final full sum.
 func newFindingsReaderRuntime(b *boot, srv *api.Server, getenv func(string) string, log *slog.Logger) *findingsReaderRuntime {
 	if log == nil {
@@ -138,9 +139,9 @@ func (rt *findingsReaderRuntime) findingsPrimaryLine(own int) []primaryLineTerm 
 //     the boot opened plus this one. Overflow refuses the boot. This lane
 //     is the twelfth term, so it validates the twelve-term prefix; the
 //     package-registry, content, semantic search, work-item evidence,
-//     service-catalog, and Wave 2 manifest/correlations/incident
-//     readers open after it, and the codeowners reader opens last and
-//     validates the full twenty-one-term sum.
+//     service-catalog, Wave 2 manifest/correlations/incident, and
+//     codeowners readers open after it, and the compare reader opens
+//     last and validates the full twenty-two-term sum.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned providers
 //     whose closer is recorded.
 //  4. Open the pool lazily with core's bounded connector, counting

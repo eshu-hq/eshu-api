@@ -43,11 +43,11 @@ const (
 // flags once at boot and wires the shared lane. It runs after the
 // impact reader, before the findings, package-registry, content,
 // semantic search, work-item evidence, service-catalog, Wave 2
-// manifest/correlations/incident, and codeowners readers; its reader
-// pool (repositories_reader_boot.go) joins the primary line as the
-// eleventh of twenty-one terms, so this lane's joint check validates
-// its eleven-term prefix (the codeowners lane's twenty-one-term check
-// is the final full-sum validation).
+// manifest/correlations/incident, codeowners, and compare readers; its
+// reader pool (repositories_reader_boot.go) joins the primary line as
+// the eleventh of twenty-two terms, so this lane's joint check
+// validates its eleven-term prefix (the compare lane's twenty-two-term
+// check is the final full-sum validation).
 //
 //   - Both OFF (default): only the two flags are read; no mux is
 //     built, the graph source and reader pool are never asked, and

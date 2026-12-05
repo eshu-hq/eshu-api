@@ -130,8 +130,8 @@ func (rt *codeFlowReaderRuntime) source() (http.Handler, []string, error) {
 //     this lane, then the status reader, then the impact,
 //     repositories, findings, package-registry, content, semantic
 //     search, work-item evidence, service-catalog, Wave 2
-//     manifest/correlations/incident, and codeowners readers toward
-//     the full twenty-one-term demand.
+//     manifest/correlations/incident, codeowners, and compare readers
+//     toward the full twenty-two-term demand.
 //     This check validates its seven-term prefix, as every
 //     earlier opener validated its own.
 //  3. Acquire telemetry: an earlier lane's, else lane-owned

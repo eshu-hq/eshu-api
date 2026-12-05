@@ -34,7 +34,7 @@ unbuildable request) and never carries `Retry-After`; a
 `local_retryable_503` is a dest-side retryable verdict that does carry
 it (the flag-on delta-union lane: graph unavailable or its admission
 cap full; the flag-on admin mutation lane, when a handler's 503
-carries `Retry-After`; and the flag-on storeless local compute lane when a library exceeds the `30s` dispatch budget with `Retry-After: 1`); a relayed core
+carries `Retry-After`; the flag-on storeless local compute lane when a library exceeds the `30s` dispatch budget with `Retry-After: 1`; and the flag-on compare lane when `CompareHandler` exceeds the `30s` `CompareRequestBudget` before headers are written with `Retry-After: 1`); a relayed core
 503 keeps the `Retry-After` the core sent only when the verdict was
 marked retryable (`core_retryable_503` vs `core_503`). A truncated
 mid-body relay keeps the already-sent core status and outcome: the
@@ -224,13 +224,21 @@ building its own. The codeowners reader pool
 (`eshu-hq/eshu-api#205`, `ESHU_API_CODEOWNERS_COMPUTE` on with an
 enforcement source and a set `ESHU_API_CODEOWNERS_READ_DSN`) registers
 as `codeowners_read`, adds 2 at the default ceiling as the twenty-first
-and final term of the same joint primary-line check (69 of 124 at full
-sibling defaults, leaving 55 spare, 890 of 1000 across 1 + 1 replicas,
-and 959 of 1000 across 2 + 1 replicas with 69 <= 82; it validates the
-full twenty-one-term sum), and reuses an earlier lane's providers, the
+term of the same joint primary-line check (69 across the
+twenty-one-term prefix against the 124 share; its check validates that
+twenty-one-term prefix), and reuses an earlier lane's providers, the
 findings, package-registry, content, semantic search, work-item
 evidence, service-catalog, Wave 2 manifest, Wave 2 correlations, and
-Wave 2 incident readers' included, before building its own.
+Wave 2 incident readers' included, before building its own. The compare
+reader pool (`eshu-hq/eshu-api#399`, `ESHU_API_COMPARE_COMPUTE` on with
+an enforcement source and a set `ESHU_API_COMPARE_READ_DSN`) registers
+as `compare_read` (store span name `"compare read"`), adds 2 at the
+default ceiling as the twenty-second and final term of the same joint
+primary-line check (71 of 124 at full sibling defaults, leaving 53
+spare, 894 of 1000 across 1 + 1 replicas, and 965 of 1000 across 2 + 1
+replicas with 71 <= 82; it validates the full twenty-two-term sum), and
+reuses an earlier lane's providers (work-item evidence, service-catalog,
+Wave 2, and codeowners included) before building its own.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity
@@ -851,7 +859,7 @@ three, since no request was forced.
 began), `abandoned_requests` (still running after the 5 s settle), and
 `drain_budget_ms`; the process then exits `1`. `eshu-api pool close
 timed out` (error) carries `pool` (`otel_providers`, `auth_library_pools`,
-`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `findings_read_pool`, `content_read_pool`, `search_read_pool`, `work_items_read_pool`, `service_catalog_read_pool`, `codeowners_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
+`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `findings_read_pool`, `content_read_pool`, `search_read_pool`, `work_items_read_pool`, `service_catalog_read_pool`, `codeowners_read_pool`, `compare_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
 within the 5 s bound. `auth_library_pools` is the auth library session,
 audit, admin read, session write, identity login, identity write, admin write, provider write, provider read, provider probe, SAML login, and OAuth login pools, opened only with `ESHU_API_AUTH_COMPUTE` on
 and one of their DSNs set; it closes last, because pools close in reverse open order and
@@ -874,7 +882,10 @@ and `ESHU_API_FINDINGS_READ_DSN` is set. `search_read_pool` is the
 semantic search reader pool, opened only when
 `ESHU_API_SEMANTIC_SEARCH_COMPUTE` is on (with valid embedder/profile,
 shared key, and no provider-profiles block) and
-`ESHU_API_SEARCH_READ_DSN` is set. When the reader builds its own
+`ESHU_API_SEARCH_READ_DSN` is set. `compare_read_pool` is the compare
+reader pool, opened only when `ESHU_API_COMPARE_COMPUTE` is on (with an
+enforcement source) and `ESHU_API_COMPARE_READ_DSN` is set. When the
+reader builds its own
 OTEL providers (no auth library and no mutation runtime), `otel_providers` is
 opened first and closes after this pool, which closes in reverse open order.
 The storeless G2 local compute lanes (`ESHU_API_SURFACE_INVENTORY_COMPUTE`,

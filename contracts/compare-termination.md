@@ -61,19 +61,44 @@ not port shape — core judges them on the forwarded call.
 
 ## Spec posture
 
-The Compare POST mounts natively, but its Decision 5(c) fragment
-stays core-side for this lane: core shapes
-`go/internal/query/openapi/paths/status/compare.go` as the
-paths-closing entry of its own assembled document (last in core
-assembly, trailing `},`), so a byte-identical satellite port cannot
-concatenate mid-list — and a re-shaped satellite subset would break
-the verbatim-port rule `scripts/check-parity.sh` gates. The route
-is therefore a disclosed spec absence (same posture the setup lane
-records for its core-side fragments), pinned by
-`TestSpec_CompareStaysDisclosedAbsent`. A follow-up spec-port lane
-claims the key when core re-shapes the fragment or the lane ports
-it entry-shaped; until then the served document is unchanged by
-this lane.
+`openapi/paths/status/compare.go` is ported and served in the assembled
+OpenAPI document, pinned by `openapi/spec_compare_test.go`
+(`TestSpec_ServesCompareWave`), `api/compare_openapi_test.go`, and
+`scripts/check-parity.sh`. Because `openapi/paths/status/compare.go` is
+byte-parity-gated to upstream core (`scripts/check-parity.sh:2523-2550`),
+its pre-existing "no configuration 503" sentence stays pinned to upstream
+until the upstream spec updates, while the flag-ON readiness gate returns
+a permanent `503` without `Retry-After` as documented in
+`docs/reference/configuration.md` and this contract.
+
+## Dark local-compute flip (`POST /api/v0/compare/environments`, #399)
+
+Behind `ESHU_API_COMPARE_COMPUTE` (epic `#69`, Option A in
+`docs/decisions/compare-census.md`), `compareWaveTerminal` selects
+`serveCompareEnvironmentsRouted` for `POST /api/v0/compare/environments`
+while keeping `compareReadGate` untouched:
+
+- **`ESHU_API_COMPARE_COMPUTE` OFF (default):** delegates directly to
+  `serveCompareTerminated` (core forward byte for byte); opens neither
+  the graph source nor the compare reader pool.
+- **`ESHU_API_COMPARE_COMPUTE` ON:** shared-key calls serve locally
+  through the pinned `coreserve.NewCoreServeMux` (`v0.9.0`) over the
+  shared `graphread.QueryRunner` (`WithCoreCallerDeadline()`) and the
+  probed `internal/compareread` pool (8 column `SELECT` grants on
+  `public.content_files`, explicitly omitting `content_lower`; 22nd and
+  final primary-line `poolbudget` term, `71 <= 124`, `53` spare), with
+  zero core-origin
+  HTTP calls. The seam fails closed with permanent dest local `503` (no
+  `Retry-After`) unless `s.core != nil && library != nil && graphReady
+  && dbReady`, closing both the nil-Neo4j panic trap and the silent
+  nil-DB `inferred` -> `unsupported` downgrade trap in pinned
+  `CompareHandler`. Calls are bounded by the 30 s
+  `CompareRequestBudget` (`Retry-After: 1` local `503` on silent expiry).
+- Foreign credentials (non-key Bearer, session cookies) keep relaying
+  explicitly on `viaRelay`; credential-less and junk-cookie callers keep
+  taking dest `401`.
+- Rollback to relay-leg termination is unsetting
+  `ESHU_API_COMPARE_COMPUTE`.
 
 ## Rollback
 

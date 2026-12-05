@@ -99,6 +99,9 @@ type boot struct {
 	// codeownersReader is the codeowners reader runtime (#205);
 	// its pool is nil unless the ON codeowners lane opened it.
 	codeownersReader *codeownersReaderRuntime
+	// compareReader is the compare reader runtime (#399);
+	// its pool is nil unless the ON compare lane opened it.
+	compareReader *compareReaderRuntime
 	// graphRead is the shared graph-read runtime (#169, #415);
 	// its source opens only when an ON lane (delta-union or
 	// impact) first asks, and registers the one graph_read

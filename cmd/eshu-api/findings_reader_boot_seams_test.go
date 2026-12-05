@@ -8,8 +8,8 @@ package main
 // primary-line budget (this lane is the twelfth term, so it validates
 // the twelve-term prefix; the package-registry, content, semantic
 // search, work-item evidence, service-catalog, Wave 2
-// manifest/correlations/incident, and codeowners readers open after
-// it, and codeowners validates the full twenty-one-term sum),
+// manifest/correlations/incident, codeowners, and compare readers open
+// after it, and compare validates the full twenty-two-term sum),
 // the probe policy and its closed reasons, the telemetry reuse order,
 // and the boot refusals. Mirrors the
 // repositories reader suite (repositories_reader_boot_seams_test.go)

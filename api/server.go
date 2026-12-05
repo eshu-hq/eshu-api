@@ -255,6 +255,7 @@ type Server struct {
 	capabilities     capabilitiesLane          // capabilities compute lane, zero value off (api/capabilities_compute.go)
 	graphEntities    graphEntitiesLane         // graph-entities compute lane (api/graph_entities_compute.go); zero value off.
 	codeowners       codeownersLane            // codeowners compute lane, zero value off (api/codeowners_compute.go)
+	compare          compareLane               // compare compute lane, zero value off (api/compare_compute.go)
 	waveCompute      waveComputeHost           // Wave 2 flag-gated local compute lanes (api/wave_compute_lanes.go); zero value: every lane OFF.
 	g2Compute        g2PureComputeHost         // Storeless G2 local compute lanes (api/g2_compute.go); zero value: both lanes OFF.
 	dependencies     dependenciesLane          // dependencies compute lane, zero value off (api/dependencies_compute.go)

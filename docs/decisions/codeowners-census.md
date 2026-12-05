@@ -38,13 +38,14 @@ wires `router.CodeownersOwnership` with `Neo4j: graphReader` and
     `ESHU_API_CODEOWNERS_READ_MAX_CONNS`, `DefaultMaxConns = 2`,
     `PoolName = "codeowners_read"`).
   - `poolbudget`: joins `internal/poolbudget/primary.go` as the **21st
-    and final primary-line consumer** (after `#751` semantic-search,
-    `#766` work-items and service-catalog, `#762` manifest, `#764`
-    correlations, and `#765` incidents claimed terms 15–20; `+2`,
-    bringing `PrimaryDefaultDemand()` from `67` to `69 <= 124`, leaving
-    `55` connections per replica to spare on ops-qa, `890` of `1000` on
-    `1 + 1` replicas, and `959` of `1000` on `2 + 1` replicas where
-    `69 <= 82`).
+    primary-line consumer** (after `#751` semantic-search, `#766`
+    work-items and service-catalog, `#762` manifest, `#764` correlations,
+    and `#765` incidents claimed terms 15–20, and ahead of `#399`
+    `compareread` as the 22nd and final term; `+2`, bringing the 21-term
+    prefix from `67` to `69 <= 124` and the full 22-term
+    `PrimaryDefaultDemand()` to `71 <= 124`, leaving `53` connections per
+    replica to spare on ops-qa, `894` of `1000` on `1 + 1` replicas, and
+    `965` of `1000` on `2 + 1` replicas where `71 <= 82`).
   - Digest-pinned source test over the codeowners + correlation SQL files
     and migrations `001`–`003`.
 - **Dedicated compute flag:** `ESHU_API_CODEOWNERS_COMPUTE` (default OFF),
@@ -172,8 +173,9 @@ verdicts stay core's on the relay lane. Shared-key callers resolve to
   `resolveEffectiveRepositoryOwner` (PG correlation SELECT + optional
   `LastMatchOwnerCypher`). Dest seam adds the standard 30 s budget.
 - **Pool cost:** At most 1 PG connection per request on `internal/codeownersread`
-  (`DefaultMaxConns = 2`, 21st and final `poolbudget` term: `67 -> 69 <= 124`,
-  `55` spare on ops-qa, `890` of `1000` on `1+1`, `959` of `1000` on `2+1`) and 1 graphread slot at a time on the shared `graphread.QueryRunner`.
+  (`DefaultMaxConns = 2`, 21st `poolbudget` term: 21-term prefix
+  `67 -> 69 <= 124`, ahead of 22nd and final `compareread` `69 -> 71 <= 124`,
+  `53` spare on ops-qa, `894` of `1000` on `1+1`, `965` of `1000` on `2+1`) and 1 graphread slot at a time on the shared `graphread.QueryRunner`.
 
 ## Error shapes
 
@@ -210,7 +212,7 @@ flag-OFF forward to core at the same pin (plain JSON and
 | Leaf | Content | Depends on |
 |---|---|---|
 | L0 | This census (`docs/decisions/codeowners-census.md`) | None |
-| L1 | `internal/codeownersread` (11-column grant manifest, boot probe, digest pin, `storespans`, 21st and final `poolbudget` term `67 -> 69`), `ESHU_API_CODEOWNERS_COMPUTE`, `/api/v0/codeowners/ownership` case in `w8bNarrowWaveTerminal` (`dbReady && graphReady`), Cypher scanner entries, differential + live dual-store least-privilege & store-span proofs | L0 |
+| L1 | `internal/codeownersread` (11-column grant manifest, boot probe, digest pin, `storespans`, 21st `poolbudget` term `67 -> 69`, ahead of 22nd and final `compareread` `69 -> 71`), `ESHU_API_CODEOWNERS_COMPUTE`, `/api/v0/codeowners/ownership` case in `w8bNarrowWaveTerminal` (`dbReady && graphReady`), Cypher scanner entries, differential + live dual-store least-privilege & store-span proofs | L0 |
 
 Rollback: unset `ESHU_API_CODEOWNERS_COMPUTE`. The route returns to
 `serveW8bNarrowTerminated` and no pool opens at boot.
@@ -222,10 +224,11 @@ Dark merge is unblocked: flag OFF opens neither the PG pool nor Neo4j.
 1. **Grant first, deploy second:** Provision `eshu_api_codeowners_read` on
    the primary with `USAGE` on `public` and the 11 column `SELECT` grants
    before setting `ESHU_API_CODEOWNERS_READ_DSN`.
-2. **Pool budget:** Cleared for ops-qa (`69` of `124`, spare `55`, `890`
-   of `1000` on `1+1`, `959` of `1000` on `2+1`, 2026-12-05 re-census
-   after terms 15–20 landed in `#751`, `#766`, `#762`, `#764`, and
-   `#765`). ops-prod remains uncensused.
+2. **Pool budget:** Cleared for ops-qa (`71` of `124` across all 22
+   primary-line consumers including `#399` `compareread`, spare `53`,
+   `894` of `1000` on `1+1`, `965` of `1000` on `2+1`, 2026-12-05
+   re-census after terms 15–20 landed in `#751`, `#766`, `#762`, `#764`,
+   and `#765`). ops-prod remains uncensused.
 3. **Graph read consent & config:** Add `ESHU_API_CODEOWNERS_COMPUTE` to
    the authorized graph-read flag set (`internal/graphread/doc.go`).
 4. **Flag-ON live proof:** Zero core-origin calls plus both `eshu-api`

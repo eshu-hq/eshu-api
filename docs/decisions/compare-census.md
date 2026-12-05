@@ -37,10 +37,12 @@ wires `router.Compare = &CompareHandler{Neo4j: graphReader, Content: contentRead
   - DSN env var: `ESHU_API_COMPARE_READ_DSN` (ceiling env var
     `ESHU_API_COMPARE_READ_MAX_CONNS`, `DefaultMaxConns = 2`,
     `PoolName = "compare_read"`).
-  - `poolbudget`: joins `internal/poolbudget/primary.go` as the **16th
-    primary-line consumer** (`+2`, bringing `PrimaryDefaultDemand()` from
-    `57` after `#205` `codeownersread` to `59 <= 124`, leaving `65`
-    connections per replica to spare on ops-qa).
+  - `poolbudget`: joins `internal/poolbudget/primary.go` as the **22nd
+    and final primary-line consumer** (`+2`, bringing
+    `PrimaryDefaultDemand()` from `69` after `#205` `codeownersread` to
+    `71 <= 124`, leaving `53` connections per replica to spare on
+    ops-qa; `894` of `1000` on 1+1 replicas; `71` of `82` / `965` of
+    `1000` on 2+1 replicas).
   - Digest-pinned source test over the compare handler, service evidence
     loader, content reader, `content/artifacts/statements.go`,
     `serve_router.go`, and `004_content_store.sql`.
@@ -166,8 +168,9 @@ verdicts stay core's on the relay lane. Shared-key callers resolve to
   30 s request budget and `graphread`'s per-statement 10 s `ReadTimeout`.
 - **Pool cost:** At most 1 PG connection at a time (sequential
   `ListRepoFiles` + `GetFileContent` calls) on `internal/compareread`
-  (`DefaultMaxConns = 2`, 16th `poolbudget` term: `57 -> 59 <= 124` on
-  ops-qa after `#205`) and 1 graphread slot at a time on the shared
+  (`DefaultMaxConns = 2`, 22nd and final `poolbudget` term:
+  `69 -> 71 <= 124`, `53` spare on ops-qa after `#205`) and 1 graphread
+  slot at a time on the shared
   `graphread.QueryRunner`.
 
 ## Error shapes
@@ -206,7 +209,7 @@ flag-OFF forward to core at the same pin (plain JSON and
 | Leaf | Content | Depends on |
 |---|---|---|
 | L0 | This census (`docs/decisions/compare-census.md`) | None |
-| L1 | `internal/compareread` (8-column `content_files` grant manifest, boot probe, digest pin, `storespans`, 16th `poolbudget` term `57 -> 59`), `compareWaveTerminal` seam, `ESHU_API_COMPARE_COMPUTE`, `graphReady && dbReady` gate, Cypher scanner entries, differential + live dual-store least-privilege & store-span proofs | L0 (and `poolbudget` sequence after `#205` `codeownersread`) |
+| L1 | `internal/compareread` (8-column `content_files` grant manifest, boot probe, digest pin, `storespans`, 22nd and final `poolbudget` term `69 -> 71 <= 124`, `53` spare), `compareWaveTerminal` seam, `ESHU_API_COMPARE_COMPUTE`, `graphReady && dbReady` gate, Cypher scanner entries, differential + live dual-store least-privilege & store-span proofs | L0 (and `poolbudget` sequence after `#205` `codeownersread`) |
 
 Rollback: unset `ESHU_API_COMPARE_COMPUTE`. The route returns to
 `serveCompareTerminated` and no pool opens at boot.
@@ -218,9 +221,9 @@ Dark merge is unblocked: flag OFF opens neither the PG pool nor Neo4j.
 1. **Grant first, deploy second:** Provision `eshu_api_compare_read` on
    the primary with `USAGE` on `public` and the 8 column `SELECT` grants
    on `public.content_files` before setting `ESHU_API_COMPARE_READ_DSN`.
-2. **Pool budget:** Cleared for ops-qa (`59` of `124`, spare `65`,
-   2026-12-05 re-census, assuming `#205` is the 15th term). ops-prod
-   remains uncensused.
+2. **Pool budget:** Cleared for ops-qa (`71` of `124`, spare `53`,
+   2026-12-05 re-census, 22nd and final primary-line term after `#205`
+   as the 21st term). ops-prod remains uncensused.
 3. **Graph read consent & config:** Add `ESHU_API_COMPARE_COMPUTE` to the
    authorized graph-read flag set (`internal/graphread/doc.go`).
 4. **Flag-ON live proof:** Zero core-origin calls plus both `eshu-api`

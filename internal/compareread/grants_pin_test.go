@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package compareread
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// pinnedCensusSources pins, by sha256, the 14 core files the Grants
+// census rests on at the linked parent module
+// (github.com/eshu-hq/eshu/go v0.0.0-20261205165236-2a7f38a1b7d7,
+// coreserve v0.9.0): every non-test source of internal/query/compare,
+// the service evidence loader (query_evidence.go,
+// query_evidence_types.go), ContentReader (content_reader.go),
+// ListStatement/GetFileStatement (content/artifacts/statements.go),
+// router wiring (serve_router.go), and migration 004_content_store.sql
+// defining public.content_files. Any edit to a pinned file or any
+// module bump fails this test until the census is retaken.
+var pinnedCensusSources = map[string]string{
+	"internal/query/compare/capability.go":                       "a182b6cc387eaa16e08cf0f7590042bca1c486502977440f634e30ce4df1ddff",
+	"internal/query/compare/doc.go":                              "d075b20c14f11f0c2309524ed057ba0c1ac5e97f9a2698b0de108102ddfaeb7e",
+	"internal/query/compare/evidence.go":                         "728d076a27038aa0d00e57aa064a907bf2b4b911b51f39be0ce6222a3272cb41",
+	"internal/query/compare/failure.go":                          "f8741b542ca4adf1087ebd99767186208c38394252a6ff9f491b89cf6d8e512c",
+	"internal/query/compare/handler.go":                          "7a2a02eb5be860b0288a2162d27e4cabee97186e5f6e70f21e3ecd3f1c99e69d",
+	"internal/query/compare/read_admission.go":                   "9c9c2f350d4fe18f056435b8a8bca82b58ed03175ef8bbb79633d58f89fcce6a",
+	"internal/query/compare/story.go":                            "5da8c7cfce4961280b1c4e297a885646ab07031fbab0a14e2cf9cfdacc9c9c0e",
+	"internal/query/compare/workload_lookup.go":                  "24ddc34e3ec91039f806e6686f79d8157b36f73a858fab864e8b502e03cb3eb2",
+	"internal/query/service/query_evidence.go":                   "87e0ec064ec285182f4520d01a4bdeaed749d0661357cd867e0d3a1244511f89",
+	"internal/query/service/query_evidence_types.go":             "4226fb3b2ae7730e894bea66a922240bf1abc7a602e3c6d2dca49334eac36c79",
+	"internal/query/content_reader.go":                           "ba470147f8ba3a15e2470afebfc998bc1dfc3ccb907f7f9d648c876dd8e67d87",
+	"internal/content/artifacts/statements.go":                   "59d10cba54c7873ecd00fbe4d57936844417f309c10619821cc9261de0938d99",
+	"internal/query/serve_router.go":                             "fbeac7dcfe65edddc9a35e5f7c61e1f6a56aeb3df3abafd1094b941769b2147c",
+	"internal/storage/postgres/migrations/004_content_store.sql": "236862da7ff45760fad77bd97d7bb82d323f0f3509e52032def81da77476b1cc",
+}
+
+var legDispatchSources = []string{
+	"internal/query/compare/handler.go",
+	"internal/query/compare/workload_lookup.go",
+	"internal/query/compare/evidence.go",
+	"internal/query/compare/failure.go",
+	"internal/query/compare/story.go",
+	"internal/query/service/query_evidence.go",
+	"internal/query/service/query_evidence_types.go",
+	"internal/query/content_reader.go",
+	"internal/content/artifacts/statements.go",
+	"internal/query/serve_router.go",
+}
+
+const (
+	pinnedParentVersion    = "v0.0.0-20261205165236-2a7f38a1b7d7"
+	pinnedCoreserveVersion = "v0.9.0"
+)
+
+func TestPinnedDispatchSourcesPresent(t *testing.T) {
+	t.Parallel()
+	if len(pinnedCensusSources) != 14 {
+		t.Errorf("pinnedCensusSources has %d files, want 14", len(pinnedCensusSources))
+	}
+	for _, rel := range legDispatchSources {
+		if _, ok := pinnedCensusSources[rel]; !ok {
+			t.Errorf("%s is a leg-dispatch source but has no digest pin", rel)
+		}
+	}
+}
+
+func TestPinnedCensusSource(t *testing.T) {
+	t.Parallel()
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}} {{.Version}}", "github.com/eshu-hq/eshu/go").Output()
+	if err != nil {
+		t.Fatalf("locate the linked core module: %v", err)
+	}
+	dir, version, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+	if version != pinnedParentVersion {
+		t.Fatalf("parent module = %s, pinned %s: re-census grants.go and re-pin this file", version, pinnedParentVersion)
+	}
+	out, err = exec.Command("go", "list", "-m", "-f", "{{.Version}}", "github.com/eshu-hq/eshu/go/coreserve").Output()
+	if err != nil {
+		t.Fatalf("locate the linked coreserve module: %v", err)
+	}
+	if got := strings.TrimSpace(string(out)); got != pinnedCoreserveVersion {
+		t.Fatalf("coreserve = %s, pinned %s: re-census grants.go and re-pin this file", got, pinnedCoreserveVersion)
+	}
+	for rel, want := range pinnedCensusSources {
+		src, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatalf("read %s: %v", rel, err)
+		}
+		sum := sha256.Sum256(src)
+		if got := hex.EncodeToString(sum[:]); got != want {
+			t.Errorf("%s at %s = %s, pinned %s: re-census grants.go against the new SQL", rel, version, got, want)
+		}
+	}
+}

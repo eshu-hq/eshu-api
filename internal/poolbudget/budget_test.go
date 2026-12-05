@@ -223,12 +223,12 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 		t.Fatal("auth 26 + adminwrite 99 = 1002 must refuse")
 	}
 	// A second steady replica (2 + 1 surge) cuts the share to
-	// (1000 - 692 - 60) / 3 = 82, which still fits all twenty-one
-	// consumers at their defaults (69 -> 959). 82 passes at 998; 83 refuses.
+	// (1000 - 692 - 60) / 3 = 82, which still fits all twenty-two
+	// consumers at their defaults (71 -> 965). 82 passes at 998; 83 refuses.
 	second := PrimaryLine(PrimaryDefaultDemand())
 	second.MaxReplicas = 2
-	if err := second.Validate(); err != nil || second.Total() != 959 {
-		t.Fatalf("69 per replica on 2 + 1 replicas = %d (%v), want 959 passing", second.Total(), err)
+	if err := second.Validate(); err != nil || second.Total() != 965 {
+		t.Fatalf("71 per replica on 2 + 1 replicas = %d (%v), want 965 passing", second.Total(), err)
 	}
 	second.PerReplicaMaxConns = 82
 	if err := second.Validate(); err != nil || second.Total() != 998 {
@@ -254,15 +254,15 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if err := PrimaryLine(35).Validate(); err != nil {
 		t.Fatalf("QA live through findings (35) must pass: %v", err)
 	}
-	// Prefix sums through the last eleven primary-line consumers:
+	// Prefix sums through the last twelve primary-line consumers:
 	// eleven (49 -> 850), twelve through findings (51 -> 854), thirteen
 	// through package registry (53 -> 858), fourteen through content
 	// (55 -> 862), fifteen through semantic search (57 -> 866), sixteen
 	// through work-item evidence (59 -> 870), seventeen through service
 	// catalog (61 -> 874), eighteen through manifest (63 -> 878),
 	// nineteen through correlations (65 -> 882), twenty through incident
-	// (67 -> 886), and all twenty-one through codeowners (69 -> 890,
-	// spare 55).
+	// (67 -> 886), twenty-one through codeowners (69 -> 890), and all
+	// twenty-two through compare (71 -> 894, spare 53).
 	if got := PrimaryLine(49).Total(); got != 850 {
 		t.Fatalf("all eleven defaults total = %d, want 850", got)
 	}
@@ -305,17 +305,23 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if CodeownersReadConns != 2 {
 		t.Fatalf("CodeownersReadConns = %d, want 2", CodeownersReadConns)
 	}
-	if got := PrimaryDefaultDemand(); got != 69 {
-		t.Fatalf("PrimaryDefaultDemand() = %d, want 69", got)
-	}
 	if got := PrimaryLine(69).Total(); got != 890 {
-		t.Fatalf("all twenty-one defaults through codeowners total = %d, want 890", got)
+		t.Fatalf("twenty-one defaults through codeowners total = %d, want 890", got)
+	}
+	if CompareReadConns != 2 {
+		t.Fatalf("CompareReadConns = %d, want 2", CompareReadConns)
+	}
+	if got := PrimaryDefaultDemand(); got != 71 {
+		t.Fatalf("PrimaryDefaultDemand() = %d, want 71", got)
+	}
+	if got := PrimaryLine(71).Total(); got != 894 {
+		t.Fatalf("all twenty-two defaults through compare total = %d, want 894", got)
 	}
 	if err := PrimaryLine(PrimaryDefaultDemand()).Validate(); err != nil {
-		t.Fatalf("all twenty-one defaults (%d) must fit 124 share: %v", PrimaryDefaultDemand(), err)
+		t.Fatalf("all twenty-two defaults (%d) must fit 124 share: %v", PrimaryDefaultDemand(), err)
 	}
-	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemand(); spare != 55 {
-		t.Fatalf("share left after all twenty-one defaults = %d, want 55", spare)
+	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemand(); spare != 53 {
+		t.Fatalf("share left after all twenty-two defaults = %d, want 53", spare)
 	}
 }
 

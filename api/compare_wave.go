@@ -72,15 +72,27 @@ var compareWave = []compareRoute{
 }
 
 // registerCompareWave mounts the gap-04 Compare wave gate ahead of the
-// generic proxy: shared-key callers terminate, foreign classes relay
-// explicitly, credential-less callers keep the standing 401, and the
-// slash twin rides along never-split. Lives here (not in routes())
-// so the shared router stays under the file-size cap.
+// generic proxy: shared-key callers terminate (or compute locally when
+// ESHU_API_COMPARE_COMPUTE is on, via compareWaveTerminal), foreign
+// classes relay explicitly, credential-less callers keep the standing
+// 401, and the slash twin rides along never-split. Lives here (not in
+// routes()) so the shared router stays under the file-size cap.
 func (s *Server) registerCompareWave(mux *http.ServeMux) {
 	for _, entry := range compareWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.compareReadGate(http.HandlerFunc(s.serveCompareTerminated)))
+		gated := s.instrumented(viaNative, s.compareReadGate(s.compareWaveTerminal(entry)))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
+}
+
+// compareWaveTerminal selects the terminal behind compareReadGate for
+// one Compare wave entry: POST /api/v0/compare/environments routes
+// through serveCompareEnvironmentsRouted (flag-gated, dark by default),
+// and any other entry falls back to serveCompareTerminated.
+func (s *Server) compareWaveTerminal(entry compareRoute) http.HandlerFunc {
+	if entry.Path == compareEnvironmentsPath {
+		return s.serveCompareEnvironmentsRouted
+	}
+	return s.serveCompareTerminated
 }

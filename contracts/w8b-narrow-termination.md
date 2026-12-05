@@ -159,9 +159,10 @@ flag-gated local compute handlers behind the untouched `w8bNarrowReadGate`
   `cmd/eshu-api/codeowners_boot.go` over the shared
   `graphread.QueryRunner` and the dedicated primary-pinned
   `internal/codeownersread` pool (11 column `SELECT` grants across
-  `fact_records`, `ingestion_scopes`, and `scope_generations`, 21st and
-  final `poolbudget` term `67 -> 69 <= 124`, 55 spare, 890 of 1000 on
-  1+1 replicas, 959 of 1000 on 2+1 replicas). Flag ON enforces
+  `fact_records`, `ingestion_scopes`, and `scope_generations`, 21st
+  `poolbudget` term `67 -> 69 <= 124`, ahead of the 22nd and final
+  compare reader term `69 -> 71 <= 124`, 53 spare, 894 of 1000 on 1+1
+  replicas, 965 of 1000 on 2+1 replicas). Flag ON enforces
   mandatory dual-store readiness (`s.core != nil && library != nil &&
   graphReady && dbReady`), answering dest local `503` (no `Retry-After`)
   whenever either store or the core origin is unready, and bounds each
