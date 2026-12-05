@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +22,175 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/adminwrite"
 )
 
-const coreBootstrapPkg = "github.com/eshu-hq/eshu/go/coreserve/internal/corebootstrap"
+const incidentProbeSchemaDDL = `
+CREATE TABLE public.ingestion_scopes (
+	scope_id TEXT PRIMARY KEY,
+	active_generation_id TEXT NULL,
+	scope_kind TEXT,
+	source_system TEXT,
+	source_key TEXT,
+	collector_kind TEXT,
+	partition_key TEXT,
+	observed_at TIMESTAMPTZ,
+	ingested_at TIMESTAMPTZ,
+	status TEXT
+);
+CREATE TABLE public.scope_generations (
+	generation_id TEXT PRIMARY KEY,
+	scope_id TEXT NOT NULL,
+	status TEXT NOT NULL
+);
+CREATE TABLE public.fact_records (
+	collector_kind TEXT,
+	fact_id TEXT PRIMARY KEY,
+	fact_kind TEXT,
+	fencing_token BIGINT,
+	generation_id TEXT,
+	ingested_at TIMESTAMPTZ,
+	is_tombstone BOOLEAN,
+	observed_at TIMESTAMPTZ,
+	payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+	schema_version TEXT,
+	scope_id TEXT,
+	source_confidence TEXT,
+	source_fact_key TEXT,
+	source_record_id TEXT,
+	source_system TEXT,
+	source_uri TEXT
+);
+CREATE TABLE public.content_entities (
+	end_line INT,
+	entity_id TEXT PRIMARY KEY,
+	entity_name TEXT,
+	entity_type TEXT,
+	metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+	relative_path TEXT,
+	repo_id TEXT,
+	start_line INT
+);
+CREATE TABLE public.webhook_refresh_triggers (
+	decision TEXT,
+	event_kind TEXT,
+	provider TEXT,
+	pull_request_number INT,
+	pull_request_title TEXT,
+	pull_request_url TEXT,
+	received_at TIMESTAMPTZ,
+	repository_full_name TEXT,
+	target_sha TEXT,
+	trigger_id TEXT PRIMARY KEY
+);
+CREATE TABLE public.container_image_identity_scope_state (
+	activation_epoch BIGINT,
+	active_generation_id TEXT,
+	active_set_id TEXT,
+	cause TEXT,
+	collector_kind TEXT,
+	fencing_token BIGINT,
+	ingested_at TIMESTAMPTZ,
+	observed_at TIMESTAMPTZ,
+	published_claim_epoch BIGINT,
+	scope_id TEXT PRIMARY KEY,
+	source_confidence TEXT,
+	source_fact_key TEXT,
+	source_system TEXT
+);
+CREATE TABLE public.container_image_identity_supports (
+	base_image_for_repository_ids JSONB,
+	build_provenance_repository_ids JSONB,
+	canonical_writes JSONB,
+	digest TEXT,
+	evidence_fact_ids JSONB,
+	identity_strength TEXT,
+	image_ref TEXT,
+	missing_evidence JSONB,
+	outcome TEXT,
+	reason TEXT,
+	repository_id TEXT,
+	service_ids JSONB,
+	set_id TEXT,
+	source_layers JSONB,
+	source_repository_ids JSONB,
+	source_revision TEXT,
+	source_revision_provenance TEXT,
+	support_id TEXT PRIMARY KEY,
+	workload_ids JSONB
+);
+CREATE VIEW public.container_image_identity_current_supports
+WITH (security_invoker = true) AS
+SELECT
+	st.activation_epoch,
+	sp.base_image_for_repository_ids,
+	sp.build_provenance_repository_ids,
+	sp.support_id AS canonical_id,
+	sp.canonical_writes,
+	st.cause,
+	st.collector_kind,
+	sp.digest,
+	sp.evidence_fact_ids,
+	st.fencing_token,
+	st.active_generation_id AS generation_id,
+	sp.support_id AS identity_id,
+	sp.identity_strength,
+	sp.image_ref,
+	st.ingested_at,
+	sp.missing_evidence,
+	st.observed_at,
+	sp.outcome,
+	st.published_claim_epoch,
+	sp.reason,
+	sp.repository_id,
+	st.scope_id,
+	sp.service_ids,
+	sp.set_id,
+	st.source_confidence,
+	st.source_fact_key,
+	sp.source_layers,
+	sp.source_repository_ids,
+	sp.source_revision,
+	sp.source_revision_provenance,
+	st.source_system,
+	sp.support_id,
+	sp.workload_ids
+FROM public.container_image_identity_scope_state st
+JOIN public.container_image_identity_supports sp ON sp.set_id = st.active_set_id
+UNION ALL
+SELECT
+	0::bigint,
+	'[]'::jsonb,
+	'[]'::jsonb,
+	fr.fact_id,
+	'[]'::jsonb,
+	'',
+	fr.collector_kind,
+	'',
+	'[]'::jsonb,
+	fr.fencing_token,
+	fr.generation_id,
+	fr.fact_id,
+	'',
+	'',
+	fr.ingested_at,
+	'[]'::jsonb,
+	fr.observed_at,
+	'',
+	0::bigint,
+	'',
+	'',
+	fr.scope_id,
+	'[]'::jsonb,
+	'',
+	fr.source_confidence,
+	fr.source_fact_key,
+	'[]'::jsonb,
+	'[]'::jsonb,
+	'',
+	'',
+	fr.source_system,
+	fr.fact_id,
+	'[]'::jsonb
+FROM public.fact_records fr;
+`
 
 func liveHexToken(t *testing.T, n int) string {
 	t.Helper()
@@ -83,17 +250,14 @@ func TestIncidentReadProbeLive(t *testing.T) {
 	})
 
 	scratchDSN := withLiveDBAndUser(t, base, scratchName, "", "")
-	bootCmd := exec.CommandContext(ctx, "go", "run", coreBootstrapPkg, "-disposable")
-	bootCmd.Env = append(os.Environ(), "ESHU_POSTGRES_DSN="+scratchDSN)
-	if out, err := bootCmd.CombinedOutput(); err != nil {
-		t.Fatalf("corebootstrap %s: %v\n%s", scratchName, err, string(out))
-	}
-
 	adminPool, err := sql.Open("pgx", scratchDSN)
 	if err != nil {
 		t.Fatalf("open scratch admin pool: %v", err)
 	}
 	t.Cleanup(func() { _ = adminPool.Close() })
+	if _, err := adminPool.ExecContext(ctx, incidentProbeSchemaDDL); err != nil {
+		t.Fatalf("seed incident probe schema: %v", err)
+	}
 
 	role := "inc_probe_role_" + liveHexToken(t, 5)
 	pass := liveHexToken(t, 12)
