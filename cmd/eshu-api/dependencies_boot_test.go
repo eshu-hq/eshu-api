@@ -14,6 +14,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
@@ -257,4 +260,125 @@ func TestApplyDependenciesComputeNilLoggerAndErrors(t *testing.T) {
 			t.Errorf("closers = %d, want 0 on graph open error", len(b.closers()))
 		}
 	})
+}
+
+// TestApplyDependenciesComputeServesWiredGraphAndDeadlinePolicy drives
+// applyDependenciesCompute through buildDependenciesMuxForFlag and
+// invokes srv.Handler on GET /api/v0/dependencies with an injected fake
+// graph session. It pins:
+//   - (a) happy path returns 200, executes a query on the injected fake
+//     graph session, and makes 0 core hits (catches Graph: nil);
+//   - (b) an expired caller deadline returns core's fixed 500
+//     ("dependency graph read failed") rather than 504 (catches dropping
+//     .WithCoreCallerDeadline());
+//   - (c) a server-side ErrGraphReadDeadline returns 504.
+func TestApplyDependenciesComputeServesWiredGraphAndDeadlinePolicy(t *testing.T) {
+	t.Parallel()
+
+	setup := func(t *testing.T, fake *fakeGraphFactory) (http.Handler, *atomic.Int64) {
+		t.Helper()
+		var coreHits atomic.Int64
+		core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			coreHits.Add(1)
+			w.WriteHeader(http.StatusOK)
+		}))
+		t.Cleanup(core.Close)
+
+		get := bootEnv(dependenciesEnv(nil))
+		b := &boot{}
+		graph := newGraphReadRuntime(b, get)
+		graph.openSource = func(cfg graphread.Config) (*graphread.Source, error) {
+			return graphread.NewSource(fake, cfg)
+		}
+		srv := api.NewServer(core.URL, "key")
+		if err := applyDependenciesCompute(srv, get, "key", graph, nil, discardLog()); err != nil {
+			t.Fatalf("applyDependenciesCompute: %v", err)
+		}
+		t.Cleanup(func() {
+			if graph.source != nil {
+				_ = graph.source.Close(context.Background())
+			}
+		})
+		return srv.Handler(api.DefaultV0Sunset), &coreHits
+	}
+
+	t.Run("happy path executes injected graph session with zero core hits", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeGraphFactory{}
+		handler, coreHits := setup(t, fake)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/dependencies?limit=10", nil)
+		req.Header.Set("Authorization", "Bearer key")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"dependencies"`) {
+			t.Fatalf("happy path = %d %q, want 200 with dependencies payload", rec.Code, rec.Body.String())
+		}
+		opened, _, runs := fake.counts()
+		if opened != 1 || runs != 1 {
+			t.Fatalf("fake graph counts = (opened=%d, runs=%d), want (1, 1)", opened, runs)
+		}
+		if hits := coreHits.Load(); hits != 0 {
+			t.Errorf("core hits = %d, want 0", hits)
+		}
+	})
+
+	t.Run("expired caller deadline returns core fixed 500 not 504", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeGraphFactory{}
+		handler, coreHits := setup(t, fake)
+
+		ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+		defer cancel()
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/dependencies?limit=10", nil).WithContext(ctx)
+		req.Header.Set("Authorization", "Bearer key")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "dependency graph read failed") {
+			t.Fatalf("expired caller deadline = %d %q, want 500 with \"dependency graph read failed\" (not 504)", rec.Code, rec.Body.String())
+		}
+		if opened, _, runs := fake.counts(); opened != 0 || runs != 0 {
+			t.Fatalf("fake graph counts = (opened=%d, runs=%d), want (0, 0) on already-expired caller deadline", opened, runs)
+		}
+		if hits := coreHits.Load(); hits != 0 {
+			t.Errorf("core hits = %d, want 0", hits)
+		}
+	})
+
+	t.Run("server-side ErrGraphReadDeadline returns 504", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeGraphFactory{
+			runErr: &graphread.ReadError{Sentinel: apilibadmin.ErrGraphReadDeadline, Reason: "deadline"},
+		}
+		handler, coreHits := setup(t, fake)
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v0/dependencies?limit=10", nil)
+		req.Header.Set("Authorization", "Bearer key")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusGatewayTimeout {
+			t.Fatalf("server-side deadline = %d %q, want 504", rec.Code, rec.Body.String())
+		}
+		if _, _, runs := fake.counts(); runs != 1 {
+			t.Fatalf("fake graph runs = %d, want 1", runs)
+		}
+		if hits := coreHits.Load(); hits != 0 {
+			t.Errorf("core hits = %d, want 0", hits)
+		}
+	})
+}
+
+// TestDependenciesRequestBudgetUnderServerWriteTimeout pins the invariant
+// documented on api.DependenciesRequestBudget: the per-call budget must
+// stay strictly under serverWriteTimeout so the server can always write
+// the retryable budget-expiry 503 before net/http closes the connection.
+func TestDependenciesRequestBudgetUnderServerWriteTimeout(t *testing.T) {
+	t.Parallel()
+
+	if api.DependenciesRequestBudget >= serverWriteTimeout {
+		t.Fatalf("api.DependenciesRequestBudget = %v, want strictly less than serverWriteTimeout (%v)", api.DependenciesRequestBudget, serverWriteTimeout)
+	}
 }

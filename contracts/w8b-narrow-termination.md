@@ -107,11 +107,15 @@ Shared-key callers terminate on the native lane; foreign credential
 classes (scoped token, OIDC bearer, session cookie) relay explicitly
 on the relay lane so core judges them; credential-less callers — and
 junk-cookie carriers — keep the standing dest 401 with zero core
-contact. The only dest-synthesized errors on the terminated path are
-the gate 401, the future-resolver family 403, and the permanent local
-503 when no core origin is configured (never Retry-After). Rollback
-is revert-to-relay: remove the `registerW8bNarrowWave` call and the
-15 routes return to the generic relay behind RequireAuth.
+contact. On the core-forward path, the only dest-synthesized errors on
+the terminated path are the gate 401, the future-resolver family 403,
+and the permanent local 503 when no core origin is configured (never
+Retry-After); an opted-in local-compute lane additionally synthesizes a
+local not-configured 503 when its backend is unready and a
+`Retry-After: 1` 503 when the per-request library budget expires without
+a response. Rollback is revert-to-relay: remove the
+`registerW8bNarrowWave` call and the 15 routes return to the generic
+relay behind RequireAuth.
 
 ## Dark local-compute opt-ins
 

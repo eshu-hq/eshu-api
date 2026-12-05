@@ -10,12 +10,14 @@ import (
 
 // Dependencies latency evidence (eshu-hq/eshu-api#212; census
 // docs/decisions/dependencies-census.md). Metric boundary: dest-side cost
-// only, through the full production chain (Handler -> w8bNarrowReadGate ->
+// through the full production chain (Handler -> w8bNarrowReadGate ->
 // serveDependenciesRouted -> coreserve library). The local leg runs the
 // real pinned coreserve mux over the production graphread QueryRunner and
 // an in-process session double (handler, Cypher write-token scanner, JSON
 // encode; no Neo4j, no network); the relay leg is the flag-OFF forward to
-// an in-process stub core. Graph, core, and network time are excluded.
+// an in-process stub core, so it includes loopback HTTP transport and
+// stub-core handling while excluding real Neo4j, real core-api, and
+// external network time.
 
 var depsBenchCases = []depsCase{
 	{"forward_unanchored", dependenciesPath + "?limit=10"},
@@ -58,5 +60,16 @@ func BenchmarkDependenciesRelayRead(b *testing.B) {
 				serveDeps(handler, tc.target, "", nil)
 			}
 		})
+	}
+}
+
+// TestDependenciesRequestBudgetMatchesDispatchTimeout pins the invariant
+// documented on DependenciesRequestBudget: it equals the relay dispatch
+// timeout (see cmd/eshu-api for the companion < serverWriteTimeout check).
+func TestDependenciesRequestBudgetMatchesDispatchTimeout(t *testing.T) {
+	t.Parallel()
+
+	if DependenciesRequestBudget != dispatchTimeout {
+		t.Errorf("DependenciesRequestBudget = %v, want dispatchTimeout (%v)", DependenciesRequestBudget, dispatchTimeout)
 	}
 }
