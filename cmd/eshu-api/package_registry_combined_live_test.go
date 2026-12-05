@@ -278,6 +278,9 @@ func TestPackageRegistryCombinedLive(t *testing.T) {
 		// dependency-chains has no collector readiness probe even when empty.
 		wantChains := packageRegistryLiveGet(reference, chainsEmpty, "")
 		gotChains := packageRegistryLiveGet(booted.handler, chainsEmpty, "")
+		if gotChains.Code != http.StatusOK {
+			t.Errorf("chains empty status = %d, want 200: %s", gotChains.Code, gotChains.Body.String())
+		}
 		assertPackageRegistryLiveParity(t, "chains empty", gotChains, wantChains)
 		if strings.Contains(gotChains.Body.String(), `"collector_readiness"`) {
 			t.Errorf("chains empty must omit collector_readiness: %s", gotChains.Body.String())

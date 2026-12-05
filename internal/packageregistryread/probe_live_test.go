@@ -272,7 +272,7 @@ func createLiveReaderRole(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 			fmt.Sprintf(`DROP ROLE IF EXISTS %q`, role),
 		} {
 			if _, err := pool.Exec(cleanCtx, stmt); err != nil {
-				t.Logf("role cleanup %s: %v", stmt, err)
+				t.Errorf("role cleanup %s: %v", stmt, err)
 			}
 		}
 	})
