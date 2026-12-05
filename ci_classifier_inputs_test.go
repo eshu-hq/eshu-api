@@ -142,3 +142,19 @@ func TestClassifierParityScriptFilesSelectParity(t *testing.T) {
 		t.Fatalf("parity scripts name local .go=%v .md=%v .json=%v files, want all three", sawGo, sawDoc, sawJSON)
 	}
 }
+
+// TestClassifierImageInputsSelectTest keeps the Dockerfile contract test
+// (dockerfile_test.go) running on a PR that touches only the Dockerfile,
+// while .dockerignore, which no test reads, runs the image lane alone.
+func TestClassifierImageInputsSelectTest(t *testing.T) {
+	t.Parallel()
+
+	want := append(slices.Clone(docPinLanes), "image")
+	slices.Sort(want)
+	if got := selectedLanes(t, []string{"Dockerfile"}); !slices.Equal(got, want) {
+		t.Errorf("Dockerfile: lanes = %v, want %v", got, want)
+	}
+	if got := selectedLanes(t, []string{".dockerignore"}); !slices.Equal(got, []string{"image"}) {
+		t.Errorf(".dockerignore: lanes = %v, want [image]", got)
+	}
+}

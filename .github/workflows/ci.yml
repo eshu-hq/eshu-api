@@ -190,9 +190,10 @@
 #   fixture-only PR does not pull the image or start a JVM. It is a
 #   ci-complete need.
 # - The `image` lane maps onto the reusable image inputs: a plain
-#   `docker build` of ./Dockerfile on the amd64 runner (no push), which
-#   keeps the build-only, linux/amd64 semantics. Tag pushes and main still
-#   ship through .github/workflows/release.yml, not here.
+#   `docker build` of ./Dockerfile on the amd64 runner (no push), then
+#   image-command builds linux/arm64 too, which crosses from the amd64
+#   build stage the way the release's arm64 half does. Tag pushes and main
+#   still ship through .github/workflows/release.yml, not here.
 #
 # Accepted deltas of the move (documented, not silent):
 # - gosec SARIF no longer uploads to the Security tab (the reusable runs on
@@ -357,6 +358,9 @@ jobs:
               # not prose.
               - 'contracts/*.md'
               - 'docs/provenance.md'
+              # dockerfile_test.go reads the Dockerfile, so an image-only
+              # change also runs it, besides the image lane.
+              - 'Dockerfile'
               # The parity scripts (#540): ci_classifier_inputs_test.go reads
               # them to prove every local file they name selects parity.
               - 'scripts/check-parity.sh'
@@ -482,6 +486,13 @@ jobs:
       # bare docker build of ./Dockerfile, no push, no tag.
       run-image: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && (needs.changes.outputs.image == 'true' || needs.changes.outputs.workflows == 'true' || needs.changes.outputs.misc == 'true')) }}
       image-context: .
+      # Second build-only pass for linux/arm64: the build stage runs on the
+      # amd64 runner and cross-compiles, the only arm64 path release.yml
+      # takes, so a Dockerfile change fails here before main. The image
+      # lane does not run for Go-only changes; those first meet this build
+      # on main. Only COPY runs in the arm64 runtime stage, so no emulation.
+      # Kept by TestLanesKeepToolPins.
+      image-command: docker buildx build --platform linux/arm64 .
       # No boundary gate in this repo: the lane stays off.
       run-boundary: false
       run-govulncheck: ${{ github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && (needs.changes.outputs.deps == 'true' || needs.changes.outputs.workflows == 'true')) }}
