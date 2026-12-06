@@ -247,7 +247,9 @@ func TestInvestigationsDifferentialParity(t *testing.T) {
 func TestInvestigationsLocalTelemetryAndLogLine(t *testing.T) {
 	t.Parallel()
 
-	library := newInvestigationsParityMux(t, nil)
+	library := newInvestigationsParityMux(t, map[string]string{
+		"ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ": "false",
+	})
 	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 
 	targets := []struct {
@@ -303,7 +305,9 @@ func BenchmarkInvestigationsLocalVsRelay(b *testing.B) {
 
 	for _, rt := range routes {
 		b.Run(rt.name+"/local", func(b *testing.B) {
-			library := newInvestigationsParityMux(b, nil)
+			library := newInvestigationsParityMux(b, map[string]string{
+				"ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ": "false",
+			})
 			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 			upstream := newLingerServer(b, core.handler())
 			b.Cleanup(upstream.Close)
@@ -320,7 +324,9 @@ func BenchmarkInvestigationsLocalVsRelay(b *testing.B) {
 			}
 		})
 		b.Run(rt.name+"/relay", func(b *testing.B) {
-			library := newInvestigationsParityMux(b, nil)
+			library := newInvestigationsParityMux(b, map[string]string{
+				"ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ": "false",
+			})
 			var hits atomic.Int64
 			upstream := newLingerServer(b, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				hits.Add(1)

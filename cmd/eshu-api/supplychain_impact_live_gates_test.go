@@ -68,8 +68,9 @@ func requireImpactGateMatrix(t *testing.T, db *retireLiveDB, reader liveRole, wa
 	gots := serveImpactConcurrent(b.handler, targets, nil)
 	for i, in := range impactGateInputs {
 		wantStatus := in.want
-		if strings.Contains(in.name, "grouped") && gates[supplyChainWinnersGateEnv] != "true" {
-			// The grouped store refuses gate-off calls by design.
+		if strings.Contains(in.name, "grouped") && gates[supplyChainWinnersGateEnv] == "false" {
+			// The grouped store refuses gate-off calls by design; unset
+			// ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ defaults to ON under v0.9.4.
 			wantStatus = http.StatusServiceUnavailable
 		}
 		want := wants[i]

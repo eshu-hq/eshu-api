@@ -375,7 +375,12 @@ func TestSupplyChainImpactLive(t *testing.T) {
 		t.Fatalf("open owner pool: %v", err)
 	}
 	t.Cleanup(func() { _ = ownerDB.Close() })
-	reference := supplyReferenceMux(t, ownerDB, nil)
+	// The base impactLiveInputs matrix tests the legacy gate-off path
+	// (grouped inventory answers 503); under go/coreserve v0.9.4 unset
+	// ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ defaults to ON, so pass an
+	// explicit "false" here.
+	legacyGates := map[string]string{supplyChainWinnersGateEnv: "false"}
+	reference := supplyReferenceMux(t, ownerDB, legacyGates)
 	matrixWants := impactMatrixReference(reference)
 	// The gate reference answers depend on the gates alone (the
 	// owner pool's plan mode never varies), so serve each combo
@@ -384,10 +389,11 @@ func TestSupplyChainImpactLive(t *testing.T) {
 	for _, combo := range supplyGateCombos() {
 		gateWants[combo.name] = impactGateReference(supplyReferenceMux(t, ownerDB, combo.gates))
 	}
+	defaultGateWants := impactGateReference(supplyReferenceMux(t, ownerDB, nil))
 
 	for _, mode := range []string{"auto", "force_custom_plan", "force_generic_plan"} {
 		t.Run("matrix/"+mode, func(t *testing.T) {
-			requireImpactMatrix(t, db, reader, reference, matrixWants, mode, nil)
+			requireImpactMatrix(t, db, reader, reference, matrixWants, mode, legacyGates)
 		})
 	}
 	for _, mode := range []string{"auto", "force_generic_plan"} {
@@ -397,6 +403,9 @@ func TestSupplyChainImpactLive(t *testing.T) {
 			})
 		}
 	}
+	t.Run("gates/auto/default_unset_winners_on", func(t *testing.T) {
+		requireImpactGateMatrix(t, db, reader, defaultGateWants, nil, "auto")
+	})
 	t.Run("gates/cross-gate inequality", func(t *testing.T) {
 		requireImpactGateInequalities(t, db, reader)
 	})

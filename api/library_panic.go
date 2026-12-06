@@ -43,6 +43,7 @@ var libraryPanicRoutes = []string{
 	serviceReportComposePath,
 	componentExtensionsListPath,
 	componentExtensionsDiagnosticsPath,
+	answerQualityScorePath,
 }
 
 func (s *Server) libraryTracer() trace.Tracer {

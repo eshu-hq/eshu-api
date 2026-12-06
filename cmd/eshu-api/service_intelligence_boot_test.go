@@ -279,7 +279,7 @@ func TestApplyServiceIntelligenceReportWiresDepsAndWave5Lanes(t *testing.T) {
 		winnersEnv  string
 		wantWinners bool
 	}{
-		{name: "winners default false", winnersEnv: "", wantWinners: false},
+		{name: "winners default true", winnersEnv: "", wantWinners: true},
 		{name: "winners explicit false", winnersEnv: "false", wantWinners: false},
 		{name: "winners true", winnersEnv: "true", wantWinners: true},
 	} {
@@ -340,6 +340,21 @@ func TestApplyServiceIntelligenceReportWiresDepsAndWave5Lanes(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("parseServiceIntelWinnersRead defaults true on nil or blank getenv", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			getenv func(string) string
+		}{
+			{name: "nil getenv", getenv: nil},
+			{name: "blank value", getenv: func(string) string { return "   " }},
+		} {
+			got, err := parseServiceIntelWinnersRead(tc.getenv)
+			if err != nil || !got {
+				t.Fatalf("%s: parseServiceIntelWinnersRead = (%v, %v), want (true, nil)", tc.name, got, err)
+			}
+		}
+	})
 
 	// Verify applyWave5Lanes routes #280 flag via os.Getenv.
 	t.Run("applyWave5Lanes rejects invalid profile when #280 flag ON", func(t *testing.T) {
