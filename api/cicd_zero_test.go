@@ -125,7 +125,7 @@ func TestCICDReadinessGateFailsClosed(t *testing.T) {
 		rec := httptest.NewRecorder()
 		nilDBMux.ServeHTTP(rec, authedRequest(http.MethodGet, target))
 		if rec.Code == http.StatusServiceUnavailable {
-			t.Logf("%s nil-DB returned %d (unexpected)", target, rec.Code)
+			t.Errorf("%s nil-DB returned %d, expected non-503 (500/404) confirming the nil-DB premise", target, rec.Code)
 		}
 	}
 
