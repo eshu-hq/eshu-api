@@ -3,7 +3,7 @@
 Census and architecture record for the four `investigations` routes
 (`eshu-hq/eshu-api#240`, `#241`, `#242`, `#243`; epic `#69`, Wave 2D).
 
-Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.1`,
+Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.2`,
 `github.com/eshu-hq/eshu/go` `v0.0.0-20261205232949-4670f146b535`.
 Upstream paths below (`pin:`) are under `internal/` of that module unless
 noted otherwise.
@@ -11,7 +11,7 @@ noted otherwise.
 ## Route classification and store topology
 
 All four routes are pure reads already mounted by
-`coreserve.NewCoreServeMux` at `v0.9.1` (zero upstream release required,
+`coreserve.NewCoreServeMux` at `v0.9.2` (zero upstream release required,
 zero writes, zero transactions, zero governance-audit appends). Wave 2D
 adds **zero new PostgreSQL reader packages** and **zero `poolbudget`
 terms** (`+0` new primary-line pools) by reusing existing least-privilege

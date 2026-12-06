@@ -36,7 +36,7 @@ are modified, and `+0` new primary-line `poolbudget` terms are added.
    `supplyChainReader`, nor `graphReadRuntime` is called for any OFF lane.
 2. **Flag ON — Auth matrix (via untouched wave gates):**
    - Shared-key Bearer: served locally by pinned `coreserve.NewCoreServeMux`
-     (`coreserve v0.9.1`) with zero core-origin HTTP calls (`via="native"`,
+     (`coreserve v0.9.2`) with zero core-origin HTTP calls (`via="native"`,
      `outcome="local_ok"`, `core_latency_ms=0`).
    - Non-key Bearer (scoped token, OIDC) and browser session cookies
      (`eshu_session`, `__Host-eshu_session`): explicitly relayed to core
