@@ -142,8 +142,6 @@ func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing
 		api.WaveLaneFactSchemaVersionsKind,
 		api.WaveLaneImages,
 		api.WaveLaneImagesTagHistory,
-		api.WaveLaneInvestigationWorkflows,
-		api.WaveLaneInvestigationWorkflowsResolve,
 		api.WaveLaneQueryPlaybooks,
 		api.WaveLaneQueryPlaybooksResolve,
 		api.WaveLaneRelationshipsCatalog,
