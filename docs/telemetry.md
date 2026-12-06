@@ -292,9 +292,11 @@ semantic evidence lanes (`ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE` for
 `#275`, `cmd/eshu-api/semantic_boot.go`, family `semantic`) are wired
 via lazy reuse of `b.findingsReader.source()` (`findings_read` pool,
 `"findings read"` `postgresql/read` store spans, `+0` grants / `+0`
-`poolbudget` terms) and `waveTelemetry` (reusing
-`existingWaveTelemetry`, including `b.findingsReader.tel`, or building
-`otel_providers` once after reader readiness), recording `via="native"`
+`poolbudget` terms; `findingsReaderRuntime.build()` reuses an earlier
+lane's OTEL providers or builds `otel_providers` once alongside
+`findings_read_pool` before `findingsread.Probe`, and `waveTelemetry`
+then reuses `existingWaveTelemetry`, including `b.findingsReader.tel`,
+after reader readiness), recording `via="native"`
 (`local_ok`, `local_503`, `local_retryable_503` on 30 s budget expiry,
 `denied`) with `core_latency_ms=0` and `via="relay"` dispatch/authorizer
 metrics at `waveComputeTerminal`. The shared cloud reader pool (`internal/cloudread`,
