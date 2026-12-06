@@ -75,15 +75,17 @@ func applyStatusCompute(srv *api.Server, getenv func(string) string, apiKey stri
 // exactly as a direct build would. A nil chains builds the chain
 // directly, the shape the boot unit suites pin.
 func applyStatusComputeChained(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, chains *supplyChainChainSource, graphSource statusGraphSource, log *slog.Logger) error {
-	return applyStatusComputeWithAsk(srv, getenv, apiKey, source, chains, graphSource, nil, log)
+	return applyStatusComputeWithAsk(srv, getenv, apiKey, source, chains, graphSource, nil, nil, log)
 }
 
 // applyStatusComputeWithAsk is applyStatusComputeChained with the boot's
-// shared askBootBuild (#282 answer-narration posture). When askBuild is
-// nil (direct test callers), it constructs the posture once via
-// buildAskDirect so CoreServeDeps.NarrationPosture is always wired while
-// ESHU_API_STATUS_COMPUTE is ON.
-func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, chains *supplyChainChainSource, graphSource statusGraphSource, askBuild *askBootBuild, log *slog.Logger) error {
+// shared askBootBuild (#282 answer-narration posture) and builder hook.
+// When askBuild is nil (direct test callers), it constructs the posture
+// once via buildAskDirect using askBuilder (defaulting to coreserve.BuildAsk
+// only when askBuilder is nil) so CoreServeDeps.NarrationPosture is always
+// wired while ESHU_API_STATUS_COMPUTE is ON and any fallback construction
+// stays observable through the server's builder hook.
+func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, chains *supplyChainChainSource, graphSource statusGraphSource, askBuild *askBootBuild, askBuilder func(coreserve.AskDeps) coreserve.AskResult, log *slog.Logger) error {
 	on := api.StatusComputeEnabled(getenv)
 	srv.WithStatusCompute(on)
 	if !on {
@@ -132,7 +134,7 @@ func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiK
 		graph = nil
 	}
 	if askBuild == nil || !askBuild.built {
-		askBuild = buildAskDirect(getenv, apiKey, log, coreserve.BuildAsk)
+		askBuild = buildAskDirect(getenv, apiKey, log, askBuilder)
 	}
 	mux, err := buildStatusMuxGraphWithAsk(scoped, getenv, apiKey, db, graph, instruments, askBuild, log)
 	if err != nil {

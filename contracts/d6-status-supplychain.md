@@ -312,8 +312,10 @@ Known divergences (disclosed, not hidden):
   `StatusGovernanceReadAdmission v0` Summary leg plus the v0 snapshot
   leg, hosted-readiness on its new `StatusHostedReadinessReadAdmission
   v0` graph legs plus the v0 snapshot leg, answer-narration on
-  `StatusReadAdmission v0` alone (NarrationPosture is a handler func
-  field, not a port, riding core-side under the forward transport).
+  `StatusReadAdmission v0` alone (`NarrationPosture` is a handler func
+  field, not a port — dest-supplied via `coreserve.BuildAsk` on the
+  flag-on local lane under `ESHU_API_STATUS_COMPUTE=1`, and core-side
+  only on the flag-off forward).
   They left the D6 relay disclosure when the W8a lane mounted them
   natively with their fragments disclosed core-side.
 - The `investigations/supply-chain/impact/packet` read terminated in

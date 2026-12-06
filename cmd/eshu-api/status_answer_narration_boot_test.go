@@ -360,15 +360,17 @@ func TestBootStatusAnswerNarrationAndAskMatrix(t *testing.T) {
 
 // TestBootStatusAnswerNarrationCollisionGuardFailsClosed pins that when
 // STATUS=1, ASK=0 and credential_source.handle collides with a blocked
-// env var (ESHU_API_KEY), askGateGetenv rejects it so BuildAsk fails
-// closed and GET /api/v0/status/answer-narration reports
-// provider_configured=false, state=provider_unavailable with zero core calls.
+// env var (ESHU_API_KEY, populated in the process env), askGateGetenv
+// rejects it so BuildAsk fails closed and GET /api/v0/status/answer-narration
+// reports provider_configured=false, state=provider_unavailable with zero
+// core calls.
 func TestBootStatusAnswerNarrationCollisionGuardFailsClosed(t *testing.T) {
 	clearBootStatusAskEnv(t)
 	t.Setenv(api.StatusComputeEnvVar, "1")
 	t.Setenv(api.AskComputeEnvVar, "0")
 	t.Setenv(askEnabledEnvVar, "true")
 	t.Setenv(askNarrationEnabledEnvVar, "true")
+	t.Setenv("ESHU_API_KEY", "leak-me-go-test")
 	t.Setenv(askProviderProfilesEnvVar, `[{"profile_id":"p1","provider_kind":"openai_compatible","model_id":"m1","endpoint_profile_id":"http://127.0.0.1:1","source_classes":["agent_reasoning"],"credential_source":{"kind":"environment_variable","handle":"ESHU_API_KEY"}}]`)
 
 	core, hits := countingCore(t)
@@ -395,7 +397,10 @@ func TestBootStatusAnswerNarrationCollisionGuardFailsClosed(t *testing.T) {
 	}
 }
 
-// TestAskBuilderFallbackAndNilBuilder pins default builder fallback paths.
+// TestAskBuilderFallbackAndNilBuilder pins default builder fallback paths
+// and confirms that any fallback construction inside applyStatusComputeWithAsk
+// or applyAskComputeBuilt invokes the injected builder hook rather than an
+// uncounted coreserve.BuildAsk call.
 func TestAskBuilderFallbackAndNilBuilder(t *testing.T) {
 	t.Parallel()
 
@@ -409,5 +414,48 @@ func TestAskBuilderFallbackAndNilBuilder(t *testing.T) {
 	got := buildAskOnceWith(bootEnv(map[string]string{api.StatusComputeEnvVar: "1"}), "key", nil, nil)
 	if got == nil || !got.built || got.result.NarrationPosture() == nil {
 		t.Fatalf("STATUS=1 nil builder fallback: got %+v, want built askBootBuild with NarrationPosture", got)
+	}
+
+	var statusFallbackCalls atomic.Int32
+	srvStatus := api.NewServer("http://core.invalid", "key")
+	err := applyStatusComputeWithAsk(
+		srvStatus,
+		bootEnv(map[string]string{api.StatusComputeEnvVar: "1"}),
+		"key",
+		nil,
+		nil,
+		nil,
+		nil,
+		func(deps coreserve.AskDeps) coreserve.AskResult {
+			statusFallbackCalls.Add(1)
+			return coreserve.BuildAsk(deps)
+		},
+		discardLog(),
+	)
+	if err != nil {
+		t.Fatalf("applyStatusComputeWithAsk fallback = %v", err)
+	}
+	if statusFallbackCalls.Load() != 1 {
+		t.Errorf("applyStatusComputeWithAsk nil-askBuild builder calls = %d, want 1", statusFallbackCalls.Load())
+	}
+
+	var askFallbackCalls atomic.Int32
+	srvAsk := api.NewServer("http://core.invalid", "key")
+	deferred := applyAskComputeBuilt(
+		srvAsk,
+		bootEnv(map[string]string{api.AskComputeEnvVar: "1"}),
+		"key",
+		nil,
+		func(deps coreserve.AskDeps) coreserve.AskResult {
+			askFallbackCalls.Add(1)
+			return coreserve.BuildAsk(deps)
+		},
+		discardLog(),
+	)
+	if deferred == nil {
+		t.Fatal("applyAskComputeBuilt fallback returned nil deferredHandler")
+	}
+	if askFallbackCalls.Load() != 1 {
+		t.Errorf("applyAskComputeBuilt nil-built builder calls = %d, want 1", askFallbackCalls.Load())
 	}
 }

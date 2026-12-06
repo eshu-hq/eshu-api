@@ -91,8 +91,9 @@ amendment below),
 `docs/decisions/terraform-drift-census.md`), and `POST
 /api/v0/aws/runtime-drift/findings` has its own switch under
 `ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE` (see the amendment below); the
-remaining six keep the forward model only (of which metrics,
-semantic search, and replatforming have their own compute flags).
+remaining six (metrics, semantic search, and the four replatforming
+routes) keep the forward model only when their own compute flags are
+off.
 
 Proofs, in `api/`: `TestFindingsSelectorFlipsExactlyTheFiveRoutes`,
 `TestFindingsFlagOffForwardsByteForByte`,
@@ -284,7 +285,8 @@ three status rows under their own census (`ESHU_API_STATUS_COMPUTE`,
 `GET /api/v0/status/answer-narration` in the amendment above), and `GET
 /api/v0/metrics/timeseries` (`ESHU_API_METRICS_COMPUTE`,
 `docs/decisions/metrics-census.md`); the remaining five wave rows
-keep the forward model only (or ride their dedicated compute flags). (Sibling shipped flag-on local terminals
+(semantic search and the four replatforming routes) keep the forward
+model only when their own compute flags are off. (Sibling shipped flag-on local terminals
 outside W8a are the six documentation GETs behind
 `ESHU_API_DOCUMENTATION_COMPUTE` on the D4 wave in
 `contracts/d4-native-next.md`, and the five IaC routes behind

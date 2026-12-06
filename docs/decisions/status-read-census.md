@@ -30,8 +30,8 @@ snapshot store is `internal/storage/postgres` `StatusStore`.
 | #284 | GET status/collectors (+ collectors alias) | PostgreSQL | read |
 | #285 | GET status/freshness-causality | PostgreSQL | read |
 | #286 | GET status/governance | PostgreSQL + env `GovernanceStatusConfig` | read |
-| #287 | GET status/hosted-readiness | PostgreSQL + graph | read — **MIXED, deferred to PR5** behind a new graph adapter |
-| #288 | GET status/index (+ index-status alias) | PostgreSQL + graph (Neo4j repository counts, retirements leg) | read — **MIXED, deferred to PR5** behind a new graph adapter |
+| #287 | GET status/hosted-readiness | PostgreSQL + Neo4j (`internal/graphread` status adapter, `needsStore=true`, `needsGraph=true`) | read — **MIXED, PR5 (landed)** on W8a behind the allowlisted graph adapter |
+| #288 | GET status/index (+ index-status alias) | PostgreSQL (snapshot + `repository_retirements`) + Neo4j (`internal/graphread` status adapter, `needsStore=true`, `needsGraph=true`) | read — **MIXED, PR5 (landed)** on D6 behind the allowlisted graph adapter |
 | #289 | GET status/ingesters (+ ingesters alias) | static list + optional PostgreSQL enrichment | read — **pilot, PR0 (landed)** |
 | #290 | GET status/ingesters/{ingester} (+ alias) | PostgreSQL | read |
 | #291 | GET status/operations | PostgreSQL (snapshot + `LiveActivityReader`) | read |

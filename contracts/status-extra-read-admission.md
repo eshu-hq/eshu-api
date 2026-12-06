@@ -56,12 +56,19 @@ line-verbatim spec subsets
 `scripts/check-parity.sh`). See `contracts/d6-status-supplychain.md`
 for the termination record and rollback. The snapshot leg on every one
 of these routes stays covered by `StatusReadAdmission v0`, not widened
-here. The remaining extra-port Status aspects stay relay: governance
-(the `GovernanceAuditSummaryReader.Summary` port has no pin, carried
-relay-disclosed per the row-7 Path B ruling), answer-narration (the
-`NarrationPosture` handler field is not a port), hosted-readiness
-(shared graph port plus workload leftovers), and the Neo4j-count legs
-(shared `GraphQuery` port — pinning it would be a blanket pin).
+here. Of the remaining extra-port Status aspects that stayed outside
+this D6 phase-2 pin, governance (`StatusGovernanceReadAdmission v0`),
+hosted-readiness (`StatusHostedReadinessReadAdmission v0`), and
+answer-narration (`StatusReadAdmission v0` — `NarrationPosture` is a
+handler func field, not a port, dest-supplied via `coreserve.BuildAsk`
+on the flag-on local lane under `ESHU_API_STATUS_COMPUTE=1` and
+core-side only on the flag-off forward) terminated in the W8a lane
+(`contracts/w8a-termination.md`) and serve locally behind
+`ESHU_API_STATUS_COMPUTE` (`docs/decisions/status-read-census.md`); the
+Neo4j-count legs on the index routes remain unpinned under the forward
+transport (shared `GraphQuery` port — pinning it would be a blanket pin)
+and serve locally through the allowlisted `internal/graphread` adapter
+when `ESHU_API_STATUS_COMPUTE=1`.
 
 ## Enforcement
 

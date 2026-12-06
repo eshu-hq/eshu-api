@@ -2451,9 +2451,47 @@ check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/service/catalog.g
   "d941da745fc2ef5aa6c1aa443b74598990b31777e670488475018355d5ecaf20"
 
 # Row-7: the status entries.
-check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/status/answer_narration.go" \
-  "openapi/paths/status/answer_narration.go" \
-  "1538a364af5393dfa0cb725ad7da0595e38cb7bbfaf1aa9e9ba9d72cf65a1518"
+# answer_narration.go carries a single documented description-line update
+# for the #282 ESHU_API_STATUS_COMPUTE local lane and its no-Retry-After
+# configuration 503; the gate pins the core file's sha256, proves the
+# pinned core carries the replaced line, proves the dest description line
+# byte-exact, and proves every other payload line matches byte-for-byte.
+check_row7_answer_narration_description_at() {
+  local sha="$SRC_SHA_ROW7"
+  local fetched
+  fetched="$(fetch_at "$sha" "go/internal/query/openapi/paths/status/answer_narration.go")"
+  local got_hash
+  got_hash="$(sha256sum "$fetched" | cut -d' ' -f1)"
+  if [[ "$got_hash" != "1538a364af5393dfa0cb725ad7da0595e38cb7bbfaf1aa9e9ba9d72cf65a1518" ]]; then
+    echo "FAIL: go/internal/query/openapi/paths/status/answer_narration.go at ${sha} hash ${got_hash} != recorded 1538a364af5393dfa0cb725ad7da0595e38cb7bbfaf1aa9e9ba9d72cf65a1518" >&2
+    exit 1
+  fi
+  local core_desc='        "description": "Returns optional governed answer narration posture. The default is unavailable with deterministic answer packets still available as the canonical fallback; the response never includes prompts, provider responses, credentials, private paths, or source identifiers. A 503 with Retry-After means a transient condition that is safe to retry: the status snapshot read hit a stale or timed-out PostgreSQL reader; this route has no configuration 503, so every 503 it answers carries Retry-After. No 5xx body carries backend error text. A reader-verdict 503 names capability answer_narration.status in its error envelope.",'
+  local dest_desc='        "description": "Returns optional governed answer narration posture. The default is unavailable with deterministic answer packets still available as the canonical fallback; the response never includes prompts, provider responses, credentials, private paths, or source identifiers. When ESHU_API_STATUS_COMPUTE is enabled, shared-key callers are served in-process from the locally built NarrationPosture without touching PostgreSQL or Neo4j. A 503 with Retry-After means a transient condition that is safe to retry: on the forward path, the status snapshot read hit a stale or timed-out PostgreSQL reader, or on the flag-on local lane, the request outran its bounded budget; a 503 without Retry-After means a configuration state: the core origin or local status compute lane is not configured on this API instance. No 5xx body carries backend error text. A reader-verdict 503 names capability answer_narration.status in its error envelope.",'
+  local dest_payload core_payload
+  dest_payload="$(awk '/^const AnswerNarration = `$/{flag=1;next} flag && /^`$/{exit} flag' "${REPO_ROOT}/openapi/paths/status/answer_narration.go")"
+  core_payload="$(awk '/^const AnswerNarration = `$/{flag=1;next} flag && /^`$/{exit} flag' "$fetched")"
+  if [[ -z "$dest_payload" || -z "$core_payload" ]]; then
+    echo "FAIL: empty AnswerNarration payload in dest or pinned core source at ${sha}" >&2
+    exit 1
+  fi
+  if [[ "$(sed -n '5p' <<<"$core_payload")" != "$core_desc" ]]; then
+    echo "FAIL: pinned core AnswerNarration description line at ${sha} no longer matches recorded basis" >&2
+    exit 1
+  fi
+  if [[ "$(sed -n '5p' <<<"$dest_payload")" != "$dest_desc" ]]; then
+    echo "FAIL: dest AnswerNarration description line differs from documented #282 override" >&2
+    exit 1
+  fi
+  if ! diff <(awk 'NR!=5' <<<"$dest_payload") <(awk 'NR!=5' <<<"$core_payload") > /dev/null; then
+    echo "FAIL: dest AnswerNarration payload differs from pinned core source outside the documented description line" >&2
+    diff <(awk 'NR!=5' <<<"$dest_payload") <(awk 'NR!=5' <<<"$core_payload") >&2 || true
+    exit 1
+  fi
+  echo "OK: openapi/paths/status/answer_narration.go matches pinned core source modulo the documented #282 description"
+}
+
+check_row7_answer_narration_description_at
 
 check_file_at "$SRC_SHA_ROW7" "go/internal/query/openapi/paths/status/collector_extraction_readiness.go" \
   "openapi/paths/status/collector_extraction_readiness.go" \

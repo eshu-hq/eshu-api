@@ -376,7 +376,7 @@ func (s *server) build() (*boot, error) {
 	// opens its own otherwise (cmd/eshu-api/status_graph_boot.go).
 	statusGraphs := newStatusGraphRuntime(b, os.Getenv, graph.peek(), s.log)
 	b.statusGraph = statusGraphs
-	if err := applyStatusComputeWithAsk(srv, os.Getenv, s.apiKey, statusReaders.source, supplyChains, statusGraphs.source, b.askBuild, s.log); err != nil {
+	if err := applyStatusComputeWithAsk(srv, os.Getenv, s.apiKey, statusReaders.source, supplyChains, statusGraphs.source, b.askBuild, s.askBuilder(), s.log); err != nil {
 		return fail(err)
 	}
 	// The D4 family lanes (impact, repositories, findings, package

@@ -177,7 +177,7 @@ func buildAskDirect(getenv func(string) string, apiKey string, log *slog.Logger,
 //     and returns the deferredHandler for the caller to bind to
 //     Server.Handler once built.
 func applyAskCompute(srv *api.Server, getenv func(string) string, apiKey string, log *slog.Logger) *deferredHandler {
-	return applyAskComputeBuilt(srv, getenv, apiKey, nil, log)
+	return applyAskComputeBuilt(srv, getenv, apiKey, nil, nil, log)
 }
 
 // applyAskComputeBuilt wires the local Ask lane from a prebuilt
@@ -187,8 +187,10 @@ func applyAskCompute(srv *api.Server, getenv func(string) string, apiKey string,
 //     to core (srv.WithAskCompute(false)) and returns nil even when built
 //     is non-nil (for example STATUS=1, ASK=0).
 //   - When ESHU_API_ASK_COMPUTE is ON: mounts built.result.Handler
-//     without rebuilding, or builds once via buildAskDirect if built is nil.
-func applyAskComputeBuilt(srv *api.Server, getenv func(string) string, apiKey string, built *askBootBuild, log *slog.Logger) *deferredHandler {
+//     without rebuilding, or builds once via buildAskDirect using builder
+//     (defaulting to coreserve.BuildAsk only when builder is nil) if built
+//     is nil.
+func applyAskComputeBuilt(srv *api.Server, getenv func(string) string, apiKey string, built *askBootBuild, builder func(coreserve.AskDeps) coreserve.AskResult, log *slog.Logger) *deferredHandler {
 	on := api.AskComputeEnabled(getenv)
 	srv.WithAskCompute(on)
 	if !on {
@@ -198,7 +200,7 @@ func applyAskComputeBuilt(srv *api.Server, getenv func(string) string, apiKey st
 		log = slog.New(slog.DiscardHandler)
 	}
 	if built == nil || !built.built {
-		built = buildAskDirect(getenv, apiKey, log, coreserve.BuildAsk)
+		built = buildAskDirect(getenv, apiKey, log, builder)
 	}
 	srv.WithAskHandler(built.result.Handler)
 	log.Info("ask compute lane wired",

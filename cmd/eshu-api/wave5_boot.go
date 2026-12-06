@@ -36,7 +36,7 @@ func (s *server) applyPostWaveLanes(b *boot, srv *api.Server, graph *graphReadRu
 	if b != nil {
 		askBuild = b.askBuild
 	}
-	askDeferred := applyAskComputeBuilt(srv, os.Getenv, s.apiKey, askBuild, s.log)
+	askDeferred := applyAskComputeBuilt(srv, os.Getenv, s.apiKey, askBuild, s.askBuilder(), s.log)
 	// The codeowners lane (#205, Option 3A) rides dark behind
 	// ESHU_API_CODEOWNERS_COMPUTE. ON builds the codeowners library mux
 	// only when both the shared graph source and the probed codeowners
