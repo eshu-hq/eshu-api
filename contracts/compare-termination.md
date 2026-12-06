@@ -83,7 +83,7 @@ while keeping `compareReadGate` untouched:
   the graph source nor the compare reader pool.
 - **`ESHU_API_COMPARE_COMPUTE` ON:** shared-key calls serve locally
   through the pinned `coreserve.NewCoreServeMux` (`v0.9.0`) over the
-  shared `graphread.QueryRunner` (`WithCoreCallerDeadline()`) and the
+  shared `graphread.QueryRunner` (default parent-first caller-deadline classification) and the
   probed `internal/compareread` pool (8 column `SELECT` grants on
   `public.content_files`, explicitly omitting `content_lower`; 22nd and
   final primary-line `poolbudget` term, `71 <= 124`, `53` spare), with
