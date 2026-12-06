@@ -157,23 +157,14 @@ func TestFixture_AuthG7aContention(t *testing.T) {
 	}
 }
 
-// TestFixture_AuthG7aReaderACSNeedsTwoConnections pins a library finding
-// the contention fixture surfaced (docs/decisions/auth-g7a-census.md,
-// upstream ask): the non-admin ACS path resolves the subject with its rows
-// still open (core storage/postgres/identity_saml.go:205-262: the
-// subject query keeps its connection while the role and grant queries run),
-// so one non-admin ACS needs two saml_login connections at once. With the
-// dest's saml_login pool capped at one open connection (test-only), the
-// admin ACS (one connection at a time) still answers 303 with its session,
-// and the reader ACS waits on its own second connection until the 4s lane
-// budget and answers the G7 outcome-unknown 503 with no session. On the
-// default 2-connection pool the same reader ACS answers 201, so the
-// production default holds one in-flight non-admin ACS per replica; a
-// burst of them deadlocks the pool until the budget (every one a 503).
-// eshu-api adds no limiter or serialization (ruling section 6): the fix is
-// upstream (close the rows before the nested queries). The test flips when
-// the pinned library fixes it.
-func TestFixture_AuthG7aReaderACSNeedsTwoConnections(t *testing.T) {
+// TestFixture_AuthG7aReaderACSSucceedsOnOneConnection pins the upstream
+// #11863 fix carried in go/coreserve v0.9.5: the non-admin SAML ACS path
+// now closes its subject-lookup rows before running nested role and grant
+// queries, so both admin and reader ACS complete on a single-connection
+// saml_login pool (201 Created with a session, no 4s stall or 503, 0 core
+// calls). Previously this test pinned the two-connection exhaustion bug
+// (TestFixture_AuthG7aReaderACSNeedsTwoConnections).
+func TestFixture_AuthG7aReaderACSSucceedsOnOneConnection(t *testing.T) {
 	core, calls := failingCore(t)
 	f := newG7aFixture(t)
 	idp := newG7aIdP(t)
@@ -191,15 +182,15 @@ func TestFixture_AuthG7aReaderACSNeedsTwoConnections(t *testing.T) {
 	}
 	start := time.Now()
 	status, header := g7aLogin(t, dest, dest, idp, g7aNameReader, "")
-	if status != http.StatusServiceUnavailable || g7aSessionCookie(header) != "" || header.Get("Retry-After") != "" {
-		t.Fatalf("reader ACS on a one-connection pool = %d (session %v, Retry-After %q), want the outcome-unknown 503",
-			status, g7aSessionCookie(header) != "", header.Get("Retry-After"))
+	if status != http.StatusCreated || g7aSessionCookie(header) == "" {
+		t.Fatalf("reader ACS on a one-connection pool = %d (session %v), want 201 with a session (#11863)",
+			status, g7aSessionCookie(header) != "")
 	}
-	if took := time.Since(start); took < 3*time.Second {
-		t.Errorf("reader ACS answered in %v, want the stall to the 4s lane budget", took.Round(time.Millisecond))
+	if took := time.Since(start); took >= 3*time.Second {
+		t.Errorf("reader ACS on a one-connection pool took %v, want fast completion without pool stall", took.Round(time.Millisecond))
 	}
-	if n := g7aCount(t, f.owner, `SELECT count(*) FROM browser_sessions WHERE subject_class = 'external_saml'`); n != 2 {
-		t.Errorf("SAML sessions = %d, want 2 (the default-pool reader and the admin; the stalled reader minted none)", n)
+	if n := g7aCount(t, f.owner, `SELECT count(*) FROM browser_sessions WHERE subject_class = 'external_saml'`); n != 3 {
+		t.Errorf("SAML sessions = %d, want 3 (default-pool reader, 1-conn admin, and 1-conn reader)", n)
 	}
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("dest contacted core %d times, want 0", n)

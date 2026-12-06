@@ -40,7 +40,7 @@ func applyCodeBundlesCompute(srv *api.Server, getenv func(string) string, source
 	}
 	handler := codeBundlesLaneHandler(stores)
 	if handler != nil {
-		srv.WithCodeBundlesHandler(wrapCoreAuthWithUnified(stores.unifiedAuth(), handler))
+		srv.WithCodeBundlesHandler(handler)
 	}
 	if len(missing) > 0 {
 		if handler == nil {

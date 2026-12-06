@@ -197,8 +197,7 @@ func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	})
-	wrappedMount := coreserve.WrapCoreAuth(echoMux, deps)
-	wrappedLibrary := coreserve.WrapCoreAuth(echoMux, deps)
+	wrappedLibrary := coreserve.WrapCoreAuth(echoMux, MemoizeUnifiedAuthDeps(deps))
 	store := standaloneAdminStore{}
 	authProviders := standaloneAuthProviderStore{}
 
@@ -219,7 +218,7 @@ func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
 		WithCollectorFailuresCompute(true).WithCollectorFailureStore(store).
 		WithCollectorAcksCompute(true).WithCollectorAckStore(store).
 		WithAdminMutationCompute(AdminMutationRecoverGenerations, true).
-		WithAdminMutationHandler(AdminMutationRecoverGenerations, wrappedMount).
+		WithAdminMutationHandler(AdminMutationRecoverGenerations, echoMux).
 		WithSupplyChainCompute(true).WithSupplyChainLibrary(wrappedLibrary).WithSupplyChainStoreReady(true).
 		WithSupplyChainSuppressionCompute(true).WithSupplyChainSuppressionLibrary(wrappedLibrary).WithSupplyChainSuppressionWriteReady(true).
 		WithStatusCompute(true).WithStatusLibrary(wrappedLibrary).WithStatusStoreReady(true).WithStatusGraphReady(true).
@@ -235,21 +234,21 @@ func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
 		WithWaveCompute(WaveLaneCloudRuntimeDrift, true).WithWaveComputeHandler(WaveLaneCloudRuntimeDrift, wrappedLibrary).WithWaveComputeReady(WaveLaneCloudRuntimeDrift, true).
 		WithWaveCompute(WaveLaneInvestigationsSupplyChainImpact, true).WithWaveComputeHandler(WaveLaneInvestigationsSupplyChainImpact, wrappedLibrary).WithWaveComputeReady(WaveLaneInvestigationsSupplyChainImpact, true).
 		WithWaveCompute(WaveLaneRelationshipsCatalog, true).WithWaveComputeHandler(WaveLaneRelationshipsCatalog, wrappedLibrary).WithWaveComputeReady(WaveLaneRelationshipsCatalog, true).
-		WithWaveCompute(WaveLaneAnswerQualityScore, true).WithWaveComputeHandler(WaveLaneAnswerQualityScore, wrappedMount).WithWaveComputeReady(WaveLaneAnswerQualityScore, true).
+		WithWaveCompute(WaveLaneAnswerQualityScore, true).WithWaveComputeHandler(WaveLaneAnswerQualityScore, echoMux).WithWaveComputeReady(WaveLaneAnswerQualityScore, true).
 		WithCapabilitiesCompute(true).WithCapabilitiesLibrary(wrappedLibrary).
-		WithAskCompute(true).WithAskHandler(wrappedMount).
-		WithServiceReportCompute(true).WithServiceReportLibrary(wrappedMount).
+		WithAskCompute(true).WithAskHandler(echoMux).
+		WithServiceReportCompute(true).WithServiceReportLibrary(echoMux).
 		WithContentComputeFlags(func(string) string { return "1" }).WithContentLibrary(wrappedLibrary).
-		WithCodeBundlesCompute(true).WithCodeBundlesHandler(wrappedMount).
-		WithCodeCypherCompute(true).WithCodeCypherHandler(wrappedMount).
-		WithCodeCallChainCompute(true).WithCodeCallChainHandler(wrappedMount).
-		WithDeadCodeCompute(true).WithDeadCodeHandler(wrappedMount).
-		WithCodeSecretsCompute(true).WithCodeSecretsHandler(wrappedMount).
-		WithCodeLanguageQueryCompute(true).WithCodeLanguageQueryHandler(wrappedMount).
-		WithCodeSearchCompute(true).WithCodeSearchHandler(wrappedMount).
-		WithCodeDivergenceFindingsCompute(true).WithCodeDivergenceFindingsHandler(wrappedMount).
-		WithCodeTopicsInvestigateCompute(true).WithCodeTopicsInvestigateHandler(wrappedMount).
-		WithCodeFlowCfgSummaryCompute(true).WithCodeFlowCfgSummaryHandler(wrappedMount)
+		WithCodeBundlesCompute(true).WithCodeBundlesHandler(echoMux).
+		WithCodeCypherCompute(true).WithCodeCypherHandler(echoMux).
+		WithCodeCallChainCompute(true).WithCodeCallChainHandler(echoMux).
+		WithDeadCodeCompute(true).WithDeadCodeHandler(echoMux).
+		WithCodeSecretsCompute(true).WithCodeSecretsHandler(echoMux).
+		WithCodeLanguageQueryCompute(true).WithCodeLanguageQueryHandler(echoMux).
+		WithCodeSearchCompute(true).WithCodeSearchHandler(echoMux).
+		WithCodeDivergenceFindingsCompute(true).WithCodeDivergenceFindingsHandler(echoMux).
+		WithCodeTopicsInvestigateCompute(true).WithCodeTopicsInvestigateHandler(echoMux).
+		WithCodeFlowCfgSummaryCompute(true).WithCodeFlowCfgSummaryHandler(echoMux)
 
 	coreCounter := InstallCoreCallCounter(srv)
 	h := srv.Handler(DefaultV0Sunset)

@@ -63,12 +63,15 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.4 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.3 on parent 31b6dc7a9fb7 with
-# 456 migrations, exporting MountAnswerQualityScore for #337 and
-# WrapCoreAuth; tag go/coreserve/v0.9.4 sits on eshu-hq/eshu
-# 67bcc9ce7397, and coreserve_want below holds the pinned version. The
-# v0.9.4 closure golden records +0 packages vs v0.9.3, 542 lines).
+# github.com/eshu-hq/eshu/go/coreserve v0.9.5 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.4 on parent 828c009e9af9 with
+# 456 migrations unchanged, carrying ScopedTokenDeps.HTTPClient (#11945),
+# identity-store outage 503 (#11802), SAML single-conn fix (#11863),
+# incident pre-LIMIT grants (#11852), GetFileLines inverted-range guard
+# (#12041), and admin retirement 409 / atomic backfill 404 (#11949/#11778);
+# tag go/coreserve/v0.9.5 sits on eshu-hq/eshu 9194a8715640, and
+# coreserve_want below holds the pinned version. The v0.9.5 closure
+# golden records +0 packages vs v0.9.4, 542 lines).
 # Everything else under
 # eshu-hq/eshu (go/internal
 # query tree, sdk, any other sibling) stays banned, and a
@@ -84,8 +87,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.4"
-  local closure_golden="scripts/coreserve-v0.9.4-closure.txt"
+  local coreserve_want="v0.9.5"
+  local closure_golden="scripts/coreserve-v0.9.5-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2

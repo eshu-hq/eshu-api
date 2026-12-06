@@ -54,7 +54,7 @@ func applyCodeDeadCodeCrossRepoCompute(srv *api.Server, getenv func(string) stri
 		return nil
 	}
 	if handler := buildCodeDeadCodeCrossRepoHandler(stores); handler != nil {
-		srv.WithDeadCodeCrossRepoHandler(wrapCoreAuthWithUnified(stores.unifiedAuth(), handler))
+		srv.WithDeadCodeCrossRepoHandler(handler)
 	}
 	log.Info("code dead-code cross-repo compute lane wired",
 		"flag", api.DeadCodeCrossRepoComputeEnvVar,

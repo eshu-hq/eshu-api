@@ -70,5 +70,5 @@ func wireAnswerQualityScoreLaneWith(deps waveLaneBootDeps, mount answerQualitySc
 		deps.Server.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
 	}
-	return reportBundleV1AliasHandler(wrapCoreAuthWithUnified(deps.unifiedAuth(), mux)), nil, nil
+	return reportBundleV1AliasHandler(mux), nil, nil
 }

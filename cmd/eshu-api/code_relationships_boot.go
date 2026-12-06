@@ -38,7 +38,7 @@ func applyCodeRelationshipsCompute(srv *api.Server, getenv func(string) string, 
 		return fmt.Errorf("eshu-api: code relationships compute (%s): %w", api.CodeRelationshipsComputeEnvVar, err)
 	}
 	if handler := codeRelationshipsLaneHandler(stores); handler != nil {
-		srv.WithCodeRelationshipsHandler(wrapCoreAuthWithUnified(stores.unifiedAuth(), handler))
+		srv.WithCodeRelationshipsHandler(handler)
 	}
 	if len(missing) > 0 {
 		log.Error("code relationships compute is on but the lane is unconfigured",

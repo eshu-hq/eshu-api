@@ -23,7 +23,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/incident/context_read_admission.go":                                           "41992d662a150adffd0afd8837d24fe64a3765ea3d45258f8c346b502f89e8c8",
 	"internal/query/incident/sql/context.go":                                                      "0767d6bd6ac926cb1c49ae4882a6ed8071bcdf942f65b3139cb5c622d5bbf86e",
 	"internal/query/incident/sql/review.go":                                                       "4c348177d42d62b29785d225ba5979557637d6c1dab758e16ba9bd875b3d6011",
-	"internal/query/incident/sql/routing.go":                                                      "6710bdd8d9d640e370d23e8e2fcb49b8eec181282aaacd8a8dc0259ef3d73585",
+	"internal/query/incident/sql/routing.go":                                                      "65ce633707c4a6a9a6b0ab381f748d8661d075f21dfa74b8288b90d7870557a9",
 	"internal/query/incident/sql/runtime.go":                                                      "2d6d577e1fd9d6ede25ff4345d50a1bf943757d362306a86348ddcbd20bc5454",
 	"internal/query/incident/store/access.go":                                                     "2ade447e6805275f9a1c56715e8fb1405457c1f497f7bcd90e264ff9f0819cf0",
 	"internal/query/incident/store/authorizer.go":                                                 "6b6a345cad68e9ad9ebcbee87a375fc7bd09e0e58fb012346cb7dafa5fc87746",
@@ -34,7 +34,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/incident/store/factschema_decode_incident.go":                                 "ed4008f71426f04c531f8678389fbcfa6fcd945045f780a8edcb88e6a7e1b217",
 	"internal/query/incident/store/review.go":                                                     "2bd31bb17e0c665db06038648a3e7adb06b0f2f21e90becf127f63d8a6d9ce22",
 	"internal/query/incident/store/review_evidence.go":                                            "9e99edf77d24729773174685a05a35da658137b9b1b24252e4739ece9eb1d1a3",
-	"internal/query/incident/store/routing.go":                                                    "936fb91da902f7e578958687566371c91a3919ba5e88651cd71a319738eaf959",
+	"internal/query/incident/store/routing.go":                                                    "762179ee1f9174fae77ed8a2e3495185302f363c595199bca9e578d1fe907611",
 	"internal/query/incident/store/routing_evidence.go":                                           "143c1e128596903bcc5264d746a71d7253ebc1017fad6327c5a6aafc91d0c464",
 	"internal/query/incident/store/runtime.go":                                                    "310ae2959aa9cecf7bc61e2086fa31b3495158eb943ee2e7c010d54be0c92826",
 	"internal/query/incident/store/runtime_evidence.go":                                           "87ff1512557df3bf4e558fc90f74f84a4b9cf29ae1bae685ef82f4c879a7ea4c",
@@ -77,8 +77,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261206140145-31b6dc7a9fb7"
-	pinnedCoreserveVersion = "v0.9.4"
+	pinnedParentVersion    = "v0.0.0-20261206184725-828c009e9af9"
+	pinnedCoreserveVersion = "v0.9.5"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

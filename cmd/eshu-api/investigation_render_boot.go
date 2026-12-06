@@ -66,7 +66,7 @@ func wireInvestigationPacketRenderLaneWith(deps waveLaneBootDeps, mount investig
 		deps.Server.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
 	}
-	return investigationPacketRenderHandler(wrapCoreAuthWithUnified(deps.unifiedAuth(), mux)), nil, nil
+	return investigationPacketRenderHandler(mux), nil, nil
 }
 
 // investigationPacketRenderHandler wraps mux so direct /api/v1/* calls

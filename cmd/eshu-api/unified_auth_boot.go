@@ -61,7 +61,7 @@ func (u *unifiedAuthBoot) coreServeDeps() coreserve.CoreServeDeps {
 	if u == nil {
 		return coreserve.CoreServeDeps{}
 	}
-	return coreserve.CoreServeDeps{
+	return api.MemoizeUnifiedAuthDeps(coreserve.CoreServeDeps{
 		APIKey:                    u.apiKey,
 		ScopedTokenResolver:       u.scoped.Resolver,
 		BrowserSessionResolver:    u.sessions,
@@ -71,7 +71,7 @@ func (u *unifiedAuthBoot) coreServeDeps() coreserve.CoreServeDeps {
 		CookieSecure:              u.cookieSecure,
 		BootstrapMode:             u.bootstrapMode,
 		Logger:                    u.log,
-	}
+	})
 }
 
 func applyUnifiedAuthDeps(u *unifiedAuthBoot, deps coreserve.CoreServeDeps) coreserve.CoreServeDeps {
@@ -91,7 +91,7 @@ func applyUnifiedAuthDeps(u *unifiedAuthBoot, deps coreserve.CoreServeDeps) core
 	if deps.Logger == nil {
 		deps.Logger = u.log
 	}
-	return deps
+	return api.MemoizeUnifiedAuthDeps(deps)
 }
 
 func newCoreServeMuxWithUnified(u *unifiedAuthBoot, deps coreserve.CoreServeDeps) (http.Handler, error) {
@@ -105,13 +105,6 @@ func newUnifiedMuxBuilder(u *unifiedAuthBoot, build func(coreserve.CoreServeDeps
 	return func(deps coreserve.CoreServeDeps) (http.Handler, error) {
 		return build(applyUnifiedAuthDeps(u, deps))
 	}
-}
-
-func wrapCoreAuthWithUnified(u *unifiedAuthBoot, next http.Handler) http.Handler {
-	if u == nil || next == nil {
-		return next
-	}
-	return coreserve.WrapCoreAuth(next, u.coreServeDeps())
 }
 
 func laneEnforcementConfigured(u *unifiedAuthBoot, apiKey string) bool {

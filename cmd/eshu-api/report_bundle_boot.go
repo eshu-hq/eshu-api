@@ -83,7 +83,7 @@ func wireReportBundleLaneWith(deps waveLaneBootDeps, label string, mount reportB
 		deps.Server.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
 	}
-	return reportBundleV1AliasHandler(wrapCoreAuthWithUnified(deps.unifiedAuth(), mux)), nil, nil
+	return reportBundleV1AliasHandler(mux), nil, nil
 }
 
 // reportBundleV1AliasHandler wraps mux so direct /api/v1/* calls rewrite

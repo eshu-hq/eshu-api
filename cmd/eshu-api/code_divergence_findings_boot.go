@@ -38,7 +38,7 @@ func applyCodeDivergenceFindingsCompute(srv *api.Server, getenv func(string) str
 		return fmt.Errorf("eshu-api: code-divergence findings compute (%s): %w", api.CodeDivergenceFindingsComputeEnvVar, err)
 	}
 	if handler != nil {
-		srv.WithCodeDivergenceFindingsHandler(wrapCoreAuthWithUnified(stores.unifiedAuth(), handler))
+		srv.WithCodeDivergenceFindingsHandler(handler)
 	}
 	if stores == nil {
 		missing = append(missing, "code stores (source returned none)")

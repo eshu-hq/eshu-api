@@ -45,12 +45,21 @@ func requireRRLaneResumeFenceInterrupt(t *testing.T, db *retireLiveDB, writer, a
 	if n := rrTombstones(t, db, s.repo); n != 1 {
 		t.Fatalf("tombstones after interrupt = %d, want exactly 1", n)
 	}
-	// Since coreserve v0.9.0 (eshu-hq/eshu#12148), a different key while
-	// the tombstone is open maps ErrRetirementAlreadyOpen cleanly to 409
-	// Conflict with outcome "refused" and opens no second row.
+	// Since coreserve v0.9.0 (#12148) and proven over boundederr in v0.9.5
+	// (eshu-hq/eshu#11949), a different key while the tombstone is open
+	// maps ErrRetirementAlreadyOpen cleanly to 409 Conflict with outcome
+	// "refused", the designed detail, no boundederr leakage, and opens no
+	// second row.
 	clash := rrPost(b.handler, rrRequest([]string{s.scope}, "r1-other-key"))
 	if clash.code != http.StatusConflict {
 		t.Fatalf("different key while open = %d %s, want 409 Conflict", clash.code, clash.raw)
+	}
+	const wantConflictDetail = "repository retirement refused: a retirement is already open for this repository under a different idempotency key"
+	if gotDetail, _ := clash.body["detail"].(string); gotDetail != wantConflictDetail {
+		t.Fatalf("clash detail = %q, want %q (raw: %s)", gotDetail, wantConflictDetail, clash.raw)
+	}
+	if strings.Contains(clash.raw, "postgres store") {
+		t.Fatalf("clash body leaked boundederr wrapper text: %s", clash.raw)
 	}
 	if entry := rrEntry(t, clash); entry["outcome"] != "refused" {
 		t.Fatalf("clash entry = %v, want refused", entry)

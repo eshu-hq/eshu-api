@@ -80,25 +80,30 @@ func requireBackfillLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, prob
 // passing boot probe, which the probe cannot see. Each request answers
 // core's 500 with no role name or password in the body, no audit row is
 // written, and the lane counter and the store error log carry the failure.
-// A failure after the claim strands the key in_progress, so a retry answers
-// 409.
+// Under coreserve v0.9.5 (#11778), keyed claim + insert runs in one
+// transaction: a refused row INSERT rolls back the claim cleanly (empty
+// ledger, retry 500), while a refused finalize after commit strands the
+// key in_progress (retry 409).
 func requireBackfillLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, audit liveRole) {
 	t.Helper()
 	for _, tc := range []struct {
 		name, revoke, detail string
 		// wantRows is the fact_backfill_requests row count for the seed
 		// scope afterwards.
-		wantRows int
+		wantRows      int
+		wantLedger    string
+		wantRetryCode int
+		wantFailed    float64
 	}{
-		// The row INSERT is refused; the claim already stranded the key.
+		// The atomic claim+insert tx rolls back; no row and no ledger key remain.
 		{
 			"row insert", `REVOKE INSERT (operator_note) ON fact_backfill_requests FROM %s`,
-			"backfill request failed", 0,
+			"backfill request failed", 0, "", http.StatusInternalServerError, 2,
 		},
-		// The backfill committed; only the ledger finalize is refused.
+		// The backfill committed; only the ledger finalize is refused, stranding the key.
 		{
 			"ledger finalize", `REVOKE UPDATE (completed_at) ON admin_replay_requests FROM %s`,
-			"backfill applied but recording its idempotency outcome failed", 1,
+			"backfill applied but recording its idempotency outcome failed", 1, "in_progress", http.StatusConflict, 1,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -121,17 +126,17 @@ func requireBackfillLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants,
 			if got := backfillRows(t, db, seed.scope); got != tc.wantRows {
 				t.Fatalf("backfill rows = %d, want %d", got, tc.wantRows)
 			}
-			if got := replayLedger(t, db, key); got != "in_progress" {
-				t.Fatalf("ledger = %q, want in_progress", got)
+			if got := replayLedger(t, db, key); got != tc.wantLedger {
+				t.Fatalf("ledger = %q, want %q", got, tc.wantLedger)
 			}
-			if a := backfillPost(b.handler, backfillPath, key, body); a.code != http.StatusConflict {
-				t.Fatalf("retry = %d %s, want 409", a.code, a.raw)
+			if a := backfillPost(b.handler, backfillPath, key, body); a.code != tc.wantRetryCode {
+				t.Fatalf("retry = %d %s, want %d", a.code, a.raw, tc.wantRetryCode)
 			}
 			if delta := replayAuditDelta(before, db.auditReasons(t)); len(delta) != 0 {
 				t.Fatalf("a failed backfill appended audit rows: %v", delta)
 			}
-			if got := replayMetric(t, b.handler, "eshu_api_admin_mutation_lane_total", `operation="backfill"`, `result="failed"`); got != 1 {
-				t.Fatalf("lane failed counter = %v, want 1", got)
+			if got := replayMetric(t, b.handler, "eshu_api_admin_mutation_lane_total", `operation="backfill"`, `result="failed"`); got != tc.wantFailed {
+				t.Fatalf("lane failed counter = %v, want %v", got, tc.wantFailed)
 			}
 			if !strings.Contains(logs.String(), "postgres.store.error") || !strings.Contains(logs.String(), sqlStateDenied) {
 				t.Fatalf("logs lack the store error with SQLSTATE %s:\n%s", sqlStateDenied, logs.String())

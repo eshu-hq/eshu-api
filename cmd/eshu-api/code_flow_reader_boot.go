@@ -112,9 +112,6 @@ func (rt *codeFlowReaderRuntime) source() (http.Handler, []string, error) {
 	if !rt.built {
 		rt.built = true
 		rt.handler, rt.missing, rt.err = rt.build()
-		if rt.err == nil && rt.handler != nil && rt.b != nil {
-			rt.handler = wrapCoreAuthWithUnified(rt.b.unifiedAuthBoot(), rt.handler)
-		}
 	}
 	return rt.handler, rt.missing, rt.err
 }

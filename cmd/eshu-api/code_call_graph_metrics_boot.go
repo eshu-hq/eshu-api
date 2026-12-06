@@ -93,5 +93,5 @@ func codeCallGraphMetricsStoresHandler(source codeStoresSource) (http.Handler, [
 	if err := coreserve.MountCodeCallGraphMetrics(mux, deps); err != nil {
 		return nil, []string{"code-graph call-graph-metrics mount (mount refused: " + err.Error() + ")"}, nil
 	}
-	return wrapCoreAuthWithUnified(stores.unifiedAuth(), mux), nil, nil
+	return mux, nil, nil
 }

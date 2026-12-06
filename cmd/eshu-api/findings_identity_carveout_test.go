@@ -74,7 +74,7 @@ func TestFindingsLaneSkipsTheIdentityStoreCoreConsults(t *testing.T) {
 		coreStatus int
 		coreOutage bool
 	}{
-		"refused connection": {refused, http.StatusUnauthorized, false},
+		"refused connection": {refused, http.StatusServiceUnavailable, true},
 		"SQLSTATE class 53":  {tooMany, http.StatusServiceUnavailable, true},
 		"bad connection":     {badConn, http.StatusServiceUnavailable, true},
 	} {
@@ -106,6 +106,9 @@ func TestFindingsLaneSkipsTheIdentityStoreCoreConsults(t *testing.T) {
 			if got.Code != tc.coreStatus || strings.Contains(got.Body.String(), outage) != tc.coreOutage {
 				t.Errorf("%s %s: core-shaped chain = %d %q, want %d (outage text %v)",
 					name, target, got.Code, got.Body.String(), tc.coreStatus, tc.coreOutage)
+			}
+			if tc.coreOutage && got.Header().Get("Retry-After") == "" {
+				t.Errorf("%s %s: core-shaped chain 503 missing Retry-After header", name, target)
 			}
 			if got := serve(local); got.Code != http.StatusOK {
 				t.Errorf("%s %s: lane chain = %d %q, want 200", name, target, got.Code, got.Body.String())

@@ -259,22 +259,27 @@ func requireBackfillLaneServes(t *testing.T, db *retireLiveDB, writer, replayWri
 		}
 	}
 
-	// Unknown scope_id: the foreign key fails (23503), so core answers
-	// 500 instead of a 4xx; with a key the claim strands in_progress
-	// (eshu-hq/eshu#11778, inherited core behavior, not lane-fixed).
+	// Unknown scope_id: FK 23503 maps to 404 (coreserve v0.9.5,
+	// eshu-hq/eshu#11778) both keyless and keyed, and the atomic keyed
+	// tx rolls back the ledger claim so no in_progress row is stranded;
+	// the same key then succeeds against a valid scope.
 	unknown := s.scope + "-missing"
-	if a := backfillPost(h, backfillPath, "", backfillRequest(unknown, "", "live proof")); a.code != http.StatusInternalServerError ||
-		a.raw != backfillFailureBody("backfill request failed") {
-		t.Fatalf("unknown scope = %d %s, want core's 500 backfill request failed", a.code, a.raw)
+	if a := backfillPost(h, backfillPath, "", backfillRequest(unknown, "", "live proof")); a.code != http.StatusNotFound ||
+		!strings.Contains(a.raw, "no ingestion scope matches scope_id") {
+		t.Fatalf("unknown scope = %d %s, want 404", a.code, a.raw)
 	}
-	if a := backfillPost(h, backfillPath, key("strand"), backfillRequest(unknown, "", "live proof")); a.code != http.StatusInternalServerError {
-		t.Fatalf("unknown scope keyed = %d %s, want core's 500", a.code, a.raw)
+	if a := backfillPost(h, backfillPath, key("unknown"), backfillRequest(unknown, "", "live proof")); a.code != http.StatusNotFound ||
+		!strings.Contains(a.raw, "no ingestion scope matches scope_id") {
+		t.Fatalf("unknown scope keyed = %d %s, want 404", a.code, a.raw)
 	}
-	if got := replayLedger(t, db, key("strand")); got != "in_progress" {
-		t.Fatalf("stranded ledger = %q, want in_progress", got)
+	if got := replayLedger(t, db, key("unknown")); got != "" {
+		t.Fatalf("unknown scope ledger = %q, want empty (rolled back atomically)", got)
 	}
-	if a := backfillPost(h, backfillPath, key("strand"), backfillRequest(unknown, "", "live proof")); a.code != http.StatusConflict {
-		t.Fatalf("stranded retry = %d %s, want the in-progress 409", a.code, a.raw)
+	if a := backfillPost(h, backfillPath, key("unknown"), body); a.code != http.StatusOK || a.duplicate() || backfillID(a) == "" {
+		t.Fatalf("valid retry after 404 = %d %s, want fresh keyed 200", a.code, a.raw)
+	}
+	if got := replayLedger(t, db, key("unknown")); got != "completed" {
+		t.Fatalf("ledger after valid retry = %q, want completed", got)
 	}
 
 	for name, reqBody := range map[string]any{
@@ -310,10 +315,11 @@ func requireBackfillLaneServes(t *testing.T, db *retireLiveDB, writer, replayWri
 	}
 
 	wantAudit := map[string]int{
-		"backfill_accepted":                        4,
+		"backfill_accepted":                        5,
 		"backfill_idempotent_replay":               2,
 		"backfill_idempotency_key_reused":          3,
 		"backfill_refused_invalid_idempotency_key": 4,
+		"backfill_refused_unknown_scope":           2,
 		"replay_accepted":                          1,
 		"replay_idempotency_key_reused":            1,
 	}
@@ -329,12 +335,12 @@ func requireBackfillLaneServes(t *testing.T, db *retireLiveDB, writer, replayWri
 		labels []string
 		want   float64
 	}{
-		{"eshu_api_admin_mutation_lane_total", []string{`operation="backfill"`, `result="ok"`}, 6},
+		{"eshu_api_admin_mutation_lane_total", []string{`operation="backfill"`, `result="ok"`}, 7},
 		// rejected = 7 bad-request 400s (4 invalid headers, neither/blank
-		// selector, bad JSON), 4 reused/in-progress 409s, and the slash-twin
-		// 404 the lane terminal files.
-		{"eshu_api_admin_mutation_lane_total", []string{`operation="backfill"`, `result="rejected"`}, 12},
-		{"eshu_api_admin_mutation_lane_total", []string{`operation="backfill"`, `result="failed"`}, 2},
+		// selector, bad JSON), 3 reused-key 409s, 2 unknown-scope 404s,
+		// and the slash-twin 404 the lane terminal files.
+		{"eshu_api_admin_mutation_lane_total", []string{`operation="backfill"`, `result="rejected"`}, 13},
+		{"eshu_api_admin_mutation_lane_total", []string{`operation="backfill"`, `result="failed"`}, 0},
 		{"eshu_api_db_pool_max_open_connections", []string{`pool="admin_mutation_backfill"`}, 2},
 	} {
 		if got := replayMetric(t, h, m.name, m.labels...); got != m.want {

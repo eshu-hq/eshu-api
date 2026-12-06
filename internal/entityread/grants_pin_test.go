@@ -15,7 +15,7 @@ import (
 
 // pinnedCensusSources pins, by sha256, all 34 core files the Grants
 // census rests on at github.com/eshu-hq/eshu/go
-// v0.0.0-20261206140145-31b6dc7a9fb7 (coreserve v0.9.4). Any edit to a
+// v0.0.0-20261206184725-828c009e9af9 (coreserve v0.9.5). Any edit to a
 // pinned file or any module bump fails this test until the census is
 // retaken.
 var pinnedCensusSources = map[string]string{
@@ -45,7 +45,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/entity/content/fallback/content_rust.go":                                        "e5bcb2c7c2c62157ad43edaaaa75d760b25fa9bd1a8a13f75c7b26a3f5c420b0",
 	"internal/query/selector/entity_repo_identity.go":                                               "7d2180424e4ffed9a497ed26d6b9973415cb9464e70b6e3c9088525884d3ad81",
 	"internal/query/selector/selector.go":                                                           "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
-	"internal/query/content_reader.go":                                                              "ba470147f8ba3a15e2470afebfc998bc1dfc3ccb907f7f9d648c876dd8e67d87",
+	"internal/query/content_reader.go":                                                              "e49e61d73e4edc699e35758583a01beb54d6950af8e370554cfea372dd08fc76",
 	"internal/query/content_reader_by_type.go":                                                      "7eab2154975a0ae6e5ee6df868ad04d6bd97d6473c2eaf0f23d0faba0c6e0626",
 	"internal/query/content_reader_entities_by_ids.go":                                              "5ea4fb133dc6d17c4a2d155b11c5aaeae606c5644f03f958717c48e27f6c7634",
 	"internal/query/content_reader_entity.go":                                                       "c244c9eae69b72e661b0dd272f6ea91ab7ce6da330d90f2f9922067eef4de102",
@@ -56,8 +56,8 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261206140145-31b6dc7a9fb7"
-	pinnedCoreserveVersion = "v0.9.4"
+	pinnedParentVersion    = "v0.0.0-20261206184725-828c009e9af9"
+	pinnedCoreserveVersion = "v0.9.5"
 )
 
 func TestPinnedCensusSource(t *testing.T) {
