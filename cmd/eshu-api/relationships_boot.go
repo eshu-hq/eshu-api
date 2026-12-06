@@ -4,6 +4,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -33,20 +35,28 @@ import (
 //     rejects external callers with 401) or when deps.Graph is absent/unconfigured
 //     (local 503 unconfigured, zero core calls).
 //   - Reuses the boot's shared memoized graphReadRuntime (deps.Graph), deriving
-//     opened.QueryRunner().WithCoreCallerDeadline() over the shared Bolt driver
-//     pool, slots semaphore, AccessModeRead, and write-token scanner.
+//     opened.QueryRunner().WithCoreCallerDeadline().WithSpanName(relationshipsGraphSpanName)
+//     ("relationships graph read") over the shared Bolt driver pool, slots
+//     semaphore, AccessModeRead, and write-token scanner.
 //   - Builds one shared coreserve.NewCoreServeMux per *boot with DB: nil and
 //     GraphDriven: false (mandatory: prevents InfraHandler's uncancelled 5-minute
 //     fulltext.Readiness.Watch goroutine), ScopedTokenResolver: nil (foreign
 //     bearer tokens and session cookies relay explicitly via d4ReadGate), and
 //     GovernanceAudit: nil.
-//   - Wraps /api/v1/ -> /api/v0/ path rewrite for direct lane-handler calls.
+//   - Wraps mux in relationshipsHandler: rewrites /api/v1/ -> /api/v0/ for direct
+//     lane-handler calls and guards writes with relationshipsBudgetWriter so an
+//     inner 500 produced by context.DeadlineExceeded during WaveComputeRequestBudget
+//     expiry is suppressed before touching the underlying ResponseWriter, letting
+//     waveComputeTerminal return 503 backend_unavailable + Retry-After: 1
+//     (outcome="local_retryable_503") while real non-budget 500s, 504s, and 503s
+//     pass straight through untouched.
 
 const (
-	relationshipsQueryProfile = coreserve.QueryProfile("production")
-	relationshipsGraphBackend = coreserve.GraphBackendNeo4j
-	relationshipsV1Prefix     = "/api/v1/"
-	relationshipsV0Prefix     = "/api/v0/"
+	relationshipsQueryProfile  = coreserve.QueryProfile("production")
+	relationshipsGraphBackend  = coreserve.GraphBackendNeo4j
+	relationshipsGraphSpanName = "relationships graph read"
+	relationshipsV1Prefix      = "/api/v1/"
+	relationshipsV0Prefix      = "/api/v0/"
 )
 
 var (
@@ -97,7 +107,7 @@ func wireRelationshipsCompute(deps waveLaneBootDeps) (http.Handler, []string, er
 	}
 	var runner *graphread.QueryRunner
 	if opened != nil {
-		runner = opened.QueryRunner().WithCoreCallerDeadline()
+		runner = opened.QueryRunner().WithCoreCallerDeadline().WithSpanName(relationshipsGraphSpanName)
 	}
 	if runner == nil {
 		return nil, []string{graphread.EnvURI}, nil
@@ -134,7 +144,7 @@ func wireRelationshipsCompute(deps waveLaneBootDeps) (http.Handler, []string, er
 		}
 		tel.installGlobals()
 	}
-	h := relationshipsV1RewriteHandler(mux)
+	h := relationshipsHandler(mux)
 	cacheRelationshipsHandler(deps.Boot, h)
 	return h, nil, nil
 }
@@ -166,11 +176,43 @@ func cacheRelationshipsHandler(b *boot, h http.Handler) {
 	relationshipsBootMu.Unlock()
 }
 
-type relationshipsV1Handler struct {
+type relationshipsBudgetWriter struct {
+	http.ResponseWriter
+	ctx        context.Context
+	wrote      bool
+	suppressed bool
+}
+
+func (w *relationshipsBudgetWriter) WriteHeader(code int) {
+	if w.wrote {
+		return
+	}
+	w.wrote = true
+	if code == http.StatusInternalServerError && errors.Is(w.ctx.Err(), context.DeadlineExceeded) {
+		w.suppressed = true
+		return
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *relationshipsBudgetWriter) Write(b []byte) (int, error) {
+	if w.suppressed {
+		return len(b), nil
+	}
+	w.wrote = true
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *relationshipsBudgetWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+type relationshipsMuxHandler struct {
 	mux http.Handler
 }
 
-func (h *relationshipsV1Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (h *relationshipsMuxHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	bw := &relationshipsBudgetWriter{ResponseWriter: w, ctx: r.Context()}
 	if strings.HasPrefix(r.URL.Path, relationshipsV1Prefix) {
 		r2 := r.Clone(r.Context())
 		u := *r.URL
@@ -179,16 +221,16 @@ func (h *relationshipsV1Handler) ServeHTTP(w http.ResponseWriter, r *http.Reques
 			u.RawPath = relationshipsV0Prefix + u.RawPath[len(relationshipsV1Prefix):]
 		}
 		r2.URL = &u
-		h.mux.ServeHTTP(w, r2)
+		h.mux.ServeHTTP(bw, r2)
 		return
 	}
-	h.mux.ServeHTTP(w, r)
+	h.mux.ServeHTTP(bw, r)
 }
 
-// relationshipsV1RewriteHandler wraps mux in a pointer struct so direct
-// /api/v1/* calls rewrite identically to api's v1PrefixAliasMiddleware while
-// /api/v0/* calls pass straight through and handlers remain comparable by
-// pointer identity.
-func relationshipsV1RewriteHandler(mux http.Handler) http.Handler {
-	return &relationshipsV1Handler{mux: mux}
+// relationshipsHandler wraps mux in a pointer struct so direct /api/v1/* calls
+// rewrite identically to api's v1PrefixAliasMiddleware, handlers remain
+// comparable by pointer identity, and budget-expired 500s are suppressed so
+// waveComputeTerminal writes 503 backend_unavailable + Retry-After: 1.
+func relationshipsHandler(mux http.Handler) http.Handler {
+	return &relationshipsMuxHandler{mux: mux}
 }

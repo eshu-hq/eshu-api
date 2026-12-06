@@ -34,7 +34,7 @@ unbuildable request) and never carries `Retry-After`; a
 `local_retryable_503` is a dest-side retryable verdict that does carry
 it (the flag-on delta-union lane: graph unavailable or its admission
 cap full; the flag-on admin mutation lane, when a handler's 503
-carries `Retry-After`; the flag-on storeless local compute lane when a library exceeds the `30s` dispatch budget with `Retry-After: 1`; the flag-on compare lane when `CompareHandler` exceeds the `30s` `CompareRequestBudget` before headers are written with `Retry-After: 1`; the flag-on services lane when `coreserve` exceeds the `30s` `ServicesRequestBudget` before headers are written with `Retry-After: 1`; the flag-on replatforming lane when `coreserve` exceeds the `30s` `ReplatformingRequestBudget` before headers are written with `Retry-After: 1`; the flag-on ecosystem lane when `coreserve` exceeds the `30s` `EcosystemRequestBudget` before headers are written with `Retry-After: 1`; the flag-on CI/CD lane when `coreserve` exceeds the `30s` `CICDRequestBudget` before headers are written with `Retry-After: 1`; and the flag-on freshness lane when `coreserve` exceeds the `30s` `FreshnessRequestBudget` before headers are written with `Retry-After: 1`); a relayed core
+carries `Retry-After`; the flag-on storeless local compute lane when a library exceeds the `30s` dispatch budget with `Retry-After: 1`; the flag-on compare lane when `CompareHandler` exceeds the `30s` `CompareRequestBudget` before headers are written with `Retry-After: 1`; the flag-on services lane when `coreserve` exceeds the `30s` `ServicesRequestBudget` before headers are written with `Retry-After: 1`; the flag-on replatforming lane when `coreserve` exceeds the `30s` `ReplatformingRequestBudget` before headers are written with `Retry-After: 1`; the flag-on ecosystem lane when `coreserve` exceeds the `30s` `EcosystemRequestBudget` before headers are written with `Retry-After: 1`; the flag-on CI/CD lane when `coreserve` exceeds the `30s` `CICDRequestBudget` before headers are written with `Retry-After: 1`; the flag-on freshness lane when `coreserve` exceeds the `30s` `FreshnessRequestBudget` before headers are written with `Retry-After: 1`; and the flag-on Wave 2E relationships lanes (`#433`/`#434`) when `WaveComputeRequestBudget` (`30s`) expires and `relationshipsBudgetWriter` suppresses `coreserve`'s `DeadlineExceeded` `500` so `waveComputeTerminal` answers `503` with `Retry-After: 1`); a relayed core
 503 keeps the `Retry-After` the core sent only when the verdict was
 marked retryable (`core_retryable_503` vs `core_503`). A truncated
 mid-body relay keeps the already-sent core status and outcome: the
@@ -271,7 +271,7 @@ lazy `supply_chain_read` (`supplyChainReaderRuntime`, serialized with
 in Wave 5 (for `#280` `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`) so
 both `services_read` and `supply_chain_read` share a single OTEL set and
 never replace an earlier `/metrics` appender.
-The 14 Unit 1A default-OFF dark-compute route seams
+The remaining 12 Unit 1A default-OFF dark-compute route seams
 (`ESHU_API_FACT_SCHEMA_VERSIONS_COMPUTE`,
 `ESHU_API_FACT_SCHEMA_VERSIONS_KIND_COMPUTE`, `ESHU_API_IMAGES_COMPUTE`,
 `ESHU_API_IMAGES_TAG_HISTORY_COMPUTE`,
@@ -279,14 +279,15 @@ The 14 Unit 1A default-OFF dark-compute route seams
 `ESHU_API_INVESTIGATION_WORKFLOWS_RESOLVE_COMPUTE`,
 `ESHU_API_QUERY_PLAYBOOKS_COMPUTE`,
 `ESHU_API_QUERY_PLAYBOOKS_RESOLVE_COMPUTE`,
-`ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE`,
-`ESHU_API_RELATIONSHIPS_EDGES_COMPUTE`,
 `ESHU_API_REPORT_BUNDLE_CAPTURE_COMPUTE`,
 `ESHU_API_REPORT_BUNDLE_VALIDATE_COMPUTE`,
 `ESHU_API_WORKLOADS_CONTEXT_COMPUTE`, and
-`ESHU_API_WORKLOADS_STORY_COMPUTE`) open zero pools and zero OTEL
-providers on their own and record standard `via="native"` / `via="relay"`
-dispatch and authorizer metrics at `waveComputeTerminal`. The Wave 2
+`ESHU_API_WORKLOADS_STORY_COMPUTE`) add zero new PostgreSQL pools (`+0`
+`poolbudget` terms — eight storeless lanes open no backends, `images`
+reuses `graphread.QueryRunner` under `"images graph read"`, and
+`workloads` lazily reuses `b.servicesReader` + `graphread.QueryRunner`)
+and record standard `via="native"` / `via="relay"` dispatch and
+authorizer metrics at `waveComputeTerminal`. The Wave 2
 semantic evidence lanes (`ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE` for
 `#274` and `ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE` for
 `#275`, `cmd/eshu-api/semantic_boot.go`, family `semantic`) are wired
@@ -395,6 +396,20 @@ replicas `85 > 82` refuses at 1007 > 1000 while 82 passes at 998), logs
 `freshness schema probe failed` / `freshness schema probe did not pass`
 (closed vocabularies, never DSNs), and reuses
 `existingPostServicesTelemetry` before building its own `wave5Telemetry`.
+The strictly Neo4j-only Wave 2E relationships
+lanes (`#433` `POST /api/v0/relationships/catalog` behind
+`ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE` and `#434` `POST
+/api/v0/relationships/edges` behind
+`ESHU_API_RELATIONSHIPS_EDGES_COMPUTE`, wired in
+`cmd/eshu-api/relationships_boot.go`) open zero PostgreSQL pools (zero
+`poolbudget` delta), reuse `deps.waveTelemetry()` (or build lane-owned
+`otel_providers` closed via `otel_providers`), emit Neo4j read store
+spans named `"relationships graph read"` over the shared
+`graphread.QueryRunner`, and wrap `coreserve` with
+`relationshipsBudgetWriter` so `WaveComputeRequestBudget` (`30s`) expiry
+answers `503 backend_unavailable` + `Retry-After: 1`
+(`outcome="local_retryable_503"`) while non-budget `500`s, `504`s, and
+`503`s pass through unchanged.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity
@@ -780,7 +795,12 @@ flag-on ecosystem lane (`ESHU_API_ECOSYSTEM_COMPUTE`,
 `GET /api/v0/ecosystem/overview` and `POST /api/v0/ecosystem/graph-summary`)
 files `graphread.ecosystem_query` (`neo4j`/`read`,
 `graphread.EcosystemSpanName`) once per driver statement attempt on the
-same shared runner and statement cap.
+same shared runner and statement cap. The flag-on Wave 2E relationships
+lanes (`ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE` for `#433` `POST
+/api/v0/relationships/catalog` and `ESHU_API_RELATIONSHIPS_EDGES_COMPUTE`
+for `#434` `POST /api/v0/relationships/edges`) file `"relationships graph
+read"` (`neo4j`/`read`) once per driver statement attempt on the same
+shared `graphread.QueryRunner` and statement cap.
 A flag-on admin mutation lane adds one `admin mutation lane request`
 line per request, keyed on the same correlation ID. It carries
 `operation`, `result` (the counter label), `status`, `duration_ms`, and

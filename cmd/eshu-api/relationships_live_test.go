@@ -18,7 +18,6 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 
 	"github.com/eshu-hq/eshu-api/api"
-	"github.com/eshu-hq/eshu-api/internal/graphread"
 	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
@@ -137,8 +136,8 @@ CREATE (wa)-[:DEPENDS_ON {source_tool: 'terraform', rationale: 'live workload de
 					t.Fatalf("catalog spans = %d, want >= 23", len(spans))
 				}
 				for _, sp := range spans {
-					if sp.System != storespans.StoreSystemNeo4j || sp.Operation != storespans.StoreOpRead || sp.Name != graphread.ImpactSpanName {
-						t.Errorf("span = %+v, want neo4j read %q", sp, graphread.ImpactSpanName)
+					if sp.System != storespans.StoreSystemNeo4j || sp.Operation != storespans.StoreOpRead || sp.Name != "relationships graph read" {
+						t.Errorf("span = %+v, want neo4j read %q", sp, "relationships graph read")
 					}
 				}
 				var parsed struct {

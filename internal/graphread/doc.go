@@ -279,11 +279,11 @@
 // (eshu-hq/eshu-api#434, running bounded source-label-anchored concrete
 // edge slices with LIMIT $limit). Both lanes run with DB: nil (zero
 // PostgreSQL connections, zero poolbudget delta) and GraphDriven: false
-// through QueryRunner.WithCoreCallerDeadline behind the runtime
-// write-token scanner below and join the recorded-statement scanner
-// corpus in api/relationships_compute_test.go. Dark merge needs no live
-// consent (flag OFF opens nothing); live flag-ON enablement of
-// ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE or
+// through QueryRunner.WithCoreCallerDeadline().WithSpanName("relationships
+// graph read") behind the runtime write-token scanner below and join the
+// recorded-statement scanner corpus in api/relationships_compute_test.go.
+// Dark merge needs no live consent (flag OFF opens nothing); live flag-ON
+// enablement of ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE or
 // ESHU_API_RELATIONSHIPS_EDGES_COMPUTE requires recorded owner sign-off
 // extending the shared ESHU_API_GRAPH_READ_* credential scope (QA-only
 // unless production is explicitly granted), and the Community caveat
@@ -363,8 +363,9 @@
 //     WithCoreCallerDeadline().WithSpanName(...), the Wave 2D images
 //     lane for #231 and #232 under the "images graph read" span name,
 //     and the Wave 2E relationships lanes for #433 and #434 under the
-//     "relationships graph read" span name) is a copy over the same
-//     semaphore, so impact, repositories, findings, runtime-declarations,
+//     "relationships graph read" span name through
+//     WithCoreCallerDeadline) is a copy over the same semaphore, so
+//     impact, repositories, findings, runtime-declarations,
 //     graph-entities, services, cloud ("cloud graph read"), ecosystem,
 //     workloads, investigations, images ("images graph read"), and
 //     relationships ("relationships graph read") statements

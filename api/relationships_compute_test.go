@@ -336,16 +336,24 @@ func TestRelationshipsErrorClassesBudgetAndReadiness(t *testing.T) {
 			}
 			unreadyCounter.AssertZero(t, route.name+"/unready")
 
-			// Local WaveComputeRequestBudget expiry returns 503 + Retry-After: 1.
+			// Local WaveComputeRequestBudget expiry fallback on waveComputeTerminal
+			// returns 503 backend_unavailable + Retry-After: 1 with
+			// outcome="local_retryable_503". Production-mux expiry through
+			// relationshipsBudgetWriter over a blocking graphread runner is
+			// proven in cmd/eshu-api.TestRelationshipsProductionBudgetExpiryAndNonBudgetErrors.
+			slowTel := NewTelemetry(nil)
 			slowSrv := newRelServer("http://core.invalid", true, true, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 				<-r.Context().Done()
-			})).WithWaveComputeRequestBudget(route.lane, 15*time.Millisecond)
+			})).WithTelemetry(slowTel).WithWaveComputeRequestBudget(route.lane, 15*time.Millisecond)
 			slowCounter := InstallCoreCallCounter(slowSrv)
 			slowRec := httptest.NewRecorder()
 			slowSrv.Handler(DefaultV0Sunset).ServeHTTP(slowRec, relReq(route.path, route.body, "Bearer "+skeletonTestKey, ""))
-			if slowRec.Code != http.StatusServiceUnavailable || slowRec.Header().Get("Retry-After") != waveComputeBudgetRetryAfter {
-				t.Fatalf("budget expiry = %d retry=%q, want 503 Retry-After=%q",
-					slowRec.Code, slowRec.Header().Get("Retry-After"), waveComputeBudgetRetryAfter)
+			if slowRec.Code != http.StatusServiceUnavailable || slowRec.Header().Get("Retry-After") != waveComputeBudgetRetryAfter || !strings.Contains(slowRec.Body.String(), backendUnavailableCode) {
+				t.Fatalf("budget expiry = %d retry=%q %q, want 503 Retry-After=%q backend_unavailable",
+					slowRec.Code, slowRec.Header().Get("Retry-After"), slowRec.Body.String(), waveComputeBudgetRetryAfter)
+			}
+			if got := slowTel.snapshot().dispatches["infra"][viaNative][outcomeLocalRetryable]; got != 1 {
+				t.Errorf("budget expiry local_retryable_503 = %d, want 1", got)
 			}
 			slowCounter.AssertZero(t, route.name+"/budget")
 		})

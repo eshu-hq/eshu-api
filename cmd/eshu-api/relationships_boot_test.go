@@ -363,8 +363,26 @@ func TestRelationshipsBootOnSharesGraphMuxZeroFulltextAndDirectV1(t *testing.T) 
 	if catRec.Code != http.StatusOK || !strings.Contains(catRec.Body.String(), `"verb_count":21`) {
 		t.Fatalf("catalog ON = %d %q, want 200 with verb_count=21", catRec.Code, catRec.Body.String())
 	}
-	if spans := spanRec.Snapshot(); len(spans) < 23 {
+	spans := spanRec.Snapshot()
+	if len(spans) < 23 {
 		t.Fatalf("catalog Neo4j spans = %d, want >= 23", len(spans))
+	}
+	for _, sp := range spans {
+		if sp.System != storespans.StoreSystemNeo4j || sp.Operation != storespans.StoreOpRead || sp.Name != "relationships graph read" {
+			t.Errorf("catalog span = %+v, want neo4j read %q", sp, "relationships graph read")
+		}
+	}
+
+	edgesSpanRec := &storespans.RecordingStoreSpans{}
+	edgesReq := relBootReq(relEdgesPath, `{"verb":"DEPENDS_ON","source_tool":"terraform","limit":5}`, "Bearer key")
+	edgesReq = edgesReq.WithContext(storespans.WithStoreSpanRecorder(edgesReq.Context(), edgesSpanRec))
+	edgesRec := httptest.NewRecorder()
+	h.ServeHTTP(edgesRec, edgesReq)
+	if edgesRec.Code != http.StatusOK || !strings.Contains(edgesRec.Body.String(), `"orders-api"`) {
+		t.Fatalf("edges ON = %d %q, want 200", edgesRec.Code, edgesRec.Body.String())
+	}
+	if es := edgesSpanRec.Snapshot(); len(es) != 1 || es[0].Name != "relationships graph read" {
+		t.Fatalf("edges spans = %+v, want 1 span named %q", es, "relationships graph read")
 	}
 
 	for _, tc := range []struct {
@@ -420,7 +438,8 @@ func TestRelationshipsBootOnSharesGraphMuxZeroFulltextAndDirectV1(t *testing.T) 
 		t.Fatalf("direct v1 rewrite = %d %q, want 200", v1Rec.Code, v1Rec.Body.String())
 	}
 
-	// Verify WithCoreCallerDeadline: expired plain caller deadline returns core's fixed 500.
+	// Verify WithCoreCallerDeadline + relationshipsBudgetWriter: expired deadline
+	// returns 503 backend_unavailable + Retry-After: 1 (removing either breaks this).
 	b2 := &boot{}
 	t.Cleanup(func() { closePools(b2.closers(), poolCloseTimeout, nil) })
 	g2, _ := relBootGraphRuntime(b2, get, &relBootGraphFake{runErr: context.DeadlineExceeded})
@@ -434,8 +453,8 @@ func TestRelationshipsBootOnSharesGraphMuxZeroFulltextAndDirectV1(t *testing.T) 
 	defer cancel()
 	dlRec := httptest.NewRecorder()
 	srv2.Handler(api.DefaultV0Sunset).ServeHTTP(dlRec, relBootReq(relCatalogPath, `{}`, "Bearer key").WithContext(expiredCtx))
-	if dlRec.Code != http.StatusInternalServerError || !strings.Contains(dlRec.Body.String(), "relationships catalog read failed") {
-		t.Fatalf("expired caller deadline = %d %q, want core-parity 500", dlRec.Code, dlRec.Body.String())
+	if dlRec.Code != http.StatusServiceUnavailable || dlRec.Header().Get("Retry-After") != "1" || !strings.Contains(dlRec.Body.String(), "backend_unavailable") {
+		t.Fatalf("expired deadline = %d retry=%q %q, want 503 Retry-After=1 backend_unavailable", dlRec.Code, dlRec.Header().Get("Retry-After"), dlRec.Body.String())
 	}
 }
 
