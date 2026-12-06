@@ -249,19 +249,19 @@ not pass` and `services compute lane wired` (closed vocabularies, never
 DSNs), and reuses an earlier lane's providers (work-item evidence,
 service-catalog, Wave 2, codeowners, and compare included) before
 building its own. The shared evidence reader pool (`internal/evidenceread`,
-`ESHU_API_EVIDENCE_READ_DSN`, opened at most once per boot via
-`evidenceReaderFor` for consuming Wave 2 evidence and deployable-unit
-lanes) registers as `evidence_read` (store span name `"evidence read"`),
-adds 2 at the default ceiling via `reservePrimaryLinePool` as the
-twenty-fifth primary-line consumer alongside pre-allocated `cloud_read`
-(twenty-fourth, +2) and `infra_read` (twenty-sixth, +2) — bringing the
-full twenty-six-consumer `PrimaryDefaultDemand()` to 79 of 124 per
-replica (leaving 45 spare, 910 of 1000 across 1 + 1 replicas, and 989 of
-1000 across 2 + 1 replicas with 79 <= 82) — logs `evidence reader pool
-configured` and `evidence schema probe passed` / `evidence schema probe
-failed` / `evidence schema probe did not pass` (closed vocabularies,
-never DSNs), and reuses an earlier lane's providers before building its
-own.
+`ESHU_API_EVIDENCE_READ_DSN`, wired by downstream evidence and
+deployable-unit lane wirers via `evidenceReaderFor` — currently
+unreachable until those wirers register) registers as `evidence_read`
+(store span name `"evidence read"`), adds 2 at the default ceiling via
+`reservePrimaryLinePool` as the twenty-fifth primary-line consumer
+alongside pre-allocated `cloud_read` (twenty-fourth, +2) and `infra_read`
+(twenty-sixth, +2) — bringing the full twenty-six-consumer
+`PrimaryDefaultDemand()` to 79 of 124 per replica (leaving 45 spare, 910
+of 1000 across 1 + 1 replicas, and 989 of 1000 across 2 + 1 replicas with
+79 <= 82) — logs `evidence reader pool configured` and `evidence schema
+probe passed` / `evidence schema probe failed` / `evidence schema probe
+did not pass` (closed vocabularies, never DSNs), and reuses an earlier
+lane's providers before building its own.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity

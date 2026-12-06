@@ -78,7 +78,8 @@ type boot struct {
 	repositoriesReader *repositoriesReaderRuntime
 	// findingsReader is the shared findings reader runtime
 	// (documentation, secrets/IAM, and IaC families; findings drive);
-	// nil unless a findings flag is on.
+	// always constructed lazily after applyFindingsLanes, while its
+	// pool and telemetry stay nil until an ON consumer warms it.
 	findingsReader *findingsReaderRuntime
 	// packageRegistryReader is the package-registry reader runtime
 	// (epic #69, #248-#254); its pool is nil unless the ON lane
