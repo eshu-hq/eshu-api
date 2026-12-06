@@ -25,8 +25,8 @@ const (
 )
 
 // TestLivePostgresJobShape pins the #540 live-proof lane: it needs the
-// classifier, runs on the run-test gate, gets the same digest-pinned
-// throwaway PostgreSQL as quarantine-fixtures, points the DSN only at that
+// classifier, runs on the run-test gate, gets the digest-pinned throwaway
+// PostgreSQL mirror (postgresMirrorRef), points the DSN only at that
 // container, and runs the proofs under -race with the C standard pin.
 func TestLivePostgresJobShape(t *testing.T) {
 	t.Parallel()
@@ -40,8 +40,8 @@ func TestLivePostgresJobShape(t *testing.T) {
 		t.Errorf("live-postgres gate drifted from the run-test gate %q", gate)
 	}
 	image := postgresServiceImage.FindString(body)
-	if image == "" || image != postgresServiceImage.FindString(block(t, "quarantine-fixtures")) {
-		t.Errorf("live-postgres service image %q, want the quarantine-fixtures digest pin", image)
+	if image == "" || strings.TrimPrefix(strings.TrimSpace(image), "image: ") != postgresMirrorRef {
+		t.Errorf("live-postgres service image %q, want %q", image, postgresMirrorRef)
 	}
 	if strings.Count(body, liveDSNLine) != 1 {
 		t.Errorf("live-postgres must set the DSN exactly once, to the service container:\n%s", liveDSNLine)

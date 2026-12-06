@@ -296,7 +296,6 @@ func TestBootWiresAuthG3ThroughBuild(t *testing.T) {
 	stubAuthPoolOpen(t)
 	restoreOtelGlobal(t)
 	bootFlag(t, true)
-	t.Setenv(localAuthEnvVar, "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
 	t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
 	t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)

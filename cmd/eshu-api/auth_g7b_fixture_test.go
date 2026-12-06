@@ -42,83 +42,116 @@ const authG7bFixtureDSNEnv = "ESHU_API_AUTH_G7B_PG_DSN"
 // never collide.
 const authG7bOAuthLoginRole = "eshu_api_authlib_oauth_login"
 
-// authG7bOAuthLoginGrants is the oauth_login role's grant set, derived
-// column for column from the pinned library SQL the login start and
-// callback run at coreserve v0.6.0's core pin
-// (v0.0.0-20261201152459-294076df39ba; the login SQL is byte-identical
-// to the v0.3.0-era pin the census was first derived at):
+// authG7bOAuthLoginGrants is the live oauth_login role's 216-column grant
+// set (62 INSERT, 37 UPDATE, 117 SELECT; eshu-hq/eshu-api#642), derived
+// column for column from the pinned library SQL at coreserve v0.9.3's core
+// pin (v0.0.0-20261206054943-17d640193f8d):
 //
 //   - the state create upserts (core storage/postgres/oidc_login_schema.go
 //     createOIDCLoginStateQuery, github_login_schema.go
-//     createGitHubLoginStateQuery): both INSERT identity_provider_configs
-//     and UPDATE it on conflict, then INSERT the state row;
+//     createGitHubLoginStateQuery): INSERT/UPDATE identity_provider_configs
+//     on conflict, then INSERT the state row;
 //   - the state consumes (consumeOIDCLoginStateQuery,
 //     consumeGitHubLoginStateQuery): UPDATE consumed_at/updated_at with the
 //     consume RETURNING list;
+//   - the active DB-backed provider revision read
+//     (identity_provider_config_login_reads.go
+//     selectActiveProviderConfigForLoginQuery): SELECT active_revision_id
+//     on identity_provider_configs and provider_config_id, revision_id,
+//     sealed_secret, configuration on identity_provider_config_revisions;
 //   - the grant resolution joins (resolveOIDCGroupRolesQuery,
-//     resolveOIDCActiveRolesQuery, resolveOIDCRoleScopeTargetsQuery,
-//     resolveOIDCRoleRepositoryTargetsQuery, externalSubjectActiveQuery):
-//     SELECT-only over the mapping, role, scope-target, repo-target,
-//     tenant, workspace, external-subject, and user tables.
+//     resolveOIDCRoleScopeTargetsQuery,
+//     resolveOIDCRoleRepositoryTargetsQuery,
+//     resolveIdentityAPITokenPermissionsQuery): SELECT-only over the
+//     mapping, role, role-grant, scope-target, repo-target, tenant, and
+//     workspace tables (refresh-only tables identity_external_subjects,
+//     identity_users, and scope policy_revision_hash are excluded);
+//   - callback browser-session creation (browser_sessions_schema.go
+//     createBrowserSessionQuery): INSERT 26 / UPDATE 24 / SELECT 25 on
+//     browser_sessions plus workspaces.policy_revision_hash;
+//   - callback sign-in policy lookup and sticky SSO-admin verification
+//     (identity_sign_in_policy_sql.go selectSignInPolicyQuery,
+//     recordSSOAdminVerificationQuery): SELECT 10 / INSERT 4 / UPDATE 2 on
+//     identity_sign_in_policies.
 //
 // Column level only, no table-level privilege, no DELETE. The role holds
-// nothing on governance_audit_events, the identity write tables, the local
-// credential, MFA, bootstrap, and token tables, or the provider-config
-// revision secrets (which the callback opens through the mountable
-// wiring's DEK read, not through this role's SELECT). %[1]s is the role.
-// Any change here must change the census in the same change.
+// nothing on governance_audit_events, identity_external_subjects,
+// identity_users, or the local credential, MFA, bootstrap, and token
+// tables. %[1]s is the role. Any change here must change
+// docs/decisions/auth-g7b-census.md in the same change.
 const authG7bOAuthLoginGrants = `
 GRANT INSERT (provider_config_id, tenant_id, provider_kind, provider_key_hash, status, issuer_hash,
   client_id_hash, created_at, updated_at) ON identity_provider_configs TO %[1]s;
-GRANT UPDATE (tenant_id, provider_kind, provider_key_hash, status, issuer_hash, client_id_hash,
-  updated_at) ON identity_provider_configs TO %[1]s;
-GRANT SELECT (provider_config_id, tenant_id, provider_kind, provider_key_hash, status, issuer_hash,
-  client_id_hash, updated_at, tombstoned_at) ON identity_provider_configs TO %[1]s;
 GRANT INSERT (state_hash, nonce_hash, provider_config_id, tenant_id, workspace_id, redirect_uri_hash,
   return_to_path, issued_at, expires_at, consumed_at, created_at, updated_at) ON identity_oidc_login_states TO %[1]s;
-GRANT UPDATE (consumed_at, updated_at) ON identity_oidc_login_states TO %[1]s;
-GRANT SELECT (state_hash, nonce_hash, provider_config_id, tenant_id, workspace_id, redirect_uri_hash,
-  return_to_path, issued_at, expires_at, consumed_at, updated_at) ON identity_oidc_login_states TO %[1]s;
 GRANT INSERT (state_hash, provider_config_id, tenant_id, workspace_id, redirect_uri_hash,
   return_to_path, issued_at, expires_at, consumed_at, created_at, updated_at) ON identity_github_login_states TO %[1]s;
+GRANT INSERT (session_hash, csrf_token_hash, tenant_id, workspace_id, subject_id_hash, subject_class,
+  policy_revision_hash, role_ids, all_scopes, permission_catalog_enforced, allowed_scope_ids,
+  allowed_repository_ids, allowed_permission_features, allowed_permission_data_classes,
+  external_provider_config_id, external_subject_id_hash, external_auth_validated_at,
+  external_auth_stale_after, external_group_hashes, issued_at, last_seen_at, idle_expires_at,
+  absolute_expires_at, revoked_at, created_at, updated_at) ON browser_sessions TO %[1]s;
+GRANT INSERT (tenant_id, sso_admin_verified_at, sso_admin_verified_provider_config_id,
+  updated_at) ON identity_sign_in_policies TO %[1]s;
+GRANT UPDATE (tenant_id, provider_kind, provider_key_hash, status, issuer_hash, client_id_hash,
+  updated_at) ON identity_provider_configs TO %[1]s;
+GRANT UPDATE (consumed_at, updated_at) ON identity_oidc_login_states TO %[1]s;
 GRANT UPDATE (consumed_at, updated_at) ON identity_github_login_states TO %[1]s;
+GRANT UPDATE (csrf_token_hash, tenant_id, workspace_id, subject_id_hash, subject_class, policy_revision_hash,
+  role_ids, all_scopes, permission_catalog_enforced, allowed_scope_ids, allowed_repository_ids,
+  allowed_permission_features, allowed_permission_data_classes, external_provider_config_id,
+  external_subject_id_hash, external_auth_validated_at, external_auth_stale_after, external_group_hashes,
+  issued_at, last_seen_at, idle_expires_at, absolute_expires_at, revoked_at, updated_at) ON browser_sessions TO %[1]s;
+GRANT UPDATE (sso_admin_verified_at, sso_admin_verified_provider_config_id) ON identity_sign_in_policies TO %[1]s;
+GRANT SELECT (provider_config_id, tenant_id, provider_kind, provider_key_hash, status, issuer_hash,
+  client_id_hash, updated_at, tombstoned_at, active_revision_id) ON identity_provider_configs TO %[1]s;
+GRANT SELECT (provider_config_id, revision_id, sealed_secret, configuration) ON identity_provider_config_revisions TO %[1]s;
+GRANT SELECT (state_hash, nonce_hash, provider_config_id, tenant_id, workspace_id, redirect_uri_hash,
+  return_to_path, issued_at, expires_at, consumed_at, updated_at) ON identity_oidc_login_states TO %[1]s;
 GRANT SELECT (state_hash, provider_config_id, tenant_id, workspace_id, redirect_uri_hash,
   return_to_path, issued_at, expires_at, consumed_at, updated_at) ON identity_github_login_states TO %[1]s;
 GRANT SELECT (provider_config_id, external_group_hash, tenant_id, workspace_id, role_id, status,
   policy_revision_hash, effective_at, expires_at, tombstoned_at) ON identity_provider_group_role_mappings TO %[1]s;
 GRANT SELECT (role_id, tenant_id, status, tombstoned_at) ON identity_roles TO %[1]s;
-GRANT SELECT (tenant_id, workspace_id, role_id, scope_id, policy_revision_hash, status, effective_at,
+GRANT SELECT (tenant_id, role_id, feature, data_class, status, tombstoned_at, effective_at,
+  expires_at) ON identity_role_grants TO %[1]s;
+GRANT SELECT (tenant_id, workspace_id, role_id, scope_id, status, effective_at,
   expires_at, tombstoned_at) ON identity_role_scope_targets TO %[1]s;
 GRANT SELECT (tenant_id, workspace_id, role_id, repo_id, scope_id, status, effective_at, expires_at,
   tombstoned_at) ON identity_role_repository_targets TO %[1]s;
 GRANT SELECT (tenant_id, status, tombstoned_at) ON tenants TO %[1]s;
-GRANT SELECT (tenant_id, workspace_id, status, tombstoned_at) ON workspaces TO %[1]s;
-GRANT SELECT (provider_config_id, external_subject_id_hash, status, disabled_at, tombstoned_at,
-  user_id) ON identity_external_subjects TO %[1]s;
-GRANT SELECT (user_id, status, disabled_at, tombstoned_at) ON identity_users TO %[1]s;
+GRANT SELECT (tenant_id, workspace_id, status, tombstoned_at, policy_revision_hash) ON workspaces TO %[1]s;
+GRANT SELECT (session_hash, csrf_token_hash, tenant_id, workspace_id, subject_id_hash, subject_class,
+  policy_revision_hash, role_ids, all_scopes, permission_catalog_enforced, allowed_scope_ids,
+  allowed_repository_ids, allowed_permission_features, allowed_permission_data_classes,
+  external_provider_config_id, external_subject_id_hash, external_auth_validated_at,
+  external_auth_stale_after, external_group_hashes, issued_at, last_seen_at, idle_expires_at,
+  absolute_expires_at, revoked_at, updated_at) ON browser_sessions TO %[1]s;
+GRANT SELECT (tenant_id, require_sso, allow_local_user_creation, require_mfa_for_all_users,
+  idle_timeout_seconds, absolute_timeout_seconds, sso_admin_verified_at,
+  sso_admin_verified_provider_config_id, policy_revision_hash, updated_at) ON identity_sign_in_policies TO %[1]s;
 `
 
 // authG7bCensusInsertColumns is the census INSERT column privilege count.
-const authG7bCensusInsertColumns = 32
+const authG7bCensusInsertColumns = 62
 
 // authG7bCensusUpdateColumns is the census UPDATE column privilege count.
-const authG7bCensusUpdateColumns = 11
+const authG7bCensusUpdateColumns = 37
 
 // authG7bCensusSelectColumns is the census SELECT column privilege count.
-// The provider_configs SELECT set covers every column the login-start
-// upsert reads: PostgreSQL plans the ON CONFLICT DO UPDATE branch whether
-// or not a row conflicts, so the UPDATE targets need SELECT as well as
-// the arbiter (provider_config_id) and the predicate (tombstoned_at) —
-// proved by adding the UPDATE targets one at a time until the library's
-// own upsert text passed.
-const authG7bCensusSelectColumns = 79
+// The provider_configs and browser_sessions SELECT sets cover every column
+// the ON CONFLICT DO UPDATE branches touch, plus active_revision_id,
+// revision reads, role grants, workspaces.policy_revision_hash, and sign-in
+// policy columns.
+const authG7bCensusSelectColumns = 117
 
-// authG7bCensusColumns is the census column privilege total.
+// authG7bCensusColumns is the census column privilege total (216).
 const authG7bCensusColumns = authG7bCensusInsertColumns + authG7bCensusUpdateColumns + authG7bCensusSelectColumns
 
 // authG7bCensusGrantLines is the number of column GRANT statements in
 // authG7bOAuthLoginGrants.
-const authG7bCensusGrantLines = 17
+const authG7bCensusGrantLines = 23
 
 // G7b fixture identities (test-only, never production values).
 const (

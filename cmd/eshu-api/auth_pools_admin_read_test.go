@@ -140,7 +140,6 @@ func TestAdminReadFlagOffReadsNothingAndKeepsGolden(t *testing.T) {
 	}
 	restoreOtelGlobal(t)
 	bootFlag(t, false)
-	t.Setenv(localAuthEnvVar, "")
 	t.Setenv(authwrite.AdminReadDSNEnv, g3AdminReadDSN)
 	t.Setenv(authwrite.AdminReadMaxConnsEnv, "lots")
 	b, err := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()

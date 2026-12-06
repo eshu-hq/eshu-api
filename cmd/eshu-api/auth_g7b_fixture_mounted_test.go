@@ -22,11 +22,9 @@ import (
 
 // Mounted G7b login-guard fixture (eshu-hq/eshu-api#609): the strict
 // idpegress login client end to end through the mounted oauth_login mux,
-// against the census role. The provider is env-file configured, so the
-// login start resolves it without the DB-backed revision read (which the
-// census names but does not grant; a leg reaching it would fail here
-// with 42501 under the census role). The start's own statements — the
-// provider upsert and the state insert — are inside the 122-grant census.
+// against the live 216-column census role (#642). The provider is env-file
+// configured so the login start exercises the provider upsert and state
+// insert inside the census grants against an in-process mock issuer.
 //
 // The mixed-DNS leg cannot be expressed through the shipped client (it
 // has no resolver seam by design); TestLoginClientRejectsMixedDNSAnswer

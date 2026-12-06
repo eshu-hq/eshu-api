@@ -4,7 +4,9 @@
 package api
 
 import (
+	"bufio"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -251,4 +253,81 @@ func TestV1Alias_WrongOrderFailsAuth(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("GET /api/v1/repositories status = %d, want 403 (this test proves auth-before-rewrite fails)", rec.Code)
 	}
+}
+
+// TestV1Alias_StripsDownstreamDeprecationHeaders pins #715 for both local
+// and relayed handlers: any Deprecation or Sunset stamped after the v1->v0
+// rewrite is stripped on /api/v1/* responses while /api/v0/* keeps them.
+func TestV1Alias_StripsDownstreamDeprecationHeaders(t *testing.T) {
+	t.Parallel()
+
+	const customSunset = "Wed, 01 Jul 2026 00:00:00 GMT"
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v0/explicit", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Deprecation", "true")
+		w.Header().Set("Sunset", customSunset)
+		w.Header().Set("X-Kept", "yes")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+	mux.HandleFunc("GET /api/v0/implicit", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Deprecation", "true")
+		w.Header().Set("Sunset", customSunset)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+	mux.HandleFunc("GET /api/v0/header-only", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Deprecation", "true")
+		w.Header().Set("Sunset", customSunset)
+	})
+
+	handler := deprecationHeadersMiddleware(v1PrefixAliasMiddleware(mux), DefaultV0Sunset)
+
+	for _, path := range []string{"/api/v1/explicit", "/api/v1/implicit", "/api/v1/header-only"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", path, rec.Code)
+		}
+		if got := rec.Header().Get("Deprecation"); got != "" {
+			t.Errorf("GET %s Deprecation = %q, want empty", path, got)
+		}
+		if got := rec.Header().Get("Sunset"); got != "" {
+			t.Errorf("GET %s Sunset = %q, want empty", path, got)
+		}
+	}
+
+	// Positive control: /api/v0/* keeps the deprecation headers intact.
+	recV0 := httptest.NewRecorder()
+	handler.ServeHTTP(recV0, httptest.NewRequest(http.MethodGet, "/api/v0/explicit", nil))
+	if got := recV0.Header().Get("Deprecation"); got != "true" {
+		t.Errorf("GET /api/v0/explicit Deprecation = %q, want true", got)
+	}
+	if got := recV0.Header().Get("Sunset"); got != customSunset {
+		t.Errorf("GET /api/v0/explicit Sunset = %q, want %q", got, customSunset)
+	}
+
+	// Unwrap and Hijack delegation on v1HeaderStripWriter.
+	rec := httptest.NewRecorder()
+	sw := &v1HeaderStripWriter{ResponseWriter: rec}
+	if sw.Unwrap() != rec {
+		t.Error("Unwrap() did not return underlying ResponseWriter")
+	}
+	if _, _, err := sw.Hijack(); err == nil {
+		t.Error("Hijack() on non-hijacker = nil, want error")
+	}
+	hj := &v1HijackWriter{ResponseWriter: rec}
+	swHj := &v1HeaderStripWriter{ResponseWriter: hj}
+	if _, _, err := swHj.Hijack(); err != nil || !hj.hijacked {
+		t.Errorf("Hijack() on hijacker = (%v, hijacked=%v), want (nil, true)", err, hj.hijacked)
+	}
+}
+
+type v1HijackWriter struct {
+	http.ResponseWriter
+	hijacked bool
+}
+
+func (w *v1HijackWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	w.hijacked = true
+	return nil, nil, nil
 }

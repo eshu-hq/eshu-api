@@ -38,7 +38,7 @@ golden `api/testdata/route_table_auth_g2.golden` pins all nine probes.
 
 - **Flag OFF (default)** — the D8 lane, unchanged: `d8Gate` (shared key
   native write-through, foreign classes relay, credential-less 401, or the
-  N3 front when `ESHU_LOCAL_AUTH` is on) then the core write-through.
+  D8 gate then the core write-through.
   `authG2Seam` (`api/auth_g2_wave.go:80`) hands the d8 chain back
   untouched, and the registered patterns are identical (the shared
   `api/testdata/route_table.golden` is byte-for-byte unchanged).

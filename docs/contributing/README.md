@@ -19,7 +19,7 @@ make ci
 `make ci` runs the same checks as CI: `parity`, `lint`, `test`, and
 `race` (with the coverage floor). Run it before every push. CI adds
 `shell`, `image`, `govulncheck`, `gosec`, `actionlint`,
-`coreserve-consumer`, `quarantine-fixtures`, `live-postgres` and
+`coreserve-consumer`, `live-postgres` and
 `live-postgres-supplychain`, `live-postgres-supplychain-impact` and
 `live-postgres-supplychain-sweeps` (the supply-chain family of those
 proofs, each against a throwaway PostgreSQL),

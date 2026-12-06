@@ -151,6 +151,12 @@ func TestV0SunsetFromEnv(t *testing.T) {
 	if got := V0SunsetFromEnv(func(string) string { return custom }); got != custom {
 		t.Errorf("V0SunsetFromEnv(valid) = %q, want %q", got, custom)
 	}
+	if got := V0SunsetFromEnv(func(string) string { return "  " + custom + "\t\n" }); got != custom {
+		t.Errorf("V0SunsetFromEnv(padded) = %q, want %q", got, custom)
+	}
+	if got := V0SunsetFromEnv(func(string) string { return "   " }); got != DefaultV0Sunset {
+		t.Errorf("V0SunsetFromEnv(whitespace) = %q, want default %q", got, DefaultV0Sunset)
+	}
 	if got := V0SunsetFromEnv(func(string) string { return "" }); got != DefaultV0Sunset {
 		t.Errorf("V0SunsetFromEnv(unset) = %q, want default %q", got, DefaultV0Sunset)
 	}

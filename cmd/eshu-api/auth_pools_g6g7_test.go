@@ -221,7 +221,6 @@ func TestG6G7PoolsFlagOffReadsNothingAndKeepsGolden(t *testing.T) {
 	}
 	restoreOtelGlobal(t)
 	bootFlag(t, false)
-	t.Setenv(localAuthEnvVar, "")
 	for k, v := range env {
 		t.Setenv(k, v)
 	}

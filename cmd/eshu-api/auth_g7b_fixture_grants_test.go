@@ -21,14 +21,59 @@ func g7bNow(t *testing.T) time.Time {
 // authG7bOAuthLoginGrants.
 var authG7bGrantLine = regexp.MustCompile(`GRANT (INSERT|UPDATE|SELECT) \(([^)]*)\)\s+ON\s+(\w+)\s+TO`)
 
-// TestFixture_AuthG7bNegativeGrants pins least privilege on the oauth_login
-// role. The role holds exactly the census column privileges (every one
-// live, none extra) and no table-level privilege; every census SELECT
-// column is readable. Every statement outside the census is refused with
-// 42501: any read of the provider-config revision secrets
-// (sealed_secret, configuration) or handles, any write to
-// identity_provider_configs or the state tables outside the census
-// columns; DELETE or TRUNCATE anywhere; anything on
+// TestAuthG7bCensusGrantCounts pins the live 216-column grant SQL shape
+// without needing a live PostgreSQL instance (eshu-hq/eshu-api#642): 23
+// column GRANT statements, 62 INSERT / 37 UPDATE / 117 SELECT = 216 unique
+// (privilege, table, column) tuples.
+func TestAuthG7bCensusGrantCounts(t *testing.T) {
+	t.Parallel()
+	grants := authG7bGrantLine.FindAllStringSubmatch(authG7bOAuthLoginGrants, -1)
+	if len(grants) != authG7bCensusGrantLines {
+		t.Fatalf("census grant lines = %d, want %d", len(grants), authG7bCensusGrantLines)
+	}
+	seen := make(map[string]bool, authG7bCensusColumns)
+	var inserts, updates, selects int
+	for _, g := range grants {
+		for _, col := range strings.Split(g[2], ",") {
+			col = strings.TrimSpace(col)
+			key := g[1] + ":" + g[3] + "." + col
+			if seen[key] {
+				t.Errorf("duplicate census grant %s", key)
+			}
+			seen[key] = true
+			switch g[1] {
+			case "INSERT":
+				inserts++
+			case "UPDATE":
+				updates++
+			case "SELECT":
+				selects++
+			}
+		}
+	}
+	if inserts != authG7bCensusInsertColumns || updates != authG7bCensusUpdateColumns || selects != authG7bCensusSelectColumns {
+		t.Fatalf("census modes = %d/%d/%d, want %d/%d/%d", inserts, updates, selects,
+			authG7bCensusInsertColumns, authG7bCensusUpdateColumns, authG7bCensusSelectColumns)
+	}
+	if total := inserts + updates + selects; total != authG7bCensusColumns {
+		t.Fatalf("census total = %d, want %d", total, authG7bCensusColumns)
+	}
+	if authG7bCensusColumns != 216 {
+		t.Fatalf("authG7bCensusColumns = %d, want 216", authG7bCensusColumns)
+	}
+}
+
+// TestFixture_AuthG7bNegativeGrants pins least privilege on the live
+// 216-column oauth_login role (eshu-hq/eshu-api#642). The role holds
+// exactly the 216 census column privileges (62 INSERT, 37 UPDATE, 117
+// SELECT; every one live, none extra) and no table-level privilege; every
+// census SELECT column is readable. Every statement outside the census is
+// refused with 42501: ungranted provider-config/revision columns and
+// handles, refresh-only tables (identity_external_subjects,
+// identity_users) and scope policy_revision_hash, writes outside the
+// census columns (including browser_sessions.session_hash update,
+// browser_sessions.created_at read, non-verification sign-in policy
+// updates), DELETE or TRUNCATE anywhere; anything on
 // governance_audit_events, the local credential, MFA, bootstrap, and token
 // tables. The role is a member of no role. A sibling role holding the
 // census minus one upsert ON CONFLICT column (an arbiter column, or the
@@ -85,15 +130,21 @@ func TestFixture_AuthG7bNegativeGrants(t *testing.T) {
 		}
 	}
 	for _, stmt := range []string{
-		"SELECT sealed_secret FROM identity_provider_config_revisions",
-		"SELECT configuration FROM identity_provider_config_revisions",
 		"SELECT configuration_hash FROM identity_provider_config_revisions",
 		"SELECT metadata_handle FROM identity_provider_config_revisions",
 		"SELECT credential_handle FROM identity_provider_config_revisions",
+		"INSERT INTO identity_provider_config_revisions (provider_config_id) VALUES ('x')",
 		"SELECT metadata_url_hash FROM identity_provider_configs",
 		"SELECT entity_id_hash FROM identity_provider_configs",
 		"SELECT credential_handle FROM identity_provider_configs",
-		"SELECT active_revision_id FROM identity_provider_configs",
+		"SELECT user_id FROM identity_external_subjects",
+		"SELECT user_id FROM identity_users",
+		"SELECT policy_revision_hash FROM identity_role_scope_targets",
+		"SELECT created_at FROM browser_sessions",
+		"UPDATE browser_sessions SET session_hash = 'x'",
+		"DELETE FROM browser_sessions",
+		"UPDATE identity_sign_in_policies SET require_sso = true",
+		"DELETE FROM identity_sign_in_policies",
 		"SELECT password_hash FROM identity_local_credentials",
 		"SELECT secret_credential_handle FROM identity_mfa_factors",
 		"SELECT sealed_credential FROM identity_bootstrap_credentials",
@@ -110,7 +161,6 @@ func TestFixture_AuthG7bNegativeGrants(t *testing.T) {
 		"UPDATE identity_provider_configs SET active_revision_id = 'x'",
 		"UPDATE identity_oidc_login_states SET nonce_hash = 'x'",
 		"UPDATE identity_github_login_states SET redirect_uri_hash = 'x'",
-		"INSERT INTO browser_sessions (session_hash) VALUES ('x')",
 	} {
 		g7bDenied(t, db, stmt)
 	}

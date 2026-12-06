@@ -225,18 +225,14 @@ parse, we quietly fall back to the default above rather than failing
 the boot over a header.
 
 While any compute lane is on, set `ESHU_API_V0_SUNSET_DATE` to
-exactly core-api's value, or leave it unset on both, with no
-surrounding whitespace. A forwarded `/api/v0/*` reply carries
-core-api's `Sunset` (the relay copies core's headers over eshu-api's
-own), and a locally served one carries eshu-api's, so a mismatch
-makes the header change when a flag flips. core-api trims the value
-and eshu-api does not, so a padded value parses on core-api and
-falls back to the default here. `/api/v1/*` callers lose both
-`Deprecation` and `Sunset` on a route its flag serves locally: the forward
-relays the headers core-api stamps on the rewritten `/api/v0/`
-request, and eshu-api never stamps them on `/api/v1/`. That delta is
-declared in `docs/decisions/content-census.md`; the follow-up is
-`eshu-hq/eshu-api#715`.
+core-api's value, or leave it unset on both. Both core-api and eshu-api
+trim surrounding whitespace before parsing RFC 1123 (`eshu-hq/eshu-api#715`).
+A forwarded `/api/v0/*` reply carries core-api's `Sunset` (the relay
+copies core's headers over eshu-api's own), and a locally served one
+carries eshu-api's, so a mismatch makes the header change when a flag
+flips. `/api/v1/*` callers never receive `Deprecation` or `Sunset` on
+either relayed or locally served routes: the v1 alias strips any v0
+deprecation headers core-api stamps on the rewritten `/api/v0/` request.
 
 ## About the API key
 
@@ -750,16 +746,14 @@ is an unknown setting to the server, so the connect fails.
 | `ESHU_API_AUTH_OAUTH_LOGIN_DSN` (env) | empty | OAuth login pool DSN, role `eshu_api_authlib_oauth_login` (column-level grants). Unset leaves the pool absent |
 | `ESHU_API_AUTH_OAUTH_LOGIN_MAX_CONNS` (env) | `2` | Per-replica OAuth login pool ceiling. Minimum `2` |
 
-- **Flag off (the default):** none of these variables is read, and
-  `ESHU_LOCAL_AUTH` combines with anything as before.
+- **Flag off (the default):** none of these variables is read.
 - **Flag on, a DSN unset:** that pool is absent. The boot does not refuse.
 - **Refuses the boot:** a `_MAX_CONNS` without its DSN; a `_MAX_CONNS`
   that is not a whole number from `2` to `1000`; a DSN that does not
   parse; any two DSNs on the same login (user plus `role`); a budget
-  overflow; `ESHU_LOCAL_AUTH` on together with any of these DSNs. Errors
-  name the variable, never its value.
-- **Credentials:** use a dedicated role for each pool. Never use
-  `eshu_api_session_rw`, the G1 reader role, or the owner login.
+  overflow. Errors name the variable, never its value.
+- **Credentials:** use a dedicated role for each pool. Never use the G1
+  reader role or the owner login.
 - **Budget:** the pools are sized on the primary line together with
   the admin writer pools. Only configured pools count. With all twelve
   set at the defaults they take `4 + 11 x 2 = 26` connections per
@@ -808,7 +802,7 @@ G5b, G6a, G6b, G6c, G6d and G7a routes mount is reported by the library wiring l
 enables nothing; the live flip is its own change.
 
 - **Flag off (the default):** the routes answer exactly as before (the
-  D8 gate and the core write-through, or the `ESHU_LOCAL_AUTH` front).
+  D8 gate and the core write-through).
 - **Flag on with both `ESHU_API_AUTH_SESSION_DSN` and
   `ESHU_API_AUTH_AUDIT_DSN`:** the pinned core library answers these
   routes itself, from the session pool, and appends its denial audit
@@ -903,7 +897,7 @@ their trailing-slash spellings, switch on `ESHU_API_AUTH_COMPUTE`
 flip is its own change.
 
 - **Flag off (the default):** the routes answer exactly as before (the
-  D8 gate and the core write-through, or the `ESHU_LOCAL_AUTH` front).
+  D8 gate and the core write-through).
 - **Flag on with `ESHU_API_AUTH_SESSION_WRITE_DSN`, both G2 DSNs, and an
   enforcement source:** the pinned core library answers these routes
   itself. Its handlers write the session write pool; it judges every
@@ -1013,8 +1007,7 @@ invitation accept is exact-path only). Merging this change enables
 nothing; the live flip is its own change.
 
 - **Flag off (the default):** the routes answer exactly as before (the
-  D8 gate, the public relay, the setup relay, or the `ESHU_LOCAL_AUTH`
-  front).
+  D8 gate, the public relay, or the setup relay).
 - **Flag on with `ESHU_API_AUTH_IDENTITY_WRITE_DSN`, both G2 DSNs, and an
   enforcement source:** the pinned core library answers these routes
   itself. Its handlers write the identity write pool; it judges every
@@ -1340,10 +1333,15 @@ enables nothing; the live flip is its own change
   Postgres and the named IdP hosts (`eshu-hq/eshu-api#484`). The wiring
   line reports `auth_g7b_egress_guard=strict` on the mounted boot.
 - **Grants:** the census (`docs/decisions/auth-g7b-census.md`) lists the
-  122 column-level grants the OAuth login role needs. It upserts the
-  provider-config row and writes the two login-state tables, reads the
-  grant-resolution tables SELECT-only, and holds nothing on the audit
-  table or the provider-config revision secrets.
+  216 column-level grants (62 INSERT, 37 UPDATE, 117 SELECT) the OAuth
+  login role needs. It upserts the provider-config row, writes the two
+  login-state tables, `browser_sessions`, and the sticky SSO-admin
+  verification columns on `identity_sign_in_policies`, reads the active
+  provider-config revision, grant-resolution, permission-grant, and
+  sign-in policy columns SELECT-only, and holds nothing on
+  `governance_audit_events`, `identity_external_subjects`,
+  `identity_users`, or the local credential, MFA, bootstrap, and token
+  tables.
 - **Primary pin:** set the OAuth login DSN on the primary
   (`target_session_attrs=read-write`), like the session DSN, so the
   callback finds the state the login start wrote.

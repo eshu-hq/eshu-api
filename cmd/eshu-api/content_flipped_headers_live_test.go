@@ -93,12 +93,9 @@ func contentV1Rows(t *testing.T, c contentOpCorpus) []contentDifferentialCase {
 	return nil
 }
 
-// assertContentV1Delta pins the declared /api/v1/ delta (ruling on
-// eshu-hq/eshu-api#69; follow-up eshu-hq/eshu-api#715): status and body
-// match, and the headers match except that the flag-off forward relays
-// core-api's Deprecation: true and Sunset (core's chain stamps them on
-// the rewritten /api/v0/ request) while the flag-on lane carries
-// neither (dest's chain sees the /api/v1/ spelling).
+// assertContentV1Delta pins /api/v1/ parity (eshu-hq/eshu-api#715): status,
+// body, and headers match byte-for-byte between the flag-off forward and
+// the flag-on lane, and neither carries Deprecation or Sunset.
 func assertContentV1Delta(t *testing.T, off, on *contentDest, c contentOpCorpus) {
 	t.Helper()
 	for _, tc := range contentV1Rows(t, c) {
@@ -124,14 +121,14 @@ func assertContentV1Row(t *testing.T, off, on *contentDest, tc contentDifferenti
 	if gotOff.status != tc.want || gotOn.status != gotOff.status || gotOn.body != gotOff.body {
 		t.Errorf("POST %s %s: OFF %d %q, ON %d %q, want %d and equal bodies", path, tc.body, gotOff.status, gotOff.body, gotOn.status, gotOn.body, tc.want)
 	}
-	if d, s := gotOff.headers.Values("Deprecation"), gotOff.headers.Values("Sunset"); len(d) != 1 || d[0] != "true" || len(s) != 1 || s[0] != api.DefaultV0Sunset {
-		t.Errorf("OFF POST %s: Deprecation %q Sunset %q, want core-api's true and %q", path, d, s, api.DefaultV0Sunset)
+	if d, s := gotOff.headers.Values("Deprecation"), gotOff.headers.Values("Sunset"); len(d) != 0 || len(s) != 0 {
+		t.Errorf("OFF POST %s: Deprecation %q Sunset %q, want neither (#715)", path, d, s)
 	}
 	if d, s := gotOn.headers.Values("Deprecation"), gotOn.headers.Values("Sunset"); len(d) != 0 || len(s) != 0 {
 		t.Errorf("ON POST %s: Deprecation %q Sunset %q, want neither", path, d, s)
 	}
-	if d := diffContentAnswers(gotOn, withoutDeprecation(gotOff)); d != "" {
-		t.Errorf("POST %s: ON differs from OFF beyond Deprecation and Sunset: %s", path, d)
+	if d := diffContentAnswers(gotOn, gotOff); d != "" {
+		t.Errorf("POST %s: ON differs from OFF: %s", path, d)
 	}
 	return gotOn
 }

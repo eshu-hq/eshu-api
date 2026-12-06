@@ -62,7 +62,7 @@ func TestAuthG3FixturesJobShape(t *testing.T) {
 }
 
 // TestAuthG3FixturesFailOnSkip runs the job's own script against a fake
-// `go` (fakeGo, ci_quarantine_test.go): only a log where every listed
+// `go` (fakeGo, ci_postgres_lanes_test.go): only a log where every listed
 // fixture passes and nothing skips may exit 0.
 func TestAuthG3FixturesFailOnSkip(t *testing.T) {
 	t.Parallel()

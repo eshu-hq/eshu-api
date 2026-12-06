@@ -43,8 +43,6 @@ const (
 	// admin_write DSN, the G6b provider_write DSN, the G6c provider_read
 	// DSN and the G7a saml_login DSN.
 	CheckFlagDSNs = "flag_dsns"
-	// CheckLocalAuth (e): ESHU_LOCAL_AUTH not on beside a G2 DSN.
-	CheckLocalAuth = "local_auth"
 	// CheckEgressPolicy (g): the G6d provider_probe and G7b oauth_login
 	// DSNs (eshu-hq/eshu-api#619) need a restrictive egress NetworkPolicy
 	// selecting the dest workload.

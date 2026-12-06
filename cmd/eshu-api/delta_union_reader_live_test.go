@@ -173,6 +173,5 @@ func deltaLiveEnv(deltaDSN string) map[string]string {
 		api.AuthComputeEnvVar:                   "",
 		api.CollectorFailuresQueryComputeEnvVar: "",
 		api.CollectorAcksQueryComputeEnvVar:     "",
-		"ESHU_LOCAL_AUTH":                       "",
 	}
 }

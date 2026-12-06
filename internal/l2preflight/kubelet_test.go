@@ -69,17 +69,6 @@ func TestPreflightLiteralReferencesAreUnknown(t *testing.T) {
 			t.Errorf("verdict = %s, want not PASS", v)
 		}
 	})
-	t.Run("local auth set by reference beside a G2 DSN", func(t *testing.T) {
-		dest := g2Dest()
-		dest.env = append(dest.env, lit("ESHU_LOCAL_AUTH", "$(X)"))
-		report := checkKinds(t, g2Core(), dest)
-		if row := resultOf(t, report, lp.CheckLocalAuth, "ESHU_LOCAL_AUTH", lp.SideDest); row.Result != lp.Unknown {
-			t.Errorf("local auth row = %+v, want UNKNOWN", row)
-		}
-		if v := report.Verdict(); v == lp.Pass {
-			t.Errorf("verdict = %s, want not PASS", v)
-		}
-	})
 	cases := map[string]struct {
 		check, variable string
 		value           string

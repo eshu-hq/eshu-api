@@ -14,16 +14,14 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-
-	"github.com/eshu-hq/eshu-api/internal/credresolver"
 )
 
 // Auth-G2 L1 (eshu-hq/eshu-api#514): the three session/self reads
 // (#183 GET browser-session, #194 GET sessions, #190 GET profile) and
 // their trailing-slash twins ride one seam in the d8 loop. Flag off they
-// keep the d8 lane exactly; flag on they bypass d8Gate and the N3 front
-// and serve the pinned library mux verbatim, or the G1 local 503 when no
-// library mux is wired.
+// keep the d8 lane exactly; flag on they bypass d8Gate and serve the
+// pinned library mux verbatim, or the G1 local 503 when no library mux
+// is wired.
 
 // g2Probe is one G2 request spelling.
 type g2Probe struct {
@@ -242,28 +240,6 @@ func TestAuthG2FlagOnServesLibraryVerbatim(t *testing.T) {
 	}
 	if served := lib.served(); len(served) != want {
 		t.Fatalf("library served %d requests, want %d", len(served), want)
-	}
-	if n := core.calls.Load(); n != 0 {
-		t.Fatalf("core calls = %d, want 0", n)
-	}
-}
-
-// TestAuthG2FlagOnBypassesTheN3Front pins that the unified credential
-// front never judges a G2 request with the flag on: an enabled resolver
-// would 401 a junk cookie, but the library still answers.
-func TestAuthG2FlagOnBypassesTheN3Front(t *testing.T) {
-	core := newCountingCore(t)
-	lib := &recordingLibrary{}
-	res := credresolver.New(skeletonTestKey, nil)
-	res.Enabled = true
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true).WithAuthG2Library(lib).WithCredentialResolver(res)
-	for _, p := range g2Probes() {
-		got := g2Serve(srv, p.method, p.path, func(r *http.Request) {
-			r.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "junk"})
-		})
-		if got.Code != http.StatusAccepted {
-			t.Errorf("%s %s with the N3 front on = %d, want the library 202", p.method, p.path, got.Code)
-		}
 	}
 	if n := core.calls.Load(); n != 0 {
 		t.Fatalf("core calls = %d, want 0", n)
