@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu-api/internal/adminwrite"
@@ -117,6 +118,18 @@ func TestInfraReadProbeLive(t *testing.T) {
 	if _, err := adminPool.ExecContext(ctx, infraProbeSchemaDDL); err != nil {
 		t.Fatalf("seed infra probe schema: %v", err)
 	}
+	if _, err := adminPool.ExecContext(ctx, `
+INSERT INTO public.infra_resource_entities (
+	entity_id, repo_id, relative_path, label, entity_name,
+	kind, resource_type, data_type, provider, environment,
+	resource_service, resource_category, service_kind, updated_at
+) VALUES (
+	'e1', 'r1', 'infra/main.tf', 'CloudResource', 'db',
+	'aws_db', 'aws_db', 'terraform_resource', 'aws', 'qa',
+	'api', 'database', 'service', now()
+)`); err != nil {
+		t.Fatalf("seed infra_resource_entities row: %v", err)
+	}
 
 	role := "infra_probe_role_" + liveHexToken(t, 5)
 	pass := liveHexToken(t, 12)
@@ -158,7 +171,7 @@ func TestInfraReadProbeLive(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	t.Run("compatible Open, readModelReady query, and write refusal", func(t *testing.T) {
+	t.Run("compatible Open, readModelReady and aggregate SELECT queries, and write refusal", func(t *testing.T) {
 		rep, err := Probe(ctx, db)
 		if err != nil || rep.Verdict != VerdictCompatible || len(rep.Missing) != 0 {
 			t.Fatalf("Probe = (%+v, %v), want compatible", rep, err)
@@ -176,9 +189,60 @@ SELECT EXISTS (
 )`, "infra_resource_entities_v2").Scan(&ready); err != nil || ready {
 			t.Fatalf("readModelReadySQL = (%v, %v), want (false, nil)", ready, err)
 		}
+		const aggSelectSQL = `
+SELECT label, kind, resource_type, data_type, service_kind,
+       CASE WHEN provider = '' THEN 'unknown' ELSE provider END,
+       CASE WHEN environment = '' THEN 'unknown' ELSE environment END,
+       COALESCE(NULLIF(resource_service, ''), NULLIF(service_kind, ''), 'unknown'),
+       CASE WHEN resource_category = '' THEN 'unknown' ELSE resource_category END,
+       count(*)
+FROM infra_resource_entities
+WHERE label = ANY($1::text[])
+  AND (kind = $2 OR resource_type = $2 OR data_type = $2 OR service_kind = $2)
+  AND (resource_type = $3 OR data_type = $3)
+  AND provider = $4
+  AND environment = $5
+  AND (resource_service = $6 OR service_kind = $6)
+  AND resource_category = $7
+GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9`
+		var (
+			gotLabel, gotKind, gotResourceType, gotDataType, gotServiceKind string
+			gotProvider, gotEnv, gotResourceService, gotResourceCategory    string
+			gotCount                                                        int64
+		)
+		if err := db.QueryRowContext(ctx, aggSelectSQL,
+			"{CloudResource}", "aws_db", "aws_db", "aws", "qa", "api", "database",
+		).Scan(
+			&gotLabel, &gotKind, &gotResourceType, &gotDataType, &gotServiceKind,
+			&gotProvider, &gotEnv, &gotResourceService, &gotResourceCategory,
+			&gotCount,
+		); err != nil {
+			t.Fatalf("aggregate SELECT across infra_resource_entities failed: %v", err)
+		}
+		if gotLabel != "CloudResource" || gotKind != "aws_db" || gotResourceType != "aws_db" ||
+			gotDataType != "terraform_resource" || gotServiceKind != "service" ||
+			gotProvider != "aws" || gotEnv != "qa" || gotResourceService != "api" ||
+			gotResourceCategory != "database" || gotCount != 1 {
+			t.Fatalf("aggregate SELECT row = (%q,%q,%q,%q,%q,%q,%q,%q,%q,%d), want seeded row count 1",
+				gotLabel, gotKind, gotResourceType, gotDataType, gotServiceKind,
+				gotProvider, gotEnv, gotResourceService, gotResourceCategory, gotCount)
+		}
+		var ungrantedRepoID string
+		if uErr := db.QueryRowContext(ctx, `SELECT repo_id FROM infra_resource_entities LIMIT 1`).Scan(&ungrantedRepoID); uErr == nil {
+			t.Fatal("least-privilege reader role must be denied SELECT on ungranted repo_id")
+		} else {
+			var pgErr *pgconn.PgError
+			if !errors.As(uErr, &pgErr) || pgErr.Code != "42501" {
+				t.Fatalf("ungranted repo_id err = %v, want SQLSTATE 42501", uErr)
+			}
+		}
 		_, wErr := db.ExecContext(ctx, `INSERT INTO public.infra_resource_entity_dirty_repos (repo_id, marked_at) VALUES ('r1', now())`)
 		if wErr == nil {
 			t.Fatal("least-privilege reader role must be denied INSERT")
+		}
+		var wPGErr *pgconn.PgError
+		if !errors.As(wErr, &wPGErr) || wPGErr.Code != "42501" {
+			t.Fatalf("INSERT err = %v, want SQLSTATE 42501", wErr)
 		}
 	})
 

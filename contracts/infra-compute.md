@@ -82,7 +82,7 @@ Sibling D4 `infra` routes (`/api/v0/ecosystem/overview`,
 | Differential parity across `#235,#236,#428,#429` (200 plain/envelope, 400, 404, `/api/v1/`, trailing slash, `HEAD`, real `graphread.QueryRunner` scanner zero-findings check) | `api/infra_parity_test.go` |
 | Boot wirers, all-OFF zero-touch, `#428/#429` zero-PG isolation, `#235/#236` single-pool/mux memoization, dual-store fail-closed gates, refusals, zero `fulltext.Readiness.Watch` goroutines, `"infra graph read"` span | `cmd/eshu-api/infra_boot_test.go` |
 | Least-privilege 3-table / 11-column manifest, config redaction, span emission, PG 18 OID probe unit tests, 19-file upstream SHA-256 pin lock | `internal/infraread/*_test.go` |
-| Live PG 18 role probe, superuser & read-only refusals, column necessity sweep, `ReadModelReady` SQL check, absent/view checks | `internal/infraread.TestInfraReadProbeLive` (`live-postgres` CI) |
+| Live PG 18 role probe, superuser & read-only refusals, Probe column necessity sweep, `ReadModelReady` SQL and 9-column `infra_resource_entities` grouped aggregate `SELECT` checks (`label`, `kind`, `resource_type`, `data_type`, `service_kind`, `provider`, `environment`, `resource_service`, `resource_category`) plus ungranted `repo_id` & write `42501` denials, absent/view checks | `internal/infraread.TestInfraReadProbeLive` (`live-postgres` CI) |
 
 ## Live enablement prerequisites
 
@@ -94,3 +94,9 @@ Sibling D4 `infra` routes (`/api/v0/ecosystem/overview`,
    (unset/`production`), `ESHU_API_V0_SUNSET_DATE`,
    `ESHU_SCOPED_TOKENS_FILE` (shared key absent), and
    `ESHU_INFRA_SEARCH_KEY_READ` (off on core-api for `#429` parity).
+4. Capture live PG 18 (`#235`/`#236`) and Neo4j
+   (`#235`/`#236`/`#428`/`#429`) QA flag-ON verification confirming zero
+   core-origin HTTP calls, PostgreSQL `"infra read"` spans (`#235`/`#236`),
+   and Neo4j `"infra graph read"` spans (with recorded owner sign-off
+   for `#235/#236/#428/#429` in `internal/graphread/doc.go`) before
+   enabling any flag live.
