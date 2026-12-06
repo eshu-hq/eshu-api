@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -318,13 +320,18 @@ func TestCompextAndFreshnessWaveTerminalDefaults(t *testing.T) {
 	srv := NewServer(core.URL, skeletonTestKey).WithTelemetry(tel)
 	h := srv.Handler(DefaultV0Sunset)
 
+	wantCompextFn := runtime.FuncForPC(reflect.ValueOf(srv.serveCompextTerminated).Pointer()).Name()
 	compextPaths := []string{
 		"/api/v0/component-extensions",
 		"/api/v0/component-extensions/comp-1/diagnostics",
 	}
 	for i, entry := range compextWave {
-		if fn := srv.compextWaveTerminal(entry); fn == nil {
+		fn := srv.compextWaveTerminal(entry)
+		if fn == nil {
 			t.Fatalf("compextWaveTerminal(%+v) = nil", entry)
+		}
+		if gotFn := runtime.FuncForPC(reflect.ValueOf(fn).Pointer()).Name(); gotFn != wantCompextFn {
+			t.Fatalf("compextWaveTerminal(%+v) = %q, want %q", entry, gotFn, wantCompextFn)
 		}
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, waveReq(entry.Method, compextPaths[i], "", "Bearer "+skeletonTestKey, ""))
@@ -333,15 +340,34 @@ func TestCompextAndFreshnessWaveTerminalDefaults(t *testing.T) {
 		}
 	}
 
+	wantFreshnessFn := runtime.FuncForPC(reflect.ValueOf(srv.serveFreshnessTerminated).Pointer()).Name()
 	for _, entry := range freshnessWave {
-		if fn := srv.freshnessWaveTerminal(entry); fn == nil {
+		fn := srv.freshnessWaveTerminal(entry)
+		if fn == nil {
 			t.Fatalf("freshnessWaveTerminal(%+v) = nil", entry)
+		}
+		if gotFn := runtime.FuncForPC(reflect.ValueOf(fn).Pointer()).Name(); gotFn != wantFreshnessFn {
+			t.Fatalf("freshnessWaveTerminal(%+v) = %q, want %q", entry, gotFn, wantFreshnessFn)
 		}
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, waveReq(entry.Method, entry.Path, "", "Bearer "+skeletonTestKey, ""))
 		if rec.Code != http.StatusOK || rec.Body.String() != `{"data":[],"error":null,"truth":null}` {
 			t.Fatalf("freshness default %s = %d %q, want 200 core forward", entry.Path, rec.Code, rec.Body.String())
 		}
+	}
+
+	// Prove freshnessWaveTerminal delegates through freshnessTerminatedHandler
+	// for non-wave paths too (distinct from a generic forwarder).
+	wantUnknownFreshnessFn := runtime.FuncForPC(reflect.ValueOf(srv.serveFreshnessUnknownRouteTerminated).Pointer()).Name()
+	unknownEntry := freshnessRoute{Method: http.MethodGet, Path: "/api/v0/freshness/unknown"}
+	unknownFn := srv.freshnessWaveTerminal(unknownEntry)
+	if gotFn := runtime.FuncForPC(reflect.ValueOf(unknownFn).Pointer()).Name(); gotFn != wantUnknownFreshnessFn {
+		t.Fatalf("freshnessWaveTerminal(unknown) = %q, want %q", gotFn, wantUnknownFreshnessFn)
+	}
+	unknownRec := httptest.NewRecorder()
+	unknownFn(unknownRec, waveReq(http.MethodGet, unknownEntry.Path, "", "Bearer "+skeletonTestKey, ""))
+	if unknownRec.Code != http.StatusNotFound || !strings.Contains(unknownRec.Body.String(), "unknown Freshness terminated route") {
+		t.Fatalf("freshnessWaveTerminal(unknown) = %d %q, want 404 unknown Freshness terminated route", unknownRec.Code, unknownRec.Body.String())
 	}
 
 	wantHits := int64(len(compextWave) + len(freshnessWave))
