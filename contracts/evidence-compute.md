@@ -99,7 +99,7 @@ and non-target sibling routes remain untouched.
 | Auth matrix (`401` keyless/junk, foreign bearer & session cookie relay), fail-closed unready `503`, `30s` budget expiry `503` + `Retry-After: 1` | `api/evidence_zero_test.go` (`TestEvidenceAuthMatrixAndFailClosed`, `TestEvidenceBudgetExpiryAnswersRetryable503`) |
 | Differential parity across `#221`, `#222`, `#223`, `#409` (200/400/404, plain + envelope, `/api/v1/`, trailing-slash `404`, `HEAD`, `repository_count=7`) + micro-benchmarks | `api/evidence_parity_test.go` (`TestEvidenceDifferentialParity`, `BenchmarkEvidence*`) |
 | Boot wirer registration, flag-OFF zero reads/opens, shared `evidenceread` pool & mux, `#222` dual-store fail-closed gate, `statusGateGetenv` & invalid stale-after refusal, lazy `statusReader` telemetry reuse & primary-line overflow refusal | `cmd/eshu-api/evidence_boot_test.go`, `cmd/eshu-api/evidence_reader_boot_test.go` |
-| Shared 7-table / 68-column `evidenceread` grants, 24-file SHA-256 pin at `coreserve v0.9.1`, PG 18 OID probe | `internal/evidenceread/*_test.go` |
+| Shared 7-table / 68-column `evidenceread` grants, 24-file SHA-256 pin at `coreserve v0.9.2`, PG 18 OID probe | `internal/evidenceread/*_test.go` |
 
 ## Live enablement blockers
 

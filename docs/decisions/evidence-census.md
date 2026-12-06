@@ -4,14 +4,14 @@ Census and architecture record for the four `evidence` D4-wave routes
 (`eshu-hq/eshu-api#221`, `#222`, `#223`, `#409`; epic `#69`), taken
 against Wave 1 HEAD `d8348dbc`.
 
-Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.1`,
+Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.2`,
 `github.com/eshu-hq/eshu/go` `v0.0.0-20261205232949-4670f146b535`.
 Upstream paths below (`pin:`) are under `internal/` of that module unless
 noted otherwise.
 
 ## Route classification and store topology
 
-All four routes are mounted by `coreserve.NewCoreServeMux` at `v0.9.1`
+All four routes are mounted by `coreserve.NewCoreServeMux` at `v0.9.2`
 and are pure reads (zero writes, zero transactions, zero audit appends).
 They split into two cleanly separated store classes behind independent
 per-route flags (all default OFF):
