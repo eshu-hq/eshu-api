@@ -16,8 +16,8 @@ import (
 // pinnedCensusSources pins, by sha256, every core file the Grants
 // census and the CI/CD run-correlations (#199, #200, #201) execution
 // paths rest on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261205232949-4670f146b535,
-// coreserve v0.9.2 — both versions asserted in TestPinnedCensusSource):
+// (github.com/eshu-hq/eshu/go v0.0.0-20261206054943-17d640193f8d,
+// coreserve v0.9.3 — both versions asserted in TestPinnedCensusSource):
 // all 10 non-test sources in internal/query/cicd/, the 7 router/reader/
 // artifact statement files, the 4 repositoryartifacts loader files, the 4
 // selector/querycontract files, and the 5 Postgres migrations defining
@@ -38,9 +38,9 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/serve_router.go":                                             "6fb2543f67cc264d152308e1ee05234f3cfd6510fb6b73792f7fd2f6e92fc7bc",
 	"internal/query/collector_list_readiness_postgres.go":                        "00ba666deed7d5a542bfdf53c4114f61708664d82400ab401204d9f607c091ae",
 	"internal/query/content_reader.go":                                           "ba470147f8ba3a15e2470afebfc998bc1dfc3ccb907f7f9d648c876dd8e67d87",
-	"internal/query/content_reader_language.go":                                  "b0ce3e4d4604159e84c99585eab387274aa5dacb18cce76e79dd71e5da39e862",
+	"internal/query/content_reader_language.go":                                  "91b12b9a5e9e5b4be09909704a55a5a8d3a71d350adb67b66dc6ea839c9fd690",
 	"internal/query/content_reader_repository_catalog.go":                        "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
-	"internal/content/artifacts/statements.go":                                   "59d10cba54c7873ecd00fbe4d57936844417f309c10619821cc9261de0938d99",
+	"internal/content/artifacts/statements.go":                                   "2b64a3c43e4e19fb4663ac593bec2ca8d23fd2d8fde534106fa25f7322371762",
 	"internal/query/repositoryartifacts/cicd_evidence.go":                        "f3ad69fb6ff571efe8ba96e1fdd06b335ccab48f3595ccb725cd8cebb03afd14",
 	"internal/query/repositoryartifacts/repository_artifact_hydration.go":        "c1154c30831efc1c68695eb90653e8f7587a04b159484d4abc4b25584658e2f6",
 	"internal/query/repositoryartifacts/repository_workflow_artifacts_loader.go": "251bd1f7785dca0bad3c2c94e84a46347e7dff843cadc598a29823091108cc8e",
@@ -57,8 +57,8 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261205232949-4670f146b535"
-	pinnedCoreserveVersion = "v0.9.2"
+	pinnedParentVersion    = "v0.0.0-20261206054943-17d640193f8d"
+	pinnedCoreserveVersion = "v0.9.3"
 )
 
 func TestPinnedCensusSource(t *testing.T) {

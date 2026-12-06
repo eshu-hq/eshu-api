@@ -63,13 +63,14 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.2 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.1 on parent 4670f146b535,
-# exporting MountReportBundleCapture, MountReportBundleValidate, and
-# MountServiceIntelligenceReport; tag go/coreserve/v0.9.2 sits on
-# eshu-hq/eshu 8be9c8f69c, and coreserve_want below holds the pinned
-# version. The v0.9.2 closure golden records +1 package vs v0.9.1
-# (internal/serviceintelhttp), 542 lines).
+# github.com/eshu-hq/eshu/go/coreserve v0.9.3 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.2 on parent 17d640193f8d,
+# carrying streaming dead-IaC reachability and narrowed content queries
+# (#12198), index-anchored UNION ALL readiness arms (#12196/#12192), and
+# L1/L2 producer activation lock order (#12195/#11923); tag
+# go/coreserve/v0.9.3 sits on eshu-hq/eshu 24e44226c9, and
+# coreserve_want below holds the pinned version. The v0.9.3 closure
+# golden records +0 packages vs v0.9.2, 542 lines).
 # Everything else under
 # eshu-hq/eshu (go/internal
 # query tree, sdk, any other sibling) stays banned, and a
@@ -85,8 +86,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.2"
-  local closure_golden="scripts/coreserve-v0.9.2-closure.txt"
+  local coreserve_want="v0.9.3"
+  local closure_golden="scripts/coreserve-v0.9.3-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2
