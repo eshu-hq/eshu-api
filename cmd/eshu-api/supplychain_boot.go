@@ -175,9 +175,10 @@ func buildSupplyChainChainForFlag(getenv func(string) string, apiKey string, log
 	ctx, cancel := context.WithTimeout(context.Background(), supplyChainBuildTimeout)
 	defer cancel()
 	scoped, err := coreserve.BuildScopedTokenAuth(ctx, coreserve.ScopedTokenDeps{
-		Getenv: getenv,
-		APIKey: apiKey,
-		Logger: log,
+		Getenv:     getenv,
+		APIKey:     apiKey,
+		Logger:     log,
+		HTTPClient: authBearerNewHTTPClient(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("eshu-api: %s on: supply-chain scoped-token chain: %w", flag, err)

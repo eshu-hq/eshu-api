@@ -4,46 +4,34 @@
 package main
 
 import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"encoding/json"
+	"io"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
-
-	"go.opentelemetry.io/otel/codes"
 )
 
-// contentFilesLinesPanicRows are files lines requests inside the
-// declared carve-out (rulings on eshu-hq/eshu-api#403, comments
-// 7397397770 and 7397558548): 1 <= end_line <= start_line - 2 with
-// start_line within the file, where the pinned library's GetFileLines
-// slices lines[start-1:end] and panics (eshu-hq/eshu#12041).
+// contentFilesLinesPanicRows are the inverted-range files/lines requests
+// (1 <= end_line <= start_line - 2 with start_line within the file) that
+// previously panicked before coreserve v0.9.5 (eshu-hq/eshu#12041) and
+// now return 200 OK with empty content and line_count 0.
 var contentFilesLinesPanicRows = []string{
 	// The census reproduction.
 	`{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":5,"end_line":2}`,
-	// start_line = stored line_count + 1 on the newline-terminated file:
-	// inside the file (split count 8), so inside the panic set.
+	// start_line = stored line_count + 1 on the newline-terminated file.
 	`{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":8,"end_line":6}`,
 	`{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":8,"end_line":1}`,
 	// start_line = split count on the unterminated file.
 	`{"repo_id":"repo-alpha","relative_path":"notes/plain.txt","start_line":3,"end_line":1}`,
-	// Six-digit line numbers on a long file, so the span and log scan
-	// can tell a leaked request value (or the panic's [654320:123457])
-	// apart from a stack frame's file:line, which never reaches six
-	// digits in Go source.
+	// Six-digit inverted range on a long file.
 	`{"repo_id":"repo-alpha","relative_path":"notes/long.txt","start_line":654321,"end_line":123457}`,
-}
-
-// contentPanicLeakMarkers are texts no exported span or log line may
-// carry after a contained panic: the panic value text and the long
-// row's request values and slice indices. The panic's Go type
-// (runtime.boundsError) is allowed on the lane log and the lane span's
-// eshu.panic.type attribute (panic containment ruling on
-// eshu-hq/eshu-api#403); any exception event, which is where the SDK
-// would put it alongside the value, fails separately.
-var contentPanicLeakMarkers = []string{
-	"slice bounds out of range", "654321", "654320", "123457", "repo-alpha", "notes/long.txt", "src/main.go",
 }
 
 // contentLongFileLines is the long file's line count: above the long
@@ -61,30 +49,22 @@ func contentUntimedLogs(logs string) string {
 	return contentLogTime.ReplaceAllString(logs, `{"time":""`)
 }
 
-// contentLibraryPanicBody is the fixed local 500 message
-// (api/content_panic.go): it names no store, input, or panic text.
-const contentLibraryPanicBody = "eshu-api: the content compute library failed to answer"
-
-// TestContentFilesLinesPanicLive pins the files/lines panic carve-out
-// on the live corpus. The reference library mux panics on every row (a
-// pin that carries the upstream fix fails here, which ends the
-// carve-out: move the rows into the parity corpus). With the flag on,
-// the local lane answers the fixed 500 from the library with zero core
-// contact, one route-labeled counter increment, one error log, and one
-// span error per row, and no span exported in that window, the
-// library's own included, carries an exception event, the panic value
-// text, or the request's line values (eshu-api's tracer provider does
-// not record panics). With the flag
-// off, the relay answers eshu-api's 503 "core is unavailable" (core's
-// net/http aborts the connection). Neither is a served result. It needs
-// ESHU_TEST_PG_DSN naming a superuser on a throwaway cluster; the
-// live-postgres-content CI job selects it by name and fails on a skip.
+// TestContentFilesLinesPanicLive pins the #12041 fix under coreserve
+// v0.9.5 on the live corpus: every previously-panicking inverted range
+// (1 <= end_line <= start_line - 2 inside the file, including the
+// six-digit long-file row) answers 200 OK with empty content and
+// line_count 0 on both the reference library mux and the flag-on local
+// lane, byte-identical, with zero core contact and zero panic counter
+// increments. With the flag off, the relay answers the identical 200 OK
+// from core. Panic containment itself remains pinned by
+// api/content_panic_test.go. It needs ESHU_TEST_PG_DSN naming a superuser
+// on a throwaway cluster; the live-postgres-content CI job selects it by
+// name and fails on a skip.
 func TestContentFilesLinesPanicLive(t *testing.T) {
 	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
 	if base == "" {
 		t.Skip("ESHU_TEST_PG_DSN unset: the files lines panic carve-out needs a live database")
 	}
-	canary := recordCanarySpans(t)
 	h := newContentLive(t, base, contentBootEnv(map[string]string{contentEmbedderEnv: "hash"}))
 	var long strings.Builder
 	for range contentLongFileLines {
@@ -95,90 +75,162 @@ func TestContentFilesLinesPanicLive(t *testing.T) {
 VALUES ('repo-alpha', 'notes/long.txt', 'c0ffee', $1, md5($1), $2, 'text', now(), NULL)`, long.String(), contentLongFileLines)
 	const route = "/api/v0/content/files/lines"
 
-	t.Run("the reference library panics on every carve-out row", func(t *testing.T) {
-		for _, body := range contentFilesLinesPanicRows {
-			if !contentReferencePanics(h, route, body) {
-				t.Errorf("POST %s %s: the reference answered instead of panicking; the pin carries the fix (eshu-hq/eshu#12041), so the carve-out ends", route, body)
+	wantByRow := make([]contentAnswer, len(contentFilesLinesPanicRows))
+	t.Run("reference returns empty 200 without panicking", func(t *testing.T) {
+		for i, body := range contentFilesLinesPanicRows {
+			rec := serveContentLive(h.reference, contentLivePost(route, body))
+			ans := contentAnswerOf(rec)
+			if ans.status != http.StatusOK {
+				t.Errorf("reference POST %s %s = %d %s, want 200", route, body, ans.status, ans.body)
 			}
+			assertEmptyFileLinesJSON(t, "reference "+body, ans.body)
+			wantByRow[i] = ans
 		}
 	})
 
-	t.Run("flag on answers the fixed local 500 with zero core contact", func(t *testing.T) {
+	t.Run("flag on matches reference with zero core contact and zero panics", func(t *testing.T) {
 		on := h.dest(t, contentDestOptions{env: onlyContentFlag(route, "true"), coreDown: true})
-		earlier := len(canary.ended(t, on.rt.tel))
-		for _, body := range contentFilesLinesPanicRows {
+		for i, body := range contentFilesLinesPanicRows {
 			got, core, library := on.serve(contentLivePost(route, body))
-			if got.status != http.StatusInternalServerError || core != 0 || library != 1 || !strings.Contains(got.body, contentLibraryPanicBody) {
-				t.Errorf("ON POST %s: %d (core %d library %d) %s, want the fixed 500 from the library only", body, got.status, core, library, got.body)
+			if got.status != http.StatusOK || core != 0 || library != 1 {
+				t.Errorf("ON POST %s: %d (core %d library %d) %s, want 200 from library only", body, got.status, core, library, got.body)
 			}
-		}
-		rows := strconv.Itoa(len(contentFilesLinesPanicRows))
-		if want := `eshu_api_content_library_panics_total{route="` + route + `"} ` + rows; !strings.Contains(on.metrics(t), want) {
-			t.Errorf("metrics lack %s\n%s", want, on.metrics(t))
-		}
-		logs := on.logs.String()
-		if n := strings.Count(logs, "content compute library panicked; contained"); n != len(contentFilesLinesPanicRows) {
-			t.Errorf("panic log lines = %d, want one per row (%d)\n%s", n, len(contentFilesLinesPanicRows), logs)
-		}
-		// Every span exported while the flag-on lane served the panic
-		// rows, the library's own postgres.query spans included (the
-		// reference's spans before this window are not dest's).
-		window := canary.ended(t, on.rt.tel)[earlier:]
-		errored, messages := 0, 0
-		for _, span := range window {
-			if span.Name == "eshu-api.content.local" && span.Status.Code == codes.Error {
-				errored++
+			if d := diffContentAnswers(got, wantByRow[i]); d != "" {
+				t.Errorf("ON POST %s differs from reference: %s", body, d)
 			}
-			for _, ev := range span.Events {
-				if ev.Name == "exception" {
-					t.Errorf("span %s carries an exception event: a contained panic records no panic value", span.Name)
-				}
-				for _, kv := range ev.Attributes {
-					if kv.Key == "exception.message" {
-						messages++
-					}
-				}
-			}
+			assertEmptyFileLinesJSON(t, "ON "+body, got.body)
 		}
-		if errored != len(contentFilesLinesPanicRows) {
-			t.Errorf("content spans with an error status = %d, want one per row (%d)", errored, len(contentFilesLinesPanicRows))
+		if strings.Contains(on.metrics(t), `eshu_api_content_library_panics_total{route="`+route+`"}`) {
+			t.Errorf("unexpected content panic counter increment:\n%s", on.metrics(t))
 		}
-		t.Logf("%d spans exported for %d panic rows, %d with exception.message", len(window), len(contentFilesLinesPanicRows), messages)
-		text := g6aSpanText(window)
-		// Log timestamps carry arbitrary millisecond digits: scan the
-		// log lines without them.
-		untimed := contentUntimedLogs(logs)
-		for _, leaked := range contentPanicLeakMarkers {
-			if strings.Contains(untimed, leaked) {
-				t.Errorf("the logs carry %q: no panic value text or request value may reach them\n%s", leaked, logs)
-			}
-			for _, line := range strings.Split(text, "\n") {
-				if strings.Contains(line, leaked) {
-					t.Errorf("an exported span carries %q: no panic value text or request value may reach spans\n%s", leaked, line)
-				}
-			}
+		if strings.Contains(on.logs.String(), "content compute library panicked") {
+			t.Errorf("unexpected panic log:\n%s", on.logs.String())
 		}
 	})
 
-	t.Run("flag off relays and answers the relay's 503", func(t *testing.T) {
+	t.Run("flag off relays identical 200 from core", func(t *testing.T) {
 		off := h.dest(t, contentDestOptions{env: onlyContentFlag(route, "false")})
-		for _, body := range contentFilesLinesPanicRows {
+		for i, body := range contentFilesLinesPanicRows {
 			got, core, library := off.serve(contentLivePost(route, body))
-			if got.status != http.StatusServiceUnavailable || core != 1 || library != 0 || !strings.Contains(got.body, "eshu-api: core is unavailable") {
-				t.Errorf("OFF POST %s: %d (core %d library %d) %s, want the relay's 503 after one core call", body, got.status, core, library, got.body)
+			if got.status != http.StatusOK || core != 1 || library != 0 {
+				t.Errorf("OFF POST %s: %d (core %d library %d) %s, want 200 via core relay", body, got.status, core, library, got.body)
+			}
+			if d := diffContentAnswers(got, wantByRow[i]); d != "" {
+				t.Errorf("OFF POST %s differs from reference: %s", body, d)
 			}
 		}
 	})
 }
 
-// contentReferencePanics serves one request on the reference library
-// mux directly and reports whether it panicked.
-func contentReferencePanics(h *contentLive, path, body string) (panicked bool) {
-	defer func() {
-		if recover() != nil {
-			panicked = true
+func assertEmptyFileLinesJSON(t *testing.T, label, raw string) {
+	t.Helper()
+	var parsed struct {
+		Content   string `json:"content"`
+		LineCount int    `json:"line_count"`
+	}
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+		t.Fatalf("%s: decode JSON: %v (raw=%s)", label, err, raw)
+	}
+	if parsed.Content != "" || parsed.LineCount != 0 {
+		t.Errorf("%s: got content=%q line_count=%d, want empty content and line_count 0", label, parsed.Content, parsed.LineCount)
+	}
+}
+
+// singleContentFileDB is a minimal driver.Connector returning one fixed
+// content_files row for GetFileStatement so non-live unit tests can pin
+// coreserve's GetFileLines behavior without a live PostgreSQL server.
+type singleContentFileDB struct {
+	repoID, relPath, content string
+	lineCount                int64
+}
+
+func (s *singleContentFileDB) Connect(context.Context) (driver.Conn, error) { return s, nil }
+func (s *singleContentFileDB) Driver() driver.Driver                        { return nil }
+func (s *singleContentFileDB) Prepare(string) (driver.Stmt, error)          { return nil, nil }
+func (s *singleContentFileDB) Close() error                                 { return nil }
+func (s *singleContentFileDB) Begin() (driver.Tx, error)                    { return nil, nil }
+
+func (s *singleContentFileDB) QueryContext(_ context.Context, _ string, _ []driver.NamedValue) (driver.Rows, error) {
+	return &singleContentFileRows{
+		values: []driver.Value{
+			s.repoID, s.relPath, "c0ffee", s.content, "hash1", s.lineCount, "go", "",
+		},
+	}, nil
+}
+
+type singleContentFileRows struct {
+	values []driver.Value
+	done   bool
+}
+
+func (r *singleContentFileRows) Columns() []string {
+	return []string{"repo_id", "relative_path", "commit_sha", "content", "content_hash", "line_count", "language", "artifact_type"}
+}
+func (r *singleContentFileRows) Close() error { return nil }
+func (r *singleContentFileRows) Next(dest []driver.Value) error {
+	if r.done {
+		return io.EOF
+	}
+	r.done = true
+	copy(dest, r.values)
+	return nil
+}
+
+// TestContentFilesLinesInvertedRangeReturnsEmpty200 is the non-live unit
+// proof of eshu#12041 under coreserve v0.9.5: inverted ranges
+// (1 <= end_line <= start_line - 2) return 200 OK with empty content and
+// line_count 0 instead of panicking.
+func TestContentFilesLinesInvertedRangeReturnsEmpty200(t *testing.T) {
+	t.Parallel()
+	db := sql.OpenDB(&singleContentFileDB{
+		repoID:    "repository:r_1",
+		relPath:   "src/main.go",
+		content:   "l1\nl2\nl3\nl4\nl5\nl6\nl7\n",
+		lineCount: 7,
+	})
+	t.Cleanup(func() { _ = db.Close() })
+
+	const key = "content-inverted-range-key"
+	mux, err := buildContentMux(func(string) string { return "" }, key, db, nil, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatalf("buildContentMux: %v", err)
+	}
+
+	for _, body := range []string{
+		`{"repo_id":"repository:r_1","relative_path":"src/main.go","start_line":5,"end_line":2}`,
+		`{"repo_id":"repository:r_1","relative_path":"src/main.go","start_line":8,"end_line":6}`,
+		`{"repo_id":"repository:r_1","relative_path":"src/main.go","start_line":8,"end_line":1}`,
+		`{"repo_id":"repository:r_1","relative_path":"src/main.go","start_line":5,"end_line":4}`,
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v0/content/files/lines", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+key)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("POST %s = %d %s, want 200", body, rec.Code, rec.Body.String())
 		}
-	}()
-	serveContentLive(h.reference, contentLivePost(path, body))
-	return false
+		assertEmptyFileLinesJSON(t, body, rec.Body.String())
+	}
+
+	// Positive control: a valid range returns the requested lines.
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/content/files/lines",
+		strings.NewReader(`{"repo_id":"repository:r_1","relative_path":"src/main.go","start_line":2,"end_line":4}`))
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("positive control = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+	var got struct {
+		Content   string `json:"content"`
+		LineCount int    `json:"line_count"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode positive control: %v", err)
+	}
+	if got.Content != "l2\nl3\nl4" || got.LineCount != 3 {
+		t.Fatalf("positive control = %+v, want l2\\nl3\\nl4 (line_count 3)", got)
+	}
 }

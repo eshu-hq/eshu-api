@@ -13,9 +13,10 @@ import "net/http"
 // split count + 1), start_line = line_count + 1 on the terminated file
 // (inside the file: one empty segment), selector errors (a failed lookup
 // 500 on a NUL byte included), malformed
-// bodies, and the trailing-slash twin. The panic carve-out rows
-// (1 <= end_line <= start_line - 2 inside the file) are not here: the
-// reference panics on them, so TestContentFilesLinesPanicLive pins them.
+// bodies, and the trailing-slash twin. Under coreserve v0.9.5
+// (eshu-hq/eshu#12041), inverted ranges (1 <= end_line <= start_line - 2
+// inside the file) no longer panic and return 200 OK with empty content
+// and line_count 0, so those rows live in the differential corpus too.
 var contentFilesLinesCorpus = contentOpCorpus{
 	route: "/api/v0/content/files/lines",
 	cases: []contentDifferentialCase{
@@ -29,15 +30,19 @@ var contentFilesLinesCorpus = contentOpCorpus{
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":3,"end_line":-1}`, http.StatusOK},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":1,"end_line":9223372036854775807}`, http.StatusOK},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":5,"end_line":4}`, http.StatusOK},
+		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":5,"end_line":2}`, http.StatusOK},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":8,"end_line":0}`, http.StatusOK},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":8,"end_line":8}`, http.StatusOK},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":8,"end_line":7}`, http.StatusOK},
+		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":8,"end_line":6}`, http.StatusOK},
+		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":8,"end_line":1}`, http.StatusOK},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":9,"end_line":0}`, http.StatusOK},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":9,"end_line":2}`, http.StatusOK},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":100,"end_line":200}`, http.StatusOK},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"src/main.go","start_line":9223372036854775807}`, http.StatusOK},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"notes/plain.txt","start_line":3,"end_line":3}`, http.StatusOK},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"notes/plain.txt","start_line":2,"end_line":1}`, http.StatusOK},
+		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"notes/plain.txt","start_line":3,"end_line":1}`, http.StatusOK},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"notes/plain.txt","start_line":4,"end_line":0}`, http.StatusOK},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"notes/empty.txt","start_line":1,"end_line":1}`, http.StatusOK},
 		{"/api/v0/content/files/lines", `{"repo_id":"repo-alpha","relative_path":"notes/empty.txt","start_line":2,"end_line":5}`, http.StatusOK},

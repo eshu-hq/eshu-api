@@ -201,17 +201,29 @@ func assertNoSecrets(t *testing.T, what, text string) {
 
 // libraryAnswered reports whether rec is the library's 401: the library
 // writes no "details" member, while the dest d8 lane's 401 always names
-// details.reason. With the pools on a dead port, the library's scoped
-// identity store cannot answer, so every bearer and cookie gets that 401.
+// details.reason. With the pools on a dead port, credential-less and
+// cookie callers get that 401.
 func libraryAnswered(rec *httptest.ResponseRecorder) bool {
 	return rec.Code == http.StatusUnauthorized && !strings.Contains(rec.Body.String(), `"details"`) &&
 		strings.Contains(rec.Body.String(), `"error_code":"unauthenticated"`)
 }
 
-// TestAuthG2BootBothPoolsMountsTheLibrary pins the mount: the shared key
-// and a credential-less call on a G2 read get the library's own 401,
-// never the d8 write-through (the screaming core would fail the test) or
-// the dest 401, and the positive control shows the dest 401 differs.
+// libraryUnavailable reports whether rec is the library's retryable 503
+// identity-store outage response (coreserve v0.9.5, eshu#11802,
+// eshu-hq/eshu-api#522): with the session pool on a dead port, Bearer
+// callers get 503 with Retry-After instead of 401.
+func libraryUnavailable(rec *httptest.ResponseRecorder) bool {
+	return rec.Code == http.StatusServiceUnavailable &&
+		rec.Header().Get("Retry-After") != "" &&
+		strings.Contains(rec.Body.String(), "identity store temporarily unavailable")
+}
+
+// TestAuthG2BootBothPoolsMountsTheLibrary pins the mount: against the
+// dead-port session pool, a Bearer call gets the library's retryable 503
+// with Retry-After (#11802/#522) and a credential-less call gets the
+// library's own 401, never the d8 write-through (the screaming core would
+// fail the test) or the dest 401, and the positive control shows the dest
+// 401 differs.
 func TestAuthG2BootBothPoolsMountsTheLibrary(t *testing.T) {
 	core := screamingCore(t)
 	defer core.Close()
@@ -222,10 +234,11 @@ func TestAuthG2BootBothPoolsMountsTheLibrary(t *testing.T) {
 	if lib == nil || lib.g2 == nil {
 		t.Fatal("library holder has no G2 mux with both pools configured")
 	}
-	for _, bearer := range []string{"key", ""} {
-		if rec := g2Get(srv, "/api/v0/auth/browser-session", bearer); !libraryAnswered(rec) {
-			t.Fatalf("GET browser-session bearer=%q = %d %q, want the library 401", bearer, rec.Code, rec.Body.String())
-		}
+	if rec := g2Get(srv, "/api/v0/auth/browser-session", "key"); !libraryUnavailable(rec) {
+		t.Fatalf("GET browser-session bearer=%q = %d (Retry-After=%q) %q, want the library 503 with Retry-After", "key", rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
+	}
+	if rec := g2Get(srv, "/api/v0/auth/browser-session", ""); !libraryAnswered(rec) {
+		t.Fatalf("GET browser-session bearer=%q = %d %q, want the library 401", "", rec.Code, rec.Body.String())
 	}
 	if control := g2Get(api.NewServer(core.URL, "key"), "/api/v0/auth/browser-session", ""); libraryAnswered(control) {
 		t.Fatalf("positive control: the dest 401 %q is indistinguishable from the library's", control.Body.String())
@@ -454,7 +467,7 @@ func TestBootWiresAuthG2ThroughBuild(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/browser-session", nil)
 	req.Header.Set("Authorization", "Bearer key")
 	b.handler.ServeHTTP(rec, req)
-	if !libraryAnswered(rec) {
-		t.Fatalf("GET browser-session through build() = %d %q, want the library 401", rec.Code, rec.Body.String())
+	if !libraryUnavailable(rec) {
+		t.Fatalf("GET browser-session through build() = %d (Retry-After=%q) %q, want the library 503 with Retry-After", rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
 	}
 }

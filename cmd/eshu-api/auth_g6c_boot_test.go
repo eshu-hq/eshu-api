@@ -112,10 +112,11 @@ func TestAuthG6cBootMountsTheLibrary(t *testing.T) {
 	}
 	for _, path := range g6cRoutePaths {
 		for _, spelled := range []string{path, path + "/"} {
-			for _, key := range []string{"key", ""} {
-				if rec := g2Get(srv, spelled, key); !libraryAnswered(rec) {
-					t.Errorf("GET %s [key %t] = %d %q, want the library 401", spelled, key != "", rec.Code, rec.Body.String())
-				}
+			if rec := g2Get(srv, spelled, "key"); !libraryUnavailable(rec) {
+				t.Errorf("GET %s [key true] = %d (Retry-After=%q) %q, want the library 503 with Retry-After", spelled, rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
+			}
+			if rec := g2Get(srv, spelled, ""); !libraryAnswered(rec) {
+				t.Errorf("GET %s [key false] = %d %q, want the library 401", spelled, rec.Code, rec.Body.String())
 			}
 		}
 	}

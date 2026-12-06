@@ -16,8 +16,8 @@ import (
 // pinnedCensusSources pins, by sha256, every core file the Grants
 // census and the CI/CD run-correlations (#199, #200, #201) execution
 // paths rest on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261206140145-31b6dc7a9fb7,
-// coreserve v0.9.4 — both versions asserted in TestPinnedCensusSource):
+// (github.com/eshu-hq/eshu/go v0.0.0-20261206184725-828c009e9af9,
+// coreserve v0.9.5 — both versions asserted in TestPinnedCensusSource):
 // all 10 non-test sources in internal/query/cicd/, the 7 router/reader/
 // artifact statement files, the 4 repositoryartifacts loader files, the 4
 // selector/querycontract files, and the 5 Postgres migrations defining
@@ -37,7 +37,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/serve.go":                                                    "847b564c22e9e14cd8867eb4fa1589898194567332fe51c259d2f36b40a9d4e7",
 	"internal/query/serve_router.go":                                             "6fb2543f67cc264d152308e1ee05234f3cfd6510fb6b73792f7fd2f6e92fc7bc",
 	"internal/query/collector_list_readiness_postgres.go":                        "00ba666deed7d5a542bfdf53c4114f61708664d82400ab401204d9f607c091ae",
-	"internal/query/content_reader.go":                                           "ba470147f8ba3a15e2470afebfc998bc1dfc3ccb907f7f9d648c876dd8e67d87",
+	"internal/query/content_reader.go":                                           "e49e61d73e4edc699e35758583a01beb54d6950af8e370554cfea372dd08fc76",
 	"internal/query/content_reader_language.go":                                  "91b12b9a5e9e5b4be09909704a55a5a8d3a71d350adb67b66dc6ea839c9fd690",
 	"internal/query/content_reader_repository_catalog.go":                        "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
 	"internal/content/artifacts/statements.go":                                   "2b64a3c43e4e19fb4663ac593bec2ca8d23fd2d8fde534106fa25f7322371762",
@@ -57,8 +57,8 @@ var pinnedCensusSources = map[string]string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261206140145-31b6dc7a9fb7"
-	pinnedCoreserveVersion = "v0.9.4"
+	pinnedParentVersion    = "v0.0.0-20261206184725-828c009e9af9"
+	pinnedCoreserveVersion = "v0.9.5"
 )
 
 func TestPinnedCensusSource(t *testing.T) {

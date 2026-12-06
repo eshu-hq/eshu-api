@@ -171,4 +171,16 @@ func TestUnifiedAuthResolvesCredentialOncePerRequest(t *testing.T) {
 	if got := scopedCounter.calls.Load(); got != 4 {
 		t.Fatalf("direct capabilities mux scoped resolver calls = %d, want 4 (+1)", got)
 	}
+
+	// 7. Direct NewCoreServeMux invocation with browser session resolves once: total 3.
+	req7 := httptest.NewRequest(http.MethodGet, "/api/v0/capabilities", nil)
+	req7.AddCookie(&http.Cookie{Name: "eshu_session", Value: sessionCookie})
+	rec7 := httptest.NewRecorder()
+	capsMux.ServeHTTP(rec7, req7)
+	if rec7.Code != http.StatusOK {
+		t.Fatalf("direct capabilities mux session = %d, want 200", rec7.Code)
+	}
+	if got := sessionCounter.calls.Load(); got != 3 {
+		t.Fatalf("direct capabilities mux session resolver calls = %d, want 3 (+1)", got)
+	}
 }

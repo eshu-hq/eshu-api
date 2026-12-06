@@ -18,6 +18,7 @@ import (
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
+	"github.com/eshu-hq/eshu-api/internal/idpegress"
 )
 
 // Shared auth library mux builder (eshu-hq/eshu-api#557, first L1 commit
@@ -47,9 +48,18 @@ import (
 const scopedTokensFileEnv = "ESHU_SCOPED_TOKENS_FILE"
 
 // authLibraryBuildTimeout bounds the scoped-token chain build. It reads a
-// registry file at most (the OIDC bearer resolver, the only builder that
-// could dial, stays off), so the bound only guards a hung filesystem.
+// registry file at most (OIDC bearer discovery runs lazily on first
+// token verification through authBearerNewHTTPClient), so the bound only
+// guards a hung filesystem.
 const authLibraryBuildTimeout = 30 * time.Second
+
+// authBearerNewHTTPClient builds the guarded HTTP client handed to
+// coreserve.BuildScopedTokenAuth (ScopedTokenDeps.HTTPClient, eshu#11945)
+// for OIDC bearer discovery and JWKS fetches. Tests override it in
+// _test.go only for local httptest fixtures or fail-closed nil checks,
+// never behind an environment variable, so the shipped binary always
+// builds the strict idpegress client.
+var authBearerNewHTTPClient = idpegress.NewBearerClient
 
 // authLibraryInputs carries what the wave builders need besides the
 // library holder.
@@ -98,6 +108,7 @@ func buildAuthLibraryChain(lib *libraryAuth, in authLibraryInputs, session *sql.
 		Instruments: tel.instruments,
 		Logger:      in.log,
 		APIKey:      in.apiKey,
+		HTTPClient:  authBearerNewHTTPClient(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("eshu-api: %s on: auth-G2 scoped-token chain: %w", api.AuthComputeEnvVar, err)

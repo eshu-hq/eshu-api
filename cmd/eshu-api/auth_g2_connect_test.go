@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"io"
 	"log/slog"
 	"net"
@@ -16,7 +17,10 @@ import (
 	"testing"
 	"time"
 
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgproto3"
+	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/otelsdk"
@@ -205,5 +209,82 @@ func TestAuthG2ConnectFailuresFlagOffGoldenUnchanged(t *testing.T) {
 		if !strings.Contains(body, otelsdk.ConnectFailuresMetric+"{") {
 			t.Fatalf("flag-on GET /metrics lacks %s", otelsdk.ConnectFailuresMetric)
 		}
+	}
+}
+
+// TestAuthG2StoreDownReturns503WithRetryAfter is the non-live hermetic
+// proof of eshu-hq/eshu-api#522 / eshu#11802 under coreserve v0.9.5:
+// pointing the G2 dest pools and both bounded and unbounded reference
+// pools at refused port 127.0.0.1:1 yields byte-identical responses
+// across every G2 path and credential class — retryable 503 with
+// Retry-After for shared key, scoped token, and unknown Bearer, and 401
+// with no Retry-After for cookie and credential-less callers.
+func TestAuthG2StoreDownReturns503WithRetryAfter(t *testing.T) {
+	restoreOtelGlobal(t)
+	core, calls := failingCore(t)
+	env := g2FixtureEnv(t, g2SessionTestDSN, g2AuditTestDSN)
+	dest, _ := g2Dest(t, core.URL, env)
+
+	rawRefDB, err := sql.Open("pgx", g2SessionTestDSN)
+	if err != nil {
+		t.Fatalf("sql.Open dead ref: %v", err)
+	}
+	t.Cleanup(func() { _ = rawRefDB.Close() })
+
+	refCfg, err := pgx.ParseConfig(g2SessionTestDSN)
+	if err != nil {
+		t.Fatalf("pgx.ParseConfig dead ref: %v", err)
+	}
+	boundedRefDB := sql.OpenDB(coreserve.NewBoundedConnector(stdlib.GetConnector(*refCfg), slog.New(slog.DiscardHandler)))
+	t.Cleanup(func() { _ = boundedRefDB.Close() })
+
+	refs := map[string]http.Handler{
+		"bounded_ref":   g2Reference(t, boundedRefDB, env),
+		"unbounded_ref": g2Reference(t, rawRefDB, env),
+	}
+
+	serve := func(h http.Handler, path string, c g2Case) g2Answer {
+		req := httptest.NewRequest(http.MethodGet, path+c.query, nil)
+		req.Header.Set("X-Correlation-ID", "corr-g2-storedown")
+		c.apply(req)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		a := g2Answer{status: rec.Code, headers: map[string][]string{}, body: rec.Body.String()}
+		for _, k := range g2Headers {
+			if v := rec.Header().Values(k); len(v) > 0 {
+				a.headers[k] = v
+			}
+		}
+		return a
+	}
+
+	for _, path := range []string{"/api/v0/auth/browser-session", "/api/v0/auth/sessions", "/api/v0/auth/profile"} {
+		for _, c := range g2Cases() {
+			got := serve(dest, path, c)
+			for refName, ref := range refs {
+				want := serve(ref, path, c)
+				if d := diffG2(got, want); d != "" {
+					t.Errorf("%s GET %s [%s]: %s", refName, path, c.name, d)
+				}
+			}
+			if g2StoreDownExpects503(c.name) {
+				if got.status != http.StatusServiceUnavailable {
+					t.Errorf("GET %s [%s] = %d %q, want 503", path, c.name, got.status, got.body)
+				}
+				if len(got.headers["Retry-After"]) == 0 || got.headers["Retry-After"][0] == "" {
+					t.Errorf("GET %s [%s] 503 missing Retry-After", path, c.name)
+				}
+			} else {
+				if got.status != http.StatusUnauthorized {
+					t.Errorf("GET %s [%s] = %d %q, want 401", path, c.name, got.status, got.body)
+				}
+				if len(got.headers["Retry-After"]) != 0 {
+					t.Errorf("GET %s [%s] 401 carried unexpected Retry-After %v", path, c.name, got.headers["Retry-After"])
+				}
+			}
+		}
+	}
+	if n := calls.Load(); n != 0 {
+		t.Fatalf("dest contacted core %d times with store down, want 0", n)
 	}
 }

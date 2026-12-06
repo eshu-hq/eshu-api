@@ -412,4 +412,62 @@ func TestUnifiedAuthSessionOutageReturns503Not401(t *testing.T) {
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("GET /api/v0/capabilities with dead session DB = %d %q, want 503", rec.Code, rec.Body.String())
 	}
+	if got := rec.Header().Get("Retry-After"); got == "" {
+		t.Fatal("GET /api/v0/capabilities 503 missing Retry-After header")
+	}
+}
+
+// TestUnifiedAuthBearerHTTPClientWiredIntoBuildAuthLibraryChain pins the
+// v0.9.5 ScopedTokenDeps.HTTPClient contract (#11945): under
+// ESHU_API_UNIFIED_AUTH=1 with ESHU_AUTH_RESOURCE_URI set,
+// buildAuthLibraryChain passes the non-nil guarded idpegress client so
+// BuildScopedTokenAuth boots cleanly, and fails closed when
+// authBearerNewHTTPClient yields nil.
+func TestUnifiedAuthBearerHTTPClientWiredIntoBuildAuthLibraryChain(t *testing.T) {
+	restoreOtelGlobal(t)
+	vars := g2BootEnv(t, map[string]string{
+		api.UnifiedAuthEnvVar:     "1",
+		oidcBearerAudienceEnv:     "https://eshu.example/api",
+		"ESHU_AUTH_COOKIE_SECURE": "auto",
+	})
+
+	t.Run("default_idpegress_client_boots_cleanly", func(t *testing.T) {
+		var built *http.Client
+		prev := authBearerNewHTTPClient
+		authBearerNewHTTPClient = func() *http.Client {
+			built = prev()
+			return built
+		}
+		t.Cleanup(func() { authBearerNewHTTPClient = prev })
+
+		pools := g2TestPools(t, true, true)
+		_, lib, _, err := g2ApplyKey(t, "", "shared-key", vars, pools)
+		if err != nil {
+			t.Fatalf("boot with %s and default idpegress bearer client failed: %v", oidcBearerAudienceEnv, err)
+		}
+		if lib == nil || lib.chain == nil || !lib.chain.scoped.EnforcementConfigured {
+			t.Fatalf("boot left chain incomplete: lib=%+v", lib)
+		}
+		if built == nil || built.CheckRedirect == nil {
+			t.Fatalf("authBearerNewHTTPClient returned unguarded/nil client: %+v", built)
+		}
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://169.254.169.254/latest/meta-data/", nil)
+		if err != nil {
+			t.Fatalf("new metadata request: %v", err)
+		}
+		if _, err := built.Do(req); err == nil {
+			t.Fatal("bearer client allowed link-local metadata dial, want SSRF refusal")
+		}
+	})
+
+	t.Run("nil_http_client_fails_closed", func(t *testing.T) {
+		prev := authBearerNewHTTPClient
+		authBearerNewHTTPClient = func() *http.Client { return nil }
+		t.Cleanup(func() { authBearerNewHTTPClient = prev })
+
+		pools := g2TestPools(t, true, true)
+		if _, _, _, err := g2ApplyKey(t, "", "shared-key", vars, pools); err == nil {
+			t.Fatal("boot with nil HTTPClient and ESHU_AUTH_RESOURCE_URI succeeded, want fail-closed error")
+		}
+	})
 }

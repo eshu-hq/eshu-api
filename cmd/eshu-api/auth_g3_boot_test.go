@@ -128,10 +128,11 @@ func TestAuthG3BootAllPoolsMountsTheLibrary(t *testing.T) {
 		t.Errorf("WARN lines with all pools set: %v", warns)
 	}
 	for _, path := range g3RoutePaths {
-		for _, key := range []string{"key", ""} {
-			if rec := g2Get(srv, path, key); !libraryAnswered(rec) {
-				t.Errorf("GET %s [key %t] = %d %q, want the library 401", path, key != "", rec.Code, rec.Body.String())
-			}
+		if rec := g2Get(srv, path, "key"); !libraryUnavailable(rec) {
+			t.Errorf("GET %s [key true] = %d (Retry-After=%q) %q, want the library 503 with Retry-After", path, rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
+		}
+		if rec := g2Get(srv, path, ""); !libraryAnswered(rec) {
+			t.Errorf("GET %s [key false] = %d %q, want the library 401", path, rec.Code, rec.Body.String())
 		}
 	}
 	assertNoG3Secrets(t, "log", logs)
@@ -313,8 +314,8 @@ func TestBootWiresAuthG3ThroughBuild(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/admin/roles", nil)
 	req.Header.Set("Authorization", "Bearer key")
 	b.handler.ServeHTTP(rec, req)
-	if !libraryAnswered(rec) {
-		t.Fatalf("GET admin/roles through build() = %d %q, want the library 401", rec.Code, rec.Body.String())
+	if !libraryUnavailable(rec) {
+		t.Fatalf("GET admin/roles through build() = %d (Retry-After=%q) %q, want the library 503 with Retry-After", rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
 	}
 }
 

@@ -43,7 +43,7 @@ var pinnedDocumentationSources = map[string]string{
 	"internal/query/documentation_repository_scope.go":               "8c789575acf4f0f7fe3eb32bafa9d33161c960a290675782137f754607e624c7",
 	"internal/query/documentation_source_only.go":                    "3858bb0ce4c1c0b9393808d7e7adbf4b9484073f06156855c40dfb7f0cf67eaf",
 	"internal/query/documentation_target_read_model.go":              "e9fcc33196cdccec5419c7a915c3d255327c143b8c3e83857508b612eff4ce21",
-	"internal/query/content_reader.go":                               "ba470147f8ba3a15e2470afebfc998bc1dfc3ccb907f7f9d648c876dd8e67d87",
+	"internal/query/content_reader.go":                               "e49e61d73e4edc699e35758583a01beb54d6950af8e370554cfea372dd08fc76",
 	"internal/query/serve_router.go":                                 "6fb2543f67cc264d152308e1ee05234f3cfd6510fb6b73792f7fd2f6e92fc7bc",
 	"internal/storage/postgres/adapters.go":                          "fc02d43b41c8442b97f19faacae0d96ad7d4adb4028dfbf03b1522d8711ab4b6",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",

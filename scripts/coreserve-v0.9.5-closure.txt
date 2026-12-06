@@ -1,10 +1,10 @@
-# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.3 to v0.9.4 on parent 31b6dc7a9fb7, tag 67bcc9ce7397; eshu-hq/eshu-api#337, #69).
+# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.4 to v0.9.5 on parent 828c009e9af9, tag 9194a8715640).
 # Checked by scripts/check-parity.sh: the gate fails on ANY diff
 # between the non-# lines below and the live closure (growth or
 # shrinkage).
 #
 # The pinned runtime closure reaches eshu-hq/eshu ONLY through the
-# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.4); every
+# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.5); every
 # line below must live under github.com/eshu-hq/eshu/go. Own-module
 # lines (github.com/eshu-hq/eshu-api/...) are filtered out: they are
 # the runtime itself, not upstream closure.
@@ -22,8 +22,9 @@
 # v0.9.2 delta vs v0.9.1: +1 package (measured: 541 -> 542 package lines; parent stays 4670f146b535, coreserve exports MountReportBundleCapture, MountReportBundleValidate, and MountServiceIntelligenceReport, adding internal/serviceintelhttp).
 # v0.9.3 delta vs v0.9.2: +0 packages (measured: 542 package lines before and after regen; parent moves 4670f146b535 -> 17d640193f8d carrying streaming dead-IaC reachability and narrowed content queries (#12198), index-anchored UNION ALL readiness vulnerability_advisory arms (#12196/#12192), and L1/L2 producer activation lock order (#12195/#11923), no new packages).
 # v0.9.4 delta vs v0.9.3: +0 packages (measured: 542 package lines before and after regen; parent moves 17d640193f8d -> 31b6dc7a9fb7 with 456 migrations, coreserve exports MountAnswerQualityScore and WrapCoreAuth inside existing packages, no new packages).
+# v0.9.5 delta vs v0.9.4: +0 packages (measured: 542 package lines before and after regen; parent moves 31b6dc7a9fb7 -> 828c009e9af9 with 456 migrations unchanged, carrying ScopedTokenDeps.HTTPClient (#11945), identity-store outage 503 (#11802), SAML single-conn fix (#11863), incident pre-LIMIT grants (#11852), GetFileLines inverted-range guard (#12041), and admin retirement 409 / atomic backfill 404 (#11949/#11778), no new packages).
 # Regenerate from the repo root on a clean tree (then commit the result):
-#   { grep '^#' scripts/coreserve-v0.9.4-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.4-closure.txt
+#   { grep '^#' scripts/coreserve-v0.9.5-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.5-closure.txt
 #
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin

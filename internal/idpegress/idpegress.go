@@ -4,17 +4,18 @@
 // Package idpegress builds the guarded HTTP clients the auth library
 // uses for its outbound IdP calls: the auth-G6d provider-config
 // connection-test probe (OIDC discovery, the SAML metadata_url fetch, the
-// GitHub API-root GET) and the auth-G7b OIDC and GitHub login fetch
-// (discovery, token exchange, JWKS, the GitHub API calls). It is the
-// eshu-api half of the #603 and #609 arbiter rulings' fail-closed
+// GitHub API-root GET), the auth-G7b OIDC and GitHub login fetch
+// (discovery, token exchange, JWKS, the GitHub API calls), and the OIDC
+// bearer discovery/JWKS fetch (ScopedTokenDeps.HTTPClient, eshu#11945).
+// It is the eshu-api half of the #603 and #609 arbiter rulings' fail-closed
 // two-layer SSRF guard: the upstream injectable HTTP client seams (core
-// auth wiring Deps.ProbeHTTPClient, eshu-hq/eshu#11862, and
-// Deps.LoginHTTPClient, pinned go/coreserve v0.6.0) carry these clients,
-// and the merged eshu-hq/eshu-api#619 egress gate is the second layer.
-// Neither layer alone passes. The probe and login clients share one
-// guarded builder but keep separate timeouts, redirect caps, and error
-// names, so the unauthenticated login policy stays independently tunable
-// from the authenticated probe policy.
+// auth wiring Deps.ProbeHTTPClient, eshu-hq/eshu#11862,
+// Deps.LoginHTTPClient, pinned go/coreserve v0.6.0, and
+// ScopedTokenDeps.HTTPClient, pinned go/coreserve v0.9.5) carry these
+// clients, and the merged eshu-hq/eshu-api#619 egress gate is the second
+// layer. Neither layer alone passes. The probe, login, and bearer clients
+// share one guarded builder but keep separate timeouts, redirect caps,
+// and error names, so each policy stays independently tunable.
 //
 // The guard, in request order:
 //
@@ -34,7 +35,7 @@
 //     the certificate still authenticates the IdP.
 //   - The transport sets no Proxy: ProxyFromEnvironment is never
 //     consulted.
-//   - CheckRedirect caps the chain at maxProbeRedirects and re-checks the
+//   - CheckRedirect caps the chain at each client's redirect cap and re-checks the
 //     scheme on every hop; the dial guard re-validates every hop's host
 //     when its connection opens.
 //
@@ -74,6 +75,17 @@ const loginClientTimeout = 15 * time.Second
 // maxLoginRedirects caps the redirect chain the login client follows. It
 // is the login client's own constant, like loginClientTimeout.
 const maxLoginRedirects = 5
+
+// bearerClientTimeout bounds one OIDC bearer discovery or JWKS fetch end
+// to end (eshu#11945). It is the bearer client's own constant, separate
+// from probeClientTimeout and loginClientTimeout, so token-verification
+// egress stays independently tunable.
+const bearerClientTimeout = 10 * time.Second
+
+// maxBearerRedirects caps the redirect chain the OIDC bearer client
+// follows. It is the bearer client's own constant, like
+// bearerClientTimeout.
+const maxBearerRedirects = 5
 
 // denyCIDRs are the non-global ranges the dial guard refuses. The list is
 // explicit: it does not rely on IsPrivate alone, which misses link-local,
@@ -129,9 +141,19 @@ var (
 	errLoginRedir  = errors.New("idpegress: the login redirect is refused")
 )
 
+// The OIDC bearer client's refusals: the same rules under the bearer
+// client's own neutral names, so a bearer discovery/JWKS denial never
+// reads as a probe or login denial. They name the rule only, never the
+// URL, host, or address.
+var (
+	errBearerScheme = errors.New("idpegress: the bearer URL must use https with no userinfo")
+	errBearerDial   = errors.New("idpegress: the bearer host resolves to a non-global address")
+	errBearerRedir  = errors.New("idpegress: the bearer redirect is refused")
+)
+
 // guardPolicy is one guarded client's tunable surface: its end-to-end
 // timeout, its redirect cap, and the refusal errors its guard returns.
-// The probe and login clients each carry their own policy value.
+// The probe, login, and bearer clients each carry their own policy value.
 type guardPolicy struct {
 	timeout   time.Duration
 	maxRedir  int
@@ -150,6 +172,12 @@ var probePolicy = guardPolicy{
 var loginPolicy = guardPolicy{
 	timeout: loginClientTimeout, maxRedir: maxLoginRedirects,
 	schemeErr: errLoginScheme, dialErr: errLoginDial, redirErr: errLoginRedir,
+}
+
+// bearerPolicy is the OIDC bearer discovery/JWKS client's policy.
+var bearerPolicy = guardPolicy{
+	timeout: bearerClientTimeout, maxRedir: maxBearerRedirects,
+	schemeErr: errBearerScheme, dialErr: errBearerDial, redirErr: errBearerRedir,
 }
 
 // lookupFunc resolves a hostname to ALL its addresses (A and AAAA).
@@ -302,6 +330,12 @@ func newLoginClientWithSeams(lookup lookupFunc, dial dialFunc, tlsConfig *tls.Co
 	return newGuardedClientWithSeams(loginPolicy, lookup, dial, tlsConfig, inner)
 }
 
+// newBearerClientWithSeams builds the guarded OIDC bearer client over the
+// given seams.
+func newBearerClientWithSeams(lookup lookupFunc, dial dialFunc, tlsConfig *tls.Config, inner http.RoundTripper) *http.Client {
+	return newGuardedClientWithSeams(bearerPolicy, lookup, dial, tlsConfig, inner)
+}
+
 // NewProbeClient returns the strict guarded probe client for the G6d
 // connection-test probe. It fails closed: any guard denial is an error
 // the library's testers turn into their fixed probe-failure Detail.
@@ -316,4 +350,14 @@ func NewProbeClient() *http.Client {
 // the library's login handlers fail on, never a fallback dial.
 func NewLoginClient() *http.Client {
 	return newLoginClientWithSeams(nil, nil, nil, nil)
+}
+
+// NewBearerClient returns the strict guarded HTTP client for OIDC bearer
+// discovery and JWKS fetches, fed to coreserve.ScopedTokenDeps.HTTPClient
+// (eshu#11945). It is a distinct client from NewProbeClient and
+// NewLoginClient, with its own timeout, redirect cap, and refusal errors.
+// It fails closed: any guard denial is an error the bearer resolver fails
+// on, never a fallback dial.
+func NewBearerClient() *http.Client {
+	return newBearerClientWithSeams(nil, nil, nil, nil)
 }

@@ -125,7 +125,7 @@ func TestW8bNarrowPGCarveout_DBNilChainServesLocally(t *testing.T) {
 			coreStatus int
 			coreOutage bool
 		}{
-			"refused connection": {refused, http.StatusUnauthorized, false},
+			"refused connection": {refused, http.StatusServiceUnavailable, true},
 			"SQLSTATE class 53":  {tooMany, http.StatusServiceUnavailable, true},
 			"bad connection":     {badConn, http.StatusServiceUnavailable, true},
 		} {
@@ -144,6 +144,9 @@ func TestW8bNarrowPGCarveout_DBNilChainServesLocally(t *testing.T) {
 				if coreRec.Code != tc.coreStatus || strings.Contains(coreRec.Body.String(), outage) != tc.coreOutage {
 					t.Errorf("%s %s: core-shaped chain = %d %q, want %d (outage=%v)",
 						name, rt.name, coreRec.Code, coreRec.Body.String(), tc.coreStatus, tc.coreOutage)
+				}
+				if tc.coreOutage && coreRec.Header().Get("Retry-After") == "" {
+					t.Errorf("%s %s: core-shaped chain 503 missing Retry-After header", name, rt.name)
 				}
 
 				localMux, err := rt.build(local)

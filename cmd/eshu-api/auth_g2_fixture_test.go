@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -18,7 +19,10 @@ import (
 	"testing"
 	"time"
 
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -270,13 +274,26 @@ func TestFixture_AuthG2Differential(t *testing.T) {
 	}
 }
 
-// TestFixture_AuthG2StoreDown points both dest pools and the reference at
-// the same dead port (127.0.0.1:1, connection refused), so the comparison
-// is like for like: every credential class answers the same on the dest
-// and the reference. The raw-pool reference stands in for core-api, whose
-// identity pool is unbounded too (docs/decisions/auth-g2-census.md, Known
-// upstream gap). The dest never falls back to core, and the audit counter
-// files the dropped appends as errors.
+// g2StoreDownExpects503 reports whether credential class c presents a
+// non-empty Bearer credential that hits the identity store and must answer
+// retryable 503 + Retry-After when the identity store is down (#522/#11802).
+// Cookie, credential-less, non-Bearer, and empty-Bearer callers answer 401.
+func g2StoreDownExpects503(name string) bool {
+	switch name {
+	case "shared_key", "shared_key_with_tenant", "scoped_token_valid", "scoped_token_expired", "bearer_junk":
+		return true
+	default:
+		return false
+	}
+}
+
+// TestFixture_AuthG2StoreDown points both dest pools and the bounded
+// reference pool at the same dead port (127.0.0.1:1, connection refused),
+// pinning eshu-hq/eshu-api#522 / eshu#11802: every Bearer class (shared
+// key, scoped token, unknown Bearer) answers retryable 503 with
+// Retry-After on both reference and dest, while cookie and credential-less
+// callers answer 401 with no Retry-After. The dest never falls back to
+// core, and the audit counter files the dropped appends as errors.
 func TestFixture_AuthG2StoreDown(t *testing.T) {
 	f := newG2Fixture(t)
 	core, calls := failingCore(t)
@@ -295,10 +312,11 @@ func TestFixture_AuthG2StoreDown(t *testing.T) {
 	}
 	env := g2FixtureEnv(t, deadHost(f.sessionDSN), deadHost(f.auditDSN))
 	dest, lib := g2Dest(t, core.URL, env)
-	refDB, err := sql.Open("pgx", deadHost(f.ownerDSN))
+	refCfg, err := pgx.ParseConfig(deadHost(f.ownerDSN))
 	if err != nil {
-		t.Fatalf("open dead reference: %v", err)
+		t.Fatalf("parse dead reference DSN: %v", err)
 	}
+	refDB := sql.OpenDB(coreserve.NewBoundedConnector(stdlib.GetConnector(*refCfg), slog.New(slog.DiscardHandler)))
 	t.Cleanup(func() { _ = refDB.Close() })
 	ref := g2Reference(t, refDB, env)
 	for _, path := range []string{"/api/v0/auth/browser-session", "/api/v0/auth/sessions", "/api/v0/auth/profile"} {
@@ -308,8 +326,20 @@ func TestFixture_AuthG2StoreDown(t *testing.T) {
 			if d := diffG2(got, want); d != "" {
 				t.Errorf("store down GET %s [%s]: %s", path, c.name, d)
 			}
-			if got.status == http.StatusOK && c.name != "no_credential" {
-				t.Errorf("store down GET %s [%s] = 200, want a denial", path, c.name)
+			if g2StoreDownExpects503(c.name) {
+				if got.status != http.StatusServiceUnavailable {
+					t.Errorf("store down GET %s [%s] = %d %q, want 503", path, c.name, got.status, got.body)
+				}
+				if len(got.headers["Retry-After"]) == 0 || got.headers["Retry-After"][0] == "" {
+					t.Errorf("store down GET %s [%s] 503 missing Retry-After header", path, c.name)
+				}
+			} else {
+				if got.status != http.StatusUnauthorized {
+					t.Errorf("store down GET %s [%s] = %d %q, want 401", path, c.name, got.status, got.body)
+				}
+				if len(got.headers["Retry-After"]) != 0 {
+					t.Errorf("store down GET %s [%s] 401 carried unexpected Retry-After %v", path, c.name, got.headers["Retry-After"])
+				}
 			}
 		}
 	}

@@ -50,7 +50,7 @@ import (
 var pinnedCensusSources = map[string]string{
 	"internal/query/status.go":                                                               "6b2977e26ffa6ba520b27decfdab559b46578e5a4bc46096e1cefdfab05454f9",
 	"internal/query/status_mappers.go":                                                       "5e52438157c19554cd4f86a50a2d8bef8084b327b9dbc96f8d47935fbd2e608f",
-	"internal/query/status_collector_readiness.go":                                           "41fe64b7151730233925152360b4470b939b391cc3dfcf5fb558afb6879abf3f",
+	"internal/query/status_collector_readiness.go":                                           "073e93e7aded9107b7a4c3d6f30cd386d9b38ce05668b88826ce3c6745dc3fce",
 	"internal/query/status_freshness_causality.go":                                           "5b5e103229cfbb347035921067603d0e0c050ff0d08afe8923b0bf3355658b7f",
 	"internal/query/status_semantic_extraction.go":                                           "6749a1fc88aa856c4daaf08d7addcffd8284bbb3c76e4719eec7aba9192d0558",
 	"internal/query/serve_adapters_core.go":                                                  "3594b13d3cbd0aa0c398fdda294c012b00db5e2d6f6dc73cd79dffb1eecdeb52",
@@ -102,7 +102,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/migrations/296_collector_evidence_summary_instance_id.sql":    "c73898391b889bf378000a241cbf1aa8f692eb521f898586dc5a80a578600e88",
 	"internal/query/status_operations.go":                                                    "9c043951f2342eee36620474f9f7430245d5955918fe98b6840e784c2ded7378",
 	"internal/storage/postgres/status_operations.go":                                         "98bb312d3a874a25b7a059169731ee10c2039745af751d2323d4dd1747641399",
-	"internal/query/operator_control_plane.go":                                               "d7f510928c3b29c07938042455e846cf9b7ae734d340b4c86819857f4f355929",
+	"internal/query/operator_control_plane.go":                                               "d4b9d0571dcc375bcb439b92e2c91910d308051c3173e1f339cc72701b8ec013",
 	"internal/query/status_governance.go":                                                    "0372e383df69e6605d58d92f648c565575865c046b861baa809e760a59f9be62",
 	"internal/storage/postgres/governance/audit/store.go":                                    "7114a7da7befc5aa05d6949415253a4964451ae2aaebd5ba11ec05139dbe973a",
 	"internal/storage/postgres/governance/audit/reader.go":                                   "8cdeb14f5264f80d6874e975cb044e37baf524820b70b1dbcfb620e94011e23e",

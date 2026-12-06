@@ -17,7 +17,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 82 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261206140145-31b6dc7a9fb7, coreserve v0.9.4 — both
+// v0.0.0-20261206184725-828c009e9af9, coreserve v0.9.5 — both
 // versions asserted in TestPinnedCensusSource): the store SQL the
 // census was taken against — the ContentReader file, listing,
 // aggregate, coverage, resolve, refs, workload-identity, and
@@ -43,7 +43,7 @@ import (
 // live proof (a live lane serving each PG-legged route as a role
 // holding only Grants) is the second guard.
 var pinnedCensusSources = map[string]string{
-	"internal/query/content_reader.go":                                               "ba470147f8ba3a15e2470afebfc998bc1dfc3ccb907f7f9d648c876dd8e67d87",
+	"internal/query/content_reader.go":                                               "e49e61d73e4edc699e35758583a01beb54d6950af8e370554cfea372dd08fc76",
 	"internal/query/content_reader_repository_refs.go":                               "9710b83f7aba8289394007d019b4c29613fed4621d7d5ca994c363611415bb8f",
 	"internal/query/content_reader_language.go":                                      "91b12b9a5e9e5b4be09909704a55a5a8d3a71d350adb67b66dc6ea839c9fd690",
 	"internal/query/content_reader_language_inventory.go":                            "7a4e630a4d486eec18908d34fd1f68abe080007ac485d0927a7e5dd87d59c87e",
@@ -205,8 +205,8 @@ var factTableMigrations = []string{}
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261206140145-31b6dc7a9fb7"
-	pinnedCoreserveVersion = "v0.9.4"
+	pinnedParentVersion    = "v0.0.0-20261206184725-828c009e9af9"
+	pinnedCoreserveVersion = "v0.9.5"
 )
 
 // TestPinnedDispatchSourcesPresent pins that every leg-dispatch
