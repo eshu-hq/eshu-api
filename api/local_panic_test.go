@@ -273,18 +273,37 @@ func TestLocalPanicRecoveryEdges(t *testing.T) {
 }
 
 // TestAllLocalComputeServeFunctionsWrapPanicRecovery structurally guards
-// #702 across every non-test file in package api: any function whose name
-// contains "local" (case-insensitive) and directly invokes ServeHTTP must
-// wrap that call in one of the approved panic containment helpers.
+// #702 across every non-test file in package api: every function that
+// directly invokes ServeHTTP (excluding pure HTTP middleware, gate
+// wrappers, legacy relay routers, and the panic-containment wrappers
+// themselves) must wrap that call in one of the approved panic containment
+// helpers. Scanning all non-middleware ServeHTTP callers rather than
+// filtering by "local" in the name also pins auth write dispatchers
+// (serveAuthLibraryWrite, serveAuthG7Login) and serveW8bPGHandler.
 func TestAllLocalComputeServeFunctionsWrapPanicRecovery(t *testing.T) {
 	t.Parallel()
+
+	nonLocalDispatchAllowlist := map[string]bool{
+		"RequireAuth":                     true,
+		"deprecationHeadersMiddleware":    true,
+		"instrumented":                    true,
+		"v1PrefixAliasMiddleware":         true,
+		"callLibraryWithPanicContainment": true,
+		"serveContentLibrary":             true,
+	}
+	isNonLocalDispatch := func(name string) bool {
+		if nonLocalDispatchAllowlist[name] {
+			return true
+		}
+		return strings.HasSuffix(name, "Gate") || strings.HasSuffix(name, "Routed")
+	}
 
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatalf("glob api/*.go: %v", err)
 	}
 	fset := token.NewFileSet()
-	checked := 0
+	checked := make(map[string]bool)
 	for _, path := range files {
 		if strings.HasSuffix(path, "_test.go") {
 			continue
@@ -295,7 +314,7 @@ func TestAllLocalComputeServeFunctionsWrapPanicRecovery(t *testing.T) {
 		}
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil || !strings.Contains(strings.ToLower(fn.Name.Name), "local") {
+			if !ok || fn.Body == nil || isNonLocalDispatch(fn.Name.Name) {
 				continue
 			}
 			callsServeHTTP := false
@@ -322,14 +341,19 @@ func TestAllLocalComputeServeFunctionsWrapPanicRecovery(t *testing.T) {
 				return true
 			})
 			if callsServeHTTP {
-				checked++
+				checked[fn.Name.Name] = true
 				if !hasContainment {
 					t.Errorf("%s:%s invokes ServeHTTP without panic containment wrapper (#702)", path, fn.Name.Name)
 				}
 			}
 		}
 	}
-	if checked < 25 {
-		t.Fatalf("expected at least 25 local ServeHTTP functions, scanned %d", checked)
+	for _, mustPin := range []string{"serveAuthLibraryWrite", "serveAuthG7Login", "serveW8bPGHandler"} {
+		if !checked[mustPin] {
+			t.Errorf("expected %s to be scanned by panic containment guard", mustPin)
+		}
+	}
+	if len(checked) < 35 {
+		t.Fatalf("expected at least 35 local ServeHTTP functions, scanned %d", len(checked))
 	}
 }
