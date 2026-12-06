@@ -19,12 +19,13 @@ import (
 // a silent write.
 //
 // Three corrections over the naive promotion, proven against the
-// pinned impact and ecosystem corpora (query_runner_test.go,
-// ecosystem_test.go):
+// pinned impact, ecosystem, and entities corpora (query_runner_test.go,
+// ecosystem_test.go, cypher_scan_test.go):
 //
-//   - CALL { (subquery) is allowed; CALL <proc> is refused. Banning
-//     CALL outright would reject the pilot's own sql-table statement
-//     and the anchor unions, which render CALL { UNION } shapes.
+//   - CALL { and Cypher 5 empty-scope CALL () { (subqueries) are allowed;
+//     CALL <proc> and CALL (x) { are refused. Banning CALL outright would
+//     reject the pilot's own sql-table statement, anchor unions, and
+//     entity context subqueries.
 //   - Relationship pattern variable bindings of the form [call:TYPE]
 //     (immediately preceded by '[' and followed by ':') are allowed;
 //     both graphSummaryNeo4jDegreeCypher and CallGraphMetricsEdgesCypher
@@ -55,8 +56,10 @@ var writeKeywords = map[string]bool{
 var writeNamespaces = map[string]bool{"APOC": true, "DBMS": true}
 
 // stripCypherLiterals blanks string literals, backtick-quoted names, and
-// comments so a keyword inside them is not judged as a clause. Quoted
-// content is replaced by a single space.
+// comments so a keyword inside them is not judged as a clause. Comments
+// become a single space; quoted strings and backticked names become
+// " _ " so token boundaries stay separated and CALL (`x`) { never
+// collapses into CALL () {.
 func stripCypherLiterals(stmt string) string {
 	var b strings.Builder
 	runes := []rune(stmt)
@@ -84,7 +87,7 @@ func stripCypherLiterals(stmt string) string {
 				}
 				i++
 			}
-			b.WriteRune(' ')
+			b.WriteString(" _ ")
 		default:
 			b.WriteRune(c)
 		}
@@ -164,10 +167,38 @@ func cypherWriteFindings(stmt string) []string {
 	return findings
 }
 
+func skipCypherSpaces(clean string, i int) int {
+	for i < len(clean) {
+		switch clean[i] {
+		case ' ', '\t', '\n', '\r':
+			i++
+		default:
+			return i
+		}
+	}
+	return i
+}
+
 // callIsSubquery reports whether the CALL token ending at end is a
-// subquery call: the next non-space character is '{'.
+// subquery call: either `CALL {` or Cypher 5 empty-scope `CALL () {`
+// (with optional whitespace or stripped comments between tokens).
 func callIsSubquery(clean string, end int) bool {
-	return nextNonSpaceByte(clean, end) == '{'
+	i := skipCypherSpaces(clean, end)
+	if i >= len(clean) {
+		return false
+	}
+	if clean[i] == '{' {
+		return true
+	}
+	if clean[i] != '(' {
+		return false
+	}
+	i = skipCypherSpaces(clean, i+1)
+	if i >= len(clean) || clean[i] != ')' {
+		return false
+	}
+	i = skipCypherSpaces(clean, i+1)
+	return i < len(clean) && clean[i] == '{'
 }
 
 // callIsRelPatternBinding reports whether the CALL token spanning
@@ -192,15 +223,11 @@ func prevNonSpaceByte(s string, pos int) byte {
 }
 
 func nextNonSpaceByte(s string, pos int) byte {
-	for i := pos; i < len(s); i++ {
-		switch s[i] {
-		case ' ', '\t', '\n', '\r':
-			continue
-		default:
-			return s[i]
-		}
+	i := skipCypherSpaces(s, pos)
+	if i >= len(s) {
+		return 0
 	}
-	return 0
+	return s[i]
 }
 
 // nextHeadIs reports whether the token after index i has head want.

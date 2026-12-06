@@ -19,9 +19,14 @@ import (
 // tokens, OIDC bearers, browser sessions) relay explicitly — core
 // judges, core bytes come back untouched, dest invents no 401, 403,
 // 404, or 500 for them; credential-less callers get the standing dest
-// 401. The only dest-synthesized errors on the terminated path are the
-// gate 401, the future-resolver family 403, and the permanent local
-// 503 when no core origin is configured (never Retry-After).
+// 401. On the flag-OFF forward path, the only dest-synthesized errors
+// on the terminated path are the gate 401, the future-resolver family
+// 403, and the permanent local 503 when no core origin is configured
+// (never Retry-After); when a dark local compute flag such as
+// ESHU_API_ENTITIES_COMPUTE is ON, local serving opens
+// internal/entityread + shared internal/graphread and adds permanent
+// unready-store 503 (no Retry-After) and retryable budget-expiry 503
+// (Retry-After: 1) with zero core calls.
 //
 // Cookie rule (D2 follow-up lesson, shared with the W4, W8a, drift,
 // and relationship gates): only session-cookie-shaped credentials
@@ -40,17 +45,20 @@ import (
 // authorizeEntitySharedKey reports whether an identity carrying
 // allScopes may terminate an entity read natively. The only identity
 // dest can construct today is the shared-key holder, which core maps
-// to AllScopes, so the wave gate passes true and core re-judges every
-// forwarded call as backstop (tenant scope, permission catalog,
-// governance mode — which is also where the live 403s and
-// mode-dependent denials come from). The false branch is the hookup
-// point for the day dest gains a scoped/session resolver; until then
-// it stays a plain deny (no invented reason codes, no audit
-// widening). One shared authorizer covers all 9 terminated wave rows
-// (plus the dual-pin TraceContext enrichment the impact lane cites):
-// they share the shared-key trust root until D8 resolves per-class
-// handling, and the contract record (contracts/entity-termination.md)
-// carries the scope-honesty label.
+// to AllScopes, so the wave gate passes true; under flag OFF core
+// re-judges every forwarded call as backstop (tenant scope, permission
+// catalog, governance mode — which is also where the live 403s and
+// mode-dependent denials come from), while under flag ON (such as
+// ESHU_API_ENTITIES_COMPUTE over internal/entityread + shared
+// internal/graphread) the local coreserve mux serves shared-key calls
+// locally with zero core calls. The false branch is the hookup point
+// for the day dest gains a scoped/session resolver; until then it stays
+// a plain deny (no invented reason codes, no audit widening). One
+// shared authorizer covers all 9 terminated wave rows (plus the
+// dual-pin TraceContext enrichment the impact lane cites): they share
+// the shared-key trust root until D8 resolves per-class handling, and
+// the contract record (contracts/entity-termination.md) carries the
+// scope-honesty label.
 func authorizeEntitySharedKey(allScopes bool) bool {
 	return allScopes
 }

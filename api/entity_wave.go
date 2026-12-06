@@ -36,18 +36,25 @@ import (
 // re-trigger is dispatchNote/telemetry per family plus spec_scope and
 // the disclosed absences that move with this lane.
 //
-// Production binding (carried from the D0 shim proof through the D2-D6
-// waves, the Wave-2 Content lane, the W4 lanes, the Wave-7 G-a graph
-// lane, and the G-b relationship lane): dest owns the route (caller
-// gate, family authorizer, response mapping) and calls the versioned
-// core read API as its port transport — the shared-key credential and
-// negotiation headers forwarded, no retry, no table/queue handles
-// dest-side. Authz stays atomic core-side: dest allows only the
-// shared-key (AllScopes) identity it can construct and core re-judges
-// every forwarded call as backstop (tenant scope, permission catalog,
-// governance mode — which is also where the live 403s and
-// mode-dependent denials come from). The contract record is
-// contracts/entity-termination.md.
+// Production binding (flag OFF, carried from the D0 shim proof through
+// the D2-D6 waves, the Wave-2 Content lane, the W4 lanes, the Wave-7
+// G-a graph lane, and the G-b relationship lane): dest owns the route
+// (caller gate, family authorizer, response mapping) and calls the
+// versioned core read API as its port transport — the shared-key
+// credential and negotiation headers forwarded, no retry, no
+// table/queue handles dest-side. Authz stays atomic core-side: dest
+// allows only the shared-key (AllScopes) identity it can construct and
+// core re-judges every forwarded call as backstop (tenant scope,
+// permission catalog, governance mode — which is also where the live
+// 403s and mode-dependent denials come from). With a dark local compute
+// flag ON (for example ESHU_API_ENTITIES_COMPUTE for #220/#408, which
+// opens internal/entityread plus shared internal/graphread, or the
+// sibling services/workloads/investigations dark flags on their own
+// rows), dest serves shared-key calls locally through the pinned
+// coreserve mux with zero core HTTP calls (so core does not re-judge
+// shared-key calls; foreign credential classes still relay explicitly
+// to core). The contract records are contracts/entity-termination.md
+// and contracts/entities-compute.md.
 //
 // Transport pin: the versioned Entity pin, v0 (recorded at the Wave-2
 // 9bf29e53 re-vendor), covers all 9 wave rows at method level — the resolve

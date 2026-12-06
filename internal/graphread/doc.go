@@ -35,10 +35,11 @@
 // ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE,
 // ESHU_API_IMAGES_COMPUTE,
 // ESHU_API_IMAGES_TAG_HISTORY_COMPUTE,
-// ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE, and
-// ESHU_API_RELATIONSHIPS_EDGES_COMPUTE, all dark by default): with every
-// such flag off, this package is never loaded or opened, and it has zero
-// runtime effect.
+// ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE,
+// ESHU_API_RELATIONSHIPS_EDGES_COMPUTE, and
+// ESHU_API_ENTITIES_COMPUTE, all dark by default): with every such flag
+// off, this package is never loaded or opened, and it has zero runtime
+// effect.
 // The delta route that mounts its runner adds request-level admission
 // and a 30 s deadline around the checker (api/delta_union_store.go);
 // the impact seam supplies its own whole-request budget
@@ -362,16 +363,18 @@
 //     investigations lanes #242/#243 through
 //     WithCoreCallerDeadline().WithSpanName(...), the Wave 2D images
 //     lane for #231 and #232 under the "images graph read" span name,
-//     and the Wave 2E relationships lanes for #433 and #434 under the
+//     the Wave 2E relationships lanes for #433 and #434 under the
 //     "relationships graph read" span name through
-//     WithCoreCallerDeadline) is a copy over the same semaphore, so
-//     impact, repositories, findings, runtime-declarations,
-//     graph-entities, services, cloud ("cloud graph read"), ecosystem,
-//     workloads, investigations, images ("images graph read"), and
-//     relationships ("relationships graph read") statements
-//     queue on each other, and the delta-union Runner (and the status
-//     runner derived from it, Runner.StatusRunner) fails fast against
-//     all of them, inside the one per-replica cap.
+//     WithCoreCallerDeadline, and the entities compute lane under
+//     ESHU_API_ENTITIES_COMPUTE through ForEntitiesLane) is a copy over
+//     the same semaphore, so impact, repositories, findings,
+//     runtime-declarations, graph-entities, services, cloud ("cloud
+//     graph read"), ecosystem, workloads, investigations, images
+//     ("images graph read"), relationships ("relationships graph read"),
+//     and entities statements queue on each other, and the delta-union
+//     Runner (and the status runner derived from it,
+//     Runner.StatusRunner) fails fast against all of them, inside the
+//     one per-replica cap.
 //
 // # Configuration
 //

@@ -92,6 +92,16 @@ func (q *QueryRunner) ForEcosystemLane() *QueryRunner {
 	return q.WithSpanName(EcosystemSpanName).WithCoreCallerDeadline()
 }
 
+// ForEntitiesLane returns the entities compute lane's runner
+// (eshu-hq/eshu-api#220, #408): q derived with EntitiesSpanName and
+// core's caller-deadline policy (WithCoreCallerDeadline), sharing q's
+// sessions, slots semaphore, and statement policy. It is the one
+// derivation cmd/eshu-api's entities boot and test fakes use. q itself
+// is not modified; a nil q returns nil.
+func (q *QueryRunner) ForEntitiesLane() *QueryRunner {
+	return q.WithSpanName(EntitiesSpanName).WithCoreCallerDeadline()
+}
+
 // isCoreBoundedBudget reports whether ctx's expired deadline is core's
 // bounded graph-read budget rather than a plain caller deadline.
 // context.Cause resolves to the innermost expired deadline's own cause,

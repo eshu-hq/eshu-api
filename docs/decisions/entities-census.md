@@ -4,12 +4,12 @@ P0 record and binding `arbiter-eshu` rulings for
 `GET /api/v0/entities/{entity_id}/context` (`#220`) and
 `POST /api/v0/entities/resolve` (`#408`), taken against `eshu-api`
 `HEAD` `bb1affed`. Both routes reside in frozen `entityWave`
-(`api/entity_wave.go:103-104`) behind `entityReadGate`
-(`api/entity_terminate.go:116-148`) and `entityWaveTerminal`
-(`api/wave_compute_terminal.go:18-24`).
+(`api/entity_wave.go:110-111`) behind `entityReadGate`
+(`api/entity_terminate.go:124-149`) and `entityWaveTerminal`
+(`api/wave_compute_terminal.go:19-28`).
 
-Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.0`,
-`github.com/eshu-hq/eshu/go` `v0.0.0-20261205165236-2a7f38a1b7d7`.
+Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.3`,
+`github.com/eshu-hq/eshu/go` `v0.0.0-20261206054943-17d640193f8d`.
 Upstream paths below (`pin:`) are under that `eshu/go` module unless
 noted otherwise.
 
@@ -53,21 +53,21 @@ wires `Entities: &EntityHandler{GraphBackend: deps.GraphBackend, Neo4j: graphRea
    - `#220` (`pin: internal/query/entity/context_anchor_neo4j.go:154`) emits
      Cypher 5 empty-variable-scope subquery `CALL () { ... UNION ... }`
      (verified compatible with `ops-qa` `neo4j:2026.08.1-community`).
-   - Current `callIsSubquery` (`internal/graphread/cypher_scan.go:159-173`)
-     rejects `CALL () {` because it expects `{` immediately after `CALL`.
-   - Extend `callIsSubquery` so that, **in addition to** the existing plain
-     subquery form `CALL` followed by `[ \t\n\r]*` and `'{'` (preserving
-     `CALL { ... }`), it strictly accepts `CALL` followed by `[ \t\n\r]*`,
-     `'('`, `[ \t\n\r]*`, `')'`, `[ \t\n\r]*`, and `'{'` (matching `CALL () {`,
-     `CALL(){`, and whitespace variants after `stripCypherLiterals`), while
-     continuing to reject `CALL <proc>`, `CALL (x) {`, `CALL (*) {`, `CALL ()`
-     without `'{'`, and any write keyword inside `{ ... }`.
+   - `callIsSubquery` (`internal/graphread/cypher_scan.go:185-202`) now accepts
+     Cypher 5 empty-variable-scope `CALL () {` (and `CALL(){` / whitespace
+     variants) **in addition to** the existing plain subquery form `CALL {`
+     (`CALL` followed by `[ \t\n\r]*` and `'{'`), paired with
+     `stripCypherLiterals` (`internal/graphread/cypher_scan.go:63-96`)
+     scrubbing quoted strings and backticked identifiers to `" _ "` so
+     ``CALL (`x`) {`` never collapses into `CALL () {`, while continuing to
+     reject `CALL <proc>`, `CALL (x) {`, `CALL (*) {`, `CALL ()` without `'{'`,
+     dotted `call.x`, and any write keyword inside `{ ... }`.
 3. **Mandatory dual-store `503`:** Build the `entities` library mux ONLY when
    `graphReady && dbReady` and fail closed locally with `503` (no `Retry-After`)
    unless `s.core != nil && lane.library != nil && lane.graphReady && lane.dbReady`,
    preventing upstream's silent nil-Neo4j / nil-Content fallback behavior.
 4. **Routing & mux deps:** Add `case entityResolvePath, entityContextPath: return s.serveEntitiesRouted`
-   to `entityWaveTerminal` (`api/wave_compute_terminal.go:18-24`) behind dark
+   to `entityWaveTerminal` (`api/wave_compute_terminal.go:19-28`) behind dark
    flag `ESHU_API_ENTITIES_COMPUTE` (`api/entities_compute.go`), leaving
    `entityWave` frozen and leaving workload context/story and investigations
    untouched on `serveEntityTerminated` (`#280` lives in `leafbWave` /
@@ -78,10 +78,10 @@ wires `Entities: &EntityHandler{GraphBackend: deps.GraphBackend, Neo4j: graphRea
    `ESHU_QUERY_PROFILE` check), `ForEntitiesLane()` / `WithCoreCallerDeadline()`,
    and `30s` request budget.
 
-## 3. PostgreSQL grant manifest (4 tables, 22 columns, 2 readiness functions)
+## 3. PostgreSQL grant manifest (4 tables, 22 columns, 2 JSONB-probed columns, 2 readiness functions)
 
 - Schema: `USAGE` on `public`
-- `public.content_entities` (10): `end_line, entity_id, entity_name, entity_type, language, metadata, relative_path, repo_id, source_cache, start_line`
+- `public.content_entities` (10): `end_line, entity_id, entity_name, entity_type, language, metadata, relative_path, repo_id, source_cache, start_line` (`metadata` probed as `pg_catalog.jsonb`)
 - `public.content_files` (7 — explicitly omits `content` and `content_lower`): `artifact_type, commit_sha, content_hash, language, line_count, relative_path, repo_id`
 - `public.content_substring_index_state` (2): `singleton, state`
 - `public.ingestion_scopes` (3): `payload, scope_id, scope_kind` (`payload` probed as `pg_catalog.jsonb`)
@@ -101,7 +101,7 @@ wires `Entities: &EntityHandler{GraphBackend: deps.GraphBackend, Neo4j: graphRea
 
 ## 5. Digest pin set (`internal/entityread/grants_pin_test.go`)
 
-Pin `coreserve v0.9.0`, `eshu/go v0.0.0-20261205165236-2a7f38a1b7d7`, and
+Pin `coreserve v0.9.3`, `eshu/go v0.0.0-20261206054943-17d640193f8d`, and
 SHA-256 digests of the 4 migrations, `serve_router.go`, 4 `querycontract`
 files, 16 `internal/query/entity/` + `fallback/` + `selector/` files, 8
 `content_reader*` / `elixir_semantic_types.go` files, and
@@ -111,3 +111,16 @@ files, 16 `internal/query/entity/` + `fallback/` + `selector/` files, 8
 
 Unset `ESHU_API_ENTITIES_COMPUTE`; both routes return to `serveEntityTerminated`
 with zero DB/schema migration.
+
+## 7. Post-`#778`/`#788`/`#793`/`#804` `poolbudget` reconciliation
+
+Upstream `#778` landed the shared `evidenceread` (`+2`), `cloudread` (`+2`), and
+`infraread` (`+2`) terms (bringing `PrimaryDefaultDemand()` to `79` across 26
+consumers), `#788` added `replatformingread` (`+2`, bringing the 27-consumer
+total to `81`), `#793` added `cicdread` (`+2`, bringing the 28-consumer total to
+`83`), and `#804` added `freshnessread` (`+2`, bringing the 29-consumer total to
+`85`). `internal/entityread` therefore lands as the **thirtieth** primary-line
+consumer (`EntityReadConns = 2`), bringing `PrimaryDefaultDemand()` to `87` per
+replica (fitting the `124` share on `1 + 1` ops-qa replicas at `926/1000` with
+`37` spare; a hypothetical `2 + 1` surge share of `82` refuses all 30 defaults
+at `87 > 82` / `1013/1000` while `82` passes at `998/1000`).

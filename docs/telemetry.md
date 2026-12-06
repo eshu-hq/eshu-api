@@ -34,7 +34,7 @@ unbuildable request) and never carries `Retry-After`; a
 `local_retryable_503` is a dest-side retryable verdict that does carry
 it (the flag-on delta-union lane: graph unavailable or its admission
 cap full; the flag-on admin mutation lane, when a handler's 503
-carries `Retry-After`; the flag-on storeless local compute lane when a library exceeds the `30s` dispatch budget with `Retry-After: 1`; the flag-on compare lane when `CompareHandler` exceeds the `30s` `CompareRequestBudget` before headers are written with `Retry-After: 1`; the flag-on services lane when `coreserve` exceeds the `30s` `ServicesRequestBudget` before headers are written with `Retry-After: 1`; the flag-on replatforming lane when `coreserve` exceeds the `30s` `ReplatformingRequestBudget` before headers are written with `Retry-After: 1`; the flag-on ecosystem lane when `coreserve` exceeds the `30s` `EcosystemRequestBudget` before headers are written with `Retry-After: 1`; the flag-on CI/CD lane when `coreserve` exceeds the `30s` `CICDRequestBudget` before headers are written with `Retry-After: 1`; the flag-on freshness lane when `coreserve` exceeds the `30s` `FreshnessRequestBudget` before headers are written with `Retry-After: 1`; and the flag-on Wave 2E relationships lanes (`#433`/`#434`) when `WaveComputeRequestBudget` (`30s`) expires and `relationshipsBudgetWriter` suppresses `coreserve`'s `DeadlineExceeded` `500` so `waveComputeTerminal` answers `503` with `Retry-After: 1`); a relayed core
+carries `Retry-After`; the flag-on storeless local compute lane when a library exceeds the `30s` dispatch budget with `Retry-After: 1`; the flag-on compare lane when `CompareHandler` exceeds the `30s` `CompareRequestBudget` before headers are written with `Retry-After: 1`; the flag-on services lane when `coreserve` exceeds the `30s` `ServicesRequestBudget` before headers are written with `Retry-After: 1`; the flag-on replatforming lane when `coreserve` exceeds the `30s` `ReplatformingRequestBudget` before headers are written with `Retry-After: 1`; the flag-on ecosystem lane when `coreserve` exceeds the `30s` `EcosystemRequestBudget` before headers are written with `Retry-After: 1`; the flag-on CI/CD lane when `coreserve` exceeds the `30s` `CICDRequestBudget` before headers are written with `Retry-After: 1`; the flag-on freshness lane when `coreserve` exceeds the `30s` `FreshnessRequestBudget` before headers are written with `Retry-After: 1`; the flag-on Wave 2E relationships lanes (`#433`/`#434`) when `WaveComputeRequestBudget` (`30s`) expires and `relationshipsBudgetWriter` suppresses `coreserve`'s `DeadlineExceeded` `500` so `waveComputeTerminal` answers `503` with `Retry-After: 1`; and the flag-on entities lane when `coreserve` exceeds the `30s` `EntitiesRequestBudget` before headers are written with `Retry-After: 1`); a relayed core
 503 keeps the `Retry-After` the core sent only when the verdict was
 marked retryable (`core_retryable_503` vs `core_503`). A truncated
 mid-body relay keeps the already-sent core status and outcome: the
@@ -338,7 +338,7 @@ resources/search are on) registers as `infra_read` (PostgreSQL store
 span name `"infra read"`), adds 2 at the default ceiling via
 `reservePrimaryLinePool` as the twenty-sixth primary-line consumer
 (`poolbudget.InfraReadDefaultMaxConns = 2`; 26-consumer prefix `79`,
-full 29-consumer `PrimaryDefaultDemand() = 85` of `124`), logs `infra
+full 30-consumer `PrimaryDefaultDemand() = 87` of `124`), logs `infra
 reader pool configured` and `infra schema probe passed` / `infra schema
 probe failed` / `infra schema probe did not pass` (closed vocabularies,
 never DSNs), and reuses an earlier lane's providers before building its
@@ -360,15 +360,16 @@ lane's providers via `existingPostServicesTelemetry` (caching on
 (`internal/cicdread`, `ESHU_API_CICD_COMPUTE` on with a blank or
 `production` `ESHU_QUERY_PROFILE`, shared key, and set
 `ESHU_API_CICD_READ_DSN`) registers as `cicd_read` (store span name
-`"cicd read"`), adds 2 at the default ceiling via
+`"cicd read"`), adds `CicdReadConns = 2` via
 `postServicesPrimaryLineTerms` as the twenty-eighth primary-line
 consumer (28-term prefix 83 of 124 per replica, 918 of 1000 across
-`1 + 1` replicas), logs `cicd reader pool configured`, `cicd schema
-probe passed` / `cicd schema probe failed` / `cicd schema probe did not
-pass`, and `cicd compute lane wired` (closed vocabularies, never DSNs),
-and reuses an earlier lane's providers via
-`existingPostServicesTelemetry` (cached on `wave5Telemetry`) before
-building its own. The four Wave 2D investigations compute lanes
+`1 + 1` replicas; on `2 + 1` replicas 83 exceeds the 82 share at
+1001 > 1000), logs `cicd reader pool configured`, `cicd schema probe
+passed` / `cicd schema probe failed` / `cicd schema probe did not pass`,
+and `cicd compute lane wired` (closed vocabularies, never DSNs), and
+reuses an earlier lane's providers via `existingPostServicesTelemetry`
+(cached on `wave5Telemetry`) before building its own. The four Wave 2D
+investigations compute lanes
 (`ESHU_API_INVESTIGATIONS_DEPLOYABLE_UNIT_COMPUTE` `#240`,
 `ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE` `#241`,
 `ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` `#242`, and
@@ -387,17 +388,14 @@ and `"investigations supply-chain graph read"` (`#243`) on the shared
 `ESHU_API_FRESHNESS_READ_DSN`, opened when `ESHU_API_FRESHNESS_COMPUTE`
 is on with `ESHU_API_KEY`) registers as `freshness_read` (store span
 name `"freshness read"`), adds 2 at the default ceiling via
-`postServicesPrimaryLineTerms` as the twenty-ninth and final
-primary-line consumer (`FreshnessReadConns = 2`; full
-twenty-nine-consumer `PrimaryDefaultDemand()` = 85 of 124 per replica,
-leaving 39 spare, 922 of 1000 across `1 + 1` replicas; on `2 + 1`
-replicas `85 > 82` refuses at 1007 > 1000 while 82 passes at 998), logs
-`freshness reader pool configured` and `freshness schema probe passed` /
-`freshness schema probe failed` / `freshness schema probe did not pass`
-(closed vocabularies, never DSNs), and reuses
-`existingPostServicesTelemetry` before building its own `wave5Telemetry`.
-The strictly Neo4j-only Wave 2E relationships
-lanes (`#433` `POST /api/v0/relationships/catalog` behind
+`postServicesPrimaryLineTerms` as the twenty-ninth primary-line consumer
+(`FreshnessReadConns = 2`; 29-term prefix 85 of 124 per replica, 922 of
+1000 across `1 + 1` replicas), logs `freshness reader pool configured`
+and `freshness schema probe passed` / `freshness schema probe failed` /
+`freshness schema probe did not pass` (closed vocabularies, never DSNs),
+and reuses `existingPostServicesTelemetry` before building its own
+`wave5Telemetry`. The strictly Neo4j-only Wave 2E relationships lanes
+(`#433` `POST /api/v0/relationships/catalog` behind
 `ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE` and `#434` `POST
 /api/v0/relationships/edges` behind
 `ESHU_API_RELATIONSHIPS_EDGES_COMPUTE`, wired in
@@ -409,7 +407,19 @@ spans named `"relationships graph read"` over the shared
 `relationshipsBudgetWriter` so `WaveComputeRequestBudget` (`30s`) expiry
 answers `503 backend_unavailable` + `Retry-After: 1`
 (`outcome="local_retryable_503"`) while non-budget `500`s, `504`s, and
-`503`s pass through unchanged.
+`503`s pass through unchanged. The entity reader pool
+(`eshu-hq/eshu-api#220,#408`, `ESHU_API_ENTITIES_COMPUTE` on with
+`ESHU_API_KEY` and `ESHU_API_ENTITY_READ_DSN`) registers as `entity_read`
+(store span name `"entity read"`), adds `EntityReadConns = 2` via
+`postServicesPrimaryLineTerms` as the thirtieth and final primary-line
+consumer — bringing the thirty-consumer `PrimaryDefaultDemand()` to 87
+of 124 per replica (leaving 37 spare, 926 of 1000 on `1 + 1` replicas;
+a hypothetical `2 + 1` surge share of 82 refuses at 87 / 1013 of 1000
+while 82 passes at 998) — logs `entity reader pool configured`, `entity
+schema probe passed` / `entity schema probe failed` / `entity schema
+probe did not pass`, and `entities compute lane wired` (closed
+vocabularies, never DSNs), and reuses `existingPostServicesTelemetry`
+before building its own.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity
@@ -800,7 +810,12 @@ lanes (`ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE` for `#433` `POST
 /api/v0/relationships/catalog` and `ESHU_API_RELATIONSHIPS_EDGES_COMPUTE`
 for `#434` `POST /api/v0/relationships/edges`) file `"relationships graph
 read"` (`neo4j`/`read`) once per driver statement attempt on the same
-shared `graphread.QueryRunner` and statement cap.
+shared `graphread.QueryRunner` and statement cap. The flag-on entities lane
+(`ESHU_API_ENTITIES_COMPUTE`, `GET /api/v0/entities/{entity_id}/context`
+and `POST /api/v0/entities/resolve`) files `graphread.entities_query`
+(`neo4j`/`read`, `graphread.EntitiesSpanName`, derived via
+`ForEntitiesLane()`) once per driver statement attempt on the same shared
+runner and statement cap.
 A flag-on admin mutation lane adds one `admin mutation lane request`
 line per request, keyed on the same correlation ID. It carries
 `operation`, `result` (the counter label), `status`, `duration_ms`, and
@@ -1040,7 +1055,7 @@ three, since no request was forced.
 began), `abandoned_requests` (still running after the 5 s settle), and
 `drain_budget_ms`; the process then exits `1`. `eshu-api pool close
 timed out` (error) carries `pool` (`otel_providers`, `auth_library_pools`,
-`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `impact_read_pool`, `findings_read_pool`, `content_read_pool`, `search_read_pool`, `work_items_read_pool`, `service_catalog_read_pool`, `evidence_read_pool`, `infra_read_pool`, `codeowners_read_pool`, `compare_read_pool`, `services_read_pool`, `replatforming_read_pool`, `cicd_read_pool`, `freshness_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
+`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `impact_read_pool`, `findings_read_pool`, `content_read_pool`, `search_read_pool`, `work_items_read_pool`, `service_catalog_read_pool`, `evidence_read_pool`, `infra_read_pool`, `codeowners_read_pool`, `compare_read_pool`, `services_read_pool`, `replatforming_read_pool`, `cicd_read_pool`, `freshness_read_pool`, `entity_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
 within the 5 s bound. `auth_library_pools` is the auth library session,
 audit, admin read, session write, identity login, identity write, admin write, provider write, provider read, provider probe, SAML login, and OAuth login pools, opened only with `ESHU_API_AUTH_COMPUTE` on
 and one of their DSNs set; it closes last, because pools close in reverse open order and
@@ -1085,7 +1100,9 @@ open lazily in Wave 5 for `#280`, sharing telemetry via
 `existingPostServicesTelemetry` under `sync.Mutex`). `replatforming_read_pool` is the
 replatforming reader pool, opened only when
 `ESHU_API_REPLATFORMING_COMPUTE` is on (with an enforcement source) and
-`ESHU_API_REPLATFORMING_READ_DSN` is set. `evidence_read_pool` is the shared
+`ESHU_API_REPLATFORMING_READ_DSN` is set. `entity_read_pool` is the entity
+reader pool, opened only when `ESHU_API_ENTITIES_COMPUTE` is on (with an
+enforcement source) and `ESHU_API_ENTITY_READ_DSN` is set. `evidence_read_pool` is the shared
 evidence reader pool, opened at most once per boot when a consuming
 evidence or deployable-unit compute flag is on and
 `ESHU_API_EVIDENCE_READ_DSN` is set. `infra_read_pool` is the infra

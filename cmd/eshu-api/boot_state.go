@@ -111,6 +111,9 @@ type boot struct {
 	// freshnessReader is the Wave 2B freshness reader runtime (#226/#227/#228);
 	// its pool is nil unless the ON freshness lane opened it.
 	freshnessReader *freshnessReaderRuntime
+	// entityReader is the entity reader runtime (#220/#408); its pool is
+	// nil unless the ON entities lane opened it.
+	entityReader *entityReaderRuntime
 	// graphRead is the shared graph-read runtime (#169, #415);
 	// its source opens only when an ON lane (delta-union or
 	// impact) first asks, and registers the one graph_read
