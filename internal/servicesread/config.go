@@ -20,7 +20,9 @@ import (
 // is 2 so a single replica never serializes concurrent requests.
 const (
 	// DSNEnv names the reader role's connection string (a secret). It is
-	// read only when ESHU_API_SERVICES_COMPUTE is on.
+	// read only when ESHU_API_SERVICES_COMPUTE or either workloads compute
+	// flag (ESHU_API_WORKLOADS_CONTEXT_COMPUTE,
+	// ESHU_API_WORKLOADS_STORY_COMPUTE) is on.
 	DSNEnv = "ESHU_API_SERVICES_READ_DSN"
 	// MaxConnsEnv names the pool ceiling. It is refused without DSNEnv.
 	MaxConnsEnv = "ESHU_API_SERVICES_READ_MAX_CONNS"

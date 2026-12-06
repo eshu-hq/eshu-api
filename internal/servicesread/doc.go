@@ -4,25 +4,40 @@
 // Package servicesread owns the dedicated least-privilege PostgreSQL reader
 // pool and boot schema probe for the dark services local-compute lane
 // (epic eshu-hq/eshu-api#69, issues #277 api-surface/endpoints, #278 context,
-// #279 downstream-consumers, #281 story; census docs/decisions/services-census.md).
+// #279 downstream-consumers, #281 story; census docs/decisions/services-census.md)
+// and, via lazy reuse of the shared servicesReader runtime, the two dark Wave 2G
+// workloads local-compute lanes (#314 GET /api/v0/workloads/{workload_id}/context
+// behind ESHU_API_WORKLOADS_CONTEXT_COMPUTE and #315
+// GET /api/v0/workloads/{workload_id}/story behind
+// ESHU_API_WORKLOADS_STORY_COMPUTE; census docs/decisions/workloads-census.md).
 //
 // Role and grants:
+//
 //   - Suggested login role: eshu_api_services_read (ReaderRole).
+//
 //   - Grants: USAGE on schema public plus column-level SELECT on the exact
 //     13 relations (12 tables + 1 SECURITY INVOKER view
 //     container_image_identity_current_supports) and 135 columns the pinned
 //     coreserve v0.9.0 entity/service handlers reach on #277, #278, #279, and
 //     #281 (explicitly omitting content_files.content_lower,
 //     fact_records.schema_version, and every unrelated table).
+//
 //   - Functions: Probe checks EXECUTE on eshu_content_substring_indexes_valid()
 //     and eshu_require_content_substring_indexes_ready() (both security-invoker,
 //     reading content_substring_index_state), whose EXECUTE defaults to PUBLIC
 //     and therefore needs no GRANT row while still failing closed at boot if
 //     revoked from PUBLIC.
 //
+//   - Workloads reuse (+0 delta): #314 and #315 reach 8 tables / 45 columns
+//     and the same 2 functions, all strict subsets of Grants and
+//     censusFunctions (+0 tables, +0 columns, +0 functions, +0 poolbudget
+//     terms; pinned at coreserve v0.9.1 in grants_workloads_pin_test.go).
+//
 // Pool and budget:
-//   - Env vars: ESHU_API_SERVICES_READ_DSN (secret, never logged or rendered),
-//     ESHU_API_SERVICES_READ_MAX_CONNS (DefaultMaxConns = 2, MinMaxConns = 2).
+//   - Env vars: ESHU_API_SERVICES_READ_DSN (secret, never logged or rendered;
+//     read only when ESHU_API_SERVICES_COMPUTE,
+//     ESHU_API_WORKLOADS_CONTEXT_COMPUTE, or ESHU_API_WORKLOADS_STORY_COMPUTE
+//     is on), ESHU_API_SERVICES_READ_MAX_CONNS (DefaultMaxConns = 2, MinMaxConns = 2).
 //   - PoolName: "services_read"; ReadSpanName: "services read".
 //   - Primary-pinned lazily connecting pool opened via adminwrite.OpenPinnedWith
 //     and wrapped with coreserve.NewBoundedConnector + codeflowread.WrapConnectorWithName.

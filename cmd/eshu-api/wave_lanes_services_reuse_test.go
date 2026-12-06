@@ -50,13 +50,20 @@ func TestBuildConstructsLazyServicesReaderWithZeroDSNReadsWhenOff(t *testing.T) 
 	// applyPostWaveLanes reuses that same instance.
 	t.Setenv(api.WorkloadsContextComputeEnvVar, "1")
 	var seenInWirer *servicesReaderRuntime
+	prev, had := waveLaneWirers[api.WaveLaneWorkloadsContext]
 	waveLaneWirers[api.WaveLaneWorkloadsContext] = func(deps waveLaneBootDeps) (http.Handler, []string, error) {
 		seenInWirer = deps.Boot.servicesReader
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusOK)
 		}), nil, nil
 	}
-	t.Cleanup(func() { delete(waveLaneWirers, api.WaveLaneWorkloadsContext) })
+	t.Cleanup(func() {
+		if had {
+			waveLaneWirers[api.WaveLaneWorkloadsContext] = prev
+		} else {
+			delete(waveLaneWirers, api.WaveLaneWorkloadsContext)
+		}
+	})
 
 	b2, err := srv.build()
 	if err != nil {
@@ -146,8 +153,6 @@ func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing
 		api.WaveLaneReportBundleValidate,
 		api.WaveLaneSemanticCodeHints,
 		api.WaveLaneSemanticDocumentationObservations,
-		api.WaveLaneWorkloadsContext,
-		api.WaveLaneWorkloadsStory,
 	} {
 		if waveLaneWirers[lane] != nil {
 			t.Errorf("waveLaneWirers[%s] must stay nil in Unit 1A", lane)
