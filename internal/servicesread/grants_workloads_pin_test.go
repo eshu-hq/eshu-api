@@ -21,10 +21,11 @@ const (
 	pinnedWorkloadsCoreserveVersion = "v0.9.2"
 )
 
-// pinnedWorkloadsSources pins, by sha256, the 6 upstream entity/workload
-// handler and helper sources censused in docs/decisions/workloads-census.md
-// at github.com/eshu-hq/eshu/go v0.0.0-20261205232949-4670f146b535
-// (coreserve v0.9.2).
+// pinnedWorkloadsSources pins, by sha256, the 10 upstream workload handler,
+// helper, and additional SQL-bearing service/content sources censused in
+// docs/decisions/workloads-census.md at github.com/eshu-hq/eshu/go
+// v0.0.0-20261205232949-4670f146b535 (coreserve v0.9.2), complementing the
+// 40 SQL-bearing enrichment/content/storage files pinned by grants_pin_test.go.
 var pinnedWorkloadsSources = map[string]string{
 	"internal/query/entity/workload_handlers.go":          "d56dac1d93f8c810898b2fd971f23d8983387acc7eeb289c7e67bbb9e3848157",
 	"internal/query/entity/workload_lookup.go":            "85cc52ba1b9daa2cd45a1ca03e66be103a0289e403446a7766a5634f4e4561bf",
@@ -32,6 +33,10 @@ var pinnedWorkloadsSources = map[string]string{
 	"internal/query/entity/workload_platform.go":          "60a0f56a7c667ab65cc8ce016c1ea35eb1b97802982528568c4a9329492ea351",
 	"internal/query/entity/workload_platform_topology.go": "2c00e2069833e0821bdac81a7e94ffc1bac4fa9a7eac1dba28d90bb8ee53e660",
 	"internal/query/entity/helpers.go":                    "d2774aa2e2b4c4077b49156c8152edd0b0d673ae1d4166f8a7d648040a06fce6",
+	"internal/query/service/api_surface_list.go":          "933ad8920d81ea0a32dfad8b0c7795f5aaba74604253aba7e8ead522af6b694a",
+	"internal/query/service/ingress_posture.go":           "27c347338697a6be029ae5c5337e5b166b92d75ca008fb92deadf16f4381e4bc",
+	"internal/query/service/query_evidence.go":            "87e0ec064ec285182f4520d01a4bdeaed749d0661357cd867e0d3a1244511f89",
+	"internal/query/content_reader_coverage.go":           "f4ca8797f63af03f5cc6a402a86c0521410cbb20bd386fb73e260ab01d98256f",
 }
 
 // workloadsCensusColumns lists the exact 8 PostgreSQL tables and 45 columns
@@ -64,8 +69,8 @@ var workloadsCensusFunctions = []string{
 
 func TestWorkloadsPinnedCensusSource(t *testing.T) {
 	t.Parallel()
-	if len(pinnedWorkloadsSources) != 6 {
-		t.Fatalf("pinnedWorkloadsSources has %d files, want 6", len(pinnedWorkloadsSources))
+	if len(pinnedWorkloadsSources) != 10 {
+		t.Fatalf("pinnedWorkloadsSources has %d files, want 10", len(pinnedWorkloadsSources))
 	}
 	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}} {{.Version}}", "github.com/eshu-hq/eshu/go").Output()
 	if err != nil {
