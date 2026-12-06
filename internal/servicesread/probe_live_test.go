@@ -19,12 +19,15 @@ import (
 )
 
 // TestServicesReaderLive proves the dest-owned OID-based probe and the
-// 13-relation / 135-column / 2-function least-privilege grant manifest
+// 13-relation / 136-column / 2-function least-privilege grant manifest
 // against a real PostgreSQL 18 server: a role holding ONLY Grants()
 // opens through Open(), probes VerdictCompatible (without
 // eshu_schema_migrations), is refused on ungranted columns
 // (content_files.content_lower, fact_records.schema_version) and writes,
-// probes VerdictIncompatible when schema USAGE, a column SELECT, or
+// proves additive at-least rollback compatibility (136 cols satisfy a
+// 135-col Wave 1 role while missing stable_fact_key fails closed),
+// probes VerdictIncompatible when schema USAGE, a column SELECT (including
+// fact_records.stable_fact_key), or
 // function EXECUTE is revoked, probes VerdictIncompatible if the view
 // drops security_invoker=true, and probes VerdictAbsent when a census
 // table is dropped. Registered in .github/workflows/ci.yml's live-postgres job.
@@ -172,16 +175,34 @@ func TestServicesReaderLive(t *testing.T) {
 		t.Fatalf("restore function execute: %v", err)
 	}
 
-	// 5. Revoking one column SELECT -> VerdictIncompatible naming that column.
-	if _, err := scratchPool.Exec(ctx, "REVOKE SELECT (source_uri) ON public.fact_records FROM "+roleName); err != nil {
-		t.Fatalf("revoke column: %v", err)
+	// 5. Revoking one column SELECT -> VerdictIncompatible naming that column
+	//    (including fact_records.stable_fact_key, proving a 135-col Wave 1 role
+	//    cannot pass the 136-col #280 probe).
+	for _, col := range []string{"source_uri", "stable_fact_key"} {
+		if _, err := scratchPool.Exec(ctx, "REVOKE SELECT ("+col+") ON public.fact_records FROM "+roleName); err != nil {
+			t.Fatalf("revoke column %s: %v", col, err)
+		}
+		report, err = Probe(ctx, pool)
+		if err != nil || report.Verdict != VerdictIncompatible || !slices.Equal(report.Missing, []string{"fact_records." + col}) {
+			t.Fatalf("Probe(revoked %s) = (%+v, %v), want incompatible missing fact_records.%s", col, report, err, col)
+		}
+		if _, err := scratchPool.Exec(ctx, "GRANT SELECT ("+col+") ON public.fact_records TO "+roleName); err != nil {
+			t.Fatalf("restore column %s: %v", col, err)
+		}
+	}
+
+	// 5b. Additive/at-least check (rollback safety): a role holding an extra
+	//     column (just as a 136-col role has +1 column over a 135-col Wave 1
+	//     build) still probes VerdictCompatible.
+	if _, err := scratchPool.Exec(ctx, "GRANT SELECT (schema_version) ON public.fact_records TO "+roleName); err != nil {
+		t.Fatalf("grant additive column: %v", err)
 	}
 	report, err = Probe(ctx, pool)
-	if err != nil || report.Verdict != VerdictIncompatible || !slices.Equal(report.Missing, []string{"fact_records.source_uri"}) {
-		t.Fatalf("Probe(revoked column) = (%+v, %v), want incompatible missing fact_records.source_uri", report, err)
+	if err != nil || report.Verdict != VerdictCompatible || len(report.Missing) != 0 {
+		t.Fatalf("Probe(additive 136+1 rollback check) = (%+v, %v), want compatible", report, err)
 	}
-	if _, err := scratchPool.Exec(ctx, "GRANT SELECT (source_uri) ON public.fact_records TO "+roleName); err != nil {
-		t.Fatalf("restore column: %v", err)
+	if _, err := scratchPool.Exec(ctx, "REVOKE SELECT (schema_version) ON public.fact_records FROM "+roleName); err != nil {
+		t.Fatalf("revoke additive column: %v", err)
 	}
 
 	// 6. Dropping security_invoker=true on the view -> VerdictIncompatible naming table container_image_identity_current_supports.
@@ -248,7 +269,7 @@ CREATE TABLE public.fact_records (
     fact_kind TEXT NOT NULL, is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
     collector_kind TEXT NOT NULL DEFAULT '', source_system TEXT NOT NULL DEFAULT '',
     source_uri TEXT NOT NULL DEFAULT '', source_record_id TEXT NOT NULL DEFAULT '',
-    source_fact_key TEXT NOT NULL DEFAULT '', source_confidence TEXT NOT NULL DEFAULT '',
+    source_fact_key TEXT NOT NULL DEFAULT '', stable_fact_key TEXT NOT NULL DEFAULT '', source_confidence TEXT NOT NULL DEFAULT '',
     schema_version TEXT NOT NULL DEFAULT '', fencing_token BIGINT NOT NULL DEFAULT 0,
     observed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     payload JSONB NOT NULL DEFAULT '{}'::jsonb

@@ -254,9 +254,15 @@ before `applyServicesCompute`), logs `services schema probe
 passed` / `services schema probe failed` / `services schema probe did
 not pass` and `services compute lane wired` (closed vocabularies, never
 DSNs), and reuses an earlier lane's providers (work-item evidence,
-service-catalog, Wave 2, codeowners, and compare included) before
-building its own (while exposing `b.servicesReader.tel` through
-`existingWaveTelemetry` and `existingBootTelemetry` when lazily warmed first).
+service-catalog, Wave 2, codeowners, and compare included) before building its own (via
+`existingPostServicesTelemetry`, sharing `b.wave5Telemetry` as well and
+exposing `b.servicesReader.tel` through `existingWaveTelemetry` and
+`existingPostServicesTelemetry` when lazily warmed first). Likewise,
+lazy `supply_chain_read` (`supplyChainReaderRuntime`, serialized with
+`sync.Mutex`) consults `existingPostServicesTelemetry` when opened lazily
+in Wave 5 (for `#280` `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`) so
+both `services_read` and `supply_chain_read` share a single OTEL set and
+never replace an earlier `/metrics` appender.
 The 16 Unit 1A default-OFF dark-compute route seams
 (`ESHU_API_FACT_SCHEMA_VERSIONS_COMPUTE`,
 `ESHU_API_FACT_SCHEMA_VERSIONS_KIND_COMPUTE`, `ESHU_API_IMAGES_COMPUTE`,
@@ -1021,8 +1027,11 @@ enforcement source) and `ESHU_API_COMPARE_READ_DSN` is set.
 `services_read_pool` is the services reader pool, constructed lazily
 before `applyWaveComputeLanes` (zero DSN reads or opens when OFF) and
 opened at most once per boot when `ESHU_API_SERVICES_COMPUTE` is on (with
-an enforcement source) or a consuming Wave 2 lane warms `b.servicesReader`
-with `ESHU_API_SERVICES_READ_DSN` set. `replatforming_read_pool` is the
+an enforcement source), `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`
+is on, or a consuming Wave 2 lane warms `b.servicesReader` with
+`ESHU_API_SERVICES_READ_DSN` set (likewise `supply_chain_read_pool` may
+open lazily in Wave 5 for `#280`, sharing telemetry via
+`existingPostServicesTelemetry` under `sync.Mutex`). `replatforming_read_pool` is the
 replatforming reader pool, opened only when
 `ESHU_API_REPLATFORMING_COMPUTE` is on (with an enforcement source) and
 `ESHU_API_REPLATFORMING_READ_DSN` is set. `evidence_read_pool` is the shared

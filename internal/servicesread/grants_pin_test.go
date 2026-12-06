@@ -13,11 +13,12 @@ import (
 	"testing"
 )
 
-// pinnedCensusSources pins, by sha256, the 40 core files the Grants
-// census rests on at github.com/eshu-hq/eshu/go
-// v0.0.0-20261206054943-17d640193f8d (coreserve v0.9.3). Any edit to a
-// pinned file or any module bump fails this test until the census is
-// retaken.
+// pinnedCensusSources pins, by sha256, the 47 core files under
+// github.com/eshu-hq/eshu/go v0.0.0-20261206054943-17d640193f8d
+// (parent of coreserve v0.9.3) that the Grants census rests on.
+// pinnedCoreserveSources pins coreserve v0.9.3's own wiring file. Any
+// edit to a pinned file or any module bump fails this test until the
+// census is retaken.
 var pinnedCensusSources = map[string]string{
 	"internal/query/entity/handler.go":                                                            "3c6d01dc8f78e297792c8dfe79b717355c653864240563670d3928e64abf534f",
 	"internal/query/entity/service_api_surface_endpoints.go":                                      "0f17e6b0e1bc0faecea773700ecdb22d2b75385d53df10fbb73bc203844387dc",
@@ -57,8 +58,19 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/impact/deployment/consumer_search.go":                                         "29b69909d29d281aa127437b3cb0d921a9b86efc81b74883120fba8b1b32a1fa",
 	"internal/content/artifacts/statements.go":                                                    "2b64a3c43e4e19fb4663ac593bec2ca8d23fd2d8fde534106fa25f7322371762",
 	"internal/query/serve_router.go":                                                              "6fb2543f67cc264d152308e1ee05234f3cfd6510fb6b73792f7fd2f6e92fc7bc",
+	"internal/serviceintelhttp/doc.go":                                                            "d8087faa35d524ac1446d45056532ffa6c81ec90f634bd37cc0e5d82c4762ab8",
+	"internal/serviceintelhttp/handler.go":                                                        "0f82239646e7bec638e7a3028fdfef7df136f064ae6eaf22a54f7dba50f0f178",
+	"internal/serviceintelhttp/incident_source.go":                                                "92b1ce159dc4207d0a45bc09bdca91d9fc63af6fc3bc53cd417857087ef3acbd",
+	"internal/serviceintelhttp/read_admission.go":                                                 "eff5dfdb56529df5b1ef8e9d1ee59bdd9c204cc19d057d7a60234ef306acb539",
+	"internal/serviceintelhttp/supply_chain_source.go":                                            "1f654e75c50f429bd3b7c4fda5ec1b23e23e042dc31ca5280e4d93a7143f7482",
+	"internal/storage/postgres/service_catalog_id_resolver.go":                                    "69ee6977e496ac839b19a6afa4acd872314a29532b9feecc05f08578abaebe9d",
+	"internal/storage/postgres/service_incident_evidence_loader.go":                               "70492fa1a3623a08d8cb88ee04236cd2d7cbb5a8976346341e5a6a3c849ac592",
 	"internal/storage/postgres/migrations/057_content_substring_index_state.sql":                  "f0d10012b0bd3f727fe3a3af20cc58866dac6b22337ca0f43d85f6e2bd25d642",
 	"internal/storage/postgres/migrations/092a_container_image_identity_support_current_view.sql": "011766e601f76cfd23d5c0ed765b72f416faff748bd252478ca26edf7d0cd5bd",
+}
+
+var pinnedCoreserveSources = map[string]string{
+	"service_intelligence.go": "279c216ed6d18d4bfbbfe5470e014707a2cdf122d77c453b257afd44d33bf162",
 }
 
 const (
@@ -68,8 +80,11 @@ const (
 
 func TestPinnedCensusSource(t *testing.T) {
 	t.Parallel()
-	if len(pinnedCensusSources) != 40 {
-		t.Fatalf("pinnedCensusSources has %d files, want 40", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 47 {
+		t.Fatalf("pinnedCensusSources has %d files, want 47", len(pinnedCensusSources))
+	}
+	if len(pinnedCoreserveSources) != 1 {
+		t.Fatalf("pinnedCoreserveSources has %d files, want 1", len(pinnedCoreserveSources))
 	}
 	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}} {{.Version}}", "github.com/eshu-hq/eshu/go").Output()
 	if err != nil {
@@ -79,12 +94,13 @@ func TestPinnedCensusSource(t *testing.T) {
 	if version != pinnedParentVersion {
 		t.Fatalf("parent module = %s, pinned %s: re-census grants.go and re-pin this file", version, pinnedParentVersion)
 	}
-	out, err = exec.Command("go", "list", "-m", "-f", "{{.Version}}", "github.com/eshu-hq/eshu/go/coreserve").Output()
+	out, err = exec.Command("go", "list", "-m", "-f", "{{.Dir}} {{.Version}}", "github.com/eshu-hq/eshu/go/coreserve").Output()
 	if err != nil {
 		t.Fatalf("locate the linked coreserve module: %v", err)
 	}
-	if got := strings.TrimSpace(string(out)); got != pinnedCoreserveVersion {
-		t.Fatalf("coreserve = %s, pinned %s: re-census grants.go and re-pin this file", got, pinnedCoreserveVersion)
+	coreserveDir, coreserveVersion, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+	if coreserveVersion != pinnedCoreserveVersion {
+		t.Fatalf("coreserve = %s, pinned %s: re-census grants.go and re-pin this file", coreserveVersion, pinnedCoreserveVersion)
 	}
 	for rel, want := range pinnedCensusSources {
 		src, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
@@ -94,6 +110,16 @@ func TestPinnedCensusSource(t *testing.T) {
 		sum := sha256.Sum256(src)
 		if got := hex.EncodeToString(sum[:]); got != want {
 			t.Errorf("%s at %s = %s, pinned %s: re-census grants.go against the new SQL", rel, version, got, want)
+		}
+	}
+	for rel, want := range pinnedCoreserveSources {
+		src, err := os.ReadFile(filepath.Join(coreserveDir, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatalf("read coreserve %s: %v", rel, err)
+		}
+		sum := sha256.Sum256(src)
+		if got := hex.EncodeToString(sum[:]); got != want {
+			t.Errorf("coreserve/%s at %s = %s, pinned %s: re-census grants.go against the new wiring", rel, coreserveVersion, got, want)
 		}
 	}
 }

@@ -10,9 +10,10 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// TestGrantsRenderLeastPrivilegeRows pins the 13-relation / 135-column
+// TestGrantsRenderLeastPrivilegeRows pins the 13-relation / 136-column
 // least-privilege manifest: USAGE on public plus column-level SELECT on
-// each censused table and the SECURITY INVOKER view, omitting
+// each censused table and the SECURITY INVOKER view, including
+// fact_records.stable_fact_key and omitting
 // content_files.content_lower and fact_records.schema_version.
 func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 	t.Parallel()
@@ -45,8 +46,13 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 			if g.Table == "content_files" && slices.Contains(g.Columns, "content_lower") {
 				t.Errorf("content_files: content_lower must be omitted from least-privilege grants")
 			}
-			if g.Table == "fact_records" && slices.Contains(g.Columns, "schema_version") {
-				t.Errorf("fact_records: schema_version must be omitted from least-privilege grants")
+			if g.Table == "fact_records" {
+				if slices.Contains(g.Columns, "schema_version") {
+					t.Errorf("fact_records: schema_version must be omitted from least-privilege grants")
+				}
+				if !slices.Contains(g.Columns, "stable_fact_key") {
+					t.Errorf("fact_records: stable_fact_key must be included for #280 incident evidence loading")
+				}
 			}
 			totalCols += len(g.Columns)
 		default:
@@ -56,8 +62,8 @@ func TestGrantsRenderLeastPrivilegeRows(t *testing.T) {
 			t.Fatalf("grant %+v does not render: %v", g, err)
 		}
 	}
-	if totalCols != 135 {
-		t.Errorf("total column grants = %d, want 135", totalCols)
+	if totalCols != 136 {
+		t.Errorf("total column grants = %d, want 136", totalCols)
 	}
 	wantTables := []string{
 		"container_image_identity_current_supports",

@@ -31,8 +31,9 @@ import (
 // core contact.
 //
 // Issue #280 (GET /api/v0/services/{service_name}/intelligence-report)
-// stays on the core relay until MountServiceIntelligenceReport lands in
-// coreserve v0.9.1.
+// routes independently behind ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE
+// in api/service_intelligence_compute.go using MountServiceIntelligenceReport
+// from coreserve v0.9.3.
 
 // ServicesComputeEnvVar is the services local-compute flag. Read once at
 // boot by cmd/eshu-api; unset or any other value keeps all four routes

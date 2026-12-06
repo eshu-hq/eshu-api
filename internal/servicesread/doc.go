@@ -4,10 +4,11 @@
 // Package servicesread owns the dedicated least-privilege PostgreSQL reader
 // pool and boot schema probe for the dark services local-compute lane
 // (epic eshu-hq/eshu-api#69, issues #277 api-surface/endpoints, #278 context,
-// #279 downstream-consumers, #281 story; census docs/decisions/services-census.md)
-// and, via lazy reuse of the shared servicesReader runtime, the two dark Wave 2G
-// workloads local-compute lanes (#314 GET /api/v0/workloads/{workload_id}/context
-// behind ESHU_API_WORKLOADS_CONTEXT_COMPUTE and #315
+// #279 downstream-consumers, #280 intelligence-report, #281 story; census
+// docs/decisions/services-census.md) and, via lazy reuse of the shared
+// servicesReader runtime, the two dark Wave 2G workloads local-compute lanes
+// (#314 GET /api/v0/workloads/{workload_id}/context behind
+// ESHU_API_WORKLOADS_CONTEXT_COMPUTE and #315
 // GET /api/v0/workloads/{workload_id}/story behind
 // ESHU_API_WORKLOADS_STORY_COMPUTE; census docs/decisions/workloads-census.md).
 //
@@ -17,10 +18,12 @@
 //
 //   - Grants: USAGE on schema public plus column-level SELECT on the exact
 //     13 relations (12 tables + 1 SECURITY INVOKER view
-//     container_image_identity_current_supports) and 135 columns the pinned
-//     coreserve v0.9.0 entity/service handlers reach on #277, #278, #279, and
-//     #281 (explicitly omitting content_files.content_lower,
-//     fact_records.schema_version, and every unrelated table).
+//     container_image_identity_current_supports) and 136 columns the pinned
+//     coreserve v0.9.3 entity/service and serviceintelhttp handlers reach on
+//     #277, #278, #279, #280, and #281 (including fact_records.stable_fact_key
+//     for #280 incident evidence loading, while explicitly omitting
+//     content_files.content_lower, fact_records.schema_version, and every
+//     unrelated table).
 //
 //   - Functions: Probe checks EXECUTE on eshu_content_substring_indexes_valid()
 //     and eshu_require_content_substring_indexes_ready() (both security-invoker,
@@ -32,13 +35,14 @@
 //     and the same 2 functions, all strict subsets of Grants and
 //     censusFunctions (+0 tables, +0 columns, +0 functions, +0 poolbudget
 //     terms; workload handlers/helpers and additional SQL-bearing service/content
-//     files are pinned at coreserve v0.9.2 in grants_workloads_pin_test.go
+//     files are pinned at coreserve v0.9.3 in grants_workloads_pin_test.go
 //     alongside the 40 SQL-bearing files in grants_pin_test.go, and runtime
 //     least-privilege reach is proven by TestWorkloadsCombinedLive).
 //
 // Pool and budget:
 //   - Env vars: ESHU_API_SERVICES_READ_DSN (secret, never logged or rendered;
 //     read only when ESHU_API_SERVICES_COMPUTE,
+//     ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE,
 //     ESHU_API_WORKLOADS_CONTEXT_COMPUTE, or ESHU_API_WORKLOADS_STORY_COMPUTE
 //     is on), ESHU_API_SERVICES_READ_MAX_CONNS (DefaultMaxConns = 2, MinMaxConns = 2).
 //   - PoolName: "services_read"; ReadSpanName: "services read".
@@ -48,8 +52,9 @@
 //     primary-line consumer (ServicesReadConns = 2; 71 -> 73 <= 124 per replica,
 //     51 spare; 898/1000 on 1+1 replicas; 971/1000 on 2+1 replicas).
 //
-// #280 (GET /api/v0/services/{service_name}/intelligence-report) stays on the
-// core relay at coreserve v0.9.0 until MountServiceIntelligenceReport lands in
-// coreserve v0.9.1; this package covers only the four v0.9.0 entity-wave
-// services routes.
+// #280 (GET /api/v0/services/{service_name}/intelligence-report) mounts
+// coreserve.MountServiceIntelligenceReport (coreserve v0.9.3) behind its own
+// dark flag (ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE), sharing this pool
+// for entity enrichment + durable incident evidence alongside supplyread for
+// durable supply-chain impact aggregates (zero extra poolbudget terms).
 package servicesread
