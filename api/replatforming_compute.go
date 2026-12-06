@@ -43,7 +43,7 @@ const ReplatformingComputeEnvVar = "ESHU_API_REPLATFORMING_COMPUTE"
 const ReplatformingRequestBudget = 30 * time.Second
 
 // The four frozen W8a wave replatforming route paths handled by this
-// lane on coreserve v0.9.0.
+// lane on coreserve v0.9.1.
 const (
 	replatformingSelectorsPath        = "/api/v0/replatforming/selectors"
 	replatformingOwnershipPacketsPath = "/api/v0/replatforming/ownership-packets"

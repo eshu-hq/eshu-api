@@ -4,6 +4,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"database/sql/driver"
@@ -234,5 +235,60 @@ func TestReplatformingDifferentialParity(t *testing.T) {
 				t.Fatalf("ON vs direct mismatch:\nON (%d):     %s\ndirect (%d): %s", gotOn.Code, gotOn.Body.String(), gotDirect.Code, gotDirect.Body.String())
 			}
 		})
+	}
+}
+
+func TestReplatformingLocalTelemetryOutcomes(t *testing.T) {
+	t.Parallel()
+	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
+	upstream := newLingerServer(t, core.handler())
+	defer upstream.Close()
+
+	run := func(name string, lib http.Handler, dbReady bool, budget time.Duration, wantStatus int, wantOutcome string) {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var logs bytes.Buffer
+			tel := NewTelemetry(slog.New(slog.NewTextHandler(&logs, nil)))
+			srv := NewServer(upstream.URL, skeletonTestKey).
+				WithTelemetry(tel).
+				WithReplatformingCompute(true).
+				WithReplatformingLibrary(lib).
+				WithReplatformingDBReady(dbReady)
+			if budget > 0 {
+				srv.WithReplatformingRequestBudget(budget)
+			}
+			rec := httptest.NewRecorder()
+			srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, replatformingSelectorsPath))
+			if rec.Code != wantStatus {
+				t.Fatalf("status = %d, want %d; body=%s", rec.Code, wantStatus, rec.Body.String())
+			}
+			snap := tel.snapshot()
+			if got := snap.dispatches["iac"][viaNative][wantOutcome]; got != 1 {
+				t.Errorf("dispatches[iac][native][%s] = %d, want 1 (all=%v)", wantOutcome, got, snap.dispatches["iac"])
+			}
+			if got := snap.coreLatencies["iac"][viaNative].sum; got != 0 {
+				t.Errorf("coreLatencies[iac][native].sum = %v, want 0", got)
+			}
+			out := logs.String()
+			for _, want := range []string{"via=native", "outcome=" + wantOutcome, "core_latency_ms=0"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("log missing %q:\n%s", want, out)
+				}
+			}
+		})
+	}
+
+	okLib := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"selectors":[]}`)
+	})
+	slowLib := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	})
+	run("local_ok", okLib, true, 0, http.StatusOK, outcomeLocalOK)
+	run("local_503", okLib, false, 0, http.StatusServiceUnavailable, outcomeLocal503)
+	run("local_retryable_503", slowLib, true, 15*time.Millisecond, http.StatusServiceUnavailable, outcomeLocalRetryable)
+	if core.hits != 0 {
+		t.Errorf("core hits = %d, want 0", core.hits)
 	}
 }

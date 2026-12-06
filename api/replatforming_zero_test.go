@@ -138,14 +138,14 @@ func TestReplatformingReadinessGateFailsClosed(t *testing.T) {
 
 	cases := []struct {
 		name    string
-		coreURL string
+		hasCore bool
 		lib     http.Handler
 		dbReady bool
 	}{
-		{"nil core origin", "", lib, true},
-		{"nil library", "placeholder", nil, true},
-		{"db not ready", "placeholder", lib, false},
-		{"neither lib nor db ready", "placeholder", nil, false},
+		{"nil core origin", false, lib, true},
+		{"nil library", true, nil, true},
+		{"db not ready", true, lib, false},
+		{"neither lib nor db ready", true, nil, false},
 	}
 
 	for _, tc := range cases {
@@ -154,8 +154,8 @@ func TestReplatformingReadinessGateFailsClosed(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 			upstream := newLingerServer(t, core.handler())
 			defer upstream.Close()
-			coreURL := tc.coreURL
-			if coreURL == "placeholder" {
+			var coreURL string
+			if tc.hasCore {
 				coreURL = upstream.URL
 			}
 			srv := NewServer(coreURL, skeletonTestKey).

@@ -89,8 +89,8 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 // a refusal, so the overflow is the only refusal. Swapping the two
 // openers in build() moves the later lane ahead, where neither check
 // sees the other's pool, and the boot serves 126 connections over the
-// share. The chain runs from the delta-union reader to the compare
-// reader; the auth library and admin writer terms open earlier and are
+// share. The chain runs from the delta-union reader through the
+// replatforming reader; the auth library and admin writer terms open earlier and are
 // not driven here.
 func TestBootOpenOrderPinsPrimaryLineChecks(t *testing.T) {
 	for i := 1; i < len(bootOpenOrderLanes); i++ {
