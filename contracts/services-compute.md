@@ -21,8 +21,9 @@ Flag-gated (`ESHU_API_SERVICES_COMPUTE=1|true`, case-insensitive, trimmed):
 Explicitly out of Wave 1 scope:
 
 - `GET /api/v0/services/{service_name}/intelligence-report` (`#280`)
-  remains on core relay (`serveEntityTerminated`) until `go/coreserve
-  v0.9.1` exposes `MountServiceIntelligenceReport`.
+  is a Leaf B route (`api/leafb_wave.go:80`, `leafbServeGated`) and
+  remains on core relay (`leafbWaveTerminal` -> `serveLeafBTerminated`)
+  until `go/coreserve v0.9.1` exposes `MountServiceIntelligenceReport`.
 - The other five `entityWave` routes remain untouched on
   `serveEntityTerminated`; `entityWave` (`api/entity_wave.go`) is
   byte-identical (`TestEntityWaveFrozen`).

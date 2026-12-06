@@ -1,7 +1,8 @@
 # Services family read census (epic #69, Wave 1)
 
-Census and architecture record for the five `services` entity-wave routes
-(`eshu-hq/eshu-api#277`, `#278`, `#279`, `#280`, `#281`; epic `#69`),
+Census and architecture record for the five `services` routes
+(`eshu-hq/eshu-api#277`, `#278`, `#279`, `#281` in `entityWave`, plus
+`#280` in `leafbWave`; epic `#69`),
 taken against `eshu-api` `origin/main` `5189d608`.
 
 Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.0`,
@@ -20,31 +21,34 @@ mounted in `coreserve v0.9.0` and remains on core relay until
 
 | Issue | Route | Wave | Handler (`pin:`) | Store class | Status at `v0.9.0` |
 |---|---|---|---|---|---|
-| #277 | `GET /api/v0/services/{service_name}/api-surface/endpoints` | Wave 1 | `ServiceHandler.listAPISurfaceEndpoints` (`query/service_api_surface.go`) | Neo4j + PG | Dark local compute (`ESHU_API_SERVICES_COMPUTE`) |
-| #278 | `GET /api/v0/services/{service_name}/context` | Wave 1 | `ServiceHandler.getServiceContext` (`query/service_context.go`) | Neo4j + PG | Dark local compute (`ESHU_API_SERVICES_COMPUTE`) |
-| #279 | `GET /api/v0/services/{service_name}/downstream-consumers` | Wave 1 | `ServiceHandler.getDownstreamConsumers` (`query/service_downstream_consumers.go`) | Neo4j + PG | Dark local compute (`ESHU_API_SERVICES_COMPUTE`) |
-| #281 | `GET /api/v0/services/{service_name}/story` | Wave 1 | `ServiceHandler.getServiceStory` (`query/service_story.go`) | Neo4j + PG | Dark local compute (`ESHU_API_SERVICES_COMPUTE`) |
-| #280 | `GET /api/v0/services/{service_name}/intelligence-report` | Wave 2 (`v0.9.1`) | `ServiceHandler.getIntelligenceReport` (not mounted in `coreserve v0.9.0`) | Neo4j + PG | Core relay (`serveEntityTerminated`) until `v0.9.1` |
+| #277 | `GET /api/v0/services/{service_name}/api-surface/endpoints` | Wave 1 | `(*Handler).GetServiceAPISurfaceEndpoints` (`query/entity/service_api_surface_endpoints.go`) | Neo4j + PG | Dark local compute (`ESHU_API_SERVICES_COMPUTE`) |
+| #278 | `GET /api/v0/services/{service_name}/context` | Wave 1 | `(*Handler).GetServiceContext` (`query/entity/service_context_handler.go`) | Neo4j + PG | Dark local compute (`ESHU_API_SERVICES_COMPUTE`) |
+| #279 | `GET /api/v0/services/{service_name}/downstream-consumers` | Wave 1 | `(*Handler).GetServiceDownstreamConsumers` (`query/entity/service_downstream_consumers.go`) | Neo4j + PG | Dark local compute (`ESHU_API_SERVICES_COMPUTE`) |
+| #281 | `GET /api/v0/services/{service_name}/story` | Wave 1 | `(*Handler).GetServiceStory` (`query/entity/service_story_handler.go`) | Neo4j + PG | Dark local compute (`ESHU_API_SERVICES_COMPUTE`) |
+| #280 | `GET /api/v0/services/{service_name}/intelligence-report` | Wave 2 (`v0.9.1`) | `(*ReportHandler).getServiceIntelligenceReport` (`serviceintelhttp/handler.go`, not mounted in `coreserve v0.9.0`) | Neo4j + PG | Core relay (`leafbWave` / `serveLeafBTerminated`) until `v0.9.1` |
 
 ### `#280` `v0.9.1` seam (`MountServiceIntelligenceReport`)
 
-`GET /api/v0/services/{service_name}/intelligence-report` stays on
-`serveEntityTerminated` (not listed in `entityWaveTerminal` in
-`api/wave_compute_terminal.go`) because `coreserve.NewCoreServeMux` at
-`v0.9.0` does not mount it. When `go/coreserve v0.9.1` lands with
-`MountServiceIntelligenceReport`, Wave 2 will:
+`GET /api/v0/services/{service_name}/intelligence-report` is a Leaf B
+route (`api/leafb_wave.go:80`, `leafbServeGated`) and stays on
+`leafbWaveTerminal` -> `serveLeafBTerminated` because
+`coreserve.NewCoreServeMux` at `v0.9.0` does not mount it. When
+`go/coreserve v0.9.1` lands with `MountServiceIntelligenceReport`
+(taking split `DB` for entity + incidents and `SupplyChainDB` for
+supply-chain aggregates), Wave 2 will:
 
-1. Re-census `getIntelligenceReport`'s exact SQL and Cypher statements and
-   update `internal/servicesread/grants.go`, `probe.go`, and
-   `grants_pin_test.go` if any additional column/relation is required.
-2. Mount `coreserve.MountServiceIntelligenceReport` onto the services mux
-   in `cmd/eshu-api/services_boot.go` (reusing the same `services_read`
-   pool and shared `graphread.QueryRunner` with zero extra `poolbudget`
-   terms).
-3. Add `/api/v0/services/{service_name}/intelligence-report` to
-   `entityWaveTerminal` (gated by its own flag or the services flag per
-   the Wave 2 ruling) and extend `TestServicesDifferentialParity` and
-   `TestServicesCombinedLive`.
+1. Reuse `internal/servicesread` (`DB`) and `internal/supplyread`
+   (`SupplyChainDB`) plus the shared `graphread.QueryRunner` (+0 new
+   `poolbudget` terms, gating `#280` on all three stores ready so a nil
+   `SupplyChainDB` never falls back onto `servicesread`).
+2. Mount `coreserve.MountServiceIntelligenceReport` onto a dedicated
+   mux (attaching `coreserve.ContextWithSharedAuthContext` after outer
+   shared-key auth because single-route `Mount*` seams add no auth
+   middleware).
+3. Hook `/api/v0/services/{service_name}/intelligence-report` in
+   `leafbWaveTerminal` (`api/wave_compute_terminal.go`, keeping
+   `leafbWave` frozen) and extend differential parity and combined live
+   proofs.
 
 ## Binding pool topology and router ruling
 
@@ -97,7 +101,7 @@ are pure `MATCH ... RETURN` reads running through the shared
 `graphread.QueryRunner.WithCoreCallerDeadline()` behind `graphread`'s
 runtime write-token scanner:
 
-- Service / workload resolution (`ServiceHandler` workload lookup by
+- Service / workload resolution (`entity.Handler` workload lookup by
   name/id and `DEFINES` repository edges).
 - API surface endpoints (`#277`): `QueryRepoAPISurfacePaged`
   (`EXPOSES_ENDPOINT` -> `(:Endpoint)`).
