@@ -17,7 +17,7 @@ import (
 // census and the CI/CD run-correlations (#199, #200, #201) execution
 // paths rest on at the linked parent module
 // (github.com/eshu-hq/eshu/go v0.0.0-20261205232949-4670f146b535,
-// coreserve v0.9.1 — both versions asserted in TestPinnedCensusSource):
+// coreserve v0.9.2 — both versions asserted in TestPinnedCensusSource):
 // all 10 non-test sources in internal/query/cicd/, the 7 router/reader/
 // artifact statement files, the 4 repositoryartifacts loader files, the 4
 // selector/querycontract files, and the 5 Postgres migrations defining
@@ -58,7 +58,7 @@ var pinnedCensusSources = map[string]string{
 
 const (
 	pinnedParentVersion    = "v0.0.0-20261205232949-4670f146b535"
-	pinnedCoreserveVersion = "v0.9.1"
+	pinnedCoreserveVersion = "v0.9.2"
 )
 
 func TestPinnedCensusSource(t *testing.T) {
