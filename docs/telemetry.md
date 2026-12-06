@@ -343,7 +343,17 @@ schema probe passed` / `cicd schema probe failed` / `cicd schema probe
 did not pass`, and `cicd compute lane wired` (closed vocabularies, never
 DSNs), and reuses an earlier lane's providers via
 `existingPostServicesTelemetry` (cached on `wave5Telemetry`) before
-building its own.
+building its own. The four Wave 2D investigations compute lanes
+(`ESHU_API_INVESTIGATIONS_DEPLOYABLE_UNIT_COMPUTE` `#240`,
+`ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE` `#241`,
+`ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` `#242`, and
+`ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE` `#243`) add zero new
+pools (`+0` primary-line demand), reusing `evidence_read`, `findings_read`,
+`impact_read`, and `supply_chain_read` respectively (all preserving any
+prior `waveTelemetry` providers) and emitting graph store spans
+`"investigations services graph read"` (`#242`) and
+`"investigations supply-chain graph read"` (`#243`) on the shared
+`graph_read` slots semaphore.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity
