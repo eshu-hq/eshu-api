@@ -16,7 +16,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 32 core files the Grants
 // census rests on (one map entry per file) at the linked parent
 // module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261206054943-17d640193f8d, coreserve v0.9.3 — both
+// v0.0.0-20261206140145-31b6dc7a9fb7, coreserve v0.9.4 — both
 // versions asserted in TestPinnedCensusSource): every non-test
 // source of the package registry family
 // (internal/query/package/registry — the correlation store whose
@@ -106,8 +106,8 @@ var legDispatchSources = []string{
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261206054943-17d640193f8d"
-	pinnedCoreserveVersion = "v0.9.3"
+	pinnedParentVersion    = "v0.0.0-20261206140145-31b6dc7a9fb7"
+	pinnedCoreserveVersion = "v0.9.4"
 )
 
 // TestPinnedDispatchSourcesPresent pins that every leg-dispatch

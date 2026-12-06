@@ -353,7 +353,7 @@ func TestGoal69WaveSeams_WiredHandlerAndNonTargetSiblingsUnaffected(t *testing.T
 	}
 
 	// Non-target sibling routes across G2, D4, LeafB, and Entity waves
-	// remain on their untouched core forwards even when all 39 Wave flags are ON.
+	// remain on their untouched core forwards even when all 40 Wave flags are ON.
 	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	allOn := NewServer(core.URL, skeletonTestKey)
 	for _, lane := range WaveComputeLanes() {
@@ -365,7 +365,6 @@ func TestGoal69WaveSeams_WiredHandlerAndNonTargetSiblingsUnaffected(t *testing.T
 		{http.MethodPost, "/api/v0/ecosystem/graph-summary", `{}`},
 		{http.MethodGet, "/api/v0/ci-cd/run-correlations", ""},
 		{http.MethodGet, "/api/v0/collector-extraction-readiness", ""},
-		{http.MethodPost, "/api/v0/answer-quality/score", `{}`},
 		{http.MethodGet, "/api/v0/entities/ent-1/context", ""},
 		{http.MethodPost, "/api/v0/entities/resolve", `{}`},
 		{http.MethodGet, "/api/v0/services/orders/context", ""},

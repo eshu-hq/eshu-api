@@ -5,6 +5,8 @@ package api
 
 import "net/http"
 
+const answerQualityScorePath = "/api/v0/answer-quality/score"
+
 type waveComputeSpec struct {
 	lane                WaveComputeLane
 	envVar              string
@@ -12,6 +14,7 @@ type waveComputeSpec struct {
 	path                string
 	unconfiguredMessage string
 	budgetMessage       string
+	containPanic        bool
 }
 
 var waveComputeTable = [...]waveComputeSpec{
@@ -326,5 +329,14 @@ var waveComputeTable = [...]waveComputeSpec{
 		path:                "/api/v0/workloads/{workload_id}/story",
 		unconfiguredMessage: "eshu-api: workloads story compute is not configured",
 		budgetMessage:       "eshu-api: the workloads story compute library did not answer within the request budget; retry",
+	},
+	{
+		lane:                WaveLaneAnswerQualityScore,
+		envVar:              AnswerQualityScoreComputeEnvVar,
+		method:              http.MethodPost,
+		path:                answerQualityScorePath,
+		unconfiguredMessage: "eshu-api: answer quality score compute is not configured",
+		budgetMessage:       "eshu-api: the answer quality score compute library did not answer within the request budget; retry",
+		containPanic:        true,
 	},
 }
