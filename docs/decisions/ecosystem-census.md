@@ -53,8 +53,9 @@ Keeping **`GraphDriven: false`** guarantees zero background goroutine leak.
 5. **Routing seam (`d4Wave`):** Add `case "infra": return s.infraWaveTerminal(entry)`
    in `api/d4_family_terminal.go` matching ONLY `/api/v0/ecosystem/overview` and
    `/api/v0/ecosystem/graph-summary` behind dark flag `ESHU_API_ECOSYSTEM_COMPUTE`
-   (`api/ecosystem_compute.go`), leaving the other 7 `"infra"` `d4Wave` rows on
-   `serveD4Terminated`.
+   (`api/ecosystem_compute.go`), leaving the other 7 `"infra"` `d4Wave` rows to
+   keep their existing `waveComputeTerminal` behavior (`serveD4Terminated` when
+   their own flags are off).
 
 ## 4. Neo4j Cypher census (16 read-only query templates)
 

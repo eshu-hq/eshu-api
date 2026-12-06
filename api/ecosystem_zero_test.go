@@ -335,7 +335,8 @@ func TestEcosystemAuthMatrix(t *testing.T) {
 // TestEcosystemFlagAndSiblingInfraRoutesUntouched pins flag parsing,
 // budget default/override/reset, and proves that enabling
 // ESHU_API_ECOSYSTEM_COMPUTE leaves all 7 other "infra" d4Wave routes
-// on serveD4Terminated (forwarding to core with zero library calls).
+// keeping their existing waveComputeTerminal behavior
+// (serveD4Terminated when their own flags are off).
 func TestEcosystemFlagAndSiblingInfraRoutesUntouched(t *testing.T) {
 	t.Parallel()
 

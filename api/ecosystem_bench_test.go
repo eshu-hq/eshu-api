@@ -17,10 +17,11 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/graphread"
 )
 
-// ecosystemBenchFake is a bounded-memory graphread.SessionFactory for
-// before/after (flag-OFF HTTP relay vs flag-ON local compute) dispatch
-// benchmarks over production-like cardinality (high CALLS fan-out and
-// the 50,001-edge overflow cap).
+// ecosystemBenchFake is a fake graphread.SessionFactory returning
+// production-shaped rows for before/after (flag-OFF HTTP relay vs
+// flag-ON local compute) microbenchmarks; it measures loopback-HTTP
+// dispatch overhead, not graph execution (the live Neo4j scaled proof
+// lives in cmd/eshu-api/ecosystem_perf_live_test.go).
 type ecosystemBenchFake struct {
 	overflow bool
 	topRows  []map[string]any
