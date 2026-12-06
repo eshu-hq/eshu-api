@@ -22,7 +22,8 @@ import (
 const (
 	// DSNEnv names the reader role's connection string (a secret). It is
 	// read only when a findings compute flag (documentation,
-	// secrets/IAM, IaC, or IaC dead) is on.
+	// secrets/IAM, IaC, or IaC dead) or a Wave 2 semantic compute flag
+	// (semantic code-hints or semantic documentation-observations) is on.
 	DSNEnv = "ESHU_API_FINDINGS_READ_DSN"
 	// MaxConnsEnv names the pool ceiling. It is refused without DSNEnv.
 	MaxConnsEnv = "ESHU_API_FINDINGS_READ_MAX_CONNS"

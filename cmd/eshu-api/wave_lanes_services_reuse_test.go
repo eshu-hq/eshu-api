@@ -147,8 +147,6 @@ func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing
 	for _, lane := range []api.WaveComputeLane{
 		api.WaveLaneRelationshipsCatalog,
 		api.WaveLaneRelationshipsEdges,
-		api.WaveLaneSemanticCodeHints,
-		api.WaveLaneSemanticDocumentationObservations,
 	} {
 		if waveLaneWirers[lane] != nil {
 			t.Errorf("waveLaneWirers[%s] must stay nil in Unit 1A", lane)
