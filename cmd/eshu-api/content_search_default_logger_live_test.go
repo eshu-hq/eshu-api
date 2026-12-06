@@ -3,8 +3,9 @@
 
 package main
 
-// The library lines that bypass the logger the content mux is built
-// with, and go to slog.Default (eshu-hq/eshu#12069).
+// The library content search log lines routed to the injected logger
+// the content mux is built with, with zero leaks to slog.Default
+// (fixed in coreserve v0.9.1 / eshu-hq/eshu#12171, #12169).
 
 import (
 	"context"
@@ -32,8 +33,8 @@ func TestCaptureDefaultLogRestoresLogOutput(t *testing.T) {
 	}
 }
 
-// defaultLines returns the JSON records of text carrying message msg.
-func defaultLines(t *testing.T, text, msg string) []map[string]any {
+// jsonLogLines returns the JSON records of text carrying message msg.
+func jsonLogLines(t *testing.T, text, msg string) []map[string]any {
 	t.Helper()
 	var found []map[string]any
 	for line := range strings.Lines(text) {
@@ -48,17 +49,18 @@ func defaultLines(t *testing.T, text, msg string) []map[string]any {
 	return found
 }
 
-// assertDefaultLine fails unless defaultText holds exactly one record
-// with msg, at level, with exactly the attribute keys, and injected
-// (the mux's own logger) holds none. It returns the record.
-func assertDefaultLine(t *testing.T, defaultText, injected, msg string, level slog.Level, keys ...string) map[string]any {
+// assertInjectedLine fails unless injected (the mux's own logger) holds
+// exactly one record with msg, at level, with exactly the attribute
+// keys, and defaultText (slog.Default) holds none. It also proves the
+// search canary leaks to neither sink. It returns the record.
+func assertInjectedLine(t *testing.T, defaultText, injected, msg string, level slog.Level, keys ...string) map[string]any {
 	t.Helper()
-	if strings.Contains(injected, msg) {
-		t.Errorf("injected logger carries %q:\n%s", msg, injected)
+	if leaked := jsonLogLines(t, defaultText, msg); len(leaked) != 0 {
+		t.Errorf("default logger has %d %q records, want 0:\n%s", len(leaked), msg, defaultText)
 	}
-	found := defaultLines(t, defaultText, msg)
+	found := jsonLogLines(t, injected, msg)
 	if len(found) != 1 {
-		t.Fatalf("default logger has %d %q records, want 1:\n%s", len(found), msg, defaultText)
+		t.Fatalf("injected logger has %d %q records, want 1:\n%s", len(found), msg, injected)
 	}
 	record := found[0]
 	if record["level"] != level.String() {
@@ -70,6 +72,9 @@ func assertDefaultLine(t *testing.T, defaultText, injected, msg string, level sl
 	if want := slices.Sorted(slices.Values(keys)); !slices.Equal(got, want) {
 		t.Errorf("%q attribute keys = %v, want %v", msg, got, want)
 	}
+	if strings.Contains(injected, contentSearchCanary) {
+		t.Errorf("injected logger carries the search pattern:\n%s", injected)
+	}
 	if strings.Contains(defaultText, contentSearchCanary) {
 		t.Errorf("default logger carries the search pattern:\n%s", defaultText)
 	}
@@ -77,9 +82,10 @@ func assertDefaultLine(t *testing.T, defaultText, injected, msg string, level sl
 }
 
 // TestContentSearchDefaultLoggerLive pins, through the flag-on local
-// mux, each content search line the pinned library writes to
-// slog.Default instead of the injected logger, with its closed
-// attribute set (telemetry.go in internal/query/search/unscoped, and
+// mux, that each content search line from the pinned library lands on
+// the injected logger with its closed attribute set and never leaks to
+// slog.Default (since coreserve v0.9.1 / eshu-hq/eshu#12171, #12169:
+// telemetry.go in internal/query/search/unscoped, and
 // content_reader_search_snippets.go and content_reader_search_page.go
 // in internal/query). It swaps the process default logger, so it must
 // not run in parallel. It needs ESHU_TEST_PG_DSN naming a superuser on
@@ -126,7 +132,7 @@ func TestContentSearchDefaultLoggerLive(t *testing.T) {
 
 	t.Run("files partial", func(t *testing.T) {
 		got, injected := locked(t, contentFilesSearchPrefix, "content_files", unscoped, 0)
-		record := assertDefaultLine(t, got, injected, "unscoped content search returned a partial result", slog.LevelInfo,
+		record := assertInjectedLine(t, got, injected, "unscoped content search returned a partial result", slog.LevelInfo,
 			append(slices.Clone(partialKeys), "documents_not_searched")...)
 		if record["event_name"] != "content_search.unscoped_partial" {
 			t.Errorf("event_name = %v", record["event_name"])
@@ -134,14 +140,14 @@ func TestContentSearchDefaultLoggerLive(t *testing.T) {
 	})
 	t.Run("entities partial", func(t *testing.T) {
 		got, injected := locked(t, contentEntitiesSearchPrefix, "content_entities", unscoped, 0)
-		record := assertDefaultLine(t, got, injected, "unscoped entity search returned a partial result", slog.LevelInfo, partialKeys...)
+		record := assertInjectedLine(t, got, injected, "unscoped entity search returned a partial result", slog.LevelInfo, partialKeys...)
 		if record["event_name"] != "content_search.unscoped_entity_partial" {
 			t.Errorf("event_name = %v", record["event_name"])
 		}
 	})
 	t.Run("scoped deadline", func(t *testing.T) {
 		got, injected := locked(t, contentFilesSearchPrefix, "content_files", scoped, 500*time.Millisecond)
-		assertDefaultLine(t, got, injected, "scoped_search_context_deadline", slog.LevelWarn,
+		assertInjectedLine(t, got, injected, "scoped_search_context_deadline", slog.LevelWarn,
 			"operation", "pattern_class", "elapsed_ms", "limit", "offset")
 	})
 	// Last: the role it revokes from is its own.
@@ -152,12 +158,20 @@ func TestContentSearchDefaultLoggerLive(t *testing.T) {
 		h.db.exec(t, "REVOKE SELECT (content) ON public.content_files FROM "+own.role.name)
 		from := defaultLog.Len()
 		on.serve(contentLivePost(contentFilesSearchPrefix, unscoped))
-		record := assertDefaultLine(t, defaultLog.String()[from:], on.logs.String(), "search snippet enrichment degraded to omission",
-			slog.LevelWarn, "snippet_rows", "snippet_enriched", "error")
-		// The reader pool's errors are bounded: no driver text, so no value
-		// of the statement can reach this line.
-		if record["error"] != "postgres store statement failed" {
-			t.Errorf("snippet line error = %v, want the bounded store error text", record["error"])
+		// Since coreserve v0.9.1 / eshu-hq/eshu#12169, the degradation warning
+		// emits only the closed redacted fields (counts, error_class, and
+		// optional validated 5-character sqlstate), never a raw "error" field.
+		record := assertInjectedLine(t, defaultLog.String()[from:], on.logs.String(), "search snippet enrichment degraded to omission",
+			slog.LevelWarn, "snippet_rows", "snippet_enriched", "error_class", "sqlstate")
+		if _, hasRawError := record["error"]; hasRawError {
+			t.Errorf("snippet line unexpectedly carries raw error attribute: %v", record["error"])
+		}
+		if record["snippet_rows"] != float64(1) || record["snippet_enriched"] != float64(0) {
+			t.Errorf("snippet counts = (rows=%v, enriched=%v), want (1, 0)", record["snippet_rows"], record["snippet_enriched"])
+		}
+		if record["error_class"] != "postgres_error" || record["sqlstate"] != "42501" {
+			t.Errorf("snippet classification = (error_class=%v, sqlstate=%v), want (postgres_error, 42501)",
+				record["error_class"], record["sqlstate"])
 		}
 		// The injected logger is wired into the library's pool. This
 		// failure is a server error outside SQLSTATE class 22, so its
@@ -166,7 +180,7 @@ func TestContentSearchDefaultLoggerLive(t *testing.T) {
 		// failure that is neither a server nor a connect error
 		// (TestContentOverflowStoreRecordLive pins the latter).
 		var stores []map[string]any
-		for _, line := range defaultLines(t, on.logs.String(), "postgres store call failed") {
+		for _, line := range jsonLogLines(t, on.logs.String(), "postgres store call failed") {
 			if line["event_name"] == searchStoreErrorEvent {
 				stores = append(stores, line)
 			}
