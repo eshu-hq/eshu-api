@@ -143,15 +143,6 @@ func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing
 	if got := countClosersNamed(b, servicesReadPoolCloser); got != 1 {
 		t.Fatalf("services_read_pool closers = %d, want 1", got)
 	}
-
-	for _, lane := range []api.WaveComputeLane{
-		api.WaveLaneRelationshipsCatalog,
-		api.WaveLaneRelationshipsEdges,
-	} {
-		if waveLaneWirers[lane] != nil {
-			t.Errorf("waveLaneWirers[%s] must stay nil in Unit 1A", lane)
-		}
-	}
 }
 
 func TestPrimaryLineChecksIncludeLazyServicesReader(t *testing.T) {
