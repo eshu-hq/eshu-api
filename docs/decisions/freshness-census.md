@@ -5,8 +5,8 @@ P0 census, SQL audit, and binding `arbiter-eshu` rulings for the three
 taken against `eshu-api` `HEAD` `bb1affed` and `iac-eks-eshu` `origin/main`
 `ops-qa` overlay.
 
-Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.2`,
-`github.com/eshu-hq/eshu/go` `v0.0.0-20261205232949-4670f146b535`.
+Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.3`,
+`github.com/eshu-hq/eshu/go` `v0.0.0-20261206054943-17d640193f8d`.
 Upstream paths below (`pin:`) are under `internal/` of that module unless
 noted otherwise.
 
@@ -98,7 +98,7 @@ migration `136` are never read and stay excluded.
 
 ## 5. Digest pin set (`internal/freshnessread/grants_pin_test.go`)
 
-Pin `coreserve v0.9.2`, `eshu/go v0.0.0-20261205232949-4670f146b535`, and
+Pin `coreserve v0.9.3`, `eshu/go v0.0.0-20261206054943-17d640193f8d`, and
 SHA-256 digests of the 21 directly reachable upstream `.go` files (or 25 total
 when all 9 non-test `internal/query/freshness/*.go` files are pinned under a
 whole-package directory guard): `serve_router.go`, `serve_adapters_data.go`,
