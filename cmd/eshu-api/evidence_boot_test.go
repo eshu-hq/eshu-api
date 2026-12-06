@@ -278,12 +278,15 @@ func TestEvidenceBootPGFailClosedAndErrors(t *testing.T) {
 			t.Fatalf("mux err = %v, want %v", err, boom)
 		}
 
-		// Nil boot + nil getenv + nil log constructs uncached runtime without panicking.
-		if h, missing, err := wireEvidencePGCompute(waveLaneBootDeps{}); err != nil || h != nil || len(missing) != 1 {
+		// Nil boot + nil log with isolated empty env constructs uncached runtime without panicking.
+		if h, missing, err := wireEvidencePGCompute(waveLaneBootDeps{Getenv: bootEnv(nil)}); err != nil || h != nil || len(missing) != 1 {
 			t.Fatalf("nil deps PG = (%v, %v, %v), want missing apiKey", h, missing, err)
 		}
-		if h, missing, err := wireEvidenceBundleCompute(waveLaneBootDeps{}); err != nil || h != nil || len(missing) != 1 {
+		if h, missing, err := wireEvidenceBundleCompute(waveLaneBootDeps{Getenv: bootEnv(nil)}); err != nil || h != nil || len(missing) != 1 {
 			t.Fatalf("nil deps bundle = (%v, %v, %v), want missing apiKey", h, missing, err)
+		}
+		if _, g, l := normalizeEvidenceDeps(waveLaneBootDeps{}); g == nil || l == nil {
+			t.Fatalf("normalizeEvidenceDeps(zero): getenvNil=%t logNil=%t, want both non-nil", g == nil, l == nil)
 		}
 	})
 }

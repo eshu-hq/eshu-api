@@ -4,14 +4,14 @@ Census and architecture record for the four `evidence` D4-wave routes
 (`eshu-hq/eshu-api#221`, `#222`, `#223`, `#409`; epic `#69`), taken
 against Wave 1 HEAD `d8348dbc`.
 
-Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.0`,
-`github.com/eshu-hq/eshu/go` `v0.0.0-20261205165236-2a7f38a1b7d7`.
+Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.1`,
+`github.com/eshu-hq/eshu/go` `v0.0.0-20261205232949-4670f146b535`.
 Upstream paths below (`pin:`) are under `internal/` of that module unless
 noted otherwise.
 
 ## Route classification and store topology
 
-All four routes are mounted by `coreserve.NewCoreServeMux` at `v0.9.0`
+All four routes are mounted by `coreserve.NewCoreServeMux` at `v0.9.1`
 and are pure reads (zero writes, zero transactions, zero audit appends).
 They split into two cleanly separated store classes behind independent
 per-route flags (all default OFF):
@@ -133,7 +133,7 @@ All four routes sit behind the untouched `d4ReadGate` (`api/d4_family_terminal.g
 | Shared-key Bearer | forward (`viaNative`) | local compute (`viaNative`), zero core contact |
 | Non-key Bearer (scoped token, OIDC) | explicit relay (`viaRelay`), core judges | explicit relay (`viaRelay`), core judges |
 | Session cookie (`eshu_session`, `__Host-eshu_session`) without Bearer | explicit relay (`viaRelay`), core judges | explicit relay (`viaRelay`), core judges |
-| No credential, junk cookie, or empty server `ESHU_API_KEY` | dest `401`, zero core contact | dest `401`, zero core contact |
+| No credential, junk cookie, or empty server `ESHU_API_KEY` | dest `401` externally at `d4ReadGate`, zero core contact | dest `401` externally at `d4ReadGate`, zero core contact (empty server `ESHU_API_KEY` also leaves the lane unwired, with local `503 backend_unavailable` applying only to direct terminal calls) |
 
 **`#69` shared-key identity-lookup / zero-audit carve-out:** both evidence
 muxes mount `ScopedTokenResolver: nil` and `GovernanceAudit: nil`. No
