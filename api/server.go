@@ -259,6 +259,7 @@ type Server struct {
 	compare                      compareLane                             // compare compute lane, zero value off (api/compare_compute.go)
 	services                     servicesLane                            // services compute lane, zero value off (api/services_compute.go)
 	componentExtensions          componentExtensionsLane                 // component-extensions compute lane, zero value off (api/component_extensions_compute.go)
+	replatforming                replatformingLane                       // replatforming compute lane, zero value off (api/replatforming_compute.go)
 	waveCompute                  waveComputeHost                         // Wave 2 flag-gated local compute lanes (api/wave_compute_lanes.go); zero value: every lane OFF.
 	g2Compute                    g2PureComputeHost                       // Storeless G2 local compute lanes (api/g2_compute.go); zero value: both lanes OFF.
 	collectorExtractionReadiness collectorExtractionReadinessComputeHost // Storeless collector-extraction-readiness compute lane (api/collector_extraction_readiness_compute.go); zero value: OFF.

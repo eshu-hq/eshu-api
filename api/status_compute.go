@@ -164,7 +164,9 @@ func (s *Server) WithStatusGraphReady(ready bool) *Server {
 // (api/status_graph_compute.go); an entry a findings family
 // selector claims takes that family's flag switch
 // (api/findings_lanes.go: the five secrets/IAM GETs, four PG-only
-// and posture-summary PG plus graph);
+// and posture-summary PG plus graph); the four replatforming routes
+// take replatformingTerminal (api/replatforming_compute.go: PG-only,
+// 0 Neo4j);
 // every other entry — #282 answer-narration (deferred on the
 // NarrationPosture export) included — keeps the W8a core forward.
 func (s *Server) w8aWaveTerminal(entry w8aRoute) http.HandlerFunc {
@@ -177,6 +179,9 @@ func (s *Server) w8aWaveTerminal(entry w8aRoute) http.HandlerFunc {
 		return s.semanticSearchTerminal()
 	default:
 		if routed := s.findingsTerminal(entry.Path); routed != nil {
+			return routed
+		}
+		if routed := s.replatformingTerminal(entry.Path); routed != nil {
 			return routed
 		}
 		if routed := s.w8aWaveComputeTerminal(entry); routed != nil {

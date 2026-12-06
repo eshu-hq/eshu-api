@@ -5,10 +5,12 @@ W8a routes (`eshu-hq/eshu-api#256`, `#435`, `#436`, `#437`; epic `#69`),
 taken against `eshu-api` `origin/main` `bb1affed`. At that pin all four
 routes forward to the core origin via `w8aWave` (`api/w8a_wave.go:120-123`,
 `Family: "iac"`, `Serve: w8aServeGated`) behind `w8aReadGate`
-(`api/w8a_terminate.go:126`) and `w8aWaveTerminal` (`api/status_compute.go:170-187`).
+(`api/w8a_terminate.go:126`) and `w8aWaveTerminal` (`api/status_compute.go:172-192`).
 
-Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.0`,
-`github.com/eshu-hq/eshu/go` `v0.0.0-20261205165236-2a7f38a1b7d7`.
+Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.1`,
+`github.com/eshu-hq/eshu/go` `v0.0.0-20261205232949-4670f146b535`
+(re-verified after `#779` from initial `v0.9.0` / `2a7f38a1b7d7` census;
+the 2-table / 14-column grant manifest is unchanged).
 Upstream paths below (`pin:`) are under `internal/` of that module unless
 noted otherwise.
 
@@ -47,7 +49,7 @@ or `h.Graph` (`pin: query/serve_router.go:209-216`).
   - `poolbudget`: authorized as part of the 23 -> 27 expansion (`+2` via
     `ReplatformingReadConns = 2`; combined 27-consumer `PrimaryDefaultDemand() = 81 <= 124`
     on 1+1 ops-qa and `<= 82` on 2+1).
-  - Routing: `replatformingTerminal` in `w8aWaveTerminal` (`api/status_compute.go:170-187`)
+  - Routing: `replatformingTerminal` in `w8aWaveTerminal` (`api/status_compute.go:172-192`)
     dispatching to `api/replatforming_compute.go` (`w8aWave` and `w8aReadGate`
     byte-identical).
   - Mux deps: PG-only (`Graph: nil`), `Getenv: func(string) string { return "" }`,
@@ -82,7 +84,7 @@ Exact grant manifest (`internal/replatformingread.Grants()`):
 
 ## 5. Digest pin set (`internal/replatformingread/grants_pin_test.go`)
 
-Pin `coreserve v0.9.0`, `eshu/go v0.0.0-20261205165236-2a7f38a1b7d7`, and
+Pin `coreserve v0.9.1`, `eshu/go v0.0.0-20261205232949-4670f146b535`, and
 SHA-256 digests of:
 - `internal/query/iac/` (24 directly reachable non-test `.go` files, or all 36 non-test `.go` files under a whole-package directory completeness guard)
 - `internal/storage/postgres/aws_cloud_runtime_drift_selectors.go`
@@ -98,3 +100,13 @@ SHA-256 digests of:
 
 Unset `ESHU_API_REPLATFORMING_COMPUTE`; all four routes return to
 `serveW8aTerminated` with zero DB/schema changes.
+
+## 7. Post-`#778` Pool-Budget Reconciliation
+
+At initial census (`bb1affed`), `internal/poolbudget` summed 23 primary-line
+consumers (`PrimaryDefaultDemand() = 73`). Merged `#778` (`evidenceread`
+plus pre-allocated `cloud_read` / `infra_read`) added 3 consumers (+6
+defaults, bringing main to 26 consumers / `79` demand). Landing
+`replatforming_read` (`ReplatformingReadConns = 2`) brings the registry
+to 27 consumers with `PrimaryDefaultDemand() = 81` (`<= 124` on `1+1`,
+43 spare; `<= 82` on `2+1`, 1 spare).

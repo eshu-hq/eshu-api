@@ -132,6 +132,9 @@ type boot struct {
 	// by the first Wave 5 lane when no earlier lane installed one, so
 	// subsequent Wave 5 lanes reuse it instead of installing a duplicate.
 	wave5Telemetry *telemetry
+	// replatformingReader holds the primary-pinned PG reader runtime for
+	// the Wave 2B replatforming lane (#256, #435, #436, #437).
+	replatformingReader *replatformingReaderRuntime
 	// g2PureTel is the OTEL telemetry used by the storeless G2 local
 	// compute lanes (#312, #445), either reused from an earlier lane or
 	// owned by this boot.
