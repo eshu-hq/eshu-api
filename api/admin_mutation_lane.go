@@ -107,7 +107,19 @@ const (
 	// adminMutationWriteHeadroom matches serverWriteTimeout (45s) minus
 	// dispatchTimeout (30s) so socket writes have room beyond execution.
 	adminMutationWriteHeadroom = 15 * time.Second
+	// AdminMutationLongWriteDeadline is the derived socket write bound
+	// (360s execution + 15s write headroom) for long-running ledger mutations
+	// (#327 recover-generations, #328 refinalize, #333 repository-retirements).
+	AdminMutationLongWriteDeadline = adminMutationLongWriteBudget + adminMutationWriteHeadroom
 )
+
+// AdminMutationLongWriteEnabled reports whether any long-running admin mutation
+// compute lane (#327, #328, #333) is enabled in getenv.
+func AdminMutationLongWriteEnabled(getenv func(string) string) bool {
+	return AdminMutationComputeEnabled(AdminMutationRecoverGenerations, getenv) ||
+		AdminMutationComputeEnabled(AdminMutationRefinalize, getenv) ||
+		AdminMutationComputeEnabled(AdminMutationRepositoryRetirements, getenv)
+}
 
 func adminMutationWriteBudget(op AdminMutationOp) time.Duration {
 	switch op {

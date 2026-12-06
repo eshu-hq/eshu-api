@@ -127,6 +127,56 @@ func TestLoadDrainConfigFloorPinnedToTimeouts(t *testing.T) {
 	if minDrainBudget <= api.DeltaUnionRequestBudget {
 		t.Errorf("minDrainBudget %s must exceed the delta-union budget %s", minDrainBudget, api.DeltaUnionRequestBudget)
 	}
+	if minLongAdminMutationDrainBudget != 387*time.Second {
+		t.Errorf("minLongAdminMutationDrainBudget = %s, want 387s (10s read + 375s write + 2s finalize)", minLongAdminMutationDrainBudget)
+	}
+}
+
+// TestLoadDrainConfigEnforcesLongAdminMutationFloor pins that enabling any of
+// the three 360s admin-mutation lanes (#327, #328, #333) enforces the derived
+// 387s drain floor at boot (refusing the 60s default and 386s, accepting 387s+).
+func TestLoadDrainConfigEnforcesLongAdminMutationFloor(t *testing.T) {
+	t.Parallel()
+
+	longFlags := []string{
+		api.AdminMutationComputeEnvVar(api.AdminMutationRecoverGenerations),
+		api.AdminMutationComputeEnvVar(api.AdminMutationRefinalize),
+		api.AdminMutationComputeEnvVar(api.AdminMutationRepositoryRetirements),
+	}
+	for _, flag := range longFlags {
+		t.Run(flag+"/refuses_default_60s", func(t *testing.T) {
+			t.Parallel()
+			_, err := loadDrainConfig(drainEnv(map[string]string{flag: "1"}))
+			if err == nil || !strings.Contains(err.Error(), drainBudgetEnvVar) || !strings.Contains(err.Error(), "6m27s") {
+				t.Fatalf("loadDrainConfig(%s=1, default 60s) = %v, want refusal naming 6m27s floor", flag, err)
+			}
+		})
+		t.Run(flag+"/refuses_386s", func(t *testing.T) {
+			t.Parallel()
+			_, err := loadDrainConfig(drainEnv(map[string]string{flag: "1", drainBudgetEnvVar: "386s"}))
+			if err == nil || !strings.Contains(err.Error(), drainBudgetEnvVar) {
+				t.Fatalf("loadDrainConfig(%s=1, 386s) = %v, want refusal", flag, err)
+			}
+		})
+		t.Run(flag+"/accepts_387s_and_390s", func(t *testing.T) {
+			t.Parallel()
+			for _, raw := range []string{"387s", "390s"} {
+				cfg, err := loadDrainConfig(drainEnv(map[string]string{flag: "1", drainBudgetEnvVar: raw}))
+				if err != nil {
+					t.Fatalf("loadDrainConfig(%s=1, %s) error = %v", flag, raw, err)
+				}
+				if cfg.budget < minLongAdminMutationDrainBudget {
+					t.Fatalf("budget = %s, want >= %s", cfg.budget, minLongAdminMutationDrainBudget)
+				}
+			}
+		})
+	}
+
+	// Non-long admin mutations keep the standard 60s default.
+	replayFlag := api.AdminMutationComputeEnvVar(api.AdminMutationReplay)
+	if cfg, err := loadDrainConfig(drainEnv(map[string]string{replayFlag: "1"})); err != nil || cfg.budget != defaultDrainBudget {
+		t.Fatalf("loadDrainConfig(%s=1) = (%+v, %v), want 60s default", replayFlag, cfg, err)
+	}
 }
 
 // TestRunRefusesBadDrainBudgetBeforeServing pins the boot refusal end

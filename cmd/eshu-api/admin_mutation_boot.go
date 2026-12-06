@@ -155,7 +155,9 @@ func wireAdminMutationLane(srv *api.Server, op api.AdminMutationOp, wirer adminM
 			missing = []string{"operation handler (wirer returned none)"}
 		}
 		if len(missing) == 0 {
-			srv.WithAdminMutationHandler(op, wrapCoreAuthWithUnified(deps.UnifiedAuth, handler))
+			// Route-level s.requireAuthGate already runs coreserve.WrapCoreAuth
+			// once under unified auth, so pass handler directly without double-wrapping.
+			srv.WithAdminMutationHandler(op, handler)
 			log.Info("admin mutation lane wired", "operation", string(op), "flag", flag)
 			return nil
 		}

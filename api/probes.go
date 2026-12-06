@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"net/http"
 	"time"
@@ -110,7 +111,12 @@ func (s *Server) checkReadyContext(ctx context.Context) (bool, string) {
 	}
 	if s.unifiedAuth && s.localReadyCheck != nil {
 		if err := s.localReadyCheck(ctx); err != nil {
-			return false, dispatchFailureReason(err)
+			reason := dispatchFailureReason(err)
+			slog.WarnContext(ctx, "eshu-api local readiness check failed",
+				slog.String("reason", reason),
+				slog.String("err", err.Error()),
+			)
+			return false, reason
 		}
 	}
 	if s.core == nil && s.unifiedAuth {

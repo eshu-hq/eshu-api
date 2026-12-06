@@ -15,6 +15,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 )
@@ -310,5 +313,67 @@ func TestAdminMutationBootUnifiedAuthPreparesWithNilAuthContext(t *testing.T) {
 	}
 	if rec := bootMutationServe(srv); rec.Code != http.StatusOK || !wiredCalled.Load() {
 		t.Fatalf("unified replay mutation = %d (wiredCalled=%v), want 200 and wired", rec.Code, wiredCalled.Load())
+	}
+}
+
+type adminMutationCountingSessionResolver struct {
+	calls atomic.Int32
+}
+
+func (r *adminMutationCountingSessionResolver) ResolveBrowserSession(_ context.Context, _, _ string, _ bool, _ time.Time) (coreserve.AuthContext, bool, error) {
+	r.calls.Add(1)
+	return coreserve.AuthContext{
+		Mode:        coreserve.AuthModeBrowserSession,
+		TenantID:    "tenant-1",
+		WorkspaceID: "ws-1",
+		AllScopes:   true,
+	}, true, nil
+}
+
+// TestAdminMutationUnifiedAuthResolvesOnce pins the single-gate invariant on
+// admin mutations under ESHU_API_UNIFIED_AUTH: route-level requireAuthGate
+// runs coreserve.WrapCoreAuth once, so the browser-session resolver is called
+// exactly once per request instead of twice.
+func TestAdminMutationUnifiedAuthResolvesOnce(t *testing.T) {
+	t.Parallel()
+
+	resolver := &adminMutationCountingSessionResolver{}
+	unified := &unifiedAuthBoot{
+		apiKey:   "key",
+		sessions: resolver,
+		scoped: coreserve.ScopedTokenAuth{
+			EnforcementConfigured: true,
+		},
+	}
+	var handlerSawMode coreserve.AuthMode
+	wirers := map[api.AdminMutationOp]adminMutationWirer{
+		api.AdminMutationReplay: func(_ adminMutationBootDeps) (http.Handler, []string, error) {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if authCtx, ok := coreserve.AuthContextFromContext(r.Context()); ok {
+					handlerSawMode = authCtx.Mode
+				}
+				w.WriteHeader(http.StatusOK)
+			}), nil, nil
+		},
+	}
+	srv := api.NewServer("", "key").
+		WithUnifiedAuth(true).
+		WithUnifiedAuthDeps(unified.coreServeDeps())
+	if err := applyAdminMutationLanes(srv, replayOn(nil).get, wirers, adminMutationBootDeps{UnifiedAuth: unified}, nil); err != nil {
+		t.Fatalf("applyAdminMutationLanes error = %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v0/admin/replay", strings.NewReader(`{}`))
+	req.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "sess-tok"})
+	req.Header.Set("X-Eshu-CSRF", "csrf-tok")
+	rec := httptest.NewRecorder()
+	srv.Handler(api.DefaultV0Sunset).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body=%s)", rec.Code, rec.Body.String())
+	}
+	if got := resolver.calls.Load(); got != 1 {
+		t.Fatalf("ResolveBrowserSession called %d times, want exactly 1", got)
+	}
+	if handlerSawMode != coreserve.AuthModeBrowserSession {
+		t.Fatalf("handler AuthContext.Mode = %q, want %q", handlerSawMode, coreserve.AuthModeBrowserSession)
 	}
 }
