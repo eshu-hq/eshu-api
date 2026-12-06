@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -161,21 +162,25 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 	t.Run("missing APIKey fails closed without reading findings or otel", func(t *testing.T) {
 		t.Parallel()
 		telCalled := false
-		b := &boot{findingsReader: &findingsReaderRuntime{}}
+		env := &recordingEnv{vars: map[string]string{
+			findingsread.DSNEnv: "postgres://findings:pw@127.0.0.1:5432/eshu",
+		}}
+		b := &boot{}
+		b.findingsReader = newFindingsReaderRuntime(b, api.NewServer("http://127.0.0.1:1", ""), env.get, slog.New(slog.DiscardHandler))
 		b.findingsReader.open = func(findingsread.Config, findingsread.OpenOptions) (*sql.DB, error) {
 			t.Fatal("open must not be called when APIKey is empty")
 			return nil, nil
 		}
 		h, missing, err := wireSemanticCodeHintsCompute(waveLaneBootDeps{
 			Boot:   b,
-			Getenv: bootEnv(nil),
+			Getenv: env.get,
 			buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
 				telCalled = true
 				return nil, nil
 			},
 		})
-		if err != nil || h != nil || len(missing) == 0 || telCalled {
-			t.Fatalf("got h=%v missing=%v err=%v telCalled=%v, want unwired missing without touching reader/otel", h, missing, err, telCalled)
+		if err != nil || h != nil || !slices.Equal(missing, []string{"enforcement source (shared key)"}) || telCalled || slices.Contains(env.read, findingsread.DSNEnv) {
+			t.Fatalf("got h=%v missing=%v err=%v telCalled=%v read=%v, want enforcement-source missing without reading DSN/otel", h, missing, err, telCalled, env.read)
 		}
 	})
 
