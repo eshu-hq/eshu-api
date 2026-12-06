@@ -100,7 +100,7 @@ func (s *Server) serveAdminReplayEventsTerminated(w http.ResponseWriter, r *http
 // permanent 503 when no core origin is configured, so the
 // unconfigured edge keeps the wave behavior bit for bit.
 func (s *Server) serveAdminReplayEventsTerminatedAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
@@ -113,7 +113,7 @@ func (s *Server) serveAdminReplayEventsTerminatedAs(w http.ResponseWriter, r *ht
 	// root (see api/d3_terminate.go): one trust root for the admin
 	// read family until D8 resolves per-class handling.
 	family := classifyFamily(r.URL.Path)
-	if !authorizeD3SharedKey(allScopes) {
+	if !s.unifiedAuth && !authorizeD3SharedKey(allScopes) {
 		if tel := s.telemetry; tel != nil {
 			tel.observeAuthorizer(family, decisionDeny)
 		}

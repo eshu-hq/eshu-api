@@ -73,7 +73,7 @@ func wireInvestigationWorkflowsLaneWith(deps waveLaneBootDeps, buildMux investig
 		return nil, nil, fmt.Errorf("investigation workflows compute: %s=%q in eshu-api's environment; the local lane answers as the %s profile only (unset it or set %s)",
 			investigationWorkflowsQueryProfileEnv, profile, investigationWorkflowsQueryProfile, investigationWorkflowsQueryProfile)
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	tel, owned, err := deps.waveTelemetry()
@@ -84,7 +84,7 @@ func wireInvestigationWorkflowsLaneWith(deps waveLaneBootDeps, buildMux investig
 	if tel != nil {
 		instruments = tel.instruments
 	}
-	mux, err := buildMux(coreserve.CoreServeDeps{
+	mux, err := newUnifiedMuxBuilder(deps.unifiedAuth(), buildMux)(coreserve.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
 		GraphVerify:               nil,

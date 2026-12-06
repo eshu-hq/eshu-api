@@ -135,7 +135,7 @@ func buildEvidencePGHandler(deps waveLaneBootDeps, newMux func(coreserve.CoreSer
 		return nil, nil, fmt.Errorf("%s=%q in eshu-api's environment; the evidence lane answers as the %s profile only (unset it or set %s)",
 			contentQueryProfileEnv, strings.TrimSpace(profile), evidenceQueryProfile, evidenceQueryProfile)
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	reader, missing, err := evidenceReaderFor(deps)
@@ -148,7 +148,7 @@ func buildEvidencePGHandler(deps waveLaneBootDeps, newMux func(coreserve.CoreSer
 	if reader == nil || reader.DB == nil {
 		return nil, []string{"evidence reader (source returned none)"}, nil
 	}
-	mux, err := newMux(coreserve.CoreServeDeps{
+	mux, err := newUnifiedMuxBuilder(deps.unifiedAuth(), newMux)(coreserve.CoreServeDeps{
 		DB:                        reader.DB,
 		Graph:                     nil,
 		GraphDriven:               false,
@@ -174,7 +174,7 @@ func buildEvidenceBundleHandler(deps waveLaneBootDeps, newMux func(coreserve.Cor
 		return nil, nil, fmt.Errorf("%s=%q in eshu-api's environment; the evidence bundle lane answers as the %s profile only (unset it or set %s)",
 			contentQueryProfileEnv, strings.TrimSpace(profile), evidenceQueryProfile, evidenceQueryProfile)
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	var readerSrc statusReaderSource
@@ -199,7 +199,7 @@ func buildEvidenceBundleHandler(deps waveLaneBootDeps, newMux func(coreserve.Cor
 		missing = append(missing, graphMissing...)
 		return nil, missing, nil
 	}
-	mux, err := newMux(coreserve.CoreServeDeps{
+	mux, err := newUnifiedMuxBuilder(deps.unifiedAuth(), newMux)(coreserve.CoreServeDeps{
 		DB:                        reader.DB,
 		Graph:                     graph,
 		GraphBackend:              coreserve.GraphBackendNeo4j,

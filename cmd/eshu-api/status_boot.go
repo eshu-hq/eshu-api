@@ -139,7 +139,7 @@ func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiK
 	if askBuild == nil || !askBuild.built {
 		askBuild = buildAskDirect(getenv, apiKey, log, askBuilder)
 	}
-	mux, err := buildStatusMuxGraphWithAsk(scoped, getenv, apiKey, db, graph, instruments, askBuild, log)
+	mux, err := buildStatusMuxGraphWithAskUnified(chains.unifiedAuth(), scoped, getenv, apiKey, db, graph, instruments, askBuild, log)
 	if err != nil {
 		return err
 	}
@@ -212,6 +212,10 @@ func buildStatusMuxGraph(scoped *coreserve.ScopedTokenAuth, getenv func(string) 
 }
 
 func buildStatusMuxGraphWithAsk(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, askBuild *askBootBuild, log *slog.Logger) (http.Handler, error) {
+	return buildStatusMuxGraphWithAskUnified(nil, scoped, getenv, apiKey, db, graph, instruments, askBuild, log)
+}
+
+func buildStatusMuxGraphWithAskUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, askBuild *askBootBuild, log *slog.Logger) (http.Handler, error) {
 	var backend coreserve.GraphBackend
 	if graph != nil {
 		backend = coreserve.GraphBackend(graphread.RequiredBackend)
@@ -231,7 +235,7 @@ func buildStatusMuxGraphWithAsk(scoped *coreserve.ScopedTokenAuth, getenv func(s
 	if askBuild != nil && askBuild.built {
 		deps.NarrationPosture = askBuild.result.NarrationPosture()
 	}
-	mux, err := coreserve.NewCoreServeMux(deps)
+	mux, err := newCoreServeMuxWithUnified(unified, deps)
 	if err != nil {
 		return nil, fmt.Errorf("eshu-api: %s on: status library mux: %w", api.StatusComputeEnvVar, err)
 	}

@@ -40,7 +40,7 @@ func applyCodeComplexityCompute(srv *api.Server, getenv func(string) string, sou
 	}
 	handler := codeComplexityLaneHandler(stores)
 	if handler != nil {
-		srv.WithCodeComplexityHandler(handler)
+		srv.WithCodeComplexityHandler(wrapCoreAuthWithUnified(stores.unifiedAuth(), handler))
 	}
 	if len(missing) > 0 {
 		if handler == nil {

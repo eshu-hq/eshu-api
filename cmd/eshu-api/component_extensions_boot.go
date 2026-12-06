@@ -92,7 +92,7 @@ func applyComponentExtensionsComputeWith(b *boot, srv *api.Server, getenv func(s
 			return fmt.Errorf("eshu-api: component extensions compute: %s is set; coreserve v0.9.1 cannot mirror non-zero ComponentPolicy (unset %s or disable %s)", envVar, envVar, api.ComponentExtensionsComputeEnvVar)
 		}
 	}
-	if apiKey == "" {
+	if !laneEnforcementConfigured(b.unifiedAuthBoot(), apiKey) {
 		log.Error("component extensions compute is on but there is no shared key; library slot remains nil",
 			"flag", api.ComponentExtensionsComputeEnvVar,
 			"missing", "enforcement source (shared key)")
@@ -107,7 +107,7 @@ func applyComponentExtensionsComputeWith(b *boot, srv *api.Server, getenv func(s
 		instruments = tel.instruments
 	}
 	componentHome := strings.TrimSpace(getenv(componentHomeEnvVar))
-	mux, err := componentExtensionsMuxBuilder(componentExtensionsMuxDeps(componentHome, getenv, apiKey, instruments, log))
+	mux, err := newUnifiedMuxBuilder(b.unifiedAuthBoot(), componentExtensionsMuxBuilder)(componentExtensionsMuxDeps(componentHome, getenv, apiKey, instruments, log))
 	if err != nil {
 		if owned {
 			tel.shutdown(context.Background())

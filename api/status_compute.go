@@ -257,14 +257,14 @@ func (s *Server) serveStatusLocalAsAuth(w http.ResponseWriter, r *http.Request, 
 // touched — a graph-less mux would answer it with a degraded 200.
 func (s *Server) serveStatusLocalAsAuthNeeds(w http.ResponseWriter, r *http.Request, allScopes bool, needsStore bool, needsGraph bool, authorize func(bool) bool, denyMessage string) {
 	start := time.Now()
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
 		return
 	}
 	family := classifyFamily(r.URL.Path)
-	if !authorize(allScopes) {
+	if !s.unifiedAuth && !authorize(allScopes) {
 		if tel := s.telemetry; tel != nil {
 			tel.observeAuthorizer(family, decisionDeny)
 		}

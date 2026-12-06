@@ -10,8 +10,6 @@ import (
 	"os"
 	"strings"
 	"time"
-
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // Dead-code-investigate flag-gated local compute (satellite
@@ -138,14 +136,14 @@ func (s *Server) serveDeadCodeInvestigateLocal(w http.ResponseWriter, r *http.Re
 // core's own fixed-message error.
 func (s *Server) serveDeadCodeInvestigateLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	start := time.Now()
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
 		return
 	}
 	family := classifyFamily(r.URL.Path)
-	if !authorizeDeadCodeSharedKey(allScopes) {
+	if !s.unifiedAuth && !authorizeDeadCodeSharedKey(allScopes) {
 		if tel := s.telemetry; tel != nil {
 			tel.observeAuthorizer(family, decisionDeny)
 		}
@@ -167,7 +165,7 @@ func (s *Server) serveDeadCodeInvestigateLocalAs(w http.ResponseWriter, r *http.
 	defer cancel()
 	sw := &deadCodeInvestigateLocalStatusWriter{ResponseWriter: w}
 	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
-		s.deadCodeInvestigateHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+		s.deadCodeInvestigateHandler.ServeHTTP(sw, r.WithContext(s.withLegacySharedAuthContext(ctx)))
 	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// The library returned without writing after the request

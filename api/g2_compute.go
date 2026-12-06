@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -139,14 +138,14 @@ func (s *Server) serveVisualizationsDeriveLocalAs(w http.ResponseWriter, r *http
 
 func (s *Server) serveG2LocalLibrary(w http.ResponseWriter, r *http.Request, allScopes bool, method, route string, library http.Handler) {
 	start := time.Now()
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
 		return
 	}
 	family := classifyFamily(r.URL.Path)
-	if !authorizeG2SharedKey(allScopes) {
+	if !s.unifiedAuth && !authorizeG2SharedKey(allScopes) {
 		if tel := s.telemetry; tel != nil {
 			tel.observeAuthorizer(family, decisionDeny)
 		}
@@ -167,7 +166,7 @@ func (s *Server) serveG2LocalLibrary(w http.ResponseWriter, r *http.Request, all
 			"eshu-api: local compute library is not configured for "+route)
 		s.fileCodeFlowLocalOutcome(r, sw, time.Since(start))
 	default:
-		localReq := r.WithContext(coreserve.ContextWithSharedAuthContext(r.Context()))
+		localReq := r.WithContext(s.withLegacySharedAuthContext(r.Context()))
 		s.serveBoundedLibrary(w, localReq, route, library)
 	}
 }

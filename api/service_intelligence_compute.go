@@ -10,8 +10,6 @@ import (
 	"os"
 	"strings"
 	"time"
-
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // Service intelligence report flag-gated local compute (epic #69, issue #280,
@@ -166,14 +164,14 @@ func (s *Server) serveServiceIntelligenceReportLocal(w http.ResponseWriter, r *h
 // request budget.
 func (s *Server) serveServiceIntelligenceReportLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	start := time.Now()
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
 		return
 	}
 	family := classifyFamily(r.URL.Path)
-	if !authorizeLeafBSharedKey(allScopes) {
+	if !s.unifiedAuth && !authorizeLeafBSharedKey(allScopes) {
 		if tel := s.telemetry; tel != nil {
 			tel.observeAuthorizer(family, decisionDeny)
 		}
@@ -200,7 +198,7 @@ func (s *Server) serveServiceIntelligenceReportLocalAs(w http.ResponseWriter, r 
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), s.serviceIntelligenceReportRequestBudget())
 	defer cancel()
-	localReq := r.WithContext(coreserve.ContextWithSharedAuthContext(ctx))
+	localReq := r.WithContext(s.withLegacySharedAuthContext(ctx))
 	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
 		lane.library.ServeHTTP(sw, localReq)
 	})

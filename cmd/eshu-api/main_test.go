@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -366,5 +367,27 @@ func TestHandlerAuthComputeBadDSNFailsBoot(t *testing.T) {
 	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if _, err := testHandler(t, srv); err == nil {
 		t.Fatal("build() error = nil, want a boot refusal on an unreachable auth reader DSN")
+	}
+}
+
+// TestInitDefaultLoggerSetsJSONDefault pins #718: initializing the process
+// logger installs a JSON handler as slog.Default so libraries calling
+// slog.Default emit structured JSON records instead of plain text.
+func TestInitDefaultLoggerSetsJSONDefault(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	var buf bytes.Buffer
+	got := initDefaultLogger(&buf)
+	if got == nil {
+		t.Fatal("initDefaultLogger() returned nil")
+	}
+	slog.Default().Info("default json check", "component", "test")
+	var decoded map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &decoded); err != nil {
+		t.Fatalf("slog.Default output is not valid JSON (%q): %v", buf.String(), err)
+	}
+	if decoded["msg"] != "default json check" || decoded["component"] != "test" || decoded["level"] != "INFO" {
+		t.Fatalf("decoded JSON log = %#v, want msg/component/level fields", decoded)
 	}
 }

@@ -6,8 +6,6 @@ package api
 import (
 	"net/http"
 	"time"
-
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 const (
@@ -62,14 +60,14 @@ func (s *Server) serveServiceReportComposeLocal(w http.ResponseWriter, r *http.R
 
 func (s *Server) serveServiceReportComposeLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	start := time.Now()
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
 		return
 	}
 	family := classifyFamily(r.URL.Path)
-	if !authorizeLeafBSharedKey(allScopes) {
+	if !s.unifiedAuth && !authorizeLeafBSharedKey(allScopes) {
 		if tel := s.telemetry; tel != nil {
 			tel.observeAuthorizer(family, decisionDeny)
 		}
@@ -93,7 +91,7 @@ func (s *Server) serveServiceReportComposeLocalAs(w http.ResponseWriter, r *http
 			"eshu-api: local compute library is not configured for "+serviceReportComposePath)
 		s.fileCodeFlowLocalOutcome(r, sw, time.Since(start))
 	default:
-		localReq := r.WithContext(coreserve.ContextWithSharedAuthContext(r.Context()))
+		localReq := r.WithContext(s.withLegacySharedAuthContext(r.Context()))
 		s.serveBoundedLibrary(w, localReq, serviceReportComposePath, s.serviceReport.library)
 	}
 }

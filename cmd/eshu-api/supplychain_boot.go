@@ -102,7 +102,7 @@ func applySupplyChainComputeChained(srv *api.Server, getenv func(string) string,
 	} else {
 		db, instruments = reader.DB, reader.Instruments
 	}
-	mux, err := buildSupplyChainMux(scoped, getenv, apiKey, db, instruments, log)
+	mux, err := buildSupplyChainMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, db, instruments, log, api.SupplyChainComputeEnvVar)
 	if err != nil {
 		return err
 	}
@@ -128,9 +128,17 @@ func applySupplyChainComputeChained(srv *api.Server, getenv func(string) string,
 // is never built. Not safe for concurrent use; the boot is
 // sequential.
 type supplyChainChainSource struct {
-	built  bool
-	scoped *coreserve.ScopedTokenAuth
-	err    error
+	unified *unifiedAuthBoot
+	built   bool
+	scoped  *coreserve.ScopedTokenAuth
+	err     error
+}
+
+func (c *supplyChainChainSource) unifiedAuth() *unifiedAuthBoot {
+	if c == nil {
+		return nil
+	}
+	return c.unified
 }
 
 // supplyChainChain returns the shared chain through chains when
@@ -138,6 +146,10 @@ type supplyChainChainSource struct {
 // lane in a build refusal: the first ON lane to ask builds, so a
 // broken registry refuses under that lane's flag.
 func supplyChainChain(chains *supplyChainChainSource, getenv func(string) string, apiKey string, log *slog.Logger, flag string) (*coreserve.ScopedTokenAuth, error) {
+	if chains != nil && chains.unified != nil {
+		cp := chains.unified.scoped
+		return &cp, nil
+	}
 	if chains == nil {
 		return buildSupplyChainChainForFlag(getenv, apiKey, log, flag)
 	}
@@ -227,7 +239,11 @@ func buildSupplyChainMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) 
 // probed writer pool for the upsert) and in which flag a mux-build
 // failure refuses under.
 func buildSupplyChainMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	return buildSupplyChainMuxForFlagUnified(nil, scoped, getenv, apiKey, db, instruments, log, flag)
+}
+
+func buildSupplyChainMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		Getenv:                    supplyChainGateGetenv(getenv),

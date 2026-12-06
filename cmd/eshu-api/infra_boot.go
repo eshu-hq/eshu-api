@@ -103,6 +103,11 @@ func infraRuntimeFor(deps waveLaneBootDeps) *infraLaneRuntime {
 		return rt
 	}
 	rt := newInfraLaneRuntime()
+	if unified := deps.unifiedAuth(); unified != nil {
+		rt.buildMux = func(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+			return buildInfraMuxWithUnified(unified, getenv, apiKey, db, graph, instruments, log)
+		}
+	}
 	infraBootCache[wp] = rt
 	runtime.AddCleanup(deps.Boot, func(key weak.Pointer[boot]) {
 		infraBootMu.Lock()
@@ -198,7 +203,7 @@ func (rt *infraLaneRuntime) buildGraph(deps waveLaneBootDeps) (http.Handler, []s
 	if err := validateInfraQueryProfile(deps.Getenv); err != nil {
 		return nil, nil, err
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	query, graphReady, err := openInfraGraphQuery(deps.Graph)
@@ -228,7 +233,7 @@ func (rt *infraLaneRuntime) buildAggregate(deps waveLaneBootDeps) (http.Handler,
 	if err := validateInfraQueryProfile(deps.Getenv); err != nil {
 		return nil, nil, err
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	log := deps.Log
@@ -358,7 +363,19 @@ func buildInfraMux(
 	instruments *coreserve.Instruments,
 	log *slog.Logger,
 ) (http.Handler, error) {
-	mux, err := coreserve.NewCoreServeMux(infraMuxDeps(getenv, apiKey, db, graph, instruments, log))
+	return buildInfraMuxWithUnified(nil, getenv, apiKey, db, graph, instruments, log)
+}
+
+func buildInfraMuxWithUnified(
+	unified *unifiedAuthBoot,
+	getenv func(string) string,
+	apiKey string,
+	db *sql.DB,
+	graph coreserve.GraphQuery,
+	instruments *coreserve.Instruments,
+	log *slog.Logger,
+) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, infraMuxDeps(getenv, apiKey, db, graph, instruments, log))
 	if err != nil {
 		return nil, fmt.Errorf("infra library mux: %w", err)
 	}

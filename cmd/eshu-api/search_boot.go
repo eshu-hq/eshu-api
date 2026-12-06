@@ -30,6 +30,10 @@ type searchMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB
 // profile, enforces the provider-profiles guard, opens and probes searchread,
 // and mounts the pinned coreserve library mux over searchGateGetenv.
 func applySemanticSearchCompute(srv *api.Server, getenv func(string) string, apiKey string, source searchReaderSource, build searchMuxBuilder, log *slog.Logger) error {
+	return applySemanticSearchComputeUnified(srv, getenv, apiKey, source, build, nil, log)
+}
+
+func applySemanticSearchComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, source searchReaderSource, build searchMuxBuilder, unified *unifiedAuthBoot, log *slog.Logger) error {
 	if getenv == nil {
 		getenv = func(string) string { return "" }
 	}
@@ -47,7 +51,7 @@ func applySemanticSearchCompute(srv *api.Server, getenv func(string) string, api
 	if profile := getenv(searchQueryProfileEnv); !searchQueryProfileValid(profile) {
 		return fmt.Errorf("eshu-api: semantic search compute: %s=%q in eshu-api's environment; semantic search answers as the production profile only (unset it or set production, and run core-api on production)", searchQueryProfileEnv, profile)
 	}
-	if apiKey == "" {
+	if !laneEnforcementConfigured(unified, apiKey) {
 		log.Error("semantic search compute is on but there is no shared key; nothing opens and /api/v0/search/semantic answers 401",
 			"missing", "enforcement source (shared key)")
 		return nil
@@ -117,7 +121,17 @@ func searchGateGetenv(getenv func(string) string) func(string) string {
 }
 
 func buildSearchMux(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
-	mux, err := coreserve.NewCoreServeMux(searchMuxDeps(getenv, apiKey, db, instruments, log))
+	return buildSearchMuxWithUnified(nil, getenv, apiKey, db, instruments, log)
+}
+
+func searchMuxWithUnified(unified *unifiedAuthBoot) searchMuxBuilder {
+	return func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+		return buildSearchMuxWithUnified(unified, getenv, apiKey, db, instruments, log)
+	}
+}
+
+func buildSearchMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, searchMuxDeps(getenv, apiKey, db, instruments, log))
 	if err != nil {
 		return nil, fmt.Errorf("search library mux: %w", err)
 	}

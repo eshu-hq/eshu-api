@@ -60,7 +60,7 @@ func applyCodeVisualizeCompute(srv *api.Server, getenv func(string) string, sour
 	if err := coreserve.MountCodeVisualize(mux, coreserve.CodeCypherDeps{Neo4j: query}); err != nil {
 		return fmt.Errorf("eshu-api: code-visualize compute (%s): %w", api.CodeVisualizeComputeEnvVar, err)
 	}
-	srv.WithCodeVisualizeHandler(mux)
+	srv.WithCodeVisualizeHandler(wrapCoreAuthWithUnified(stores.unifiedAuth(), mux))
 	log.Info("code-visualize compute lane wired",
 		"flag", api.CodeVisualizeComputeEnvVar,
 		"request_budget_ms", api.CodeVisualizeRequestBudget.Milliseconds())

@@ -99,7 +99,7 @@ func wireRuntimeDeclarationsCompute(deps waveLaneBootDeps) (http.Handler, []stri
 		deps.Server.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(deps.unifiedAuth(), coreserve.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     runner,
 		Getenv:                    runtimeDeclarationsGateGetenv(),

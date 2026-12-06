@@ -88,7 +88,7 @@ func applyCodeownersCompute(srv *api.Server, getenv func(string) string, apiKey 
 			"missing", strings.Join(missing, ", "))
 	}
 	if graphReady && dbReady {
-		mux, err := buildCodeownersMuxForFlag(scoped, getenv, apiKey, reader.DB, query, reader.Instruments, log, api.CodeownersComputeEnvVar)
+		mux, err := buildCodeownersMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, reader.DB, query, reader.Instruments, log, api.CodeownersComputeEnvVar)
 		if err != nil {
 			return err
 		}
@@ -111,10 +111,14 @@ func codeownersGateGetenv() func(string) string {
 }
 
 func buildCodeownersMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	return buildCodeownersMuxForFlagUnified(nil, scoped, getenv, apiKey, db, graph, instruments, log, flag)
+}
+
+func buildCodeownersMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	if db == nil || graph == nil {
 		return nil, fmt.Errorf("eshu-api: %s on: codeowners library mux needs both the graph source and the reader pool", flag)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    codeownersGateGetenv(),

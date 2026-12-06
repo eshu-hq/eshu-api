@@ -6,6 +6,7 @@ package authwrite
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"sort"
@@ -235,5 +236,34 @@ func TestConnectDeadlineClassified(t *testing.T) {
 	var ce *ConnectError
 	if !errors.As(err, &ce) || ce.Reason() != adminwrite.ReasonTimeout {
 		t.Fatalf("err = %v (%+v)", err, ce)
+	}
+}
+
+func TestOpenWithWrapsConnector(t *testing.T) {
+	f := newFakePG(t, "f", "off", "off")
+	cfg, err := LoadConfig(envMap(map[string]string{
+		SessionDSNEnv: "postgres://u_pin:pw_pin@/db_pin?sslmode=disable&host=" + f.host(),
+	}))
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	var wrapped int
+	pools, err := OpenWith(cfg, func(inner driver.Connector) driver.Connector {
+		wrapped++
+		return inner
+	})
+	if err != nil {
+		t.Fatalf("OpenWith: %v", err)
+	}
+	t.Cleanup(func() { _ = pools.Close() })
+	if wrapped != 1 {
+		t.Fatalf("connector wrapper invoked %d times, want 1", wrapped)
+	}
+	db, ok := pools.DB(Session)
+	if !ok {
+		t.Fatal("Session pool missing")
+	}
+	if err := db.PingContext(context.Background()); err != nil {
+		t.Fatalf("PingContext: %v", err)
 	}
 }

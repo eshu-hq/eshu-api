@@ -154,14 +154,14 @@ func (s *Server) serveDependenciesLocal(w http.ResponseWriter, r *http.Request) 
 // request budget. The dispatch outcome is filed from the answer written.
 func (s *Server) serveDependenciesLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	start := time.Now()
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
 		return
 	}
 	family := classifyFamily(r.URL.Path)
-	if !authorizeW8bNarrowSharedKey(allScopes) {
+	if !s.unifiedAuth && !authorizeW8bNarrowSharedKey(allScopes) {
 		if tel := s.telemetry; tel != nil {
 			tel.observeAuthorizer(family, decisionDeny)
 		}

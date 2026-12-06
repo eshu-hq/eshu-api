@@ -36,7 +36,7 @@ func (s *server) applyPostWaveLanes(b *boot, srv *api.Server, graph *graphReadRu
 	if b != nil {
 		askBuild = b.askBuild
 	}
-	askDeferred := applyAskComputeBuilt(srv, os.Getenv, s.apiKey, askBuild, s.askBuilder(), s.log)
+	askDeferred := applyAskComputeBuiltUnified(srv, os.Getenv, s.apiKey, askBuild, s.askBuilder(), b.unifiedAuthBoot(), s.log)
 	// The codeowners lane (#205, Option 3A) rides dark behind
 	// ESHU_API_CODEOWNERS_COMPUTE. ON builds the codeowners library mux
 	// only when both the shared graph source and the probed codeowners
@@ -56,7 +56,7 @@ func (s *server) applyPostWaveLanes(b *boot, srv *api.Server, graph *graphReadRu
 	if b.servicesReader == nil {
 		b.servicesReader = newServicesReaderRuntime(b, srv, os.Getenv, s.log)
 	}
-	if err := applyServicesCompute(srv, os.Getenv, s.apiKey, graph, b.servicesReader.source, s.log); err != nil {
+	if err := applyServicesComputeUnified(srv, os.Getenv, s.apiKey, graph, b.servicesReader.source, b.unifiedAuthBoot(), s.log); err != nil {
 		return nil, err
 	}
 	return askDeferred, s.applyWave5Lanes(b, srv, graph)
@@ -76,10 +76,10 @@ func (s *server) applyWave5Lanes(b *boot, srv *api.Server, graph *graphReadRunti
 		b.replatformingReader = newReplatformingReaderRuntime(b, srv, os.Getenv, s.log)
 		src = b.replatformingReader.source
 	}
-	if err := applyReplatformingCompute(srv, os.Getenv, s.apiKey, src, s.log); err != nil {
+	if err := applyReplatformingComputeUnified(srv, os.Getenv, s.apiKey, src, b.unifiedAuthBoot(), s.log); err != nil {
 		return err
 	}
-	if err := applyEcosystemCompute(srv, os.Getenv, s.apiKey, graph, s.log); err != nil {
+	if err := applyEcosystemComputeUnified(srv, os.Getenv, s.apiKey, graph, b.unifiedAuthBoot(), s.log); err != nil {
 		return err
 	}
 	var cicdSrc cicdReaderSource
@@ -87,7 +87,7 @@ func (s *server) applyWave5Lanes(b *boot, srv *api.Server, graph *graphReadRunti
 		b.cicdReader = newCICDReaderRuntime(b, srv, os.Getenv, s.log)
 		cicdSrc = b.cicdReader.source
 	}
-	if err := applyCICDCompute(srv, os.Getenv, s.apiKey, cicdSrc, s.log); err != nil {
+	if err := applyCICDComputeUnified(srv, os.Getenv, s.apiKey, cicdSrc, b.unifiedAuthBoot(), s.log); err != nil {
 		return err
 	}
 	if err := applyServiceIntelligenceReportCompute(b, srv, os.Getenv, s.apiKey, graph, s.log); err != nil {
@@ -98,7 +98,7 @@ func (s *server) applyWave5Lanes(b *boot, srv *api.Server, graph *graphReadRunti
 		b.freshnessReader = newFreshnessReaderRuntime(b, srv, os.Getenv, s.log)
 		freshSrc = b.freshnessReader.source
 	}
-	if err := applyFreshnessCompute(srv, os.Getenv, s.apiKey, freshSrc, s.log); err != nil {
+	if err := applyFreshnessComputeUnified(srv, os.Getenv, s.apiKey, freshSrc, b.unifiedAuthBoot(), s.log); err != nil {
 		return err
 	}
 	// The entities lane (#220/#408) rides dark behind ESHU_API_ENTITIES_COMPUTE
@@ -108,7 +108,7 @@ func (s *server) applyWave5Lanes(b *boot, srv *api.Server, graph *graphReadRunti
 		b.entityReader = newEntityReaderRuntime(b, srv, os.Getenv, s.log)
 		entitySrc = b.entityReader.source
 	}
-	return applyEntitiesCompute(srv, os.Getenv, s.apiKey, graph, entitySrc, s.log)
+	return applyEntitiesComputeUnified(srv, os.Getenv, s.apiKey, graph, entitySrc, b.unifiedAuthBoot(), s.log)
 }
 
 func servicesReaderPerReplicaConns(b *boot) int {

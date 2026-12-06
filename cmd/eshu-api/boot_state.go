@@ -34,6 +34,9 @@ type boot struct {
 	// built (issue #508); nil with the flag off. Its g2 mux, when built,
 	// serves the auth-G2 routes (#514).
 	libraryAuth *libraryAuth
+	// unifiedAuth holds the shared P5 coreserve auth chain when
+	// ESHU_API_UNIFIED_AUTH is enabled; nil otherwise.
+	unifiedAuth *unifiedAuthBoot
 	// adminMutation is the admin mutation lane runtime (eshu-hq/eshu-api#336)
 	// when an ON lane opened its writer or audit pool; nil otherwise.
 	adminMutation *adminMutationRuntime

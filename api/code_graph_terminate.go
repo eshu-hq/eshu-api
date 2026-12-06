@@ -115,6 +115,10 @@ func (s *Server) serveCodeGraphTerminated(w http.ResponseWriter, r *http.Request
 // gate: no public carve-out exists in this lane.
 func (s *Server) codeGraphReadGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.unifiedAuth {
+			s.serveUnifiedGate(w, r, next)
+			return
+		}
 		if s.apiKey == "" {
 			WriteUnauthorized(w, r)
 			return

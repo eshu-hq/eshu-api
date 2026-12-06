@@ -65,7 +65,7 @@ func applyCodeDivergenceReportCompute(srv *api.Server, getenv func(string) strin
 		return fmt.Errorf("eshu-api: %s compute (%s): %w", name, api.CodeDivergenceReportComputeEnvVar, err)
 	}
 	if handler != nil {
-		srv.WithCodeDivergenceReportHandler(handler)
+		srv.WithCodeDivergenceReportHandler(wrapCoreAuthWithUnified(rt.unifiedAuth(), handler))
 	}
 	if len(missing) > 0 {
 		log.Error(name+" compute is on but the lane is unconfigured",

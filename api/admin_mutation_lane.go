@@ -99,6 +99,37 @@ func adminMutationRoute(op AdminMutationOp) (string, bool) {
 	return adminMutationTable[i].route, true
 }
 
+const (
+	// adminMutationLongWriteBudget is the 360s execution window for the
+	// long-running ledger mutations (#327 recover-generations, #328
+	// refinalize, #333 repository-retirements).
+	adminMutationLongWriteBudget = 360 * time.Second
+	// adminMutationWriteHeadroom matches serverWriteTimeout (45s) minus
+	// dispatchTimeout (30s) so socket writes have room beyond execution.
+	adminMutationWriteHeadroom = 15 * time.Second
+	// AdminMutationLongWriteDeadline is the derived socket write bound
+	// (360s execution + 15s write headroom) for long-running ledger mutations
+	// (#327 recover-generations, #328 refinalize, #333 repository-retirements).
+	AdminMutationLongWriteDeadline = adminMutationLongWriteBudget + adminMutationWriteHeadroom
+)
+
+// AdminMutationLongWriteEnabled reports whether any long-running admin mutation
+// compute lane (#327, #328, #333) is enabled in getenv.
+func AdminMutationLongWriteEnabled(getenv func(string) string) bool {
+	return AdminMutationComputeEnabled(AdminMutationRecoverGenerations, getenv) ||
+		AdminMutationComputeEnabled(AdminMutationRefinalize, getenv) ||
+		AdminMutationComputeEnabled(AdminMutationRepositoryRetirements, getenv)
+}
+
+func adminMutationWriteBudget(op AdminMutationOp) time.Duration {
+	switch op {
+	case AdminMutationRecoverGenerations, AdminMutationRefinalize, AdminMutationRepositoryRetirements:
+		return adminMutationLongWriteBudget
+	default:
+		return dispatchTimeout
+	}
+}
+
 // adminMutationOpForRoute returns the operation hosting route.
 func adminMutationOpForRoute(route string) (AdminMutationOp, bool) {
 	for _, entry := range adminMutationTable {
@@ -225,12 +256,12 @@ func (s *Server) serveAdminMutationLocal(w http.ResponseWriter, r *http.Request,
 	lane := s.adminMutation.lanes[mustAdminMutationIndex(op)]
 	inject := s.adminMutation.authContext
 	switch {
-	case s.core == nil:
+	case s.coreMissingForLocal():
 		result = adminMutationResultUnconfigured
 		writeError(sw, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
 		return
-	case lane.handler == nil || inject == nil:
+	case lane.handler == nil || (!s.unifiedAuth && inject == nil):
 		result = adminMutationResultUnconfigured
 		writeError(sw, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: admin mutation lane is not configured")
@@ -239,8 +270,15 @@ func (s *Server) serveAdminMutationLocal(w http.ResponseWriter, r *http.Request,
 	if tel := s.telemetry; tel != nil {
 		tel.observeAuthorizer(classifyFamily(r.URL.Path), decisionAllow)
 	}
+	budget := adminMutationWriteBudget(op)
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Now().Add(budget + adminMutationWriteHeadroom))
+	targetReq := r
+	if !s.unifiedAuth {
+		targetReq = r.WithContext(inject(r.Context()))
+	}
 	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
-		lane.handler.ServeHTTP(sw, r.WithContext(inject(r.Context())))
+		lane.handler.ServeHTTP(sw, targetReq)
 	})
 	result = adminMutationResultFor(sw.status)
 }

@@ -9,8 +9,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // SemanticSearchComputeEnvVar enables flag-gated local compute for #441
@@ -103,13 +101,13 @@ func (s *Server) serveSemanticSearchLocal(w http.ResponseWriter, r *http.Request
 
 func (s *Server) serveSemanticSearchLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	start := time.Now()
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode, semanticSearchOriginDownMessage)
 		return
 	}
 	family := classifyFamily(r.URL.Path)
-	if !authorizeW8aSharedKey(allScopes) {
+	if !s.unifiedAuth && !authorizeW8aSharedKey(allScopes) {
 		if tel := s.telemetry; tel != nil {
 			tel.observeAuthorizer(family, decisionDeny)
 		}
@@ -134,7 +132,7 @@ func (s *Server) serveSemanticSearchLocalAs(w http.ResponseWriter, r *http.Reque
 		ctx, cancel := context.WithTimeout(r.Context(), s.semanticSearch.budget())
 		defer cancel()
 		s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
-			s.semanticSearch.library.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+			s.semanticSearch.library.ServeHTTP(sw, r.WithContext(s.withLegacySharedAuthContext(ctx)))
 		})
 		if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			sw.Header().Set("Retry-After", semanticSearchBudgetRetryAfter)

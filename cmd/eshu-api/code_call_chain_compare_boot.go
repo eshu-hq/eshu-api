@@ -38,7 +38,7 @@ func applyCodeCallChainCompareCompute(srv *api.Server, getenv func(string) strin
 		return fmt.Errorf("eshu-api: code-graph call-chain compare compute (%s): %w", api.CodeCallChainCompareComputeEnvVar, err)
 	}
 	if handler := codeCallChainCompareLaneHandler(stores); handler != nil {
-		srv.WithCodeCallChainCompareHandler(handler)
+		srv.WithCodeCallChainCompareHandler(wrapCoreAuthWithUnified(stores.unifiedAuth(), handler))
 	} else if len(missing) == 0 {
 		// The lane builder refuses a nil graph with nil, and the
 		// mount refuses a nil mux the same way: a nil lane handler

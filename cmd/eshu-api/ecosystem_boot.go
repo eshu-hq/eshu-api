@@ -56,6 +56,10 @@ const (
 //     filtered empty Getenv, ScopedTokenResolver: nil,
 //     GovernanceAudit: nil, and wires graphReady=true.
 func applyEcosystemCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, log *slog.Logger) error {
+	return applyEcosystemComputeUnified(srv, getenv, apiKey, graph, nil, log)
+}
+
+func applyEcosystemComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, unified *unifiedAuthBoot, log *slog.Logger) error {
 	on := api.EcosystemComputeEnabled(getenv)
 	srv.WithEcosystemCompute(on)
 	if !on {
@@ -70,7 +74,7 @@ func applyEcosystemCompute(srv *api.Server, getenv func(string) string, apiKey s
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if apiKey == "" {
+	if !laneEnforcementConfigured(unified, apiKey) {
 		log.Error("ecosystem compute is on but the lane is unconfigured",
 			"flag", api.EcosystemComputeEnvVar,
 			"missing", "enforcement source (shared key)")
@@ -104,7 +108,7 @@ func applyEcosystemCompute(srv *api.Server, getenv func(string) string, apiKey s
 			"request_budget_ms", api.EcosystemRequestBudget.Milliseconds())
 		return nil
 	}
-	mux, err := buildEcosystemMuxForFlag(getenv, apiKey, query, log, api.EcosystemComputeEnvVar)
+	mux, err := buildEcosystemMuxForFlagUnified(unified, getenv, apiKey, query, log, api.EcosystemComputeEnvVar)
 	if err != nil {
 		return err
 	}
@@ -131,10 +135,14 @@ func ecosystemGateGetenv() func(string) string {
 // derived via ForEcosystemLane, GraphDriven is false (no fulltext watch
 // goroutine), Getenv is an empty allowlist, and GovernanceAudit is nil.
 func buildEcosystemMuxForFlag(getenv func(string) string, apiKey string, graph coreserve.GraphQuery, log *slog.Logger, flag string) (http.Handler, error) {
+	return buildEcosystemMuxForFlagUnified(nil, getenv, apiKey, graph, log, flag)
+}
+
+func buildEcosystemMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, graph coreserve.GraphQuery, log *slog.Logger, flag string) (http.Handler, error) {
 	if graph == nil {
 		return nil, fmt.Errorf("eshu-api: %s on: ecosystem library mux requires a graph runner", flag)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     graph,
 		GraphBackend:              ecosystemGraphBackend,

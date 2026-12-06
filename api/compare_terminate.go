@@ -115,6 +115,10 @@ func (s *Server) serveCompareTerminatedAs(w http.ResponseWriter, r *http.Request
 // this lane, and keyless callers keep the standing 401 here.
 func (s *Server) compareReadGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.unifiedAuth {
+			s.serveUnifiedGate(w, r, next)
+			return
+		}
 		if s.apiKey == "" {
 			WriteUnauthorized(w, r)
 			return

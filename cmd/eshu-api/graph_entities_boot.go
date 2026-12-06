@@ -101,7 +101,7 @@ func applyGraphEntitiesCompute(srv *api.Server, getenv func(string) string, apiK
 			"request_budget_ms", api.GraphEntitiesRequestBudget.Milliseconds())
 		return nil
 	}
-	mux, err := buildGraphEntitiesMuxForFlag(scoped, getenv, apiKey, query, log, api.GraphEntitiesComputeEnvVar)
+	mux, err := buildGraphEntitiesMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, query, log, api.GraphEntitiesComputeEnvVar)
 	if err != nil {
 		return err
 	}
@@ -123,16 +123,17 @@ func graphEntitiesGateGetenv() func(string) string {
 	return func(string) string { return "" }
 }
 
-// buildGraphEntitiesMuxForFlag builds the Neo4j-only coreserve mux
+// buildGraphEntitiesMuxForFlagUnified builds the Neo4j-only coreserve mux
 // for GET /api/v0/graph/entities: DB is nil (zero PG), Graph is the
 // non-nil shared graphread QueryRunner derived for this lane, Getenv
 // is an empty allowlist, Profile and GraphBackend are the pinned
-// deployment values, and GovernanceAudit is nil.
-func buildGraphEntitiesMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, graph coreserve.GraphQuery, log *slog.Logger, flag string) (http.Handler, error) {
+// deployment values, and GovernanceAudit defaults to nil unless unified
+// auth populates it.
+func buildGraphEntitiesMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, graph coreserve.GraphQuery, log *slog.Logger, flag string) (http.Handler, error) {
 	if graph == nil {
 		return nil, fmt.Errorf("eshu-api: %s on: graph entities library mux requires a graph runner", flag)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     graph,
 		Getenv:                    graphEntitiesGateGetenv(),

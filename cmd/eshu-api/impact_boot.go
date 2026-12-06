@@ -129,7 +129,7 @@ func applyImpactCompute(srv *api.Server, getenv func(string) string, apiKey stri
 	} else {
 		db, instruments = reader.DB, reader.Instruments
 	}
-	mux, err := buildImpactMuxForFlag(scoped, getenv, apiKey, db, query, instruments, log, api.ImpactComputeEnvVar)
+	mux, err := buildImpactMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, db, query, instruments, log, api.ImpactComputeEnvVar)
 	if err != nil {
 		return err
 	}
@@ -154,17 +154,15 @@ func impactGateGetenv() func(string) string {
 	return func(string) string { return "" }
 }
 
-// buildImpactMuxForFlag builds the impact-specific coreserve mux:
+// buildImpactMuxForFlagUnified builds the impact-specific coreserve mux:
 // Graph is the shared graphread QueryRunner (nil on the
 // missing-graph build, whose flipped routes the seam keeps on
 // the local 503), DB the probed impact reader pool (nil on the
 // missing-reader build, whose PG-legged routes the seam keeps
 // on the local 503), Profile and GraphBackend the pin
-// deployment values,
-// GovernanceAudit explicitly nil. flag names the lane in a
-// build refusal.
-func buildImpactMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+// deployment values, GovernanceAudit populated by unified auth when enabled.
+func buildImpactMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    impactGateGetenv(),

@@ -33,6 +33,7 @@ import (
 type adminMutationBootDeps struct {
 	Getenv      func(string) string
 	Log         *slog.Logger
+	UnifiedAuth *unifiedAuthBoot
 	AuthContext func(context.Context) context.Context
 	Prepare     func([]api.AdminMutationOp) error
 	Writer      func(api.AdminMutationOp) (*sql.DB, []string)
@@ -111,7 +112,7 @@ func applyAdminMutationLanes(srv *api.Server, getenv func(string) string, wirers
 			continue
 		}
 		on = append(on, op)
-		if deps.AuthContext != nil && wirers[op] != nil {
+		if (deps.AuthContext != nil || deps.UnifiedAuth != nil) && wirers[op] != nil {
 			wirable = append(wirable, op)
 		}
 	}
@@ -138,7 +139,7 @@ func applyAdminMutationLanes(srv *api.Server, getenv func(string) string, wirers
 func wireAdminMutationLane(srv *api.Server, op api.AdminMutationOp, wirer adminMutationWirer, deps adminMutationBootDeps, log *slog.Logger) error {
 	flag := api.AdminMutationComputeEnvVar(op)
 	var missing []string
-	if deps.AuthContext == nil {
+	if deps.AuthContext == nil && deps.UnifiedAuth == nil {
 		missing = append(missing, "shared auth context (coreserve library consume)")
 	}
 	if wirer == nil {
@@ -154,6 +155,8 @@ func wireAdminMutationLane(srv *api.Server, op api.AdminMutationOp, wirer adminM
 			missing = []string{"operation handler (wirer returned none)"}
 		}
 		if len(missing) == 0 {
+			// Route-level s.requireAuthGate already runs coreserve.WrapCoreAuth
+			// once under unified auth, so pass handler directly without double-wrapping.
 			srv.WithAdminMutationHandler(op, handler)
 			log.Info("admin mutation lane wired", "operation", string(op), "flag", flag)
 			return nil

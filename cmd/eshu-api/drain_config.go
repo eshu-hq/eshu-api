@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/eshu-hq/eshu-api/api"
 )
 
 // Drain environment. Both take a Go duration (time.ParseDuration).
@@ -37,6 +39,14 @@ const (
 // bound. A lane that adds a handler budget above serverWriteTimeout
 // must raise this floor in the same change.
 //
+// When long-running admin mutation lanes (#327 recover-generations,
+// #328 refinalize, #333 repository-retirements — 360 s write budget +
+// 15 s headroom) are enabled, loadDrainConfig enforces the derived
+// minLongAdminMutationDrainBudget floor (read 10 s + write 375 s +
+// finalize 2 s = 387 s) at boot so SIGTERM cannot force-close an
+// in-flight long mutation (set ESHU_API_DRAIN_BUDGET >= 390s and pod
+// terminationGracePeriodSeconds >= 420s).
+//
 // maxDrainBudget and maxReadinessDelay are sanity ceilings, not tuning
 // points: a value above them is almost always a unit slip (60m for
 // 60s) that would keep a terminating pod serving, or holding its
@@ -48,14 +58,15 @@ const (
 // its finalize. poolCloseTimeout bounds closing every backing pool:
 // pgxpool.Close blocks while a connection is still checked out.
 const (
-	defaultDrainBudget    = 60 * time.Second
-	defaultReadinessDelay = 5 * time.Second
-	ledgerFinalizeBudget  = 2 * time.Second
-	minDrainBudget        = serverReadTimeout + serverWriteTimeout + ledgerFinalizeBudget
-	maxDrainBudget        = 10 * time.Minute
-	maxReadinessDelay     = 60 * time.Second
-	forcedSettleTimeout   = 5 * time.Second
-	poolCloseTimeout      = 5 * time.Second
+	defaultDrainBudget              = 60 * time.Second
+	defaultReadinessDelay           = 5 * time.Second
+	ledgerFinalizeBudget            = 2 * time.Second
+	minDrainBudget                  = serverReadTimeout + serverWriteTimeout + ledgerFinalizeBudget
+	minLongAdminMutationDrainBudget = serverReadTimeout + api.AdminMutationLongWriteDeadline + ledgerFinalizeBudget
+	maxDrainBudget                  = 10 * time.Minute
+	maxReadinessDelay               = 60 * time.Second
+	forcedSettleTimeout             = 5 * time.Second
+	poolCloseTimeout                = 5 * time.Second
 )
 
 // drainConfig is the validated drain plan for one process. settle and
@@ -85,7 +96,12 @@ func loadDrainConfig(getenv func(string) string) (drainConfig, error) {
 	if err != nil {
 		return drainConfig{}, err
 	}
-	if budget < minDrainBudget {
+	if api.AdminMutationLongWriteEnabled(getenv) {
+		if budget < minLongAdminMutationDrainBudget {
+			return drainConfig{}, fmt.Errorf("eshu-api: %s=%s is below the %s floor required for long admin mutations (read %s + write %s + finalize %s)",
+				drainBudgetEnvVar, budget, minLongAdminMutationDrainBudget, serverReadTimeout, api.AdminMutationLongWriteDeadline, ledgerFinalizeBudget)
+		}
+	} else if budget < minDrainBudget {
 		return drainConfig{}, fmt.Errorf("eshu-api: %s=%s is below the %s floor (read %s + write %s + finalize %s)",
 			drainBudgetEnvVar, budget, minDrainBudget, serverReadTimeout, serverWriteTimeout, ledgerFinalizeBudget)
 	}

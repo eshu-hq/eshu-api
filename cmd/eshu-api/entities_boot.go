@@ -34,6 +34,10 @@ const (
 )
 
 func applyEntitiesCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source entityReaderSource, log *slog.Logger) error {
+	return applyEntitiesComputeUnified(srv, getenv, apiKey, graph, source, nil, log)
+}
+
+func applyEntitiesComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, source entityReaderSource, unified *unifiedAuthBoot, log *slog.Logger) error {
 	on := api.EntitiesComputeEnabled(getenv)
 	srv.WithEntitiesCompute(on)
 	if !on {
@@ -48,7 +52,7 @@ func applyEntitiesCompute(srv *api.Server, getenv func(string) string, apiKey st
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if apiKey == "" {
+	if !laneEnforcementConfigured(unified, apiKey) {
 		log.Error("entities compute is on but the lane is unconfigured",
 			"flag", api.EntitiesComputeEnvVar,
 			"missing", "enforcement source (shared key)")
@@ -86,7 +90,7 @@ func applyEntitiesCompute(srv *api.Server, getenv func(string) string, apiKey st
 			"missing", strings.Join(missing, ", "))
 	}
 	if graphReady && dbReady {
-		mux, err := buildEntitiesMuxForFlag(getenv, apiKey, reader.DB, query, reader.Instruments, log, api.EntitiesComputeEnvVar)
+		mux, err := buildEntitiesMuxForFlagUnified(unified, getenv, apiKey, reader.DB, query, reader.Instruments, log, api.EntitiesComputeEnvVar)
 		if err != nil {
 			return err
 		}
@@ -110,10 +114,14 @@ func entitiesGateGetenv() func(string) string {
 }
 
 func buildEntitiesMuxForFlag(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	return buildEntitiesMuxForFlagUnified(nil, getenv, apiKey, db, graph, instruments, log, flag)
+}
+
+func buildEntitiesMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	if db == nil || graph == nil {
 		return nil, fmt.Errorf("eshu-api: %s on: entities library mux needs both the graph source and the reader pool", flag)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    entitiesGateGetenv(),

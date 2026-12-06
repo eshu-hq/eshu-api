@@ -65,7 +65,7 @@ func applyCodeQualityInspectCompute(srv *api.Server, getenv func(string) string,
 		return fmt.Errorf("eshu-api: %s compute (%s): %w", name, api.CodeQualityInspectComputeEnvVar, err)
 	}
 	if handler != nil {
-		srv.WithCodeQualityInspectHandler(handler)
+		srv.WithCodeQualityInspectHandler(wrapCoreAuthWithUnified(rt.unifiedAuth(), handler))
 	}
 	if len(missing) > 0 {
 		log.Error(name+" compute is on but the lane is unconfigured",

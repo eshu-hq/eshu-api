@@ -223,7 +223,7 @@ func applyServiceCatalogCompute(srv *api.Server, getenv func(string) string, api
 		return fmt.Errorf("%s: unsupported %s (want empty or %q)", api.ServiceCatalogComputeEnvVar, contentQueryProfileEnv, contentQueryProfile)
 	}
 	srv.WithServiceCatalogCompute(true)
-	if apiKey == "" {
+	if !laneEnforcementConfigured(chains.unifiedAuth(), apiKey) {
 		log.Error("service-catalog compute is on but there is no shared key; nothing opens and the route answers 401",
 			"flag", api.ServiceCatalogComputeEnvVar,
 			"missing", "enforcement source (shared key)")
@@ -259,14 +259,24 @@ func applyServiceCatalogCompute(srv *api.Server, getenv func(string) string, api
 	return nil
 }
 
-func buildServiceCatalogMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, _ *slog.Logger, flag string) (http.Handler, error) {
+func buildServiceCatalogMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	return buildServiceCatalogMuxForFlagUnified(nil, scoped, getenv, apiKey, db, instruments, log, flag)
+}
+
+func serviceCatalogMuxWithUnified(unified *unifiedAuthBoot) func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
+	return func(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+		return buildServiceCatalogMuxForFlagUnified(unified, scoped, getenv, apiKey, db, instruments, log, flag)
+	}
+}
+
+func buildServiceCatalogMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, _ *slog.Logger, flag string) (http.Handler, error) {
 	if db == nil {
 		return nil, fmt.Errorf("%s: service-catalog reader pool is nil", flag)
 	}
 	if scoped == nil {
 		return nil, fmt.Errorf("%s: scoped-token chain is nil", flag)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		Profile:                   contentQueryProfile,

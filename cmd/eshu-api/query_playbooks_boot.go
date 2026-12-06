@@ -66,7 +66,7 @@ func wireQueryPlaybooksLaneWith(deps waveLaneBootDeps, buildMux queryPlaybooksMu
 		return nil, nil, fmt.Errorf("query playbooks compute: %s=%q in eshu-api's environment; the local lane answers as the %s profile only (unset it or set %s)",
 			g2PureQueryProfileEnv, profile, queryPlaybooksProfile, queryPlaybooksProfile)
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	tel, owned, err := deps.waveTelemetry()
@@ -77,7 +77,7 @@ func wireQueryPlaybooksLaneWith(deps waveLaneBootDeps, buildMux queryPlaybooksMu
 	if tel != nil {
 		instruments = tel.instruments
 	}
-	mux, err := buildMux(queryPlaybooksMuxDeps(deps.Getenv, deps.APIKey, instruments, deps.Log))
+	mux, err := newUnifiedMuxBuilder(deps.unifiedAuth(), buildMux)(queryPlaybooksMuxDeps(deps.Getenv, deps.APIKey, instruments, deps.Log))
 	if err != nil {
 		if owned && deps.Boot == nil && tel != nil {
 			tel.shutdown(context.Background())

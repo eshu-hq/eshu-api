@@ -80,7 +80,7 @@ func checkInvestigationsPrereqs(laneName string, deps waveLaneBootDeps) ([]strin
 		return nil, fmt.Errorf("%s: %s=%q in eshu-api's environment; the lane answers as the %s profile only (unset it or set %s)",
 			laneName, contentQueryProfileEnv, strings.TrimSpace(profile), investigationsQueryProfile, investigationsQueryProfile)
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return []string{"enforcement source (shared key)"}, nil
 	}
 	return nil, nil
@@ -109,7 +109,7 @@ func buildInvestigationsMuxWith(cfg investigationsMuxConfig, build investigation
 }
 
 func wireInvestigationsDeployableUnitCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireInvestigationsDeployableUnitWith(deps, evidenceReaderFor, coreserve.NewCoreServeMux)
+	return wireInvestigationsDeployableUnitWith(deps, evidenceReaderFor, newUnifiedMuxBuilder(deps.unifiedAuth(), coreserve.NewCoreServeMux))
 }
 
 func wireInvestigationsDeployableUnitWith(
@@ -147,7 +147,7 @@ func wireInvestigationsDeployableUnitWith(
 }
 
 func wireInvestigationsDriftCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireInvestigationsDriftWith(deps, coreserve.NewCoreServeMux)
+	return wireInvestigationsDriftWith(deps, newUnifiedMuxBuilder(deps.unifiedAuth(), coreserve.NewCoreServeMux))
 }
 
 func wireInvestigationsDriftWith(deps waveLaneBootDeps, build investigationsMuxBuilder) (http.Handler, []string, error) {
@@ -206,7 +206,7 @@ func openInvestigationsGraphQuery(graph *graphReadRuntime, spanName string) (cor
 }
 
 func wireInvestigationsServicesCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireInvestigationsServicesWith(deps, coreserve.NewCoreServeMux)
+	return wireInvestigationsServicesWith(deps, newUnifiedMuxBuilder(deps.unifiedAuth(), coreserve.NewCoreServeMux))
 }
 
 func wireInvestigationsServicesWith(deps waveLaneBootDeps, build investigationsMuxBuilder) (http.Handler, []string, error) {
@@ -249,7 +249,7 @@ func wireInvestigationsServicesWith(deps waveLaneBootDeps, build investigationsM
 }
 
 func wireInvestigationsSupplyChainImpactCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireInvestigationsSupplyChainImpactWith(deps, coreserve.NewCoreServeMux)
+	return wireInvestigationsSupplyChainImpactWith(deps, newUnifiedMuxBuilder(deps.unifiedAuth(), coreserve.NewCoreServeMux))
 }
 
 func wireInvestigationsSupplyChainImpactWith(deps waveLaneBootDeps, build investigationsMuxBuilder) (http.Handler, []string, error) {

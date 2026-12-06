@@ -10,8 +10,6 @@ import (
 	"os"
 	"strings"
 	"time"
-
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 // Shared local-compute core for the code-cypher dark lane (epic
@@ -79,14 +77,14 @@ const codeCypherLocalBudgetRetryAfter = "1"
 // never answer here.
 func (s *Server) serveCodeCypherLocalCore(w http.ResponseWriter, r *http.Request, allScopes bool, handler http.Handler, budgetMessage, unconfiguredMessage string) {
 	start := time.Now()
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
 		return
 	}
 	family := classifyFamily(r.URL.Path)
-	if !authorizeCodeCypherSharedKey(allScopes) {
+	if !s.unifiedAuth && !authorizeCodeCypherSharedKey(allScopes) {
 		if tel := s.telemetry; tel != nil {
 			tel.observeAuthorizer(family, decisionDeny)
 		}
@@ -108,7 +106,7 @@ func (s *Server) serveCodeCypherLocalCore(w http.ResponseWriter, r *http.Request
 	defer cancel()
 	sw := &codeCypherLocalStatusWriter{ResponseWriter: w}
 	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
-		handler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+		handler.ServeHTTP(sw, r.WithContext(s.withLegacySharedAuthContext(ctx)))
 	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// The library returned without writing after the request

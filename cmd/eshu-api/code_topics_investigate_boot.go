@@ -96,7 +96,7 @@ func codeTopicsInvestigateLaneHandler(source codeStoresSource) (http.Handler, []
 	if handler == nil {
 		return nil, append(missing, "code-topics investigate handler (mount returned none)"), nil
 	}
-	return handler, missing, nil
+	return wrapCoreAuthWithUnified(stores.unifiedAuth(), handler), missing, nil
 }
 
 // buildCodeTopicsInvestigateHandler mounts core's

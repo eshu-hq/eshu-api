@@ -123,14 +123,14 @@ func (s *Server) serveFreshnessLocal(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) serveFreshnessLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	start := time.Now()
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
 		return
 	}
 	family := classifyFamily(r.URL.Path)
-	if !authorizeFreshnessSharedKey(allScopes) {
+	if !s.unifiedAuth && !authorizeFreshnessSharedKey(allScopes) {
 		if tel := s.telemetry; tel != nil {
 			tel.observeAuthorizer(family, decisionDeny)
 		}

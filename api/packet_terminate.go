@@ -110,6 +110,10 @@ func (s *Server) servePacketTerminated(w http.ResponseWriter, r *http.Request) {
 // no public carve-out exists in this lane.
 func (s *Server) packetReadGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.unifiedAuth {
+			s.serveUnifiedGate(w, r, next)
+			return
+		}
 		if s.apiKey == "" {
 			WriteUnauthorized(w, r)
 			return

@@ -56,7 +56,7 @@ func applyServiceReportComputeWith(b *boot, srv *api.Server, getenv func(string)
 	if profile := getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
 		return fmt.Errorf("eshu-api: service report compose compute: %s=%q in eshu-api's environment; the local lane answers as the production profile only (unset it or set production)", g2PureQueryProfileEnv, profile)
 	}
-	if apiKey == "" {
+	if !laneEnforcementConfigured(b.unifiedAuthBoot(), apiKey) {
 		log.Error("service report compose compute is on but there is no shared key; library slot remains nil",
 			"missing", "enforcement source (shared key)")
 		return nil
@@ -84,7 +84,7 @@ func applyServiceReportComputeWith(b *boot, srv *api.Server, getenv func(string)
 			srv.WithLibraryTracerProvider(tp)
 		}
 	}
-	srv.WithServiceReportLibrary(mux)
+	srv.WithServiceReportLibrary(wrapCoreAuthWithUnified(b.unifiedAuthBoot(), mux))
 	attrs := []any{"service_report_compose", true}
 	if tel != nil {
 		attrs = append(attrs, "trace_export", tel.traceExport())

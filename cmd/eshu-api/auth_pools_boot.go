@@ -4,18 +4,20 @@
 package main
 
 import (
+	"database/sql/driver"
 	"fmt"
 	"log/slog"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
 	"github.com/eshu-hq/eshu-api/internal/poolbudget"
 )
 
-// openAuthWritePools builds the auth library pools. It is a variable so
-// the boot-unwind test can observe the pools it built; production never
-// reassigns it.
-var openAuthWritePools = authwrite.Open
+// openAuthWritePools is nil in production (using bounded OpenWith) and
+// swapped by boot tests to observe pool opens.
+var openAuthWritePools func(authwrite.Config) (*authwrite.Pools, error)
 
 // adminWritePerReplica is the adminwrite pool demand openAuthPools adds to
 // the primary line when it checks the auth pools alone: zero. The admin
@@ -79,7 +81,14 @@ func openAuthPools(getenv func(string) string, log *slog.Logger) (*authwrite.Poo
 	if len(cfg.Configured()) == 0 {
 		return nil, nil
 	}
-	pools, err := openAuthWritePools(cfg)
+	var pools *authwrite.Pools
+	if openAuthWritePools != nil {
+		pools, err = openAuthWritePools(cfg)
+	} else {
+		pools, err = authwrite.OpenWith(cfg, func(inner driver.Connector) driver.Connector {
+			return coreserve.NewBoundedConnector(inner, log)
+		})
+	}
 	if err != nil {
 		return nil, fmt.Errorf("eshu-api: %s on: %w", api.AuthComputeEnvVar, err)
 	}

@@ -68,7 +68,7 @@ func wireReportBundleLaneWith(deps waveLaneBootDeps, label string, mount reportB
 		return nil, nil, fmt.Errorf("%s=%q in eshu-api's environment; %s answers as the production profile only (unset it or set production)",
 			g2PureQueryProfileEnv, profile, label)
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	mux := http.NewServeMux()
@@ -83,7 +83,7 @@ func wireReportBundleLaneWith(deps waveLaneBootDeps, label string, mount reportB
 		deps.Server.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
 	}
-	return reportBundleV1AliasHandler(mux), nil, nil
+	return reportBundleV1AliasHandler(wrapCoreAuthWithUnified(deps.unifiedAuth(), mux)), nil, nil
 }
 
 // reportBundleV1AliasHandler wraps mux so direct /api/v1/* calls rewrite

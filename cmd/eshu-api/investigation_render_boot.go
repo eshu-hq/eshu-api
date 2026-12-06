@@ -51,7 +51,7 @@ func wireInvestigationPacketRenderLane(deps waveLaneBootDeps) (http.Handler, []s
 }
 
 func wireInvestigationPacketRenderLaneWith(deps waveLaneBootDeps, mount investigationPacketRenderMounter) (http.Handler, []string, error) {
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	mux := http.NewServeMux()
@@ -66,7 +66,7 @@ func wireInvestigationPacketRenderLaneWith(deps waveLaneBootDeps, mount investig
 		deps.Server.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
 	}
-	return investigationPacketRenderHandler(mux), nil, nil
+	return investigationPacketRenderHandler(wrapCoreAuthWithUnified(deps.unifiedAuth(), mux)), nil, nil
 }
 
 // investigationPacketRenderHandler wraps mux so direct /api/v1/* calls
