@@ -13,10 +13,10 @@ import (
 // (epic eshu-hq/eshu-api#69, issues #277 api-surface/endpoints, #278 context,
 // #279 downstream-consumers, #280 intelligence-report, #281 story; census
 // docs/decisions/services-census.md), taken from the store SQL the pinned
-// coreserve v0.9.2 mux runs across the four Wave 1 entity-wave services
+// coreserve v0.9.3 mux runs across the four Wave 1 entity-wave services
 // handlers plus MountServiceIntelligenceReport (pin paths are under
-// internal/ at github.com/eshu-hq/eshu/go v0.0.0-20261205232949-4670f146b535
-// and coreserve v0.9.2; see grants_pin_test.go):
+// internal/ at github.com/eshu-hq/eshu/go v0.0.0-20261206054943-17d640193f8d
+// and coreserve v0.9.3; see grants_pin_test.go):
 //
 //   - Selector and repository catalog reads (ResolveRepository, MatchRepositories
 //     in content_reader_repository_catalog.go; RepositoryReadModelSummary in

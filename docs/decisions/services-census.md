@@ -3,8 +3,8 @@
 Census and architecture record for the five `services` routes
 (`eshu-hq/eshu-api#277`, `#278`, `#279`, `#280`, `#281`; epic `#69`).
 
-Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.2`,
-`github.com/eshu-hq/eshu/go` `v0.0.0-20261205232949-4670f146b535`.
+Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.3`,
+`github.com/eshu-hq/eshu/go` `v0.0.0-20261206054943-17d640193f8d`.
 Upstream paths below (`pin:`) are under `internal/` of that module unless
 noted otherwise.
 
@@ -18,10 +18,10 @@ claims. Four of the five are mounted by `coreserve.NewCoreServeMux`
 `leafbWave` (`api/leafb_wave.go` / `api/leafb_terminate.go`, formerly
 forwarded via `serveLeafBTerminated`) and mounts independently behind its
 dedicated dark flag `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE` via
-`coreserve.MountServiceIntelligenceReport` (`go/coreserve v0.9.2`) and
+`coreserve.MountServiceIntelligenceReport` (`go/coreserve v0.9.3`) and
 `leafbWaveTerminal` (`api/wave_compute_terminal.go`).
 
-| Issue | Route | Family / Lane | Handler (`pin:`) | Store class | Status at `v0.9.2` |
+| Issue | Route | Family / Lane | Handler (`pin:`) | Store class | Status at `v0.9.3` |
 |---|---|---|---|---|---|
 | #277 | `GET /api/v0/services/{service_name}/api-surface/endpoints` | `entityWave` (`ESHU_API_SERVICES_COMPUTE`) | `ServiceHandler.listAPISurfaceEndpoints` (`query/service_api_surface.go`) | Neo4j + PG (`services_read`) | Dark local compute |
 | #278 | `GET /api/v0/services/{service_name}/context` | `entityWave` (`ESHU_API_SERVICES_COMPUTE`) | `ServiceHandler.getServiceContext` (`query/service_context.go`) | Neo4j + PG (`services_read`) | Dark local compute |
@@ -29,7 +29,7 @@ dedicated dark flag `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE` via
 | #281 | `GET /api/v0/services/{service_name}/story` | `entityWave` (`ESHU_API_SERVICES_COMPUTE`) | `ServiceHandler.getServiceStory` (`query/service_story.go`) | Neo4j + PG (`services_read`) | Dark local compute |
 | #280 | `GET /api/v0/services/{service_name}/intelligence-report` | `leafbWave` (`ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`) | `serviceintelhttp.ReportHandler` (`internal/serviceintelhttp/handler.go`) | Neo4j + PG (`services_read` + `supply_chain_read`) | Dark local compute via `coreserve.MountServiceIntelligenceReport` |
 
-### `#280` `v0.9.2` seam (`MountServiceIntelligenceReport`)
+### `#280` `v0.9.3` seam (`MountServiceIntelligenceReport`)
 
 > **#775 Errata:** Earlier draft notes misattributed `#280` to
 > `entityWaveTerminal`/`serveEntityTerminated` and `coreserve v0.9.1`.
@@ -39,7 +39,7 @@ dedicated dark flag `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE` via
 > `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE` (leaving both
 > `api/leafb_wave.go` and `api/leafb_terminate.go` byte-identical and
 > leaving `ESHU_API_SERVICES_COMPUTE` untouched), and uses
-> `coreserve.MountServiceIntelligenceReport` in `go/coreserve v0.9.2`.
+> `coreserve.MountServiceIntelligenceReport` in `go/coreserve v0.9.3`.
 
 1. **Zero silent fallback (3-store strict readiness):**
    `MountServiceIntelligenceReport` in `coreserve` defaults a nil
@@ -90,7 +90,7 @@ dedicated dark flag `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE` via
   - Primary-pinned via `adminwrite.OpenPinnedWith` +
     `codeflowread.WrapConnectorWithName(..., ReadSpanName)`.
   - Digest-pinned source test (`internal/servicesread/grants_pin_test.go`)
-    over `coreserve v0.9.2`, `eshu/go v0.0.0-20261205232949-4670f146b535`,
+    over `coreserve v0.9.3`, `eshu/go v0.0.0-20261206054943-17d640193f8d`,
     and SHA-256 of all 48 censused upstream source/migration files (including
     `coreserve/service_intelligence.go`, `internal/serviceintelhttp/*`, and
     `internal/storage/postgres/service_*.go`).

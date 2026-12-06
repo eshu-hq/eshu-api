@@ -25,7 +25,7 @@ Wave 5 (`leafbWave`) independent flag (`ESHU_API_SERVICE_INTELLIGENCE_REPORT_COM
 case-insensitive, trimmed):
 
 - `GET /api/v0/services/{service_name}/intelligence-report` (`#280`, mounted
-  through `coreserve.MountServiceIntelligenceReport` on `go/coreserve v0.9.2`,
+  through `coreserve.MountServiceIntelligenceReport` on `go/coreserve v0.9.3`,
   with `/api/v1/services/{service_name}/intelligence-report` alias and
   trailing-slash/subtree `404` confinement).
 

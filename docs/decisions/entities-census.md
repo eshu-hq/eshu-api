@@ -72,7 +72,7 @@ wires `Entities: &EntityHandler{GraphBackend: deps.GraphBackend, Neo4j: graphRea
    `entityWave` frozen and leaving workload context/story and investigations
    untouched on `serveEntityTerminated` (`#280` lives in `leafbWave` /
    `leafbWaveTerminal` behind its separate dark flag
-   `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE` on `coreserve v0.9.2`). Wire `ScopedTokenResolver: nil`,
+   `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE` on `coreserve v0.9.3`). Wire `ScopedTokenResolver: nil`,
    `GovernanceAudit: nil`, `Getenv: func(string) string { return "" }`,
    `GraphBackend: coreserve.GraphBackendNeo4j`, `Profile: "production"` (with
    `ESHU_QUERY_PROFILE` check), `ForEntitiesLane()` / `WithCoreCallerDeadline()`,

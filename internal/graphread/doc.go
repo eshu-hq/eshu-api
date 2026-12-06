@@ -131,7 +131,7 @@
 // GET /api/v0/services/{service_name}/story — plus
 // GET /api/v0/services/{service_name}/intelligence-report (#280, wired
 // independently behind ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE on
-// coreserve v0.9.2). All Neo4j statements
+// coreserve v0.9.3). All Neo4j statements
 // run read-only through QueryRunner.WithCoreCallerDeadline behind the
 // runtime write-token scanner below. Dark merge needs no live consent
 // (flag OFF opens nothing); live flag-ON enablement requires recorded

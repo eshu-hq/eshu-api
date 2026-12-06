@@ -19,7 +19,7 @@
 //   - Grants: USAGE on schema public plus column-level SELECT on the exact
 //     13 relations (12 tables + 1 SECURITY INVOKER view
 //     container_image_identity_current_supports) and 136 columns the pinned
-//     coreserve v0.9.2 entity/service and serviceintelhttp handlers reach on
+//     coreserve v0.9.3 entity/service and serviceintelhttp handlers reach on
 //     #277, #278, #279, #280, and #281 (including fact_records.stable_fact_key
 //     for #280 incident evidence loading, while explicitly omitting
 //     content_files.content_lower, fact_records.schema_version, and every
@@ -35,7 +35,7 @@
 //     and the same 2 functions, all strict subsets of Grants and
 //     censusFunctions (+0 tables, +0 columns, +0 functions, +0 poolbudget
 //     terms; workload handlers/helpers and additional SQL-bearing service/content
-//     files are pinned at coreserve v0.9.2 in grants_workloads_pin_test.go
+//     files are pinned at coreserve v0.9.3 in grants_workloads_pin_test.go
 //     alongside the 40 SQL-bearing files in grants_pin_test.go, and runtime
 //     least-privilege reach is proven by TestWorkloadsCombinedLive).
 //
@@ -53,7 +53,7 @@
 //     51 spare; 898/1000 on 1+1 replicas; 971/1000 on 2+1 replicas).
 //
 // #280 (GET /api/v0/services/{service_name}/intelligence-report) mounts
-// coreserve.MountServiceIntelligenceReport (coreserve v0.9.2) behind its own
+// coreserve.MountServiceIntelligenceReport (coreserve v0.9.3) behind its own
 // dark flag (ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE), sharing this pool
 // for entity enrichment + durable incident evidence alongside supplyread for
 // durable supply-chain impact aggregates (zero extra poolbudget terms).
