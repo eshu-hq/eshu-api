@@ -26,10 +26,11 @@
 // ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE,
 // ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE,
 // ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE,
-// ESHU_API_INFRA_RELATIONSHIPS_COMPUTE, and
-// ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE, all dark by default): with
-// every such flag off, this package is never loaded or opened, and it
-// has zero runtime effect.
+// ESHU_API_INFRA_RELATIONSHIPS_COMPUTE,
+// ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE, and
+// ESHU_API_ECOSYSTEM_COMPUTE, all dark by default): with every such flag
+// off, this package is never loaded or opened, and it has zero runtime
+// effect.
 // The delta route that mounts its runner adds request-level admission
 // and a 30 s deadline around the checker (api/delta_union_store.go);
 // the impact seam supplies its own whole-request budget
@@ -172,6 +173,19 @@
 // enablement (production is not granted, and the Community caveat above
 // still holds).
 //
+// GET /api/v0/ecosystem/overview (eshu-hq/eshu-api#219) and POST
+// /api/v0/ecosystem/graph-summary (eshu-hq/eshu-api#407) under
+// ESHU_API_ECOSYSTEM_COMPUTE share this runner through ForEcosystemLane
+// (EcosystemSpanName and WithCoreCallerDeadline, zero PostgreSQL
+// connections) for their 16 read-only MATCH ... RETURN statements
+// (four per-label overview counts, five repo-anchored code relationship
+// counts, four repo ecosystem counts, repo languages, Neo4j degree
+// ranking, and its raw CALLS edge-pass fallback). Dark merge needs no
+// live consent (flag OFF opens nothing); live flag-ON enablement
+// requires recorded owner consent extending the shared credential scope,
+// and the Community caveat above still holds (ops-prod needs its own
+// Community user first).
+//
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a
 // write query submitted in read mode will be rejected." What this package
@@ -237,14 +251,16 @@
 //     past them. Every graph consumer shares these slots: a runner
 //     derived with WithSpanName or WithCoreCallerDeadline (the findings
 //     lane through ForFindingsLane, the runtime-declarations lane
-//     through ForRuntimeDeclarationsLane, and the graph-entities lane
-//     through ForGraphEntitiesLane, and the Wave 2A cloud dual-store lane
-//     for #203 and #204 under the "cloud graph read" span name) is a copy
-//     over the same semaphore, so impact, repositories, findings,
-//     runtime-declarations, graph-entities, and cloud ("cloud graph read")
-//     statements queue on each other, and the delta-union Runner (and the
-//     status runner derived from it, Runner.StatusRunner) fails fast against
-//     all of them, inside the one per-replica cap.
+//     through ForRuntimeDeclarationsLane, the graph-entities lane
+//     through ForGraphEntitiesLane, the Wave 2A cloud dual-store lane
+//     for #203 and #204 under the "cloud graph read" span name, and the
+//     ecosystem lane through ForEcosystemLane) is a copy over the same
+//     semaphore, so impact, repositories, findings,
+//     runtime-declarations, graph-entities, cloud ("cloud graph read"),
+//     and ecosystem statements queue on each other, and the delta-union
+//     Runner (and the status runner derived from it,
+//     Runner.StatusRunner) fails fast against all of them, inside the
+//     one per-replica cap.
 //
 // # Configuration
 //

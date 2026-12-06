@@ -18,12 +18,18 @@ import (
 // conservative refusal costs one reviewed scanner correction, never
 // a silent write.
 //
-// Two corrections over the naive promotion, both proven against the
-// pinned impact corpus (query_runner_test.go):
+// Three corrections over the naive promotion, proven against the
+// pinned impact and ecosystem corpora (query_runner_test.go,
+// ecosystem_test.go):
 //
 //   - CALL { (subquery) is allowed; CALL <proc> is refused. Banning
 //     CALL outright would reject the pilot's own sql-table statement
 //     and the anchor unions, which render CALL { UNION } shapes.
+//   - Relationship pattern variable bindings of the form [call:TYPE]
+//     (immediately preceded by '[' and followed by ':') are allowed;
+//     both graphSummaryNeo4jDegreeCypher and CallGraphMetricsEdgesCypher
+//     bind -[call:CALLS]->, whereas a procedure CALL clause never sits
+//     between '[' and ':'.
 //   - START/STOP are findings only as the statement head or before
 //     DATABASE (START/STOP DATABASE). As head-tokens-anywhere they
 //     false-positive on the legit variable (start:Label ...) the
@@ -92,11 +98,12 @@ func stripCypherLiterals(stmt string) string {
 var dottedName = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*`)
 
 // scanToken is one judged identifier chain in the stripped statement:
-// its full chain text, its upper-cased head, and the byte offset just
-// past it in the stripped text.
+// its full chain text, its upper-cased head, and its byte span
+// [start, end) in the stripped text.
 type scanToken struct {
 	chain string
 	head  string
+	start int
 	end   int
 }
 
@@ -116,6 +123,7 @@ func scanTokens(clean string) []scanToken {
 		tokens = append(tokens, scanToken{
 			chain: chain,
 			head:  strings.ToUpper(strings.SplitN(chain, ".", 2)[0]),
+			start: loc[0],
 			end:   loc[1],
 		})
 	}
@@ -139,7 +147,7 @@ func cypherWriteFindings(stmt string) []string {
 		case writeNamespaces[tok.head] && strings.Contains(tok.chain, "."):
 			findings = append(findings, strings.ToLower(tok.head)+".")
 		case tok.head == "CALL":
-			if !callIsSubquery(clean, tok.end) {
+			if !callIsSubquery(clean, tok.end) && !callIsRelPatternBinding(clean, tok.start, tok.end) {
 				findings = append(findings, "CALL")
 			}
 		case tok.head == "START" || tok.head == "STOP":
@@ -159,17 +167,40 @@ func cypherWriteFindings(stmt string) []string {
 // callIsSubquery reports whether the CALL token ending at end is a
 // subquery call: the next non-space character is '{'.
 func callIsSubquery(clean string, end int) bool {
-	for i := end; i < len(clean); i++ {
-		switch clean[i] {
+	return nextNonSpaceByte(clean, end) == '{'
+}
+
+// callIsRelPatternBinding reports whether the CALL token spanning
+// [start, end) is a Cypher relationship pattern variable binding such
+// as -[call:CALLS]->: preceded by '[' and followed by ':' (ignoring
+// ASCII whitespace). A procedure CALL clause never sits between '['
+// and ':'.
+func callIsRelPatternBinding(clean string, start, end int) bool {
+	return prevNonSpaceByte(clean, start) == '[' && nextNonSpaceByte(clean, end) == ':'
+}
+
+func prevNonSpaceByte(s string, pos int) byte {
+	for i := pos - 1; i >= 0; i-- {
+		switch s[i] {
 		case ' ', '\t', '\n', '\r':
 			continue
-		case '{':
-			return true
 		default:
-			return false
+			return s[i]
 		}
 	}
-	return false
+	return 0
+}
+
+func nextNonSpaceByte(s string, pos int) byte {
+	for i := pos; i < len(s); i++ {
+		switch s[i] {
+		case ' ', '\t', '\n', '\r':
+			continue
+		default:
+			return s[i]
+		}
+	}
+	return 0
 }
 
 // nextHeadIs reports whether the token after index i has head want.
