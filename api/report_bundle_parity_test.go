@@ -123,6 +123,15 @@ func TestReportBundleCaptureDifferentialParity(t *testing.T) {
 	largeAccepted["reporter_note"] = strings.Repeat("b", (1<<20)+1024)
 	largeAcceptedBody := mustMarshalReportBundle(t, largeAccepted)
 
+	exactCap := reportBundleSampleCaptureMap()
+	exactCap["reporter_note"] = ""
+	exactCapBase := mustMarshalReportBundle(t, exactCap)
+	exactCap["reporter_note"] = strings.Repeat("c", reportBundleCaptureMaxBytes-len(exactCapBase))
+	exactCapBody := mustMarshalReportBundle(t, exactCap)
+	if len(exactCapBody) != reportBundleCaptureMaxBytes {
+		t.Fatalf("exact capture body len = %d, want %d", len(exactCapBody), reportBundleCaptureMaxBytes)
+	}
+
 	missingSurface := reportBundleSampleCaptureMap()
 	delete(missingSurface, "surface")
 	missingTarget := reportBundleSampleCaptureMap()
@@ -155,6 +164,7 @@ func TestReportBundleCaptureDifferentialParity(t *testing.T) {
 		{"200 happy path", reportBundleCapturePath, validBody, http.StatusOK, true, ""},
 		{"200 v1 alias", reportBundleCaptureV1Path, validBody, http.StatusOK, true, ""},
 		{"200 >1 MiB accepted under 8 MiB cap", reportBundleCapturePath, largeAcceptedBody, http.StatusOK, true, ""},
+		{"200 exact 8 MiB boundary accepted", reportBundleCapturePath, exactCapBody, http.StatusOK, true, ""},
 		{"400 empty body", reportBundleCapturePath, ``, http.StatusBadRequest, false, ""},
 		{"400 malformed json", reportBundleCapturePath, `{"surface":`, http.StatusBadRequest, false, ""},
 		{"400 unknown field", reportBundleCapturePath, mustMarshalReportBundle(t, unknownField), http.StatusBadRequest, false, ""},
@@ -243,6 +253,12 @@ func TestReportBundleValidateDifferentialParity(t *testing.T) {
 		"require_public": true,
 	})
 
+	exactValPad := reportBundleValidateMaxBytes - len(`{"bundle":}`) - len(validBundleRaw)
+	exactValBody := `{"bundle":` + strings.Repeat(" ", exactValPad) + string(validBundleRaw) + `}`
+	if len(exactValBody) != reportBundleValidateMaxBytes {
+		t.Fatalf("exact validate body len = %d, want %d", len(exactValBody), reportBundleValidateMaxBytes)
+	}
+
 	oversizeBody := exactSizeReportBundleJSON(`{"bundle":{"reporter_note":"`, `"}}`, reportBundleValidateMaxBytes+1)
 	if len(oversizeBody) != reportBundleValidateMaxBytes+1 {
 		t.Fatalf("oversize validate body len = %d, want %d", len(oversizeBody), reportBundleValidateMaxBytes+1)
@@ -258,6 +274,7 @@ func TestReportBundleValidateDifferentialParity(t *testing.T) {
 	}{
 		{"200 valid bundle", reportBundleValidatePath, validReqBody, http.StatusOK, `"valid":true`, ""},
 		{"200 valid bundle v1", reportBundleValidateV1Path, validReqBody, http.StatusOK, `"valid":true`, ""},
+		{"200 exact 1 MiB boundary accepted", reportBundleValidatePath, exactValBody, http.StatusOK, `"valid":true`, ""},
 		{"200 empty {} invalid verdict (no 422)", reportBundleValidatePath, `{}`, http.StatusOK, `"valid":false`, ""},
 		{"200 empty {} v1 invalid verdict", reportBundleValidateV1Path, `{}`, http.StatusOK, `"valid":false`, ""},
 		{"200 tampered invalid verdict no secret echo", reportBundleValidatePath, tamperedReqBody, http.StatusOK, `"valid":false`, plantedSecret},
