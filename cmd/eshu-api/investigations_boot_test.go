@@ -331,12 +331,43 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 	b, srv, graph, _ := wireTestInvestigationsBoot(t, get)
 	deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: get, APIKey: "secret-key", Graph: graph}
 
+	// Capture per-reader *sql.DB handles to prove each lane binds its own documented reader pool.
+	var evDB, findDB, impDB, supDB *sql.DB
+	evRT := evidenceRuntimeFor(deps)
+	origEvOpen := evRT.open
+	evRT.open = func(cfg evidenceread.Config, opts evidenceread.OpenOptions) (*sql.DB, error) {
+		db, err := origEvOpen(cfg, opts)
+		evDB = db
+		return db, err
+	}
+	origFindOpen := b.findingsReader.open
+	b.findingsReader.open = func(cfg findingsread.Config, opts findingsread.OpenOptions) (*sql.DB, error) {
+		db, err := origFindOpen(cfg, opts)
+		findDB = db
+		return db, err
+	}
+	origImpOpen := b.impactReader.open
+	b.impactReader.open = func(cfg impactread.Config, opts impactread.OpenOptions) (*sql.DB, error) {
+		db, err := origImpOpen(cfg, opts)
+		impDB = db
+		return db, err
+	}
+	origSupOpen := b.supplyChainReader.open
+	b.supplyChainReader.open = func(cfg supplyread.Config, opts supplyread.OpenOptions) (*sql.DB, error) {
+		db, err := origSupOpen(cfg, opts)
+		supDB = db
+		return db, err
+	}
+
 	// #240 PG-only, empty Getenv.
 	var d240 coreserve.CoreServeDeps
 	if h, m, err := wireInvestigationsDeployableUnitWith(deps, evidenceReaderFor, capture(&d240)); err != nil || len(m) != 0 || h == nil {
 		t.Fatalf("#240 = (%v, %v, %v)", h, m, err)
 	}
 	assertCommonInvestigationsDeps(t, "#240", d240, false)
+	if evDB == nil || d240.DB != evDB {
+		t.Fatalf("#240 must bind evidenceread DB (got %p, want %p)", d240.DB, evDB)
+	}
 	if d240.Getenv(supplyChainWinnersGateEnv) != "" || d240.Getenv("UNRELATED_SECRET_TOKEN") != "" {
 		t.Errorf("#240 Getenv must block all keys")
 	}
@@ -347,6 +378,9 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 		t.Fatalf("#241 = (%v, %v, %v)", h, m, err)
 	}
 	assertCommonInvestigationsDeps(t, "#241", d241, false)
+	if findDB == nil || d241.DB != findDB || d241.DB == evDB {
+		t.Fatalf("#241 must bind findingsread DB (got %p, want %p)", d241.DB, findDB)
+	}
 	if d241.Getenv(supplyChainRollupGateEnv) != "" || d241.Getenv("UNRELATED_SECRET_TOKEN") != "" {
 		t.Errorf("#241 Getenv must block all keys")
 	}
@@ -357,6 +391,9 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 		t.Fatalf("#242 = (%v, %v, %v)", h, m, err)
 	}
 	assertCommonInvestigationsDeps(t, "#242", d242, true)
+	if impDB == nil || d242.DB != impDB || d242.DB == findDB || d242.DB == evDB {
+		t.Fatalf("#242 must bind impactread DB (got %p, want %p)", d242.DB, impDB)
+	}
 	if d242.Getenv(supplyChainWinnersGateEnv) != "" || d242.Getenv("UNRELATED_SECRET_TOKEN") != "" {
 		t.Errorf("#242 Getenv must block all keys")
 	}
@@ -367,6 +404,9 @@ func TestInvestigationsBootWiredDepsAndSupplyChainAllowlist(t *testing.T) {
 		t.Fatalf("#243 = (%v, %v, %v)", h, m, err)
 	}
 	assertCommonInvestigationsDeps(t, "#243", d243, true)
+	if supDB == nil || d243.DB != supDB || d243.DB == impDB || d243.DB == findDB || d243.DB == evDB {
+		t.Fatalf("#243 must bind supplyread DB (got %p, want %p)", d243.DB, supDB)
+	}
 	if got := d243.Getenv(supplyChainWinnersGateEnv); got != "true" {
 		t.Errorf("#243 Getenv(%s) = %q, want true", supplyChainWinnersGateEnv, got)
 	}
