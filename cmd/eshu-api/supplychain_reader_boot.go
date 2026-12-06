@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -58,6 +59,7 @@ type supplyChainReaderRuntime struct {
 	open           func(supplyread.Config, supplyread.OpenOptions) (*sql.DB, error)
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 
+	mu    sync.Mutex
 	built bool
 	db    *sql.DB // the reader pool, once opened
 	// tel is the telemetry this lane publishes on, retained the way
@@ -88,6 +90,8 @@ func newSupplyChainReaderRuntime(b *boot, srv *api.Server, getenv func(string) s
 
 // source is the memoized supplyChainReaderSource.
 func (rt *supplyChainReaderRuntime) source() (*supplyChainReader, []string, error) {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
 	if !rt.built {
 		rt.built = true
 		rt.reader, rt.missing, rt.err = rt.build()
@@ -248,7 +252,7 @@ func supplyProbeReason(err error) string {
 // builds lane-owned providers whose closer it records. owned reports
 // the last case.
 func (rt *supplyChainReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
-	if tel := existingWaveTelemetry(rt.b); tel != nil {
+	if tel := existingPostServicesTelemetry(rt.b); tel != nil {
 		return tel, false, nil
 	}
 	tel, err := rt.buildTelemetry(rt.getenv, rt.log)

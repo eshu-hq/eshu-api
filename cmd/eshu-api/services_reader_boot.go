@@ -192,14 +192,8 @@ func probeServicesRole(ctx context.Context, probe func(context.Context, *sql.DB)
 }
 
 func (rt *servicesReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
-	if tel := existingWaveTelemetry(rt.b); tel != nil {
+	if tel := existingPostServicesTelemetry(rt.b); tel != nil {
 		return tel, false, nil
-	}
-	if rt.b != nil && rt.b.codeownersReader != nil && rt.b.codeownersReader.tel != nil {
-		return rt.b.codeownersReader.tel, false, nil
-	}
-	if rt.b != nil && rt.b.compareReader != nil && rt.b.compareReader.tel != nil {
-		return rt.b.compareReader.tel, false, nil
 	}
 	tel, err := rt.buildTelemetry(rt.getenv, rt.log)
 	if err != nil {

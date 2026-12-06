@@ -11,6 +11,8 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/servicesread"
+	"github.com/eshu-hq/eshu-api/internal/supplyread"
 )
 
 // bootLaneRefusalSeeds drive build() legs that refuse the boot: one
@@ -157,6 +159,25 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 	"service report compose": {
 		api.ServiceReportComputeEnvVar: "1",
 		g2PureQueryProfileEnv:          "local_lightweight",
+	},
+	// The service intelligence report leg (#280) refuses non-production profiles,
+	// broken graph config, and broken services/supply-chain reader DSNs.
+	"service intelligence report profile": {
+		api.ServiceIntelligenceReportComputeEnvVar: "1",
+		g2PureQueryProfileEnv:                      "local_lightweight",
+	},
+	"service intelligence report graph": {
+		api.ServiceIntelligenceReportComputeEnvVar: "1",
+		graphread.EnvURI: ":::bogus:::",
+	},
+	"service intelligence report services": {
+		api.ServiceIntelligenceReportComputeEnvVar: "1",
+		servicesread.DSNEnv:                        ":::bogus:::",
+	},
+	"service intelligence report supply-chain": {
+		api.ServiceIntelligenceReportComputeEnvVar: "1",
+		servicesread.DSNEnv:                        "",
+		supplyread.DSNEnv:                          ":::bogus:::",
 	},
 }
 

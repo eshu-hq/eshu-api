@@ -80,7 +80,10 @@ func (s *server) applyWave5Lanes(b *boot, srv *api.Server, graph *graphReadRunti
 		b.cicdReader = newCICDReaderRuntime(b, srv, os.Getenv, s.log)
 		cicdSrc = b.cicdReader.source
 	}
-	return applyCICDCompute(srv, os.Getenv, s.apiKey, cicdSrc, s.log)
+	if err := applyCICDCompute(srv, os.Getenv, s.apiKey, cicdSrc, s.log); err != nil {
+		return err
+	}
+	return applyServiceIntelligenceReportCompute(b, srv, os.Getenv, s.apiKey, graph, s.log)
 }
 
 func servicesReaderPerReplicaConns(b *boot) int {

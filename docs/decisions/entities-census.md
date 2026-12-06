@@ -33,10 +33,10 @@ wires `Entities: &EntityHandler{GraphBackend: deps.GraphBackend, Neo4j: graphRea
 ## 2. Binding `arbiter-eshu` rulings
 
 1. **Dedicated `internal/entityread` APPROVED (reusing `servicesread` REJECTED):**
-   - `servicesread` grants 135 columns across 13 relations (12 tables + 1
+   - `servicesread` grants 136 columns across 13 relations (12 tables + 1
      `SECURITY INVOKER` view) including raw source blobs
-     (`content_files.content`); `#220` + `#408` need only **4 tables /
-     22 columns + 2 readiness functions** (113 fewer columns, omitting
+     (`content_files.content`) and `fact_records.stable_fact_key` (for `#280`); `#220` + `#408` need only **4 tables /
+     22 columns + 2 readiness functions** (114 fewer columns, omitting
      `content_files.content` and 9 whole relations).
    - Role: `eshu_api_entity_read`, `DSNEnv = "ESHU_API_ENTITY_READ_DSN"`,
      `MaxConnsEnv = "ESHU_API_ENTITY_READ_MAX_CONNS"`, `DefaultMaxConns = 2`,
@@ -69,8 +69,10 @@ wires `Entities: &EntityHandler{GraphBackend: deps.GraphBackend, Neo4j: graphRea
 4. **Routing & mux deps:** Add `case entityResolvePath, entityContextPath: return s.serveEntitiesRouted`
    to `entityWaveTerminal` (`api/wave_compute_terminal.go:18-24`) behind dark
    flag `ESHU_API_ENTITIES_COMPUTE` (`api/entities_compute.go`), leaving
-   `entityWave` frozen and leaving workload context/story, investigations, and
-   `#280` untouched on `serveEntityTerminated`. Wire `ScopedTokenResolver: nil`,
+   `entityWave` frozen and leaving workload context/story and investigations
+   untouched on `serveEntityTerminated` (`#280` lives in `leafbWave` /
+   `leafbWaveTerminal` behind its separate dark flag
+   `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE` on `coreserve v0.9.2`). Wire `ScopedTokenResolver: nil`,
    `GovernanceAudit: nil`, `Getenv: func(string) string { return "" }`,
    `GraphBackend: coreserve.GraphBackendNeo4j`, `Profile: "production"` (with
    `ESHU_QUERY_PROFILE` check), `ForEntitiesLane()` / `WithCoreCallerDeadline()`,

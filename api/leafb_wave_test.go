@@ -30,6 +30,7 @@ func TestLeafBWaveTerminalDefaultsToCoreForward(t *testing.T) {
 	wantDefault := reflect.ValueOf(srv.serveLeafBTerminated).Pointer()
 	wantCap := reflect.ValueOf(srv.serveCapabilitiesRouted).Pointer()
 	wantServiceReport := reflect.ValueOf(srv.serveServiceReportComposeRouted).Pointer()
+	wantServiceIntel := reflect.ValueOf(srv.serveServiceIntelligenceReportRouted).Pointer()
 	wantAsk := reflect.ValueOf(srv.serveAskRouted).Pointer()
 
 	seen := map[string]bool{}
@@ -49,12 +50,16 @@ func TestLeafBWaveTerminalDefaultsToCoreForward(t *testing.T) {
 			if gotPtr != wantServiceReport {
 				t.Errorf("%s %s: leafbWaveTerminal did not return serveServiceReportComposeRouted", entry.Method, entry.Path)
 			}
+		case entry.Path == serviceIntelligenceReportPath:
+			if gotPtr != wantServiceIntel {
+				t.Errorf("%s %s: leafbWaveTerminal did not return serveServiceIntelligenceReportRouted", entry.Method, entry.Path)
+			}
 		case entry.Path == askPath:
 			if gotPtr != wantAsk {
 				t.Errorf("%s %s: leafbWaveTerminal did not return serveAskRouted", entry.Method, entry.Path)
 			}
 		case isWaveCompute:
-			if gotPtr == wantDefault || gotPtr == wantCap || gotPtr == wantServiceReport || gotPtr == wantAsk {
+			if gotPtr == wantDefault || gotPtr == wantCap || gotPtr == wantServiceReport || gotPtr == wantServiceIntel || gotPtr == wantAsk {
 				t.Errorf("%s %s: leafbWaveTerminal did not return a waveComputeSwitch handler", entry.Method, entry.Path)
 			}
 		default:

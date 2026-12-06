@@ -1,11 +1,10 @@
-# Services family read census (epic #69, Wave 1)
+# Services family read census (epic #69, Wave 1 + #280)
 
-Census and architecture record for the five `services` entity-wave routes
-(`eshu-hq/eshu-api#277`, `#278`, `#279`, `#280`, `#281`; epic `#69`),
-taken against `eshu-api` `origin/main` `5189d608`.
+Census and architecture record for the five `services` routes
+(`eshu-hq/eshu-api#277`, `#278`, `#279`, `#280`, `#281`; epic `#69`).
 
-Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.0`,
-`github.com/eshu-hq/eshu/go` `v0.0.0-20261205165236-2a7f38a1b7d7`.
+Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.2`,
+`github.com/eshu-hq/eshu/go` `v0.0.0-20261205232949-4670f146b535`.
 Upstream paths below (`pin:`) are under `internal/` of that module unless
 noted otherwise.
 
@@ -13,46 +12,71 @@ noted otherwise.
 
 All five routes are dual-store (Neo4j/NornicDB + PostgreSQL) pure reads:
 zero writes, zero transactions, zero audit appends, and zero work-item
-claims. Four of the five are already mounted by `coreserve.NewCoreServeMux`
-at `v0.9.0` and form **Wave 1**; `#280` (`intelligence-report`) is NOT
-mounted in `coreserve v0.9.0` and remains on core relay until
-`go/coreserve v0.9.1` exposes `MountServiceIntelligenceReport`.
+claims. Four of the five are mounted by `coreserve.NewCoreServeMux`
+(`ESHU_API_SERVICES_COMPUTE`, `entityWave` Wave 1); `#280`
+(`GET /api/v0/services/{service_name}/intelligence-report`) belongs to
+`leafbWave` (`api/leafb_wave.go` / `api/leafb_terminate.go`, formerly
+forwarded via `serveLeafBTerminated`) and mounts independently behind its
+dedicated dark flag `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE` via
+`coreserve.MountServiceIntelligenceReport` (`go/coreserve v0.9.2`) and
+`leafbWaveTerminal` (`api/wave_compute_terminal.go`).
 
-| Issue | Route | Wave | Handler (`pin:`) | Store class | Status at `v0.9.0` |
+| Issue | Route | Family / Lane | Handler (`pin:`) | Store class | Status at `v0.9.2` |
 |---|---|---|---|---|---|
-| #277 | `GET /api/v0/services/{service_name}/api-surface/endpoints` | Wave 1 | `ServiceHandler.listAPISurfaceEndpoints` (`query/service_api_surface.go`) | Neo4j + PG | Dark local compute (`ESHU_API_SERVICES_COMPUTE`) |
-| #278 | `GET /api/v0/services/{service_name}/context` | Wave 1 | `ServiceHandler.getServiceContext` (`query/service_context.go`) | Neo4j + PG | Dark local compute (`ESHU_API_SERVICES_COMPUTE`) |
-| #279 | `GET /api/v0/services/{service_name}/downstream-consumers` | Wave 1 | `ServiceHandler.getDownstreamConsumers` (`query/service_downstream_consumers.go`) | Neo4j + PG | Dark local compute (`ESHU_API_SERVICES_COMPUTE`) |
-| #281 | `GET /api/v0/services/{service_name}/story` | Wave 1 | `ServiceHandler.getServiceStory` (`query/service_story.go`) | Neo4j + PG | Dark local compute (`ESHU_API_SERVICES_COMPUTE`) |
-| #280 | `GET /api/v0/services/{service_name}/intelligence-report` | Wave 2 (`v0.9.1`) | `ServiceHandler.getIntelligenceReport` (not mounted in `coreserve v0.9.0`) | Neo4j + PG | Core relay (`serveEntityTerminated`) until `v0.9.1` |
+| #277 | `GET /api/v0/services/{service_name}/api-surface/endpoints` | `entityWave` (`ESHU_API_SERVICES_COMPUTE`) | `ServiceHandler.listAPISurfaceEndpoints` (`query/service_api_surface.go`) | Neo4j + PG (`services_read`) | Dark local compute |
+| #278 | `GET /api/v0/services/{service_name}/context` | `entityWave` (`ESHU_API_SERVICES_COMPUTE`) | `ServiceHandler.getServiceContext` (`query/service_context.go`) | Neo4j + PG (`services_read`) | Dark local compute |
+| #279 | `GET /api/v0/services/{service_name}/downstream-consumers` | `entityWave` (`ESHU_API_SERVICES_COMPUTE`) | `ServiceHandler.getDownstreamConsumers` (`query/service_downstream_consumers.go`) | Neo4j + PG (`services_read`) | Dark local compute |
+| #281 | `GET /api/v0/services/{service_name}/story` | `entityWave` (`ESHU_API_SERVICES_COMPUTE`) | `ServiceHandler.getServiceStory` (`query/service_story.go`) | Neo4j + PG (`services_read`) | Dark local compute |
+| #280 | `GET /api/v0/services/{service_name}/intelligence-report` | `leafbWave` (`ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`) | `serviceintelhttp.ReportHandler` (`internal/serviceintelhttp/handler.go`) | Neo4j + PG (`services_read` + `supply_chain_read`) | Dark local compute via `coreserve.MountServiceIntelligenceReport` |
 
-### `#280` `v0.9.1` seam (`MountServiceIntelligenceReport`)
+### `#280` `v0.9.2` seam (`MountServiceIntelligenceReport`)
 
-`GET /api/v0/services/{service_name}/intelligence-report` stays on
-`serveEntityTerminated` (not listed in `entityWaveTerminal` in
-`api/wave_compute_terminal.go`) because `coreserve.NewCoreServeMux` at
-`v0.9.0` does not mount it. When `go/coreserve v0.9.1` lands with
-`MountServiceIntelligenceReport`, Wave 2 will:
+> **#775 Errata:** Earlier draft notes misattributed `#280` to
+> `entityWaveTerminal`/`serveEntityTerminated` and `coreserve v0.9.1`.
+> `#280` actually sits in `leafbWave` (`api/leafb_wave.go`, baseline
+> `serveLeafBTerminated`), delegates via `leafbWaveTerminal` in
+> `api/wave_compute_terminal.go` behind its own dark flag
+> `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE` (leaving both
+> `api/leafb_wave.go` and `api/leafb_terminate.go` byte-identical and
+> leaving `ESHU_API_SERVICES_COMPUTE` untouched), and uses
+> `coreserve.MountServiceIntelligenceReport` in `go/coreserve v0.9.2`.
 
-1. Re-census `getIntelligenceReport`'s exact SQL and Cypher statements and
-   update `internal/servicesread/grants.go`, `probe.go`, and
-   `grants_pin_test.go` if any additional column/relation is required.
-2. Mount `coreserve.MountServiceIntelligenceReport` onto the services mux
-   in `cmd/eshu-api/services_boot.go` (reusing the same `services_read`
-   pool and shared `graphread.QueryRunner` with zero extra `poolbudget`
-   terms).
-3. Add `/api/v0/services/{service_name}/intelligence-report` to
-   `entityWaveTerminal` (gated by its own flag or the services flag per
-   the Wave 2 ruling) and extend `TestServicesDifferentialParity` and
-   `TestServicesCombinedLive`.
+1. **Zero silent fallback (3-store strict readiness):**
+   `MountServiceIntelligenceReport` in `coreserve` defaults a nil
+   `SupplyChainDB` to `DB` (`services_read`), which would silently break
+   supply-chain queries against the least-privilege `services_read` role.
+   `eshu-api` refuses to build/mount the mux unless **all three**
+   readiness gates hold (`servicesDBReady && supplyChainDBReady && graphReady`,
+   plus non-nil `s.core`, non-nil `library`, non-empty `apiKey`, and
+   `ESHU_QUERY_PROFILE` unset or `"production"`), answering permanent
+   local `503 backend_unavailable` (no `Retry-After`, zero core contact)
+   otherwise.
+2. **`servicesread` widened 135 -> 136 (+1 column):** `fact_records.stable_fact_key`
+   added (`15 -> 16` cols on `public.fact_records`; `135 -> 136` total
+   cols) for `ServiceIncidentEvidenceLoader`
+   (`pin: internal/storage/postgres/service_incident_evidence_loader.go`),
+   leaving Wave 1 (`#277/#278/#279/#281`) additive/rollback-safe (`>= 135`).
+3. **Wave 5 boot (`cmd/eshu-api/service_intelligence_boot.go`):**
+   - Wired from `applyWave5Lanes` (`cmd/eshu-api/wave5_boot.go`).
+   - Reuses `b.servicesReader` (`services_read`) and `b.supplyChainReader`
+     (`supply_chain_read`) with zero extra `poolbudget` terms (`23` total
+     primary-line terms when all lanes are enabled); enforces a full-line
+     `postServicesPrimaryLineTerms` budget check after opening both pools
+     so `services_read + supply_read > 124` refuses boot even when
+     `ESHU_API_SUPPLY_CHAIN_COMPUTE` is OFF.
+   - Mirrors `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ` explicitly into
+     `coreserve.ServiceIntelligenceReportDeps.ReadImpactFromWinners`.
+   - Keeps flag-OFF reading only `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`
+     and opening zero pools or graph handles.
 
 ## Binding pool topology and router ruling
 
 - **Dedicated least-privilege reader package `internal/servicesread`:**
   - Role: `eshu_api_services_read` (`USAGE` on `public`, column-level
-    `SELECT` on the exact 135 columns across 13 relations below, plus
+    `SELECT` on the exact 136 columns across 13 relations below, plus
     `EXECUTE` on `eshu_content_substring_indexes_valid()` and
-    `eshu_require_content_substring_indexes_ready()`).
+    `eshu_require_content_substring_indexes_ready()`). (`#280` also requires
+    `eshu_api_supply_chain_read` holding `internal/supplyread.Grants()`.)
   - Env vars: `ESHU_API_SERVICES_READ_DSN`,
     `ESHU_API_SERVICES_READ_MAX_CONNS` (`DefaultMaxConns = 2`,
     `MinMaxConns = 2`, `PoolName = "services_read"`,
@@ -66,16 +90,18 @@ mounted in `coreserve v0.9.0` and remains on core relay until
   - Primary-pinned via `adminwrite.OpenPinnedWith` +
     `codeflowread.WrapConnectorWithName(..., ReadSpanName)`.
   - Digest-pinned source test (`internal/servicesread/grants_pin_test.go`)
-    over `coreserve v0.9.0`, `eshu/go v0.0.0-20261205165236-2a7f38a1b7d7`,
-    and SHA-256 of all 40 censused upstream source/migration files.
-- **Zero edits to frozen `entityWave`:**
-  `entityWave` (`api/entity_wave.go`) stays byte-identical
-  (`TestEntityWaveFrozen`). `registerEntityWave` delegates to
-  `entityWaveTerminal(entry)` (`api/wave_compute_terminal.go`), which
-  switches ONLY on the four `#277/#278/#279/#281` paths and leaves the
-  other five `entityWave` entries untouched on `serveEntityTerminated`.
-  `serveServicesLocal` lives in `api/services_compute.go`, textually
-  separate from `serveEntityTerminated` (`api/zerocore_census_test.go`).
+    over `coreserve v0.9.2`, `eshu/go v0.0.0-20261205232949-4670f146b535`,
+    and SHA-256 of all 48 censused upstream source/migration files (including
+    `coreserve/service_intelligence.go`, `internal/serviceintelhttp/*`, and
+    `internal/storage/postgres/service_*.go`).
+- **Zero edits to frozen wave files:**
+  `entityWave` (`api/entity_wave.go`) and `leafbWave` (`api/leafb_wave.go`,
+  `api/leafb_terminate.go`) stay byte-identical (`TestEntityWaveFrozen`,
+  `TestLeafBWaveFrozen`, `TestServiceReport_LeafBLaneFileHygiene`).
+  `entityWaveTerminal` handles `#277/#278/#279/#281` behind
+  `ESHU_API_SERVICES_COMPUTE`, while `leafbWaveTerminal` handles `#280`
+  behind `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`. Both local seams
+  live outside the terminate handlers (`api/zerocore_census_test.go`).
 - **Mandatory dual-store readiness (`graphReady && dbReady`):**
   The local compute seam fails closed with local `503` (no `Retry-After`,
   zero core contact) unless `s.core != nil && library != nil && graphReady
@@ -109,7 +135,7 @@ runtime write-token scanner:
 - Service story (`#281`): workload summary, deployment instances,
   container/image links, runtime dependencies, and repository context.
 
-## PostgreSQL census (autocommit SELECTs, 13 relations / 135 columns)
+## PostgreSQL census (autocommit SELECTs, 13 relations / 136 columns)
 
 Every PostgreSQL read reachable across `#277`, `#278`, `#279`, and `#281`
 is an autocommit `SELECT` (zero writes, zero transactions).
@@ -127,10 +153,13 @@ Key census findings verified directly in pinned upstream source:
    a deployment image reference has no resolved container image identity.
    It reads 5 columns of `workflow_work_items` plus `collector_kind`,
    `observed_at`, and `status` on `ingestion_scopes`.
-3. **`DocumentationFindings` reads `fact_records.source_uri` and
-   `source_record_id`:** `documentationTargetFacts`
-   (`pin: query/documentation_target_read_model.go:245-255`) projects both
-   columns. `fact_records.schema_version` is never read and is omitted.
+3. **`DocumentationFindings` and `#280` `ServiceIncidentEvidenceLoader` read
+   `fact_records.source_uri`, `source_record_id`, and `stable_fact_key`:**
+   `documentationTargetFacts` (`pin: query/documentation_target_read_model.go:245-255`)
+   projects `source_uri` and `source_record_id`; `ServiceIncidentEvidenceLoader`
+   (`pin: storage/postgres/service_incident_evidence_loader.go`) projects
+   `stable_fact_key` (16 columns total; `fact_records.schema_version` is never
+   read and stays omitted).
 4. **`SECURITY INVOKER` view `container_image_identity_current_supports`:**
    Defined `WITH (security_invoker = true)` (`pin: 092a_container_image_identity_support_current_view.sql`),
    so `eshu_api_services_read` must hold `SELECT` on all 33 projected view
@@ -145,7 +174,7 @@ Key census findings verified directly in pinned upstream source:
 
 ### Grant manifest (`internal/servicesread.Grants()`)
 
-`USAGE` on schema `public`, plus column-level `SELECT` on 135 columns
+`USAGE` on schema `public`, plus column-level `SELECT` on 136 columns
 across 13 relations (12 tables + 1 `SECURITY INVOKER` view):
 
 | Relation | Kind | Cols | Columns |
@@ -157,7 +186,7 @@ across 13 relations (12 tables + 1 `SECURITY INVOKER` view):
 | `public.content_file_references` | table | 4 | `reference_kind, reference_value, relative_path, repo_id` |
 | `public.content_files` | table | 8 | `artifact_type, commit_sha, content, content_hash, language, line_count, relative_path, repo_id` |
 | `public.content_substring_index_state` | table | 2 | `singleton, state` |
-| `public.fact_records` | table | 15 | `collector_kind, fact_id, fact_kind, fencing_token, generation_id, ingested_at, is_tombstone, observed_at, payload, scope_id, source_confidence, source_fact_key, source_record_id, source_system, source_uri` |
+| `public.fact_records` | table | 16 | `collector_kind, fact_id, fact_kind, fencing_token, generation_id, ingested_at, is_tombstone, observed_at, payload, scope_id, source_confidence, source_fact_key, source_record_id, source_system, source_uri, stable_fact_key` |
 | `public.ingestion_scopes` | table | 8 | `active_generation_id, collector_kind, observed_at, payload, scope_id, scope_kind, source_key, status` |
 | `public.relationship_generations` | table | 3 | `generation_id, scope, status` |
 | `public.resolved_relationships` | table | 12 | `confidence, details, evidence_count, generation_id, rationale, relationship_type, resolution_source, resolved_id, source_entity_id, source_repo_id, target_entity_id, target_repo_id` |
@@ -170,9 +199,9 @@ and `internal/servicesread/probe.go`.
 
 ## Auth matrix and `#69` shared-key carve-out
 
-Auth gate: untouched `entityReadGate` (`api/entity_terminate.go`).
+Auth gates: untouched `entityReadGate` (`api/entity_terminate.go`) for `#277/#278/#279/#281` and untouched `leafbWaveGate` (`api/leafb_terminate.go`) for `#280`.
 
-| Credential class | `ESHU_API_SERVICES_COMPUTE` OFF | `ESHU_API_SERVICES_COMPUTE` ON |
+| Credential class | Flag OFF | Flag ON |
 |---|---|---|
 | Shared-key Bearer | forward (`viaNative`) | local compute, zero core contact |
 | Non-key Bearer (scoped token, OIDC) | explicit relay (`viaRelay`), core judges | explicit relay (`viaRelay`), core judges |
@@ -195,9 +224,10 @@ parity with core:
 
 ## Rollback and live-enablement blockers
 
-Rollback: unset `ESHU_API_SERVICES_COMPUTE`. All four routes return to
-`serveEntityTerminated` and neither the PG pool nor Neo4j opens for this
-lane at boot.
+Rollback: unset `ESHU_API_SERVICES_COMPUTE` (routes `#277/#278/#279/#281`
+return to `serveEntityTerminated`) and `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`
+(`#280` returns to `serveLeafBTerminated`). Neither the PG pool nor Neo4j
+opens for either disabled lane at boot.
 
 Live-enablement blockers (dark merge is unblocked):
 

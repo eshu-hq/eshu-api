@@ -129,6 +129,7 @@ func verifyServicesLivePrivilegeChecks(ctx context.Context, t *testing.T, db *re
 		{"container_image_identity_current_supports", "digest", true},
 		{"container_image_identity_supports", "digest", true},
 		{"fact_records", "source_uri", false},
+		{"fact_records", "stable_fact_key", false},
 		{"workflow_work_items", "last_failure_class", false},
 	} {
 		db.exec(t, fmt.Sprintf(`REVOKE SELECT (%s) ON public.%s FROM %s`, check.col, check.table, role.name))
