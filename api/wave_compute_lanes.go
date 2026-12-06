@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Wave flag-gated local compute seams (epic #69): 23 single-route
+// Wave flag-gated local compute seams (epic #69): 39 single-route
 // compute lanes mounted behind the existing wave gates (g2, w8b-narrow,
 // w8a, leafb, d4, drift, entity, packet). Each lane owns its own env
 // flag (default OFF) and its own handler slot; leaves populate the
@@ -22,7 +22,7 @@ import (
 // lane, an unwired or unready handler fails closed with the local
 // backend_unavailable 503 (never falling back to core relay).
 
-// Binding environment flags for the 23 Wave compute seams. Each
+// Binding environment flags for the 39 Wave compute seams. Each
 // defaults OFF; only "1" or "true" (trimmed, case-insensitive) arms its
 // route.
 const (
@@ -72,6 +72,38 @@ const (
 	InvestigationsServicesComputeEnvVar = "ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE"
 	// InvestigationsSupplyChainImpactComputeEnvVar gates GET /api/v0/investigations/supply-chain/impact/packet (#243).
 	InvestigationsSupplyChainImpactComputeEnvVar = "ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE"
+	// FactSchemaVersionsComputeEnvVar gates GET /api/v0/fact-schema-versions.
+	FactSchemaVersionsComputeEnvVar = "ESHU_API_FACT_SCHEMA_VERSIONS_COMPUTE"
+	// FactSchemaVersionsKindComputeEnvVar gates GET /api/v0/fact-schema-versions/{fact_kind}.
+	FactSchemaVersionsKindComputeEnvVar = "ESHU_API_FACT_SCHEMA_VERSIONS_KIND_COMPUTE"
+	// ImagesComputeEnvVar gates GET /api/v0/images.
+	ImagesComputeEnvVar = "ESHU_API_IMAGES_COMPUTE"
+	// ImagesTagHistoryComputeEnvVar gates GET /api/v0/images/tag-history.
+	ImagesTagHistoryComputeEnvVar = "ESHU_API_IMAGES_TAG_HISTORY_COMPUTE"
+	// InvestigationWorkflowsComputeEnvVar gates GET /api/v0/investigation-workflows.
+	InvestigationWorkflowsComputeEnvVar = "ESHU_API_INVESTIGATION_WORKFLOWS_COMPUTE"
+	// InvestigationWorkflowsResolveComputeEnvVar gates POST /api/v0/investigation-workflows/resolve.
+	InvestigationWorkflowsResolveComputeEnvVar = "ESHU_API_INVESTIGATION_WORKFLOWS_RESOLVE_COMPUTE"
+	// QueryPlaybooksComputeEnvVar gates GET /api/v0/query-playbooks.
+	QueryPlaybooksComputeEnvVar = "ESHU_API_QUERY_PLAYBOOKS_COMPUTE"
+	// QueryPlaybooksResolveComputeEnvVar gates POST /api/v0/query-playbooks/resolve.
+	QueryPlaybooksResolveComputeEnvVar = "ESHU_API_QUERY_PLAYBOOKS_RESOLVE_COMPUTE"
+	// RelationshipsCatalogComputeEnvVar gates POST /api/v0/relationships/catalog.
+	RelationshipsCatalogComputeEnvVar = "ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE"
+	// RelationshipsEdgesComputeEnvVar gates POST /api/v0/relationships/edges.
+	RelationshipsEdgesComputeEnvVar = "ESHU_API_RELATIONSHIPS_EDGES_COMPUTE"
+	// ReportBundleCaptureComputeEnvVar gates POST /api/v0/report/bundle/capture.
+	ReportBundleCaptureComputeEnvVar = "ESHU_API_REPORT_BUNDLE_CAPTURE_COMPUTE"
+	// ReportBundleValidateComputeEnvVar gates POST /api/v0/report/bundle/validate.
+	ReportBundleValidateComputeEnvVar = "ESHU_API_REPORT_BUNDLE_VALIDATE_COMPUTE"
+	// SemanticCodeHintsComputeEnvVar gates GET /api/v0/semantic/code-hints.
+	SemanticCodeHintsComputeEnvVar = "ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE"
+	// SemanticDocumentationObservationsComputeEnvVar gates GET /api/v0/semantic/documentation-observations.
+	SemanticDocumentationObservationsComputeEnvVar = "ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE"
+	// WorkloadsContextComputeEnvVar gates GET /api/v0/workloads/{workload_id}/context.
+	WorkloadsContextComputeEnvVar = "ESHU_API_WORKLOADS_CONTEXT_COMPUTE"
+	// WorkloadsStoryComputeEnvVar gates GET /api/v0/workloads/{workload_id}/story.
+	WorkloadsStoryComputeEnvVar = "ESHU_API_WORKLOADS_STORY_COMPUTE"
 )
 
 // WaveComputeRequestBudget bounds one local Wave compute call end to
@@ -88,29 +120,45 @@ type WaveComputeLane string
 
 // Closed set of Wave compute lane identifiers.
 const (
-	WaveLaneManifest                        WaveComputeLane = "manifest"
-	WaveLaneRuntimeDeclarations             WaveComputeLane = "runtime_declarations"
-	WaveLaneKubernetes                      WaveComputeLane = "kubernetes"
-	WaveLaneObservability                   WaveComputeLane = "observability"
-	WaveLaneIncident                        WaveComputeLane = "incident"
-	WaveLaneMetrics                         WaveComputeLane = "metrics"
-	WaveLaneInvestigationPacketRender       WaveComputeLane = "investigation_packet_render"
-	WaveLaneCloudInventory                  WaveComputeLane = "cloud_inventory"
-	WaveLaneCloudResources                  WaveComputeLane = "cloud_resources"
-	WaveLaneCloudSSMHostInventory           WaveComputeLane = "cloud_ssm_host_inventory"
-	WaveLaneCloudRuntimeDrift               WaveComputeLane = "cloud_runtime_drift"
-	WaveLaneEvidenceAdmissionDecisions      WaveComputeLane = "evidence_admission_decisions"
-	WaveLaneEvidenceBundle                  WaveComputeLane = "evidence_bundle"
-	WaveLaneEvidenceRelationships           WaveComputeLane = "evidence_relationships"
-	WaveLaneEvidenceCitations               WaveComputeLane = "evidence_citations"
-	WaveLaneInfraResourcesCount             WaveComputeLane = "infra_resources_count"
-	WaveLaneInfraResourcesInventory         WaveComputeLane = "infra_resources_inventory"
-	WaveLaneInfraRelationships              WaveComputeLane = "infra_relationships"
-	WaveLaneInfraResourcesSearch            WaveComputeLane = "infra_resources_search"
-	WaveLaneInvestigationsDeployableUnit    WaveComputeLane = "investigations_deployable_unit"
-	WaveLaneInvestigationsDrift             WaveComputeLane = "investigations_drift"
-	WaveLaneInvestigationsServices          WaveComputeLane = "investigations_services"
-	WaveLaneInvestigationsSupplyChainImpact WaveComputeLane = "investigations_supply_chain_impact"
+	WaveLaneManifest                          WaveComputeLane = "manifest"
+	WaveLaneRuntimeDeclarations               WaveComputeLane = "runtime_declarations"
+	WaveLaneKubernetes                        WaveComputeLane = "kubernetes"
+	WaveLaneObservability                     WaveComputeLane = "observability"
+	WaveLaneIncident                          WaveComputeLane = "incident"
+	WaveLaneMetrics                           WaveComputeLane = "metrics"
+	WaveLaneInvestigationPacketRender         WaveComputeLane = "investigation_packet_render"
+	WaveLaneCloudInventory                    WaveComputeLane = "cloud_inventory"
+	WaveLaneCloudResources                    WaveComputeLane = "cloud_resources"
+	WaveLaneCloudSSMHostInventory             WaveComputeLane = "cloud_ssm_host_inventory"
+	WaveLaneCloudRuntimeDrift                 WaveComputeLane = "cloud_runtime_drift"
+	WaveLaneEvidenceAdmissionDecisions        WaveComputeLane = "evidence_admission_decisions"
+	WaveLaneEvidenceBundle                    WaveComputeLane = "evidence_bundle"
+	WaveLaneEvidenceRelationships             WaveComputeLane = "evidence_relationships"
+	WaveLaneEvidenceCitations                 WaveComputeLane = "evidence_citations"
+	WaveLaneInfraResourcesCount               WaveComputeLane = "infra_resources_count"
+	WaveLaneInfraResourcesInventory           WaveComputeLane = "infra_resources_inventory"
+	WaveLaneInfraRelationships                WaveComputeLane = "infra_relationships"
+	WaveLaneInfraResourcesSearch              WaveComputeLane = "infra_resources_search"
+	WaveLaneInvestigationsDeployableUnit      WaveComputeLane = "investigations_deployable_unit"
+	WaveLaneInvestigationsDrift               WaveComputeLane = "investigations_drift"
+	WaveLaneInvestigationsServices            WaveComputeLane = "investigations_services"
+	WaveLaneInvestigationsSupplyChainImpact   WaveComputeLane = "investigations_supply_chain_impact"
+	WaveLaneFactSchemaVersions                WaveComputeLane = "fact_schema_versions"
+	WaveLaneFactSchemaVersionsKind            WaveComputeLane = "fact_schema_versions_kind"
+	WaveLaneImages                            WaveComputeLane = "images"
+	WaveLaneImagesTagHistory                  WaveComputeLane = "images_tag_history"
+	WaveLaneInvestigationWorkflows            WaveComputeLane = "investigation_workflows"
+	WaveLaneInvestigationWorkflowsResolve     WaveComputeLane = "investigation_workflows_resolve"
+	WaveLaneQueryPlaybooks                    WaveComputeLane = "query_playbooks"
+	WaveLaneQueryPlaybooksResolve             WaveComputeLane = "query_playbooks_resolve"
+	WaveLaneRelationshipsCatalog              WaveComputeLane = "relationships_catalog"
+	WaveLaneRelationshipsEdges                WaveComputeLane = "relationships_edges"
+	WaveLaneReportBundleCapture               WaveComputeLane = "report_bundle_capture"
+	WaveLaneReportBundleValidate              WaveComputeLane = "report_bundle_validate"
+	WaveLaneSemanticCodeHints                 WaveComputeLane = "semantic_code_hints"
+	WaveLaneSemanticDocumentationObservations WaveComputeLane = "semantic_documentation_observations"
+	WaveLaneWorkloadsContext                  WaveComputeLane = "workloads_context"
+	WaveLaneWorkloadsStory                    WaveComputeLane = "workloads_story"
 )
 
 type waveComputeLane struct {

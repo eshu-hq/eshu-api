@@ -115,29 +115,45 @@ func waveReq(method, path, body, authHeader, accept string) *http.Request {
 
 func TestWaveComputeFlagsAndEnvVars(t *testing.T) {
 	wantVars := map[WaveComputeLane]string{
-		WaveLaneManifest:                        "ESHU_API_MANIFEST_COMPUTE",
-		WaveLaneRuntimeDeclarations:             "ESHU_API_RUNTIME_DECLARATIONS_COMPUTE",
-		WaveLaneKubernetes:                      "ESHU_API_KUBERNETES_COMPUTE",
-		WaveLaneObservability:                   "ESHU_API_OBSERVABILITY_COMPUTE",
-		WaveLaneIncident:                        "ESHU_API_INCIDENT_COMPUTE",
-		WaveLaneMetrics:                         "ESHU_API_METRICS_COMPUTE",
-		WaveLaneInvestigationPacketRender:       "ESHU_API_INVESTIGATION_PACKET_RENDER_COMPUTE",
-		WaveLaneCloudInventory:                  "ESHU_API_CLOUD_INVENTORY_COMPUTE",
-		WaveLaneCloudResources:                  "ESHU_API_CLOUD_RESOURCES_COMPUTE",
-		WaveLaneCloudSSMHostInventory:           "ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE",
-		WaveLaneCloudRuntimeDrift:               "ESHU_API_CLOUD_RUNTIME_DRIFT_COMPUTE",
-		WaveLaneEvidenceAdmissionDecisions:      "ESHU_API_EVIDENCE_ADMISSION_DECISIONS_COMPUTE",
-		WaveLaneEvidenceBundle:                  "ESHU_API_EVIDENCE_BUNDLE_COMPUTE",
-		WaveLaneEvidenceRelationships:           "ESHU_API_EVIDENCE_RELATIONSHIPS_COMPUTE",
-		WaveLaneEvidenceCitations:               "ESHU_API_EVIDENCE_CITATIONS_COMPUTE",
-		WaveLaneInfraResourcesCount:             "ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE",
-		WaveLaneInfraResourcesInventory:         "ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE",
-		WaveLaneInfraRelationships:              "ESHU_API_INFRA_RELATIONSHIPS_COMPUTE",
-		WaveLaneInfraResourcesSearch:            "ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE",
-		WaveLaneInvestigationsDeployableUnit:    "ESHU_API_INVESTIGATIONS_DEPLOYABLE_UNIT_COMPUTE",
-		WaveLaneInvestigationsDrift:             "ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE",
-		WaveLaneInvestigationsServices:          "ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE",
-		WaveLaneInvestigationsSupplyChainImpact: "ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE",
+		WaveLaneManifest:                          "ESHU_API_MANIFEST_COMPUTE",
+		WaveLaneRuntimeDeclarations:               "ESHU_API_RUNTIME_DECLARATIONS_COMPUTE",
+		WaveLaneKubernetes:                        "ESHU_API_KUBERNETES_COMPUTE",
+		WaveLaneObservability:                     "ESHU_API_OBSERVABILITY_COMPUTE",
+		WaveLaneIncident:                          "ESHU_API_INCIDENT_COMPUTE",
+		WaveLaneMetrics:                           "ESHU_API_METRICS_COMPUTE",
+		WaveLaneInvestigationPacketRender:         "ESHU_API_INVESTIGATION_PACKET_RENDER_COMPUTE",
+		WaveLaneCloudInventory:                    "ESHU_API_CLOUD_INVENTORY_COMPUTE",
+		WaveLaneCloudResources:                    "ESHU_API_CLOUD_RESOURCES_COMPUTE",
+		WaveLaneCloudSSMHostInventory:             "ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE",
+		WaveLaneCloudRuntimeDrift:                 "ESHU_API_CLOUD_RUNTIME_DRIFT_COMPUTE",
+		WaveLaneEvidenceAdmissionDecisions:        "ESHU_API_EVIDENCE_ADMISSION_DECISIONS_COMPUTE",
+		WaveLaneEvidenceBundle:                    "ESHU_API_EVIDENCE_BUNDLE_COMPUTE",
+		WaveLaneEvidenceRelationships:             "ESHU_API_EVIDENCE_RELATIONSHIPS_COMPUTE",
+		WaveLaneEvidenceCitations:                 "ESHU_API_EVIDENCE_CITATIONS_COMPUTE",
+		WaveLaneInfraResourcesCount:               "ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE",
+		WaveLaneInfraResourcesInventory:           "ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE",
+		WaveLaneInfraRelationships:                "ESHU_API_INFRA_RELATIONSHIPS_COMPUTE",
+		WaveLaneInfraResourcesSearch:              "ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE",
+		WaveLaneInvestigationsDeployableUnit:      "ESHU_API_INVESTIGATIONS_DEPLOYABLE_UNIT_COMPUTE",
+		WaveLaneInvestigationsDrift:               "ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE",
+		WaveLaneInvestigationsServices:            "ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE",
+		WaveLaneInvestigationsSupplyChainImpact:   "ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE",
+		WaveLaneFactSchemaVersions:                "ESHU_API_FACT_SCHEMA_VERSIONS_COMPUTE",
+		WaveLaneFactSchemaVersionsKind:            "ESHU_API_FACT_SCHEMA_VERSIONS_KIND_COMPUTE",
+		WaveLaneImages:                            "ESHU_API_IMAGES_COMPUTE",
+		WaveLaneImagesTagHistory:                  "ESHU_API_IMAGES_TAG_HISTORY_COMPUTE",
+		WaveLaneInvestigationWorkflows:            "ESHU_API_INVESTIGATION_WORKFLOWS_COMPUTE",
+		WaveLaneInvestigationWorkflowsResolve:     "ESHU_API_INVESTIGATION_WORKFLOWS_RESOLVE_COMPUTE",
+		WaveLaneQueryPlaybooks:                    "ESHU_API_QUERY_PLAYBOOKS_COMPUTE",
+		WaveLaneQueryPlaybooksResolve:             "ESHU_API_QUERY_PLAYBOOKS_RESOLVE_COMPUTE",
+		WaveLaneRelationshipsCatalog:              "ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE",
+		WaveLaneRelationshipsEdges:                "ESHU_API_RELATIONSHIPS_EDGES_COMPUTE",
+		WaveLaneReportBundleCapture:               "ESHU_API_REPORT_BUNDLE_CAPTURE_COMPUTE",
+		WaveLaneReportBundleValidate:              "ESHU_API_REPORT_BUNDLE_VALIDATE_COMPUTE",
+		WaveLaneSemanticCodeHints:                 "ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE",
+		WaveLaneSemanticDocumentationObservations: "ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE",
+		WaveLaneWorkloadsContext:                  "ESHU_API_WORKLOADS_CONTEXT_COMPUTE",
+		WaveLaneWorkloadsStory:                    "ESHU_API_WORKLOADS_STORY_COMPUTE",
 	}
 	lanes := WaveComputeLanes()
 	if len(lanes) != len(wantVars) {
@@ -155,6 +171,19 @@ func TestWaveComputeFlagsAndEnvVars(t *testing.T) {
 	}
 	if got := WaveComputeEnvVar("unknown"); got != "" {
 		t.Errorf("WaveComputeEnvVar(unknown) = %q, want empty", got)
+	}
+	seenEnv := make(map[string]WaveComputeLane, len(waveComputeTable))
+	seenRoute := make(map[string]WaveComputeLane, len(waveComputeTable))
+	for _, spec := range waveComputeTable {
+		if prev, dup := seenEnv[spec.envVar]; dup {
+			t.Errorf("duplicate envVar %q on %s and %s", spec.envVar, prev, spec.lane)
+		}
+		seenEnv[spec.envVar] = spec.lane
+		key := spec.method + " " + spec.path
+		if prev, dup := seenRoute[key]; dup {
+			t.Errorf("duplicate route %q on %s and %s", key, prev, spec.lane)
+		}
+		seenRoute[key] = spec.lane
 	}
 	if WaveComputeEnabled("unknown", func(string) string { return "1" }) {
 		t.Error("WaveComputeEnabled(unknown) = true, want false")

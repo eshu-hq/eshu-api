@@ -420,6 +420,12 @@ func (s *server) build() (*boot, error) {
 	if err := applyServiceCatalogCompute(srv, os.Getenv, s.apiKey, b.serviceCatalogReader.source, supplyChains, buildServiceCatalogMuxForFlag, s.log); err != nil {
 		return fail(err)
 	}
+	// Pre-construct the strictly lazy services reader runtime before
+	// applyWaveComputeLanes (zero DSN reads / zero pool opens when OFF)
+	// so Wave 2 lanes (such as workloads) can reuse b.servicesReader
+	// independently of ESHU_API_SERVICES_COMPUTE, while applyServicesCompute
+	// reuses the same memoized runtime later in applyPostWaveLanes.
+	b.servicesReader = newServicesReaderRuntime(b, srv, os.Getenv, s.log)
 	// The Wave 2 route lanes (#268, #440, #244, #246, #233, #245, #431)
 	// ride dark behind per-route flags. ON with no leaf wirer leaves the
 	// handler nil and fail-closed at the seam (local 503, zero core

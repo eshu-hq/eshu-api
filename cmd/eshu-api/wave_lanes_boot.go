@@ -48,7 +48,10 @@ func contentReaderPerReplicaConns(b *boot) int {
 // on d.Boot and returns the cumulative total; on overflow it refuses
 // without recording the term.
 func (d waveLaneBootDeps) reservePrimaryLinePool(name string, conns int) (int, error) {
-	terms := wavePrimaryLineTerms(d.Boot, name, conns)
+	terms := append(
+		appendActiveServicesReaderTerm(wavePrimaryLineBaseTerms(d.Boot), d.Boot),
+		primaryLineTerm{name: name, conns: conns},
+	)
 	total := 0
 	parts := make([]string, 0, len(terms))
 	for _, term := range terms {
@@ -73,7 +76,7 @@ func (d waveLaneBootDeps) reservePrimaryLinePool(name string, conns int) (int, e
 // findingsReader, impactReader, or supplyChainReader) whose own prefix
 // check does not see pools opened after it.
 func (d waveLaneBootDeps) validateCurrentPrimaryLine() error {
-	terms := wavePrimaryLineBaseTerms(d.Boot)
+	terms := appendActiveServicesReaderTerm(wavePrimaryLineBaseTerms(d.Boot), d.Boot)
 	total := 0
 	parts := make([]string, 0, len(terms))
 	for _, term := range terms {
@@ -124,6 +127,13 @@ func wavePrimaryLineBaseTerms(b *boot) []primaryLineTerm {
 	return terms
 }
 
+func appendActiveServicesReaderTerm(terms []primaryLineTerm, b *boot) []primaryLineTerm {
+	if conns := servicesReaderPerReplicaConns(b); conns > 0 {
+		return append(terms, primaryLineTerm{name: "services reader", conns: conns})
+	}
+	return terms
+}
+
 func wavePrimaryLineTerms(b *boot, name string, conns int) []primaryLineTerm {
 	return append(wavePrimaryLineBaseTerms(b), primaryLineTerm{name: name, conns: conns})
 }
@@ -151,6 +161,16 @@ func (d waveLaneBootDeps) waveTelemetry() (*telemetry, bool, error) {
 }
 
 func existingWaveTelemetry(b *boot) *telemetry {
+	if tel := existingPreServicesWaveTelemetry(b); tel != nil {
+		return tel
+	}
+	if b != nil && b.servicesReader != nil && b.servicesReader.tel != nil {
+		return b.servicesReader.tel
+	}
+	return nil
+}
+
+func existingPreServicesWaveTelemetry(b *boot) *telemetry {
 	if b == nil {
 		return nil
 	}
