@@ -58,7 +58,7 @@ are modified, and `+0` new primary-line `poolbudget` terms are added.
      (`details.reason="unconfigured"`, no `Retry-After`, zero core contact).
    - `#242` (`dbReady && graphReady`) and `#243` (`dbReady && graphReady`):
      require both a non-nil probed `*sql.DB` and an open shared graph
-     `QueryRunner` (`WithCoreCallerDeadline()` and route-specific span name
+     `QueryRunner` (parent-first caller-deadline default and route-specific span name
      `"investigations services graph read"` or
      `"investigations supply-chain graph read"`). If either store is
      missing/unready, the lane fails closed with permanent local `503`

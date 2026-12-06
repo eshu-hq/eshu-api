@@ -32,9 +32,6 @@ func TestQueryRunner_ForEcosystemLane(t *testing.T) {
 	if eco == base {
 		t.Fatal("ForEcosystemLane must return a derived copy, not mutate base")
 	}
-	if !eco.callerDeadlineRaw || base.callerDeadlineRaw {
-		t.Fatalf("callerDeadlineRaw = (eco %v, base %v), want (true, false)", eco.callerDeadlineRaw, base.callerDeadlineRaw)
-	}
 
 	ctx, rec := withRecorder(context.Background())
 	if _, err := eco.Run(ctx, "MATCH (r:Repository) RETURN count(r) AS c", nil); err != nil {

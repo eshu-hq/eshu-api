@@ -19,7 +19,7 @@ import (
 // Services boot (epic #69, issues #277 api-surface/endpoints, #278 context,
 // #279 downstream-consumers, #281 story; census docs/decisions/services-census.md):
 // builds the services-specific coreserve library mux over the shared graph
-// QueryRunner (derived WithCoreCallerDeadline) and the probed
+// QueryRunner and the probed
 // internal/servicesread pool, only when BOTH graphReady && dbReady hold so
 // neither the nil-Neo4j nor the nil-DB degradation path is reachable.
 //
@@ -68,7 +68,7 @@ func applyServicesCompute(srv *api.Server, getenv func(string) string, apiKey st
 			return fmt.Errorf("eshu-api: services compute (%s): %w", api.ServicesComputeEnvVar, err)
 		}
 		if opened != nil {
-			query = opened.QueryRunner().WithCoreCallerDeadline()
+			query = opened.QueryRunner()
 			graphReady = true
 		}
 	}

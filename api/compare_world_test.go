@@ -348,7 +348,7 @@ func compareLibraryOver(tb testing.TB, db *sql.DB, graph *compareFakeGraph) http
 		if err != nil {
 			tb.Fatalf("NewQueryRunner: %v", err)
 		}
-		graphQuery = runner.WithCoreCallerDeadline()
+		graphQuery = runner
 	}
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        db,

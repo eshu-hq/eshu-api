@@ -124,9 +124,6 @@ func TestQueryRunner_ForRuntimeDeclarationsLane(t *testing.T) {
 	if derived == base {
 		t.Fatal("ForRuntimeDeclarationsLane must return a derived copy")
 	}
-	if !derived.callerDeadlineRaw || base.callerDeadlineRaw {
-		t.Fatalf("callerDeadlineRaw = (derived %v, base %v), want (true, false)", derived.callerDeadlineRaw, base.callerDeadlineRaw)
-	}
 	ctx, rec := withRecorder(context.Background())
 	if _, err := derived.Run(ctx, "MATCH (d:RuntimeDeclaration) RETURN d.repo_id AS repo_id", nil); err != nil {
 		t.Fatalf("Run: %v", err)
@@ -155,9 +152,6 @@ func TestQueryRunner_ForEntitiesLane(t *testing.T) {
 	derived := base.ForEntitiesLane()
 	if derived == base {
 		t.Fatal("ForEntitiesLane must return a derived copy")
-	}
-	if !derived.callerDeadlineRaw || base.callerDeadlineRaw {
-		t.Fatalf("callerDeadlineRaw = (derived %v, base %v), want (true, false)", derived.callerDeadlineRaw, base.callerDeadlineRaw)
 	}
 	ctx, rec := withRecorder(context.Background())
 	if _, err := derived.Run(ctx, "CALL () { MATCH (e:Repository {id: $id}) RETURN e } RETURN e", map[string]any{"id": "r1"}); err != nil {

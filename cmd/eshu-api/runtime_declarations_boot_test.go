@@ -304,7 +304,7 @@ func TestRuntimeDeclarationsBootOnServesLocallySharingGraphAndSpan(t *testing.T)
 		t.Fatalf("/metrics status=%d missing eshu_dp_runtime_declaration_query_duration_seconds", metricsRec.Code)
 	}
 
-	// Verify WithCoreCallerDeadline policy: a plain expired caller deadline
+	// Verify parent-first caller-deadline policy: a plain expired caller deadline
 	// answers core's fixed 500 rather than a bridged 504.
 	blockFake := &fakeGraphFactory{runErr: context.DeadlineExceeded}
 	b2 := &boot{}

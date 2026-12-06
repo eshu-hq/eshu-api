@@ -217,7 +217,7 @@ func TestApplyEcosystemComputeWiresGraphReadyZeroPGAndSharesRuntime(t *testing.T
 //  2. Serving GET /api/v0/ecosystem/overview records Neo4j read spans
 //     named graphread.EcosystemSpanName (not impact's default).
 //  3. An already-expired caller deadline answers core's fixed HTTP 500
-//     (WithCoreCallerDeadline) without opening a session.
+//     (QueryRunner parent-first default) without opening a session.
 func TestApplyEcosystemComputeWiresForEcosystemLaneAndNoFulltextGoroutine(t *testing.T) {
 	t.Parallel()
 

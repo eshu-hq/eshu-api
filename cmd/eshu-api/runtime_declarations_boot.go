@@ -31,7 +31,7 @@ import (
 //   - Reuses the boot's shared memoized graphReadRuntime (deps.Graph),
 //     deriving source.QueryRunner().ForRuntimeDeclarationsLane()
 //     (span name graphread.runtime_declaration_query and
-//     WithCoreCallerDeadline) on the same Bolt driver pool, slots
+//     on the same Bolt driver pool, slots
 //     semaphore, AccessModeRead, write-token scanner, and 10 s
 //     statement timeout. Absent graph opt-in returns missing
 //     ESHU_API_GRAPH_READ_URI so the lane fails closed locally with

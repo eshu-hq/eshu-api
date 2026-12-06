@@ -184,10 +184,10 @@ func TestApplyFindingsComputeAbsentGraphKeepsSummaryOn503(t *testing.T) {
 
 // TestFindingsOpenGraphKeepsCallerDeadlineRaw pins the booted findings
 // runner's deadline policy (docs/decisions/secrets-iam-graph-errors.md,
-// "Deadlines inside the graph leg"): an expired plain caller deadline
-// comes back as a raw context.DeadlineExceeded, as pinned core's reader
-// returns it, while the impact runner on the same source keeps the
-// bridged deadline face. Neither opens a session.
+// "Deadlines inside the graph leg"; eshu-hq/eshu-api#713): an expired
+// plain caller deadline comes back as a raw context.DeadlineExceeded,
+// as pinned core's reader returns it, on both the findings runner and
+// the shared QueryRunner it derives from. Neither opens a session.
 func TestFindingsOpenGraphKeepsCallerDeadlineRaw(t *testing.T) {
 	t.Parallel()
 
@@ -207,8 +207,8 @@ func TestFindingsOpenGraphKeepsCallerDeadlineRaw(t *testing.T) {
 		t.Fatalf("findings runner err = %v (%T), want a raw context.DeadlineExceeded", err, err)
 	}
 	_, err = graph.source.QueryRunner().Run(ctx, "MATCH (n) RETURN count(n) AS total", nil)
-	if !errors.As(err, &coreErr) || err.Error() != "graph query exceeded its deadline" {
-		t.Fatalf("impact runner err = %v (%T), want the bridged deadline face", err, err)
+	if !errors.Is(err, context.DeadlineExceeded) || errors.As(err, &coreErr) {
+		t.Fatalf("shared runner err = %v (%T), want a raw context.DeadlineExceeded", err, err)
 	}
 	if opened, _, _ := fake.counts(); opened != 0 {
 		t.Fatalf("sessions opened = %d, want 0", opened)

@@ -202,8 +202,8 @@ func TestApplyCompareComputeReaderErrorRefusesBoot(t *testing.T) {
 // srv.Handler() over a real applyCompareCompute call backed by an
 // in-process graphread.Source and scripted content_files *sql.DB.
 // Dropping ANY of WithCompareCompute, WithCompareLibrary,
-// WithCompareGraphReady, WithCompareDBReady, Graph: runner, DB: pool,
-// or .WithCoreCallerDeadline() causes this test to fail red.
+// WithCompareGraphReady, WithCompareDBReady, Graph: runner, or DB: pool
+// causes this test to fail red.
 func TestApplyCompareComputeEndToEndHandlerWiring(t *testing.T) {
 	t.Parallel()
 	core := screamingCore(t)
@@ -243,14 +243,13 @@ func TestApplyCompareComputeEndToEndHandlerWiring(t *testing.T) {
 		t.Fatalf("boot handler inferred = %d %q, want 200 status=inferred confidence=0.35", rec.Code, rec.Body.String())
 	}
 
-	// 2) Expired plain caller deadline proves .WithCoreCallerDeadline()
-	//    is wired: returns 500 fixed message (dropping
-	//    WithCoreCallerDeadline turns this into 504).
+	// 2) Expired plain caller deadline proves QueryRunner's parent-first
+	//    caller-deadline classification returns the fixed 500 (never 504).
 	expiredCtx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	recExp := bootComparePost(handler, reqBody, expiredCtx)
 	if recExp.Code != http.StatusInternalServerError || !strings.Contains(recExp.Body.String(), "environment comparison workload lookup failed") {
-		t.Fatalf("boot handler expired caller deadline = %d %q, want 500 fixed message (WithCoreCallerDeadline)", recExp.Code, recExp.Body.String())
+		t.Fatalf("boot handler expired caller deadline = %d %q, want 500 fixed message", recExp.Code, recExp.Body.String())
 	}
 }
 

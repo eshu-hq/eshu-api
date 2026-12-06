@@ -270,7 +270,7 @@ func newWorkloadsMux(t testing.TB, world *workloadsFakeWorld) http.Handler {
 
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        db,
-		Graph:                     gSrc.QueryRunner().WithCoreCallerDeadline(),
+		Graph:                     gSrc.QueryRunner(),
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    skeletonTestKey,
 		ScopedTokenResolver:       nil,

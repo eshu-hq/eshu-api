@@ -35,7 +35,7 @@ import (
 //     503, zero core calls, never falling back to relay). Invalid profile,
 //     invalid graph config, or driver/mux/telemetry failure refuses boot.
 //   - Both lanes share one weak-memoized coreserve mux per *boot over
-//     opened.QueryRunner().WithCoreCallerDeadline().WithSpanName("images graph read"),
+//     opened.QueryRunner().WithSpanName("images graph read"),
 //     wrapped with a /api/v1/ -> /api/v0/ rewrite for direct invocation.
 //
 // Auth carve-out (#69): ScopedTokenResolver and GovernanceAudit stay nil
@@ -130,7 +130,7 @@ func wireImagesCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 	}
 	var runner *graphread.QueryRunner
 	if opened != nil {
-		runner = opened.QueryRunner().WithCoreCallerDeadline().WithSpanName(imagesGraphSpanName)
+		runner = opened.QueryRunner().WithSpanName(imagesGraphSpanName)
 	}
 	if runner == nil {
 		return nil, []string{"graph read (" + graphread.EnvURI + ")"}, nil

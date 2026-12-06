@@ -270,7 +270,7 @@ func TestApplyDependenciesComputeNilLoggerAndErrors(t *testing.T) {
 //     graph session, and makes 0 core hits (catches Graph: nil);
 //   - (b) an expired caller deadline returns core's fixed 500
 //     ("dependency graph read failed") rather than 504 (catches dropping
-//     .WithCoreCallerDeadline());
+//     QueryRunner's default parent-first caller-deadline policy);
 //   - (c) a server-side ErrGraphReadDeadline returns 504.
 func TestApplyDependenciesComputeServesWiredGraphAndDeadlinePolicy(t *testing.T) {
 	t.Parallel()

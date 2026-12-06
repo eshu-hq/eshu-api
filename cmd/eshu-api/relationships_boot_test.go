@@ -438,7 +438,7 @@ func TestRelationshipsBootOnSharesGraphMuxZeroFulltextAndDirectV1(t *testing.T) 
 		t.Fatalf("direct v1 rewrite = %d %q, want 200", v1Rec.Code, v1Rec.Body.String())
 	}
 
-	// Verify WithCoreCallerDeadline + relationshipsBudgetWriter: expired deadline
+	// Verify parent-first caller-deadline policy + relationshipsBudgetWriter: expired deadline
 	// returns 503 backend_unavailable + Retry-After: 1 (removing either breaks this).
 	b2 := &boot{}
 	t.Cleanup(func() { closePools(b2.closers(), poolCloseTimeout, nil) })

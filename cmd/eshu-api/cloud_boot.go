@@ -32,7 +32,7 @@ import (
 // All four lanes share one per-*boot weak-memoized cloudread pool
 // (cloud_read_pool closer) so enabling any subset opens at most one primary-line
 // PostgreSQL reader pool. Dual-store lanes (#203, #204) also obtain the shared
-// graphread QueryRunner derived with WithCoreCallerDeadline and the
+// graphread QueryRunner and the
 // "cloud graph read" span name.
 //
 // Strict readiness guards prevent upstream degradation/panic paths:
@@ -176,7 +176,7 @@ func wireCloudLane(mode cloudLaneMode, deps waveLaneBootDeps) (http.Handler, []s
 				return nil, nil, err
 			}
 			if opened != nil {
-				graphQuery = opened.QueryRunner().WithCoreCallerDeadline().WithSpanName(cloudGraphSpanName)
+				graphQuery = opened.QueryRunner().WithSpanName(cloudGraphSpanName)
 			}
 		}
 		if graphQuery == nil {

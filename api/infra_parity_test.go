@@ -217,7 +217,7 @@ func newInfraParityMuxesWithFactory(t testing.TB) (aggMux, graphMux http.Handler
 	if err != nil {
 		t.Fatalf("graphread.NewQueryRunner: %v", err)
 	}
-	query := runner.WithCoreCallerDeadline().WithSpanName("infra graph read")
+	query := runner.WithSpanName("infra graph read")
 
 	db := sql.OpenDB(infraParityPGConnector{})
 	t.Cleanup(func() { _ = db.Close() })

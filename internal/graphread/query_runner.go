@@ -119,15 +119,13 @@ const (
 // (api/secretsiam_summary_parity_test.go), which must run on every
 // coreserve pin bump.
 //
-// DEFER (eshu-hq/eshu-api#713, impact/repositories caller-deadline
-// parity): pinned core consults the parent context first and answers a
-// plain caller deadline in the graph leg with its fixed 500; the default
-// runner bridges it to the 504 deadline face. The findings lane already
-// opts into core's order (WithCoreCallerDeadline). Parent-first must
-// become the default for the impact and repositories lanes before their
-// flag-ON live claim, and every test that pins a 504 for a plain caller
-// deadline (api TestImpactQueuedLegDeadline504ByteEqual) re-derived
-// against core.
+// QueryRunner classifies deadlines parent-first, matching pinned core's
+// Neo4jReader: a plain caller deadline returns the raw
+// context.DeadlineExceeded and a caller cancel returns the raw
+// context.Canceled, while core's bounded graph-read budget
+// (coreTextBoundedBudget), the runner's own per-statement budget, or a
+// server-side transaction timeout returns the bridged CoreGraphError
+// deadline face (504).
 type CoreGraphError struct {
 	text string
 	// Reason is one of the closed reason labels.
@@ -180,10 +178,24 @@ type QueryRunner struct {
 	// spanName is the store span name; empty is ImpactSpanName, so
 	// every runner built before per-lane names keeps its span.
 	spanName string
-	// callerDeadlineRaw selects core's caller-deadline policy (see
-	// WithCoreCallerDeadline); false keeps the bridged deadline face
-	// for every expired deadline (the impact default).
-	callerDeadlineRaw bool
+}
+
+// WithReadTimeout returns a runner whose per-statement budget is
+// tightened to d, sharing everything else with q (sessions, slots
+// semaphore, span name, statement policy). Values <= 0 or above
+// ReadTimeout clamp to ReadTimeout so callers cannot widen the
+// hard per-statement ceiling. A nil q returns nil; q itself is not
+// modified.
+func (q *QueryRunner) WithReadTimeout(d time.Duration) *QueryRunner {
+	if q == nil {
+		return nil
+	}
+	if d <= 0 || d > ReadTimeout {
+		d = ReadTimeout
+	}
+	derived := *q
+	derived.readTimeout = d
+	return &derived
 }
 
 // WithSpanName returns a runner that records name as its store span
@@ -250,18 +262,18 @@ func newQueryRunnerWithSlots(sessions SessionFactory, cfg Config, slots chan str
 // concurrency slot, then the driver — a refused statement or a
 // dead context returns before any wait, and a leg that out-waits
 // its own statement budget returns the bridged deadline face, all
-// before any session is opened. On a runner derived
-// WithCoreCallerDeadline a leg whose plain caller deadline expires
-// first (waiting or running) returns that raw caller deadline
-// instead, and a caller cancel returns the raw context.Canceled, as
-// core's reader does; that runner also drops rows an attempt returns
-// after the caller ended and answers the caller's verdict, because
-// core consults the parent before the attempt's result. Unlike the
-// delta Runner it derives its own
-// 10 s bound, so a caller context without a deadline is served,
-// never refused; the bound is derived before slot acquisition
-// so the bounded wait consumes the statement budget (ruling
-// (c) decision 1). A retryable unavailability gets one more
+// before any session is opened. Parent-first classification is the
+// default (matching core's reader): a leg whose plain caller deadline
+// expires first (waiting or running) returns that raw
+// context.DeadlineExceeded, a caller cancel returns the raw
+// context.Canceled, and rows an attempt returns after the caller ended
+// are dropped for the caller's verdict. Only the runner's own
+// statement budget, core's bounded graph-read budget, or a server-side
+// timeout returns the bridged deadline face. Unlike the delta Runner
+// it derives its own 10 s bound, so a caller context without a
+// deadline is served, never refused; the bound is derived before slot
+// acquisition so the bounded wait consumes the statement budget
+// (ruling (c) decision 1). A retryable unavailability gets one more
 // attempt on a fresh session inside the same slot and read
 // context; deadline, cancel, and failed reads never retry.
 // Driver values pass through untouched: handlers and the path
@@ -292,7 +304,7 @@ func (q *QueryRunner) Run(ctx context.Context, cypher string, params map[string]
 		var rows []map[string]any
 		rows, err = q.attempt(readCtx, cypher, params)
 		if err == nil {
-			if parentErr := ctx.Err(); q.callerDeadlineRaw && parentErr != nil {
+			if parentErr := ctx.Err(); parentErr != nil {
 				return nil, q.classifyCore(ctx, readCtx, parentErr)
 			}
 			return rows, nil

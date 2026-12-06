@@ -62,57 +62,38 @@ func wantRawCancel(t *testing.T, err error) {
 }
 
 // TestQueryRunner_CoreParentWinsOverLateRows pins the success path:
-// under the policy an attempt that returns rows after the parent ended
-// answers the parent's verdict with no rows; the default runner keeps
-// returning the rows.
+// an attempt that returns rows after the parent ended answers the
+// parent's verdict with no rows (default parent-first policy).
 func TestQueryRunner_CoreParentWinsOverLateRows(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		name   string
-		policy bool
+		name string
 		// ctx builds the caller context; cancelOnRun cancels it once the
 		// statement is inside the driver.
 		ctx         func() (context.Context, context.CancelFunc)
 		cancelOnRun bool
-		wantRows    bool
 		check       func(*testing.T, error)
 	}{
 		{
-			name:   "policy runner drops rows after a plain caller deadline",
-			policy: true,
+			name: "drops rows after a plain caller deadline",
 			ctx: func() (context.Context, context.CancelFunc) {
 				return context.WithTimeout(context.Background(), 200*time.Millisecond)
 			},
 			check: wantRawDeadline,
 		},
 		{
-			name:        "policy runner drops rows after a parent cancel",
-			policy:      true,
+			name:        "drops rows after a parent cancel",
 			ctx:         func() (context.Context, context.CancelFunc) { return context.WithCancel(context.Background()) },
 			cancelOnRun: true,
 			check:       wantRawCancel,
 		},
 		{
-			name:   "policy runner bridges rows after core's bounded budget",
-			policy: true,
+			name: "bridges rows after core's bounded budget",
 			ctx: func() (context.Context, context.CancelFunc) {
 				return context.WithTimeoutCause(context.Background(), 200*time.Millisecond, errors.New(coreTextBoundedBudget))
 			},
 			check: wantDeadlineFace,
-		},
-		{
-			name: "default runner keeps rows after a plain caller deadline",
-			ctx: func() (context.Context, context.CancelFunc) {
-				return context.WithTimeout(context.Background(), 200*time.Millisecond)
-			},
-			wantRows: true,
-			check: func(t *testing.T, err error) {
-				t.Helper()
-				if err != nil {
-					t.Fatalf("err = %v, want nil", err)
-				}
-			},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -127,13 +108,10 @@ func TestQueryRunner_CoreParentWinsOverLateRows(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewQueryRunner: %v", err)
 			}
-			if tc.policy {
-				q = q.WithCoreCallerDeadline()
-			}
 			rows, err := q.Run(ctx, "MATCH (n) RETURN n", nil)
 			tc.check(t, err)
-			if gotRows := rows != nil; gotRows != tc.wantRows {
-				t.Fatalf("rows = %v, want rows %v", rows, tc.wantRows)
+			if rows != nil {
+				t.Fatalf("rows = %v, want nil", rows)
 			}
 			if got := len(fake.opened); got != 1 {
 				t.Fatalf("sessions opened = %d, want 1 (no retry)", got)
@@ -144,13 +122,13 @@ func TestQueryRunner_CoreParentWinsOverLateRows(t *testing.T) {
 
 // TestQueryRunner_CoreParentCancelIsRaw pins the failure paths: a
 // parent cancel, before any session or mid-statement, is the parent's
-// raw context.Canceled under the policy, as core returns it.
+// raw context.Canceled, as core returns it.
 func TestQueryRunner_CoreParentCancelIsRaw(t *testing.T) {
 	t.Parallel()
 
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	q, fake := stalledRunner(t, true, 0)
+	q, fake := stalledRunner(t, 0)
 	_, err := q.Run(canceled, "MATCH (n) RETURN n", nil)
 	wantRawCancel(t, err)
 	if got := fake.sessionsOpened(); got != 0 {
@@ -160,7 +138,7 @@ func TestQueryRunner_CoreParentCancelIsRaw(t *testing.T) {
 	ctx, cancelMid := context.WithCancel(context.Background())
 	defer cancelMid()
 	mid := &fakeFactory{block: make(chan struct{}), entered: make(chan struct{}, 1)}
-	q = newTestQueryRunner(t, mid).WithCoreCallerDeadline()
+	q = newTestQueryRunner(t, mid)
 	go func() {
 		<-mid.entered
 		cancelMid()
@@ -172,9 +150,9 @@ func TestQueryRunner_CoreParentCancelIsRaw(t *testing.T) {
 	}
 }
 
-// TestQueryRunner_CoreBudgetExpiresDuringSlotWait pins the policy
-// runner's own budget on the wait path: with the only slot held past
-// the waiter's statement budget and no caller deadline, the queued leg
+// TestQueryRunner_CoreBudgetExpiresDuringSlotWait pins the runner's
+// own budget on the wait path: with the only slot held past the
+// waiter's statement budget and no caller deadline, the queued leg
 // answers the bridged deadline face (504), not a raw deadline, and
 // opens no session.
 func TestQueryRunner_CoreBudgetExpiresDuringSlotWait(t *testing.T) {
@@ -182,8 +160,7 @@ func TestQueryRunner_CoreBudgetExpiresDuringSlotWait(t *testing.T) {
 
 	fake := &fakeFactory{block: make(chan struct{}), entered: make(chan struct{}, 1)}
 	holder, waiter := waitPair(t, fake)
-	waiter = waiter.WithCoreCallerDeadline()
-	waiter.readTimeout = 40 * time.Millisecond
+	waiter = waiter.WithReadTimeout(40 * time.Millisecond)
 	held := holdSlot(t, fake, holder)
 
 	_, err := waiter.Run(context.Background(), "MATCH (n) RETURN n", nil)

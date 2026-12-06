@@ -288,7 +288,7 @@ func TestServiceIntelligenceReportCombinedLive(t *testing.T) {
 		mux := http.NewServeMux()
 		if err := coreserve.MountServiceIntelligenceReport(mux, coreserve.ServiceIntelligenceReportDeps{
 			DB: svcRefDB, SupplyChainDB: scRefDB,
-			Graph: refGraph.QueryRunner().WithCoreCallerDeadline(), GraphBackend: coreserve.GraphBackendNeo4j,
+			Graph: refGraph.QueryRunner(), GraphBackend: coreserve.GraphBackendNeo4j,
 			ReadImpactFromWinners: winners, Profile: coreserve.QueryProfile("production"),
 			Getenv: servicesGateGetenv(),
 		}); err != nil {

@@ -339,7 +339,7 @@ func TestImagesBootOnSharesGraphMuxSpanAndDirectV1Rewrite(t *testing.T) {
 		}
 	}
 
-	// Verify WithCoreCallerDeadline policy: expired plain caller deadline answers fixed 500.
+	// Verify parent-first caller-deadline policy: expired plain caller deadline answers fixed 500.
 	b2 := &boot{}
 	t.Cleanup(func() { closePools(b2.closers(), poolCloseTimeout, nil) })
 	g2, _ := findingsFakeGraphRuntime(b2, get, &fakeGraphFactory{runErr: context.DeadlineExceeded})

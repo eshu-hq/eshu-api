@@ -55,7 +55,7 @@ const graphReadPoolCloser = "graph_read"
 // core's caller-deadline policy, on the same slots); the flag ships
 // dark by default and requires recorded owner sign-off before live
 // enablement. The dual-store Wave 2D investigations lanes ask through
-// QueryRunner.WithCoreCallerDeadline().WithSpanName(...) on the same
+// QueryRunner.WithSpanName(...) on the same
 // slots for read-only MATCH ... RETURN queries behind graphread's
 // runtime write-token scanner (Community caveat: any Community user can
 // write, so the scanner is defense in depth only):

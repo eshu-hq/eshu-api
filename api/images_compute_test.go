@@ -160,7 +160,7 @@ func newImagesTestMux(tb testing.TB, fake graphread.SessionFactory) http.Handler
 		tb.Fatalf("graphread.NewQueryRunner: %v", err)
 	}
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
-		DB: nil, Graph: runner.WithCoreCallerDeadline().WithSpanName(imagesSpanName),
+		DB: nil, Graph: runner.WithSpanName(imagesSpanName),
 		GraphBackend: coreserve.GraphBackendNeo4j, GraphDriven: false,
 		Getenv: func(string) string { return "" }, APIKey: skeletonTestKey,
 		ScopedTokenResolver: nil, AuthEnforcementConfigured: true,

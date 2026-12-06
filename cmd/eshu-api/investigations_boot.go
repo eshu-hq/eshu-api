@@ -202,7 +202,7 @@ func openInvestigationsGraphQuery(graph *graphReadRuntime, spanName string) (cor
 	if opened == nil {
 		return nil, []string{"graph read (" + graphread.EnvURI + ")"}, nil
 	}
-	return opened.QueryRunner().WithCoreCallerDeadline().WithSpanName(spanName), nil, nil
+	return opened.QueryRunner().WithSpanName(spanName), nil, nil
 }
 
 func wireInvestigationsServicesCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {

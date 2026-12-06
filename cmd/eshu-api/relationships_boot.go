@@ -35,7 +35,7 @@ import (
 //     rejects external callers with 401) or when deps.Graph is absent/unconfigured
 //     (local 503 unconfigured, zero core calls).
 //   - Reuses the boot's shared memoized graphReadRuntime (deps.Graph), deriving
-//     opened.QueryRunner().WithCoreCallerDeadline().WithSpanName(relationshipsGraphSpanName)
+//     opened.QueryRunner().WithSpanName(relationshipsGraphSpanName)
 //     ("relationships graph read") over the shared Bolt driver pool, slots
 //     semaphore, AccessModeRead, and write-token scanner.
 //   - Builds one shared coreserve.NewCoreServeMux per *boot with DB: nil and
@@ -107,7 +107,7 @@ func wireRelationshipsCompute(deps waveLaneBootDeps) (http.Handler, []string, er
 	}
 	var runner *graphread.QueryRunner
 	if opened != nil {
-		runner = opened.QueryRunner().WithCoreCallerDeadline().WithSpanName(relationshipsGraphSpanName)
+		runner = opened.QueryRunner().WithSpanName(relationshipsGraphSpanName)
 	}
 	if runner == nil {
 		return nil, []string{graphread.EnvURI}, nil
