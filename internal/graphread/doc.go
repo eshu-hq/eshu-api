@@ -251,13 +251,15 @@
 // and GET /api/v0/images/tag-history under
 // ESHU_API_IMAGES_TAG_HISTORY_COMPUTE (eshu-hq/eshu-api#232, running the
 // read-only single-clause statements FirstPageCypher, AfterKeyCypher,
-// NullTailCypher, and OffsetCypher over (:ContainerImageTagObservation),
-// plus BuiltFromCypher for scoped callers). All statements execute through
+// NullTailCypher, and OffsetCypher over (:ContainerImageTagObservation)).
+// Those five shared-key statements execute locally through
 // QueryRunner.WithCoreCallerDeadline().WithSpanName("images graph read")
 // behind the runtime write-token scanner below and join the
-// recorded-statement scanner corpus in api/images_compute_test.go. Dark
-// merge needs no live consent (flag OFF opens nothing); live flag-ON
-// enablement requires recorded owner sign-off extending the shared
+// recorded-statement scanner corpus in api/images_compute_test.go;
+// scoped-only BuiltFromCypher never runs on the local QueryRunner because
+// foreign bearers and scoped tokens relay to core (ScopedTokenResolver is
+// nil). Dark merge needs no live consent (flag OFF opens nothing); live
+// flag-ON enablement requires recorded owner sign-off extending the shared
 // ESHU_API_GRAPH_READ_* credential to #231 and #232, and the Community
 // caveat above still holds (ops-prod needs its own Community user first).
 //

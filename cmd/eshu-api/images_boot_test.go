@@ -319,8 +319,8 @@ func TestImagesBootOnSharesGraphMuxSpanAndDirectV1Rewrite(t *testing.T) {
 			t.Fatalf("GET %s = %d %q, want 200 containing %s", tc.target, rec.Code, rec.Body.String(), tc.wantSub)
 		}
 		spans := spanRec.Snapshot()
-		if len(spans) != 1 || spans[0].System != storespans.StoreSystemNeo4j || spans[0].Name != imagesGraphSpanName {
-			t.Fatalf("%s spans = %+v, want one %q neo4j span", tc.target, spans, imagesGraphSpanName)
+		if len(spans) != 1 || spans[0].System != storespans.StoreSystemNeo4j || spans[0].Name != "images graph read" {
+			t.Fatalf("%s spans = %+v, want one %q neo4j span", tc.target, spans, "images graph read")
 		}
 	}
 

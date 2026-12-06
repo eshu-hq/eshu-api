@@ -163,8 +163,8 @@ DETACH DELETE n`, params)
 				t.Errorf("#231 envelope missing authoritative_graph: %s", rec.Body.String())
 			}
 			spans := spanRec.Snapshot()
-			if len(spans) == 0 || spans[0].System != storespans.StoreSystemNeo4j || spans[0].Name != imagesGraphSpanName {
-				t.Errorf("#231 spans = %+v, want neo4j %q", spans, imagesGraphSpanName)
+			if len(spans) == 0 || spans[0].System != storespans.StoreSystemNeo4j || spans[0].Name != "images graph read" {
+				t.Errorf("#231 spans = %+v, want neo4j %q", spans, "images graph read")
 			}
 		}
 		if rec := get(b, "/api/v1/images"+imgQuery, "", nil); rec.Code != http.StatusOK {
