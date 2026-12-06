@@ -92,9 +92,10 @@ func (s *contentSearchSides) sameSpanned(t *testing.T, canary *spanCanary, route
 	return got
 }
 
-// captureDefaultLog replaces slog.Default for the test: the pinned
-// library writes its search warnings and partial lines there, not to the
-// logger dest hands the mux.
+// captureDefaultLog replaces slog.Default for the test so the live
+// proofs can assert that no library search warning or partial line
+// leaks past the injected logger and that no request canary reaches
+// slog.Default.
 func captureDefaultLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	logger, buf := jsonBootLog()
@@ -121,9 +122,9 @@ func captureDefaultLog(t *testing.T) *bytes.Buffer {
 //     and leave the scoped ones serving; the files-only lowercase index
 //     check answers 503 on the unscoped files search alone;
 //   - with content SELECT revoked after boot, the unscoped files search
-//     answers 200 without snippets and logs one warning on
-//     slog.Default; with source_cache revoked the entity search answers
-//     500;
+//     answers 200 without snippets and logs one warning on the injected
+//     logger (and nothing on slog.Default); with source_cache revoked
+//     the entity search answers 500;
 //   - none of the contentCanaryValues strings reaches a dest log line,
 //     slog.Default, the metrics, or an exported span. Other request
 //     values are not asserted absent: the library's partial line
@@ -154,10 +155,19 @@ func TestContentSearchDegradedLive(t *testing.T) {
 		assertContentSearchIndexNotReady(t, sides, canary)
 	})
 
-	// The canary scan below covers the library's own partial line only
-	// if it was written where captureDefaultLog reads.
-	if !strings.Contains(defaultLog.String(), "content_search.unscoped_partial") {
-		t.Errorf("default log %q lacks the unscoped partial line", defaultLog.String())
+	// The canary scan below covers the library's own partial lines only
+	// if they landed on the injected loggers (and never leaked to
+	// slog.Default).
+	if logs := sides.on[contentFilesSearchPrefix].logs.String(); !strings.Contains(logs, "content_search.unscoped_partial") {
+		t.Errorf("files injected log %q lacks the unscoped partial line", logs)
+	}
+	if logs := sides.on[contentEntitiesSearchPrefix].logs.String(); !strings.Contains(logs, "content_search.unscoped_entity_partial") {
+		t.Errorf("entities injected log %q lacks the unscoped entity partial line", logs)
+	}
+	for _, msg := range []string{"content_search.unscoped_partial", "content_search.unscoped_entity_partial"} {
+		if strings.Contains(defaultLog.String(), msg) {
+			t.Errorf("default log unexpectedly carries %q:\n%s", msg, defaultLog.String())
+		}
 	}
 	for _, route := range []string{contentFilesSearchPrefix, contentEntitiesSearchPrefix} {
 		assertContentSearchCanaryFree(t, route, sides.on[route], canary, defaultLog)
@@ -282,7 +292,8 @@ func assertContentSearchRevoked(t *testing.T, h *contentLive, canary *spanCanary
 		}
 		h.db.exec(t, "REVOKE SELECT ("+c.column+") ON public."+c.table+" FROM "+own.role.name)
 		spansBefore := len(canary.ended(t, on.rt.tel))
-		logBefore := defaultLog.Len()
+		logBefore := on.logs.Len()
+		defaultBefore := defaultLog.Len()
 		got, core, library := on.serve(contentLivePost(c.route, c.body))
 		if core != 0 || library != 1 || got.status != c.status {
 			t.Fatalf("POST %s without %s.%s = %d %s (core %d library %d), want %d from the library", c.route, c.table, c.column, got.status, got.body, core, library, c.status)
@@ -305,8 +316,11 @@ func assertContentSearchRevoked(t *testing.T, h *contentLive, canary *spanCanary
 		if !snippetsOmitted(got.body, before.body) {
 			t.Errorf("POST %s: %s, want %s minus match_snippet and match_line", c.route, got.body, before.body)
 		}
-		if line := defaultLog.String()[logBefore:]; !strings.Contains(line, "search snippet enrichment degraded to omission") {
-			t.Errorf("POST %s: default log %q lacks the omission warning", c.route, line)
+		if line := on.logs.String()[logBefore:]; !strings.Contains(line, "search snippet enrichment degraded to omission") {
+			t.Errorf("POST %s: injected log %q lacks the omission warning", c.route, line)
+		}
+		if leaked := defaultLog.String()[defaultBefore:]; strings.Contains(leaked, "search snippet enrichment degraded to omission") {
+			t.Errorf("POST %s: default log unexpectedly carries the omission warning:\n%s", c.route, leaked)
 		}
 	}
 }
