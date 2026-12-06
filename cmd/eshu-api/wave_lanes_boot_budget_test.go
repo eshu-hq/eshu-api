@@ -5,6 +5,7 @@ package main
 
 import (
 	"database/sql"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -140,4 +141,78 @@ func stubPoolWithMaxOpen(n int) *sql.DB {
 	db := &sql.DB{}
 	db.SetMaxOpenConns(n)
 	return db
+}
+
+func TestLazyReaderReusePreservesExistingWaveTelemetry(t *testing.T) {
+	t.Parallel()
+
+	existing := &telemetry{}
+	cases := []struct {
+		name string
+		run  func(*boot, func(func(string) string, *slog.Logger) (*telemetry, error)) (*telemetry, bool, error)
+	}{
+		{
+			name: "findingsReader",
+			run: func(b *boot, build func(func(string) string, *slog.Logger) (*telemetry, error)) (*telemetry, bool, error) {
+				rt := newFindingsReaderRuntime(b, b.api, bootEnv(nil), nil)
+				rt.buildTelemetry = build
+				return rt.laneTelemetry()
+			},
+		},
+		{
+			name: "statusReader",
+			run: func(b *boot, build func(func(string) string, *slog.Logger) (*telemetry, error)) (*telemetry, bool, error) {
+				rt := newStatusReaderRuntime(b, b.api, bootEnv(nil), nil)
+				rt.buildTelemetry = build
+				return rt.laneTelemetry()
+			},
+		},
+		{
+			name: "impactReader",
+			run: func(b *boot, build func(func(string) string, *slog.Logger) (*telemetry, error)) (*telemetry, bool, error) {
+				rt := newImpactReaderRuntime(b, b.api, bootEnv(nil), nil)
+				rt.buildTelemetry = build
+				return rt.laneTelemetry()
+			},
+		},
+		{
+			name: "supplyChainReader",
+			run: func(b *boot, build func(func(string) string, *slog.Logger) (*telemetry, error)) (*telemetry, bool, error) {
+				rt := newSupplyChainReaderRuntime(b, b.api, bootEnv(nil), nil)
+				rt.buildTelemetry = build
+				return rt.laneTelemetry()
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			srv := api.NewServer("http://core.invalid", "key")
+			b := &boot{
+				api:           srv,
+				waveTelemetry: existing,
+			}
+			buildCalls := 0
+			tel, owned, err := tc.run(b, func(func(string) string, *slog.Logger) (*telemetry, error) {
+				buildCalls++
+				return &telemetry{}, nil
+			})
+			if err != nil {
+				t.Fatalf("laneTelemetry() error = %v", err)
+			}
+			if tel != existing {
+				t.Fatalf("laneTelemetry() = %p, want existing waveTelemetry %p", tel, existing)
+			}
+			if owned {
+				t.Fatalf("laneTelemetry() owned = true, want false so /metrics appender is preserved")
+			}
+			if buildCalls != 0 {
+				t.Fatalf("buildTelemetry called %d times, want 0", buildCalls)
+			}
+			if len(b.pools) != 0 {
+				t.Fatalf("b.pools len = %d, want 0 (no duplicate otel_providers closer)", len(b.pools))
+			}
+		})
+	}
 }

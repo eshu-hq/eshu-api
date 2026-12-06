@@ -46,7 +46,7 @@ const (
 	CloudResourcesComputeEnvVar = "ESHU_API_CLOUD_RESOURCES_COMPUTE"
 	// CloudSSMHostInventoryComputeEnvVar gates GET /api/v0/cloud/ssm-host-inventory (#204).
 	CloudSSMHostInventoryComputeEnvVar = "ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE"
-	// CloudRuntimeDriftComputeEnvVar gates POST /api/v0/cloud/runtime-drift/findings.
+	// CloudRuntimeDriftComputeEnvVar gates POST /api/v0/cloud/runtime-drift/findings (#370).
 	CloudRuntimeDriftComputeEnvVar = "ESHU_API_CLOUD_RUNTIME_DRIFT_COMPUTE"
 	// EvidenceAdmissionDecisionsComputeEnvVar gates GET /api/v0/evidence/admission-decisions (#221).
 	EvidenceAdmissionDecisionsComputeEnvVar = "ESHU_API_EVIDENCE_ADMISSION_DECISIONS_COMPUTE"
@@ -66,11 +66,11 @@ const (
 	InfraResourcesSearchComputeEnvVar = "ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE"
 	// InvestigationsDeployableUnitComputeEnvVar gates GET /api/v0/investigations/deployable-unit/packet (#240).
 	InvestigationsDeployableUnitComputeEnvVar = "ESHU_API_INVESTIGATIONS_DEPLOYABLE_UNIT_COMPUTE"
-	// InvestigationsDriftComputeEnvVar gates GET /api/v0/investigations/drift/packet.
+	// InvestigationsDriftComputeEnvVar gates GET /api/v0/investigations/drift/packet (#241).
 	InvestigationsDriftComputeEnvVar = "ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE"
 	// InvestigationsServicesComputeEnvVar gates GET /api/v0/investigations/services/{service_name} (#242).
 	InvestigationsServicesComputeEnvVar = "ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE"
-	// InvestigationsSupplyChainImpactComputeEnvVar gates GET /api/v0/investigations/supply-chain/impact/packet.
+	// InvestigationsSupplyChainImpactComputeEnvVar gates GET /api/v0/investigations/supply-chain/impact/packet (#243).
 	InvestigationsSupplyChainImpactComputeEnvVar = "ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE"
 )
 

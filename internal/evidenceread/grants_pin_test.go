@@ -37,6 +37,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/serve_router.go":                                    "fbeac7dcfe65edddc9a35e5f7c61e1f6a56aeb3df3abafd1094b941769b2147c",
 	"internal/query/serve_adapters_data.go":                             "a9c3de946a4eca24906fb162b214ac5ebe475349ecc59cdc877691a6d060b31d",
 	"internal/storage/postgres/admission/decisions.go":                  "53130a04578e3915a6cb4d989682b8cce13a88416b83ccb8169a661a956c907f",
+	"internal/storage/postgres/admission/reader.go":                     "13f371bf82de6e5ada11b73f2dc83f49dfc48bcd598aaaf99d1c858a9b7b9728",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":     "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/004_content_store.sql":        "236862da7ff45760fad77bd97d7bb82d323f0f3509e52032def81da77476b1cc",
 	"internal/storage/postgres/migrations/007a_admission_decisions.sql": "d2004bb1953ce8a94576020708658f5e0248dea05d8defde9cb3e284bdccfb4e",
@@ -55,6 +56,7 @@ var legDispatchSources = []string{
 	"internal/query/serve_router.go",
 	"internal/query/serve_adapters_data.go",
 	"internal/storage/postgres/admission/decisions.go",
+	"internal/storage/postgres/admission/reader.go",
 }
 
 const (
@@ -64,8 +66,8 @@ const (
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {
 	t.Parallel()
-	if len(pinnedCensusSources) != 23 {
-		t.Errorf("pinnedCensusSources has %d files, want 23", len(pinnedCensusSources))
+	if len(pinnedCensusSources) != 24 {
+		t.Errorf("pinnedCensusSources has %d files, want 24", len(pinnedCensusSources))
 	}
 	for _, rel := range legDispatchSources {
 		if _, ok := pinnedCensusSources[rel]; !ok {
