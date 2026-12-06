@@ -37,6 +37,12 @@ const (
 // bound. A lane that adds a handler budget above serverWriteTimeout
 // must raise this floor in the same change.
 //
+// When long-running admin mutation lanes (#327 recover-generations,
+// #328 refinalize, #333 repository-retirements — 360 s write budget +
+// 15 s headroom) are enabled, set ESHU_API_DRAIN_BUDGET to at least
+// 390s (and pod terminationGracePeriodSeconds to at least 420s) so
+// SIGTERM drain covers in-flight long mutations.
+//
 // maxDrainBudget and maxReadinessDelay are sanity ceilings, not tuning
 // points: a value above them is almost always a unit slip (60m for
 // 60s) that would keep a terminating pod serving, or holding its

@@ -108,12 +108,12 @@ func (s *Server) checkReadyContext(ctx context.Context) (bool, string) {
 	if s.draining.Load() {
 		return false, reasonDraining
 	}
-	if s.core == nil && s.unifiedAuth {
-		if s.localReadyCheck != nil {
-			if err := s.localReadyCheck(ctx); err != nil {
-				return false, dispatchFailureReason(err)
-			}
+	if s.unifiedAuth && s.localReadyCheck != nil {
+		if err := s.localReadyCheck(ctx); err != nil {
+			return false, dispatchFailureReason(err)
 		}
+	}
+	if s.core == nil && s.unifiedAuth {
 		return true, ""
 	}
 	addr, ok := s.readyDialAddress()

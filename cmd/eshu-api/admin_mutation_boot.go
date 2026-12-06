@@ -112,7 +112,7 @@ func applyAdminMutationLanes(srv *api.Server, getenv func(string) string, wirers
 			continue
 		}
 		on = append(on, op)
-		if deps.AuthContext != nil && wirers[op] != nil {
+		if (deps.AuthContext != nil || deps.UnifiedAuth != nil) && wirers[op] != nil {
 			wirable = append(wirable, op)
 		}
 	}

@@ -274,3 +274,41 @@ func TestHandlerAdminMutationFlagOnAnswersUnconfigured503(t *testing.T) {
 		t.Fatalf("flag-ON replay = %d %q, want the local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }
+
+// TestAdminMutationBootUnifiedAuthPreparesWithNilAuthContext pins pass-1 parity
+// under ESHU_API_UNIFIED_AUTH: when UnifiedAuth is non-nil and legacy
+// AuthContext is nil, enabled ops are still passed to Prepare and wired locally.
+func TestAdminMutationBootUnifiedAuthPreparesWithNilAuthContext(t *testing.T) {
+	t.Parallel()
+
+	var prepared []api.AdminMutationOp
+	var wiredCalled atomic.Bool
+	wirers := map[api.AdminMutationOp]adminMutationWirer{
+		api.AdminMutationReplay: func(deps adminMutationBootDeps) (http.Handler, []string, error) {
+			if deps.UnifiedAuth == nil {
+				t.Error("wirer received nil UnifiedAuth")
+			}
+			return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				wiredCalled.Store(true)
+				w.WriteHeader(http.StatusOK)
+			}), nil, nil
+		},
+	}
+	srv := api.NewServer("", "key").WithUnifiedAuth(true)
+	deps := adminMutationBootDeps{
+		UnifiedAuth: &unifiedAuthBoot{apiKey: "key"},
+		Prepare: func(ops []api.AdminMutationOp) error {
+			prepared = append(prepared, ops...)
+			return nil
+		},
+	}
+	if err := applyAdminMutationLanes(srv, replayOn(nil).get, wirers, deps, nil); err != nil {
+		t.Fatalf("applyAdminMutationLanes error = %v", err)
+	}
+	if len(prepared) != 1 || prepared[0] != api.AdminMutationReplay {
+		t.Fatalf("Prepare called with %v, want [%s]", prepared, api.AdminMutationReplay)
+	}
+	if rec := bootMutationServe(srv); rec.Code != http.StatusOK || !wiredCalled.Load() {
+		t.Fatalf("unified replay mutation = %d (wiredCalled=%v), want 200 and wired", rec.Code, wiredCalled.Load())
+	}
+}

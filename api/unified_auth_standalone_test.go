@@ -6,6 +6,8 @@ package api
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"errors"
 	"net/http"
@@ -18,6 +20,22 @@ import (
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
+
+type standaloneZeroRowsConnector struct{}
+
+func (standaloneZeroRowsConnector) Connect(context.Context) (driver.Conn, error) {
+	return standaloneZeroRowsConn{}, nil
+}
+func (standaloneZeroRowsConnector) Driver() driver.Driver { return nil }
+
+type standaloneZeroRowsConn struct{}
+
+func (standaloneZeroRowsConn) Prepare(string) (driver.Stmt, error) { return nil, nil }
+func (standaloneZeroRowsConn) Close() error                        { return nil }
+func (standaloneZeroRowsConn) Begin() (driver.Tx, error)           { return nil, nil }
+func (standaloneZeroRowsConn) ExecContext(context.Context, string, []driver.NamedValue) (driver.Result, error) {
+	return driver.RowsAffected(0), nil
+}
 
 func testSecretHash(secret string) string {
 	sum := sha256.Sum256([]byte(secret))
@@ -52,17 +70,18 @@ func (r standaloneScopedResolver) ResolveScopedToken(_ context.Context, raw stri
 }
 
 type standaloneSessionResolver struct {
-	sessHash string
-	csrfHash string
-	ctx      coreserve.AuthContext
+	sessHash  string
+	csrfHash  string
+	ctx       coreserve.AuthContext
+	csrfCheck coreserve.BrowserSessionResolver
 }
 
-func (r standaloneSessionResolver) ResolveBrowserSession(_ context.Context, sessHash, csrfHash string, requireCSRF bool, _ time.Time) (coreserve.AuthContext, bool, error) {
+func (r standaloneSessionResolver) ResolveBrowserSession(ctx context.Context, sessHash, csrfHash string, requireCSRF bool, now time.Time) (coreserve.AuthContext, bool, error) {
 	if sessHash != r.sessHash {
 		return coreserve.AuthContext{}, false, nil
 	}
 	if requireCSRF && csrfHash != r.csrfHash {
-		return coreserve.AuthContext{}, false, nil
+		return r.csrfCheck.ResolveBrowserSession(ctx, sessHash, "", true, now)
 	}
 	return r.ctx, true, nil
 }
@@ -144,9 +163,12 @@ func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
 			},
 		},
 	}
+	zeroRowsDB := sql.OpenDB(standaloneZeroRowsConnector{})
+	t.Cleanup(func() { _ = zeroRowsDB.Close() })
 	sessions := standaloneSessionResolver{
-		sessHash: testSecretHash(sessionValue),
-		csrfHash: testSecretHash(csrfValue),
+		sessHash:  testSecretHash(sessionValue),
+		csrfHash:  testSecretHash(csrfValue),
+		csrfCheck: coreserve.NewBrowserSessionResolver(zeroRowsDB, nil),
 		ctx: coreserve.AuthContext{
 			Mode:          coreserve.AuthModeBrowserSession,
 			TenantID:      "t-sess",
@@ -188,6 +210,7 @@ func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
 		WithAuthProviderStore(authProviders).
 		WithAuthG2Library(wrappedLibrary).
 		WithAuthG3Library(wrappedLibrary).
+		WithAuthG5aLibrary(wrappedLibrary).
 		WithAuthG6aLibrary(wrappedLibrary).
 		WithAuthG6bLibrary(wrappedLibrary).
 		WithDeadLetterStore(store).
@@ -355,8 +378,8 @@ func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
 	sessNoCSRF.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: sessionValue})
 	sessNoCSRFRec := httptest.NewRecorder()
 	h.ServeHTTP(sessNoCSRFRec, sessNoCSRF)
-	if sessNoCSRFRec.Code != http.StatusUnauthorized {
-		t.Fatalf("browser session POST without CSRF = %d %q, want 401", sessNoCSRFRec.Code, sessNoCSRFRec.Body.String())
+	if sessNoCSRFRec.Code != http.StatusForbidden {
+		t.Fatalf("browser session POST without CSRF = %d %q, want 403", sessNoCSRFRec.Code, sessNoCSRFRec.Body.String())
 	}
 
 	sessCSRF := httptest.NewRequest(http.MethodPost, "/api/v0/admin/recover-generations", strings.NewReader(`{}`))
@@ -379,27 +402,39 @@ func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
 		t.Fatal("credential-less 401 did not record a governance audit event")
 	}
 
-	// Public routes succeed unauthenticated with zero nil-core 503s.
-	for _, pub := range []struct {
-		method string
-		path   string
-	}{
-		{http.MethodGet, "/health"},
-		{http.MethodGet, "/readyz"},
-		{http.MethodGet, "/metrics"},
-		{http.MethodGet, "/api/v0/docs"},
-		{http.MethodGet, "/api/v0/redoc"},
-		{http.MethodGet, "/api/v0/openapi.json"},
-		{http.MethodGet, "/api/v0/auth/providers"},
-		{http.MethodGet, "/api/v0/auth/sign-in-policy"},
-		{http.MethodGet, "/api/v0/auth/setup-state"},
-	} {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(pub.method, pub.path, nil))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("public %s %s = %d %q, want 200", pub.method, pub.path, rec.Code, rec.Body.String())
+	// Public & pre-auth credential-less routes succeed with zero bearer token and zero core calls.
+	t.Run("public_and_login_routes_unauthenticated", func(t *testing.T) {
+		beforeCore := coreCounter.Calls()
+		for _, pub := range []struct {
+			method string
+			path   string
+			body   string
+		}{
+			{http.MethodGet, "/health", ""},
+			{http.MethodGet, "/readyz", ""},
+			{http.MethodGet, "/metrics", ""},
+			{http.MethodGet, "/api/v0/docs", ""},
+			{http.MethodGet, "/api/v0/redoc", ""},
+			{http.MethodGet, "/api/v0/openapi.json", ""},
+			{http.MethodGet, "/api/v0/auth/providers", ""},
+			{http.MethodGet, "/api/v0/auth/sign-in-policy", ""},
+			{http.MethodGet, "/api/v0/auth/setup-state", ""},
+			{http.MethodPost, "/api/v0/auth/local/login", `{}`},
+		} {
+			req := httptest.NewRequest(pub.method, pub.path, strings.NewReader(pub.body))
+			if pub.body != "" {
+				req.Header.Set("Content-Type", "application/json")
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("public %s %s = %d %q, want 200", pub.method, pub.path, rec.Code, rec.Body.String())
+			}
 		}
-	}
+		if got := coreCounter.Calls(); got != beforeCore {
+			t.Fatalf("public routes triggered %d core calls, want 0", got-beforeCore)
+		}
+	})
 
 	// Standalone /readyz reflects localReadyCheck errors cleanly.
 	srv.WithLocalReadyCheck(func(context.Context) error { return errors.New("db down") })
@@ -411,5 +446,39 @@ func TestUnifiedAuthStandaloneZeroRelay(t *testing.T) {
 
 	if gotCalls := coreCounter.Calls(); gotCalls != 0 {
 		t.Fatalf("forwardToCore called %d times in standalone unified auth mode, want 0", gotCalls)
+	}
+}
+
+// TestUnifiedAuthHybridReadyz proves hybrid unified-auth mode (non-nil core
+// origin) checks BOTH localReadyCheck and the core TCP dial on /readyz.
+func TestUnifiedAuthHybridReadyz(t *testing.T) {
+	t.Parallel()
+
+	core := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(core.Close)
+
+	srv := NewServer(core.URL, "shared-key").WithUnifiedAuth(true).WithTelemetry(nil)
+	h := srv.Handler(DefaultV0Sunset)
+
+	srv.WithLocalReadyCheck(func(context.Context) error { return nil })
+	okRec := httptest.NewRecorder()
+	h.ServeHTTP(okRec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("hybrid /readyz healthy local+core = %d %q, want 200", okRec.Code, okRec.Body.String())
+	}
+
+	srv.WithLocalReadyCheck(func(context.Context) error { return errors.New("local auth pool down") })
+	badLocal := httptest.NewRecorder()
+	h.ServeHTTP(badLocal, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if badLocal.Code != http.StatusServiceUnavailable {
+		t.Fatalf("hybrid /readyz failing localReadyCheck = %d %q, want 503", badLocal.Code, badLocal.Body.String())
+	}
+
+	srv.WithLocalReadyCheck(func(context.Context) error { return nil })
+	core.Close()
+	badCore := httptest.NewRecorder()
+	h.ServeHTTP(badCore, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	if badCore.Code != http.StatusServiceUnavailable {
+		t.Fatalf("hybrid /readyz dead core = %d %q, want 503", badCore.Code, badCore.Body.String())
 	}
 }

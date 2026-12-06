@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -20,6 +21,8 @@ import (
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/eshu-hq/eshu-api/internal/authwrite"
 )
 
 func startFakePGWireServer(t *testing.T, reject *pgproto3.ErrorResponse) *pgx.ConnConfig {
@@ -55,6 +58,7 @@ func serveFakePGWire(raw net.Conn, reject *pgproto3.ErrorResponse) {
 		return
 	}
 	backend.Send(&pgproto3.AuthenticationOk{})
+	backend.Send(&pgproto3.ParameterStatus{Name: "is_superuser", Value: "off"})
 	backend.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
 	failed := false
 	for backend.Flush() == nil {
@@ -62,7 +66,21 @@ func serveFakePGWire(raw net.Conn, reject *pgproto3.ErrorResponse) {
 		if err != nil {
 			return
 		}
-		switch msg.(type) {
+		switch m := msg.(type) {
+		case *pgproto3.Query:
+			val := "1"
+			switch {
+			case strings.Contains(m.String, "pg_is_in_recovery"):
+				val = "f"
+			case strings.Contains(m.String, "transaction_read_only"):
+				val = "off"
+			}
+			backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
+				{Name: []byte("c"), DataTypeOID: pgtype.TextOID, DataTypeSize: -1, TypeModifier: -1},
+			}})
+			backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte(val)}})
+			backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
+			backend.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
 		case *pgproto3.Parse:
 			if reject != nil {
 				failed = true
@@ -158,6 +176,66 @@ func TestBoundedConnectorWithholdsRequestValuesInLogs(t *testing.T) {
 		}
 		if !strings.Contains(logged, `"postgres.store.error"`) || !strings.Contains(logged, "data exception message withheld") {
 			t.Fatalf("operator log = %q, want JSON postgres.store.error with withheld class-22 text", logged)
+		}
+	})
+
+	t.Run("authwrite_openwith_production_stack_withholds_request_values", func(t *testing.T) {
+		var buf bytes.Buffer
+		logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+		pgErrCfg := startFakePGWireServer(t, &pgproto3.ErrorResponse{
+			Severity: "ERROR",
+			Code:     "22P02",
+			Message:  `invalid input syntax for type uuid: "` + requestCanary + `"`,
+		})
+		pgEncCfg := startFakePGWireServer(t, nil)
+		sessDSN := strings.Replace(pgErrCfg.ConnString(), "postgres://u@", "postgres://sess717@", 1)
+		audDSN := strings.Replace(pgEncCfg.ConnString(), "postgres://u@", "postgres://aud717@", 1)
+		awCfg, err := authwrite.LoadConfig(bootEnv(map[string]string{
+			authwrite.SessionDSNEnv: sessDSN,
+			authwrite.AuditDSNEnv:   audDSN,
+		}))
+		if err != nil {
+			t.Fatalf("authwrite.LoadConfig() error = %v", err)
+		}
+		pools, err := authwrite.OpenWith(awCfg, func(inner driver.Connector) driver.Connector {
+			return coreserve.NewBoundedConnector(inner, logger)
+		})
+		if err != nil {
+			t.Fatalf("authwrite.OpenWith() error = %v", err)
+		}
+		defer func() { _ = pools.Close() }()
+
+		sessDB, ok := pools.DB(authwrite.Session)
+		if !ok {
+			t.Fatal("missing session pool from authwrite.OpenWith")
+		}
+		audDB, ok := pools.DB(authwrite.Audit)
+		if !ok {
+			t.Fatal("missing audit pool from authwrite.OpenWith")
+		}
+		_, err = sessDB.ExecContext(context.Background(), "SELECT $1::text::uuid", requestCanary)
+		if err == nil {
+			t.Fatal("ExecContext() via authwrite.OpenWith error = nil, want 22P02 failure")
+		}
+		if strings.Contains(err.Error(), requestCanary) {
+			t.Fatalf("client error %q leaked request canary", err.Error())
+		}
+		rows, encErr := audDB.QueryContext(context.Background(), "SELECT 1 WHERE $1::int4 > 0", []string{requestCanary})
+		if rows != nil {
+			_ = rows.Close()
+		}
+		if encErr == nil {
+			t.Fatal("QueryContext() via authwrite.OpenWith error = nil, want encode failure")
+		}
+		if strings.Contains(encErr.Error(), requestCanary) {
+			t.Fatalf("encode client error %q leaked request canary", encErr.Error())
+		}
+		logged := buf.String()
+		if strings.Contains(logged, requestCanary) || strings.Contains(logged, "invalid input syntax") {
+			t.Fatalf("authwrite.OpenWith operator log %q leaked SQL parameter/driver text", logged)
+		}
+		if !strings.Contains(logged, `"postgres.store.error"`) || !strings.Contains(logged, "data exception message withheld") || !strings.Contains(logged, "driver error text withheld") {
+			t.Fatalf("authwrite.OpenWith log = %q, want sanitized postgres.store.error for 22P02 and encode", logged)
 		}
 	})
 }
