@@ -307,6 +307,16 @@ func TestReportBundleBootOnServesLocallyAndReusesTelemetry(t *testing.T) {
 			t.Fatalf("direct %s sibling %s = %d, want 404", tc.name, tc.siblingV0, sibRec.Code)
 		}
 	}
+	var gotPath, gotRawPath string
+	aliasReq := reportBundleReq(reportBundleCaptureV1Path, `{}`, "")
+	aliasReq.URL.RawPath = reportBundleCaptureV1Path
+	reportBundleV1AliasHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotRawPath = r.URL.Path, r.URL.RawPath
+		w.WriteHeader(http.StatusNoContent)
+	})).ServeHTTP(httptest.NewRecorder(), aliasReq)
+	if gotPath != reportBundleCapturePath || gotRawPath != reportBundleCapturePath {
+		t.Fatalf("v1 alias rewrote Path=%q RawPath=%q, want both %q", gotPath, gotRawPath, reportBundleCapturePath)
+	}
 }
 
 func TestReportBundleBootOnIndependentPerLaneToggles(t *testing.T) {
