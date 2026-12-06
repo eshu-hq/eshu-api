@@ -34,7 +34,7 @@ unbuildable request) and never carries `Retry-After`; a
 `local_retryable_503` is a dest-side retryable verdict that does carry
 it (the flag-on delta-union lane: graph unavailable or its admission
 cap full; the flag-on admin mutation lane, when a handler's 503
-carries `Retry-After`; the flag-on storeless local compute lane when a library exceeds the `30s` dispatch budget with `Retry-After: 1`; the flag-on compare lane when `CompareHandler` exceeds the `30s` `CompareRequestBudget` before headers are written with `Retry-After: 1`; the flag-on services lane when `coreserve` exceeds the `30s` `ServicesRequestBudget` before headers are written with `Retry-After: 1`; the flag-on replatforming lane when `coreserve` exceeds the `30s` `ReplatformingRequestBudget` before headers are written with `Retry-After: 1`; and the flag-on ecosystem lane when `coreserve` exceeds the `30s` `EcosystemRequestBudget` before headers are written with `Retry-After: 1`); a relayed core
+carries `Retry-After`; the flag-on storeless local compute lane when a library exceeds the `30s` dispatch budget with `Retry-After: 1`; the flag-on compare lane when `CompareHandler` exceeds the `30s` `CompareRequestBudget` before headers are written with `Retry-After: 1`; the flag-on services lane when `coreserve` exceeds the `30s` `ServicesRequestBudget` before headers are written with `Retry-After: 1`; the flag-on replatforming lane when `coreserve` exceeds the `30s` `ReplatformingRequestBudget` before headers are written with `Retry-After: 1`; the flag-on ecosystem lane when `coreserve` exceeds the `30s` `EcosystemRequestBudget` before headers are written with `Retry-After: 1`; and the flag-on CI/CD lane when `coreserve` exceeds the `30s` `CICDRequestBudget` before headers are written with `Retry-After: 1`); a relayed core
 503 keeps the `Retry-After` the core sent only when the verdict was
 marked retryable (`core_retryable_503` vs `core_503`). A truncated
 mid-body relay keeps the already-sent core status and outcome: the
@@ -301,34 +301,49 @@ bundle lane (`eshu-hq/eshu-api#222`, `ESHU_API_EVIDENCE_BUNDLE_COMPUTE`)
 opens no new reader package or `poolbudget` term; it reuses `status_read`
 (`statusReaderRuntime`, preserving `b.waveTelemetry` on lazy warm) and
 `status_graph_read` (`statusGraphRuntime`), failing closed `503` unless
-both stores are ready. The replatforming reader pool (`ESHU_API_REPLATFORMING_COMPUTE` on
-with `ESHU_API_KEY` and `ESHU_API_REPLATFORMING_READ_DSN` set)
-registers as `replatforming_read` (store span name `"replatforming
-read"`), adds 2 at the default ceiling via
-`postServicesPrimaryLineTerms` as the twenty-seventh primary-line
-consumer (twenty-seven-consumer `PrimaryDefaultDemand()` = 81 of 124
-per replica on `1 + 1` replicas, leaving 43 spare / 914 of 1000 server
-connections, and `81 <= 82` / 995 of 1000 on `2 + 1` replicas), logs
-`replatforming reader pool configured` and `replatforming schema probe
-passed` / `replatforming schema probe failed` / `replatforming schema
-probe did not pass` (closed vocabularies, never DSNs), and reuses an
-earlier lane's providers via `existingPostServicesTelemetry` (caching on
-`wave5Telemetry`) before building its own. The infra aggregate reader pool (`internal/infraread`,
-`ESHU_API_INFRA_READ_DSN`, opened at most once per boot by
-`cmd/eshu-api/infra_boot.go` when `ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE`
-(`#235`) or `ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE` (`#236`) is on
-with a shared key; never opened when only `#428` relationships and/or
-`#429` resources/search are on) registers as `infra_read` (PostgreSQL
-store span name `"infra read"`), adds 2 at the default ceiling via
+both stores are ready. The infra aggregate reader pool
+(`internal/infraread`, `ESHU_API_INFRA_READ_DSN`, opened at most once
+per boot by `cmd/eshu-api/infra_boot.go` when
+`ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE` (`#235`) or
+`ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE` (`#236`) is on with a
+shared key; never opened when only `#428` relationships and/or `#429`
+resources/search are on) registers as `infra_read` (PostgreSQL store
+span name `"infra read"`), adds 2 at the default ceiling via
 `reservePrimaryLinePool` as the twenty-sixth primary-line consumer
 (`poolbudget.InfraReadDefaultMaxConns = 2`; 26-consumer prefix `79`,
-full 27-consumer `PrimaryDefaultDemand() = 81` of `124`), logs `infra
+full 28-consumer `PrimaryDefaultDemand() = 83` of `124`), logs `infra
 reader pool configured` and `infra schema probe passed` / `infra schema
 probe failed` / `infra schema probe did not pass` (closed vocabularies,
 never DSNs), and reuses an earlier lane's providers before building its
 own; all four Wave 2C infra routes (`#235`, `#236`, `#428`, `#429`) emit
 Neo4j read store spans named `"infra graph read"` over the shared
-`graphread.QueryRunner`.
+`graphread.QueryRunner`. The replatforming reader pool
+(`ESHU_API_REPLATFORMING_COMPUTE` on with `ESHU_API_KEY` and
+`ESHU_API_REPLATFORMING_READ_DSN` set) registers as
+`replatforming_read` (store span name `"replatforming read"`), adds 2 at
+the default ceiling via `postServicesPrimaryLineTerms` as the
+twenty-seventh primary-line consumer (27-term prefix 81 of 124 per
+replica on `1 + 1` replicas, 914 of 1000 server connections, and
+`81 <= 82` / 995 of 1000 on `2 + 1` replicas), logs `replatforming
+reader pool configured` and `replatforming schema probe passed` /
+`replatforming schema probe failed` / `replatforming schema probe did
+not pass` (closed vocabularies, never DSNs), and reuses an earlier
+lane's providers via `existingPostServicesTelemetry` (caching on
+`wave5Telemetry`) before building its own. The CI/CD reader pool
+(`internal/cicdread`, `ESHU_API_CICD_COMPUTE` on with a blank or
+`production` `ESHU_QUERY_PROFILE`, shared key, and set
+`ESHU_API_CICD_READ_DSN`) registers as `cicd_read` (store span name
+`"cicd read"`), adds 2 at the default ceiling via
+`postServicesPrimaryLineTerms` as the twenty-eighth primary-line
+consumer — bringing the full twenty-eight-consumer
+`PrimaryDefaultDemand()` to 83 of 124 per replica (leaving 41 spare,
+918 of 1000 across 1 + 1 replicas; on `2 + 1` replicas 83 exceeds the
+82 share at 1001 > 1000) — logs `cicd reader pool configured`, `cicd
+schema probe passed` / `cicd schema probe failed` / `cicd schema probe
+did not pass`, and `cicd compute lane wired` (closed vocabularies, never
+DSNs), and reuses an earlier lane's providers via
+`existingPostServicesTelemetry` (cached on `wave5Telemetry`) before
+building its own.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity
@@ -954,7 +969,7 @@ three, since no request was forced.
 began), `abandoned_requests` (still running after the 5 s settle), and
 `drain_budget_ms`; the process then exits `1`. `eshu-api pool close
 timed out` (error) carries `pool` (`otel_providers`, `auth_library_pools`,
-`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `findings_read_pool`, `content_read_pool`, `search_read_pool`, `work_items_read_pool`, `service_catalog_read_pool`, `evidence_read_pool`, `infra_read_pool`, `codeowners_read_pool`, `compare_read_pool`, `services_read_pool`, `replatforming_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
+`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `findings_read_pool`, `content_read_pool`, `search_read_pool`, `work_items_read_pool`, `service_catalog_read_pool`, `evidence_read_pool`, `infra_read_pool`, `codeowners_read_pool`, `compare_read_pool`, `services_read_pool`, `replatforming_read_pool`, `cicd_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
 within the 5 s bound. `auth_library_pools` is the auth library session,
 audit, admin read, session write, identity login, identity write, admin write, provider write, provider read, provider probe, SAML login, and OAuth login pools, opened only with `ESHU_API_AUTH_COMPUTE` on
 and one of their DSNs set; it closes last, because pools close in reverse open order and
@@ -996,7 +1011,9 @@ aggregate reader pool, opened at most once per boot when
 `ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE` (`#236`) is on (with a
 shared key `ESHU_API_KEY`) and `ESHU_API_INFRA_READ_DSN` is set (never
 opened when only `ESHU_API_INFRA_RELATIONSHIPS_COMPUTE` (`#428`) and/or
-`ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE` (`#429`) are on). When the
+`ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE` (`#429`) are on). `cicd_read_pool`
+is the CI/CD reader pool, opened only when `ESHU_API_CICD_COMPUTE` is on
+(with an enforcement source) and `ESHU_API_CICD_READ_DSN` is set. When the
 reader builds its own
 OTEL providers (no auth library and no mutation runtime), `otel_providers` is
 opened first and closes after this pool, which closes in reverse open order.

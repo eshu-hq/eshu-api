@@ -258,6 +258,7 @@ type Server struct {
 	codeowners                   codeownersLane                          // codeowners compute lane, zero value off (api/codeowners_compute.go)
 	compare                      compareLane                             // compare compute lane, zero value off (api/compare_compute.go)
 	services                     servicesLane                            // services compute lane, zero value off (api/services_compute.go)
+	cicd                         cicdLane                                // CI/CD compute lane, zero value off (api/cicd_compute.go)
 	componentExtensions          componentExtensionsLane                 // component-extensions compute lane, zero value off (api/component_extensions_compute.go)
 	replatforming                replatformingLane                       // replatforming compute lane, zero value off (api/replatforming_compute.go)
 	ecosystem                    ecosystemLane                           // ecosystem compute lane, zero value off (api/ecosystem_compute.go)

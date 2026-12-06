@@ -105,6 +105,9 @@ type boot struct {
 	// servicesReader is the services reader runtime (#277/#278/#279/#281);
 	// its pool is nil unless the ON services lane opened it.
 	servicesReader *servicesReaderRuntime
+	// cicdReader is the CI/CD reader runtime (#199/#200/#201); its pool
+	// is nil unless ESHU_API_CICD_COMPUTE opened it.
+	cicdReader *cicdReaderRuntime
 	// graphRead is the shared graph-read runtime (#169, #415);
 	// its source opens only when an ON lane (delta-union or
 	// impact) first asks, and registers the one graph_read

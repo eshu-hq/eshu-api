@@ -4,8 +4,11 @@ P0 census, SQL audit, and binding `arbiter-eshu` rulings for the three
 `ci-cd` D4-wave routes (`eshu-hq/eshu-api#199`, `#200`, `#201`; epic `#69`),
 taken against `eshu-api` `HEAD` `bb1affed`.
 
-Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.0`,
-`github.com/eshu-hq/eshu/go` `v0.0.0-20261205165236-2a7f38a1b7d7`.
+Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.1`,
+`github.com/eshu-hq/eshu/go` `v0.0.0-20261205232949-4670f146b535`
+(re-verified after `#779` from initial `v0.9.0` / `2a7f38a1b7d7` census;
+only `serve.go` and `serve_router.go` changed, with zero CI/CD SQL,
+route, or grant deltas).
 Upstream paths below (`pin:`) are under that `eshu/go` module unless
 noted otherwise.
 
@@ -14,7 +17,7 @@ noted otherwise.
 All three routes are frozen in `d4Wave` (`api/d4_wave.go:103-105`,
 `Family: "cicd"`, `Serve: d4ServeGated`) behind `d4ReadGate`
 (`api/d4_terminate.go:114-139`), and are already mounted in
-`coreserve.NewCoreServeMux` (`pin: internal/query/serve_router.go:351-357`)
+`coreserve.NewCoreServeMux` (`pin: internal/query/serve_router.go:358-364`)
 via `CICDHandler` (`cicd.Handler`).
 
 | Issue | Route | Handler (`pin: internal/query/cicd/`) | Capability | Store class |
@@ -40,11 +43,12 @@ via `CICDHandler` (`cicd.Handler`).
     `codeflowread.WrapConnectorWithName`.
   - Grants: `USAGE` on `public` + column-level `SELECT` on **24 columns across
     5 tables** (0 custom SQL functions, no `eshu_schema_migrations` probe).
-  - `poolbudget`: authorized as part of the 23 -> 27 expansion (`+2` via
-    `CicdReadConns = 2`; combined `PrimaryDefaultDemand() = 81 <= 124` on 1+1
-    ops-qa and `<= 82` on 2+1).
+  - `poolbudget`: authorized as the **28th** primary-line consumer after
+    `ReplatformingReadConns = 2` (`+2` via `CicdReadConns = 2`; combined
+    28-consumer `PrimaryDefaultDemand() = 83 <= 124`, `41` spare per replica,
+    `918/1000` on `1+1` ops-qa; exceeds the `82` share on `2+1` at `1001 > 1000`).
 - Single dark flag `ESHU_API_CICD_COMPUTE` (default OFF) covering all 3 routes
-  via `case "cicd":` in `d4FamilyTerminal` (`api/d4_family_terminal.go:14-25`)
+  via `case "cicd":` in `d4FamilyTerminal` (`api/d4_family_terminal.go:15-30`)
   dispatching to `api/cicd_compute.go` (`d4Wave` and `d4ReadGate` untouched).
 - Mux deps: PG-only (`Graph: nil`), `ScopedTokenResolver: nil`,
   `GovernanceAudit: nil`, `Profile: "production"` with `ESHU_QUERY_PROFILE`
@@ -86,7 +90,7 @@ all 24 columns, and `pg_catalog.jsonb` on both `fact_records.payload` and
 
 ## 4. Nil-DB failure modes & silent-degradation traps
 
-- **Nil-DB leaks `500` / `404`:** With `DB == nil`, `serve_router.go:351-357`
+- **Nil-DB leaks `500` / `404`:** With `DB == nil`, `serve_router.go:358-364`
   still constructs non-nil `PostgresRunCorrelation*` structs wrapping nil
   readers, returning `404` on non-canonical `repository_id` and `500` on other
   requests instead of `503`. The compute seam MUST fail closed locally with
@@ -102,8 +106,8 @@ all 24 columns, and `pg_catalog.jsonb` on both `fact_records.payload` and
   `/api/v0/ci-cd/run-correlations/`, so `d4SlashSkip` needs no changes and
   both exact and trailing-slash registrations stay conflict-free (trailing
   slash returns `404` from `coreserve` mux matching core).
-- `internal/cicdread/grants_pin_test.go` pins `coreserve v0.9.0`,
-  `eshu/go v0.0.0-20261205165236-2a7f38a1b7d7`, and SHA-256 digests of all 30
+- `internal/cicdread/grants_pin_test.go` pins `coreserve v0.9.1`,
+  `eshu/go v0.0.0-20261205232949-4670f146b535`, and SHA-256 digests of all 30
   upstream files (10 non-test files in `internal/query/cicd/` with glob
   completeness guard, 7 router/reader/artifact statement files, 4
   `repositoryartifacts` files, 4 `selector`/`querycontract` files, and the 5
@@ -113,3 +117,14 @@ all 24 columns, and `pg_catalog.jsonb` on both `fact_records.payload` and
 
 Unset `ESHU_API_CICD_COMPUTE`; all three routes return to `serveD4Terminated`
 with zero DB/schema migration.
+
+## 7. Post-#778 / Post-#788 `poolbudget` reconciliation
+
+Following PR `#778` (Wave 2A `cloud`, `evidence`, and `infra` reader pools,
+26 consumers, `PrimaryDefaultDemand() = 79`) and PR `#788` (Wave 2B
+`replatforming` reader pool, 27th consumer, `ReplatformingReadConns = 2`,
+`PrimaryDefaultDemand() = 81`), this unit registers `internal/cicdread`
+(`CicdReadConns = 2`) via `postServicesPrimaryLineTerms` as the
+twenty-eighth consumer, bringing `PrimaryDefaultDemand()` to `83 <= 124`
+(`41` spare per replica on `1 + 1` ops-qa replicas, `918/1000` connections; on
+`2 + 1` replicas, `83` exceeds the `82` share at `1001/1000`).

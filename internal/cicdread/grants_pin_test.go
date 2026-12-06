@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package cicdread
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// pinnedCensusSources pins, by sha256, every core file the Grants
+// census and the CI/CD run-correlations (#199, #200, #201) execution
+// paths rest on at the linked parent module
+// (github.com/eshu-hq/eshu/go v0.0.0-20261205232949-4670f146b535,
+// coreserve v0.9.2 — both versions asserted in TestPinnedCensusSource):
+// all 10 non-test sources in internal/query/cicd/, the 7 router/reader/
+// artifact statement files, the 4 repositoryartifacts loader files, the 4
+// selector/querycontract files, and the 5 Postgres migrations defining
+// collector_instances, content_files, fact_records, ingestion_scopes, and
+// scope_generations.
+var pinnedCensusSources = map[string]string{
+	"internal/query/cicd/capability.go":                                          "740b447f418c017b0f72b5df35784970e1978f4f8d56004c0cbc4b6fe74d9b91",
+	"internal/query/cicd/collector_readiness.go":                                 "b1edaffc8d9579588303a841afec2f558fc60dc0d55ce7782eb4bd203aed45c2",
+	"internal/query/cicd/doc.go":                                                 "4b6592cafce61d4b40756585be05b41d74d8e867ba3842cb0c5219f3a0498f09",
+	"internal/query/cicd/evidence_summary.go":                                    "64c60c983ce2ce3834f744e5e229d0f8bfa1d0dc4c368d3159d539088188b703",
+	"internal/query/cicd/handler.go":                                             "c634aa8eb226cb66a1a8cde41fd6e0ed4f4643e954a39280fb41e0cf39b53aaf",
+	"internal/query/cicd/handler_tracing.go":                                     "49048e173a98cfc3b2c43368b456467f5e22f35c0b70dcaca4b3700f53906cbc",
+	"internal/query/cicd/read_admission.go":                                      "e7286c6d23d5871084a55a5039df0597f3d5df5ee5e1435edde11d286b14da33",
+	"internal/query/cicd/run_correlation_aggregates.go":                          "bac832ec3b207c9972d7ae3d4072efc7ea66eedf9ca9ff0abbe5d170ca51f6cf",
+	"internal/query/cicd/run_correlation_aggregates_handler.go":                  "96107b5e399446517106f220666f60f0ecde1f3691d7dd2503d5caccaacb0b37",
+	"internal/query/cicd/run_correlations.go":                                    "aabd376fa0e78252bf08afa3be4ddc7cc8f6aaeef9c9a567ae1d0c04b070fbe3",
+	"internal/query/serve.go":                                                    "847b564c22e9e14cd8867eb4fa1589898194567332fe51c259d2f36b40a9d4e7",
+	"internal/query/serve_router.go":                                             "6fb2543f67cc264d152308e1ee05234f3cfd6510fb6b73792f7fd2f6e92fc7bc",
+	"internal/query/collector_list_readiness_postgres.go":                        "00ba666deed7d5a542bfdf53c4114f61708664d82400ab401204d9f607c091ae",
+	"internal/query/content_reader.go":                                           "ba470147f8ba3a15e2470afebfc998bc1dfc3ccb907f7f9d648c876dd8e67d87",
+	"internal/query/content_reader_language.go":                                  "b0ce3e4d4604159e84c99585eab387274aa5dacb18cce76e79dd71e5da39e862",
+	"internal/query/content_reader_repository_catalog.go":                        "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
+	"internal/content/artifacts/statements.go":                                   "59d10cba54c7873ecd00fbe4d57936844417f309c10619821cc9261de0938d99",
+	"internal/query/repositoryartifacts/cicd_evidence.go":                        "f3ad69fb6ff571efe8ba96e1fdd06b335ccab48f3595ccb725cd8cebb03afd14",
+	"internal/query/repositoryartifacts/repository_artifact_hydration.go":        "c1154c30831efc1c68695eb90653e8f7587a04b159484d4abc4b25584658e2f6",
+	"internal/query/repositoryartifacts/repository_workflow_artifacts_loader.go": "251bd1f7785dca0bad3c2c94e84a46347e7dff843cadc598a29823091108cc8e",
+	"internal/query/repositoryartifacts/workflow_evidence.go":                    "136340475e0a73381d420b0124a5a8b2dfa0fa540e9b9c0559a1383b0b9ed926",
+	"internal/query/selector/selector.go":                                        "e4030c13af1294670a1502bf9efe91d7ff2f7821fd094fde50188a5272d29371",
+	"internal/query/querycontract/cicd_run_correlations.go":                      "8683af098fd2599461ea161674a82e9d77a7f4f7db8310c4d45e914a8e5dffc3",
+	"internal/query/querycontract/collector_readiness.go":                        "3c370e247b9b47578287b23e16fddf712ad864a50196d64a0975bf5a85297cf5",
+	"internal/query/querycontract/repository_authz_context.go":                   "ab9716e1ff47db74d7a6584f736dac102bbd09763972ce0ac3d5fabedcc04354",
+	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":              "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
+	"internal/storage/postgres/migrations/002_scope_generations.sql":             "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
+	"internal/storage/postgres/migrations/003_fact_records.sql":                  "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
+	"internal/storage/postgres/migrations/004_content_store.sql":                 "236862da7ff45760fad77bd97d7bb82d323f0f3509e52032def81da77476b1cc",
+	"internal/storage/postgres/migrations/015_workflow_coordinator_state.sql":    "5037e9419c854f9e78d7e29d7cfc30d56b8f00996ae16843cdd43c8be9eb2a01",
+}
+
+const (
+	pinnedParentVersion    = "v0.0.0-20261205232949-4670f146b535"
+	pinnedCoreserveVersion = "v0.9.2"
+)
+
+func TestPinnedCensusSource(t *testing.T) {
+	t.Parallel()
+	if len(pinnedCensusSources) != 30 {
+		t.Fatalf("pinnedCensusSources has %d files, want 30", len(pinnedCensusSources))
+	}
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}} {{.Version}}", "github.com/eshu-hq/eshu/go").Output()
+	if err != nil {
+		t.Fatalf("locate the linked core module: %v", err)
+	}
+	dir, version, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+	if version != pinnedParentVersion {
+		t.Fatalf("parent module = %s, pinned %s: re-census grants.go and re-pin this file", version, pinnedParentVersion)
+	}
+	out, err = exec.Command("go", "list", "-m", "-f", "{{.Version}}", "github.com/eshu-hq/eshu/go/coreserve").Output()
+	if err != nil {
+		t.Fatalf("locate the linked coreserve module: %v", err)
+	}
+	if got := strings.TrimSpace(string(out)); got != pinnedCoreserveVersion {
+		t.Fatalf("coreserve = %s, pinned %s: re-census grants.go and re-pin this file", got, pinnedCoreserveVersion)
+	}
+	for rel, want := range pinnedCensusSources {
+		src, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatalf("read %s: %v", rel, err)
+		}
+		sum := sha256.Sum256(src)
+		if got := hex.EncodeToString(sum[:]); got != want {
+			t.Errorf("%s at %s = %s, pinned %s: re-census grants.go against the new source", rel, version, got, want)
+		}
+	}
+}
+
+func TestPinnedCensusCoversHandlerPackage(t *testing.T) {
+	t.Parallel()
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/eshu-hq/eshu/go").Output()
+	if err != nil {
+		t.Fatalf("locate the linked core module: %v", err)
+	}
+	dir := strings.TrimSpace(string(out))
+	const pkg = "internal/query/cicd"
+	files, err := filepath.Glob(filepath.Join(dir, filepath.FromSlash(pkg), "*.go"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("list %s: %v (%d files)", pkg, err, len(files))
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		rel := pkg + "/" + filepath.Base(f)
+		if _, ok := pinnedCensusSources[rel]; !ok {
+			t.Errorf("%s has no digest pin: re-census grants.go", rel)
+		}
+	}
+}

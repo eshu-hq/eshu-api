@@ -72,7 +72,15 @@ func (s *server) applyWave5Lanes(b *boot, srv *api.Server, graph *graphReadRunti
 	if err := applyReplatformingCompute(srv, os.Getenv, s.apiKey, src, s.log); err != nil {
 		return err
 	}
-	return applyEcosystemCompute(srv, os.Getenv, s.apiKey, graph, s.log)
+	if err := applyEcosystemCompute(srv, os.Getenv, s.apiKey, graph, s.log); err != nil {
+		return err
+	}
+	var cicdSrc cicdReaderSource
+	if b != nil {
+		b.cicdReader = newCICDReaderRuntime(b, srv, os.Getenv, s.log)
+		cicdSrc = b.cicdReader.source
+	}
+	return applyCICDCompute(srv, os.Getenv, s.apiKey, cicdSrc, s.log)
 }
 
 func servicesReaderPerReplicaConns(b *boot) int {
