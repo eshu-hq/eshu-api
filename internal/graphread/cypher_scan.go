@@ -56,8 +56,10 @@ var writeKeywords = map[string]bool{
 var writeNamespaces = map[string]bool{"APOC": true, "DBMS": true}
 
 // stripCypherLiterals blanks string literals, backtick-quoted names, and
-// comments so a keyword inside them is not judged as a clause. Quoted
-// content is replaced by a single space.
+// comments so a keyword inside them is not judged as a clause. Comments
+// become a single space; quoted strings and backticked names become
+// " _ " so token boundaries stay separated and CALL (`x`) { never
+// collapses into CALL () {.
 func stripCypherLiterals(stmt string) string {
 	var b strings.Builder
 	runes := []rune(stmt)
@@ -85,7 +87,7 @@ func stripCypherLiterals(stmt string) string {
 				}
 				i++
 			}
-			b.WriteRune(' ')
+			b.WriteString(" _ ")
 		default:
 			b.WriteRune(c)
 		}

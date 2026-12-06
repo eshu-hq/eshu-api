@@ -32,7 +32,7 @@ fail-on-skip), `live-impact` (the combined dual-store proofs
 `Test*CombinedLive` — `TestImpactCombinedLive`,
 `TestSecretsIAMSummaryCombinedLive`, `TestIaCResourcesCombinedLive`,
 `TestPackageRegistryCombinedLive`, `TestCodeownersCombinedLive`,
-`TestCompareCombinedLive`, and `TestServicesCombinedLive` — on their own clock: the real
+`TestCompareCombinedLive`, `TestServicesCombinedLive`, and `TestEntitiesCombinedLive` — on their own clock: the real
 boot flag-ON over the job's own throwaway PostgreSQL and Community
 Neo4j services, zero core-origin calls, flag-OFF forward
 control; same fail-on-skip), `live-postgres-content` (the content

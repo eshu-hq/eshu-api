@@ -35,10 +35,11 @@
 // ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE,
 // ESHU_API_IMAGES_COMPUTE,
 // ESHU_API_IMAGES_TAG_HISTORY_COMPUTE,
-// ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE, and
-// ESHU_API_RELATIONSHIPS_EDGES_COMPUTE, all dark by default): with every
-// such flag off, this package is never loaded or opened, and it has zero
-// runtime effect.
+// ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE,
+// ESHU_API_RELATIONSHIPS_EDGES_COMPUTE, and
+// ESHU_API_ENTITIES_COMPUTE, all dark by default): with every such flag
+// off, this package is never loaded or opened, and it has zero runtime
+// effect.
 // The delta route that mounts its runner adds request-level admission
 // and a 30 s deadline around the checker (api/delta_union_store.go);
 // the impact seam supplies its own whole-request budget
