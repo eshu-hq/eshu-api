@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/cicdread"
 	"github.com/eshu-hq/eshu-api/internal/codecontentread"
 	"github.com/eshu-hq/eshu-api/internal/codeflowread"
 	"github.com/eshu-hq/eshu-api/internal/codeownersread"
@@ -79,6 +80,7 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 	{"compare reader", api.CompareComputeEnvVar, compareread.DSNEnv, compareread.MaxConnsEnv, "compare_read", bootOpenOrderGraph},
 	{"services reader", api.ServicesComputeEnvVar, servicesread.DSNEnv, servicesread.MaxConnsEnv, "services_read", bootOpenOrderGraph},
 	{"replatforming reader", api.ReplatformingComputeEnvVar, replatformingread.DSNEnv, replatformingread.MaxConnsEnv, "replatforming_read", nil},
+	{"cicd reader", api.CICDComputeEnvVar, cicdread.DSNEnv, cicdread.MaxConnsEnv, "cicd_read", nil},
 }
 
 // TestBootOpenOrderPinsPrimaryLineChecks drives build() with two
@@ -90,7 +92,7 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 // openers in build() moves the later lane ahead, where neither check
 // sees the other's pool, and the boot serves 126 connections over the
 // share. The chain runs from the delta-union reader through the
-// replatforming reader; the auth library and admin writer terms open earlier and are
+// cicd reader; the auth library and admin writer terms open earlier and are
 // not driven here.
 func TestBootOpenOrderPinsPrimaryLineChecks(t *testing.T) {
 	for i := 1; i < len(bootOpenOrderLanes); i++ {

@@ -143,6 +143,16 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		api.ServicesComputeEnvVar: "1",
 		g2PureQueryProfileEnv:     "local_lightweight",
 	},
+	// The CI/CD reader leg refuses before opening its pool.
+	"cicd reader": {
+		"ESHU_API_CICD_COMPUTE":  "1",
+		"ESHU_API_CICD_READ_DSN": ":::bogus:::",
+	},
+	// The CI/CD lane refuses a non-production query profile.
+	"cicd non-production profile": {
+		api.CICDComputeEnvVar: "1",
+		g2PureQueryProfileEnv: "local_lightweight",
+	},
 	// The storeless service-report compose leg refuses a non-production profile.
 	"service report compose": {
 		api.ServiceReportComputeEnvVar: "1",

@@ -113,3 +113,12 @@ all 24 columns, and `pg_catalog.jsonb` on both `fact_records.payload` and
 
 Unset `ESHU_API_CICD_COMPUTE`; all three routes return to `serveD4Terminated`
 with zero DB/schema migration.
+
+## 7. Post-#778 `poolbudget` reconciliation
+
+Following PR `#778` (Wave 2A `cloud`, `evidence`, and `infra` reader pools),
+twenty-six primary-line consumers were registered (`PrimaryDefaultDemand() = 79`).
+This unit registers `internal/cicdread` (`CicdReadConns = 2`) via
+`postServicesPrimaryLineTerms` as the twenty-seventh consumer, bringing
+`PrimaryDefaultDemand()` to `81 <= 124` (`43` spare on `1 + 1` ops-qa replicas,
+`914/1000` connections; `81 <= 82` and `995/1000` on `2 + 1` replicas).
