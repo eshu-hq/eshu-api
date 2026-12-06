@@ -48,8 +48,8 @@ Frozen sibling separation:
    byte-identical to `serveEntityTerminated`; `#280`
    (`ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE` OFF) is byte-identical
    to `serveLeafBTerminated`. Neither `internal/servicesread`,
-   `internal/supplyread`, nor `internal/graphread` opens when both flags
-   are OFF, and `#280` flag OFF reads ONLY
+   `internal/supplyread`, nor `internal/graphread` opens for these two
+   lanes when both flags are OFF, and `#280` flag OFF reads ONLY
    `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`.
 2. **Flag ON — Auth matrix (via untouched `entityReadGate` / `leafbWaveGate`):**
    - Shared-key Bearer: served locally by pinned `coreserve.NewCoreServeMux`
@@ -124,19 +124,26 @@ Frozen sibling separation:
 
 ## Live enablement blockers
 
-Before turning `ESHU_API_SERVICES_COMPUTE` on in any live environment:
+Before turning `ESHU_API_SERVICES_COMPUTE` or `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE` on in any live environment:
 
 1. Provision `eshu_api_services_read` with `internal/servicesread.Grants()`
+   (`136` columns, including `fact_records.stable_fact_key` for `#280`)
    and function `EXECUTE` grants on the primary before setting
-   `ESHU_API_SERVICES_READ_DSN`.
+   `ESHU_API_SERVICES_READ_DSN`. For `#280`
+   (`ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`), also provision
+   `eshu_api_supply_chain_read` with `internal/supplyread.Grants()`
+   (`USAGE` on `public` and `eshu_security`), set
+   `ESHU_API_SUPPLY_CHAIN_READ_DSN`, and mirror core's
+   `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ` setting before enabling the flag.
 2. Record owner sign-off extending the shared `ESHU_API_GRAPH_READ_*`
-   credential to `#277, #278, #279, #281` (`internal/graphread/doc.go`);
-   re-census ops-prod and provision a dedicated Community user before any
-   ops-prod enablement.
+   credential to `#277, #278, #279, #281` and `#280`
+   (`internal/graphread/doc.go`); re-census ops-prod and provision a
+   dedicated Community user before any ops-prod enablement.
 3. Complete the `#69` shared-key carve-out checks (owner acceptance,
    shared key hash absent from identity token table and
    `ESHU_SCOPED_TOKENS_FILE`, alerting confirmed on `DecisionUnavailable`
    / `eshu_dp_auth_identity_store_unavailable_total`, matching
    `ESHU_QUERY_PROFILE` and `ESHU_API_V0_SUNSET_DATE`).
 4. Capture a flag-ON live proof confirming zero core-origin calls plus
-   both `eshu-api` PostgreSQL (`"services read"`) and graph store spans.
+   `eshu-api` PostgreSQL (`"services read"`, and `"supply-chain read"`
+   for `#280`) and graph store spans.

@@ -59,10 +59,10 @@ dedicated dark flag `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE` via
 3. **Wave 5 boot (`cmd/eshu-api/service_intelligence_boot.go`):**
    - Wired from `applyWave5Lanes` (`cmd/eshu-api/wave5_boot.go`).
    - Reuses `b.servicesReader` (`services_read`) and `b.supplyChainReader`
-     (`supply_chain_read`) with zero extra `poolbudget` terms (`23` total
-     primary-line terms when all lanes are enabled); enforces a full-line
-     `postServicesPrimaryLineTerms` budget check after opening both pools
-     so `services_read + supply_read > 124` refuses boot even when
+     (`supply_chain_read`) with zero extra `poolbudget` terms; enforces
+     the full `postServicesPrimaryLineTerms` budget check (summing every
+     active primary-line term through Wave 5) after opening both pools so
+     `services_read + supply_read > 124` refuses boot even when
      `ESHU_API_SUPPLY_CHAIN_COMPUTE` is OFF.
    - Mirrors `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ` explicitly into
      `coreserve.ServiceIntelligenceReportDeps.ReadImpactFromWinners`.
@@ -232,18 +232,25 @@ opens for either disabled lane at boot.
 Live-enablement blockers (dark merge is unblocked):
 
 1. **Grant first, deploy second:** provision `eshu_api_services_read` on
-   the primary with `internal/servicesread.Grants()` and function
-   `EXECUTE` privileges before setting `ESHU_API_SERVICES_READ_DSN`.
-2. **Pool budget:** ops-qa cleared (`73` of `124`, `51` spare; `898/1000`
-   at 1+1; `73 <= 82` / `971/1000` at 2+1). ops-prod remains uncensused.
+   the primary with `internal/servicesread.Grants()` (`136` columns,
+   including `fact_records.stable_fact_key` for `#280`) and function
+   `EXECUTE` privileges before setting `ESHU_API_SERVICES_READ_DSN`. For
+   `#280` (`ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`), also provision
+   `eshu_api_supply_chain_read` with `internal/supplyread.Grants()`
+   (`USAGE` on `public` and `eshu_security`), set
+   `ESHU_API_SUPPLY_CHAIN_READ_DSN`, and mirror core's
+   `ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ` setting before enabling the flag.
+2. **Pool budget:** ops-qa cleared (`PrimaryPerReplicaShare() = 124`;
+   ops-prod remains uncensused).
 3. **Graph read consent:** recorded owner sign-off extending the shared
-   `ESHU_API_GRAPH_READ_*` credential to the four Wave 1 services routes
-   (`internal/graphread/doc.go`); ops-prod requires its own Community
-   user first.
+   `ESHU_API_GRAPH_READ_*` credential to `#277, #278, #279, #281` and
+   `#280` (`internal/graphread/doc.go`); ops-prod requires its own
+   Community user first.
 4. **`#69` carve-out pre-live checks:** owner acceptance, shared key hash
    absent from identity token table and `ESHU_SCOPED_TOKENS_FILE`,
    alerting confirmed on `DecisionUnavailable` /
    `eshu_dp_auth_identity_store_unavailable_total`, and matching
    `ESHU_QUERY_PROFILE` (unset/`production`) and `ESHU_API_V0_SUNSET_DATE`.
-5. **Flag-ON live proof:** zero core-origin calls plus both `eshu-api`
-   PostgreSQL (`"services read"`) and graph store spans.
+5. **Flag-ON live proof:** zero core-origin calls plus `eshu-api`
+   PostgreSQL (`"services read"`, and `"supply-chain read"` for `#280`)
+   and graph store spans.
