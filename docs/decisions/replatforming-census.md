@@ -61,8 +61,8 @@ Zero writes, zero transactions, zero custom SQL functions (`EXECUTE` = 0).
 | # | Statement (`pin:`) | Route(s) | Tables and columns |
 |---|---|---|---|
 | Q1 | `listActiveReplatformingScopesSQL` / `listScopedActiveReplatformingScopesSQL` (`storage/postgres/aws_cloud_runtime_drift_selectors.go:86-135`) | `#256` | `ingestion_scopes`: `active_generation_id, collector_kind, scope_id, scope_kind, source_system, status`; `fact_records`: `fact_kind, generation_id, is_tombstone, scope_id` |
-| Q2 | `CountActiveFindings` (`storage/postgres/aws_cloud_runtime_drift_findings.go:247-314`) | `#435, #436, #437` | `fact_records`: `fact_kind, generation_id, is_tombstone, payload, scope_id`; `ingestion_scopes`: `active_generation_id, scope_id` |
-| Q3 | `ListActiveFindings` (`storage/postgres/aws_cloud_runtime_drift_findings.go:247-314`) | `#435, #436, #437` | `fact_records`: `fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_system`; `ingestion_scopes`: `active_generation_id, scope_id` |
+| Q2 | `CountActiveFindings` (`storage/postgres/aws_cloud_runtime_drift_findings.go:164`, builder `buildAWSCloudRuntimeDriftFindingQuery` at `:247-314`) | `#435, #436, #437` | `fact_records`: `fact_kind, generation_id, is_tombstone, payload, scope_id`; `ingestion_scopes`: `active_generation_id, scope_id` |
+| Q3 | `ListActiveFindings` (`storage/postgres/aws_cloud_runtime_drift_findings.go:116`, builder `buildAWSCloudRuntimeDriftFindingQuery` at `:247-314`) | `#435, #436, #437` | `fact_records`: `fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_system`; `ingestion_scopes`: `active_generation_id, scope_id` |
 
 Exact grant manifest (`internal/replatformingread.Grants()`):
 - Schema: `USAGE` on `public`

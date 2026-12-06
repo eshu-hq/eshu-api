@@ -91,8 +91,9 @@ Directly verified in `pin: cmd/core-api/main.go:255,312-313` and
 ## 4. Wire shapes, auth matrix, and routing seam
 
 - **Flag:** `ESHU_API_COMPONENT_EXTENSIONS_COMPUTE` (default OFF).
-- **Routing seam:** `api/compext_wave.go:119` delegates to
-  `s.compextWaveTerminal(entry)` in `api/wave_compute_terminal.go`, which
+- **Routing seam (required Wave 1A/2A change):** Update `api/compext_wave.go:119`
+  (currently wrapping `s.serveCompextTerminated`) to dispatch through the new
+  `s.compextWaveTerminal(entry)` seam in `api/wave_compute_terminal.go`, which
   routes both frozen `compextWave` paths to `s.serveCompextRouted` in new
   `api/component_extensions_compute.go` (OFF -> `serveCompextTerminated`,
   ON -> `serveCompextLocal`, textually separate for `api/zerocore_census_test.go`).

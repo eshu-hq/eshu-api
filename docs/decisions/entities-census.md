@@ -25,17 +25,19 @@ wires `Entities: &EntityHandler{GraphBackend: deps.GraphBackend, Neo4j: graphRea
   `SBOMAttachments` from `#220` or `#408` (those stores serve workload/service
   story and investigation routes only).
 - `fallback.Builder{}` (`pin: internal/query/entity/content/fallback/builder.go:1-50`)
-  implements `querycontract.ContentRelationshipReader` and invokes ONLY
-  `SearchEntitiesByName`, `SearchEntitiesReferencingComponent`, `ListRepoFiles`,
-  and `ListRepoEntitiesByType` (never `GetFileContent` or `SearchFileContent*`).
+  implements `querycontract.ContentRelationshipBuilder` and calls ONLY the four
+  `querycontract.ContentRelationshipReader` methods (`SearchEntitiesByName`,
+  `SearchEntitiesReferencingComponent`, `ListRepoFiles`, and
+  `ListRepoEntitiesByType`; never `GetFileContent` or `SearchFileContent*`).
 
 ## 2. Binding `arbiter-eshu` rulings
 
 1. **Dedicated `internal/entityread` APPROVED (reusing `servicesread` REJECTED):**
-   - `servicesread` grants 135 columns across 13 tables including raw source
-     blobs (`content_files.content`); `#220` + `#408` need only **4 tables /
+   - `servicesread` grants 135 columns across 13 relations (12 tables + 1
+     `SECURITY INVOKER` view) including raw source blobs
+     (`content_files.content`); `#220` + `#408` need only **4 tables /
      22 columns + 2 readiness functions** (113 fewer columns, omitting
-     `content_files.content` and 9 whole tables).
+     `content_files.content` and 9 whole relations).
    - Role: `eshu_api_entity_read`, `DSNEnv = "ESHU_API_ENTITY_READ_DSN"`,
      `MaxConnsEnv = "ESHU_API_ENTITY_READ_MAX_CONNS"`, `DefaultMaxConns = 2`,
      `MinMaxConns = 2`, `PoolName = "entity_read"`,
@@ -53,9 +55,11 @@ wires `Entities: &EntityHandler{GraphBackend: deps.GraphBackend, Neo4j: graphRea
      (verified compatible with `ops-qa` `neo4j:2026.08.1-community`).
    - Current `callIsSubquery` (`internal/graphread/cypher_scan.go:159-173`)
      rejects `CALL () {` because it expects `{` immediately after `CALL`.
-   - Extend `callIsSubquery` strictly to accept `CALL` followed by ASCII
-     whitespace, `'('`, ASCII whitespace, `')'`, ASCII whitespace, `'{'`
-     (after `stripCypherLiterals`), continuing to reject `CALL <proc>`,
+   - Extend `callIsSubquery` strictly to accept `CALL` followed by zero or more
+     ASCII whitespace bytes (`[ \t\n\r]*`), `'('`, zero or more ASCII whitespace
+     bytes (`[ \t\n\r]*`), `')'`, zero or more ASCII whitespace bytes
+     (`[ \t\n\r]*`), and `'{'` (matching `CALL () {`, `CALL(){`, and whitespace
+     variants after `stripCypherLiterals`), continuing to reject `CALL <proc>`,
      `CALL (x) {`, `CALL (*) {`, `CALL ()` without `'{'`, and any write
      keyword inside `{ ... }`.
 3. **Mandatory dual-store `503`:** Build the `entities` library mux ONLY when

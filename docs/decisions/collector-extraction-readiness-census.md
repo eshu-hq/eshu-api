@@ -60,7 +60,7 @@ noted otherwise.
    `g2WaveTerminal` (`api/wave_compute_terminal.go:30-36`) and boot wiring
    in `cmd/eshu-api/collector_extraction_readiness_boot.go` (reusing
    `g2PureLaneTelemetry`, `g2PureQueryProfileEnv`, `g2PureQueryProfileValid`,
-   and `buildG2PureMuxWithInstruments` from `cmd/eshu-api/g2_pure_boot.go:245-283`).
+   and `buildG2PureMuxWithInstruments` from `cmd/eshu-api/g2_pure_boot.go`).
    Keep `api/g2_wave.go` and `api/g2_terminate.go` untouched (`TestG2Term_LaneFileHygiene`).
 2. **`HEAD` parity, `{family}` guard, and closed spans/metrics:** Forward
    BOTH `GET` and `HEAD` to the `coreserve` mux (preserving Go 1.22+
