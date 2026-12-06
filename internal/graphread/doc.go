@@ -33,8 +33,10 @@
 // ESHU_API_WORKLOADS_STORY_COMPUTE,
 // ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE,
 // ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE,
-// ESHU_API_IMAGES_COMPUTE, and
-// ESHU_API_IMAGES_TAG_HISTORY_COMPUTE, all dark by default): with every
+// ESHU_API_IMAGES_COMPUTE,
+// ESHU_API_IMAGES_TAG_HISTORY_COMPUTE,
+// ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE, and
+// ESHU_API_RELATIONSHIPS_EDGES_COMPUTE, all dark by default): with every
 // such flag off, this package is never loaded or opened, and it has zero
 // runtime effect.
 // The delta route that mounts its runner adds request-level admission
@@ -265,6 +267,28 @@
 // ESHU_API_GRAPH_READ_* credential to #231 and #232, and the Community
 // caveat above still holds (ops-prod needs its own Community user first).
 //
+// The shared credential is also wired (dark by default) for the two
+// strictly Neo4j-only Wave 2E relationships routes
+// (docs/decisions/relationships-census.md): POST
+// /api/v0/relationships/catalog under
+// ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE (eshu-hq/eshu-api#433, running
+// 21 sequential anonymous-endpoint verb count MATCH ... RETURN statements
+// plus 2 concurrent label-grouped source_tool breakdown aggregates over
+// (:Repository) and (:WorkloadInstance)) and POST
+// /api/v0/relationships/edges under ESHU_API_RELATIONSHIPS_EDGES_COMPUTE
+// (eshu-hq/eshu-api#434, running bounded source-label-anchored concrete
+// edge slices with LIMIT $limit). Both lanes run with DB: nil (zero
+// PostgreSQL connections, zero poolbudget delta) and GraphDriven: false
+// through QueryRunner.WithCoreCallerDeadline().WithSpanName("relationships
+// graph read") behind the runtime write-token scanner below and join the
+// recorded-statement scanner corpus in api/relationships_compute_test.go.
+// Dark merge needs no live consent (flag OFF opens nothing); live flag-ON
+// enablement of ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE or
+// ESHU_API_RELATIONSHIPS_EDGES_COMPUTE requires recorded owner sign-off
+// extending the shared ESHU_API_GRAPH_READ_* credential scope (QA-only
+// unless production is explicitly granted), and the Community caveat
+// above still holds (ops-prod needs its own Community user first).
+//
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a
 // write query submitted in read mode will be rejected." What this package
@@ -336,12 +360,15 @@
 //     ecosystem lane through ForEcosystemLane, the Wave 2G workloads
 //     dual-store lane for #314 and #315, the dual-store Wave 2D
 //     investigations lanes #242/#243 through
-//     WithCoreCallerDeadline().WithSpanName(...), and the Wave 2D images
-//     lane for #231 and #232 under the "images graph read" span name) is
-//     a copy over the same semaphore, so impact, repositories, findings,
-//     runtime-declarations, graph-entities, services, cloud ("cloud
-//     graph read"), ecosystem, workloads, investigations, and images
-//     ("images graph read") statements
+//     WithCoreCallerDeadline().WithSpanName(...), the Wave 2D images
+//     lane for #231 and #232 under the "images graph read" span name,
+//     and the Wave 2E relationships lanes for #433 and #434 under the
+//     "relationships graph read" span name through
+//     WithCoreCallerDeadline) is a copy over the same semaphore, so
+//     impact, repositories, findings, runtime-declarations,
+//     graph-entities, services, cloud ("cloud graph read"), ecosystem,
+//     workloads, investigations, images ("images graph read"), and
+//     relationships ("relationships graph read") statements
 //     queue on each other, and the delta-union Runner (and the status
 //     runner derived from it, Runner.StatusRunner) fails fast against
 //     all of them, inside the one per-replica cap.

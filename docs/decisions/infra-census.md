@@ -21,9 +21,17 @@ zero work-item claims). They split cleanly into two runtime store classes:
 | #428 | `POST /api/v0/infra/relationships` | `ESHU_API_INFRA_RELATIONSHIPS_COMPUTE` | `InfraHandler.getRelationships` (`query/infra_relationship_filter.go`) | Neo4j-only (`DB: nil`, zero PostgreSQL pools) |
 | #429 | `POST /api/v0/infra/resources/search` | `ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE` | `InfraHandler.searchResources` (`query/infra.go`) | Neo4j-only (`DB: nil`, zero PostgreSQL pools) |
 
-Sibling D4 `infra` routes (`/api/v0/ecosystem/overview`,
-`/api/v0/ecosystem/graph-summary`, `/api/v0/relationships/catalog`,
-`/api/v0/relationships/edges`) remain untouched on `serveD4Terminated`.
+Sibling D4 `infra` routes: `POST /api/v0/relationships/catalog` (`#433`,
+`ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE`) and `POST
+/api/v0/relationships/edges` (`#434`,
+`ESHU_API_RELATIONSHIPS_EDGES_COMPUTE`) are wired dark-by-default over
+`graphread` (`"relationships graph read"`, `30s`
+`WaveComputeRequestBudget` with `Retry-After: 1` `503` on expiry,
+fail-closed `503` unconfigured, flag-OFF rollback to `serveD4Terminated`;
+census `docs/decisions/relationships-census.md`); `/api/v0/ecosystem/overview`
+(`#219`) and `/api/v0/ecosystem/graph-summary` (`#407`) are wired
+dark-by-default behind `ESHU_API_ECOSYSTEM_COMPUTE` (census
+`docs/decisions/ecosystem-census.md`).
 
 ## Binding boot and pool topology
 

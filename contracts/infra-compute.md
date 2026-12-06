@@ -20,9 +20,17 @@ Independently flag-gated (`1` or `true`, case-insensitive, trimmed):
 - Plus their `/api/v1/infra/...` aliases, trailing-slash `404` spellings,
   and `HEAD` on the GET routes (`#235`, `#236`).
 
-Sibling D4 `infra` routes (`/api/v0/ecosystem/overview`,
-`/api/v0/ecosystem/graph-summary`, `/api/v0/relationships/catalog`,
-`/api/v0/relationships/edges`) remain untouched on `serveD4Terminated`.
+Sibling D4 `infra` routes: `POST /api/v0/relationships/catalog` (`#433`,
+`ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE`) and `POST
+/api/v0/relationships/edges` (`#434`,
+`ESHU_API_RELATIONSHIPS_EDGES_COMPUTE`) are wired dark-by-default over
+`graphread` (`"relationships graph read"`, `30s`
+`WaveComputeRequestBudget` with `Retry-After: 1` `503` on expiry,
+fail-closed `503` unconfigured, flag-OFF rollback to `serveD4Terminated`;
+census `docs/decisions/relationships-census.md`); `/api/v0/ecosystem/overview`
+(`#219`) and `/api/v0/ecosystem/graph-summary` (`#407`) are wired
+dark-by-default behind `ESHU_API_ECOSYSTEM_COMPUTE` (census
+`docs/decisions/ecosystem-census.md`).
 
 ## Behavioral contract
 

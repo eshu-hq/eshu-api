@@ -141,7 +141,7 @@ func (rt *graphReadRuntime) open() (*graphread.Source, error) {
 	if !rt.openBuilt {
 		rt.openBuilt = true
 		rt.source, rt.openErr = rt.openSource(cfg)
-		if rt.openErr == nil {
+		if rt.openErr == nil && rt.source != nil {
 			source := rt.source
 			rt.b.opened(graphReadPoolCloser, func(ctx context.Context) { _ = source.Close(ctx) })
 		}
