@@ -24,7 +24,7 @@ re-signed rejection, and production-store mirror.
 
 | Route | Family | Gate |
 |---|---|---|
-| `POST /api/v0/entities/resolve` | entities | entityReadGate |
+| `POST /api/v0/entities/resolve` | entities | entityReadGate (flag-on local compute behind `ESHU_API_ENTITIES_COMPUTE`, see `contracts/entities-compute.md`) |
 | `GET /api/v0/workloads/{workload_id}/context` | workloads | entityReadGate |
 | `GET /api/v0/workloads/{workload_id}/story` | workloads | entityReadGate |
 | `GET /api/v0/services/{service_name}/context` | service_intel | entityReadGate |
@@ -49,8 +49,16 @@ local 503 when no core origin is configured (never Retry-After).
 
 | Route | Standing | Owed item (met) |
 |---|---|---|
-| `GET /api/v0/entities/{entity_id}/context` | native (shared-key gate, forward transport) | satisfier `entity/content/fallback.Builder` merged core-side (#10745 + #10779); the pin freezes its two exercised reads |
+| `GET /api/v0/entities/{entity_id}/context` | native (shared-key gate; forward transport with `ESHU_API_ENTITIES_COMPUTE` OFF, local compute when ON — see `contracts/entities-compute.md`) | satisfier `entity/content/fallback.Builder` merged core-side (#10745 + #10779); the pin freezes its two exercised reads |
 | `GET /api/v0/investigations/services/{service_name}` | native (shared-key gate; forward transport with `ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` OFF, local compute when ON — see `contracts/investigations-compute.md`) | pin extension 27->30 merged core-side (#10747): `ListRepoEntitiesByTypes`, `RepositoryReadModelSummary`, `SearchFileReferenceAnyRepo` |
+
+When `ESHU_API_ENTITIES_COMPUTE` (`#220`, `#408`, dark by default) is OFF,
+`POST /api/v0/entities/resolve` and `GET /api/v0/entities/{entity_id}/context`
+keep the forward transport above byte for byte; when ON, shared-key callers
+serve locally through pinned `coreserve.NewCoreServeMux` (`internal/entityread`
++ shared `internal/graphread`, zero core calls), while foreign credential
+classes keep relaying explicitly and keyless/bad-key callers keep dest `401`
+(see `contracts/entities-compute.md`).
 
 When `ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` (`#242`, dark by default) is
 OFF, `GET /api/v0/investigations/services/{service_name}` keeps the forward
