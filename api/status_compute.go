@@ -21,10 +21,10 @@ import (
 // behind the untouched D6 wave gate — the supply-chain shape
 // (api/supplychain_compute.go). The W8a status routes pick theirs
 // through w8aWaveTerminal below: #286 governance flips there
-// (api/status_governance_compute.go) and #287 hosted-readiness
-// flips there in PR5 (api/status_graph_compute.go), judged by
-// the W8a authorizer through the generalized core below, while
-// #282 (deferred) keeps its W8a forward.
+// (api/status_governance_compute.go), #287 hosted-readiness flips
+// there in PR5 (api/status_graph_compute.go), and #282
+// answer-narration flips there (api/status_answer_narration_compute.go),
+// all judged by the W8a authorizer through the generalized core below.
 //
 // Flag OFF (default) is byte-for-byte today's behavior: the terminal
 // is serveD6Terminated, the core forward, and the library is never
@@ -159,22 +159,23 @@ func (s *Server) WithStatusGraphReady(ready bool) *Server {
 // w8aWaveTerminal picks the terminal behind the W8a wave gate for
 // one wave entry, the d6WaveTerminal shape: the #286 governance
 // spelling takes its status flag switch
-// (api/status_governance_compute.go) and the #287
-// hosted-readiness spelling takes the PR5 graph switch
-// (api/status_graph_compute.go); an entry a findings family
-// selector claims takes that family's flag switch
+// (api/status_governance_compute.go), the #287 hosted-readiness
+// spelling takes the PR5 graph switch (api/status_graph_compute.go),
+// and the #282 answer-narration spelling takes its store-free status
+// flag switch (api/status_answer_narration_compute.go); an entry a
+// findings family selector claims takes that family's flag switch
 // (api/findings_lanes.go: the five secrets/IAM GETs, four PG-only
 // and posture-summary PG plus graph); the four replatforming routes
 // take replatformingTerminal (api/replatforming_compute.go: PG-only,
-// 0 Neo4j);
-// every other entry — #282 answer-narration (deferred on the
-// NarrationPosture export) included — keeps the W8a core forward.
+// 0 Neo4j); every other entry keeps the W8a core forward.
 func (s *Server) w8aWaveTerminal(entry w8aRoute) http.HandlerFunc {
 	switch entry.Path {
 	case statusGovernancePath:
 		return s.serveStatusGovernanceRouted
 	case statusHostedReadinessPath:
 		return s.serveStatusHostedReadinessRouted
+	case statusAnswerNarrationPath:
+		return s.serveStatusAnswerNarrationRouted
 	case semanticSearchPath:
 		return s.semanticSearchTerminal()
 	default:

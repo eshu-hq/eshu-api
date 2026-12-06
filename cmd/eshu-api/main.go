@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/adminread"
 )
@@ -55,10 +57,26 @@ type server struct {
 	// It is a field so the boot-unwind test can register a fake pool
 	// without a live database.
 	openAdminRead func(context.Context, adminread.Config) (*adminread.Store, error)
+	// buildAsk builds core's Ask wiring (coreserve.BuildAsk). Overridden
+	// in boot tests to count single construction across status and ask.
+	buildAsk func(coreserve.AskDeps) coreserve.AskResult
 }
 
 func newServer(coreBaseURL, apiKey string, log *slog.Logger) *server {
-	return &server{coreBaseURL: coreBaseURL, apiKey: apiKey, log: log, openAdminRead: adminread.NewStore}
+	return &server{
+		coreBaseURL:   coreBaseURL,
+		apiKey:        apiKey,
+		log:           log,
+		openAdminRead: adminread.NewStore,
+		buildAsk:      coreserve.BuildAsk,
+	}
+}
+
+func (s *server) askBuilder() func(coreserve.AskDeps) coreserve.AskResult {
+	if s.buildAsk != nil {
+		return s.buildAsk
+	}
+	return coreserve.BuildAsk
 }
 
 // applyAuthCompute reads the SINGLE G1-G7 compute flag once at boot

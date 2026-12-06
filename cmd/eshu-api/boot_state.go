@@ -148,6 +148,10 @@ type boot struct {
 	// compute lanes (#312, #445), either reused from an earlier lane or
 	// owned by this boot.
 	g2PureTel *telemetry
+	// askBuild holds the single coreserve.BuildAsk result constructed
+	// before status_boot when either ESHU_API_STATUS_COMPUTE or
+	// ESHU_API_ASK_COMPUTE is ON; nil when both flags are OFF.
+	askBuild *askBootBuild
 }
 
 // opened records one pool the boot opened. Prepending keeps pools in

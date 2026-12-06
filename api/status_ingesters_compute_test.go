@@ -338,20 +338,18 @@ func TestStatusIngestersOnGateMatrix(t *testing.T) {
 }
 
 // TestStatusOnWiresLandedLeavesOnly pins the wired scope after
-// PR5: the ingesters list plus the snapshot-core (#284, #290,
-// #293), projection (#283, #285, #294), operations (#291,
-// #292), governance (#286, on the W8a wave), and graph (#287
-// on the W8a wave, #288 on this wave) leaves — their local
-// lanes proven in their own suites — serve locally with the
-// flag ON, and every other D6/W8a status route (only the
-// deferred #282 now) keeps its core forward.
+// #282: every D6 and W8a status leaf (#289, #284, #290, #293, #283,
+// #285, #294, #291, #292, #286, #287, #288, and #282) serves locally
+// with ESHU_API_STATUS_COMPUTE ON, while non-status D6/W8a siblings
+// keep their core forwards.
 func TestStatusOnWiresLandedLeavesOnly(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
 	_, handler, core, _ := statusServer(t, library, true, nil)
 	for _, target := range []string{
-		"/api/v0/status/answer-narration",
+		"/api/v0/supply-chain/advisories",
+		"/api/v0/metrics/timeseries",
 	} {
 		before := core.hits
 		rec := serveScanner(handler, target, "")

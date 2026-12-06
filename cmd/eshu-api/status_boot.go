@@ -75,6 +75,15 @@ func applyStatusCompute(srv *api.Server, getenv func(string) string, apiKey stri
 // exactly as a direct build would. A nil chains builds the chain
 // directly, the shape the boot unit suites pin.
 func applyStatusComputeChained(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, chains *supplyChainChainSource, graphSource statusGraphSource, log *slog.Logger) error {
+	return applyStatusComputeWithAsk(srv, getenv, apiKey, source, chains, graphSource, nil, log)
+}
+
+// applyStatusComputeWithAsk is applyStatusComputeChained with the boot's
+// shared askBootBuild (#282 answer-narration posture). When askBuild is
+// nil (direct test callers), it constructs the posture once via
+// buildAskOnce so CoreServeDeps.NarrationPosture is always wired while
+// ESHU_API_STATUS_COMPUTE is ON.
+func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, chains *supplyChainChainSource, graphSource statusGraphSource, askBuild *askBootBuild, log *slog.Logger) error {
 	on := api.StatusComputeEnabled(getenv)
 	srv.WithStatusCompute(on)
 	if !on {
@@ -100,7 +109,7 @@ func applyStatusComputeChained(srv *api.Server, getenv func(string) string, apiK
 	var db *sql.DB
 	var instruments *coreserve.Instruments
 	if len(missing) > 0 {
-		log.Error("status compute is on but the store-backed reads are unconfigured; the ingesters list still serves locally",
+		log.Error("status compute is on but the store-backed reads are unconfigured; store-free status reads still serve locally",
 			"flag", api.StatusComputeEnvVar,
 			"missing", strings.Join(missing, ", "))
 	} else {
@@ -122,7 +131,10 @@ func applyStatusComputeChained(srv *api.Server, getenv func(string) string, apiK
 			"missing", strings.Join(graphMissing, ", "))
 		graph = nil
 	}
-	mux, err := buildStatusMuxGraph(scoped, getenv, apiKey, db, graph, instruments, log)
+	if askBuild == nil || !askBuild.built {
+		askBuild = buildAskDirect(getenv, apiKey, log, coreserve.BuildAsk)
+	}
+	mux, err := buildStatusMuxGraphWithAsk(scoped, getenv, apiKey, db, graph, instruments, askBuild, log)
 	if err != nil {
 		return err
 	}
@@ -191,11 +203,15 @@ func buildStatusMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) strin
 // summary value while the reader is enabled fails this build
 // and refuses the boot.
 func buildStatusMuxGraph(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	return buildStatusMuxGraphWithAsk(scoped, getenv, apiKey, db, graph, instruments, nil, log)
+}
+
+func buildStatusMuxGraphWithAsk(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, askBuild *askBootBuild, log *slog.Logger) (http.Handler, error) {
 	var backend coreserve.GraphBackend
 	if graph != nil {
 		backend = coreserve.GraphBackend(graphread.RequiredBackend)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	deps := coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		GraphBackend:              backend,
@@ -206,7 +222,11 @@ func buildStatusMuxGraph(scoped *coreserve.ScopedTokenAuth, getenv func(string) 
 		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
 		Instruments:               instruments,
 		Logger:                    log,
-	})
+	}
+	if askBuild != nil && askBuild.built {
+		deps.NarrationPosture = askBuild.result.NarrationPosture()
+	}
+	mux, err := coreserve.NewCoreServeMux(deps)
 	if err != nil {
 		return nil, fmt.Errorf("eshu-api: %s on: status library mux: %w", api.StatusComputeEnvVar, err)
 	}

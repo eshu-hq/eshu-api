@@ -81,16 +81,18 @@ re-judging, unmodified core bytes, or exactly one core call per
 terminated call still holds for these five with the flag off, and for
 foreign credential classes either way: they relay to core, and
 credential-less callers keep the 401. This amendment moves no other
-wave row. Of the other eleven, governance and hosted-readiness have
-their own switch under `ESHU_API_STATUS_COMPUTE`
-(`docs/decisions/status-read-census.md`),
+wave row. Of the other eleven, governance, hosted-readiness, and
+answer-narration have their own switch under `ESHU_API_STATUS_COMPUTE`
+(`docs/decisions/status-read-census.md`, and the answer-narration
+amendment below),
 `POST /api/v0/terraform/config-state-drift/findings` switches under
 `ESHU_API_TERRAFORM_DRIFT_COMPUTE`
 (`contracts/terraform-drift-compute.md`,
 `docs/decisions/terraform-drift-census.md`), and `POST
 /api/v0/aws/runtime-drift/findings` has its own switch under
 `ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE` (see the amendment below); the
-remaining seven keep the forward model only.
+remaining six keep the forward model only (of which metrics,
+semantic search, and replatforming have their own compute flags).
 
 Proofs, in `api/`: `TestFindingsSelectorFlipsExactlyTheFiveRoutes`,
 `TestFindingsFlagOffForwardsByteForByte`,
@@ -159,6 +161,53 @@ the RequireAuth IaC routes).
   (`TestApplyFindingsComputeAWSRuntimeDriftOpensPGOnlyNoGraph`,
   `TestAWSRuntimeDriftLive` on live PostgreSQL 18). Rollback is
   unsetting the flag; no data migrates.
+
+## Amendment: `GET /api/v0/status/answer-narration` can serve locally
+
+Status leaf `eshu-hq/eshu-api#282` (epic `eshu-hq/eshu-api#69`) gives
+`GET /api/v0/status/answer-narration` (and its `/api/v1/status/answer-narration`
+alias and trailing-slash `404` twin) a second terminal behind
+`ESHU_API_STATUS_COMPUTE` (default off, read once at boot), selected by
+`w8aWaveTerminal` (`api/status_compute.go` -> `api/status_answer_narration_compute.go`)
+behind the untouched `w8aReadGate`:
+
+- Boot runs `coreserve.BuildAsk` once before `status_boot` via the
+  allowlisted, collision-guarded `askGateGetenv` whenever either
+  `ESHU_API_STATUS_COMPUTE=1` or `ESHU_API_ASK_COMPUTE=1`, and passes
+  `AskResult.NarrationPosture()` into `coreserve.CoreServeDeps.NarrationPosture`
+  (`cmd/eshu-api/boot.go`, `cmd/eshu-api/status_boot.go`,
+  `cmd/eshu-api/ask_boot.go`). When both flags are off, `BuildAsk` is
+  skipped completely. `AskResult.Handler` (`POST /api/v0/ask`) is
+  mounted only when `ESHU_API_ASK_COMPUTE=1`; when
+  `ESHU_API_STATUS_COMPUTE=1` and `ESHU_API_ASK_COMPUTE=0`,
+  `GET /api/v0/status/answer-narration` serves locally while
+  `POST /api/v0/ask` continues relaying to core.
+- Because `NarrationPosture` resolves the governed runtime posture
+  in-process without touching DB or Graph, this leaf requires neither a
+  PostgreSQL reader pool nor a graph adapter (`needsStore=false`,
+  `needsGraph=false`) and makes zero core-origin HTTP calls.
+- With `ESHU_API_STATUS_COMPUTE` off (default), shared-key calls keep
+  the W8a core forward (`serveW8aTerminated`) byte for byte. Foreign
+  credential classes (scoped tokens, OIDC bearers, browser sessions)
+  keep relaying explicitly via `w8aReadGate`; credential-less and
+  junk-cookie callers keep the local 401.
+- Fail-closed local 503 (no `Retry-After`) when `s.core == nil` or the
+  status library mux is nil; 30 s request budget (`Retry-After: 1` on
+  silent expiry).
+- Proofs: in `api/` (`TestStatusAnswerNarrationOffRollbackRelaysByteForByte`,
+  `TestStatusAnswerNarrationOnRoutingAndZeroCore`,
+  `TestStatusAnswerNarrationOnUnconfiguredLibrary503`,
+  `TestStatusAnswerNarrationOnNoCoreOrigin503`,
+  `TestStatusAnswerNarrationOnBudgetExpiryAnswersRetryable503`,
+  `TestStatusAnswerNarrationOnGateMatrix`,
+  `TestStatusAnswerNarrationOnDenyBranchShapePinned`,
+  `TestZeroCore_StatusAnswerNarrationClaim`,
+  `TestStatusAnswerNarrationParityVsLibraryStandalone`,
+  `TestStatusAnswerNarrationParityVsCoreForward`,
+  `TestStatusAnswerNarrationOnUsesNoDefaultClient`); in `cmd/eshu-api/`
+  (`TestBootStatusAnswerNarrationAndAskMatrix`,
+  `TestBootStatusAnswerNarrationCollisionGuardFailsClosed`). Rollback is
+  unsetting `ESHU_API_STATUS_COMPUTE`; no data migrates.
 
 ## Pins
 
@@ -230,11 +279,12 @@ the exceptions: the five secrets/IAM reads in the amendment above
 `docs/decisions/terraform-drift-census.md`), `POST
 /api/v0/aws/runtime-drift/findings`
 (`ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE`, in the amendment above), the
-two status rows under their own census (`ESHU_API_STATUS_COMPUTE`,
-`docs/decisions/status-read-census.md`), and `GET
+three status rows under their own census (`ESHU_API_STATUS_COMPUTE`,
+`docs/decisions/status-read-census.md`, including `#282`
+`GET /api/v0/status/answer-narration` in the amendment above), and `GET
 /api/v0/metrics/timeseries` (`ESHU_API_METRICS_COMPUTE`,
-`docs/decisions/metrics-census.md`); the remaining six wave rows
-keep the forward model only. (Sibling shipped flag-on local terminals
+`docs/decisions/metrics-census.md`); the remaining five wave rows
+keep the forward model only (or ride their dedicated compute flags). (Sibling shipped flag-on local terminals
 outside W8a are the six documentation GETs behind
 `ESHU_API_DOCUMENTATION_COMPUTE` on the D4 wave in
 `contracts/d4-native-next.md`, and the five IaC routes behind

@@ -363,6 +363,12 @@ func (s *server) build() (*boot, error) {
 	// its joint primary-line check validates its nine-term prefix; the
 	// compare lane's check below is the final twenty-two-term
 	// full-sum validation.
+	// Build core's Ask wiring once before status_boot whenever either
+	// ESHU_API_STATUS_COMPUTE or ESHU_API_ASK_COMPUTE is ON: status_boot
+	// consumes NarrationPosture (#282) and applyPostWaveLanes mounts
+	// Handler only when ESHU_API_ASK_COMPUTE is ON (#338). Both OFF skips
+	// BuildAsk completely.
+	b.askBuild = buildAskOnceWith(os.Getenv, s.apiKey, s.log, s.askBuilder())
 	statusReaders := newStatusReaderRuntime(b, srv, os.Getenv, s.log)
 	b.statusReader = statusReaders
 	// The status graph adapter (PR5) shares the already-open
@@ -370,7 +376,7 @@ func (s *server) build() (*boot, error) {
 	// opens its own otherwise (cmd/eshu-api/status_graph_boot.go).
 	statusGraphs := newStatusGraphRuntime(b, os.Getenv, graph.peek(), s.log)
 	b.statusGraph = statusGraphs
-	if err := applyStatusComputeChained(srv, os.Getenv, s.apiKey, statusReaders.source, supplyChains, statusGraphs.source, s.log); err != nil {
+	if err := applyStatusComputeWithAsk(srv, os.Getenv, s.apiKey, statusReaders.source, supplyChains, statusGraphs.source, b.askBuild, s.log); err != nil {
 		return fail(err)
 	}
 	// The D4 family lanes (impact, repositories, findings, package

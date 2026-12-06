@@ -123,6 +123,50 @@ func (d *deferredHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "eshu-api: in-process ask handler is not initialized", http.StatusServiceUnavailable)
 }
 
+// askBootBuild holds the single coreserve.BuildAsk construction shared
+// between the status answer-narration lane (#282, CoreServeDeps.NarrationPosture)
+// and the Ask compute lane (#338, POST /api/v0/ask). Built once before
+// status_boot whenever either ESHU_API_STATUS_COMPUTE or ESHU_API_ASK_COMPUTE
+// is ON; nil when both flags are OFF.
+type askBootBuild struct {
+	result   coreserve.AskResult
+	deferred *deferredHandler
+	built    bool
+}
+
+// buildAskOnceWith constructs coreserve.BuildAsk at most once at boot
+// when either ESHU_API_STATUS_COMPUTE or ESHU_API_ASK_COMPUTE is
+// enabled. When both flags are OFF, it skips BuildAsk completely and
+// returns nil.
+func buildAskOnceWith(getenv func(string) string, apiKey string, log *slog.Logger, builder func(coreserve.AskDeps) coreserve.AskResult) *askBootBuild {
+	if !api.StatusComputeEnabled(getenv) && !api.AskComputeEnabled(getenv) {
+		return nil
+	}
+	return buildAskDirect(getenv, apiKey, log, builder)
+}
+
+func buildAskDirect(getenv func(string) string, apiKey string, log *slog.Logger, builder func(coreserve.AskDeps) coreserve.AskResult) *askBootBuild {
+	if builder == nil {
+		builder = coreserve.BuildAsk
+	}
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	deferred := &deferredHandler{}
+	gated := askGateGetenv(getenv, log)
+	res := builder(coreserve.AskDeps{
+		Getenv:           gated,
+		InProcessHandler: deferred,
+		APIKey:           apiKey,
+		Logger:           log,
+	})
+	return &askBootBuild{
+		result:   res,
+		deferred: deferred,
+		built:    true,
+	}
+}
+
 // applyAskCompute reads ESHU_API_ASK_COMPUTE once at boot and wires the
 // local Ask lane when ON:
 //   - OFF (default): reads ONLY ESHU_API_ASK_COMPUTE, builds nothing,
@@ -133,6 +177,18 @@ func (d *deferredHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 //     and returns the deferredHandler for the caller to bind to
 //     Server.Handler once built.
 func applyAskCompute(srv *api.Server, getenv func(string) string, apiKey string, log *slog.Logger) *deferredHandler {
+	return applyAskComputeBuilt(srv, getenv, apiKey, nil, log)
+}
+
+// applyAskComputeBuilt wires the local Ask lane from a prebuilt
+// askBootBuild (constructed once before status_boot when either
+// ESHU_API_STATUS_COMPUTE or ESHU_API_ASK_COMPUTE is ON).
+//   - When ESHU_API_ASK_COMPUTE is OFF: leaves POST /api/v0/ask relaying
+//     to core (srv.WithAskCompute(false)) and returns nil even when built
+//     is non-nil (for example STATUS=1, ASK=0).
+//   - When ESHU_API_ASK_COMPUTE is ON: mounts built.result.Handler
+//     without rebuilding, or builds once via buildAskDirect if built is nil.
+func applyAskComputeBuilt(srv *api.Server, getenv func(string) string, apiKey string, built *askBootBuild, log *slog.Logger) *deferredHandler {
 	on := api.AskComputeEnabled(getenv)
 	srv.WithAskCompute(on)
 	if !on {
@@ -141,20 +197,15 @@ func applyAskCompute(srv *api.Server, getenv func(string) string, apiKey string,
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	deferred := &deferredHandler{}
-	gated := askGateGetenv(getenv, log)
-	res := coreserve.BuildAsk(coreserve.AskDeps{
-		Getenv:           gated,
-		InProcessHandler: deferred,
-		APIKey:           apiKey,
-		Logger:           log,
-	})
-	srv.WithAskHandler(res.Handler)
+	if built == nil || !built.built {
+		built = buildAskDirect(getenv, apiKey, log, coreserve.BuildAsk)
+	}
+	srv.WithAskHandler(built.result.Handler)
 	log.Info("ask compute lane wired",
 		"flag", api.AskComputeEnvVar,
-		"adapter_ready", res.AdapterReady(),
+		"adapter_ready", built.result.AdapterReady(),
 		"socket_write_timeout_ms", api.AskSocketWriteTimeout.Milliseconds())
-	return deferred
+	return built.deferred
 }
 
 // askGateGetenv returns an allowlisted + collision-guarded getenv for
