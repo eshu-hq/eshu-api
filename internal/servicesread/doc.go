@@ -31,7 +31,7 @@
 //   - Workloads reuse (+0 delta): #314 and #315 reach 8 tables / 45 columns
 //     and the same 2 functions, all strict subsets of Grants and
 //     censusFunctions (+0 tables, +0 columns, +0 functions, +0 poolbudget
-//     terms; pinned at coreserve v0.9.1 in grants_workloads_pin_test.go).
+//     terms; pinned at coreserve v0.9.2 in grants_workloads_pin_test.go).
 //
 // Pool and budget:
 //   - Env vars: ESHU_API_SERVICES_READ_DSN (secret, never logged or rendered;
