@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -85,7 +86,9 @@ func TestReportBundleBootOffTouchesNothing(t *testing.T) {
 	t.Parallel()
 
 	core, hits := countingCore(t)
-	env := &recordingEnv{vars: map[string]string{}}
+	env := &recordingEnv{vars: map[string]string{
+		g2PureQueryProfileEnv: "local_lightweight",
+	}}
 	b := &boot{}
 	var telCalls int
 	srv := api.NewServer(core.URL, "key")
@@ -97,6 +100,9 @@ func TestReportBundleBootOffTouchesNothing(t *testing.T) {
 		},
 	}); err != nil {
 		t.Fatalf("applyWaveComputeLanes OFF = %v", err)
+	}
+	if slices.Contains(env.read, g2PureQueryProfileEnv) {
+		t.Fatalf("OFF unexpectedly read %s (read=%v)", g2PureQueryProfileEnv, env.read)
 	}
 	if telCalls != 0 || len(closerNames(b)) != 0 {
 		t.Fatalf("OFF touched state: telCalls=%d closers=%v", telCalls, closerNames(b))
@@ -399,6 +405,7 @@ func TestReportBundleBinaryBuildFullStack(t *testing.T) {
 	for _, lane := range api.WaveComputeLanes() {
 		t.Setenv(api.WaveComputeEnvVar(lane), "")
 	}
+	t.Setenv(g2PureQueryProfileEnv, "")
 	t.Setenv(api.ReportBundleCaptureComputeEnvVar, "1")
 	t.Setenv(api.ReportBundleValidateComputeEnvVar, "1")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")

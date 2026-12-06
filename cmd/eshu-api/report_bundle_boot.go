@@ -6,6 +6,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -24,6 +25,8 @@ import (
 // its wirer and builds neither telemetry nor a handler mux. When ON,
 // each wirer:
 //
+//   - Refuses boot before touching APIKey, mounting, or telemetry when
+//     ESHU_QUERY_PROFILE (trimmed) is neither "" nor "production".
 //   - Fails closed unwired when deps.APIKey is empty (missing enforcement
 //     source), so leafbWaveGate rejects external callers with 401 and
 //     direct terminal calls answer local 503 unconfigured without
@@ -58,6 +61,13 @@ func wireReportBundleValidateLane(deps waveLaneBootDeps) (http.Handler, []string
 }
 
 func wireReportBundleLaneWith(deps waveLaneBootDeps, label string, mount reportBundleMounter) (http.Handler, []string, error) {
+	if deps.Getenv == nil {
+		deps.Getenv = os.Getenv
+	}
+	if profile := deps.Getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
+		return nil, nil, fmt.Errorf("%s=%q in eshu-api's environment; %s answers as the production profile only (unset it or set production)",
+			g2PureQueryProfileEnv, profile, label)
+	}
 	if deps.APIKey == "" {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
