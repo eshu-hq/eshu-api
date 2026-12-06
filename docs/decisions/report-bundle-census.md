@@ -28,13 +28,14 @@ Both handlers are pure in-process functions of the caller-supplied request body
 
 ## 2. Upstream `go/coreserve` prerequisite and binding `arbiter-eshu` rulings
 
-1. **Not mounted by `coreserve.NewCoreServeMux` at `v0.9.0`:** Both routes live
-   in `pin: internal/cli/support/handler.go:42-43` (not
-   `internal/query/serve_router.go`). Local compute requires upstream
-   `go/coreserve` to export `MountReportBundleCapture` and
-   `MountReportBundleValidate` (staged against upstream commit `4670f146b535`,
-   zero schema migration bump) and pinning that release in `eshu-api`'s
-   `go.mod`.
+1. **Not mounted by `coreserve.NewCoreServeMux` at `v0.9.0`/`v0.9.1`:** Both
+   routes live in `pin: internal/cli/support/handler.go:42-43` (not
+   `internal/query/serve_router.go`). Note that `go/coreserve/v0.9.1`
+   (`acee2affaf`, `#12191`) already re-pinned parent commit `4670f146b535`
+   without these mounts. Local compute requires tagging `go/coreserve`
+   **`v0.9.2`** exporting `MountReportBundleCapture` and
+   `MountReportBundleValidate` (staged against `4670f146b535`, zero schema
+   migration bump) and pinning `v0.9.2` in `eshu-api`'s `go.mod`.
 2. **Storeless local handlers:** Once pinned, mount each route onto its
    dedicated `*http.ServeMux` with zero store dependencies (`DB: nil`,
    `Graph: nil`, zero `poolbudget` delta, zero `graphread` consent).

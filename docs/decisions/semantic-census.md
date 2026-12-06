@@ -64,7 +64,7 @@ manifest (`internal/findingsread/grants_documentation.go` and
 
 ## 4. Wire contract and asymmetric error metadata
 
-- **Query parameters (29 total):**
+- **Query parameters (30 total):**
   - At least one of the 27 scope/filter parameters is required
     (`hasScopeOrFilter`, `pin: internal/query/semantic_evidence.go:264-278`):
     `fact_id`, `scope_id`, `generation_id`, `repo`, `target_id`, `service_id`,
