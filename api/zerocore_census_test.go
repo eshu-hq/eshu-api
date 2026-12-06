@@ -479,20 +479,20 @@ func TestZeroCore_CensusUnresolvableHandlerFailsClosed(t *testing.T) {
 	}
 }
 
-// TestZeroCore_AssertNoCorePathPassThrough pins the exported wrapper's
-// pass path on pure-local handlers.
+// TestZeroCore_AssertNoCorePathPassThrough pins pure-local handlers.
 func TestZeroCore_AssertNoCorePathPassThrough(t *testing.T) {
 	t.Parallel()
 	AssertNoCorePath(t, []RouteClaim{
 		{Pattern: "GET /health", Handler: "Server.health", Credential: "none"},
 		{Pattern: "POST /api/v0/service/report/compose", Handler: "Server.serveServiceReportComposeLocal", Credential: "shared-key"},
+		{Pattern: "GET /api/v0/collector-extraction-readiness", Handler: "Server.serveCollectorExtractionReadinessListLocal", Credential: "shared-key"},
+		{Pattern: "GET /api/v0/collector-extraction-readiness/{family}", Handler: "Server.serveCollectorExtractionReadinessFamilyLocal", Credential: "shared-key"},
 	})
 }
 
 // TestZeroCore_AWSRuntimeDriftClaim pins POST /api/v0/aws/runtime-drift/findings (#369).
 func TestZeroCore_AWSRuntimeDriftClaim(t *testing.T) {
 	t.Parallel()
-
 	AssertNoCorePath(t, []RouteClaim{
 		{Pattern: "POST /api/v0/aws/runtime-drift/findings", Handler: "Server.serveAWSRuntimeDriftFindingsLocal", Credential: "shared-key"},
 	})

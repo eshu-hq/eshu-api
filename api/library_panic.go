@@ -38,6 +38,8 @@ const libraryTimeoutMessage = "eshu-api: local compute deadline exceeded"
 var libraryPanicRoutes = []string{
 	g2SurfaceInventoryPath,
 	g2VisualizationsDerivePath,
+	g2CollectorExtractionReadinessPath,
+	g2CollectorExtractionReadinessFamPath,
 	serviceReportComposePath,
 }
 

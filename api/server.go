@@ -247,23 +247,24 @@ type Server struct {
 	// impactBudget bounds one flag-ON impact library call (see
 	// api/impact_compute.go). Zero is the ImpactRequestBudget
 	// default; tests shorten it.
-	impactBudget     time.Duration
-	repositoriesLane                           // repositories and catalog compute state (api/repositories_compute.go)
-	packageRegistry  packageRegistryLane       // compute lane, zero value off (api/package_registry_compute.go)
-	codeComputeLanes                           // code-flow and code-stores compute state (api/code_lanes.go)
-	findingsLanes                              // documentation, secrets/IAM, and IaC compute state (api/findings_lanes.go)
-	capabilities     capabilitiesLane          // capabilities compute lane, zero value off (api/capabilities_compute.go)
-	ask              askLane                   // ask compute lane, zero value off (api/ask_compute.go)
-	graphEntities    graphEntitiesLane         // graph-entities compute lane (api/graph_entities_compute.go); zero value off.
-	codeowners       codeownersLane            // codeowners compute lane, zero value off (api/codeowners_compute.go)
-	compare          compareLane               // compare compute lane, zero value off (api/compare_compute.go)
-	services         servicesLane              // services compute lane, zero value off (api/services_compute.go)
-	waveCompute      waveComputeHost           // Wave 2 flag-gated local compute lanes (api/wave_compute_lanes.go); zero value: every lane OFF.
-	g2Compute        g2PureComputeHost         // Storeless G2 local compute lanes (api/g2_compute.go); zero value: both lanes OFF.
-	serviceReport    serviceReportComputeHost  // Storeless service-report compose compute lane (api/service_report_compute.go); zero value: OFF.
-	dependencies     dependenciesLane          // dependencies compute lane, zero value off (api/dependencies_compute.go)
-	semanticSearch   semanticSearchComputeHost // #441 semantic search local compute state (api/semantic_search_compute.go); zero value: OFF.
-	w8bPGLanes                                 // work-item evidence (#313) and service-catalog (#276) compute state (api/w8b_pg_compute.go)
+	impactBudget                 time.Duration
+	repositoriesLane                                                     // repositories and catalog compute state (api/repositories_compute.go)
+	packageRegistry              packageRegistryLane                     // compute lane, zero value off (api/package_registry_compute.go)
+	codeComputeLanes                                                     // code-flow and code-stores compute state (api/code_lanes.go)
+	findingsLanes                                                        // documentation, secrets/IAM, and IaC compute state (api/findings_lanes.go)
+	capabilities                 capabilitiesLane                        // capabilities compute lane, zero value off (api/capabilities_compute.go)
+	ask                          askLane                                 // ask compute lane, zero value off (api/ask_compute.go)
+	graphEntities                graphEntitiesLane                       // graph-entities compute lane (api/graph_entities_compute.go); zero value off.
+	codeowners                   codeownersLane                          // codeowners compute lane, zero value off (api/codeowners_compute.go)
+	compare                      compareLane                             // compare compute lane, zero value off (api/compare_compute.go)
+	services                     servicesLane                            // services compute lane, zero value off (api/services_compute.go)
+	waveCompute                  waveComputeHost                         // Wave 2 flag-gated local compute lanes (api/wave_compute_lanes.go); zero value: every lane OFF.
+	g2Compute                    g2PureComputeHost                       // Storeless G2 local compute lanes (api/g2_compute.go); zero value: both lanes OFF.
+	collectorExtractionReadiness collectorExtractionReadinessComputeHost // Storeless collector-extraction-readiness compute lane (api/collector_extraction_readiness_compute.go); zero value: OFF.
+	serviceReport                serviceReportComputeHost                // Storeless service-report compose compute lane (api/service_report_compute.go); zero value: OFF.
+	dependencies                 dependenciesLane                        // dependencies compute lane, zero value off (api/dependencies_compute.go)
+	semanticSearch               semanticSearchComputeHost               // #441 semantic search local compute state (api/semantic_search_compute.go); zero value: OFF.
+	w8bPGLanes                                                           // work-item evidence (#313) and service-catalog (#276) compute state (api/w8b_pg_compute.go)
 	// metricsAppender writes the flag-ON OTEL exposition after the
 	// hand-rolled series on GET /metrics (issue #513). Nil, the default
 	// and the flag-OFF boot, keeps today's bytes.

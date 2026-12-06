@@ -55,8 +55,8 @@ func (s *server) applyPostWaveLanes(b *boot, srv *api.Server, graph *graphReadRu
 
 // applyWave5Lanes wires the Wave 5 compute lanes after the services lane.
 // Upcoming Wave 2A/2B lanes register here without editing boot.go.
-func (s *server) applyWave5Lanes(_ *boot, _ *api.Server, _ *graphReadRuntime) error {
-	return nil
+func (s *server) applyWave5Lanes(b *boot, srv *api.Server, _ *graphReadRuntime) error {
+	return applyCollectorExtractionReadinessComputeWith(b, srv, os.Getenv, s.apiKey, s.log)
 }
 
 func servicesReaderPerReplicaConns(b *boot) int {
