@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package servicesread
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// pinnedCensusSources pins, by sha256, the 40 core files the Grants
+// census rests on at github.com/eshu-hq/eshu/go
+// v0.0.0-20261205165236-2a7f38a1b7d7 (coreserve v0.9.0). Any edit to a
+// pinned file or any module bump fails this test until the census is
+// retaken.
+var pinnedCensusSources = map[string]string{
+	"internal/query/entity/handler.go":                                                            "3c6d01dc8f78e297792c8dfe79b717355c653864240563670d3928e64abf534f",
+	"internal/query/entity/service_api_surface_endpoints.go":                                      "0f17e6b0e1bc0faecea773700ecdb22d2b75385d53df10fbb73bc203844387dc",
+	"internal/query/entity/service_context_handler.go":                                            "9d29b04a836388c4b96fbfd5556a8b8a09823cbaf7c78ddbea2553a8579cdad9",
+	"internal/query/entity/service_downstream_consumers.go":                                       "7a935005b1826fe53211cc48923888d12aab80994d3965a869a11958e1aa902a",
+	"internal/query/entity/service_story_handler.go":                                              "c7d0e8bc9b7c5c6db72312483585d4d2ebc2209ca132337619f30850e3404852",
+	"internal/query/entity/service_story_seam.go":                                                 "99ea8424ba86c6abf7a8fd8d8760064528f7a819e253f8e248100ad8e33760c4",
+	"internal/query/entity/service_story_supply_chain.go":                                         "bbee0475485631c55d9f76f87b6a74fdd3094e9791f60259a72663d7d74b0902",
+	"internal/query/entity/service_workload_resolution.go":                                        "5503e3a6f407d115a3db75a652626cde56f68de46543369ab6e4cb022cd60252",
+	"internal/query/entity/workload_context.go":                                                   "7f262b18b00f7c1df891f0d7236d47bf5dc2b12274cd65cbbb58fe567bd08f61",
+	"internal/query/service/query_enrichment.go":                                                  "a52e7d8327e0ef9f0020e605123a4c97b1841776dc22069ff125431da66a965f",
+	"internal/query/service/downstream_consumers_list.go":                                         "3d535af3fa1b1200f41f8f849ac57e1b4e1a1c682740b9637b73e26a14493cea",
+	"internal/query/service/deployment_evidence.go":                                               "c5ad61a0869393ee63f79733238e3e9be787aa268ecff851ca41ab9fc15673e6",
+	"internal/query/service/story_target_support_reads.go":                                        "f8ad298facc74a9c7eb4bb29c240f88bd1cae8e355fc6e0bf188abbe818743b8",
+	"internal/query/service/story_supply_chain_scope.go":                                          "e91e34e45fab7d0adbeb54301d3cf4b7189d4267a722de7dedba5a45ac5182d8",
+	"internal/query/service_story_target_support.go":                                              "81264d29a3c31cd0d6e29608d9c74e6c5ab1ed514d1c511ebf8f0c4572978321",
+	"internal/query/service_story_target_support_source_only.go":                                  "f0ef493e9b4ac8d3018bdb8416ade7ca17736681cc6c4dd2ff8b303736b5fc6c",
+	"internal/query/support/jira_issue_link.go":                                                   "4d6ccae3fc6e21806652c5c8a4531b4b3ec2e13ca3eb6532725ec44f04236cff",
+	"internal/query/support/routing.go":                                                           "c61865708d0af7740cec852f9f2830b18ab05db85cfeb26478ef6cd0c04add82",
+	"internal/query/cicd/run_correlations.go":                                                     "aabd376fa0e78252bf08afa3be4ddc7cc8f6aaeef9c9a567ae1d0c04b070fbe3",
+	"internal/query/container_image_identities.go":                                                "f9369300b179cbe360f5128cbc08c65ae33a7ce4d52af491d955799277568dd6",
+	"internal/query/container_image_identity_v3_sql.go":                                           "526a6d811449a5202d5788992623a85c5adda6f657bede0da209eb37a18c39bf",
+	"internal/query/container_image_candidate_explanation.go":                                     "47552374bb2ed8bac0f45987a9cfd6bd76c36cb1b27bfadac7c2754ebd99b160",
+	"internal/query/sbom_attestation_attachments.go":                                              "a78715a0966b944f32fef00ca21fd908872a6def6eb2db2d731d470fe84fa2a4",
+	"internal/query/documentation_read_model.go":                                                  "c1fc0841156c972dd2c4f31c526cd48a4cfee577a9a71c8e7ff77e6baa63d006",
+	"internal/query/documentation_target_read_model.go":                                           "e9fcc33196cdccec5419c7a915c3d255327c143b8c3e83857508b612eff4ce21",
+	"internal/query/documentation_source_only.go":                                                 "3858bb0ce4c1c0b9393808d7e7adbf4b9484073f06156855c40dfb7f0cf67eaf",
+	"internal/query/documentation_facts.go":                                                       "9d0981ca47cb1d4811bf0621021ca08e05f4a621b20cf5db89759e8730a5fef3",
+	"internal/query/content_reader.go":                                                            "ba470147f8ba3a15e2470afebfc998bc1dfc3ccb907f7f9d648c876dd8e67d87",
+	"internal/query/content_reader_by_type.go":                                                    "7eab2154975a0ae6e5ee6df868ad04d6bd97d6473c2eaf0f23d0faba0c6e0626",
+	"internal/query/content_reader_framework_routes.go":                                           "e1d237a58996dba30366950ebf4bd2c5d6670d0826178c369704ecfa7fb493f5",
+	"internal/query/content_reader_language.go":                                                   "b0ce3e4d4604159e84c99585eab387274aa5dacb18cce76e79dd71e5da39e862",
+	"internal/query/content_reader_names.go":                                                      "1ea89539afa3139deb99d381b68304f20982b03f61fe796a8e0c087ff07b38cc",
+	"internal/query/content_reader_repository_catalog.go":                                         "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
+	"internal/query/repository_read_model_summary.go":                                             "4541e2f8081d7759116abd6ac8d9a39a52a61660cad13bd83aec8b5ee11bf56b",
+	"internal/query/repository_deployment_evidence_read_model.go":                                 "a8516b536ed96f95320c746b3b734603e6f2cafe0c37a0cfe81581efc95af427",
+	"internal/query/impact/deployment/consumer_search.go":                                         "29b69909d29d281aa127437b3cb0d921a9b86efc81b74883120fba8b1b32a1fa",
+	"internal/content/artifacts/statements.go":                                                    "59d10cba54c7873ecd00fbe4d57936844417f309c10619821cc9261de0938d99",
+	"internal/query/serve_router.go":                                                              "fbeac7dcfe65edddc9a35e5f7c61e1f6a56aeb3df3abafd1094b941769b2147c",
+	"internal/storage/postgres/migrations/057_content_substring_index_state.sql":                  "f0d10012b0bd3f727fe3a3af20cc58866dac6b22337ca0f43d85f6e2bd25d642",
+	"internal/storage/postgres/migrations/092a_container_image_identity_support_current_view.sql": "011766e601f76cfd23d5c0ed765b72f416faff748bd252478ca26edf7d0cd5bd",
+}
+
+const (
+	pinnedParentVersion    = "v0.0.0-20261205165236-2a7f38a1b7d7"
+	pinnedCoreserveVersion = "v0.9.0"
+)
+
+func TestPinnedCensusSource(t *testing.T) {
+	t.Parallel()
+	if len(pinnedCensusSources) != 40 {
+		t.Fatalf("pinnedCensusSources has %d files, want 40", len(pinnedCensusSources))
+	}
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}} {{.Version}}", "github.com/eshu-hq/eshu/go").Output()
+	if err != nil {
+		t.Fatalf("locate the linked core module: %v", err)
+	}
+	dir, version, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+	if version != pinnedParentVersion {
+		t.Fatalf("parent module = %s, pinned %s: re-census grants.go and re-pin this file", version, pinnedParentVersion)
+	}
+	out, err = exec.Command("go", "list", "-m", "-f", "{{.Version}}", "github.com/eshu-hq/eshu/go/coreserve").Output()
+	if err != nil {
+		t.Fatalf("locate the linked coreserve module: %v", err)
+	}
+	if got := strings.TrimSpace(string(out)); got != pinnedCoreserveVersion {
+		t.Fatalf("coreserve = %s, pinned %s: re-census grants.go and re-pin this file", got, pinnedCoreserveVersion)
+	}
+	for rel, want := range pinnedCensusSources {
+		src, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatalf("read %s: %v", rel, err)
+		}
+		sum := sha256.Sum256(src)
+		if got := hex.EncodeToString(sum[:]); got != want {
+			t.Errorf("%s at %s = %s, pinned %s: re-census grants.go against the new SQL", rel, version, got, want)
+		}
+	}
+}

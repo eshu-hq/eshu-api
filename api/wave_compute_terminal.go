@@ -10,6 +10,19 @@ import (
 	"time"
 )
 
+// entityWaveTerminal returns the terminal behind entityReadGate for one
+// frozen Entity wave entry: the four Wave 1 services routes (#277, #278,
+// #279, #281) dispatch through serveServicesRouted (api/services_compute.go),
+// while the other five entityWave rows stay untouched on
+// serveEntityTerminated.
+func (s *Server) entityWaveTerminal(entry entityRoute) http.HandlerFunc {
+	switch entry.Path {
+	case serviceContextPath, serviceStoryPath, serviceAPISurfaceEndpointsPath, serviceDownstreamConsumersPath:
+		return s.serveServicesRouted
+	}
+	return s.serveEntityTerminated
+}
+
 // g2WaveTerminal returns the terminal behind g2ReadGate for one G2 wave
 // entry: storeless G2 pure-compute routes (#312, #445) dispatch through
 // g2PureWaveTerminal, Wave 2 compute routes switch per request on their

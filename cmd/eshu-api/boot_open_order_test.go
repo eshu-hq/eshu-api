@@ -26,6 +26,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
 	"github.com/eshu-hq/eshu-api/internal/searchread"
 	"github.com/eshu-hq/eshu-api/internal/servicecatalogread"
+	"github.com/eshu-hq/eshu-api/internal/servicesread"
 	"github.com/eshu-hq/eshu-api/internal/statusread"
 	"github.com/eshu-hq/eshu-api/internal/supplyread"
 	"github.com/eshu-hq/eshu-api/internal/supplywrite"
@@ -75,6 +76,7 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 	{"incident reader", api.IncidentComputeEnvVar, incidentread.DSNEnv, incidentread.MaxConnsEnv, "incident_read", nil},
 	{"codeowners reader", api.CodeownersComputeEnvVar, codeownersread.DSNEnv, codeownersread.MaxConnsEnv, "codeowners_read", bootOpenOrderGraph},
 	{"compare reader", api.CompareComputeEnvVar, compareread.DSNEnv, compareread.MaxConnsEnv, "compare_read", bootOpenOrderGraph},
+	{"services reader", api.ServicesComputeEnvVar, servicesread.DSNEnv, servicesread.MaxConnsEnv, "services_read", bootOpenOrderGraph},
 }
 
 // TestBootOpenOrderPinsPrimaryLineChecks drives build() with two
