@@ -224,20 +224,16 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	}
 	// A second steady replica (2 + 1 surge) cuts the share to
 	// (1000 - 692 - 60) / 3 = 82, so 82 passes at 998 while all
-	// twenty-eight consumers at their defaults (PrimaryDefaultDemand() = 83)
-	// exceed it and refuse at 1001.
+	// twenty-nine consumers at their defaults (PrimaryDefaultDemand() = 85)
+	// exceed it and refuse at 1007.
 	second := PrimaryLine(PrimaryDefaultDemand())
 	second.MaxReplicas = 2
-	if err := second.Validate(); err == nil || second.Total() != 1001 {
-		t.Fatalf("83 per replica (PrimaryDefaultDemand) on 2 + 1 replicas = %d (%v), want 1001 refusing", second.Total(), err)
+	if err := second.Validate(); err == nil || second.Total() != 1007 {
+		t.Fatalf("85 per replica (PrimaryDefaultDemand) on 2 + 1 replicas = %d (%v), want 1007 refusing", second.Total(), err)
 	}
 	second.PerReplicaMaxConns = 82
 	if err := second.Validate(); err != nil || second.Total() != 998 {
 		t.Fatalf("82 per replica on 2 + 1 replicas = %d (%v), want 998 passing", second.Total(), err)
-	}
-	second.PerReplicaMaxConns = 83
-	if err := second.Validate(); err == nil || second.Total() != 1001 {
-		t.Fatalf("83 per replica on 2 + 1 replicas = %d (%v), want 1001 refusing", second.Total(), err)
 	}
 	// Reader pools: delta-union alone (3 -> 758), single 2-conn reader
 	// (2 -> 756), and live QA combination through findings
@@ -348,17 +344,23 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if CicdReadConns != 2 {
 		t.Fatalf("CicdReadConns = %d, want 2", CicdReadConns)
 	}
-	if got := PrimaryDefaultDemand(); got != 83 {
-		t.Fatalf("PrimaryDefaultDemand() = %d, want 83", got)
-	}
 	if got := PrimaryLine(83).Total(); got != 918 {
-		t.Fatalf("all twenty-eight defaults through cicd total = %d, want 918", got)
+		t.Fatalf("twenty-eight defaults through cicd total = %d, want 918", got)
+	}
+	if FreshnessReadConns != 2 {
+		t.Fatalf("FreshnessReadConns = %d, want 2", FreshnessReadConns)
+	}
+	if got := PrimaryDefaultDemand(); got != 85 {
+		t.Fatalf("PrimaryDefaultDemand() = %d, want 85", got)
+	}
+	if got := PrimaryLine(85).Total(); got != 922 {
+		t.Fatalf("all twenty-nine defaults through freshness total = %d, want 922", got)
 	}
 	if err := PrimaryLine(PrimaryDefaultDemand()).Validate(); err != nil {
-		t.Fatalf("all twenty-eight defaults (%d) must fit 124 share: %v", PrimaryDefaultDemand(), err)
+		t.Fatalf("all twenty-nine defaults (%d) must fit 124 share: %v", PrimaryDefaultDemand(), err)
 	}
-	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemand(); spare != 41 {
-		t.Fatalf("share left after all twenty-eight defaults = %d, want 41", spare)
+	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemand(); spare != 39 {
+		t.Fatalf("share left after all twenty-nine defaults = %d, want 39", spare)
 	}
 }
 

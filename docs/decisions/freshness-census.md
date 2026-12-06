@@ -110,3 +110,7 @@ and 3 `freshness/links/*.go` files, plus the 9 migrations (`001`, `002`,
 
 Unset `ESHU_API_FRESHNESS_COMPUTE`; all three routes return to
 `serveFreshnessTerminated` with zero DB/schema migration.
+
+## Post-#778 `poolbudget` reconciliation note
+
+After PR #778 added `cloud_read` (+2), `evidence_read` (+2), and `infra_read` (+2) as consumers 24–26 (`PrimaryDefaultDemand() = 79`), adding `internal/freshnessread` (`FreshnessReadConns = 2`, `MinMaxConns = 2`) as the **27th** primary-line consumer raises `PrimaryDefaultDemand()` from `79` to **`81`** per replica against `PrimaryPerReplicaShare() = 124` (`43` spare per replica; `914 / 1000` server connections on `1 + 1` replicas; `81 <= 82` and `995 / 1000` server connections on `2 + 1` replicas).

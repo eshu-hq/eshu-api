@@ -35,10 +35,15 @@ func (s *Server) compextWaveTerminal(_ compextRoute) http.HandlerFunc {
 }
 
 // freshnessWaveTerminal returns the terminal behind freshnessReadGate for
-// one frozen Wave-1 Freshness entry. By default every row dispatches
-// through freshnessTerminatedHandler(entry.Path); Wave 5 local compute
-// lanes opt in here without touching the frozen freshnessWave table.
+// one frozen Wave-1 Freshness entry. The three Wave 2B freshness routes
+// (#226, #227, #228) dispatch through serveFreshnessRouted
+// (api/freshness_compute.go); every non-wave entry falls through to
+// freshnessTerminatedHandler(entry.Path).
 func (s *Server) freshnessWaveTerminal(entry freshnessRoute) http.HandlerFunc {
+	switch entry.Path {
+	case freshnessChangedSincePath, freshnessGenerationsPath, freshnessServiceChangedSincePath:
+		return s.serveFreshnessRouted
+	}
 	return s.freshnessTerminatedHandler(entry.Path)
 }
 

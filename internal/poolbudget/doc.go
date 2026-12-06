@@ -9,7 +9,7 @@
 //
 // PrimaryLine is the single source of the live primary-line inputs
 // (primary.go), and PrimaryPerReplicaShare is the per-replica demand
-// they admit, which twenty-eight consumers split: the authwrite pool family,
+// they admit, which twenty-nine consumers split: the authwrite pool family,
 // the adminwrite pool family, the delta-union reader pool
 // (internal/deltaunionread), the collector-failure reader pool
 // (internal/failureread), the supply-chain reader pool
@@ -36,10 +36,11 @@
 // (internal/cloudread; 2 at its default), the evidence reader pool
 // (internal/evidenceread; 2 at its default), the infra reader pool
 // (internal/infraread; 2 at its default), the replatforming reader pool
-// (internal/replatformingread; 2 at its default), and, as the
-// twenty-eighth and final term, the ci-cd reader pool
-// (internal/cicdread; 2 at its default, making the boot's full default
-// sum 83, inside the 124 share). The other reader lanes
+// (internal/replatformingread; 2 at its default), the ci-cd reader pool
+// (internal/cicdread; 2 at its default), and, as the twenty-ninth and
+// final term, the freshness reader pool (internal/freshnessread; 2 at
+// its default, making the boot's full default sum 85, inside the 124
+// share). The other reader lanes
 // (internal/adminread, internal/authread) size their replica line
 // with the same Budget and their own inputs.
 //
@@ -66,18 +67,19 @@
 // correlations reader pool, the incident reader pool, the codeowners
 // reader pool, the compare reader pool, the services reader pool, the
 // cloud reader pool, the evidence reader pool, the infra reader pool,
-// the replatforming reader pool, and the ci-cd reader pool split the
-// same share too, 2 each at their defaults except delta-union's 3. At
-// full sibling defaults the twenty-eight consumers therefore demand
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 83
-// per replica (PrimaryDefaultDemand), leaving 41 per replica to spare
-// on the 124 share (918 of 1000 server connections across 1 + 1
+// the replatforming reader pool, the ci-cd reader pool, and the
+// freshness reader pool split the same share too, 2 each at their
+// defaults except delta-union's 3. At full sibling defaults the
+// twenty-nine consumers therefore demand
+// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 85
+// per replica (PrimaryDefaultDemand), leaving 39 per replica to spare
+// on the 124 share (922 of 1000 server connections across 1 + 1
 // replicas). Next to the twelve auth pools at the defaults the joint
 // check admits at most 98 adminwrite connections per replica (26 + 98 =
 // 124, 26 + 99 refuses). A second steady replica (2 + 1 surge) cuts the
-// share to (1000 - 692 - 60) / 3 = 82, which refuses all twenty-eight
-// consumers at their defaults (83 > 82, 1001 of 1000 server
-// connections).
+// share to (1000 - 692 - 60) / 3 = 82, so enabling all twenty-nine
+// consumers simultaneously at their defaults (85 > 82, 1007 of 1000
+// server connections) refuses on 2 + 1 while 82 passes at 998.
 //
 // These inputs describe the ops-qa primary line as of 2026-12-05;
 // ops-prod is uncensused. Re-census before enabling primary-line pools

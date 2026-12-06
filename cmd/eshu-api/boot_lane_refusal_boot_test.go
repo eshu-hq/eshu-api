@@ -164,6 +164,16 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		api.CICDComputeEnvVar: "1",
 		g2PureQueryProfileEnv: "local_lightweight",
 	},
+	// The freshness reader leg refuses before opening its pool.
+	"freshness reader": {
+		"ESHU_API_FRESHNESS_COMPUTE":  "1",
+		"ESHU_API_FRESHNESS_READ_DSN": ":::bogus:::",
+	},
+	// The freshness lane refuses a non-production query profile.
+	"freshness non-production profile": {
+		api.FreshnessComputeEnvVar: "1",
+		g2PureQueryProfileEnv:      "local_lightweight",
+	},
 	// The storeless service-report compose leg refuses a non-production profile.
 	"service report compose": {
 		api.ServiceReportComputeEnvVar: "1",

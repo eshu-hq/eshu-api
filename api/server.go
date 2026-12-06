@@ -260,6 +260,7 @@ type Server struct {
 	services                     servicesLane                            // services compute lane, zero value off (api/services_compute.go)
 	cicd                         cicdLane                                // CI/CD compute lane, zero value off (api/cicd_compute.go)
 	serviceIntelligenceReport    serviceIntelligenceReportLane           // #280 service intelligence report compute lane (api/service_intelligence_compute.go); zero value: OFF.
+	freshness                    freshnessLane                           // freshness compute lane, zero value off (api/freshness_compute.go)
 	componentExtensions          componentExtensionsLane                 // component-extensions compute lane, zero value off (api/component_extensions_compute.go)
 	replatforming                replatformingLane                       // replatforming compute lane, zero value off (api/replatforming_compute.go)
 	ecosystem                    ecosystemLane                           // ecosystem compute lane, zero value off (api/ecosystem_compute.go)
