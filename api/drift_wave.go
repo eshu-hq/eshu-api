@@ -100,7 +100,9 @@ var driftWave = []driftRoute{
 func (s *Server) registerDriftWave(mux *http.ServeMux) {
 	for _, entry := range driftWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.driftReadGate(http.HandlerFunc(s.serveDriftTerminated)))
+		terminal := s.waveComputeTerminal(entry.Method, entry.Path, s.serveDriftTerminated,
+			authorizeDriftSharedKey, driftFamilyDenyMessage)
+		gated := s.instrumented(viaNative, s.driftReadGate(http.HandlerFunc(terminal)))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}

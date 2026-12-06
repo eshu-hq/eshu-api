@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+// Package evidenceread owns the shared evidence reader pool and the
+// least-privilege grant manifest backing the Wave 2 evidence routes
+// (admission-decisions #221, relationships #223, citations #409) and
+// deployable-unit investigation packet (#240; epic eshu-hq/eshu-api#69).
+//
+// The package opens one lazily connecting, primary-pinned PostgreSQL
+// pool (search_path=public, refusing superuser, standby, and read-only
+// primary sessions through adminwrite.OpenPinnedWith) and exposes a
+// single-statement PG 18 OID-based pg_catalog schema/privilege probe
+// (Probe). The pool stays completely unopened unless an evidence or
+// deployable-unit compute flag is enabled with a shared key.
+//
+// Operational boundaries:
+//   - Environment: ESHU_API_EVIDENCE_READ_DSN (secret) and
+//     ESHU_API_EVIDENCE_READ_MAX_CONNS (default 2, floor 2, ceiling
+//     poolbudget.PrimaryServerMaxConnections).
+//   - Budget: twenty-fifth primary-line consumer
+//     (poolbudget.EvidenceReadDefaultMaxConns = 2; full 26-consumer
+//     default demand 79 <= 124 per replica, 45 spare on 1+1 replicas).
+//   - Least privilege: Grants() lists USAGE on public plus column-level
+//     SELECT across exactly 7 tables (68 columns total, zero views, zero
+//     functions, zero write privileges).
+//   - Telemetry: pool metrics label "evidence_read", store read span
+//     name "evidence read", connect-failure counter keyed by closed
+//     adminwrite.ConnectReason without echoing DSN text.
+package evidenceread

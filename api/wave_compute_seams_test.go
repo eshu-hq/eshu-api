@@ -113,17 +113,43 @@ func waveReq(method, path, body, authHeader, accept string) *http.Request {
 
 func TestWaveComputeFlagsAndEnvVars(t *testing.T) {
 	wantVars := map[WaveComputeLane]string{
-		WaveLaneManifest:                  "ESHU_API_MANIFEST_COMPUTE",
-		WaveLaneRuntimeDeclarations:       "ESHU_API_RUNTIME_DECLARATIONS_COMPUTE",
-		WaveLaneKubernetes:                "ESHU_API_KUBERNETES_COMPUTE",
-		WaveLaneObservability:             "ESHU_API_OBSERVABILITY_COMPUTE",
-		WaveLaneIncident:                  "ESHU_API_INCIDENT_COMPUTE",
-		WaveLaneMetrics:                   "ESHU_API_METRICS_COMPUTE",
-		WaveLaneInvestigationPacketRender: "ESHU_API_INVESTIGATION_PACKET_RENDER_COMPUTE",
+		WaveLaneManifest:                        "ESHU_API_MANIFEST_COMPUTE",
+		WaveLaneRuntimeDeclarations:             "ESHU_API_RUNTIME_DECLARATIONS_COMPUTE",
+		WaveLaneKubernetes:                      "ESHU_API_KUBERNETES_COMPUTE",
+		WaveLaneObservability:                   "ESHU_API_OBSERVABILITY_COMPUTE",
+		WaveLaneIncident:                        "ESHU_API_INCIDENT_COMPUTE",
+		WaveLaneMetrics:                         "ESHU_API_METRICS_COMPUTE",
+		WaveLaneInvestigationPacketRender:       "ESHU_API_INVESTIGATION_PACKET_RENDER_COMPUTE",
+		WaveLaneCloudInventory:                  "ESHU_API_CLOUD_INVENTORY_COMPUTE",
+		WaveLaneCloudResources:                  "ESHU_API_CLOUD_RESOURCES_COMPUTE",
+		WaveLaneCloudSSMHostInventory:           "ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE",
+		WaveLaneCloudRuntimeDrift:               "ESHU_API_CLOUD_RUNTIME_DRIFT_COMPUTE",
+		WaveLaneEvidenceAdmissionDecisions:      "ESHU_API_EVIDENCE_ADMISSION_DECISIONS_COMPUTE",
+		WaveLaneEvidenceBundle:                  "ESHU_API_EVIDENCE_BUNDLE_COMPUTE",
+		WaveLaneEvidenceRelationships:           "ESHU_API_EVIDENCE_RELATIONSHIPS_COMPUTE",
+		WaveLaneEvidenceCitations:               "ESHU_API_EVIDENCE_CITATIONS_COMPUTE",
+		WaveLaneInfraResourcesCount:             "ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE",
+		WaveLaneInfraResourcesInventory:         "ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE",
+		WaveLaneInfraRelationships:              "ESHU_API_INFRA_RELATIONSHIPS_COMPUTE",
+		WaveLaneInfraResourcesSearch:            "ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE",
+		WaveLaneInvestigationsDeployableUnit:    "ESHU_API_INVESTIGATIONS_DEPLOYABLE_UNIT_COMPUTE",
+		WaveLaneInvestigationsDrift:             "ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE",
+		WaveLaneInvestigationsServices:          "ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE",
+		WaveLaneInvestigationsSupplyChainImpact: "ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE",
 	}
 	lanes := WaveComputeLanes()
 	if len(lanes) != len(wantVars) {
 		t.Fatalf("WaveComputeLanes len = %d, want %d", len(lanes), len(wantVars))
+	}
+	for _, lane := range lanes {
+		want, ok := wantVars[lane]
+		if !ok {
+			t.Errorf("unexpected lane %q in WaveComputeLanes()", lane)
+			continue
+		}
+		if got := WaveComputeEnvVar(lane); got != want {
+			t.Errorf("lane %s envVar = %q, want %q", lane, got, want)
+		}
 	}
 	if got := WaveComputeEnvVar("unknown"); got != "" {
 		t.Errorf("WaveComputeEnvVar(unknown) = %q, want empty", got)

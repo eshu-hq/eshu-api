@@ -240,76 +240,13 @@ func probeFindingsRole(ctx context.Context, probe func(context.Context, *sql.DB)
 		findingsProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
 }
 
-// laneTelemetry reuses the first earlier lane's providers, in boot
-// order, and otherwise builds lane-owned providers whose closer it
-// records. owned reports the last case.
+// laneTelemetry reuses the first already-installed boot telemetry
+// providers (including b.waveTelemetry when a downstream Wave lane
+// warms this reader lazily), and otherwise builds lane-owned providers
+// whose closer it records. owned reports the last case.
 func (rt *findingsReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
-	b := rt.b
-	for _, tel := range []func() *telemetry{
-		func() *telemetry {
-			if b.libraryAuth != nil {
-				return b.libraryAuth.telemetry
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.adminMutation != nil {
-				return b.adminMutation.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.collectorFailureReader != nil {
-				return b.collectorFailureReader.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.supplyChainReader != nil {
-				return b.supplyChainReader.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.supplyChainSuppressionWriter != nil {
-				return b.supplyChainSuppressionWriter.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.codeFlowReader != nil {
-				return b.codeFlowReader.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.codeStores != nil {
-				return b.codeStores.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.statusReader != nil {
-				return b.statusReader.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.impactReader != nil {
-				return b.impactReader.tel
-			}
-			return nil
-		},
-		func() *telemetry {
-			if b.repositoriesReader != nil {
-				return b.repositoriesReader.tel
-			}
-			return nil
-		},
-	} {
-		if t := tel(); t != nil {
-			return t, false, nil
-		}
+	if tel := existingWaveTelemetry(rt.b); tel != nil {
+		return tel, false, nil
 	}
 	tel, err := rt.buildTelemetry(rt.getenv, rt.log)
 	if err != nil {

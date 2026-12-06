@@ -221,33 +221,13 @@ func probeStatusRole(ctx context.Context, probe func(context.Context, *sql.DB) (
 		statusProbeRole, report.Verdict, strings.Join(report.Missing, ", "))}
 }
 
-// laneTelemetry reuses the auth library's providers, else the
-// mutation runtime's, else the collector-failure reader's, else
-// the supply-chain reader's, else the supply-chain suppression
-// writer's, else the code-flow reader's, else the code-stores
-// runtime's, and otherwise builds lane-owned providers whose
-// closer it records. owned reports the last case.
+// laneTelemetry reuses the first already-installed boot telemetry
+// providers (including b.waveTelemetry when a downstream Wave lane
+// warms this reader lazily), and otherwise builds lane-owned providers
+// whose closer it records. owned reports the last case.
 func (rt *statusReaderRuntime) laneTelemetry() (*telemetry, bool, error) {
-	if lib := rt.b.libraryAuth; lib != nil && lib.telemetry != nil {
-		return lib.telemetry, false, nil
-	}
-	if m := rt.b.adminMutation; m != nil && m.tel != nil {
-		return m.tel, false, nil
-	}
-	if c := rt.b.collectorFailureReader; c != nil && c.tel != nil {
-		return c.tel, false, nil
-	}
-	if s := rt.b.supplyChainReader; s != nil && s.tel != nil {
-		return s.tel, false, nil
-	}
-	if w := rt.b.supplyChainSuppressionWriter; w != nil && w.tel != nil {
-		return w.tel, false, nil
-	}
-	if f := rt.b.codeFlowReader; f != nil && f.tel != nil {
-		return f.tel, false, nil
-	}
-	if cs := rt.b.codeStores; cs != nil && cs.tel != nil {
-		return cs.tel, false, nil
+	if tel := existingWaveTelemetry(rt.b); tel != nil {
+		return tel, false, nil
 	}
 	tel, err := rt.buildTelemetry(rt.getenv, rt.log)
 	if err != nil {
