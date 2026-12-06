@@ -81,7 +81,7 @@ func applyStatusComputeChained(srv *api.Server, getenv func(string) string, apiK
 // applyStatusComputeWithAsk is applyStatusComputeChained with the boot's
 // shared askBootBuild (#282 answer-narration posture). When askBuild is
 // nil (direct test callers), it constructs the posture once via
-// buildAskOnce so CoreServeDeps.NarrationPosture is always wired while
+// buildAskDirect so CoreServeDeps.NarrationPosture is always wired while
 // ESHU_API_STATUS_COMPUTE is ON.
 func applyStatusComputeWithAsk(srv *api.Server, getenv func(string) string, apiKey string, source statusReaderSource, chains *supplyChainChainSource, graphSource statusGraphSource, askBuild *askBootBuild, log *slog.Logger) error {
 	on := api.StatusComputeEnabled(getenv)
