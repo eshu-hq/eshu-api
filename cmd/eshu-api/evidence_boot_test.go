@@ -384,6 +384,9 @@ func TestEvidenceBundleDualStoreGateSummaryEnvAndRefusals(t *testing.T) {
 		if err := applyWaveComputeLanes(srv, waveLaneWirers, deps); err != nil {
 			t.Fatalf("ready bundle boot = %v", err)
 		}
+		if captured.DB == nil || captured.Graph == nil {
+			t.Fatalf("bundle deps must wire non-nil DB and Graph: DB=%v Graph=%v", captured.DB != nil, captured.Graph != nil)
+		}
 		if captured.GraphBackend != coreserve.GraphBackendNeo4j || captured.GraphDriven || captured.Profile != evidenceQueryProfile {
 			t.Fatalf("unexpected bundle deps: backend=%q driven=%v profile=%q", captured.GraphBackend, captured.GraphDriven, captured.Profile)
 		}
