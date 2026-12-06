@@ -58,7 +58,8 @@ With `ESHU_API_AUTH_COMPUTE` on — or any active compute lane that
 initializes or reuses `otelsdk` providers (the reader/writer lanes, or the
 storeless local compute lanes `ESHU_API_SURFACE_INVENTORY_COMPUTE` /
 `ESHU_API_VISUALIZATIONS_COMPUTE` / `ESHU_API_SERVICE_REPORT_COMPUTE` /
-`ESHU_API_COLLECTOR_EXTRACTION_READINESS_COMPUTE` with
+`ESHU_API_COLLECTOR_EXTRACTION_READINESS_COMPUTE` /
+`ESHU_API_COMPONENT_EXTENSIONS_COMPUTE` with
 a non-empty `ESHU_API_KEY`) — the
 boot builds an OpenTelemetry SDK
 meter provider over a private Prometheus registry
@@ -920,7 +921,8 @@ OTEL providers (no auth library and no mutation runtime), `otel_providers` is
 opened first and closes after this pool, which closes in reverse open order.
 The storeless local compute lanes (`ESHU_API_SURFACE_INVENTORY_COMPUTE`,
 `ESHU_API_VISUALIZATIONS_COMPUTE`, `ESHU_API_SERVICE_REPORT_COMPUTE`,
-`ESHU_API_COLLECTOR_EXTRACTION_READINESS_COMPUTE` with
+`ESHU_API_COLLECTOR_EXTRACTION_READINESS_COMPUTE`,
+`ESHU_API_COMPONENT_EXTENSIONS_COMPUTE` with
 non-empty `ESHU_API_KEY`) reuse any
 earlier active lane's providers or build lane-owned `otel_providers` (with
 no DB pool) and wire `WithLibraryTracerProvider` + `installGlobals()` so
