@@ -33,7 +33,7 @@ var pinnedTerraformDriftSources = map[string]string{
 	"internal/query/terraform/drift/read_store.go":                       "0478b30fab1714123ef24e941fe47f7f1ba2095e2835531eaf8717cb3e221c77",
 	"internal/storage/postgres/terraform_config_state_drift_findings.go": "adb6c35df1e7d29b73f34a32176bad01ecf9f0779f753dd75bcb832b449622ad",
 	"internal/query/terraform_drift_alias.go":                            "75c8a56b66b7fe5fe37c5f4cbce7518fe484be1902145b57b8e26ae5df0c69d1",
-	"internal/query/serve_router.go":                                     "fbeac7dcfe65edddc9a35e5f7c61e1f6a56aeb3df3abafd1094b941769b2147c",
+	"internal/query/serve_router.go":                                     "6fb2543f67cc264d152308e1ee05234f3cfd6510fb6b73792f7fd2f6e92fc7bc",
 	"internal/storage/postgres/instrumented.go":                          "430ea6b32c3b0424931255f5213c52e97b8e848b6ba7e29b420e6a58811a6fa5",
 	"internal/storage/postgres/adapters.go":                              "fc02d43b41c8442b97f19faacae0d96ad7d4adb4028dfbf03b1522d8711ab4b6",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":      "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",

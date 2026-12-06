@@ -63,13 +63,14 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.0 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.8.2 for parent 2a7f38a1b7d7,
-# adding MountInvestigationPacketRender, Prometheus metrics time-series
-# source constructors, MountServiceReportCompose, and Ask exports;
-# tag go/coreserve/v0.9.0 sits on eshu-hq/eshu 9caf0fef07, the merge of
-# eshu-hq/eshu#12176, and coreserve_want below holds the pinned version.
-# The v0.9.0 closure golden records +55 packages vs v0.8.2, 541 lines).
+# github.com/eshu-hq/eshu/go/coreserve v0.9.1 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.0 for parent 4670f146b535,
+# embedding 449 migrations plus content search budget/logger wiring
+# (#12171), dead-IaC batched reads/bounds (#12175, #12182), 3-part
+# regional AWS scopes (#12180), and Postgres/pool fixes (#12169, #12172,
+# #12183, #12186, #12189); tag go/coreserve/v0.9.1 sits on eshu-hq/eshu
+# acee2affaf, and coreserve_want below holds the pinned version.
+# The v0.9.1 closure golden records +0 packages vs v0.9.0, 541 lines).
 # Everything else under
 # eshu-hq/eshu (go/internal
 # query tree, sdk, any other sibling) stays banned, and a
@@ -85,8 +86,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.0"
-  local closure_golden="scripts/coreserve-v0.9.0-closure.txt"
+  local coreserve_want="v0.9.1"
+  local closure_golden="scripts/coreserve-v0.9.1-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2
