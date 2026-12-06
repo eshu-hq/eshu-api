@@ -76,10 +76,10 @@ VALUES ('repo-alpha', 'notes/long.txt', 'c0ffee', $1, md5($1), $2, 'text', now()
 	const route = "/api/v0/content/files/lines"
 
 	wantByRow := make([]contentAnswer, len(contentFilesLinesPanicRows))
-	t.Run("reference returns empty 200 without panicking", func(t *testing.T) {
+	onByRow := make([]contentAnswer, len(contentFilesLinesPanicRows))
+	t.Run("reference and library return empty 200 without panicking", func(t *testing.T) {
 		for i, body := range contentFilesLinesPanicRows {
-			rec := serveContentLive(h.reference, contentLivePost(route, body))
-			ans := contentAnswerOf(rec)
+			ans := h.libraryDifferential(t, route, body)
 			if ans.status != http.StatusOK {
 				t.Errorf("reference POST %s %s = %d %s, want 200", route, body, ans.status, ans.body)
 			}
@@ -95,10 +95,11 @@ VALUES ('repo-alpha', 'notes/long.txt', 'c0ffee', $1, md5($1), $2, 'text', now()
 			if got.status != http.StatusOK || core != 0 || library != 1 {
 				t.Errorf("ON POST %s: %d (core %d library %d) %s, want 200 from library only", body, got.status, core, library, got.body)
 			}
-			if d := diffContentAnswers(got, wantByRow[i]); d != "" {
-				t.Errorf("ON POST %s differs from reference: %s", body, d)
+			if got.body != wantByRow[i].body {
+				t.Errorf("ON POST %s body = %s, want %s", body, got.body, wantByRow[i].body)
 			}
 			assertEmptyFileLinesJSON(t, "ON "+body, got.body)
+			onByRow[i] = got
 		}
 		if strings.Contains(on.metrics(t), `eshu_api_content_library_panics_total{route="`+route+`"}`) {
 			t.Errorf("unexpected content panic counter increment:\n%s", on.metrics(t))
@@ -115,8 +116,8 @@ VALUES ('repo-alpha', 'notes/long.txt', 'c0ffee', $1, md5($1), $2, 'text', now()
 			if got.status != http.StatusOK || core != 1 || library != 0 {
 				t.Errorf("OFF POST %s: %d (core %d library %d) %s, want 200 via core relay", body, got.status, core, library, got.body)
 			}
-			if d := diffContentAnswers(got, wantByRow[i]); d != "" {
-				t.Errorf("OFF POST %s differs from reference: %s", body, d)
+			if d := diffContentAnswers(onByRow[i], got); d != "" {
+				t.Errorf("ON vs OFF POST %s differs: %s", body, d)
 			}
 		}
 	})
