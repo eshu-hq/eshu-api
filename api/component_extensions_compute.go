@@ -53,6 +53,21 @@ const componentExtensionsBudgetRetryAfter = "1"
 // no store, filesystem path, driver, or role.
 const componentExtensionsBudgetMessage = "eshu-api: the component extensions compute library did not answer within the request budget; retry"
 
+// Closed-table route labels for component-extensions library spans and
+// eshu_api_library_panics_total.
+const (
+	componentExtensionsListPath        = "/api/v0/component-extensions"
+	componentExtensionsDiagnosticsPath = "/api/v0/component-extensions/{component_id}/diagnostics"
+)
+
+func componentExtensionsPanicRoute(path string) string {
+	trimmed := strings.TrimSuffix(path, "/")
+	if trimmed == componentExtensionsListPath || trimmed == "/api/v1/component-extensions" {
+		return componentExtensionsListPath
+	}
+	return componentExtensionsDiagnosticsPath
+}
+
 // componentExtensionsLane holds the component-extensions compute lane
 // state on Server. The zero value is OFF: the core forward, byte for
 // byte.
@@ -166,11 +181,12 @@ func (s *Server) serveComponentExtensionsLocalAs(w http.ResponseWriter, r *http.
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), s.componentExtensionsRequestBudget())
 	defer cancel()
-	sw := &supplyChainStatusWriter{ResponseWriter: w}
-	library.ServeHTTP(sw, r.WithContext(ctx))
+	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
+	route := componentExtensionsPanicRoute(r.URL.Path)
+	s.callLibraryWithPanicContainment(ctx, sw, r, route, library)
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		sw.Header().Set("Retry-After", componentExtensionsBudgetRetryAfter)
 		writeBackendUnavailable(sw, r, componentExtensionsBudgetMessage, reasonTimeout)
 	}
-	s.fileSupplyChainOutcome(r, sw, time.Since(start))
+	s.fileCodeFlowLocalOutcome(r, sw, time.Since(start))
 }

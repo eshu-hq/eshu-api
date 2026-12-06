@@ -18,7 +18,7 @@ const componentHomeEnvVar = "ESHU_COMPONENT_HOME"
 
 // componentExtensionsPolicyEnvVars lists all 10 component trust and
 // provenance policy env vars core-api reads into ComponentPolicy.
-// coreserve v0.9.0 does not export ComponentPolicy, so enabling
+// coreserve v0.9.1 does not export ComponentPolicy, so enabling
 // ESHU_API_COMPONENT_EXTENSIONS_COMPUTE with any of these non-empty
 // refuses boot fail-closed rather than silently serving zero-policy
 // readback.
@@ -61,7 +61,7 @@ func applyComponentExtensionsCompute(srv *api.Server, getenv func(string) string
 //     mux.
 //   - Flag ON with any of the 10 ESHU_COMPONENT_* policy/provenance env
 //     vars non-empty after strings.TrimSpace: refuses boot fail-closed
-//     because coreserve v0.9.0 cannot mirror non-zero ComponentPolicy.
+//     because coreserve v0.9.1 cannot mirror non-zero ComponentPolicy.
 //   - Flag ON with empty apiKey: logs one ERROR naming missing
 //     "enforcement source (shared key)" and leaves the library slot nil
 //     without opening OTEL providers (compextReadGate answers 401
@@ -89,7 +89,7 @@ func applyComponentExtensionsComputeWith(b *boot, srv *api.Server, getenv func(s
 	}
 	for _, envVar := range componentExtensionsPolicyEnvVars {
 		if strings.TrimSpace(getenv(envVar)) != "" {
-			return fmt.Errorf("eshu-api: component extensions compute: %s is set; coreserve v0.9.0 cannot mirror non-zero ComponentPolicy (unset %s or disable %s)", envVar, envVar, api.ComponentExtensionsComputeEnvVar)
+			return fmt.Errorf("eshu-api: component extensions compute: %s is set; coreserve v0.9.1 cannot mirror non-zero ComponentPolicy (unset %s or disable %s)", envVar, envVar, api.ComponentExtensionsComputeEnvVar)
 		}
 	}
 	if apiKey == "" {
@@ -119,6 +119,11 @@ func applyComponentExtensionsComputeWith(b *boot, srv *api.Server, getenv func(s
 		b.opened(otelProvidersCloser, tel.shutdown)
 		srv.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
+	}
+	if tel != nil {
+		if tp := tel.providers.TracerProvider(); tp != nil {
+			srv.WithLibraryTracerProvider(tp)
+		}
 	}
 	srv.WithComponentExtensionsLibrary(mux)
 	attrs := []any{

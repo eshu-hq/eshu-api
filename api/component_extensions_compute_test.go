@@ -4,13 +4,21 @@
 package api
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 const (
@@ -295,4 +303,80 @@ func TestComponentExtensionsTimeoutAndDefaultTransportTripwire(t *testing.T) {
 	if core.hits != 0 || tripwire.calls.Load() != 0 {
 		t.Fatalf("core=%d tripwire=%d, want 0/0", core.hits, tripwire.calls.Load())
 	}
+}
+
+func TestComponentExtensionsPanicContainmentAndSpan(t *testing.T) {
+	t.Parallel()
+	const panicSecret = "secret-compext-panic-canary"
+	const rawComponentID = "dev.eshu.canary.component.99a1"
+
+	for _, tc := range []struct {
+		name, reqPath, wantRoute string
+	}{
+		{"list", compextListPath, componentExtensionsListPath},
+		{"list v1", "/api/v1/component-extensions", componentExtensionsListPath},
+		{"diagnostics", "/api/v0/component-extensions/" + rawComponentID + "/diagnostics", componentExtensionsDiagnosticsPath},
+		{"diagnostics v1", "/api/v1/component-extensions/" + rawComponentID + "/diagnostics", componentExtensionsDiagnosticsPath},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			lib := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+				panic(errors.New(panicSecret))
+			})
+			f, spans := newLibraryPanicFixture(t, lib, func(s *Server) {
+				s.WithComponentExtensionsCompute(true).
+					WithComponentExtensionsLibrary(lib)
+			})
+			rec := httptest.NewRecorder()
+			f.srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, tc.reqPath))
+			if rec.Code != http.StatusInternalServerError {
+				t.Fatalf("status = %d, want 500; body=%s", rec.Code, rec.Body.String())
+			}
+			if strings.Contains(rec.Body.String(), panicSecret) {
+				t.Fatalf("500 body leaked panic secret: %s", rec.Body.String())
+			}
+			assertLibraryPanicTelemetry(t, f, spans, tc.wantRoute, "*errors.errorString", panicSecret)
+			if strings.Contains(f.tel.render(), rawComponentID) || strings.Contains(f.logs.String(), rawComponentID) {
+				t.Fatalf("raw component_id leaked into metrics or logs")
+			}
+			assertSpanNoSecretOrExceptionEvents(t, spans.Ended(), rawComponentID)
+		})
+	}
+
+	t.Run("ErrAbortHandler passthrough silent", func(t *testing.T) {
+		t.Parallel()
+		lib := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+			panic(http.ErrAbortHandler)
+		})
+		var logs bytes.Buffer
+		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
+		core := newCountingCore(t)
+		spans := tracetest.NewSpanRecorder()
+		tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans), sdktrace.WithoutPanicRecording())
+		t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+
+		h := NewServer(core.srv.URL, skeletonTestKey).
+			WithTelemetry(tel).
+			WithComponentExtensionsCompute(true).
+			WithComponentExtensionsLibrary(lib).
+			WithLibraryTracerProvider(tp).
+			Handler(DefaultV0Sunset)
+
+		var recovered any
+		func() {
+			defer func() { recovered = recover() }()
+			h.ServeHTTP(httptest.NewRecorder(), authedRequest(http.MethodGet, compextDiagPath))
+		}()
+		if recovered != http.ErrAbortHandler {
+			t.Fatalf("recovered = %v, want http.ErrAbortHandler", recovered)
+		}
+		if strings.Contains(tel.render(), "eshu_api_library_panics_total{") || strings.Contains(logs.String(), `"level":"ERROR"`) {
+			t.Fatalf("ErrAbortHandler recorded panic telemetry")
+		}
+		ended := spans.Ended()
+		if len(ended) != 1 || ended[0].Status().Code != codes.Unset {
+			t.Fatalf("ended spans = %v, want 1 Unset span", ended)
+		}
+		assertSpanHasAttr(t, ended[0], libraryRouteSpanAttribute, componentExtensionsDiagnosticsPath)
+	})
 }

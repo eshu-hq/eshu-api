@@ -41,6 +41,8 @@ var libraryPanicRoutes = []string{
 	g2CollectorExtractionReadinessPath,
 	g2CollectorExtractionReadinessFamPath,
 	serviceReportComposePath,
+	componentExtensionsListPath,
+	componentExtensionsDiagnosticsPath,
 }
 
 func (s *Server) libraryTracer() trace.Tracer {
