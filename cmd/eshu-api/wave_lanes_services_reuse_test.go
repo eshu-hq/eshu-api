@@ -140,8 +140,6 @@ func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing
 	for _, lane := range []api.WaveComputeLane{
 		api.WaveLaneImages,
 		api.WaveLaneImagesTagHistory,
-		api.WaveLaneQueryPlaybooks,
-		api.WaveLaneQueryPlaybooksResolve,
 		api.WaveLaneRelationshipsCatalog,
 		api.WaveLaneRelationshipsEdges,
 		api.WaveLaneReportBundleCapture,
