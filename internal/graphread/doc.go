@@ -31,10 +31,12 @@
 // ESHU_API_ECOSYSTEM_COMPUTE,
 // ESHU_API_WORKLOADS_CONTEXT_COMPUTE,
 // ESHU_API_WORKLOADS_STORY_COMPUTE,
-// ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE, and
-// ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE, all dark by
-// default): with every such flag off, this package is never loaded or
-// opened, and it has zero runtime effect.
+// ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE,
+// ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE,
+// ESHU_API_IMAGES_COMPUTE, and
+// ESHU_API_IMAGES_TAG_HISTORY_COMPUTE, all dark by default): with every
+// such flag off, this package is never loaded or opened, and it has zero
+// runtime effect.
 // The delta route that mounts its runner adds request-level admission
 // and a 30 s deadline around the checker (api/delta_union_store.go);
 // the impact seam supplies its own whole-request budget
@@ -241,6 +243,24 @@
 // #243; and production remains blocked on a separate read-only Neo4j
 // user (Community caveat above) plus production consent.
 //
+// The shared credential is also wired (dark by default) for the two
+// strictly Neo4j-only Wave 2D container-image read routes
+// (docs/decisions/images-census.md; 0 PostgreSQL connections, 0 poolbudget
+// delta): GET /api/v0/images under ESHU_API_IMAGES_COMPUTE
+// (eshu-hq/eshu-api#231, running imageListCypher over (:ContainerImage))
+// and GET /api/v0/images/tag-history under
+// ESHU_API_IMAGES_TAG_HISTORY_COMPUTE (eshu-hq/eshu-api#232, running the
+// read-only single-clause statements FirstPageCypher, AfterKeyCypher,
+// NullTailCypher, and OffsetCypher over (:ContainerImageTagObservation),
+// plus BuiltFromCypher for scoped callers). All statements execute through
+// QueryRunner.WithCoreCallerDeadline().WithSpanName("images graph read")
+// behind the runtime write-token scanner below and join the
+// recorded-statement scanner corpus in api/images_compute_test.go. Dark
+// merge needs no live consent (flag OFF opens nothing); live flag-ON
+// enablement requires recorded owner sign-off extending the shared
+// ESHU_API_GRAPH_READ_* credential to #231 and #232, and the Community
+// caveat above still holds (ops-prod needs its own Community user first).
+//
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a
 // write query submitted in read mode will be rejected." What this package
@@ -310,12 +330,14 @@
 //     through ForGraphEntitiesLane, the Wave 2A cloud dual-store lane
 //     for #203 and #204 under the "cloud graph read" span name, the
 //     ecosystem lane through ForEcosystemLane, the Wave 2G workloads
-//     dual-store lane for #314 and #315, and the dual-store Wave 2D
+//     dual-store lane for #314 and #315, the dual-store Wave 2D
 //     investigations lanes #242/#243 through
-//     WithCoreCallerDeadline().WithSpanName(...)) is a copy over the
-//     same semaphore, so impact, repositories, findings,
+//     WithCoreCallerDeadline().WithSpanName(...), and the Wave 2D images
+//     lane for #231 and #232 under the "images graph read" span name) is
+//     a copy over the same semaphore, so impact, repositories, findings,
 //     runtime-declarations, graph-entities, services, cloud ("cloud
-//     graph read"), ecosystem, workloads, and investigations statements
+//     graph read"), ecosystem, workloads, investigations, and images
+//     ("images graph read") statements
 //     queue on each other, and the delta-union Runner (and the status
 //     runner derived from it, Runner.StatusRunner) fails fast against
 //     all of them, inside the one per-replica cap.
