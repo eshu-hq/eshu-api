@@ -76,8 +76,8 @@
 #   ci-complete need.
 # - `live-impact` (census L8, epic eshu-hq/eshu-api#69) runs every combined
 #   dual-store live proof (`cmd/eshu-api` `^Test.*CombinedLive$`, including
-#   impact, findings, IaC resources, package-registry, codeowners, and
-#   compare) like live-postgres-status: its own
+#   impact, findings, IaC resources, package-registry, codeowners, compare,
+#   and services) like live-postgres-status: its own
 #   throwaway PostgreSQL and Community Neo4j services, both live envs,
 #   under -race, failing on any skip. live-postgres excludes them (no
 #   graph there). Same gate as run-test; a ci-complete need.
@@ -645,7 +645,7 @@ jobs:
           ESHU_TEST_PG_DSN: postgres://postgres:liveproof@localhost:5432/postgres?sslmode=disable
         run: |
           set -euo pipefail
-          pkgs=(./cmd/eshu-api/ ./internal/adminread/ ./internal/adminwrite/ ./internal/authread/ ./internal/packageregistryread/ ./internal/manifestread/ ./internal/incidentread/ ./internal/correlationsread/ ./internal/codeownersread/ ./internal/compareread/)
+          pkgs=(./cmd/eshu-api/ ./internal/adminread/ ./internal/adminwrite/ ./internal/authread/ ./internal/packageregistryread/ ./internal/manifestread/ ./internal/incidentread/ ./internal/correlationsread/ ./internal/codeownersread/ ./internal/compareread/ ./internal/servicesread/)
           # Capture the listing first so a compile failure fails the step
           # with its own error; list under -race so the run reuses the build.
           listing="$(go test -race "${pkgs[@]}" -list 'Live')"

@@ -21,9 +21,10 @@
 // ESHU_API_IMPACT_COMPUTE, ESHU_API_SECRETS_IAM_COMPUTE,
 // ESHU_API_IAC_COMPUTE, ESHU_API_DEPENDENCIES_COMPUTE,
 // ESHU_API_RUNTIME_DECLARATIONS_COMPUTE, ESHU_API_GRAPH_ENTITIES_COMPUTE,
-// ESHU_API_CODEOWNERS_COMPUTE, and ESHU_API_COMPARE_COMPUTE, all dark by
-// default): with every such flag off, this package is never loaded or
-// opened, and it has zero runtime effect.
+// ESHU_API_CODEOWNERS_COMPUTE, ESHU_API_COMPARE_COMPUTE, and
+// ESHU_API_SERVICES_COMPUTE, all dark by default): with every such flag
+// off, this package is never loaded or opened, and it has zero runtime
+// effect.
 // The delta route that mounts its runner adds request-level admission
 // and a 30 s deadline around the checker (api/delta_union_store.go);
 // the impact seam supplies its own whole-request budget
@@ -107,6 +108,20 @@
 // CloudResource traversal) run through QueryRunner.WithCoreCallerDeadline
 // behind the runtime write-token scanner below and join the scanner
 // corpus in api/compare_zero_test.go. Dark merge needs no live consent
+// (flag OFF opens nothing); live flag-ON enablement requires recorded
+// owner consent and the Community caveat above still holds (ops-prod
+// needs its own Community user first).
+//
+// The shared credential is also wired (dark by default) for the four
+// Wave 1 services entity-wave routes under ESHU_API_SERVICES_COMPUTE
+// (eshu-hq/eshu-api#277, #278, #279, #281; docs/decisions/services-census.md):
+// GET /api/v0/services/{service_name}/api-surface/endpoints,
+// GET /api/v0/services/{service_name}/context,
+// GET /api/v0/services/{service_name}/downstream-consumers, and
+// GET /api/v0/services/{service_name}/story (#280 intelligence-report
+// remains on core relay until go/coreserve v0.9.1). All Neo4j statements
+// run read-only through QueryRunner.WithCoreCallerDeadline behind the
+// runtime write-token scanner below. Dark merge needs no live consent
 // (flag OFF opens nothing); live flag-ON enablement requires recorded
 // owner consent and the Community caveat above still holds (ops-prod
 // needs its own Community user first).

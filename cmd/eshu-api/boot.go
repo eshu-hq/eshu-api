@@ -476,14 +476,15 @@ func (s *server) build() (*boot, error) {
 		return fail(err)
 	}
 	// The compare lane (#399, Option A) rides dark behind
-	// ESHU_API_COMPARE_COMPUTE. ON builds the compare library mux only
-	// when both the shared graph source (WithCoreCallerDeadline) and
-	// the probed compare reader pool are ready; it runs after
-	// applyCodeownersCompute so its reader pool is the twenty-second and
-	// final primary-line term (cmd/eshu-api/compare_boot.go,
-	// cmd/eshu-api/compare_reader_boot.go).
+	// ESHU_API_COMPARE_COMPUTE (22nd term); the services lane
+	// (#277/#278/#279/#281) rides dark behind ESHU_API_SERVICES_COMPUTE
+	// as the 23rd and final primary-line term.
 	b.compareReader = newCompareReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applyCompareCompute(srv, os.Getenv, s.apiKey, graph, b.compareReader.source, supplyChains, s.log); err != nil {
+		return fail(err)
+	}
+	b.servicesReader = newServicesReaderRuntime(b, srv, os.Getenv, s.log)
+	if err := applyServicesCompute(srv, os.Getenv, s.apiKey, graph, b.servicesReader.source, s.log); err != nil {
 		return fail(err)
 	}
 	if res := localAuthResolver(os.Getenv, s.apiKey); res != nil {

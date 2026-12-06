@@ -133,6 +133,16 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_COMPARE_COMPUTE":  "1",
 		"ESHU_API_COMPARE_READ_DSN": ":::bogus:::",
 	},
+	// The services reader leg refuses before opening its pool.
+	"services reader": {
+		"ESHU_API_SERVICES_COMPUTE":  "1",
+		"ESHU_API_SERVICES_READ_DSN": ":::bogus:::",
+	},
+	// The services lane refuses a non-production query profile.
+	"services non-production profile": {
+		api.ServicesComputeEnvVar: "1",
+		g2PureQueryProfileEnv:     "local_lightweight",
+	},
 	// The storeless service-report compose leg refuses a non-production profile.
 	"service report compose": {
 		api.ServiceReportComputeEnvVar: "1",

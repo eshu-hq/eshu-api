@@ -102,6 +102,9 @@ type boot struct {
 	// compareReader is the compare reader runtime (#399);
 	// its pool is nil unless the ON compare lane opened it.
 	compareReader *compareReaderRuntime
+	// servicesReader is the services reader runtime (#277/#278/#279/#281);
+	// its pool is nil unless the ON services lane opened it.
+	servicesReader *servicesReaderRuntime
 	// graphRead is the shared graph-read runtime (#169, #415);
 	// its source opens only when an ON lane (delta-union or
 	// impact) first asks, and registers the one graph_read

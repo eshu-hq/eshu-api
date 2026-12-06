@@ -1,0 +1,331 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package servicesread
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"net/url"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// TestServicesReaderLive proves the dest-owned OID-based probe and the
+// 13-relation / 135-column / 2-function least-privilege grant manifest
+// against a real PostgreSQL 18 server: a role holding ONLY Grants()
+// opens through Open(), probes VerdictCompatible (without
+// eshu_schema_migrations), is refused on ungranted columns
+// (content_files.content_lower, fact_records.schema_version) and writes,
+// probes VerdictIncompatible when schema USAGE, a column SELECT, or
+// function EXECUTE is revoked, probes VerdictIncompatible if the view
+// drops security_invoker=true, and probes VerdictAbsent when a census
+// table is dropped. Registered in .github/workflows/ci.yml's live-postgres job.
+func TestServicesReaderLive(t *testing.T) {
+	base := strings.TrimSpace(os.Getenv("ESHU_TEST_PG_DSN"))
+	if base == "" {
+		t.Skip("ESHU_TEST_PG_DSN unset: services reader proof needs a live database")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	admin, err := pgxpool.New(ctx, base)
+	if err != nil {
+		t.Fatalf("open admin pool: %v", err)
+	}
+	defer admin.Close()
+
+	suffix := randomHex(t, 4)
+	scratchDB := fmt.Sprintf("servicesread_live_%d_%s", os.Getpid(), suffix)
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+scratchDB); err != nil {
+		t.Fatalf("create scratch database: %v", err)
+	}
+	defer func() {
+		_, _ = admin.Exec(context.Background(), "DROP DATABASE IF EXISTS "+scratchDB+" WITH (FORCE)")
+	}()
+
+	scratchDSN := repointDatabase(t, base, scratchDB)
+	scratchPool, err := pgxpool.New(ctx, scratchDSN)
+	if err != nil {
+		t.Fatalf("open scratch pool: %v", err)
+	}
+	defer scratchPool.Close()
+
+	if _, err := scratchPool.Exec(ctx, liveSchemaDDL); err != nil {
+		t.Fatalf("create census schema: %v", err)
+	}
+
+	roleName := fmt.Sprintf("services_live_%d_%s", os.Getpid(), suffix)
+	rolePass := "livepw_" + randomHex(t, 8)
+	if _, err := admin.Exec(ctx, fmt.Sprintf("CREATE ROLE %s WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '%s'", roleName, rolePass)); err != nil {
+		t.Fatalf("create reader role: %v", err)
+	}
+	defer func() {
+		_, _ = scratchPool.Exec(context.Background(), "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM "+roleName)
+		_, _ = scratchPool.Exec(context.Background(), "REVOKE ALL PRIVILEGES ON SCHEMA public FROM "+roleName)
+		_, _ = admin.Exec(context.Background(), "DROP ROLE IF EXISTS "+roleName)
+	}()
+
+	if _, err := scratchPool.Exec(ctx, "REVOKE ALL ON SCHEMA public FROM PUBLIC"); err != nil {
+		t.Fatalf("revoke public schema from PUBLIC: %v", err)
+	}
+	for _, g := range Grants() {
+		stmt, err := g.Statement(roleName)
+		if err != nil {
+			t.Fatalf("render grant %+v: %v", g, err)
+		}
+		if _, err := scratchPool.Exec(ctx, stmt); err != nil {
+			t.Fatalf("exec %q: %v", stmt, err)
+		}
+	}
+
+	roleDSN := repointUser(t, scratchDSN, roleName, rolePass)
+	cfg, err := LoadConfig(func(k string) string {
+		if k == DSNEnv {
+			return roleDSN
+		}
+		return ""
+	})
+	if err != nil {
+		t.Fatalf("LoadConfig: %v", err)
+	}
+	pool, err := Open(cfg, OpenOptions{})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = pool.Close() }()
+
+	// 0. Superuser DSN is refused at connect through Open().
+	superCfg, err := LoadConfig(func(k string) string {
+		if k == DSNEnv {
+			return scratchDSN
+		}
+		return ""
+	})
+	if err != nil {
+		t.Fatalf("LoadConfig(superuser): %v", err)
+	}
+	superPool, err := Open(superCfg, OpenOptions{})
+	if err != nil {
+		t.Fatalf("Open(superuser): %v", err)
+	}
+	defer func() { _ = superPool.Close() }()
+	if err := superPool.PingContext(ctx); err == nil {
+		t.Fatal("PingContext(superuser) succeeded, want superuser refusal")
+	}
+
+	// 1. Compatible probe without eshu_schema_migrations.
+	report, err := Probe(ctx, pool)
+	if err != nil || report.Verdict != VerdictCompatible || len(report.Missing) != 0 {
+		t.Fatalf("Probe(least-privilege) = (%+v, %v), want compatible", report, err)
+	}
+
+	// 2. Ungranted columns and writes must be refused; SECURITY INVOKER view must succeed.
+	var dummy string
+	if err := pool.QueryRowContext(ctx, "SELECT content_lower FROM content_files LIMIT 1").Scan(&dummy); err == nil {
+		t.Error("SELECT content_lower succeeded, want permission refusal")
+	}
+	if err := pool.QueryRowContext(ctx, "SELECT schema_version FROM fact_records LIMIT 1").Scan(&dummy); err == nil {
+		t.Error("SELECT schema_version succeeded, want permission refusal")
+	}
+	if _, err := pool.ExecContext(ctx, "DELETE FROM content_files"); err == nil {
+		t.Error("DELETE succeeded, want permission refusal")
+	}
+	var count int
+	if err := pool.QueryRowContext(ctx, "SELECT COUNT(*) FROM container_image_identity_current_supports").Scan(&count); err != nil {
+		t.Fatalf("SELECT from security-invoker view failed: %v", err)
+	}
+	var ready bool
+	if err := pool.QueryRowContext(ctx, "SELECT eshu_require_content_substring_indexes_ready()").Scan(&ready); err != nil || !ready {
+		t.Fatalf("eshu_require_content_substring_indexes_ready() = (%v, %v), want (true, nil)", ready, err)
+	}
+
+	// 3. Revoking schema USAGE -> VerdictIncompatible naming "schema public" (OID-based, no PG 18 SQL error).
+	if _, err := scratchPool.Exec(ctx, "REVOKE USAGE ON SCHEMA public FROM "+roleName); err != nil {
+		t.Fatalf("revoke schema usage: %v", err)
+	}
+	report, err = Probe(ctx, pool)
+	if err != nil || report.Verdict != VerdictIncompatible || !slices.Equal(report.Missing, []string{"schema public"}) {
+		t.Fatalf("Probe(revoked USAGE) = (%+v, %v), want incompatible missing schema public", report, err)
+	}
+	if _, err := scratchPool.Exec(ctx, "GRANT USAGE ON SCHEMA public TO "+roleName); err != nil {
+		t.Fatalf("restore schema usage: %v", err)
+	}
+
+	// 4. Revoking EXECUTE on readiness function -> VerdictIncompatible naming the function.
+	if _, err := scratchPool.Exec(ctx, "REVOKE EXECUTE ON FUNCTION public.eshu_require_content_substring_indexes_ready() FROM PUBLIC"); err != nil {
+		t.Fatalf("revoke function execute: %v", err)
+	}
+	report, err = Probe(ctx, pool)
+	wantFn := []string{"function eshu_require_content_substring_indexes_ready()"}
+	if err != nil || report.Verdict != VerdictIncompatible || !slices.Equal(report.Missing, wantFn) {
+		t.Fatalf("Probe(revoked EXECUTE) = (%+v, %v), want incompatible missing %v", report, err, wantFn)
+	}
+	if _, err := scratchPool.Exec(ctx, "GRANT EXECUTE ON FUNCTION public.eshu_require_content_substring_indexes_ready() TO PUBLIC"); err != nil {
+		t.Fatalf("restore function execute: %v", err)
+	}
+
+	// 5. Revoking one column SELECT -> VerdictIncompatible naming that column.
+	if _, err := scratchPool.Exec(ctx, "REVOKE SELECT (source_uri) ON public.fact_records FROM "+roleName); err != nil {
+		t.Fatalf("revoke column: %v", err)
+	}
+	report, err = Probe(ctx, pool)
+	if err != nil || report.Verdict != VerdictIncompatible || !slices.Equal(report.Missing, []string{"fact_records.source_uri"}) {
+		t.Fatalf("Probe(revoked column) = (%+v, %v), want incompatible missing fact_records.source_uri", report, err)
+	}
+	if _, err := scratchPool.Exec(ctx, "GRANT SELECT (source_uri) ON public.fact_records TO "+roleName); err != nil {
+		t.Fatalf("restore column: %v", err)
+	}
+
+	// 6. Dropping security_invoker=true on the view -> VerdictIncompatible naming table container_image_identity_current_supports.
+	if _, err := scratchPool.Exec(ctx, "ALTER VIEW public.container_image_identity_current_supports SET (security_invoker = false)"); err != nil {
+		t.Fatalf("alter view: %v", err)
+	}
+	report, err = Probe(ctx, pool)
+	wantView := []string{"table container_image_identity_current_supports"}
+	if err != nil || report.Verdict != VerdictIncompatible || !slices.Equal(report.Missing, wantView) {
+		t.Fatalf("Probe(security_definer view) = (%+v, %v), want incompatible missing %v", report, err, wantView)
+	}
+
+	// 7. Dropping a census table -> VerdictAbsent.
+	if _, err := scratchPool.Exec(ctx, "DROP TABLE public.workflow_work_items"); err != nil {
+		t.Fatalf("drop table: %v", err)
+	}
+	report, err = Probe(ctx, pool)
+	if err != nil || report.Verdict != VerdictAbsent || !slices.Contains(report.Missing, "table workflow_work_items") {
+		t.Fatalf("Probe(dropped table) = (%+v, %v), want absent with table workflow_work_items", report, err)
+	}
+}
+
+const liveSchemaDDL = `
+CREATE TABLE public.content_files (
+    repo_id TEXT NOT NULL, relative_path TEXT NOT NULL, commit_sha TEXT NULL,
+    content TEXT NOT NULL, content_lower TEXT NULL, content_hash TEXT NOT NULL,
+    line_count INTEGER NOT NULL, language TEXT NULL, artifact_type TEXT NULL
+);
+CREATE TABLE public.content_file_references (
+    repo_id TEXT NOT NULL, relative_path TEXT NOT NULL,
+    reference_kind TEXT NOT NULL, reference_value TEXT NOT NULL
+);
+CREATE TABLE public.content_entities (
+    entity_id TEXT NOT NULL, repo_id TEXT NOT NULL, relative_path TEXT NOT NULL,
+    entity_type TEXT NOT NULL, entity_name TEXT NOT NULL, start_line INTEGER NOT NULL,
+    end_line INTEGER NOT NULL, language TEXT NULL, source_cache TEXT NULL, metadata JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE TABLE public.content_substring_index_state (
+    singleton BOOLEAN PRIMARY KEY DEFAULT TRUE, state TEXT NOT NULL
+);
+INSERT INTO public.content_substring_index_state (singleton, state) VALUES (TRUE, 'ready');
+CREATE FUNCTION public.eshu_content_substring_indexes_valid() RETURNS BOOLEAN LANGUAGE sql STABLE AS $$ SELECT TRUE $$;
+CREATE FUNCTION public.eshu_require_content_substring_indexes_ready() RETURNS BOOLEAN LANGUAGE plpgsql STABLE AS $$
+DECLARE s TEXT;
+BEGIN
+    SELECT state INTO s FROM public.content_substring_index_state WHERE singleton = TRUE;
+    IF s IS DISTINCT FROM 'ready' OR NOT public.eshu_content_substring_indexes_valid() THEN
+        RAISE EXCEPTION 'not ready';
+    END IF;
+    RETURN TRUE;
+END;
+$$;
+CREATE TABLE public.ingestion_scopes (
+    scope_id TEXT NOT NULL, scope_kind TEXT NOT NULL, source_key TEXT NOT NULL,
+    collector_kind TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'active',
+    active_generation_id TEXT NULL, observed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE TABLE public.scope_generations (
+    scope_id TEXT NOT NULL, generation_id TEXT NOT NULL, status TEXT NOT NULL
+);
+CREATE TABLE public.fact_records (
+    fact_id TEXT NOT NULL, scope_id TEXT NOT NULL, generation_id TEXT NOT NULL,
+    fact_kind TEXT NOT NULL, is_tombstone BOOLEAN NOT NULL DEFAULT FALSE,
+    collector_kind TEXT NOT NULL DEFAULT '', source_system TEXT NOT NULL DEFAULT '',
+    source_uri TEXT NOT NULL DEFAULT '', source_record_id TEXT NOT NULL DEFAULT '',
+    source_fact_key TEXT NOT NULL DEFAULT '', source_confidence TEXT NOT NULL DEFAULT '',
+    schema_version TEXT NOT NULL DEFAULT '', fencing_token BIGINT NOT NULL DEFAULT 0,
+    observed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE TABLE public.relationship_generations (
+    generation_id TEXT NOT NULL, scope TEXT NOT NULL, status TEXT NOT NULL
+);
+CREATE TABLE public.resolved_relationships (
+    resolved_id TEXT NOT NULL, generation_id TEXT NOT NULL, relationship_type TEXT NOT NULL,
+    source_repo_id TEXT NULL, source_entity_id TEXT NULL, target_repo_id TEXT NULL,
+    target_entity_id TEXT NULL, confidence DOUBLE PRECISION NOT NULL DEFAULT 0,
+    evidence_count INTEGER NOT NULL DEFAULT 0, rationale TEXT NOT NULL DEFAULT '',
+    resolution_source TEXT NOT NULL DEFAULT '', details JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE TABLE public.workflow_work_items (
+    scope_id TEXT NOT NULL, collector_kind TEXT NOT NULL, status TEXT NOT NULL,
+    last_failure_class TEXT NOT NULL DEFAULT '', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE public.container_image_identity_scope_state (
+    scope_id TEXT NOT NULL, active_generation_id TEXT NOT NULL, active_set_id BYTEA NULL,
+    activation_epoch BIGINT NOT NULL DEFAULT 0, published_claim_epoch BIGINT NOT NULL DEFAULT 0,
+    source_system TEXT NOT NULL DEFAULT '', collector_kind TEXT NOT NULL DEFAULT '',
+    source_confidence TEXT NOT NULL DEFAULT '', source_fact_key TEXT NOT NULL DEFAULT '',
+    cause TEXT NOT NULL DEFAULT '', observed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    ingested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), fencing_token BIGINT NOT NULL DEFAULT 0
+);
+CREATE TABLE public.container_image_identity_supports (
+    set_id BYTEA NOT NULL, digest TEXT NOT NULL, support_id BYTEA NOT NULL,
+    image_ref TEXT NOT NULL DEFAULT '', repository_id TEXT NOT NULL DEFAULT '',
+    outcome TEXT NOT NULL DEFAULT '', identity_strength TEXT NOT NULL DEFAULT '',
+    source_revision TEXT NOT NULL DEFAULT '', source_revision_provenance TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '', canonical_writes INTEGER NOT NULL DEFAULT 0,
+    source_repository_ids TEXT[] NOT NULL DEFAULT '{}', build_provenance_repository_ids TEXT[] NOT NULL DEFAULT '{}',
+    base_image_for_repository_ids TEXT[] NOT NULL DEFAULT '{}', workload_ids TEXT[] NOT NULL DEFAULT '{}',
+    service_ids TEXT[] NOT NULL DEFAULT '{}', source_layers TEXT[] NOT NULL DEFAULT '{}',
+    evidence_fact_ids TEXT[] NOT NULL DEFAULT '{}', missing_evidence TEXT[] NOT NULL DEFAULT '{}'
+);
+CREATE VIEW public.container_image_identity_current_supports WITH (security_invoker = true) AS
+SELECT
+    'id' AS identity_id, 'cid' AS canonical_id,
+    s.set_id, s.digest, s.support_id, s.image_ref, s.repository_id, s.outcome,
+    s.identity_strength, s.source_revision, s.source_revision_provenance, s.reason,
+    s.canonical_writes, s.source_repository_ids, s.build_provenance_repository_ids,
+    s.base_image_for_repository_ids, s.workload_ids, s.service_ids, s.source_layers,
+    s.evidence_fact_ids, s.missing_evidence,
+    st.scope_id, st.active_generation_id AS generation_id, st.activation_epoch,
+    st.published_claim_epoch, st.source_system, st.collector_kind, st.source_confidence,
+    st.source_fact_key, st.cause, st.observed_at, st.ingested_at, st.fencing_token
+FROM public.container_image_identity_scope_state AS st
+JOIN public.container_image_identity_supports AS s ON s.set_id = st.active_set_id;
+`
+
+func randomHex(t *testing.T, n int) string {
+	t.Helper()
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatal(err)
+	}
+	return hex.EncodeToString(b)
+}
+
+func repointDatabase(t *testing.T, dsn, database string) string {
+	t.Helper()
+	u, err := url.Parse(dsn)
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		t.Fatalf("fixture DSN is not a postgres URL: %v", err)
+	}
+	u.Path = "/" + database
+	return u.String()
+}
+
+func repointUser(t *testing.T, dsn, user, pass string) string {
+	t.Helper()
+	u, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.UserPassword(user, pass)
+	return u.String()
+}

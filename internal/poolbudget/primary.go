@@ -14,12 +14,13 @@ package poolbudget
 // pool, the content reader pool, the semantic search reader pool, the
 // work-item evidence reader pool, the service-catalog reader pool, the
 // manifest reader pool, the correlations reader pool, the incident
-// reader pool, the codeowners reader pool, and the compare reader
-// pool) sizes against PrimaryLine, and the boot validates their summed
-// per-replica demand. At the sibling defaults that sum is
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 71
+// reader pool, the codeowners reader pool, the compare reader pool,
+// and the services reader pool) sizes against PrimaryLine, and the
+// boot validates their summed per-replica demand. At the sibling
+// defaults that sum is
+// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 73
 // per replica (PrimaryDefaultDemand), fitting inside the 124 share
-// below with 53 connections per replica to spare.
+// below with 51 connections per replica to spare.
 //
 // Provenance (ops-qa read-only re-census, 2026-12-05, eshu-hq/eshu-api#69,
 // replacing the pre-cap eshu#11301 standing-fleet number of 873; follows
@@ -80,15 +81,18 @@ const (
 	// the twenty-first primary-line consumer (internal/codeownersread, #205).
 	CodeownersReadConns = 2
 	// CompareReadConns is the default per-replica pool ceiling of
-	// the twenty-second and final primary-line consumer
-	// (internal/compareread, #399).
+	// the twenty-second primary-line consumer (internal/compareread, #399).
 	CompareReadConns = 2
+	// ServicesReadConns is the default per-replica pool ceiling of
+	// the twenty-third and final primary-line consumer
+	// (internal/servicesread, #277/#278/#279/#281).
+	ServicesReadConns = 2
 )
 
 // PrimaryPerReplicaShare is the largest summed per-replica demand the
 // live primary line admits: (PrimaryServerMaxConnections -
 // PrimaryStandingFleet - PrimaryHeadroom) / (PrimaryMaxReplicas +
-// PrimarySurgeReplicas), 124 today. All twenty-two primary-line consumers
+// PrimarySurgeReplicas), 124 today. All twenty-three primary-line consumers
 // (authwrite, adminwrite, the delta-union reader, the collector-failure
 // reader, the supply-chain reader, the supply-chain suppression
 // writer, the code-flow reader, the code-content reader, the status
@@ -96,17 +100,18 @@ const (
 // reader, the package-registry reader, the content reader, the semantic
 // search reader, the work-item evidence reader, the service-catalog
 // reader, the manifest reader, the correlations reader, the incident
-// reader, the codeowners reader, and the compare reader —
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 71
+// reader, the codeowners reader, the compare reader, and the services
+// reader —
+// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 73
 // at their defaults, PrimaryDefaultDemand) split it, so the full set at
-// defaults fits with 53 per replica to spare.
+// defaults fits with 51 per replica to spare.
 func PrimaryPerReplicaShare() int {
 	return (PrimaryServerMaxConnections - PrimaryStandingFleet - PrimaryHeadroom) /
 		(PrimaryMaxReplicas + PrimarySurgeReplicas)
 }
 
 // PrimaryDefaultDemand is the summed per-replica demand of the
-// twenty-two primary-line consumers at their defaults, in boot order:
+// twenty-three primary-line consumers at their defaults, in boot order:
 // authwrite 26, adminwrite 4, delta-union reader 3, then 2 each for
 // the collector-failure reader, supply-chain reader, supply-chain
 // suppression writer, code-flow reader, code-content reader, status
@@ -116,13 +121,15 @@ func PrimaryPerReplicaShare() int {
 // (ManifestReadDefaultMaxConns), correlations reader
 // (CorrelationsReadDefaultMaxConns), incident reader
 // (IncidentReadDefaultMaxConns), codeowners reader
-// (CodeownersReadConns), and compare reader (CompareReadConns). The
+// (CodeownersReadConns), compare reader (CompareReadConns), and
+// services reader (ServicesReadConns). The
 // defaults live in the consumer packages (which import this one), so
 // this is the census record, pinned by test, not a live sum.
 func PrimaryDefaultDemand() int {
 	return 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 +
 		ManifestReadDefaultMaxConns + CorrelationsReadDefaultMaxConns +
-		IncidentReadDefaultMaxConns + CodeownersReadConns + CompareReadConns
+		IncidentReadDefaultMaxConns + CodeownersReadConns + CompareReadConns +
+		ServicesReadConns
 }
 
 // PrimaryLine returns the live primary-line budget for a per-replica

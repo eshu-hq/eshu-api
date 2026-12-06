@@ -122,7 +122,7 @@ var entityWave = []entityRoute{
 func (s *Server) registerEntityWave(mux *http.ServeMux) {
 	for _, entry := range entityWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.entityReadGate(http.HandlerFunc(s.serveEntityTerminated)))
+		gated := s.instrumented(viaNative, s.entityReadGate(http.HandlerFunc(s.entityWaveTerminal(entry))))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
