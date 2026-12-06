@@ -52,7 +52,7 @@ func applyCodeSearchCompute(srv *api.Server, getenv func(string) string, source 
 		return fmt.Errorf("eshu-api: code search compute (%s): %w", api.CodeSearchComputeEnvVar, err)
 	}
 	if handler := codeSearchLaneHandler(stores, ranker); handler != nil {
-		srv.WithCodeSearchHandler(wrapCoreAuthWithUnified(stores.unifiedAuth(), handler))
+		srv.WithCodeSearchHandler(handler)
 	}
 	if len(missing) > 0 {
 		log.Error("code search compute is on but the lane is unconfigured",

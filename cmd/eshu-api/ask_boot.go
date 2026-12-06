@@ -206,7 +206,7 @@ func applyAskComputeBuiltUnified(srv *api.Server, getenv func(string) string, ap
 	if built == nil || !built.built {
 		built = buildAskDirect(getenv, apiKey, log, builder)
 	}
-	srv.WithAskHandler(wrapCoreAuthWithUnified(unified, built.result.Handler))
+	srv.WithAskHandler(built.result.Handler)
 	log.Info("ask compute lane wired",
 		"flag", api.AskComputeEnvVar,
 		"adapter_ready", built.result.AdapterReady(),

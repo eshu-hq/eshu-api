@@ -84,7 +84,7 @@ func applyServiceReportComputeWith(b *boot, srv *api.Server, getenv func(string)
 			srv.WithLibraryTracerProvider(tp)
 		}
 	}
-	srv.WithServiceReportLibrary(wrapCoreAuthWithUnified(b.unifiedAuthBoot(), mux))
+	srv.WithServiceReportLibrary(mux)
 	attrs := []any{"service_report_compose", true}
 	if tel != nil {
 		attrs = append(attrs, "trace_export", tel.traceExport())

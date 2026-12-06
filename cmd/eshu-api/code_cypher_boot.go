@@ -60,7 +60,7 @@ func applyCodeCypherCompute(srv *api.Server, getenv func(string) string, source 
 	if err := coreserve.MountCodeCypher(mux, coreserve.CodeCypherDeps{Neo4j: query}); err != nil {
 		return fmt.Errorf("eshu-api: code-cypher compute (%s): %w", api.CodeCypherComputeEnvVar, err)
 	}
-	srv.WithCodeCypherHandler(wrapCoreAuthWithUnified(stores.unifiedAuth(), mux))
+	srv.WithCodeCypherHandler(mux)
 	log.Info("code-cypher compute lane wired",
 		"flag", api.CodeCypherComputeEnvVar,
 		"request_budget_ms", api.CodeCypherRequestBudget.Milliseconds())

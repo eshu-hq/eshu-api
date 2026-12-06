@@ -56,7 +56,7 @@ func applyCodeLanguageQueryCompute(srv *api.Server, getenv func(string) string, 
 		return fmt.Errorf("eshu-api: %s compute (%s): %w", name, api.CodeLanguageQueryComputeEnvVar, err)
 	}
 	if handler != nil {
-		srv.WithCodeLanguageQueryHandler(wrapCoreAuthWithUnified(rt.unifiedAuth(), handler))
+		srv.WithCodeLanguageQueryHandler(handler)
 	}
 	if len(missing) > 0 {
 		log.Error(name+" compute is on but the lane is unconfigured",

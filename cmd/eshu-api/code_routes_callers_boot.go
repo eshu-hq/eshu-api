@@ -93,5 +93,5 @@ func codeRouteCallersStoresHandler(source codeStoresSource) (http.Handler, []str
 	if err := coreserve.MountCodeRouteCallers(mux, deps); err != nil {
 		return nil, []string{"code-graph routes-callers mount (mount refused: " + err.Error() + ")"}, nil
 	}
-	return wrapCoreAuthWithUnified(stores.unifiedAuth(), mux), nil, nil
+	return mux, nil, nil
 }

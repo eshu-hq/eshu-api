@@ -139,7 +139,7 @@ func applyServiceIntelligenceReportComputeWith(
 				srv.WithLibraryTracerProvider(tp)
 			}
 		}
-		srv.WithServiceIntelligenceReportLibrary(wrapCoreAuthWithUnified(b.unifiedAuthBoot(), mux))
+		srv.WithServiceIntelligenceReportLibrary(mux)
 	}
 
 	srv.WithServiceIntelligenceReportServicesDBReady(servicesDBReady).

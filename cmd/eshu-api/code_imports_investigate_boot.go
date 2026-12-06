@@ -91,5 +91,5 @@ func codeImportsInvestigateStoresHandler(source codeStoresSource) (http.Handler,
 	if err := coreserve.MountCodeImportsInvestigate(mux, deps); err != nil {
 		return nil, []string{"code-scan imports-investigate mount (mount refused: " + err.Error() + ")"}, nil
 	}
-	return wrapCoreAuthWithUnified(stores.unifiedAuth(), mux), nil, nil
+	return mux, nil, nil
 }

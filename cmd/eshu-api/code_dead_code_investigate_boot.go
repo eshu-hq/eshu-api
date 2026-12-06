@@ -60,7 +60,7 @@ func applyCodeDeadCodeInvestigateCompute(srv *api.Server, getenv func(string) st
 		return fmt.Errorf("eshu-api: code dead-code investigate compute (%s): %w", api.DeadCodeInvestigateComputeEnvVar, err)
 	}
 	if handler != nil {
-		srv.WithDeadCodeInvestigateHandler(wrapCoreAuthWithUnified(stores.unifiedAuth(), handler))
+		srv.WithDeadCodeInvestigateHandler(handler)
 	}
 	log.Info("code dead-code investigate compute lane wired",
 		"flag", api.DeadCodeInvestigateComputeEnvVar,
