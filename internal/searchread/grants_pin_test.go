@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	pinnedCoreServeVersion = "v0.9.1"
+	pinnedCoreServeVersion = "v0.9.2"
 	pinnedParentVersion    = "v0.0.0-20261205232949-4670f146b535"
 )
 

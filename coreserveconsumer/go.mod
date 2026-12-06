@@ -2,7 +2,7 @@ module github.com/eshu-hq/eshu-api/coreserveconsumer
 
 go 1.26.11
 
-require github.com/eshu-hq/eshu/go/coreserve v0.9.1
+require github.com/eshu-hq/eshu/go/coreserve v0.9.2
 
 require (
 	github.com/UserNobody14/tree-sitter-dart v0.0.0-20260520003023-a9bdfa3db2fb // indirect
