@@ -21,6 +21,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestZeroCore_AskClaim is Layer 1 (static AST census):
@@ -341,4 +342,114 @@ func TestAskFlagOffIdentity(t *testing.T) {
 	if got := snap.dispatches["ask"][viaNative][outcomeCoreOK]; got != 1 {
 		t.Errorf("native core_ok = %d, want 1", got)
 	}
+}
+
+func assertBoundedDeadline(t *testing.T, label string, got, before, after time.Time, timeout time.Duration) {
+	t.Helper()
+	if got.IsZero() {
+		t.Fatalf("%s: got zero deadline, want bounded near +%s", label, timeout)
+	}
+	minBound := before.Add(timeout - 5*time.Millisecond)
+	maxBound := after.Add(timeout + 5*time.Millisecond)
+	if got.Before(minBound) || got.After(maxBound) {
+		t.Fatalf("%s: deadline %v outside [%v, %v]", label, got, minBound, maxBound)
+	}
+}
+
+// TestServeAskLocalAsEntryClearAndDeferredFinalFlushBound directly pins
+// both write-deadline lifecycle lines in Server.serveAskLocalAs:
+//  1. sw.clearWriteDeadline() on entry before handler.ServeHTTP runs.
+//  2. defer sw.setBoundedWriteDeadline() after handler.ServeHTTP returns
+//     so net/http's final flush cannot hang on a stalled client socket.
+//
+// Deleting either line alone fails both subtests.
+func TestServeAskLocalAsEntryClearAndDeferredFinalFlushBound(t *testing.T) {
+	t.Parallel()
+
+	const timeout = 250 * time.Millisecond
+
+	t.Run("no-write handler", func(t *testing.T) {
+		t.Parallel()
+
+		dw := &deadlineRecordingWriter{ResponseRecorder: httptest.NewRecorder()}
+		var entryLen int
+		var entryZero bool
+		h := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+			entryLen = len(dw.deadlines)
+			if entryLen > 0 {
+				entryZero = dw.deadlines[0].IsZero()
+			}
+		})
+
+		srv, _, core, counter := askServer(t, h, true, NewTelemetry(nil))
+		srv.WithAskWriteTimeout(timeout)
+
+		before := time.Now()
+		srv.serveAskLocalAs(dw, authedRequest(http.MethodPost, "/api/v0/ask"), true)
+		after := time.Now()
+
+		if entryLen != 1 || !entryZero {
+			t.Fatalf("on handler entry: len(deadlines)=%d zero=%v, want 1 true", entryLen, entryZero)
+		}
+		if len(dw.deadlines) != 2 {
+			t.Fatalf("len(deadlines) = %d (%v), want 2 [entry clear, deferred bound]", len(dw.deadlines), dw.deadlines)
+		}
+		assertBoundedDeadline(t, "deferred final-flush bound", dw.deadlines[1], before, after, timeout)
+		if core.hits != 0 {
+			t.Errorf("core.hits = %d, want 0", core.hits)
+		}
+		counter.AssertZero(t, "ask entry clear no-write")
+	})
+
+	t.Run("write and flush handler", func(t *testing.T) {
+		t.Parallel()
+
+		dw := &deadlineRecordingWriter{ResponseRecorder: httptest.NewRecorder()}
+		var entryLen int
+		var entryZero bool
+		var exitLen int
+		h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			entryLen = len(dw.deadlines)
+			if entryLen > 0 {
+				entryZero = dw.deadlines[0].IsZero()
+			}
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("chunk"))
+			if f, ok := w.(http.Flusher); ok {
+				f.Flush()
+			}
+			exitLen = len(dw.deadlines)
+		})
+
+		srv, _, core, counter := askServer(t, h, true, NewTelemetry(nil))
+		srv.WithAskWriteTimeout(timeout)
+
+		before := time.Now()
+		srv.serveAskLocalAs(dw, authedRequest(http.MethodPost, "/api/v0/ask"), true)
+		after := time.Now()
+
+		if entryLen != 1 || !entryZero {
+			t.Fatalf("on handler entry (before first write): len(deadlines)=%d zero=%v, want 1 true", entryLen, entryZero)
+		}
+		// Sequence: [0]=entry clear, [1]=Write bound, [2]=Write clear,
+		// [3]=Flush bound, [4]=Flush clear, [5]=deferred final-flush bound.
+		if exitLen != 5 || len(dw.deadlines) != 6 {
+			t.Fatalf("exitLen=%d len(deadlines)=%d (%v), want 5 and 6", exitLen, len(dw.deadlines), dw.deadlines)
+		}
+		for _, idx := range []int{0, 2, 4} {
+			if !dw.deadlines[idx].IsZero() {
+				t.Errorf("deadlines[%d] = %v, want zero clear", idx, dw.deadlines[idx])
+			}
+		}
+		for _, idx := range []int{1, 3, 5} {
+			assertBoundedDeadline(t, "bounded deadline", dw.deadlines[idx], before, after, timeout)
+		}
+		if dw.flushes != 1 {
+			t.Errorf("flushes = %d, want 1", dw.flushes)
+		}
+		if core.hits != 0 {
+			t.Errorf("core.hits = %d, want 0", core.hits)
+		}
+		counter.AssertZero(t, "ask entry clear write+flush")
+	})
 }

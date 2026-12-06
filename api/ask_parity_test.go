@@ -381,9 +381,12 @@ func TestAskEnabledSyncSSEAndErrors(t *testing.T) {
 	}
 }
 
-// TestAskLongTurnExceedsServerWriteTimeout proves that per-request
-// ResponseController.SetWriteDeadline clears http.Server.WriteTimeout
-// during long multi-turn LLM execution for BOTH sync JSON and SSE Ask.
+// TestAskLongTurnExceedsServerWriteTimeout proves that end-to-end
+// ResponseController.SetWriteDeadline management prevents
+// http.Server.WriteTimeout from aborting long multi-turn LLM execution
+// for BOTH sync JSON and SSE Ask (the entry clear and deferred
+// final-flush bound are pinned directly in
+// TestServeAskLocalAsEntryClearAndDeferredFinalFlushBound).
 func TestAskLongTurnExceedsServerWriteTimeout(t *testing.T) {
 	t.Parallel()
 
