@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+
+	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
+)
+
+// Ecosystem boot (epic #69, issues #219 GET /api/v0/ecosystem/overview
+// and #407 POST /api/v0/ecosystem/graph-summary). Both routes are
+// strictly Neo4j-only: zero PostgreSQL queries, zero PG poolbudget
+// delta, zero writes, and zero GovernanceAudit rows. The lane reuses
+// the boot's shared graphReadRuntime (one driver, one slots semaphore)
+// through ForEcosystemLane (graphread.EcosystemSpanName + core's
+// caller-deadline policy).
+//
+// GraphDriven is explicitly false so BuildCoreRouter's
+// startCoreInfraSearchKeyRead / fulltext.Start never spawns its
+// uncancelled 5-minute background Readiness.Watch goroutine.
+// ScopedTokenResolver stays nil (shared-key carve-out behind
+// d4ReadGate; foreign credentials relay explicitly to core) and
+// GovernanceAudit stays nil (no read-authz audit writes on the local
+// lane).
+
+const (
+	ecosystemQueryProfile = coreserve.QueryProfile("production")
+	ecosystemGraphBackend = coreserve.GraphBackendNeo4j
+)
+
+// applyEcosystemCompute reads ESHU_API_ECOSYSTEM_COMPUTE once at boot
+// and wires the lane:
+//
+//   - OFF (default): only the flag is read; no mux is built, the graph
+//     runtime is never asked, and both routes keep their D4 core forward
+//     byte for byte.
+//   - ON: validates ESHU_QUERY_PROFILE (must be blank or "production").
+//     With an empty shared key the lane stays unconfigured (local 503),
+//     logs one error line naming the missing source, and opens no graph.
+//   - ON with a shared key asks the shared graph runtime: invalid graph
+//     config refuses the boot; absent graph config logs the missing
+//     piece and boots degraded with graphReady=false and no library mux,
+//     so both routes answer the dest local 503 and can never reach the
+//     pinned getEcosystemOverview nil-graph panic.
+//   - ON with the graph open builds the coreserve mux with DB: nil,
+//     Graph: opened.QueryRunner().ForEcosystemLane(),
+//     GraphBackend: coreserve.GraphBackendNeo4j, GraphDriven: false,
+//     filtered empty Getenv, ScopedTokenResolver: nil,
+//     GovernanceAudit: nil, and wires graphReady=true.
+func applyEcosystemCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, log *slog.Logger) error {
+	on := api.EcosystemComputeEnabled(getenv)
+	srv.WithEcosystemCompute(on)
+	if !on {
+		return nil
+	}
+	if getenv != nil {
+		if profile := getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
+			return fmt.Errorf("eshu-api: ecosystem compute (%s): %s=%q is unsupported; leave blank or set %q",
+				api.EcosystemComputeEnvVar, g2PureQueryProfileEnv, strings.TrimSpace(profile), ecosystemQueryProfile)
+		}
+	}
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	if apiKey == "" {
+		log.Error("ecosystem compute is on but the lane is unconfigured",
+			"flag", api.EcosystemComputeEnvVar,
+			"missing", "enforcement source (shared key)")
+		return nil
+	}
+	_, enabled, err := graph.load()
+	if err != nil {
+		return fmt.Errorf("eshu-api: ecosystem compute (%s): %w", api.EcosystemComputeEnvVar, err)
+	}
+	var query coreserve.GraphQuery
+	graphReady := false
+	if enabled {
+		opened, err := graph.open()
+		if err != nil {
+			return fmt.Errorf("eshu-api: ecosystem compute (%s): %w", api.EcosystemComputeEnvVar, err)
+		}
+		if opened != nil {
+			query = opened.QueryRunner().ForEcosystemLane()
+			graphReady = true
+		}
+	}
+	if !graphReady {
+		log.Error("ecosystem compute is on but graph reads are unconfigured; routes answer local 503",
+			"flag", api.EcosystemComputeEnvVar,
+			"missing", "graph read ("+graphread.EnvURI+")")
+		srv.WithEcosystemGraphReady(false)
+		log.Info("ecosystem compute lane wired",
+			"flag", api.EcosystemComputeEnvVar,
+			"graph_ready", false,
+			"library", false,
+			"request_budget_ms", api.EcosystemRequestBudget.Milliseconds())
+		return nil
+	}
+	mux, err := buildEcosystemMuxForFlag(getenv, apiKey, query, log, api.EcosystemComputeEnvVar)
+	if err != nil {
+		return err
+	}
+	srv.WithEcosystemLibrary(mux).WithEcosystemGraphReady(true)
+	log.Info("ecosystem compute lane wired",
+		"flag", api.EcosystemComputeEnvVar,
+		"graph_ready", true,
+		"library", true,
+		"request_budget_ms", api.EcosystemRequestBudget.Milliseconds())
+	return nil
+}
+
+// ecosystemGateGetenv returns an empty allowlist: the pinned ecosystem
+// handlers read zero environment variables directly (Governance derives
+// from the unfiltered getenv at the build site, and keeping
+// ESHU_INFRA_SEARCH_KEY_READ empty reinforces GraphDriven: false).
+func ecosystemGateGetenv() func(string) string {
+	return func(string) string { return "" }
+}
+
+// buildEcosystemMuxForFlag builds the Neo4j-only coreserve mux for
+// GET /api/v0/ecosystem/overview and POST /api/v0/ecosystem/graph-summary:
+// DB is nil (zero PG), Graph is the non-nil shared graphread QueryRunner
+// derived via ForEcosystemLane, GraphDriven is false (no fulltext watch
+// goroutine), Getenv is an empty allowlist, and GovernanceAudit is nil.
+func buildEcosystemMuxForFlag(getenv func(string) string, apiKey string, graph coreserve.GraphQuery, log *slog.Logger, flag string) (http.Handler, error) {
+	if graph == nil {
+		return nil, fmt.Errorf("eshu-api: %s on: ecosystem library mux requires a graph runner", flag)
+	}
+	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+		DB:                        nil,
+		Graph:                     graph,
+		GraphBackend:              ecosystemGraphBackend,
+		GraphDriven:               false,
+		Getenv:                    ecosystemGateGetenv(),
+		APIKey:                    apiKey,
+		ScopedTokenResolver:       nil,
+		AuthEnforcementConfigured: apiKey != "",
+		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		GovernanceAudit:           nil,
+		Instruments:               nil,
+		Logger:                    log,
+		Profile:                   ecosystemQueryProfile,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("eshu-api: %s on: ecosystem library mux: %w", flag, err)
+	}
+	return mux, nil
+}

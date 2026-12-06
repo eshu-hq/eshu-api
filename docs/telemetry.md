@@ -34,7 +34,7 @@ unbuildable request) and never carries `Retry-After`; a
 `local_retryable_503` is a dest-side retryable verdict that does carry
 it (the flag-on delta-union lane: graph unavailable or its admission
 cap full; the flag-on admin mutation lane, when a handler's 503
-carries `Retry-After`; the flag-on storeless local compute lane when a library exceeds the `30s` dispatch budget with `Retry-After: 1`; the flag-on compare lane when `CompareHandler` exceeds the `30s` `CompareRequestBudget` before headers are written with `Retry-After: 1`; the flag-on services lane when `coreserve` exceeds the `30s` `ServicesRequestBudget` before headers are written with `Retry-After: 1`; and the flag-on replatforming lane when `coreserve` exceeds the `30s` `ReplatformingRequestBudget` before headers are written with `Retry-After: 1`); a relayed core
+carries `Retry-After`; the flag-on storeless local compute lane when a library exceeds the `30s` dispatch budget with `Retry-After: 1`; the flag-on compare lane when `CompareHandler` exceeds the `30s` `CompareRequestBudget` before headers are written with `Retry-After: 1`; the flag-on services lane when `coreserve` exceeds the `30s` `ServicesRequestBudget` before headers are written with `Retry-After: 1`; the flag-on replatforming lane when `coreserve` exceeds the `30s` `ReplatformingRequestBudget` before headers are written with `Retry-After: 1`; and the flag-on ecosystem lane when `coreserve` exceeds the `30s` `EcosystemRequestBudget` before headers are written with `Retry-After: 1`); a relayed core
 503 keeps the `Retry-After` the core sent only when the verdict was
 marked retryable (`core_retryable_503` vs `core_503`). A truncated
 mid-body relay keeps the already-sent core status and outcome: the
@@ -709,7 +709,12 @@ the same way, on the same shared runner and statement cap. The flag-on
 graph-entities lane (`ESHU_API_GRAPH_ENTITIES_COMPUTE`,
 `GET /api/v0/graph/entities`) files `graphread.graph_entities_query`
 (`neo4j`/`read`, `graphread.GraphEntitiesSpanName`) once per driver
-statement attempt on the same shared runner and statement cap.
+statement attempt on the same shared runner and statement cap. The
+flag-on ecosystem lane (`ESHU_API_ECOSYSTEM_COMPUTE`,
+`GET /api/v0/ecosystem/overview` and `POST /api/v0/ecosystem/graph-summary`)
+files `graphread.ecosystem_query` (`neo4j`/`read`,
+`graphread.EcosystemSpanName`) once per driver statement attempt on the
+same shared runner and statement cap.
 A flag-on admin mutation lane adds one `admin mutation lane request`
 line per request, keyed on the same correlation ID. It carries
 `operation`, `result` (the counter label), `status`, `duration_ms`, and

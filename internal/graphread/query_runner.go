@@ -67,6 +67,14 @@ const RuntimeDeclarationsSpanName = "graphread.runtime_declaration_query"
 // ImpactSpanName and FindingsSpanName.
 const GraphEntitiesSpanName = "graphread.graph_entities_query"
 
+// EcosystemSpanName is the store span name emitted once per driver
+// statement attempt on the ecosystem lane (eshu-hq/eshu-api#219
+// GET /api/v0/ecosystem/overview and #407 POST
+// /api/v0/ecosystem/graph-summary), recorded by the runner
+// ForEcosystemLane derives for that lane. Fixed text, like
+// ImpactSpanName and GraphEntitiesSpanName.
+const EcosystemSpanName = "graphread.ecosystem_query"
+
 // Core public graph-read texts (pin querycontract/graphreaderr.go).
 // They are the only strings CoreGraphError ever renders: wrapped
 // handler chains can reach the client with Error(), so the reason

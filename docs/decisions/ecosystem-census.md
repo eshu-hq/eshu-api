@@ -53,8 +53,9 @@ Keeping **`GraphDriven: false`** guarantees zero background goroutine leak.
 5. **Routing seam (`d4Wave`):** Add `case "infra": return s.infraWaveTerminal(entry)`
    in `api/d4_family_terminal.go` matching ONLY `/api/v0/ecosystem/overview` and
    `/api/v0/ecosystem/graph-summary` behind dark flag `ESHU_API_ECOSYSTEM_COMPUTE`
-   (`api/ecosystem_compute.go`), leaving the other 7 `"infra"` `d4Wave` rows on
-   `serveD4Terminated`.
+   (`api/ecosystem_compute.go`), leaving the other 7 `"infra"` `d4Wave` rows to
+   keep their existing `waveComputeTerminal` behavior (`serveD4Terminated` when
+   their own flags are off).
 
 ## 4. Neo4j Cypher census (16 read-only query templates)
 
@@ -77,10 +78,17 @@ with zero write tokens:
 - **Auth (`d4ReadGate`):** Shared-key Bearer -> local compute (ON) / forward (OFF);
   foreign Bearer / session cookie -> explicit relay (`viaRelay`); keyless / junk
   cookie / empty `apiKey` -> local `401`.
-- **Errors:** `400` invalid JSON on `#407`; `404` trailing slash; `422` scope
-  exceeds `50000` `CALLS` edges on `#407`; `503` local unconfigured (no
-  `Retry-After`) or `503` (`Retry-After: 1`) on `30s` budget expiry; `503`/`504`
-  via `WriteGraphReadError`.
+- **Errors & OpenAPI contract divergence:** `400` invalid JSON on `#407`; `404`
+  trailing slash; `422` scope exceeds `50000` `CALLS` edges on `#407`; `503`
+  local unconfigured (no `Retry-After`) or `503` (`Retry-After: 1`) on `30s`
+  budget expiry; `503`/`504` via `WriteGraphReadError`. Note: upstream-pinned
+  `openapi/paths/infrastructure/routes.go:144` states `#219` has no
+  configuration `503` (so every `503` carries `Retry-After`), reflecting
+  flag-OFF core relay; under flag-ON `ESHU_API_ECOSYSTEM_COMPUTE`, a missing
+  or unready graph runner fails closed locally with permanent `503` without
+  `Retry-After` (matching `#407`'s `:176` contract and documented in
+  `docs/reference/configuration.md`) rather than panicking in
+  `getEcosystemOverview`.
 - **Graph-read consent (`internal/graphread/doc.go`):** Add
   `ESHU_API_ECOSYSTEM_COMPUTE` to the authorized graph-read flag set.
 - **Rollback:** Unset `ESHU_API_ECOSYSTEM_COMPUTE`.
