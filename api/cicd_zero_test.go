@@ -131,13 +131,13 @@ func TestCICDReadinessGateFailsClosed(t *testing.T) {
 
 	cases := []struct {
 		name    string
-		coreURL string
+		hasCore bool
 		lib     http.Handler
 		dbReady bool
 	}{
-		{"nil core origin", "", lib, true},
-		{"nil library", "placeholder", nil, true},
-		{"db not ready", "placeholder", lib, false},
+		{"nil core origin", false, lib, true},
+		{"nil library", true, nil, true},
+		{"db not ready", true, lib, false},
 	}
 
 	for _, tc := range cases {
@@ -146,8 +146,8 @@ func TestCICDReadinessGateFailsClosed(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 			upstream := newLingerServer(t, core.handler())
 			defer upstream.Close()
-			coreURL := tc.coreURL
-			if coreURL == "placeholder" {
+			coreURL := ""
+			if tc.hasCore {
 				coreURL = upstream.URL
 			}
 			tel := NewTelemetry(nil)
