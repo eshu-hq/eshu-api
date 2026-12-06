@@ -149,8 +149,6 @@ func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing
 		api.WaveLaneImagesTagHistory,
 		api.WaveLaneRelationshipsCatalog,
 		api.WaveLaneRelationshipsEdges,
-		api.WaveLaneReportBundleCapture,
-		api.WaveLaneReportBundleValidate,
 		api.WaveLaneSemanticCodeHints,
 		api.WaveLaneSemanticDocumentationObservations,
 	} {
