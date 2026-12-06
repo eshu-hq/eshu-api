@@ -43,9 +43,10 @@ via `CICDHandler` (`cicd.Handler`).
     `codeflowread.WrapConnectorWithName`.
   - Grants: `USAGE` on `public` + column-level `SELECT` on **24 columns across
     5 tables** (0 custom SQL functions, no `eshu_schema_migrations` probe).
-  - `poolbudget`: authorized as part of the 23 -> 27 expansion (`+2` via
-    `CicdReadConns = 2`; combined `PrimaryDefaultDemand() = 81 <= 124` on 1+1
-    ops-qa and `<= 82` on 2+1).
+  - `poolbudget`: authorized as the **28th** primary-line consumer after
+    `ReplatformingReadConns = 2` (`+2` via `CicdReadConns = 2`; combined
+    28-consumer `PrimaryDefaultDemand() = 83 <= 124`, `41` spare per replica,
+    `918/1000` on `1+1` ops-qa; exceeds the `82` share on `2+1` at `1001 > 1000`).
 - Single dark flag `ESHU_API_CICD_COMPUTE` (default OFF) covering all 3 routes
   via `case "cicd":` in `d4FamilyTerminal` (`api/d4_family_terminal.go:15-30`)
   dispatching to `api/cicd_compute.go` (`d4Wave` and `d4ReadGate` untouched).
@@ -117,11 +118,13 @@ all 24 columns, and `pg_catalog.jsonb` on both `fact_records.payload` and
 Unset `ESHU_API_CICD_COMPUTE`; all three routes return to `serveD4Terminated`
 with zero DB/schema migration.
 
-## 7. Post-#778 `poolbudget` reconciliation
+## 7. Post-#778 / Post-#788 `poolbudget` reconciliation
 
-Following PR `#778` (Wave 2A `cloud`, `evidence`, and `infra` reader pools),
-twenty-six primary-line consumers were registered (`PrimaryDefaultDemand() = 79`).
-This unit registers `internal/cicdread` (`CicdReadConns = 2`) via
-`postServicesPrimaryLineTerms` as the twenty-seventh consumer, bringing
-`PrimaryDefaultDemand()` to `81 <= 124` (`43` spare on `1 + 1` ops-qa replicas,
-`914/1000` connections; `81 <= 82` and `995/1000` on `2 + 1` replicas).
+Following PR `#778` (Wave 2A `cloud`, `evidence`, and `infra` reader pools,
+26 consumers, `PrimaryDefaultDemand() = 79`) and PR `#788` (Wave 2B
+`replatforming` reader pool, 27th consumer, `ReplatformingReadConns = 2`,
+`PrimaryDefaultDemand() = 81`), this unit registers `internal/cicdread`
+(`CicdReadConns = 2`) via `postServicesPrimaryLineTerms` as the
+twenty-eighth consumer, bringing `PrimaryDefaultDemand()` to `83 <= 124`
+(`41` spare per replica on `1 + 1` ops-qa replicas, `918/1000` connections; on
+`2 + 1` replicas, `83` exceeds the `82` share at `1001/1000`).
