@@ -159,13 +159,21 @@ compute flag on) registers as `code_flow_read`, adds 2 at the default ceiling to
 the same joint primary-line check (it validates its seven-term
 prefix; later openers extend the sum), and reuses an earlier lane's
 providers before building its own.
-The findings reader pool (findings drive PR1, any of the six findings
-compute flags or `ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE` (`#241`) on)
-registers as `findings_read`, adds 2 at the default
-ceiling as the twelfth term of the same joint primary-line check (51
-of 124 at full sibling defaults under the 2026-12-05 ops-qa re-census;
-its check validates that twelve-term prefix), and reuses an earlier
-lane's providers before building its own. The package-registry reader
+The findings reader pool (findings drive PR1, opened when any of the six
+findings compute flags or `ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE` (`#241`)
+is on, or lazily via `b.findingsReader.source()` when
+`ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE` or
+`ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE` is on with
+`ESHU_API_KEY` set) registers as `findings_read` (store span name
+`"findings read"`, shared by the findings lanes, investigations drift
+(`#241`), and Wave 2 semantic evidence routes `#274`/`#275` at `+0` grants
+and `+0` `poolbudget` terms), adds 2 at the default ceiling as the twelfth
+term of the same joint primary-line check (51 of 124 at full sibling
+defaults under the 2026-12-05 ops-qa re-census; its check validates that
+twelve-term prefix), and reuses an earlier lane's providers (including
+`b.waveTelemetry` if lazily warmed later) while exposing
+`b.findingsReader.tel` through `existingWaveTelemetry` before building
+its own. The package-registry reader
 pool (#248-#254, its compute flag on) registers as
 `package_registry_read`, adds 2 at the default ceiling as the
 thirteenth term (53 of 124 at full sibling defaults; its check
@@ -263,7 +271,7 @@ lazy `supply_chain_read` (`supplyChainReaderRuntime`, serialized with
 in Wave 5 (for `#280` `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`) so
 both `services_read` and `supply_chain_read` share a single OTEL set and
 never replace an earlier `/metrics` appender.
-The 16 Unit 1A default-OFF dark-compute route seams
+The 14 Unit 1A default-OFF dark-compute route seams
 (`ESHU_API_FACT_SCHEMA_VERSIONS_COMPUTE`,
 `ESHU_API_FACT_SCHEMA_VERSIONS_KIND_COMPUTE`, `ESHU_API_IMAGES_COMPUTE`,
 `ESHU_API_IMAGES_TAG_HISTORY_COMPUTE`,
@@ -275,12 +283,21 @@ The 16 Unit 1A default-OFF dark-compute route seams
 `ESHU_API_RELATIONSHIPS_EDGES_COMPUTE`,
 `ESHU_API_REPORT_BUNDLE_CAPTURE_COMPUTE`,
 `ESHU_API_REPORT_BUNDLE_VALIDATE_COMPUTE`,
-`ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE`,
-`ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE`,
 `ESHU_API_WORKLOADS_CONTEXT_COMPUTE`, and
 `ESHU_API_WORKLOADS_STORY_COMPUTE`) open zero pools and zero OTEL
 providers on their own and record standard `via="native"` / `via="relay"`
-dispatch and authorizer metrics at `waveComputeTerminal`. The shared cloud reader pool (`internal/cloudread`,
+dispatch and authorizer metrics at `waveComputeTerminal`. The Wave 2
+semantic evidence lanes (`ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE` for
+`#274` and `ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE` for
+`#275`, `cmd/eshu-api/semantic_boot.go`, family `semantic`) are wired
+via lazy reuse of `b.findingsReader.source()` (`findings_read` pool,
+`"findings read"` `postgresql/read` store spans, `+0` grants / `+0`
+`poolbudget` terms) and `waveTelemetry` (reusing
+`existingWaveTelemetry`, including `b.findingsReader.tel`, or building
+`otel_providers` once after reader readiness), recording `via="native"`
+(`local_ok`, `local_503`, `local_retryable_503` on 30 s budget expiry,
+`denied`) with `core_latency_ms=0` and `via="relay"` dispatch/authorizer
+metrics at `waveComputeTerminal`. The shared cloud reader pool (`internal/cloudread`,
 `ESHU_API_CLOUD_READ_DSN`, opened at most once per boot via
 `cloudLaneRuntime` for Wave 2A cloud routes `#202`, `#203`, `#204`, and
 `#370`) registers as `cloud_read` (store span name `"cloud read"`,
@@ -1016,8 +1033,10 @@ impact reader pool, opened only when `ESHU_API_IMPACT_COMPUTE` or
 `ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` (`#242`) is on and
 `ESHU_API_IMPACT_READ_DSN` is set. `findings_read_pool` is the
 findings reader pool, opened only when a findings compute flag or
-`ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE` (`#241`) is on
-and `ESHU_API_FINDINGS_READ_DSN` is set. `search_read_pool` is the
+`ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE` (`#241`) is on (or lazily via
+`b.findingsReader.source()` when `ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE` or
+`ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE` is on with
+`ESHU_API_KEY` set) and `ESHU_API_FINDINGS_READ_DSN` is set. `search_read_pool` is the
 semantic search reader pool, opened only when
 `ESHU_API_SEMANTIC_SEARCH_COMPUTE` is on (with valid embedder/profile,
 shared key, and no provider-profiles block) and

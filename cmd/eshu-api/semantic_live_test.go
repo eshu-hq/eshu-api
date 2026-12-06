@@ -21,6 +21,7 @@ import (
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/findingsread"
 	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
 var semanticLiveObservedAt = time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC)
@@ -104,19 +105,31 @@ func TestSemanticEvidenceLive(t *testing.T) {
 
 		for _, tc := range targets {
 			for _, accept := range []string{"", api.EnvelopeMIME} {
-				got := documentationLiveServe(b.handler, tc.path, accept, nil)
-				want := documentationLiveServe(coreMux, tc.path, accept, nil)
-				if tc.path == "/api/v1/semantic/code-hints?scope_id=s1" {
-					want = documentationLiveServe(coreMux, "/api/v0/semantic/code-hints?scope_id=s1", accept, nil)
+				rec := &storespans.RecordingStoreSpans{}
+				got := documentationLiveServe(b.handler, tc.path, accept, rec)
+				corePath := tc.path
+				if strings.HasPrefix(corePath, "/api/v1/") {
+					corePath = "/api/v0/" + strings.TrimPrefix(corePath, "/api/v1/")
 				}
-				if tc.path == "/api/v1/semantic/documentation-observations?scope_id=s1" {
-					want = documentationLiveServe(coreMux, "/api/v0/semantic/documentation-observations?scope_id=s1", accept, nil)
-				}
+				want := documentationLiveServe(coreMux, corePath, accept, nil)
 				if got != want {
 					t.Errorf("%s accept=%q:\n dest %+v\n core %+v", tc.path, accept, got, want)
 				}
 				if got.code != tc.code {
 					t.Errorf("%s accept=%q code = %d, want %d body=%s", tc.path, accept, got.code, tc.code, got.body)
+				}
+				spans := rec.Snapshot()
+				if tc.code == http.StatusOK {
+					if len(spans) == 0 {
+						t.Errorf("%s accept=%q: recorded 0 store spans, want >= 1 findings read span", tc.path, accept)
+					}
+					for _, s := range spans {
+						if s.Name != "findings read" || s.System != storespans.StoreSystemPostgreSQL || s.Operation != storespans.StoreOpRead {
+							t.Errorf("%s accept=%q: span %+v, want findings read postgresql/read span", tc.path, accept, s)
+						}
+					}
+				} else if len(spans) != 0 {
+					t.Errorf("%s accept=%q: recorded %d store spans (%+v) on %d, want 0", tc.path, accept, len(spans), spans, tc.code)
 				}
 				for _, sub := range tc.contains {
 					if !strings.Contains(got.body, sub) {
@@ -127,6 +140,25 @@ func TestSemanticEvidenceLive(t *testing.T) {
 					if strings.Contains(got.body, excl) {
 						t.Errorf("%s accept=%q unexpected %q in %s", tc.path, accept, excl, got.body)
 					}
+				}
+			}
+		}
+		for _, unauthPath := range []string{
+			"/api/v0/semantic/code-hints?scope_id=s1",
+			"/api/v0/semantic/documentation-observations?scope_id=s1",
+		} {
+			for _, cookie := range []string{"", "tracking=1"} {
+				recDeny := &storespans.RecordingStoreSpans{}
+				req := httptest.NewRequest(http.MethodGet, unauthPath, nil)
+				req = req.WithContext(storespans.WithStoreSpanRecorder(req.Context(), recDeny))
+				if cookie != "" {
+					req.Header.Set("Cookie", cookie)
+				}
+				rw := httptest.NewRecorder()
+				b.handler.ServeHTTP(rw, req)
+				if rw.Code != http.StatusUnauthorized || len(recDeny.Snapshot()) != 0 {
+					t.Errorf("unauth %s cookie=%q: code=%d spans=%d (%+v), want 401 and 0 spans",
+						unauthPath, cookie, rw.Code, len(recDeny.Snapshot()), recDeny.Snapshot())
 				}
 			}
 		}
