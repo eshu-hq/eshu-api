@@ -103,10 +103,16 @@ QueryProfile are handler behavior OUT of every pin.
 
 ## Dark local compute overrides
 
-Two of the 15 W8b-narrow routes also carry dark, flag-gated local compute paths (default OFF; OFF keeps the versioned forward transport above byte-for-byte, and foreign credential classes still relay even when ON):
+Eleven of the 15 W8b-narrow routes carry dark, flag-gated local compute paths
+dispatched via `w8bNarrowWaveTerminal` (default OFF; OFF keeps the versioned
+forward transport above byte-for-byte, and foreign credential classes still
+relay even when ON):
 
-- `GET /api/v0/work-items/evidence` (`#313`, `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`): see `contracts/work-items-compute.md` and `docs/decisions/work-items-census.md`.
-- `GET /api/v0/service-catalog/correlations` (`#276`, `ESHU_API_SERVICE_CATALOG_COMPUTE`): see `contracts/service-catalog-compute.md` and `docs/decisions/service-catalog-census.md`.
+- Direct switch overrides (2):
+  - `GET /api/v0/work-items/evidence` (`#313`, `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`): see `contracts/work-items-compute.md` and `docs/decisions/work-items-census.md`.
+  - `GET /api/v0/service-catalog/correlations` (`#276`, `ESHU_API_SERVICE_CATALOG_COMPUTE`): see `contracts/service-catalog-compute.md` and `docs/decisions/service-catalog-census.md`.
+- Dark local-compute opt-ins (3, detailed below): `GET /api/v0/dependencies` (`#212`), `GET /api/v0/graph/entities` (`#229`), and `GET /api/v0/codeowners/ownership` (`#205`).
+- Shared `waveComputeTerminal` lanes (6, detailed below): `POST /api/v0/runtime-declarations/query` (`#440`), `GET /api/v0/kubernetes/correlations` (`#244`), `GET /api/v0/observability/coverage/correlations` (`#246`), `GET /api/v0/incidents/{incident_id}/context` (`#233`), `GET /api/v0/cloud/inventory` (`#202`, `ESHU_API_CLOUD_INVENTORY_COMPUTE`, `contracts/cloud-compute.md`), and `GET /api/v0/cloud/ssm-host-inventory` (`#204`, `ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE`, `contracts/cloud-compute.md`).
 
 ## Relay posture
 
@@ -171,9 +177,12 @@ flag-gated local compute handlers behind the untouched `w8bNarrowReadGate`
   explicitly on `viaRelay`. Rollback is unsetting
   `ESHU_API_CODEOWNERS_COMPUTE`.
 
-With every compute flag at its default OFF state, all remaining 12 frozen
-wave entries default to `serveW8bNarrowTerminated` (four of them —
+With every compute flag at its default OFF state, all 15 frozen wave
+entries default to `serveW8bNarrowTerminated` (the 2 switch overrides and
+3 opt-ins above plus 6 shared `waveComputeTerminal` entries —
 `POST /api/v0/runtime-declarations/query`, `GET /api/v0/kubernetes/correlations`,
-`GET /api/v0/observability/coverage/correlations`, and
-`GET /api/v0/incidents/{incident_id}/context` — switch to Wave 2 local
-compute via `waveComputeTerminal` when their own flags are enabled).
+`GET /api/v0/observability/coverage/correlations`,
+`GET /api/v0/incidents/{incident_id}/context`,
+`GET /api/v0/cloud/inventory`, and `GET /api/v0/cloud/ssm-host-inventory` —
+switch to local compute when their own flags are enabled, leaving 4
+forward-only entries).

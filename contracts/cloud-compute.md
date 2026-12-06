@@ -34,11 +34,13 @@ trimmed; default OFF):
    - Missing credential, junk cookie, or empty server `ESHU_API_KEY`:
      dest `401` with zero core contact.
 3. **Strict readiness guards (fail-closed `503`):**
-   - `#202` and `#370` require `dbReady`: missing `ESHU_API_KEY`, unset
-     `ESHU_API_CLOUD_READ_DSN`, or non-compatible boot probe returns
-     permanent local `503 backend_unavailable` (`details.reason="unconfigured"`,
-     no `Retry-After`, zero core contact — never falls back to relay,
-     never calls `coreserve` with `DB == nil`).
+   - `#202` and `#370` require `dbReady`: unset `ESHU_API_CLOUD_READ_DSN` or
+     non-compatible boot probe returns permanent local
+     `503 backend_unavailable` (`details.reason="unconfigured"`, no
+     `Retry-After`, zero core contact — never falls back to relay, never
+     calls `coreserve` with `DB == nil`). An empty server `ESHU_API_KEY`
+     yields `401` externally at the wave gate, with the local
+     `503 backend_unavailable` applying only to direct terminal calls.
    - `#203` and `#204` require `dbReady && graphReady`: missing Neo4j
      config (`ESHU_API_GRAPH_READ_URI`) fails closed local `503` on `#203`
      and `#204` without affecting `#202` or `#370`, preventing `#203`
@@ -79,7 +81,7 @@ trimmed; default OFF):
 | Guarantee | Test |
 |---|---|
 | Least-privilege 4-table / 26-column grants, PG 18 OID/relkind/jsonb probe, config redaction, span emission | `internal/cloudread/{config,grants,pool,pool_span,probe}_test.go` |
-| 19-file upstream SHA-256 census pin at `coreserve v0.9.0` | `internal/cloudread/grants_pin_test.go` |
+| 19-file upstream SHA-256 census pin at `coreserve v0.9.1` | `internal/cloudread/grants_pin_test.go` |
 | Live PG 18 role probe, column necessity sweep, write/superuser/read-only refusals | `internal/cloudread/probe_live_test.go` (`live-postgres` CI) |
 | Boot wirers, single shared pool across 4 flags, strict readiness guards, profile/DSN/graph/budget refusals, `#204` SSM bounds allowlist parity | `cmd/eshu-api/cloud_boot_test.go` |
 | Differential parity across `#202,#203,#204,#370` (200, 400, 503 unset SSM bounds, HEAD, `/api/v1/`, trailing-slash 404, plain + envelope) | `api/cloud_parity_test.go` |

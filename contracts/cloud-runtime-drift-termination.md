@@ -42,10 +42,14 @@ only from the findings leg.
 ## Serving
 
 - Shared-key (`AllScopes`) callers terminate on the native lane:
-  the family authorizer (`authorizeDriftSharedKey`) runs first, then
-  the call crosses the versioned port transport (`forwardToCore` on
-  the native lane) with method, path, query, body, negotiation
-  headers, and credential intact; core bytes come back unmodified.
+  with dark compute flags at their default OFF state, the family authorizer
+  (`authorizeDriftSharedKey`) runs first, then the call crosses the
+  versioned port transport (`forwardToCore` on the native lane) with
+  method, path, query, body, negotiation headers, and credential intact;
+  core bytes come back unmodified. When `ESHU_API_CLOUD_RUNTIME_DRIFT_COMPUTE`
+  is ON (`POST /api/v0/cloud/runtime-drift/findings`, `#370`), shared-key
+  calls serve locally through the pinned `coreserve` mux with zero
+  core-origin calls (see `contracts/cloud-compute.md`).
   Byte parity with the generic relay is pinned by
   `TestDriftTerminatedMatchesRelayByteForByte` across the
   fragment's documented outcomes (200 found and scoped-empty zero

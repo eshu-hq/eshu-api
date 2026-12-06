@@ -4,15 +4,16 @@ Census and architecture record for the four `cloud` family routes
 (`eshu-hq/eshu-api#202`, `#203`, `#204`, `#370`; epic `#69`), taken
 against Wave 1 HEAD `d8348dbc`.
 
-Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.0`,
-`github.com/eshu-hq/eshu/go` `v0.0.0-20261205165236-2a7f38a1b7d7`.
+Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.1`,
+`github.com/eshu-hq/eshu/go` `v0.0.0-20261205232949-4670f146b535`
+(re-pinned from `v0.9.0` / `2a7f38a1b7d7` with zero SQL or grant deltas).
 Upstream paths below (`pin:`) are under `internal/` of that module unless
 noted otherwise.
 
 ## Route classification
 
 All four routes are pure reads already mounted by
-`coreserve.NewCoreServeMux` at `v0.9.0` (zero upstream release needed):
+`coreserve.NewCoreServeMux` at `v0.9.1` (zero upstream release needed):
 zero writes, zero transactions, zero audit appends, and zero work-item
 claims.
 
@@ -43,7 +44,7 @@ claims.
     4 tables and `pg_catalog.jsonb` on `fact_records.payload` and
     `graph_node_owner.winning_row`.
   - Digest-pinned source test (`internal/cloudread/grants_pin_test.go`)
-    over `coreserve v0.9.0`, `eshu/go v0.0.0-20261205165236-2a7f38a1b7d7`,
+    over `coreserve v0.9.1`, `eshu/go v0.0.0-20261205232949-4670f146b535`,
     and SHA-256 of all 19 censused upstream handler/SQL/serve/migration
     files.
 - **Shared per-`*boot` weak-memoized runtime (`cmd/eshu-api/cloud_boot.go`):**
