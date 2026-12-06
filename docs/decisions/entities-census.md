@@ -1,0 +1,107 @@
+# Entities family read census (`eshu-hq/eshu-api#220`, `#408`, epic `#69`)
+
+P0 record and binding `arbiter-eshu` rulings for
+`GET /api/v0/entities/{entity_id}/context` (`#220`) and
+`POST /api/v0/entities/resolve` (`#408`), taken against `eshu-api`
+`HEAD` `bb1affed`. Both routes reside in frozen `entityWave`
+(`api/entity_wave.go:103-104`) behind `entityReadGate`
+(`api/entity_terminate.go:116-148`) and `entityWaveTerminal`
+(`api/wave_compute_terminal.go:18-24`).
+
+Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.0`,
+`github.com/eshu-hq/eshu/go` `v0.0.0-20261205165236-2a7f38a1b7d7`.
+Upstream paths below (`pin:`) are under that `eshu/go` module unless
+noted otherwise.
+
+## 1. Upstream handler & pure read-only proof
+
+`coreserve.NewCoreServeMux` (`pin: internal/query/serve_router.go:159-170`)
+wires `Entities: &EntityHandler{GraphBackend: deps.GraphBackend, Neo4j: graphReader, Content: contentReader, CICDRunCorrelations: ..., ContainerImageIdentities: ..., SBOMAttachments: ..., Profile: profile, Logger: logger, Instruments: instruments, ContentRelationships: fallback.Builder{}}`.
+`internal/query/entity/handler.go:61-71` mounts `POST /api/v0/entities/resolve`
+(`#408`) and `GET /api/v0/entities/{entity_id}/context` (`#220`).
+
+- Zero SQL writes, zero explicit transactions, zero audit appends, zero env reads.
+- Zero calls to `CICDRunCorrelations`, `ContainerImageIdentities`, or
+  `SBOMAttachments` from `#220` or `#408` (those stores serve workload/service
+  story and investigation routes only).
+- `fallback.Builder{}` (`pin: internal/query/entity/content/fallback/builder.go:1-50`)
+  implements `querycontract.ContentRelationshipReader` and invokes ONLY
+  `SearchEntitiesByName`, `SearchEntitiesReferencingComponent`, `ListRepoFiles`,
+  and `ListRepoEntitiesByType` (never `GetFileContent` or `SearchFileContent*`).
+
+## 2. Binding `arbiter-eshu` rulings
+
+1. **Dedicated `internal/entityread` APPROVED (reusing `servicesread` REJECTED):**
+   - `servicesread` grants 135 columns across 13 tables including raw source
+     blobs (`content_files.content`); `#220` + `#408` need only **4 tables /
+     22 columns + 2 readiness functions** (113 fewer columns, omitting
+     `content_files.content` and 9 whole tables).
+   - Role: `eshu_api_entity_read`, `DSNEnv = "ESHU_API_ENTITY_READ_DSN"`,
+     `MaxConnsEnv = "ESHU_API_ENTITY_READ_MAX_CONNS"`, `DefaultMaxConns = 2`,
+     `MinMaxConns = 2`, `PoolName = "entity_read"`,
+     `ReadSpanName = "entity read"`, primary-pinned via
+     `adminwrite.OpenPinnedWith` + `codeflowread.WrapConnectorWithName`.
+   - `poolbudget`: authorized as part of the 23 -> 27 expansion (`+2` via
+     `EntityReadConns = 2`; combined `PrimaryDefaultDemand() = 81 <= 124` on
+     1+1 ops-qa and `<= 82` on 2+1).
+   - Note on `ops-qa` state (`iac-eks-eshu` `origin/main`): `eshu_api_services_read`
+     is not provisioned on `ops-qa` yet either; `eshu_api_entity_read` will be
+     provisioned independently in Wave 3.
+2. **`internal/graphread/cypher_scan.go` `CALL () {` extension APPROVED:**
+   - `#220` (`pin: internal/query/entity/context_anchor_neo4j.go:154`) emits
+     Cypher 5 empty-variable-scope subquery `CALL () { ... UNION ... }`
+     (verified compatible with `ops-qa` `neo4j:2026.08.1-community`).
+   - Current `callIsSubquery` (`internal/graphread/cypher_scan.go:159-173`)
+     rejects `CALL () {` because it expects `{` immediately after `CALL`.
+   - Extend `callIsSubquery` strictly to accept `CALL` followed by ASCII
+     whitespace, `'('`, ASCII whitespace, `')'`, ASCII whitespace, `'{'`
+     (after `stripCypherLiterals`), continuing to reject `CALL <proc>`,
+     `CALL (x) {`, `CALL (*) {`, `CALL ()` without `'{'`, and any write
+     keyword inside `{ ... }`.
+3. **Mandatory dual-store `503`:** Build the `entities` library mux ONLY when
+   `graphReady && dbReady` and fail closed locally with `503` (no `Retry-After`)
+   unless `s.core != nil && lane.library != nil && lane.graphReady && lane.dbReady`,
+   preventing upstream's silent nil-Neo4j / nil-Content fallback behavior.
+4. **Routing & mux deps:** Add `case entityResolvePath, entityContextPath: return s.serveEntitiesRouted`
+   to `entityWaveTerminal` (`api/wave_compute_terminal.go:18-24`) behind dark
+   flag `ESHU_API_ENTITIES_COMPUTE` (`api/entities_compute.go`), leaving
+   `entityWave` frozen and leaving workload context/story, investigations, and
+   `#280` untouched on `serveEntityTerminated`. Wire `ScopedTokenResolver: nil`,
+   `GovernanceAudit: nil`, `Getenv: func(string) string { return "" }`,
+   `GraphBackend: coreserve.GraphBackendNeo4j`, `Profile: "production"` (with
+   `ESHU_QUERY_PROFILE` check), `ForEntitiesLane()` / `WithCoreCallerDeadline()`,
+   and `30s` request budget.
+
+## 3. PostgreSQL grant manifest (4 tables, 22 columns, 2 readiness functions)
+
+- Schema: `USAGE` on `public`
+- `public.content_entities` (10): `end_line, entity_id, entity_name, entity_type, language, metadata, relative_path, repo_id, source_cache, start_line`
+- `public.content_files` (7 — explicitly omits `content` and `content_lower`): `artifact_type, commit_sha, content_hash, language, line_count, relative_path, repo_id`
+- `public.content_substring_index_state` (2): `singleton, state`
+- `public.ingestion_scopes` (3): `payload, scope_id, scope_kind` (`payload` probed as `pg_catalog.jsonb`)
+- SQL functions (`EXECUTE` + readiness `Probe`):
+  - `public.eshu_content_substring_indexes_valid()` (`135_content_files_relative_path_trgm_index_lifecycle.sql`)
+  - `public.eshu_require_content_substring_indexes_ready()` (`057_content_substring_index_state.sql`)
+- Migrations (`pin: internal/storage/postgres/migrations/`): `001_ingestion_scopes.sql`, `004_content_store.sql`, `057_content_substring_index_state.sql`, `135_content_files_relative_path_trgm_index_lifecycle.sql`.
+
+## 4. Neo4j Cypher census (read-only)
+
+1. `#220` primary anchor & context read (`context_anchor_neo4j.go:124-193`, `context_handler.go:306-357`): `CALL () { MATCH ... UNION MATCH ... } WITH e ... OPTIONAL MATCH ... RETURN ...`.
+2. `#408` repo identity hydration (`selector/entity_repo_identity.go:74-85`): `UNWIND ... MATCH (e) ... OPTIONAL MATCH ... RETURN ...`.
+3. `#220`/`#408` repo selector fallback (`selector/selector.go:224-264`): `MATCH (r:Repository) ... RETURN ...`.
+4. `#408` workload resolution (`resolve_workload_query.go:15-73`): `MATCH (w:Workload) ... RETURN ...`.
+5. `#408` name-first fan-out (`resolve_namefirst.go:43-80`): `Repository` + `Workload` + `Package` reads.
+6. `#408` repo-scoped entity resolution (`entity/handler.go:105-141`): `MATCH (r:Repository {id: $repo_id})-[:REPO_CONTAINS]->(f:File)-[:CONTAINS]->(e) ... RETURN ...`.
+
+## 5. Digest pin set (`internal/entityread/grants_pin_test.go`)
+
+Pin `coreserve v0.9.0`, `eshu/go v0.0.0-20261205165236-2a7f38a1b7d7`, and
+SHA-256 digests of the 4 migrations, `serve_router.go`, 4 `querycontract`
+files, 16 `internal/query/entity/` + `fallback/` + `selector/` files, 8
+`content_reader*` / `elixir_semantic_types.go` files, and
+`internal/content/artifacts/statements.go` (34 files total).
+
+## 6. Rollback
+
+Unset `ESHU_API_ENTITIES_COMPUTE`; both routes return to `serveEntityTerminated`
+with zero DB/schema migration.
