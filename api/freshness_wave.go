@@ -17,8 +17,8 @@ import (
 // lives in freshness_terminate.go; the proofs in
 // freshness_conformance_test.go and the per-family suites.
 //
-// Production binding (carried from the D0 shim proof via the D2/D4/D6
-// waves): dest owns each route (caller gate, family authorizer,
+// Production binding (flag OFF, carried from the D0 shim proof via the
+// D2/D4/D6 waves): dest owns each route (caller gate, family authorizer,
 // response mapping) and calls the versioned core read API as its port
 // transport — the shared-key credential and negotiation headers
 // forwarded, no retry, no table/queue handles dest-side. Authz stays
@@ -26,15 +26,22 @@ import (
 // identity it can construct and core re-judges every forwarded call as
 // backstop (tenant scope, permission catalog, governance mode — which
 // is also where the live 403s and mode-dependent denials come from).
-// The contract record is contracts/freshness-wave.md.
+// With ESHU_API_FRESHNESS_COMPUTE on (flag ON), dest opens the read-only
+// primary-pinned internal/freshnessread PostgreSQL pool and serves the
+// pinned coreserve mux locally for shared-key callers with zero core
+// HTTP calls (so core does not re-judge shared-key calls; foreign
+// credentials still relay to core). The contract record is
+// contracts/freshness-wave.md.
 //
 // Transport pin: FreshnessReadAdmission v0 (contracts/upstream/
 // freshness_read_admission_contract_test.go at the Wave-1 merge SHA)
 // covers all 3 wave rows — every row admits through its re-declared
 // port method over the guarded read port. The minting rule forbids
-// inventing pins beyond it; the ledger, summary-reader, and snapshot
-// legs stay out per the pin record and stay relay with the reason
-// disclosed per route in the contract.
+// inventing pins beyond it; under flag OFF the ledger leg stays on
+// core's behavior (and under flag ON is gated by the allowlisted
+// ESHU_CHANGED_SINCE_LEDGER_READ_ENABLED env var), while the
+// summary-reader and snapshot legs stay out per the pin record with the
+// reason disclosed per route in the contract.
 //
 // D-wave satellite serve kind. Every Wave-1 route is wave-gated:
 // shared-key callers terminate, unresolvable credential classes relay

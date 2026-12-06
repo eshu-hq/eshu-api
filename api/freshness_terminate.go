@@ -34,12 +34,14 @@ import (
 // authorizeFreshnessSharedKey reports whether an identity carrying
 // allScopes may terminate a Wave-1 read natively. The only identity
 // dest can construct today is the shared-key holder, which core maps
-// to AllScopes, so the wave gate passes true and core re-judges every
-// forwarded call as backstop (tenant scope, permission catalog,
-// governance mode — which is also where the live 403s and
-// mode-dependent denials come from). The false branch is the hookup
-// point for the day dest gains a scoped/session resolver; until then
-// it stays a plain deny (no invented reason codes, no audit
+// to AllScopes, so the wave gate passes true; under flag OFF core
+// re-judges every forwarded call as backstop (tenant scope, permission
+// catalog, governance mode — which is also where the live 403s and
+// mode-dependent denials come from), while under flag ON
+// (ESHU_API_FRESHNESS_COMPUTE) the local coreserve mux enforces the
+// shared key and governance with zero core calls. The false branch is
+// the hookup point for the day dest gains a scoped/session resolver;
+// until then it stays a plain deny (no invented reason codes, no audit
 // widening). One shared authorizer covers all 3 Wave-1 routes: they
 // share the shared-key trust root until D8 resolves per-class
 // handling, and the contract record
