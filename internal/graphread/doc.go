@@ -193,10 +193,15 @@
 // GET /api/v0/workloads/{workload_id}/context under
 // ESHU_API_WORKLOADS_CONTEXT_COMPUTE (eshu-hq/eshu-api#314) and GET
 // /api/v0/workloads/{workload_id}/story under
-// ESHU_API_WORKLOADS_STORY_COMPUTE (eshu-hq/eshu-api#315). All 16
-// reachable read-only MATCH ... RETURN statements (workload lookup by id
-// or workload: candidate ladder, repository access, runtime/platform
-// topology, and service enrichment reads) run through
+// ESHU_API_WORKLOADS_STORY_COMPUTE (eshu-hq/eshu-api#315). All 20
+// reachable read-only Cypher statement templates (21 MATCH clauses
+// including the two-arm UNION in QueryRelatedRepositoryArtifactSources,
+// plus the OPTIONAL MATCH on the workload: handle lookup: exact id and
+// handle candidate lookup, repository access, runtime/platform topology,
+// repo dependencies/infrastructure/API surface/deployment evidence,
+// provisioning candidates, consumer name backfill, materialized and
+// uncorrelated cloud resources, three-query ingress posture, doc
+// overview, and related artifact sources) run through
 // QueryRunner.WithCoreCallerDeadline behind the runtime write-token
 // scanner below and join the recorded-statement scanner corpus in
 // api/workloads_compute_test.go. Dark merge needs no live consent (flag
