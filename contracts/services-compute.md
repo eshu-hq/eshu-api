@@ -145,5 +145,6 @@ Before turning `ESHU_API_SERVICES_COMPUTE` or `ESHU_API_SERVICE_INTELLIGENCE_REP
    / `eshu_dp_auth_identity_store_unavailable_total`, matching
    `ESHU_QUERY_PROFILE` and `ESHU_API_V0_SUNSET_DATE`).
 4. Capture a flag-ON live proof confirming zero core-origin calls plus
-   `eshu-api` PostgreSQL (`"services read"`, and `"supply-chain read"`
-   for `#280`) and graph store spans.
+   `eshu-api` PostgreSQL `"services read"` spans, Neo4j graph store spans,
+   and (for `#280`) `supply_chain_read` `eshu_api_db_pool_*` gauges /
+   `eshu_dp_supply_chain_impact_read_duration_seconds` observations.

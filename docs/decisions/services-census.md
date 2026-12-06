@@ -252,5 +252,6 @@ Live-enablement blockers (dark merge is unblocked):
    `eshu_dp_auth_identity_store_unavailable_total`, and matching
    `ESHU_QUERY_PROFILE` (unset/`production`) and `ESHU_API_V0_SUNSET_DATE`.
 5. **Flag-ON live proof:** zero core-origin calls plus `eshu-api`
-   PostgreSQL (`"services read"`, and `"supply-chain read"` for `#280`)
-   and graph store spans.
+   PostgreSQL `"services read"` spans, Neo4j graph store spans, and (for
+   `#280`) `supply_chain_read` `eshu_api_db_pool_*` gauges /
+   `eshu_dp_supply_chain_impact_read_duration_seconds` observations.
