@@ -249,7 +249,19 @@ passed` / `services schema probe failed` / `services schema probe did
 not pass` and `services compute lane wired` (closed vocabularies, never
 DSNs), and reuses an earlier lane's providers (work-item evidence,
 service-catalog, Wave 2, codeowners, and compare included) before
-building its own. The shared evidence reader pool (`internal/evidenceread`,
+building its own. The shared cloud reader pool (`internal/cloudread`,
+`ESHU_API_CLOUD_READ_DSN`, opened at most once per boot via
+`cloudLaneRuntime` for Wave 2A cloud routes `#202`, `#203`, `#204`, and
+`#370`) registers as `cloud_read` (store span name `"cloud read"`,
+connect-failure counter keyed by closed `adminwrite.ConnectReason`,
+drain closer `cloud_read_pool`), adds 2 at the default ceiling via
+`reservePrimaryLinePool` as the twenty-fourth primary-line consumer,
+logs `cloud reader pool configured` and `cloud schema probe passed` /
+`cloud schema probe failed` / `cloud schema probe did not pass` (closed
+vocabularies, never DSNs), and reuses an earlier lane's providers before
+building its own; dual-store cloud lanes (`#203`, `#204`) emit Neo4j
+store spans under `"cloud graph read"` on the shared `graphread`
+`QueryRunner`. The shared evidence reader pool (`internal/evidenceread`,
 `ESHU_API_EVIDENCE_READ_DSN`, opened at most once per boot via
 `evidenceReaderFor` for consuming Wave 2 evidence and deployable-unit
 lanes) registers as `evidence_read` (store span name `"evidence read"`),
