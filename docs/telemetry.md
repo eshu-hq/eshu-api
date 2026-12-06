@@ -310,7 +310,22 @@ connections, and `81 <= 82` / 995 of 1000 on `2 + 1` replicas), logs
 passed` / `replatforming schema probe failed` / `replatforming schema
 probe did not pass` (closed vocabularies, never DSNs), and reuses an
 earlier lane's providers via `existingPostServicesTelemetry` (caching on
-`wave5Telemetry`) before building its own.
+`wave5Telemetry`) before building its own. The infra aggregate reader pool (`internal/infraread`,
+`ESHU_API_INFRA_READ_DSN`, opened at most once per boot by
+`cmd/eshu-api/infra_boot.go` when `ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE`
+(`#235`) or `ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE` (`#236`) is on
+with a shared key; never opened when only `#428` relationships and/or
+`#429` resources/search are on) registers as `infra_read` (PostgreSQL
+store span name `"infra read"`), adds 2 at the default ceiling via
+`reservePrimaryLinePool` as the twenty-sixth primary-line consumer
+(`poolbudget.InfraReadDefaultMaxConns = 2`; 26-consumer prefix `79`,
+full 27-consumer `PrimaryDefaultDemand() = 81` of `124`), logs `infra
+reader pool configured` and `infra schema probe passed` / `infra schema
+probe failed` / `infra schema probe did not pass` (closed vocabularies,
+never DSNs), and reuses an earlier lane's providers before building its
+own; all four Wave 2C infra routes (`#235`, `#236`, `#428`, `#429`) emit
+Neo4j read store spans named `"infra graph read"` over the shared
+`graphread.QueryRunner`.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity
