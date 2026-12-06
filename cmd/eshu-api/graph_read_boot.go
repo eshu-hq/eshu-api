@@ -54,7 +54,22 @@ const graphReadPoolCloser = "graph_read"
 // through ForGraphEntitiesLane (graphread.GraphEntitiesSpanName and
 // core's caller-deadline policy, on the same slots); the flag ships
 // dark by default and requires recorded owner sign-off before live
-// enablement.
+// enablement. The dual-store Wave 2D investigations lanes ask through
+// QueryRunner.WithCoreCallerDeadline().WithSpanName(...) on the same
+// slots for read-only MATCH ... RETURN queries behind graphread's
+// runtime write-token scanner (Community caveat: any Community user can
+// write, so the scanner is defense in depth only):
+// ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE (eshu-hq/eshu-api#242,
+// GET /api/v0/investigations/services/{service_name}, span
+// "investigations services graph read") and
+// ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE
+// (eshu-hq/eshu-api#243,
+// GET /api/v0/investigations/supply-chain/impact/packet, span
+// "investigations supply-chain graph read"). Dark merge (flags OFF)
+// needs no live consent (flag OFF reads and opens nothing); QA flag-ON
+// enablement requires recorded owner sign-off extending
+// ESHU_API_GRAPH_READ_* to #242 and #243; and production remains
+// blocked on a separate read-only Neo4j user plus production consent.
 type graphReadRuntime struct {
 	b      *boot
 	getenv func(string) string

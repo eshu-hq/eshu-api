@@ -29,10 +29,12 @@
 // ESHU_API_INFRA_RELATIONSHIPS_COMPUTE,
 // ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE,
 // ESHU_API_ECOSYSTEM_COMPUTE,
-// ESHU_API_WORKLOADS_CONTEXT_COMPUTE, and
-// ESHU_API_WORKLOADS_STORY_COMPUTE, all dark by default): with every
-// such flag off, this package is never loaded or opened, and it has zero
-// runtime effect.
+// ESHU_API_WORKLOADS_CONTEXT_COMPUTE,
+// ESHU_API_WORKLOADS_STORY_COMPUTE,
+// ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE, and
+// ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE, all dark by
+// default): with every such flag off, this package is never loaded or
+// opened, and it has zero runtime effect.
 // The delta route that mounts its runner adds request-level admission
 // and a 30 s deadline around the checker (api/delta_union_store.go);
 // the impact seam supplies its own whole-request budget
@@ -210,6 +212,35 @@
 // and #315 (production is not granted), and the Community caveat above
 // still holds (ops-prod needs its own Community user first).
 //
+// The shared credential is also wired (dark by default) for the two
+// dual-store Wave 2D investigations routes
+// (docs/decisions/investigations-census.md,
+// contracts/investigations-compute.md):
+//
+//   - ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE (eshu-hq/eshu-api#242,
+//     GET /api/v0/investigations/services/{service_name}): runs read-only
+//     MATCH ... RETURN statements (optional Repository selector lookup,
+//     Workload/WorkloadInstance resolution with DEFINES edges,
+//     repository dependencies and infrastructure, service API surface and
+//     deployment evidence, provisioning candidates/consumers,
+//     cloud-resource dependencies, and ingress posture) via
+//     QueryRunner.WithCoreCallerDeadline().WithSpanName("investigations services graph read")
+//     behind the runtime write-token scanner below.
+//   - ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE
+//     (eshu-hq/eshu-api#243,
+//     GET /api/v0/investigations/supply-chain/impact/packet): runs only
+//     the two read-only MATCH (r:Repository) ... RETURN statements for
+//     non-canonical repository_id selector fallback via
+//     QueryRunner.WithCoreCallerDeadline().WithSpanName("investigations supply-chain graph read")
+//     behind the runtime write-token scanner below.
+//
+// (#240 deployable-unit/packet and #241 drift/packet are PG-only and
+// never touch this package.) Dark merge (flags OFF) needs no live
+// consent (flag OFF opens nothing); QA flag-ON enablement requires
+// recorded owner sign-off extending ESHU_API_GRAPH_READ_* to #242 and
+// #243; and production remains blocked on a separate read-only Neo4j
+// user (Community caveat above) plus production consent.
+//
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a
 // write query submitted in read mode will be rejected." What this package
@@ -278,14 +309,16 @@
 //     through ForRuntimeDeclarationsLane, the graph-entities lane
 //     through ForGraphEntitiesLane, the Wave 2A cloud dual-store lane
 //     for #203 and #204 under the "cloud graph read" span name, the
-//     ecosystem lane through ForEcosystemLane, and the Wave 2G workloads
-//     dual-store lane for #314 and #315) is a copy over the same
-//     semaphore, so impact, repositories, findings,
-//     runtime-declarations, graph-entities, cloud ("cloud graph read"),
-//     ecosystem, and workloads statements queue on each other, and the
-//     delta-union Runner (and the status runner derived from it,
-//     Runner.StatusRunner) fails fast against all of them, inside the
-//     one per-replica cap.
+//     ecosystem lane through ForEcosystemLane, the Wave 2G workloads
+//     dual-store lane for #314 and #315, and the dual-store Wave 2D
+//     investigations lanes #242/#243 through
+//     WithCoreCallerDeadline().WithSpanName(...)) is a copy over the
+//     same semaphore, so impact, repositories, findings,
+//     runtime-declarations, graph-entities, services, cloud ("cloud
+//     graph read"), ecosystem, workloads, and investigations statements
+//     queue on each other, and the delta-union Runner (and the status
+//     runner derived from it, Runner.StatusRunner) fails fast against
+//     all of them, inside the one per-replica cap.
 //
 // # Configuration
 //

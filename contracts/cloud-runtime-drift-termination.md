@@ -49,8 +49,14 @@ only from the findings leg.
   core bytes come back unmodified. When `ESHU_API_CLOUD_RUNTIME_DRIFT_COMPUTE`
   is ON (`POST /api/v0/cloud/runtime-drift/findings`, `#370`), shared-key
   calls serve locally through the pinned `coreserve` mux with zero
-  core-origin calls (see `contracts/cloud-compute.md`).
-  Byte parity with the generic relay is pinned by
+  core-origin calls (see `contracts/cloud-compute.md`). When
+  `ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE` is ON
+  (`GET /api/v0/investigations/drift/packet`, `#241`), shared-key calls
+  serve locally via pinned `coreserve.NewCoreServeMux`
+  (`internal/findingsread`, zero core-origin calls — see
+  `contracts/investigations-compute.md`), while flag OFF stays forward
+  transport byte for byte.
+  Byte parity with the generic relay on the forward transport is pinned by
   `TestDriftTerminatedMatchesRelayByteForByte` across the
   fragment's documented outcomes (200 found and scoped-empty zero
   page, 200 built and refusal packets, 400 validation/malformed,

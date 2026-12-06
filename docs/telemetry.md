@@ -160,7 +160,8 @@ the same joint primary-line check (it validates its seven-term
 prefix; later openers extend the sum), and reuses an earlier lane's
 providers before building its own.
 The findings reader pool (findings drive PR1, any of the six findings
-compute flags on) registers as `findings_read`, adds 2 at the default
+compute flags or `ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE` (`#241`) on)
+registers as `findings_read`, adds 2 at the default
 ceiling as the twelfth term of the same joint primary-line check (51
 of 124 at full sibling defaults under the 2026-12-05 ops-qa re-census;
 its check validates that twelve-term prefix), and reuses an earlier
@@ -343,7 +344,22 @@ schema probe passed` / `cicd schema probe failed` / `cicd schema probe
 did not pass`, and `cicd compute lane wired` (closed vocabularies, never
 DSNs), and reuses an earlier lane's providers via
 `existingPostServicesTelemetry` (cached on `wave5Telemetry`) before
-building its own.
+building its own. The four Wave 2D investigations compute lanes
+(`ESHU_API_INVESTIGATIONS_DEPLOYABLE_UNIT_COMPUTE` `#240`,
+`ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE` `#241`,
+`ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` `#242`, and
+`ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE` `#243`) add zero new
+pools (`+0` primary-line demand), reusing `evidence_read` (opened when an
+evidence or `#240` compute flag is on), `findings_read` (opened when any
+findings compute flag or `ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE` `#241` is
+on), `impact_read` (opened when `ESHU_API_IMPACT_COMPUTE` or
+`ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` `#242` is on), and
+`supply_chain_read` (opened when `ESHU_API_SUPPLY_CHAIN_COMPUTE` or
+`ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE` `#243` is on)
+respectively (all preserving any prior `waveTelemetry` providers) and
+emitting graph store spans `"investigations services graph read"` (`#242`)
+and `"investigations supply-chain graph read"` (`#243`) on the shared
+`graph_read` slots semaphore.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity
@@ -969,7 +985,7 @@ three, since no request was forced.
 began), `abandoned_requests` (still running after the 5 s settle), and
 `drain_budget_ms`; the process then exits `1`. `eshu-api pool close
 timed out` (error) carries `pool` (`otel_providers`, `auth_library_pools`,
-`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `findings_read_pool`, `content_read_pool`, `search_read_pool`, `work_items_read_pool`, `service_catalog_read_pool`, `evidence_read_pool`, `infra_read_pool`, `codeowners_read_pool`, `compare_read_pool`, `services_read_pool`, `replatforming_read_pool`, `cicd_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
+`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `impact_read_pool`, `findings_read_pool`, `content_read_pool`, `search_read_pool`, `work_items_read_pool`, `service_catalog_read_pool`, `evidence_read_pool`, `infra_read_pool`, `codeowners_read_pool`, `compare_read_pool`, `services_read_pool`, `replatforming_read_pool`, `cicd_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
 within the 5 s bound. `auth_library_pools` is the auth library session,
 audit, admin read, session write, identity login, identity write, admin write, provider write, provider read, provider probe, SAML login, and OAuth login pools, opened only with `ESHU_API_AUTH_COMPUTE` on
 and one of their DSNs set; it closes last, because pools close in reverse open order and
@@ -986,8 +1002,15 @@ the code-flow reader pool, opened only when
 `ESHU_API_CODE_FLOW_PDG_SUMMARY_COMPUTE`, or
 `ESHU_API_CODE_FLOW_REACHING_DEF_COMPUTE`, or
 `ESHU_API_CODE_FLOW_TAINT_PATH_COMPUTE` is on and
-`ESHU_API_CODE_FLOW_READ_DSN` is set. `findings_read_pool` is the
-findings reader pool, opened only when a findings compute flag is on
+`ESHU_API_CODE_FLOW_READ_DSN` is set. `supply_chain_read_pool` is the
+supply-chain reader pool, opened only when `ESHU_API_SUPPLY_CHAIN_COMPUTE`
+or `ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE` (`#243`) is on
+and `ESHU_API_SUPPLY_CHAIN_READ_DSN` is set. `impact_read_pool` is the
+impact reader pool, opened only when `ESHU_API_IMPACT_COMPUTE` or
+`ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` (`#242`) is on and
+`ESHU_API_IMPACT_READ_DSN` is set. `findings_read_pool` is the
+findings reader pool, opened only when a findings compute flag or
+`ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE` (`#241`) is on
 and `ESHU_API_FINDINGS_READ_DSN` is set. `search_read_pool` is the
 semantic search reader pool, opened only when
 `ESHU_API_SEMANTIC_SEARCH_COMPUTE` is on (with valid embedder/profile,
