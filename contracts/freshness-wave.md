@@ -2,11 +2,16 @@
 
 Versioned read-termination record for the Wave-1 Freshness wave (Refs
 `eshu-hq/eshu#9669`, D13 tracker `eshu-hq/eshu#10491`, satellite
-`eshu-hq/eshu-api#72`). This lane terminates exactly the 3 Freshness
-GETs natively against the D0-proven terminated transport: dest owns
-the route (caller gate, family authorizer, response mapping) and calls
-the versioned core read API as its port transport. Dest holds no table
-or queue handle; authz stays atomic core-side.
+`eshu-hq/eshu-api#72`). With `ESHU_API_FRESHNESS_COMPUTE` off (the
+default), this lane terminates the 3 Freshness GETs natively against
+the D0-proven terminated transport: dest owns the route (caller gate,
+family authorizer, response mapping) and calls the versioned core read
+API as its port transport; dest opens no table or queue handle and
+authz stays atomic core-side. With `ESHU_API_FRESHNESS_COMPUTE` on
+(dark local compute lane, `docs/decisions/freshness-census.md`), dest
+serves shared-key calls locally over a read-only, primary-pinned
+PostgreSQL pool (`internal/freshnessread`) through the pinned
+`coreserve` mux with zero core-origin HTTP calls.
 
 Scope source: the FreshnessReadAdmission v0 pin
 (`contracts/freshness-read-admission.md` at core `51b84b2`, merge of
@@ -27,13 +32,15 @@ Transport pins:
   `ComputeServiceChangedSinceDelta`, `GET
   /api/v0/freshness/generations` through `ListGenerationLifecycle`.
 
-The minting rule forbids inventing pins beyond it: the changed-since
-link-ledger read path (`LedgerReadEnabled`, #7127 PR-3c), the
-stored-summary reader (`WithSummaryReader`, #7009), and the snapshot
+The minting rule forbids inventing pins beyond it: under flag OFF the
+changed-since link-ledger read path (`LedgerReadEnabled`, #7127 PR-3c)
+stays on core's behavior (and under flag ON is controlled via the
+allowlisted `ESHU_CHANGED_SINCE_LEDGER_READ_ENABLED` env var), while
+the stored-summary reader (`WithSummaryReader`, #7009) and the snapshot
 legs (`ReadStatusSnapshot`, `ReadStatusSnapshotFiltered`,
 `ReadRawSnapshot` — covered by `status.StatusReadAdmission` v0) stay
-explicitly out per the pin record and stay relay with the reason
-disclosed per route below.
+explicitly out per the pin record with the reason disclosed per route
+below.
 
 ## Freshness
 
@@ -63,16 +70,32 @@ terminated-vs-terminated), and this contract section with rollback.
   relays the core bytes verbatim — it never wraps a flat core answer
   into `{data, truth}`. Dest-synthesized errors stay envelope-aware
   via `writeError`.
-- Trust model: dest's only constructible identity is the shared key,
-  which core maps to AllScopes. The dest authorizer allows it; core
-  re-judges every forwarded call as backstop (tenant scope, permission
-  catalog, governance mode) — which is also where the live 403s and
-  mode-dependent denials come from. Dest adds no handler validation and
-  emits no audit: request/response semantics stay core-owned. Scoped
-  tokens receive only granted repositories and scopes per the pin
-  fragments; an ungranted selector is core's not-found, and an
-  all-scope bearer with no grant is core's 403 under hosted modes —
-  the dest gate relays those classes explicitly so core judges them.
+- Trust model (flag OFF): dest's only constructible identity is the
+  shared key, which core maps to AllScopes. The dest authorizer allows
+  it; core re-judges every forwarded call as backstop (tenant scope,
+  permission catalog, governance mode) — which is also where the live
+  403s and mode-dependent denials come from. Dest adds no handler
+  validation and emits no audit: request/response semantics stay
+  core-owned. Scoped tokens receive only granted repositories and
+  scopes per the pin fragments; an ungranted selector is core's
+  not-found, and an all-scope bearer with no grant is core's 403 under
+  hosted modes — the dest gate relays those classes explicitly so core
+  judges them.
+- Trust model (flag ON, `ESHU_API_FRESHNESS_COMPUTE=1`/`true`): dest
+  opens one read-only, primary-pinned PostgreSQL pool
+  (`internal/freshnessread`, 11 tables / 73 columns, PG 18 `pg_catalog`
+  OID probe) and executes the pinned `coreserve` mux locally for
+  shared-key callers only (enforcing the shared key and `ESHU_GOVERNANCE_*`
+  locally, with `Graph: nil` and `GovernanceAudit: nil`). Core does not
+  re-judge shared-key calls because no HTTP call is forwarded to core;
+  `freshnessGateGetenv` allowlists only
+  `ESHU_CHANGED_SINCE_LEDGER_READ_ENABLED` for ledger-read parity with
+  core. Unready or missing DB pools fail closed locally with permanent
+  `503` (no `Retry-After`), and `30s` `FreshnessRequestBudget` expiry
+  returns retryable `503` (`Retry-After: 1`). Foreign bearer tokens and
+  `eshu_session` cookies keep relaying explicitly through
+  `freshnessReadGate` so core judges them; keyless and junk-cookie
+  callers stay dest-`401` with zero core contact.
 - Reads emit no governance audit events on either path: the in-tree
   freshness handlers gate on permission features but never append, so
   there is no audit write to keep atomic; idempotency is the GET
@@ -100,11 +123,16 @@ core contact.
 
 Known divergences (disclosed, not hidden):
 
-- No Wave-1 route stays relay: all 3 pinned GETs terminate. The
-  out-of-pin legs stay out with no wire change: the changed-since
-  link-ledger read path serves ledger-off (the pin's constructor
-  default), the stored-summary reader is never acquired, and the
-  snapshot legs stay covered by `status.StatusReadAdmission` v0.
+- No Wave-1 route stays relay: all 3 pinned GETs terminate (and serve
+  locally for shared-key callers when `ESHU_API_FRESHNESS_COMPUTE` is
+  on). Under flag OFF, the out-of-pin legs stay out with no wire
+  change (the changed-since link-ledger read path stays on core's
+  behavior). Under flag ON, `freshnessGateGetenv` forwards
+  `ESHU_CHANGED_SINCE_LEDGER_READ_ENABLED` so the changed-since
+  link-ledger read path can be enabled in parity with core-api (default
+  ledger-off when unset); the stored-summary reader is never acquired,
+  and the snapshot legs stay covered by `status.StatusReadAdmission`
+  v0.
 - The earlier-lane freshness-path reads keep their own lanes and
   families and never enter this wave: `repositories/{repo_id}/freshness`
   (D4, repositories family), `documentation/evidence-packets/{packet_id}/freshness`
@@ -134,13 +162,17 @@ the only served marker stays the permanently-public login-picker entry
 
 ## Rollback
 
-Single-commit revert: remove the `s.registerFreshnessWave(mux)` call
-in `api/router.go` (with `api/freshness_wave.go`,
-`api/freshness_terminate.go`, and their tests) and the lane reverts to
-the generic byte-relay with zero state change (core untouched, no
-durable dest state, no data migration). The served spec drops the 3
-keys with the fragments; the relay legs keep serving them from core.
-Verify by re-running the lane conformance suite against the reverted
-tree: the ahead-of-relay assertions go red (routes relay again) while
-every other suite stays green. No Plan A rehearsal is consumed by this
-rollback — it restores a proxy path, not durable state.
+- Flag-ON local compute rollback: unset `ESHU_API_FRESHNESS_COMPUTE`
+  (no pool opens, no data migrates, and all 3 routes immediately return
+  byte-for-byte to the flag-OFF core-forwarding path).
+- Full wave termination revert (flag-OFF baseline): single-commit
+  revert removing `s.registerFreshnessWave(mux)` in `api/router.go`
+  (with `api/freshness_wave.go`, `api/freshness_terminate.go`, and
+  their tests) reverts to generic byte-relay with zero state change
+  (core untouched, no durable dest state, no data migration). The
+  served spec drops the 3 keys with the fragments; the relay legs keep
+  serving them from core. Verify by re-running the lane conformance
+  suite against the reverted tree: the ahead-of-relay assertions go red
+  (routes relay again) while every other suite stays green. No Plan A
+  rehearsal is consumed by this rollback — it restores a proxy path,
+  not durable state.
