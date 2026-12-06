@@ -43,11 +43,16 @@ func (s *Server) freshnessWaveTerminal(entry freshnessRoute) http.HandlerFunc {
 
 // g2WaveTerminal returns the terminal behind g2ReadGate for one G2 wave
 // entry: storeless G2 pure-compute routes (#312, #445) dispatch through
-// g2PureWaveTerminal, Wave 2 compute routes switch per request on their
-// compute flag, and every other row uses g2TerminatedHandler directly.
+// g2PureWaveTerminal, collector-extraction-readiness routes (#206, #207)
+// dispatch through collectorExtractionReadinessWaveTerminal, Wave 2 compute
+// routes switch per request on their compute flag, and every other row uses
+// g2TerminatedHandler directly.
 func (s *Server) g2WaveTerminal(entry g2Route) http.HandlerFunc {
 	if pure := s.g2PureWaveTerminal(entry); pure != nil {
 		return pure
+	}
+	if readiness := s.collectorExtractionReadinessWaveTerminal(entry); readiness != nil {
+		return readiness
 	}
 	return s.waveComputeTerminal(entry.Method, entry.Path, s.g2TerminatedHandler(entry.Path),
 		authorizeG2SharedKey, g2FamilyDenyMessage)
