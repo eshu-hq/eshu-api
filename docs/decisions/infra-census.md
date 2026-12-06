@@ -3,14 +3,14 @@
 Census and architecture record for the four Wave 2C `infra` D4-wave routes
 (`eshu-hq/eshu-api#235`, `#236`, `#428`, `#429`; epic `#69`).
 
-Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.0`,
-`github.com/eshu-hq/eshu/go` `v0.0.0-20261205165236-2a7f38a1b7d7`.
+Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.1`,
+`github.com/eshu-hq/eshu/go` `v0.0.0-20261205232949-4670f146b535`.
 Upstream paths below (`pin:`) are under `internal/` of that module unless
 noted otherwise.
 
 ## Route classification and store topology
 
-All four routes are mounted by `coreserve.NewCoreServeMux` at `v0.9.0`
+All four routes are mounted by `coreserve.NewCoreServeMux` at `v0.9.1`
 and are pure reads (zero writes, zero transactions, zero audit appends,
 zero work-item claims). They split cleanly into two runtime store classes:
 
@@ -57,7 +57,7 @@ Sibling D4 `infra` routes (`/api/v0/ecosystem/overview`,
   - Primary-pinned via `adminwrite.OpenPinnedWith` +
     `codeflowread.WrapConnectorWithName(..., ReadSpanName)`.
   - Digest-pinned source test (`internal/infraread/grants_pin_test.go`)
-    over `coreserve v0.9.0`, `eshu/go v0.0.0-20261205165236-2a7f38a1b7d7`,
+    over `coreserve v0.9.1`, `eshu/go v0.0.0-20261205232949-4670f146b535`,
     and SHA-256 of all 19 censused upstream source/migration files.
 - **`GraphDriven: false` and empty `Getenv` allowlist (`#429` safety):**
   - Both muxes pass `GraphBackend: coreserve.GraphBackendNeo4j`,
@@ -82,7 +82,7 @@ Sibling D4 `infra` routes (`/api/v0/ecosystem/overview`,
 Verified directly against `pin: storage/postgres/infra/inventory/reader.go`,
 `fence.go`, `backfill.go`, and `migrations/109_infra_resource_entities.sql`:
 
-- `ReadModelReady` (`fence.go:136-141`) executes
+- `ReadModelReady` (`fence.go:151-156`, `175`) executes
   `SELECT EXISTS (SELECT 1 FROM infra_resource_entity_backfill_markers WHERE marker_name = $1) AND NOT EXISTS (SELECT 1 FROM infra_resource_entity_dirty_repos)`.
 - `CountBuckets` (`reader.go:76-102`) and `DimensionBuckets`
   (`reader.go:105-136`) read `infra_resource_entities` with
@@ -132,7 +132,7 @@ Auth gate: untouched `d4ReadGate` (`api/d4_terminate.go`).
 | Non-key Bearer (scoped token, OIDC) | explicit relay (`viaRelay`), core judges | explicit relay (`viaRelay`), core judges |
 | Session cookie (`eshu_session`, `__Host-eshu_session`) without Bearer | explicit relay (`viaRelay`), core judges | explicit relay (`viaRelay`), core judges |
 | No credential or junk cookie | dest `401`, zero core contact | dest `401`, zero core contact |
-| Server with empty `apiKey` | dest `401`, zero core contact | dest `401`, zero core contact |
+| Server with empty `ESHU_API_KEY` | `401` externally at `d4ReadGate` (zero core contact) | `401` externally at `d4ReadGate` (zero core contact; local `503 backend_unavailable` applies only to direct terminal calls) |
 
 **`#69` shared-key identity-lookup and zero-audit carve-out:** both local
 infra muxes mount with `ScopedTokenResolver: nil` and

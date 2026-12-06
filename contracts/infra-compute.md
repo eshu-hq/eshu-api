@@ -5,7 +5,9 @@ Contract and proof summary for the four Wave 2C `infra` D4-wave routes
 census record: `docs/decisions/infra-census.md`.
 
 Status: merged dark (all four `ESHU_API_INFRA_*_COMPUTE` flags default
-OFF); live enablement gated on the prerequisites below.
+OFF); pinned to `go/coreserve v0.9.1` (parent
+`v0.0.0-20261205232949-4670f146b535`); live enablement gated on the
+prerequisites below.
 
 ## Scope
 
@@ -54,8 +56,12 @@ Sibling D4 `infra` routes (`/api/v0/ecosystem/overview`,
    - Non-key Bearer (scoped token, OIDC) and session cookies
      (`eshu_session`, `__Host-eshu_session`): explicitly relayed to core
      (`viaRelay`), never touching the local mux.
-   - Missing credential, junk cookie, or empty `ESHU_API_KEY`: dest
-     `401` with zero core contact.
+   - Missing credential or junk cookie: dest `401` with zero core
+     contact.
+   - Empty server `ESHU_API_KEY`: fails closed unwired — `401` externally
+     at `d4ReadGate` (zero core contact), with local
+     `503 backend_unavailable` (`details.reason="unconfigured"`) applying
+     only to direct terminal calls.
 6. **Request budget:** `WaveComputeRequestBudget` (`30s`). Budget expiry
    before headers are written answers retryable `503` with
    `Retry-After: 1` (`outcome="local_retryable_503"`).
@@ -81,7 +87,7 @@ Sibling D4 `infra` routes (`/api/v0/ecosystem/overview`,
 | Zero-core runtime, `DefaultTransport` tripwire, `via="native"`, `outcome="local_ok"`, `core_latency_ms=0`, auth matrix, `HEAD`, sibling isolation, budget `503` + `Retry-After: 1`, micro-benchmarks | `api/infra_zero_test.go` |
 | Differential parity across `#235,#236,#428,#429` (200 plain/envelope, 400, 404, `/api/v1/`, trailing slash, `HEAD`, real `graphread.QueryRunner` scanner zero-findings check) | `api/infra_parity_test.go` |
 | Boot wirers, all-OFF zero-touch, `#428/#429` zero-PG isolation, `#235/#236` single-pool/mux memoization, dual-store fail-closed gates, refusals, zero `fulltext.Readiness.Watch` goroutines, `"infra graph read"` span | `cmd/eshu-api/infra_boot_test.go` |
-| Least-privilege 3-table / 11-column manifest, config redaction, span emission, PG 18 OID probe unit tests, 19-file upstream SHA-256 pin lock | `internal/infraread/*_test.go` |
+| Least-privilege 3-table / 11-column manifest, config redaction, span emission, PG 18 OID probe unit tests, 19-file upstream SHA-256 pin lock at `go/coreserve v0.9.1` (`4670f146b535`) | `internal/infraread/*_test.go` |
 | Live PG 18 role probe, superuser & read-only refusals, Probe column necessity sweep, `ReadModelReady` SQL and 9-column `infra_resource_entities` grouped aggregate `SELECT` checks (`label`, `kind`, `resource_type`, `data_type`, `service_kind`, `provider`, `environment`, `resource_service`, `resource_category`) plus ungranted `repo_id` & write `42501` denials, absent/view checks | `internal/infraread.TestInfraReadProbeLive` (`live-postgres` CI) |
 
 ## Live enablement prerequisites
