@@ -227,20 +227,16 @@ func TestEvidenceReaderBootMissingAndErrorPaths(t *testing.T) {
 		}
 	})
 
-	t.Run("no waveLaneWirers registered for evidence or investigations in Wave 1", func(t *testing.T) {
+	t.Run("no waveLaneWirers registered for unwired Wave 2 lanes", func(t *testing.T) {
 		t.Parallel()
 		for _, lane := range []api.WaveComputeLane{
-			api.WaveLaneEvidenceAdmissionDecisions,
-			api.WaveLaneEvidenceBundle,
-			api.WaveLaneEvidenceRelationships,
-			api.WaveLaneEvidenceCitations,
 			api.WaveLaneInvestigationsDeployableUnit,
 			api.WaveLaneInvestigationsDrift,
 			api.WaveLaneInvestigationsServices,
 			api.WaveLaneInvestigationsSupplyChainImpact,
 		} {
 			if waveLaneWirers[lane] != nil {
-				t.Errorf("waveLaneWirers[%s] must stay nil in Wave 1", lane)
+				t.Errorf("waveLaneWirers[%s] must stay nil until its Wave 2 leaf lands", lane)
 			}
 		}
 	})

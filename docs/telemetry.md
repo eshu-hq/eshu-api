@@ -287,18 +287,21 @@ building its own; dual-store cloud lanes (`#203`, `#204`) emit Neo4j
 store spans under `"cloud graph read"` on the shared `graphread`
 `QueryRunner`. The shared evidence reader pool (`internal/evidenceread`,
 `ESHU_API_EVIDENCE_READ_DSN`, opened at most once per boot via
-`evidenceReaderFor` for consuming Wave 2 evidence and deployable-unit
-lanes) registers as `evidence_read` (store span name `"evidence read"`),
-adds 2 at the default ceiling via `reservePrimaryLinePool` as the
-twenty-fifth primary-line consumer alongside pre-allocated `cloud_read`
-(twenty-fourth, +2) and `infra_read` (twenty-sixth, +2) — bringing the
-full twenty-six-consumer `PrimaryDefaultDemand()` to 79 of 124 per
-replica (leaving 45 spare, 910 of 1000 across 1 + 1 replicas, and 989 of
-1000 across 2 + 1 replicas with 79 <= 82) — logs `evidence reader pool
-configured` and `evidence schema probe passed` / `evidence schema probe
-failed` / `evidence schema probe did not pass` (closed vocabularies,
-never DSNs), and reuses an earlier lane's providers before building its
-own. The replatforming reader pool (`ESHU_API_REPLATFORMING_COMPUTE` on
+`evidenceReaderFor` for consuming Wave 2 evidence `#221/#223/#409` and
+deployable-unit `#240` lanes) registers as `evidence_read` (store span
+name `"evidence read"`), adds 2 at the default ceiling via
+`reservePrimaryLinePool` as the twenty-fifth primary-line consumer
+alongside pre-allocated `cloud_read` (twenty-fourth, +2) and `infra_read`
+(twenty-sixth, +2) — bringing the twenty-six-consumer prefix to 79 of
+124 per replica — logs `evidence reader pool configured` and `evidence
+schema probe passed` / `evidence schema probe failed` / `evidence schema
+probe did not pass` (closed vocabularies, never DSNs), and reuses an
+earlier lane's providers before building its own. The live evidence
+bundle lane (`eshu-hq/eshu-api#222`, `ESHU_API_EVIDENCE_BUNDLE_COMPUTE`)
+opens no new reader package or `poolbudget` term; it reuses `status_read`
+(`statusReaderRuntime`, preserving `b.waveTelemetry` on lazy warm) and
+`status_graph_read` (`statusGraphRuntime`), failing closed `503` unless
+both stores are ready. The replatforming reader pool (`ESHU_API_REPLATFORMING_COMPUTE` on
 with `ESHU_API_KEY` and `ESHU_API_REPLATFORMING_READ_DSN` set)
 registers as `replatforming_read` (store span name `"replatforming
 read"`), adds 2 at the default ceiling via
