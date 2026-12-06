@@ -98,12 +98,13 @@ migration `136` are never read and stay excluded.
 ## 5. Digest pin set (`internal/freshnessread/grants_pin_test.go`)
 
 Pin `coreserve v0.9.0`, `eshu/go v0.0.0-20261205165236-2a7f38a1b7d7`, and
-SHA-256 digests of the 21 directly reachable upstream `.go` files
-(`serve_router.go`, `serve_adapters_data.go`, `handler.go`, 5 directly
-reachable `internal/query/freshness/*.go` files — or all 9 non-test files under
-a whole-package directory guard — 10 `internal/storage/postgres/*` files, 3
-`freshness/links/*.go` files) plus the 9 migrations (`001`, `002`, `003`,
-`005`, `006d`, `025`, `026`, `126`, `136`).
+SHA-256 digests of the 21 directly reachable upstream `.go` files (or 25 total
+when all 9 non-test `internal/query/freshness/*.go` files are pinned under a
+whole-package directory guard): `serve_router.go`, `serve_adapters_data.go`,
+`handler.go`, 5 directly reachable (or all 9 non-test)
+`internal/query/freshness/*.go` files, 10 `internal/storage/postgres/*` files,
+and 3 `freshness/links/*.go` files, plus the 9 migrations (`001`, `002`,
+`003`, `005`, `006d`, `025`, `026`, `126`, `136`).
 
 ## 6. Rollback
 

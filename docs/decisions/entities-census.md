@@ -55,13 +55,13 @@ wires `Entities: &EntityHandler{GraphBackend: deps.GraphBackend, Neo4j: graphRea
      (verified compatible with `ops-qa` `neo4j:2026.08.1-community`).
    - Current `callIsSubquery` (`internal/graphread/cypher_scan.go:159-173`)
      rejects `CALL () {` because it expects `{` immediately after `CALL`.
-   - Extend `callIsSubquery` strictly to accept `CALL` followed by zero or more
-     ASCII whitespace bytes (`[ \t\n\r]*`), `'('`, zero or more ASCII whitespace
-     bytes (`[ \t\n\r]*`), `')'`, zero or more ASCII whitespace bytes
-     (`[ \t\n\r]*`), and `'{'` (matching `CALL () {`, `CALL(){`, and whitespace
-     variants after `stripCypherLiterals`), continuing to reject `CALL <proc>`,
-     `CALL (x) {`, `CALL (*) {`, `CALL ()` without `'{'`, and any write
-     keyword inside `{ ... }`.
+   - Extend `callIsSubquery` so that, **in addition to** the existing plain
+     subquery form `CALL` followed by `[ \t\n\r]*` and `'{'` (preserving
+     `CALL { ... }`), it strictly accepts `CALL` followed by `[ \t\n\r]*`,
+     `'('`, `[ \t\n\r]*`, `')'`, `[ \t\n\r]*`, and `'{'` (matching `CALL () {`,
+     `CALL(){`, and whitespace variants after `stripCypherLiterals`), while
+     continuing to reject `CALL <proc>`, `CALL (x) {`, `CALL (*) {`, `CALL ()`
+     without `'{'`, and any write keyword inside `{ ... }`.
 3. **Mandatory dual-store `503`:** Build the `entities` library mux ONLY when
    `graphReady && dbReady` and fail closed locally with `503` (no `Retry-After`)
    unless `s.core != nil && lane.library != nil && lane.graphReady && lane.dbReady`,
