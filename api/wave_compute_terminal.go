@@ -25,6 +25,22 @@ func (s *Server) entityWaveTerminal(entry entityRoute) http.HandlerFunc {
 		authorizeEntitySharedKey, entityFamilyDenyMessage)
 }
 
+// compextWaveTerminal returns the terminal behind compextReadGate for one
+// frozen Wave-1b component-extension entry. By default every row dispatches
+// through serveCompextTerminated; Wave 5 local compute lanes opt in here
+// without touching the frozen compextWave table.
+func (s *Server) compextWaveTerminal(_ compextRoute) http.HandlerFunc {
+	return s.serveCompextTerminated
+}
+
+// freshnessWaveTerminal returns the terminal behind freshnessReadGate for
+// one frozen Wave-1 Freshness entry. By default every row dispatches
+// through freshnessTerminatedHandler(entry.Path); Wave 5 local compute
+// lanes opt in here without touching the frozen freshnessWave table.
+func (s *Server) freshnessWaveTerminal(entry freshnessRoute) http.HandlerFunc {
+	return s.freshnessTerminatedHandler(entry.Path)
+}
+
 // g2WaveTerminal returns the terminal behind g2ReadGate for one G2 wave
 // entry: storeless G2 pure-compute routes (#312, #445) dispatch through
 // g2PureWaveTerminal, Wave 2 compute routes switch per request on their

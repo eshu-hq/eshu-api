@@ -91,7 +91,7 @@ var freshnessWave = []freshnessRoute{
 func (s *Server) registerFreshnessWave(mux *http.ServeMux) {
 	for _, entry := range freshnessWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.freshnessReadGate(http.HandlerFunc(s.freshnessTerminatedHandler(entry.Path))))
+		gated := s.instrumented(viaNative, s.freshnessReadGate(http.HandlerFunc(s.freshnessWaveTerminal(entry))))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}

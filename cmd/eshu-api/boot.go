@@ -398,16 +398,8 @@ func (s *server) build() (*boot, error) {
 		return fail(err)
 	}
 	// The semantic search lane (#441) rides dark behind
-	// ESHU_API_SEMANTIC_SEARCH_COMPUTE; ON wires the lane, and with a
-	// valid embedder and query profile, a shared key, no
-	// provider-profiles block, and a set DSN it opens the search reader
-	// pool, the fifteenth primary-line term (validating the fifteen-term
-	// prefix), after the content reader (cmd/eshu-api/search_boot.go,
-	// cmd/eshu-api/search_reader_boot.go) and before the work-items
-	// reader (sixteenth term), service-catalog reader (seventeenth term),
-	// Wave 2's manifest (eighteenth), correlations (nineteenth), and
-	// incident (twentieth) readers via reservePrimaryLinePool, codeowners
-	// (twenty-first), and compare (twenty-second and final term).
+	// ESHU_API_SEMANTIC_SEARCH_COMPUTE (15th primary-line term;
+	// cmd/eshu-api/search_boot.go, cmd/eshu-api/search_reader_boot.go).
 	b.searchReader = newSearchReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applySemanticSearchCompute(srv, os.Getenv, s.apiKey, b.searchReader.source, buildSearchMux, s.log); err != nil {
 		return fail(err)
@@ -419,12 +411,7 @@ func (s *server) build() (*boot, error) {
 		return fail(err)
 	}
 	// The work-items evidence (#313) and service-catalog (#276) lanes ride
-	// dark behind their own flags; ON opens their dedicated reader pools
-	// as the sixteenth and seventeenth primary-line terms (validating the
-	// sixteen-term and seventeen-term prefixes) before Wave 2's manifest
-	// (eighteenth), correlations (nineteenth), and incident (twentieth)
-	// readers via reservePrimaryLinePool, the codeowners reader
-	// (twenty-first), and the compare reader (twenty-second and final).
+	// dark behind their own flags (16th and 17th primary-line terms).
 	b.workItemReader = newWorkItemReaderRuntime(b, srv, os.Getenv, s.log)
 	if err := applyWorkItemEvidenceCompute(srv, os.Getenv, s.apiKey, b.workItemReader.source, supplyChains, buildWorkItemMuxForFlag, s.log); err != nil {
 		return fail(err)
@@ -449,42 +436,10 @@ func (s *server) build() (*boot, error) {
 	}); err != nil {
 		return fail(err)
 	}
-	if err := applyG2PureComputeWith(b, srv, os.Getenv, s.apiKey, s.log); err != nil {
-		return fail(err)
-	}
-	if err := applyServiceReportComputeWith(b, srv, os.Getenv, s.apiKey, s.log); err != nil {
-		return fail(err)
-	}
-	// The capabilities lane (#197) rides dark behind its own flag. ON
-	// builds the store-free coreserve library mux over the shared
-	// scoped-token chain (zero PG, zero Neo4j, zero poolbudget cost).
-	if err := applyCapabilitiesCompute(srv, os.Getenv, s.apiKey, supplyChains, s.log); err != nil {
-		return fail(err)
-	}
-	// The Ask lane (#338) rides dark behind ESHU_API_ASK_COMPUTE with a
-	// deferred in-process handler bound to b.handler below (zero pools).
-	askDeferred := applyAskCompute(srv, os.Getenv, s.apiKey, s.log)
-	// The codeowners lane (#205, Option 3A) rides dark behind
-	// ESHU_API_CODEOWNERS_COMPUTE. ON builds the codeowners library mux
-	// only when both the shared graph source and the probed codeowners
-	// reader pool are ready; it runs after applyWaveComputeLanes so its
-	// reader pool is the twenty-first primary-line term (ahead of the
-	// twenty-second and final compare reader term; cmd/eshu-api/codeowners_boot.go,
-	// cmd/eshu-api/codeowners_reader_boot.go).
-	b.codeownersReader = newCodeownersReaderRuntime(b, srv, os.Getenv, s.log)
-	if err := applyCodeownersCompute(srv, os.Getenv, s.apiKey, graph, b.codeownersReader.source, supplyChains, s.log); err != nil {
-		return fail(err)
-	}
-	// The compare lane (#399, Option A) rides dark behind
-	// ESHU_API_COMPARE_COMPUTE (22nd term); the services lane
-	// (#277/#278/#279/#281) rides dark behind ESHU_API_SERVICES_COMPUTE
-	// as the 23rd and final primary-line term.
-	b.compareReader = newCompareReaderRuntime(b, srv, os.Getenv, s.log)
-	if err := applyCompareCompute(srv, os.Getenv, s.apiKey, graph, b.compareReader.source, supplyChains, s.log); err != nil {
-		return fail(err)
-	}
-	b.servicesReader = newServicesReaderRuntime(b, srv, os.Getenv, s.log)
-	if err := applyServicesCompute(srv, os.Getenv, s.apiKey, graph, b.servicesReader.source, s.log); err != nil {
+	// Post-Wave-2 lanes (G2 pure, service-report, capabilities, ask,
+	// codeowners, compare, services, and Wave 5) live in wave5_boot.go.
+	askDeferred, err := s.applyPostWaveLanes(b, srv, graph, supplyChains)
+	if err != nil {
 		return fail(err)
 	}
 	if res := localAuthResolver(os.Getenv, s.apiKey); res != nil {

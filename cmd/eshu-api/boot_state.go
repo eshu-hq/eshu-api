@@ -123,6 +123,15 @@ type boot struct {
 	// by the first Wave 2 leaf when no earlier lane installed one, so
 	// subsequent Wave 2 leaves reuse it instead of installing a duplicate.
 	waveTelemetry *telemetry
+	// wave5PrimaryPools records the primary-line per-replica connection
+	// ceilings reserved by Wave 5 compute lanes (in open order after
+	// servicesReader) so each Wave 5 lane validates the full cumulative
+	// primary-line sum across all prior pools and earlier Wave 5 lanes.
+	wave5PrimaryPools []primaryLineTerm
+	// wave5Telemetry holds the lane-owned OTEL telemetry provider created
+	// by the first Wave 5 lane when no earlier lane installed one, so
+	// subsequent Wave 5 lanes reuse it instead of installing a duplicate.
+	wave5Telemetry *telemetry
 	// g2PureTel is the OTEL telemetry used by the storeless G2 local
 	// compute lanes (#312, #445), either reused from an earlier lane or
 	// owned by this boot.
