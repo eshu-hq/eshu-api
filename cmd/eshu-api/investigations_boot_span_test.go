@@ -52,8 +52,8 @@ func TestInvestigationsBootGraphSpanNamesAndCallerDeadline(t *testing.T) {
 		runner   coreserve.GraphQuery
 		wantSpan string
 	}{
-		{"#242", d242.Graph, investigationsServicesSpanName},
-		{"#243", d243.Graph, investigationsSupplyChainSpanName},
+		{"#242", d242.Graph, "investigations services graph read"},
+		{"#243", d243.Graph, "investigations supply-chain graph read"},
 	}
 
 	for _, tc := range cases {
@@ -68,8 +68,8 @@ func TestInvestigationsBootGraphSpanNamesAndCallerDeadline(t *testing.T) {
 				t.Fatalf("%s: Run = %v", tc.label, err)
 			}
 			gotSpans := spans.Snapshot()
-			if len(gotSpans) == 0 || gotSpans[0].Name != tc.wantSpan || gotSpans[0].System != storespans.StoreSystemNeo4j {
-				t.Fatalf("%s: spans = %+v, want %q neo4j span", tc.label, gotSpans, tc.wantSpan)
+			if len(gotSpans) != 1 || gotSpans[0].Name != tc.wantSpan || gotSpans[0].System != storespans.StoreSystemNeo4j || gotSpans[0].Operation != storespans.StoreOpRead {
+				t.Fatalf("%s: spans = %+v, want single %q neo4j read span", tc.label, gotSpans, tc.wantSpan)
 			}
 
 			expiredCtx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
