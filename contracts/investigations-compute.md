@@ -79,15 +79,22 @@ are modified, and `+0` new primary-line `poolbudget` terms are added.
      error (`401` + denial row), and shared key also issued as a scoped
      token.
 7. **Graph-read consent scope (`#242`, `#243`):**
-   - Shared `ESHU_API_GRAPH_READ_*` consent covers **the QA environment**
-     only; production is not granted.
+   - `#240` and `#241` are PG-only and never touch `ESHU_API_GRAPH_READ_*`.
+   - Dark merge (flags OFF) of `#242` and `#243` needs no live consent
+     (flag OFF opens nothing).
+   - QA flag-ON enablement requires recorded owner sign-off extending the
+     shared `ESHU_API_GRAPH_READ_*` credential to `#242` and `#243`
+     (`internal/graphread/doc.go`).
+   - Production remains blocked on a separate read-only Neo4j user
+     (Community Edition has no roles, so any user can write) plus
+     recorded production consent.
 8. **Rollback:** unset the flag(s). No data migrates.
 
 ## Proof coverage
 
 | Guarantee | Test |
 |---|---|
-| Init registration, all-OFF opens nothing, invalid `ESHU_QUERY_PROFILE` refusal, missing `apiKey`/reader/graph fail-closed 503 with zero core calls and zero `#240`/`#241` nil panics, `#243` allowlist, lazy primary-line overflow refusal across all 4 routes | `cmd/eshu-api/investigations_boot_test.go` |
+| Init registration, all-OFF opens nothing, invalid `ESHU_QUERY_PROFILE` refusal, missing `apiKey`/reader/graph fail-closed 503 with zero core calls and zero `#240`/`#241` nil panics, invalid/absent graph config refuses/skips before opening PG (`opens=0`), `#243` allowlist, lazy primary-line overflow refusal across all 4 routes | `cmd/eshu-api/investigations_boot_test.go` |
 | Differential parity across `#240,#241,#242,#243` (200, 400, 404, `/api/v1/`, trailing-slash 404, `HEAD`, plain + envelope), `via="native"` / `outcome="local_ok"` / `core_latency_ms=0`, micro-benchmark | `api/investigations_parity_test.go` |
 | Static AST zero-core (`AssertNoCorePath`), auth matrix (`401` keyless/junk/empty key, foreign bearer & session cookie relay), budget-expiry `503` + `Retry-After: 1`, `http.DefaultTransport` tripwire | `api/investigations_zero_test.go` |
 | Wave seam flags, auth gates, and untouched sibling isolation | `api/wave_compute_goal69_test.go` |
@@ -108,5 +115,7 @@ environment:
    token table and `ESHU_SCOPED_TOKENS_FILE`, alerting is active on
    `DecisionUnavailable` / `eshu_dp_auth_identity_store_unavailable_total`,
    and the `#69` carve-out is accepted.
-4. Keep `#242` and `#243` scoped to **the QA environment** until
-   production graph-read consent and dedicated credentials are granted.
+4. Record owner sign-off extending the shared `ESHU_API_GRAPH_READ_*`
+   credential to `#242` and `#243` (`internal/graphread/doc.go`) before
+   any QA flag-ON enablement; production remains blocked on a separate
+   read-only Neo4j user plus recorded production consent.

@@ -255,10 +255,27 @@ func TestInvestigationsBootFailClosed503ZeroCoreCalls(t *testing.T) {
 			if h, m, err := w(waveLaneBootDeps{APIKey: "k", Getenv: readyGraphEnv}); err != nil || h != nil || len(m) != 1 {
 				t.Fatalf("%s nil graph = (%v, %v, %v), want missing", lane, h, m, err)
 			}
-			// Invalid graph config -> error.
-			badGraph := newGraphReadRuntime(&boot{}, bootEnv(map[string]string{graphread.EnvURI: ":::bad"}))
-			if _, _, err := w(waveLaneBootDeps{APIKey: "k", Getenv: readyGraphEnv, Graph: badGraph}); err == nil {
-				t.Fatalf("%s bad graph URI must refuse boot", lane)
+			// Invalid graph URI with valid PG DSNs refuses boot without opening PG.
+			badGraphVars := investigationsReadyEnv(map[string]string{graphread.EnvURI: ":::bad"})
+			bBadGraph, srvBadGraph, gBadGraph, opensBadGraph := wireTestInvestigationsBoot(t, bootEnv(badGraphVars))
+			if _, _, err := w(waveLaneBootDeps{Boot: bBadGraph, Server: srvBadGraph, APIKey: "k", Getenv: bootEnv(badGraphVars), Graph: gBadGraph}); err == nil || opensBadGraph.Load() != 0 {
+				t.Fatalf("%s invalid graph URI = (err=%v, opens=%d), want error with 0 PG opens", lane, err, opensBadGraph.Load())
+			}
+			// Absent graph URI (all ESHU_API_GRAPH_READ_* unset) with valid PG DSNs returns missing without opening PG.
+			noGraphVars := investigationsReadyEnv(nil)
+			for _, k := range []string{graphBackendEnvVar, graphread.EnvURI, graphread.EnvUsername, graphread.EnvPassword, graphread.EnvDatabase} {
+				delete(noGraphVars, k)
+			}
+			bNoGraph, srvNoGraph, gNoGraph, opensNoGraph := wireTestInvestigationsBoot(t, bootEnv(noGraphVars))
+			if h, m, err := w(waveLaneBootDeps{Boot: bNoGraph, Server: srvNoGraph, APIKey: "k", Getenv: bootEnv(noGraphVars), Graph: gNoGraph}); err != nil || h != nil || len(m) != 1 || !strings.Contains(m[0], graphread.EnvURI) || opensNoGraph.Load() != 0 {
+				t.Fatalf("%s absent graph URI = (%v, %v, %v, opens=%d), want missing %s with 0 PG opens", lane, h, m, err, opensNoGraph.Load(), graphread.EnvURI)
+			}
+			// Absent graph URI with remaining ESHU_API_GRAPH_READ_* set and valid PG DSNs refuses boot without opening PG.
+			halfGraphVars := investigationsReadyEnv(nil)
+			delete(halfGraphVars, graphread.EnvURI)
+			bHalfGraph, srvHalfGraph, gHalfGraph, opensHalfGraph := wireTestInvestigationsBoot(t, bootEnv(halfGraphVars))
+			if _, _, err := w(waveLaneBootDeps{Boot: bHalfGraph, Server: srvHalfGraph, APIKey: "k", Getenv: bootEnv(halfGraphVars), Graph: gHalfGraph}); err == nil || opensHalfGraph.Load() != 0 {
+				t.Fatalf("%s missing graph URI with partial config = (err=%v, opens=%d), want error with 0 PG opens", lane, err, opensHalfGraph.Load())
 			}
 			// Valid graph + nil boot -> missing reader runtime.
 			goodGraph := newGraphReadRuntime(&boot{}, readyGraphEnv)

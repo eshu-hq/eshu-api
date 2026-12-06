@@ -106,11 +106,28 @@ parity with core:
 ## Graph-read consent scope (`#242`, `#243`)
 
 - `#240` and `#241` are PG-only and never touch `ESHU_API_GRAPH_READ_*`.
-- `#242` and `#243` share the `ESHU_API_GRAPH_READ_*` credential via
-  `deps.Graph` under **QA-only** consent covering **the QA environment**
-  only. Production enablement is **not granted** and requires its own
-  recorded owner sign-off and dedicated read-only graph credential before
-  any production flag flip.
+- Dark merge (flags OFF) of `#242` and `#243` needs no live consent
+  because flag OFF reads and opens nothing (`internal/graphread/doc.go`).
+- QA flag-ON enablement of `#242` and `#243` requires recorded owner
+  sign-off extending the shared `ESHU_API_GRAPH_READ_*` credential to:
+  - `#242` (`GET /api/v0/investigations/services/{service_name}`, span
+    `"investigations services graph read"`): read-only `MATCH ... RETURN`
+    Cypher queries (optional `Repository` selector lookup,
+    `Workload`/`WorkloadInstance` resolution with `DEFINES` edges,
+    repository dependencies/infrastructure, service API surface and
+    deployment evidence, provisioning candidates/consumers,
+    cloud-resource dependencies, and ingress posture) behind `graphread`'s
+    runtime write-token scanner.
+  - `#243` (`GET /api/v0/investigations/supply-chain/impact/packet`, span
+    `"investigations supply-chain graph read"`): only the two read-only
+    `MATCH (r:Repository) ... RETURN` selector-fallback queries for
+    non-canonical `repository_id` values behind `graphread`'s runtime
+    write-token scanner.
+  - Community Edition caveat: Neo4j Community has no read-only roles, so
+    any credential there can write; the runtime write-token scanner and
+    `AccessModeRead` sessions reduce accidental writes only.
+- Production remains blocked on a separate read-only Neo4j user plus
+  recorded production consent.
 
 ## Rollback and pre-live enablement checks
 
@@ -126,9 +143,11 @@ environment:
    `#241`, `eshu_api_impact_read` for `#242`, `eshu_api_supply_chain_read`
    for `#243`) holds its probed grant manifest on the primary before
    setting its DSN.
-2. **Graph consent (`#242`, `#243`):** limit live enablement to the QA
-   environment until production graph-read consent and dedicated
-   credentials are granted.
+2. **Graph consent (`#242`, `#243`):** record owner sign-off extending the
+   shared `ESHU_API_GRAPH_READ_*` credential to `#242` and `#243`
+   (`internal/graphread/doc.go`) before any QA flag-ON enablement;
+   production remains blocked on a separate read-only Neo4j user plus
+   recorded production consent.
 3. **Pre-live environment parity checks:**
    - `ESHU_QUERY_PROFILE`: unset or `"production"` on both `eshu-api` and
      `core-api`.

@@ -166,16 +166,16 @@ func TestInvestigationsDifferentialParity(t *testing.T) {
 	t.Cleanup(onHTTP.Close)
 	offHTTP := newLingerServer(t, offHandler)
 	t.Cleanup(offHTTP.Close)
-	headFetch := func(baseURL, target string) (int, http.Header, []byte) {
-		req, err := http.NewRequest(http.MethodHead, baseURL+target, nil)
+	headFetch := func(srv *httptest.Server, target string) (int, http.Header, []byte) {
+		req, err := http.NewRequest(http.MethodHead, srv.URL+target, nil)
 		if err != nil {
 			t.Fatalf("new HEAD request: %v", err)
 		}
 		req.Header.Set("Authorization", "Bearer "+skeletonTestKey)
 		req.Header.Set("X-Correlation-Id", "inv-parity-cid")
-		resp, err := onHTTP.Client().Do(req)
+		resp, err := srv.Client().Do(req)
 		if err != nil {
-			t.Fatalf("HEAD %s%s: %v", baseURL, target, err)
+			t.Fatalf("HEAD %s%s: %v", srv.URL, target, err)
 		}
 		defer func() { _ = resp.Body.Close() }()
 		body, err := io.ReadAll(resp.Body)
@@ -189,7 +189,7 @@ func TestInvestigationsDifferentialParity(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			before := coreHits.Load()
 			if tc.method == http.MethodHead {
-				onCode, onHdr, onBody := headFetch(onHTTP.URL, tc.target)
+				onCode, onHdr, onBody := headFetch(onHTTP, tc.target)
 				if onCode != tc.wantStatus || len(onBody) != 0 {
 					t.Fatalf("ON HEAD = (%d, len=%d), want (%d, 0)", onCode, len(onBody), tc.wantStatus)
 				}
@@ -197,13 +197,26 @@ func TestInvestigationsDifferentialParity(t *testing.T) {
 					t.Fatalf("ON HEAD contacted core: hits %d -> %d", before, coreHits.Load())
 				}
 				counter.AssertZero(t, tc.name)
-				offCode, offHdr, offBody := headFetch(offHTTP.URL, tc.target)
+				offCode, offHdr, offBody := headFetch(offHTTP, tc.target)
 				if coreHits.Load() != before+1 {
 					t.Fatalf("OFF HEAD core hits = %d -> %d, want +1", before, coreHits.Load())
 				}
-				if onCode != offCode || len(offBody) != 0 || onHdr.Get("Content-Type") != offHdr.Get("Content-Type") {
-					t.Fatalf("HEAD parity mismatch: ON=(%d, ct=%q) OFF=(%d, len=%d, ct=%q)",
-						onCode, onHdr.Get("Content-Type"), offCode, len(offBody), offHdr.Get("Content-Type"))
+				if onCode != offCode || len(offBody) != 0 {
+					t.Fatalf("HEAD parity mismatch: ON=%d OFF=(%d, len=%d)", onCode, offCode, len(offBody))
+				}
+				for _, hdr := range []string{"Content-Type", "Sunset", "Deprecation", "X-Correlation-ID"} {
+					if gv, wv := onHdr.Values(hdr), offHdr.Values(hdr); len(gv) == 0 || !equalStrings(gv, wv) {
+						t.Errorf("HEAD header %s: ON=%q OFF=%q", hdr, gv, wv)
+					}
+				}
+				if got := onHdr.Get("Sunset"); got != DefaultV0Sunset {
+					t.Errorf("HEAD Sunset = %q, want %q", got, DefaultV0Sunset)
+				}
+				if got := onHdr.Get("Deprecation"); got != "true" {
+					t.Errorf("HEAD Deprecation = %q, want true", got)
+				}
+				if got := onHdr.Get("X-Correlation-ID"); got != "inv-parity-cid" {
+					t.Errorf("HEAD X-Correlation-ID = %q, want inv-parity-cid", got)
 				}
 				return
 			}
