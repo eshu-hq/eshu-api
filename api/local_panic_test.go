@@ -8,22 +8,29 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 const localPanicSecretCanary = "panic-secret-body-canary-702"
 
-// TestLocalComputeLanesRecoverPanicOverHTTP pins #702 and #710:
-// when a local compute library panics before writing headers on any
-// non-content local compute lane, the server returns a 500 JSON error
-// envelope (without dropping the TCP connection), logs the panic type
-// and stack safely without echoing the panic value, and files
-// outcome="local_error" in eshu_api_dispatch_total.
+// TestLocalComputeLanesRecoverPanicOverHTTP pins #702 and #710 over HTTP
+// across eight representative non-content local compute lanes
+// (repositories, impact, status, code flow, wave compute, admin mutation,
+// auth library, and supply chain): a pre-write library panic returns a
+// 500 JSON error envelope (without dropping the TCP connection), logs
+// panic_type and stack without echoing the panic value, and files
+// outcome="local_error". TestAllLocalComputeServeFunctionsWrapPanicRecovery
+// below structurally pins containment across every local serve function
+// in package api.
 func TestLocalComputeLanesRecoverPanicOverHTTP(t *testing.T) {
 	t.Parallel()
 
@@ -263,4 +270,66 @@ func TestLocalPanicRecoveryEdges(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestAllLocalComputeServeFunctionsWrapPanicRecovery structurally guards
+// #702 across every non-test file in package api: any function whose name
+// contains "local" (case-insensitive) and directly invokes ServeHTTP must
+// wrap that call in one of the approved panic containment helpers.
+func TestAllLocalComputeServeFunctionsWrapPanicRecovery(t *testing.T) {
+	t.Parallel()
+
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatalf("glob api/*.go: %v", err)
+	}
+	fset := token.NewFileSet()
+	checked := 0
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		file, parseErr := parser.ParseFile(fset, path, nil, 0)
+		if parseErr != nil {
+			t.Fatalf("parse %s: %v", path, parseErr)
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil || !strings.Contains(strings.ToLower(fn.Name.Name), "local") {
+				continue
+			}
+			callsServeHTTP := false
+			hasContainment := false
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				call, isCall := n.(*ast.CallExpr)
+				if !isCall {
+					return true
+				}
+				switch fun := call.Fun.(type) {
+				case *ast.SelectorExpr:
+					switch fun.Sel.Name {
+					case "ServeHTTP":
+						callsServeHTTP = true
+					case "callLocalWithPanicRecovery", "containContentPanic", "callLibraryWithPanicContainment", "serveContentLibrary":
+						hasContainment = true
+					}
+				case *ast.Ident:
+					switch fun.Name {
+					case "containContentPanic", "callLibraryWithPanicContainment":
+						hasContainment = true
+					}
+				}
+				return true
+			})
+			if callsServeHTTP {
+				checked++
+				if !hasContainment {
+					t.Errorf("%s:%s invokes ServeHTTP without panic containment wrapper (#702)", path, fn.Name.Name)
+				}
+			}
+		}
+	}
+	if checked < 25 {
+		t.Fatalf("expected at least 25 local ServeHTTP functions, scanned %d", checked)
+	}
 }
