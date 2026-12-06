@@ -174,12 +174,33 @@ five of the six routes when it is on: `GET /api/v0/iac/resources`,
 `POST /api/v0/iac/management-status`,
 `POST /api/v0/iac/management-status/explain`, and
 `POST /api/v0/iac/terraform-import-plan/candidates` stop forwarding and
-are served locally by the pinned coreserve library mux (v0.8.2) over
+are served locally by the pinned coreserve library mux (v0.9.3) over
 the shared findings reader pool (`internal/findingsread`, column-level
 SELECT grants in `grants_iac.go`) and, for resources only, the shared
-graph `QueryRunner` (`internal/graphread`). `POST /api/v0/iac/dead`
-keeps the write-through forward and its content reads stay core-side
-until its own leaf flips it behind `ESHU_API_IAC_DEAD_COMPUTE`.
+graph `QueryRunner` (`internal/graphread`).
+
+`ESHU_API_IAC_DEAD_COMPUTE` (dark by default, read once at boot;
+eshu-hq/eshu-api#410; gate `docs/decisions/iac-census-dead-gate.md`)
+flips `POST /api/v0/iac/dead` (and `/api/v1/iac/dead`) independently to
+the same pinned coreserve v0.9.3 library mux (parent `17d640193f8d`,
+`#12198` streaming dead-IaC reachability) over the shared findings
+reader pool (`iacGrants` 43 columns across 8 tables / `Grants()` union
+47 columns across 8 tables: adding `iac_reachability_rows` 13 cols,
+`content_files.{content,relative_path,repo_id}` ONLY via
+`ListRepoFilePaths`/`GetFileBodies`, and
+`ingestion_scopes.{payload,scope_kind}`), PG-only (`needsGraph=false`,
+zero Neo4j contact). G1–G8 passed at `go/coreserve v0.9.3` with
+`ESHU_API_FINDINGS_READ_MAX_CONNS >= 4` (`Arbiter-410-Lift-Defer`,
+staging-ready: G5 peak RSS `0.167 GiB` at `16x R=3` and `0.288 GiB` at
+`16x R=10 <= 1.5 GiB`; at `MAX_CONNS=4`, G2 victim p95
+`1.062x–1.127x` at `N=1,2` and `1.351x–1.383x` at `N=4 <= 1.50x`, G3
+wait `0.020x–0.209x <= 0.50x`, G4 `0` errors across `1,178,805` victim
+and `1,745` dead requests, G6 cancel `30–38 µs` / `0` extra statements,
+G7 CPU `<= 201 ms`, G8 `584 <= 600` statements). `cmd/eshu-api` enforces
+`ESHU_API_FINDINGS_READ_MAX_CONNS >= 4` at boot when
+`ESHU_API_IAC_DEAD_COMPUTE` is on and `ESHU_API_FINDINGS_READ_DSN` is
+configured; an unset DSN still boots degraded (`db_ready=false`) and
+serves local `503`.
 
 - Selector: one case per route in `api/findings_iac.go`
   (`iacTerminal`). `iacWriteThrough` hands the request to it on the
@@ -190,7 +211,7 @@ until its own leaf flips it behind `ESHU_API_IAC_DEAD_COMPUTE`.
   sees them.
 - HEAD rides the GET pattern: Go's `ServeMux` matches HEAD to a
   `GET ...` registration, so the resources flag switch serves HEAD too;
-  the four POST registrations never match HEAD. With the flag on, a
+  the five POST registrations never match HEAD. With the flag on, a
   shared-key HEAD on resources is answered locally with the GET's
   status, an empty body, and zero core calls. One framing difference
   from the flag-off forward: the local answer carries `Content-Length`
@@ -220,14 +241,17 @@ until its own leaf flips it behind `ESHU_API_IAC_DEAD_COMPUTE`.
   these routes; the scoped-grant handler branches stay unreachable.
 - Readiness: the seam answers the local not-configured 503 before the
   library whenever the findings reader was not probed compatible (a
-  nil-DB library panics on four of these routes), and on resources
+  nil-DB library panics on five of these routes), and on resources
   whenever the graph was not opened. ON never falls back to core.
-- What the destination now reads directly: the `Run`,
-  `SearchActive`, `Summary`, `ListUnmanagedCloudResources`, and
-  `CountUnmanagedCloudResources` legs of the pins above, through the
-  library's own stores. The contract shapes are unchanged; only the
-  host serving them moves. Rollback is the flag: off restores the
-  forward, with no data migration.
+- What the destination now reads directly: under `ESHU_API_IAC_COMPUTE`,
+  the `Run`, `SearchActive`, `Summary`, `ListUnmanagedCloudResources`, and
+  `CountUnmanagedCloudResources` legs; under `ESHU_API_IAC_DEAD_COMPUTE`,
+  `ListLatestCleanupFindings`, `CountLatestCleanupFindings`,
+  `HasLatestRows`, `ListRepositories`, `MatchRepositories`, and the
+  streaming `ListRepoFilePaths` + `GetFileBodies` fallback (reading only
+  `content_files.{content,relative_path,repo_id}`). The contract shapes
+  are unchanged; only the host serving them moves. Rollback is the flag:
+  off restores the forward, with no data migration.
 - Proof: `api/iac_compute_zero_test.go` (zero-core claims, auth gate,
   readiness 503s, tripwire), `api/iac_compute_parity_test.go`
   (differential parity against the standalone library and the OFF
@@ -245,7 +269,14 @@ until its own leaf flips it behind `ESHU_API_IAC_DEAD_COMPUTE`.
   and `cmd/eshu-api/findings_iac_combined_live_test.go`
   (`TestIaCResourcesCombinedLive`: the real boot against PostgreSQL as
   the least-privilege role and Community Neo4j, in the dual-store
-  live-impact job).
+  live-impact job), `api/iac_dead_compute_test.go` (#410 flag
+  isolation, zero-core claims, auth gate, readiness 503s, graph
+  independence, `/api/v1/iac/dead` alias, materialized and
+  content-fallback differential parity), and
+  `cmd/eshu-api/findings_iac_dead_live_test.go` (`TestIaCDeadLive`:
+  PG-only live proof in `live-postgres`, `MAX_CONNS >= 4` boot
+  enforcement, and `42501` denial on the 6 ungranted `content_files`
+  columns).
 
 ## Enforcement
 

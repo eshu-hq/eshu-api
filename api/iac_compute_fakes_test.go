@@ -39,6 +39,24 @@ import (
 // generation_id).
 type iacFakeCandidate struct{ id, name, gen string }
 
+// iacFakeDeadRow is one materialized iac_reachability_rows record.
+type iacFakeDeadRow struct {
+	scopeID, genID, repoID, family, artifactPath, artifactName string
+	reachability, finding                                      string
+	confidence                                                 float64
+	evidence, limitations                                      string
+}
+
+// iacFakeDeadRepo is one repository catalog entry in ingestion_scopes.
+type iacFakeDeadRepo struct {
+	id, name, slug, scopeID string
+}
+
+// iacFakeDeadFile is one content_files row (repo_id, relative_path, content).
+type iacFakeDeadFile struct {
+	path, content string
+}
+
 // iacFakeDB is the scripted database behind the library mux.
 type iacFakeDB struct {
 	// ready is the read-model readiness answer.
@@ -47,6 +65,14 @@ type iacFakeDB struct {
 	candidates []iacFakeCandidate
 	// drift answers the drift list; its length is the drift count.
 	drift []string
+	// hasDeadRows answers HasLatestRows on iac_reachability_rows.
+	hasDeadRows bool
+	// deadRows answers Count/ListLatestCleanupFindings.
+	deadRows []iacFakeDeadRow
+	// deadRepos answers ListRepositories and MatchRepositories.
+	deadRepos []iacFakeDeadRepo
+	// deadFiles answers ListRepoFilePaths and GetFileBodies keyed by repo_id.
+	deadFiles map[string][]iacFakeDeadFile
 	// fail fails every statement with driver text that must not leak.
 	fail bool
 	// delay holds every statement, honoring the statement context.
@@ -150,6 +176,66 @@ func (c iacFakeConn) QueryContext(ctx context.Context, query string, args []driv
 			})
 		}
 		return &iacFakeRows{cols: []string{"fact_id", "scope_id", "generation_id", "source_system", "observed_at", "payload"}, rows: out}, nil
+	case strings.Contains(query, "COUNT(*)") && strings.Contains(query, "FROM iac_reachability_rows"):
+		return &iacFakeRows{cols: []string{"count"}, rows: [][]driver.Value{{int64(len(d.deadRows))}}}, nil
+	case strings.Contains(query, "SELECT row.scope_id, row.generation_id") && strings.Contains(query, "FROM iac_reachability_rows"):
+		observed := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+		out := make([][]driver.Value, 0, len(d.deadRows))
+		for _, r := range d.deadRows {
+			out = append(out, []driver.Value{
+				r.scopeID, r.genID, r.repoID, r.family, r.artifactPath, r.artifactName,
+				r.reachability, r.finding, r.confidence, []byte(r.evidence), []byte(r.limitations),
+				observed, observed,
+			})
+		}
+		return &iacFakeRows{
+			cols: []string{
+				"scope_id", "generation_id", "repo_id", "family", "artifact_path",
+				"artifact_name", "reachability", "finding", "confidence",
+				"evidence", "limitations", "observed_at", "updated_at",
+			},
+			rows: out,
+		}, nil
+	case strings.Contains(query, "SELECT 1") && strings.Contains(query, "FROM iac_reachability_rows"):
+		var out [][]driver.Value
+		if d.hasDeadRows || len(d.deadRows) > 0 {
+			out = [][]driver.Value{{int64(1)}}
+		}
+		return &iacFakeRows{cols: []string{"one"}, rows: out}, nil
+	case strings.Contains(query, "FROM ingestion_scopes") && strings.Contains(query, "WHERE scope_kind = 'repository'") && strings.Contains(query, "scope_id = $1"):
+		sel, _ := args[0].Value.(string)
+		var out [][]driver.Value
+		for _, r := range d.deadRepos {
+			if sel == r.id || sel == r.name || sel == r.slug || sel == r.scopeID {
+				out = append(out, []driver.Value{r.id, r.name, "", "", "", r.slug, false, r.scopeID})
+			}
+		}
+		return &iacFakeRows{cols: []string{"id", "name", "path", "local_path", "remote_url", "repo_slug", "has_remote", "scope_id"}, rows: out}, nil
+	case strings.Contains(query, "FROM ingestion_scopes") && strings.Contains(query, "WHERE scope_kind = 'repository'"):
+		out := make([][]driver.Value, 0, len(d.deadRepos))
+		for _, r := range d.deadRepos {
+			out = append(out, []driver.Value{r.id, r.name, "", "", "", r.slug, false})
+		}
+		return &iacFakeRows{cols: []string{"id", "name", "path", "local_path", "remote_url", "repo_slug", "has_remote"}, rows: out}, nil
+	case strings.Contains(query, "SELECT relative_path, content") && strings.Contains(query, "FROM content_files"):
+		repoID, _ := args[0].Value.(string)
+		files := d.deadFiles[repoID]
+		out := make([][]driver.Value, 0, len(files))
+		for _, f := range files {
+			out = append(out, []driver.Value{f.path, f.content})
+		}
+		return &iacFakeRows{cols: []string{"relative_path", "content"}, rows: out}, nil
+	case strings.Contains(query, "SELECT relative_path") && strings.Contains(query, "FROM content_files"):
+		repoID, _ := args[0].Value.(string)
+		files := d.deadFiles[repoID]
+		out := make([][]driver.Value, 0, len(files))
+		for _, f := range files {
+			out = append(out, []driver.Value{f.path})
+		}
+		if n := limit(); n >= 0 && n < len(out) {
+			out = out[:n]
+		}
+		return &iacFakeRows{cols: []string{"relative_path"}, rows: out}, nil
 	default:
 		return nil, errors.New("iac fake: unscripted statement")
 	}

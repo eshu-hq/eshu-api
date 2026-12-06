@@ -25,6 +25,19 @@ locally under `ESHU_API_IAC_COMPUTE`, and core at the same parent
 answers the same way. No table or column is read that was not read
 before, so `grants_iac.go` is unchanged; `dead_bounds.go` joins the
 digest pins (48 files).
+Re-census at `coreserve` v0.9.3 (parent `17d640193f8d`, `#12198` streaming
+dead-IaC reachability): `POST /api/v0/iac/dead` now streams bounded
+content batches via `ListRepoFilePaths` (reading `content_files.repo_id`
+and `content_files.relative_path`) and `GetFileBodies` (reading
+`content_files.repo_id`, `content_files.relative_path`, and
+`content_files.content` — ONLY these 3 columns of `content_files`, never
+`content_lower`, `artifact_type`, `commit_sha`, `content_hash`,
+`language`, or `line_count`). Gates G1–G8 passed at `v0.9.3` with
+`ESHU_API_FINDINGS_READ_MAX_CONNS >= 4` (`Arbiter-410-Lift-Defer`, see
+[iac-census-dead-gate.md](iac-census-dead-gate.md)), so `#410` (L7) is
+wired behind `ESHU_API_IAC_DEAD_COMPUTE` (PG-only, no Neo4j contact) and
+`grants_iac.go` widens to 43 columns across 8 tables (`Grants()` union
+widens from 30 to 47 columns across 8 tables).
 Upstream paths below are relative to that module's `internal/`.
 
 | Issue | Operation | Short name |
@@ -97,7 +110,7 @@ Handlers are in `query/iac/`. `BuildCoreRouter`
 | status | `handleIaCManagementStatus` | PG | same two |
 | explain | `handleIaCManagementExplanation` | PG | same two |
 | tfplan | `handleTerraformImportPlanCandidates` | PG | same two |
-| dead | `handleDeadIaC` | PG + content | `CountLatestCleanupFindings`, `ListLatestCleanupFindings`, `HasLatestRows`, `MatchRepositories`, `ListRepoFiles`, `GetFileContent`, `ListRepositories` |
+| dead | `handleDeadIaC` | PG + content | `CountLatestCleanupFindings`, `ListLatestCleanupFindings`, `HasLatestRows`, `MatchRepositories`, `ListRepoFilePaths`, `GetFileBodies`, `ListRepositories` |
 
 These match the three pins in `contracts/iac-read-admission.md`
 (`IaCReadAdmission`, `IaCInventorySearchAdmission`,
@@ -116,31 +129,35 @@ filter, order, expression) is listed.
 | `inventorySearchSQL`, `inventorySummarySQL` over `currentInventoryCTE` (`query/iac/inventory_postgres.go`) | resources, not ready | `scope_generations`: scope_id, generation_id, status, ingested_at. `fact_records`: scope_id, generation_id, fact_kind, is_tombstone, payload, fact_id |
 | `buildAWSCloudRuntimeDriftFindingQuery`, count and list (`storage/postgres/aws_cloud_runtime_drift_findings.go`) | unmanaged, status, explain, tfplan | `fact_records`: fact_id, scope_id, generation_id, source_system, observed_at, payload, fact_kind, is_tombstone. `ingestion_scopes`: scope_id, active_generation_id |
 | count, list, has-rows builders (`storage/postgres/iac/reachability.go`) | dead | `iac_reachability_rows`: scope_id, generation_id, repo_id, family, artifact_path, artifact_name, reachability, finding, confidence, evidence, limitations, observed_at, updated_at. `scope_generations`: scope_id, generation_id, status |
-| `ListStatement`, `GetFileStatement` (`content/artifacts/statements.go`) | dead fallback | `content_files`: repo_id, relative_path, commit_sha, content, content_hash, line_count, language, artifact_type |
+| `ListPathsStatement`, `GetFileBodiesStatement` (`content/artifacts/statements.go`, `query/content_reader_language.go`) | dead fallback | `content_files`: content, relative_path, repo_id (ONLY these 3 columns — never `artifact_type`, `commit_sha`, `content_hash`, `content_lower`, `language`, or `line_count`) |
 | `ListRepositories`, `MatchRepositories` (`query/content_reader_repository_catalog.go`) | dead | `ingestion_scopes`: payload, scope_id, scope_kind |
 
-### `grants_iac.go` union (SELECT only)
+### `grants_iac.go` union (SELECT only — 43 columns across 8 tables)
 
 | Table | Columns |
 |---|---|
+| `content_files` | content, relative_path, repo_id |
 | `fact_records` | fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_system |
-| `ingestion_scopes` | active_generation_id, payload, scope_id, scope_kind |
-| `scope_generations` | generation_id, ingested_at, scope_id, status |
 | `iac_reachability_rows` | artifact_name, artifact_path, confidence, evidence, family, finding, generation_id, limitations, observed_at, reachability, repo_id, scope_id, updated_at |
-| `content_files` | artifact_type, commit_sha, content, content_hash, language, line_count, relative_path, repo_id |
 | `infra_resource_entities` | data_type, entity_id, entity_name, generation_id, label, provider, relative_path, repo_id, resource_type |
 | `infra_resource_entity_backfill_markers` | marker_name |
 | `infra_resource_entity_dirty_repos` | repo_id |
+| `ingestion_scopes` | active_generation_id, payload, scope_id, scope_kind |
+| `scope_generations` | generation_id, ingested_at, scope_id, status |
 
 - `infra_resource_entity_dirty_repos` needs a grant on at least one
-  column because the statement reads no named column. UNVERIFIED on a
-  live server; the grant leaf's privilege test must prove it.
+  column because the statement reads no named column. Proven on live
+  PG 18.7 (`TestIaCResourcesCombinedLive`: revoking `repo_id` fails
+  `SELECT 1` with `42501` and turns resources into 500).
 - SQL functions needing an EXECUTE grant: none. The statements call
   only `pg_catalog` built-ins (`count`, `row_number`, `strpos`,
   `lower`, `split_part`, `substr`) plus `coalesce` and JSON operators.
 - No migration enables row-level security.
-- `dead` columns can be granted with the dead leaf. Until then the
-  role does not need `content_files` or `iac_reachability_rows`.
+- `dead` (#410) widens `grants_iac.go` to the exact 43 columns above
+  (and `findingsread.Grants()` from 30 to 47 columns across 8 tables).
+  The 6 other `content_files` columns (`artifact_type`, `commit_sha`,
+  `content_hash`, `content_lower`, `language`, `line_count`) are NEVER
+  granted and remain `42501`.
 - If the shared reader copies the sibling readers' schema probe, it
   also needs `eshu_schema_migrations` (probe rows only). That is a
   `findingsread` decision.
@@ -353,16 +370,11 @@ connection at a time.
 | resources with facets | 4 | 0 or 1 |
 | unmanaged, status, explain, tfplan | 2 (count, list) | 0 |
 | dead, materialized | 2, +1 has-rows when the page is empty, +1 catalog when findings exist, +1 per non-canonical selector | 0 |
-| dead, fallback | 3 + R × (1 + F) + 1, + selectors | 0 |
+| dead, fallback | `ListRepoFilePaths` + `GetFileBodies` batched (`deadIaCContentBatchSize = 180` paths/batch, `<= 584` statements at `R=10, F=10,000`), + catalog/selectors | 0 |
 
-R is the number of repositories in the body. F is the relevant files
-per repository, up to 10,000. `ListStatement` returns empty content,
-so **every** relevant file costs one `GetFileContent` round trip. For
-R = 3 and F = 10,000 that is 30,007 statements.
+## Dead route gate (PASSED at `coreserve v0.9.3`)
 
-## Dead route gate (amended, not run)
-
-Amended and not run; the dead leaf is deferred. The gate is in
+Passed G1–G8 on `go/coreserve v0.9.3` (parent `17d640193f8d`, `#12198`) with `ESHU_API_FINDINGS_READ_MAX_CONNS >= 4` (`Arbiter-410-Lift-Defer`, staging-ready). Full measurements live in
 [iac-census-dead-gate.md](iac-census-dead-gate.md).
 
 ## Leaves
@@ -376,39 +388,43 @@ Amended and not run; the dead leaf is deferred. The gate is in
 | L4 | tfplan (#413) | L2 |
 | L5 | resources (#230): graph-ready seam, scanner corpus | L2 |
 | L6 | live least-privilege and store-span proofs | L3–L5 |
-| L7 | dead (#410), `ESHU_API_IAC_DEAD_COMPUTE`, gate G1–G8 | L2, accepted gate; last |
+| L7 | dead (#410), `ESHU_API_IAC_DEAD_COMPUTE`, gate G1–G8, `MAX_CONNS >= 4` boot enforcement | L2, passed G1–G8 (`coreserve v0.9.3`); last |
 
 Each flip leaf adds one selector case per route, a `RouteClaim` zero-core
 entry, a differential suite, and trailing-slash parity. Rollback is
 the flag: off restores the forward, with no data migration.
 
-## Implementation status (L1–L6)
+## Implementation status (L1–L7)
 
-Landed dark behind `ESHU_API_IAC_COMPUTE` for resources and the four
-management POSTs; dead (L7) is not started and keeps its forward.
+Landed dark behind `ESHU_API_IAC_COMPUTE` (resources and the four
+management POSTs) and `ESHU_API_IAC_DEAD_COMPUTE` (`POST /api/v0/iac/dead`,
+#410).
 
-- L1: `internal/findingsread/grants_iac.go` with its digest pin
-  (`grants_iac_pin_test.go`). It is the union above minus the dead-only
-  rows: no `content_files`, no `iac_reachability_rows`, and
-  `ingestion_scopes` carries only `active_generation_id` and
-  `scope_id` (`payload` and `scope_kind` serve the dead repository
-  catalog alone).
-- L2–L5: one selector case per route in `api/findings_iac.go`.
-  `iacWriteThrough` (`api/iac.go`) hands the request to it on the
-  pattern the router matched (`r.Pattern`), so `api/router.go` and
-  `RequireAuth` are unchanged. `api/iac_compute_pattern_test.go` pins
-  every registered IaC pattern and slash twin to its terminal.
-  The db-ready gate covers all five; the graph-ready gate covers
-  resources alone.
-- L6: `TestIaCResourcesCombinedLive`
-  (`cmd/eshu-api/findings_iac_combined_live_test.go`, on the shared
-  findings dual-store harness, live-impact job) boots the real binary
-  against PostgreSQL and Community Neo4j. It proves the role sufficient
-  for all five routes and every one of its 25 IaC columns necessary,
-  including the `infra_resource_entity_dirty_repos.repo_id` grant
-  (without it the `NOT EXISTS (SELECT 1 ...)` probe is `42501` and
-  resources answers the fixed 500), and the graph leg for all three
-  labels.
+- L1 + L7 grants: `internal/findingsread/grants_iac.go` with its digest pin
+  (`grants_iac_pin_test.go`, pinning the #410 SQL/migration sources at
+  `17d640193f8d`). `iacGrants` holds 43 columns across 8 tables (`Grants()`
+  union 47 columns across 8 tables), including `iac_reachability_rows`
+  (13 cols), `content_files` (`content`, `relative_path`, `repo_id` ONLY),
+  and `ingestion_scopes.{payload,scope_kind}`.
+- L2–L5 + L7 routing: one selector case per route in `api/findings_iac.go`
+  (six routes total). `iacWriteThrough` (`api/iac.go`) hands the request
+  to it on the pattern the router matched (`r.Pattern`), so `api/router.go`
+  and `RequireAuth` are unchanged. `api/iac_compute_pattern_test.go` pins
+  every registered IaC pattern and slash twin to its terminal. The db-ready
+  gate covers all six; the graph-ready gate covers resources alone (`#410`
+  is PG-only, `needsGraph=false`, zero Neo4j contact).
+- L7 pool ceiling enforcement: `cmd/eshu-api/findings_boot.go` and
+  `findings_reader_boot.go` enforce `ESHU_API_FINDINGS_READ_MAX_CONNS >= 4`
+  when `ESHU_API_IAC_DEAD_COMPUTE` is on and `ESHU_API_FINDINGS_READ_DSN`
+  is configured (unset DSN boots degraded `db_ready=false` answering local
+  `503`).
+- L6 + L7 live proofs: `TestIaCResourcesCombinedLive`
+  (`cmd/eshu-api/findings_iac_combined_live_test.go`, `live-impact` job)
+  and `TestIaCDeadLive` (`cmd/eshu-api/findings_iac_dead_live_test.go`,
+  PG-only `live-postgres` job) prove sufficiency, necessity (all 43 IaC
+  columns), `42501` denial on the 6 ungranted `content_files` columns,
+  zero Neo4j contact when only `IaCDead` is on, and `MAX_CONNS >= 4` boot
+  enforcement.
 - Finding 4 is answered for the span name: `findingsOpenGraph` derives
   the findings mux's runner with `graphread.FindingsSpanName`
   (`graphread.findings_graph_query`, from the posture-summary leaf), so
@@ -423,24 +439,27 @@ management POSTs; dead (L7) is not started and keeps its forward.
 
 ## Findings against the ruling
 
-None overturns it. Each needs an answer in the leaf named.
+None overturns it. Each has its answer recorded.
 
-1. Dead (L7): `repo_ids` and the request body have no upper bound
-   upstream. With no destination cap or queue, no finite benchmark
-   bounds the worst case. The gate proves only its declared fixture.
-2. Dead (L7): `ctx` cancels the load loop but not `Analyze`.
-3. Nil DB (L2): five routes panic. The db-ready seam is required.
+1. Dead (L7): bounded upstream at `deadIaCRequestMaxBytes` (1 MiB),
+   `deadIaCMaxRepoIDs` (10), `deadFileLimit` (10,000),
+   `deadIaCContentMaxBytes` (128 MiB), and `deadIaCContentBatchSize`
+   (180) at `coreserve v0.9.3` (`17d640193f8d`, `#12198`), passing gates
+   G1–G8 with `ESHU_API_FINDINGS_READ_MAX_CONNS >= 4`
+   ([iac-census-dead-gate.md](iac-census-dead-gate.md)).
+2. Dead (L7): `ctx` cancels the load loop and `StreamAnalyzer` checks
+   cancellation between files/batches (G6 measured `30–38 µs` stop).
+3. Nil DB (L2, L7): five POST routes panic on nil DB. The db-ready seam
+   is required and covers all six IaC routes.
 4. Graph (L5): `QueryRunner` names every span
    `graphread.impact_graph_query` and shares its four slots with the
-   impact lane. IaC reads would appear as impact reads in traces.
-5. Telemetry (L2, L5): the pinned reachability and inventory stores
-   built by `BuildCoreRouter` are not wrapped in an instrumented
-   queryer. ADR-0002 asks for store spans from `eshu-api`. Whether the
-   reader pool wrapper covers this is a `findingsread` design item
-   (UNVERIFIED).
-6. Contract (L2, L7): `contracts/iac-read-admission.md` says these
-   routes forward, and that the dead content reads stay core-side.
-   Each flip must amend it for the flag-on lane.
+   impact lane. Answered via `findingsOpenGraph` (`ForFindingsLane`).
+5. Telemetry (L2, L5, L7): answered by the `findingsread` pool's
+   `findings read` span connector over every store built from
+   `CoreServeDeps.DB`.
+6. Contract (L2, L7): answered in `contracts/iac-read-admission.md`,
+   amended for both `ESHU_API_IAC_COMPUTE` and
+   `ESHU_API_IAC_DEAD_COMPUTE`.
 
 ## Live-enablement blockers
 

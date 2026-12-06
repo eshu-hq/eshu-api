@@ -45,10 +45,11 @@ type findingsReaderSource func() (*findingsReader, []string, error)
 // fields are the production seams; tests replace them on their own
 // runtime. It mirrors repositoriesReaderRuntime, mutex included.
 type findingsReaderRuntime struct {
-	b      *boot
-	srv    *api.Server
-	getenv func(string) string
-	log    *slog.Logger
+	b               *boot
+	srv             *api.Server
+	getenv          func(string) string
+	log             *slog.Logger
+	requireMinConns int
 
 	probe          func(context.Context, *sql.DB) (findingsread.Report, error)
 	open           func(findingsread.Config, findingsread.OpenOptions) (*sql.DB, error)
@@ -158,6 +159,9 @@ func (rt *findingsReaderRuntime) build() (*findingsReader, []string, error) {
 	}
 	if !cfg.Configured() {
 		return nil, []string{"reader pool (" + findingsread.DSNEnv + ")"}, nil
+	}
+	if rt.requireMinConns > 0 && cfg.MaxConns() < rt.requireMinConns {
+		return nil, nil, fmt.Errorf("findingsread: %s must be at least %d when %s is on", findingsread.MaxConnsEnv, rt.requireMinConns, api.IaCDeadComputeEnvVar)
 	}
 	terms := rt.findingsPrimaryLine(cfg.MaxConns())
 	total := 0

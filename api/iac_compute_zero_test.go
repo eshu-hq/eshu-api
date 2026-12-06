@@ -52,32 +52,33 @@ func TestZeroCore_IaCClaims(t *testing.T) {
 		{Pattern: "POST /api/v0/iac/management-status", Handler: "Server.serveIaCManagementStatusLocal", Credential: "shared-key"},
 		{Pattern: "POST /api/v0/iac/management-status/explain", Handler: "Server.serveIaCManagementStatusExplainLocal", Credential: "shared-key"},
 		{Pattern: "POST /api/v0/iac/terraform-import-plan/candidates", Handler: "Server.serveIaCTerraformImportPlanCandidatesLocal", Credential: "shared-key"},
+		{Pattern: "POST /api/v0/iac/dead", Handler: "Server.serveIaCDeadLocal", Credential: "shared-key"},
 	})
 }
 
-// TestIaCSelectorIsOneCasePerRoute pins the selector: the five flipped
-// paths each have a terminal, and dead and every other path have none.
+// TestIaCSelectorIsOneCasePerRoute pins the selector: all six IaC
+// paths (the five ESHU_API_IAC_COMPUTE paths plus /api/v0/iac/dead)
+// each have a terminal, and every other path has none.
 // The pattern hook resolves every registered IaC pattern and slash twin
 // to the same answer, and nothing else.
 func TestIaCSelectorIsOneCasePerRoute(t *testing.T) {
 	t.Parallel()
 
 	srv := NewServer("http://core.invalid", skeletonTestKey)
-	for _, p := range iacFlippedPaths {
+	for _, p := range append(append([]string(nil), iacFlippedPaths...), iacRoutePath(iacDeadRoute)) {
 		if srv.iacTerminal(p) == nil {
 			t.Errorf("iacTerminal(%s) = nil, want the routed terminal", p)
 		}
 	}
-	for _, p := range []string{"/api/v0/iac/dead", "/api/v0/iac/resources/", "/api/v0/iac", "/api/v0/secrets-iam/posture-gaps"} {
+	for _, p := range []string{"/api/v0/iac/dead/", "/api/v0/iac/resources/", "/api/v0/iac", "/api/v0/secrets-iam/posture-gaps"} {
 		if srv.iacTerminal(p) != nil {
 			t.Errorf("iacTerminal(%s) != nil, want no claim", p)
 		}
 	}
 	for _, route := range append(append([]string(nil), iacNativeRoutes...), iacResourcesRoutes...) {
-		want := route != iacDeadRoute
 		for _, pattern := range []string{route, route + "/"} {
-			if got := srv.iacPatternTerminal(pattern) != nil; got != want {
-				t.Errorf("iacPatternTerminal(%q) claims = %v, want %v", pattern, got, want)
+			if got := srv.iacPatternTerminal(pattern) != nil; !got {
+				t.Errorf("iacPatternTerminal(%q) claims = %v, want true", pattern, got)
 			}
 		}
 	}

@@ -33,10 +33,12 @@ import (
 // applyFindingsLanes.
 
 // Pin deployment values for the findings mux, set explicitly like the
-// sibling muxes (census "Vehicle").
+// sibling muxes (census "Vehicle"), plus the #410 minimum reader pool
+// ceiling required when ESHU_API_IAC_DEAD_COMPUTE is on and DSN is set.
 const (
-	findingsQueryProfile = coreserve.QueryProfile("production")
-	findingsGraphBackend = coreserve.GraphBackend("neo4j")
+	findingsQueryProfile    = coreserve.QueryProfile("production")
+	findingsGraphBackend    = coreserve.GraphBackend("neo4j")
+	findingsIaCDeadMinConns = 4
 )
 
 // applyFindingsLanes reads the six findings flags once at boot and
@@ -60,6 +62,9 @@ func applyFindingsLanes(b *boot, srv *api.Server, getenv func(string) string, ap
 	flags := api.FindingsFlagsFromEnv(getenv)
 	srv.WithFindingsFlags(flags)
 	readers := newFindingsReaderRuntime(b, srv, getenv, log)
+	if flags.IaCDead {
+		readers.requireMinConns = findingsIaCDeadMinConns
+	}
 	b.findingsReader = readers
 	if !flags.Any() {
 		return nil

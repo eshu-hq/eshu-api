@@ -445,3 +445,42 @@ func TestFindingsLaneReader(t *testing.T) {
 		})
 	}
 }
+
+func TestFindingsReaderIaCDeadMinConnsEnforcement(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		requireMin int
+		env        map[string]string
+		wantErr    bool
+		wantMiss   bool
+		wantOpens  int32
+	}{
+		"require 4 unset DSN":     {4, map[string]string{findingsread.DSNEnv: ""}, false, true, 0},
+		"require 4 default 2":     {4, nil, true, false, 0},
+		"require 4 explicit 2":    {4, map[string]string{findingsread.MaxConnsEnv: "2"}, true, false, 0},
+		"require 4 explicit 3":    {4, map[string]string{findingsread.MaxConnsEnv: "3"}, true, false, 0},
+		"require 4 explicit 4":    {4, map[string]string{findingsread.MaxConnsEnv: "4"}, false, false, 1},
+		"require 0 default 2":     {0, nil, false, false, 1},
+		"require 4 max 5 allowed": {4, map[string]string{findingsread.MaxConnsEnv: "5"}, false, false, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			rt, _, _, calls, opens := newTestFindingsReaderRuntime(t, findingsReaderEnv(tc.env))
+			rt.requireMinConns = tc.requireMin
+			reader, missing, err := rt.source()
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, wantErr=%v", err, tc.wantErr)
+			}
+			if (len(missing) > 0) != tc.wantMiss {
+				t.Fatalf("missing = %v, wantMiss=%v", missing, tc.wantMiss)
+			}
+			if !tc.wantErr && !tc.wantMiss && (reader == nil || reader.DB == nil || calls.calls.Load() != 1) {
+				t.Fatalf("ready reader = %v, probes = %d, want ready reader and 1 probe", reader, calls.calls.Load())
+			}
+			if opens.Load() != tc.wantOpens {
+				t.Fatalf("opens = %d, want %d", opens.Load(), tc.wantOpens)
+			}
+		})
+	}
+}

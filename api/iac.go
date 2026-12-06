@@ -74,11 +74,12 @@ var iacResourcesRoutes = []string{
 // forwarded requests — these read handlers emit no audit in core and
 // dest emits none, so there is no audit gap on these routes.
 //
-// The findings IaC lane (ESHU_API_IAC_COMPUTE, api/findings_iac.go)
-// hooks in here, on the pattern the router matched: a flipped route's
-// pattern (or its slash twin) hands the request to that route's routed
-// terminal, whose OFF branch is iacForward below. Every other pattern
-// (dead included) forwards. The router and RequireAuth are unchanged.
+// The findings IaC lane (ESHU_API_IAC_COMPUTE and
+// ESHU_API_IAC_DEAD_COMPUTE, api/findings_iac.go) hooks in here, on the
+// pattern the router matched: a flipped route's pattern (or its slash
+// twin) hands the request to that route's routed terminal, whose OFF
+// branch is iacForward below. Every unflipped pattern forwards. The
+// router and RequireAuth are unchanged.
 func (s *Server) iacWriteThrough(w http.ResponseWriter, r *http.Request) {
 	if h := s.iacPatternTerminal(r.Pattern); h != nil {
 		h(w, r)

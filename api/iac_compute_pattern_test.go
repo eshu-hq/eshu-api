@@ -18,11 +18,12 @@ import (
 )
 
 // TestIaCEveryRegisteredPatternReachesItsTerminal serves one request per
-// registered pattern and slash twin, flag ON and OFF, and pins who
-// answered: ON, the five flipped patterns reach the library (the slash
-// twins included: the library 404s them, census "trailing slash") and
-// dead reaches core; OFF, every pattern reaches core and never the
-// library.
+// registered pattern and slash twin, across flag combinations, and pins
+// who answered: with both flags ON, all six registered patterns reach
+// the library (the slash twins included: the library 404s them, census
+// "trailing slash"); with both OFF, every pattern reaches core and
+// never the library; and each flag (IaC vs IaCDead) switches only its
+// own routes.
 func TestIaCEveryRegisteredPatternReachesItsTerminal(t *testing.T) {
 	t.Parallel()
 
@@ -30,38 +31,48 @@ func TestIaCEveryRegisteredPatternReachesItsTerminal(t *testing.T) {
 	if len(routes) != 6 {
 		t.Fatalf("router registers %d IaC routes, want the census six: re-pin this test", len(routes))
 	}
-	flipped := 0
-	for _, route := range routes {
-		method, path, _ := strings.Cut(route, " ")
-		for _, target := range []string{path, path + "/", path + "/extra"} {
-			for _, on := range []bool{true, false} {
-				library := &countingLibrary{body: `{"local":true}`}
-				srv, handler, core, _ := iacServer(t, library, true, true)
-				if !on {
-					srv.WithFindingsFlags(FindingsFlags{})
-				}
-				body := ""
-				if method == http.MethodPost {
-					body = `{}`
-				}
-				rec := serveIaC(handler, iacRequest{route, method, target, body}, "", nil)
-				wantLocal := on && route != iacDeadRoute
-				gotLocal := library.callCount() == 1 && core.hits == 0
-				gotCore := library.callCount() == 0 && core.hits == 1
-				switch {
-				case wantLocal && !gotLocal:
-					t.Errorf("ON %s %s: library %d core %d (%d), want the local terminal", method, target, library.callCount(), core.hits, rec.Code)
-				case !wantLocal && !gotCore:
-					t.Errorf("on=%v %s %s: library %d core %d (%d), want the forward", on, method, target, library.callCount(), core.hits, rec.Code)
-				}
-				if wantLocal && gotLocal && target == path {
-					flipped++
+	for _, tc := range []struct {
+		name  string
+		flags FindingsFlags
+		want  int
+	}{
+		{"both on", FindingsFlags{IaC: true, IaCDead: true}, 6},
+		{"iac only", FindingsFlags{IaC: true}, 5},
+		{"dead only", FindingsFlags{IaCDead: true}, 1},
+		{"both off", FindingsFlags{}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			flipped := 0
+			for _, route := range routes {
+				method, path, _ := strings.Cut(route, " ")
+				for _, target := range []string{path, path + "/", path + "/extra"} {
+					library := &countingLibrary{body: `{"local":true}`}
+					srv, handler, core, _ := iacServer(t, library, true, true)
+					srv.WithFindingsFlags(tc.flags)
+					body := ""
+					if method == http.MethodPost {
+						body = `{}`
+					}
+					rec := serveIaC(handler, iacRequest{route, method, target, body}, "", nil)
+					wantLocal := (route == iacDeadRoute && tc.flags.IaCDead) || (route != iacDeadRoute && tc.flags.IaC)
+					gotLocal := library.callCount() == 1 && core.hits == 0
+					gotCore := library.callCount() == 0 && core.hits == 1
+					switch {
+					case wantLocal && !gotLocal:
+						t.Errorf("%s %s: library %d core %d (%d), want the local terminal", method, target, library.callCount(), core.hits, rec.Code)
+					case !wantLocal && !gotCore:
+						t.Errorf("%s %s: library %d core %d (%d), want the forward", method, target, library.callCount(), core.hits, rec.Code)
+					}
+					if wantLocal && gotLocal && target == path {
+						flipped++
+					}
 				}
 			}
-		}
-	}
-	if flipped != 5 {
-		t.Errorf("flipped patterns = %d, want 5 (every IaC route but dead)", flipped)
+			if flipped != tc.want {
+				t.Errorf("flipped patterns = %d, want %d", flipped, tc.want)
+			}
+		})
 	}
 }
 
@@ -71,8 +82,10 @@ func TestIaCEveryRegisteredPatternReachesItsTerminal(t *testing.T) {
 func TestIaCSlashTwinsAnswerTheLibrary404(t *testing.T) {
 	t.Parallel()
 
-	_, handler, core, _ := iacServer(t, iacSeededMux(t, iacSeed(), &iacGraphFake{}), true, true)
-	for _, in := range iacValidRequests() {
+	srv, handler, core, _ := iacServer(t, iacSeededMux(t, iacSeed(), &iacGraphFake{}), true, true)
+	srv.WithFindingsFlags(FindingsFlags{IaC: true, IaCDead: true})
+	allReqs := append(iacValidRequests(), iacRequest{"dead", http.MethodPost, iacRoutePath(iacDeadRoute), `{"repo_ids":["repository:r1"]}`})
+	for _, in := range allReqs {
 		path, _, _ := strings.Cut(in.target, "?")
 		for _, target := range []string{path + "/", path + "/extra"} {
 			rec := serveIaC(handler, iacRequest{in.name, in.method, target, in.body}, "", nil)

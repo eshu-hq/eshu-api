@@ -10,14 +10,17 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// iacWant is the census rendering of the IaC family without the dead
-// route (docs/decisions/iac-census.md "grants_iac.go union" minus the
-// dead-only content_files, iac_reachability_rows, and the
-// ingestion_scopes payload and scope_kind catalog columns): USAGE on
-// public plus the column-level SELECT rows the resources, unmanaged,
-// management-status, explain, and import-plan statements read.
+// iacWant is the census rendering of the IaC family including
+// POST /api/v0/iac/dead (#410, docs/decisions/iac-census.md): USAGE on
+// public plus the column-level SELECT rows across 8 tables (43 columns)
+// read by resources, unmanaged, management-status, explain,
+// import-plan, and dead (iac_reachability_rows, bounded content_files
+// {content, relative_path, repo_id} via ListRepoFilePaths/GetFileBodies,
+// and ingestion_scopes {payload, scope_kind} for repository catalog).
 var iacWant = []string{
-	`GRANT SELECT ("active_generation_id", "scope_id") ON TABLE "public"."ingestion_scopes" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("active_generation_id", "payload", "scope_id", "scope_kind") ON TABLE "public"."ingestion_scopes" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("artifact_name", "artifact_path", "confidence", "evidence", "family", "finding", "generation_id", "limitations", "observed_at", "reachability", "repo_id", "scope_id", "updated_at") ON TABLE "public"."iac_reachability_rows" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("content", "relative_path", "repo_id") ON TABLE "public"."content_files" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("data_type", "entity_id", "entity_name", "generation_id", "label", "provider", "relative_path", "repo_id", "resource_type") ON TABLE "public"."infra_resource_entities" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "source_system") ON TABLE "public"."fact_records" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("generation_id", "ingested_at", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_findings_read"`,
@@ -28,10 +31,20 @@ var iacWant = []string{
 
 // TestIaCGrantsRenderTheCensus pins the IaC family manifest: every row
 // renders through core's Statement, every table row is a sorted
-// column-level SELECT in public, the dead-only tables are absent, and
-// the rendered set is the census exactly.
+// column-level SELECT in public, the six ungranted content_files columns
+// are never granted, and the rendered set is the census exactly (43
+// columns across 8 tables).
 func TestIaCGrantsRenderTheCensus(t *testing.T) {
 	grants := IaCGrants()
+	tableCount, colCount := 0, 0
+	forbiddenContentCols := []string{
+		"artifact_type",
+		"commit_sha",
+		"content_hash",
+		"content_lower",
+		"language",
+		"line_count",
+	}
 	for _, g := range grants {
 		if g.Schema != "public" {
 			t.Errorf("grant %+v: schema = %q, want public", g, g.Schema)
@@ -48,18 +61,29 @@ func TestIaCGrantsRenderTheCensus(t *testing.T) {
 			if !slices.IsSorted(g.Columns) {
 				t.Errorf("table %s: columns %v are not sorted", g.Table, g.Columns)
 			}
-			switch g.Table {
-			case "content_files", "iac_reachability_rows":
-				t.Errorf("table %s is dead-only: it joins the census with the dead leaf, not this one", g.Table)
-			case "ingestion_scopes":
-				for _, c := range []string{"payload", "scope_kind"} {
-					if slices.Contains(g.Columns, c) {
-						t.Errorf("ingestion_scopes.%s is dead-only (repository catalog)", c)
+			tableCount++
+			colCount += len(g.Columns)
+			if g.Table == "content_files" {
+				for _, col := range forbiddenContentCols {
+					if slices.Contains(g.Columns, col) {
+						t.Errorf("content_files.%s must NEVER be granted by IaCGrants (#410 reads only content, relative_path, repo_id)", col)
 					}
 				}
 			}
 		default:
 			t.Errorf("grant %+v: unknown kind %q", g, g.Kind)
+		}
+	}
+	if tableCount != 8 || colCount != 43 {
+		t.Errorf("IaCGrants counts = %d tables / %d columns, want 8 / 43", tableCount, colCount)
+	}
+	for _, g := range Grants() {
+		if g.Kind == coreserve.AdminMutationObjectTable && g.Table == "content_files" {
+			for _, col := range forbiddenContentCols {
+				if slices.Contains(g.Columns, col) {
+					t.Errorf("content_files.%s must NEVER be granted by Grants() union", col)
+				}
+			}
 		}
 	}
 	want := slices.Clone(iacWant)

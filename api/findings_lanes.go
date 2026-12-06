@@ -36,8 +36,9 @@ import (
 // d4FamilyTerminal (api/d4_family_terminal.go)
 // asks the documentation selector for the six documentation GETs
 // through documentationWaveTerminal; and iacWriteThrough (api/iac.go),
-// inside RequireAuth, asks the IaC selector by r.Pattern for five IaC
-// routes. The wave gates and RequireAuth stay untouched: on the wave
+// inside RequireAuth, asks the IaC selector by r.Pattern for all six IaC
+// routes (five behind ESHU_API_IAC_COMPUTE plus POST /api/v0/iac/dead
+// behind ESHU_API_IAC_DEAD_COMPUTE). The wave gates and RequireAuth stay untouched: on the wave
 // routes foreign credential classes still relay and credential-less
 // calls keep the standing 401 with zero core contact; on the IaC
 // routes every credential but the shared key keeps RequireAuth's 401.
