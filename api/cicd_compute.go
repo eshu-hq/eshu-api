@@ -42,7 +42,7 @@ const CICDComputeEnvVar = "ESHU_API_CICD_COMPUTE"
 const CICDRequestBudget = 30 * time.Second
 
 // The three frozen D4 cicd route paths handled by this lane on
-// coreserve v0.9.0.
+// coreserve v0.9.1.
 const (
 	cicdRunCorrelationsPath          = "/api/v0/ci-cd/run-correlations"
 	cicdRunCorrelationsCountPath     = "/api/v0/ci-cd/run-correlations/count"
