@@ -64,7 +64,7 @@ func stripCypherLiterals(stmt string) string {
 		c := runes[i]
 		switch {
 		case c == '/' && i+1 < len(runes) && runes[i+1] == '/':
-			for i < len(runes) && runes[i] != '\n' {
+			for i < len(runes) && runes[i] != '\n' && runes[i] != '\r' {
 				i++
 			}
 			b.WriteRune(' ')
@@ -147,7 +147,7 @@ func cypherWriteFindings(stmt string) []string {
 		case writeNamespaces[tok.head] && strings.Contains(tok.chain, "."):
 			findings = append(findings, strings.ToLower(tok.head)+".")
 		case tok.head == "CALL":
-			if !callIsSubquery(clean, tok.end) && !callIsRelPatternBinding(clean, tok.start, tok.end) {
+			if strings.Contains(tok.chain, ".") || (!callIsSubquery(clean, tok.end) && !callIsRelPatternBinding(clean, tok.start, tok.end)) {
 				findings = append(findings, "CALL")
 			}
 		case tok.head == "START" || tok.head == "STOP":

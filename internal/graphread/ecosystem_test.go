@@ -180,16 +180,19 @@ LIMIT $edge_scan_limit`},
 		t.Errorf("whitespace-padded [ call : CALLS ] = %v, want none", findings)
 	}
 
-	// Adversarial CALL shapes must stay refused.
+	// Adversarial CALL and bare-CR comment shapes must stay refused.
 	for name, stmt := range map[string]string{
 		"rel binding followed by proc call": "MATCH (a)-[call:CALLS]->(b) CALL db.labels() RETURN a",
 		"bracketed proc call without colon": "[CALL db.labels()]",
+		"dotted call before colon":          "[call.x:1]",
 		"leading call with colon":           "CALL :proc()",
 		"trailing call at end":              "MATCH (a) CALL",
 		"map key call without bracket":      "RETURN {call: 1}",
+		"bare CR comment then CREATE":       "MATCH (n) // c\rCREATE (m)",
+		"bare CR comment then CALL":         "MATCH (n) // c\rCALL db.labels()",
 	} {
 		if findings := WriteFindings(stmt); len(findings) == 0 {
-			t.Errorf("%s (%q): WriteFindings = nil, want CALL refusal", name, stmt)
+			t.Errorf("%s (%q): WriteFindings = nil, want refusal", name, stmt)
 		}
 	}
 }
