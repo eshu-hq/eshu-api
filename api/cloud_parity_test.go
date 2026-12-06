@@ -289,3 +289,122 @@ func TestCloudDifferentialParity(t *testing.T) {
 		}
 	})
 }
+
+// TestCloudPopulatedDifferentialParity proves byte-identical flag-ON vs
+// flag-OFF parity over populated PG and Neo4j rows across all four Wave 2A
+// routes (#202, #203, #204, #370), asserting hydrated/projected rows are
+// present so parity can never pass vacuously on empty collections.
+func TestCloudPopulatedDifferentialParity(t *testing.T) {
+	t.Parallel()
+
+	world := newCloudPopulatedWorld()
+	pgMux, dualMux, ssmMux := newCloudPopulatedMuxes(t, world)
+	upstream := newLingerServer(t, ssmMux)
+	t.Cleanup(upstream.Close)
+
+	onHandler := newCloudParityServer(t, upstream.URL, true, pgMux, dualMux, ssmMux, nil).Handler(DefaultV0Sunset)
+	offHandler := newCloudParityServer(t, upstream.URL, false, pgMux, dualMux, ssmMux, nil).Handler(DefaultV0Sunset)
+
+	serve := func(h http.Handler, method, target, body, accept string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, waveReq(method, target, body, "Bearer "+skeletonTestKey, accept))
+		return rec
+	}
+
+	cases := []struct {
+		name     string
+		method   string
+		target   string
+		body     string
+		accept   string
+		wantSubs []string
+	}{
+		{
+			"inventory populated plain", http.MethodGet, "/api/v0/cloud/inventory", "", "",
+			[]string{`"count":2`, "aws:s3:us-east-1:123456789012:logs-bucket", "gcp:gce:us-central1:proj-alpha:api-vm"},
+		},
+		{
+			"inventory populated envelope", http.MethodGet, "/api/v0/cloud/inventory", "", EnvelopeMIME,
+			[]string{`"count":2`, "aws:s3:us-east-1:123456789012:logs-bucket"},
+		},
+		{
+			"inventory account_id alias filter", http.MethodGet, "/api/v0/cloud/inventory?provider=aws&account_id=123456789012", "", "",
+			[]string{`"count":1`, "aws:s3:us-east-1:123456789012:logs-bucket"},
+		},
+		{
+			"inventory v1 paginated", http.MethodGet, "/api/v1/cloud/inventory?limit=1", "", EnvelopeMIME,
+			[]string{`"count":1`, `"truncated":true`, `"next_cursor":"1"`},
+		},
+		{
+			"inventory missing account rollout probe", http.MethodGet, "/api/v0/cloud/inventory?provider=aws&account_id=999999999999", "", "",
+			[]string{`"count":0`},
+		},
+		{
+			"resources populated plain", http.MethodGet, "/api/v0/cloud/resources", "", "",
+			[]string{`"count":2`, "cr:aws:ec2:i-001", "cr:aws:s3:logs-bucket", `"orders-api-1"`},
+		},
+		{
+			"resources populated envelope", http.MethodGet, "/api/v0/cloud/resources", "", EnvelopeMIME,
+			[]string{`"count":2`, "cr:aws:ec2:i-001"},
+		},
+		{
+			"resources paginated", http.MethodGet, "/api/v0/cloud/resources?limit=1", "", "",
+			[]string{`"count":1`, `"truncated":true`, `"after_id":"cr:aws:ec2:i-001"`},
+		},
+		{
+			"resources v1 filtered", http.MethodGet, "/api/v1/cloud/resources?resource_type=aws_ec2_instance", "", EnvelopeMIME,
+			[]string{`"count":1`, "cr:aws:ec2:i-001"},
+		},
+		{
+			"ssm populated plain", http.MethodGet, "/api/v0/cloud/ssm-host-inventory", "", "",
+			[]string{"i-0aaa1111", "i-0bbb2222", `"openssl"`, `"Amazon Linux"`, `"Ubuntu"`, `"status":"successful"`},
+		},
+		{
+			"ssm populated envelope", http.MethodGet, "/api/v0/cloud/ssm-host-inventory", "", EnvelopeMIME,
+			[]string{"i-0aaa1111", "i-0bbb2222", `"status":"successful"`},
+		},
+		{
+			"ssm v1 instance filter", http.MethodGet, "/api/v1/cloud/ssm-host-inventory?instance_id=i-0aaa1111", "", EnvelopeMIME,
+			[]string{"i-0aaa1111", `"openssl"`},
+		},
+		{
+			"ssm paginated", http.MethodGet, "/api/v0/cloud/ssm-host-inventory?limit=1", "", "",
+			[]string{"i-0aaa1111", `"next_cursor":"1"`},
+		},
+		{
+			"drift aws populated plain", http.MethodPost, "/api/v0/cloud/runtime-drift/findings", `{"scope_id":"aws:123456789012"}`, "",
+			[]string{`"findings_count":1`, `"provider":"aws"`, "fact-drift-aws-1"},
+		},
+		{
+			"drift aws populated envelope", http.MethodPost, "/api/v0/cloud/runtime-drift/findings", `{"scope_id":"aws:123456789012"}`, EnvelopeMIME,
+			[]string{`"findings_count":1`, `"provider":"aws"`, "fact-drift-aws-1"},
+		},
+		{
+			"drift gcp populated plain", http.MethodPost, "/api/v0/cloud/runtime-drift/findings", `{"scope_id":"gcp:proj-alpha","provider":"gcp"}`, "",
+			[]string{`"findings_count":1`, `"provider":"gcp"`, "gcp:gce:us-central1:proj-alpha:api-vm"},
+		},
+		{
+			"drift v1 aws filtered", http.MethodPost, "/api/v1/cloud/runtime-drift/findings", `{"scope_id":"aws:123456789012","provider":"aws"}`, EnvelopeMIME,
+			[]string{`"findings_count":1`, "fact-drift-aws-1"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gotOn := serve(onHandler, tc.method, tc.target, tc.body, tc.accept)
+			gotOff := serve(offHandler, tc.method, tc.target, tc.body, tc.accept)
+			if gotOn.Code != http.StatusOK {
+				t.Fatalf("ON status = %d, want 200; body=%s", gotOn.Code, gotOn.Body.String())
+			}
+			if gotOn.Code != gotOff.Code || gotOn.Body.String() != gotOff.Body.String() {
+				t.Fatalf("populated ON vs OFF mismatch:\nON (%d):  %s\nOFF (%d): %s",
+					gotOn.Code, gotOn.Body.String(), gotOff.Code, gotOff.Body.String())
+			}
+			for _, sub := range tc.wantSubs {
+				if !strings.Contains(gotOn.Body.String(), sub) {
+					t.Errorf("populated body missing %q: %s", sub, gotOn.Body.String())
+				}
+			}
+		})
+	}
+}

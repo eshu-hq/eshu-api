@@ -13,6 +13,10 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/eshu-hq/eshu-api/internal/cloudread"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
+	"github.com/eshu-hq/eshu-api/internal/storespans"
 )
 
 type cloudZeroRoute struct {
@@ -219,5 +223,129 @@ func BenchmarkCloudLocalDispatch(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// TestCloudOnUsesNoCoreAndEmitsBothStoreSpans is the 4-layer runtime
+// zero-core proof over populated PG + Neo4j rows wired through
+// cloudread.Open and graphread.NewSource:
+//  1. http.DefaultTransport tripwire stays at 0
+//  2. stubCore stays at 0 across all spellings
+//  3. PG ("cloud read") fires on all four routes and Neo4j
+//     ("cloud graph read") fires on dual-store #203/#204 (never #202/#370)
+//  4. Positive control: flag OFF hits core exactly once.
+//
+// Not parallel: swaps http.DefaultTransport.
+func TestCloudOnUsesNoCoreAndEmitsBothStoreSpans(t *testing.T) {
+	tripwire := &defaultTransportTripwire{}
+	original := http.DefaultTransport
+	http.DefaultTransport = tripwire
+	t.Cleanup(func() { http.DefaultTransport = original })
+
+	world := newCloudPopulatedWorld()
+	pgMux, dualMux, ssmMux := newCloudPopulatedMuxes(t, world)
+	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	h := newCloudParityServer(t, core.URL, true, pgMux, dualMux, ssmMux, nil).Handler(DefaultV0Sunset)
+
+	for _, rt := range cloudZeroRoutes {
+		wantNeo := rt.lane == WaveLaneCloudResources || rt.lane == WaveLaneCloudSSMHostInventory
+		for _, target := range []string{rt.path, rt.path + "/", rt.v1Path} {
+			recorder := &storespans.RecordingStoreSpans{}
+			req := waveReq(rt.method, target, rt.body, "Bearer "+skeletonTestKey, "")
+			req = req.WithContext(storespans.WithStoreSpanRecorder(req.Context(), recorder))
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+
+			if strings.HasSuffix(target, "/") {
+				if rec.Code != http.StatusNotFound {
+					t.Errorf("%s %s: status = %d %q, want 404", rt.method, target, rec.Code, rec.Body.String())
+				}
+			} else {
+				if rec.Code != http.StatusOK {
+					t.Fatalf("%s %s: status = %d %q, want local 200", rt.method, target, rec.Code, rec.Body.String())
+				}
+				var sawPG, sawNeo bool
+				for _, sp := range recorder.Snapshot() {
+					if sp.System == storespans.StoreSystemPostgreSQL && sp.Name == cloudread.ReadSpanName && sp.Operation == storespans.StoreOpRead {
+						sawPG = true
+					}
+					if sp.System == storespans.StoreSystemNeo4j && sp.Name == "cloud graph read" && sp.Operation == storespans.StoreOpRead {
+						sawNeo = true
+					}
+				}
+				if !sawPG || sawNeo != wantNeo {
+					t.Errorf("%s %s: store spans sawPG=%v sawNeo=%v (wantNeo=%v, spans=%+v)",
+						rt.method, target, sawPG, sawNeo, wantNeo, recorder.Snapshot())
+				}
+			}
+			if tripwire.calls.Load() != 0 {
+				t.Fatalf("%s %s: DefaultTransport calls = %d, want 0", rt.method, target, tripwire.calls.Load())
+			}
+			if coreHits.Load() != 0 {
+				t.Fatalf("%s %s: coreHits = %d, want 0", rt.method, target, coreHits.Load())
+			}
+		}
+	}
+
+	// Positive control: restore DefaultTransport and verify flag OFF hits core once.
+	http.DefaultTransport = original
+	offHandler := NewServer(core.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	rec := httptest.NewRecorder()
+	offHandler.ServeHTTP(rec, waveReq(http.MethodGet, "/api/v0/cloud/inventory", "", "Bearer "+skeletonTestKey, ""))
+	if rec.Code != http.StatusOK || coreHits.Load() != 1 {
+		t.Fatalf("positive control flag OFF = %d hits=%d, want 200 and 1 core hit", rec.Code, coreHits.Load())
+	}
+}
+
+// TestCloudCypherCorpusScansClean captures all 5 Cypher statements emitted
+// by populated #203 and #204 executions through graphread.NewSource
+// (buildCloudResourceHydrationQuery, ssmCommitSeedAppsCypher,
+// ssmCommitSeedPlatsCypher, ssmCommitNodesAppsCypher,
+// ssmCommitNodesPlatsCypher) and proves graphread.WriteFindings returns
+// zero findings on every one.
+func TestCloudCypherCorpusScansClean(t *testing.T) {
+	t.Parallel()
+
+	world := newCloudPopulatedWorld()
+	pgMux, dualMux, ssmMux := newCloudPopulatedMuxes(t, world)
+	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	h := newCloudParityServer(t, core.URL, true, pgMux, dualMux, ssmMux, nil).Handler(DefaultV0Sunset)
+
+	for _, target := range []string{"/api/v0/cloud/resources", "/api/v0/cloud/ssm-host-inventory"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, waveReq(http.MethodGet, target, "", "Bearer "+skeletonTestKey, ""))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d %q, want 200", target, rec.Code, rec.Body.String())
+		}
+	}
+	if coreHits.Load() != 0 {
+		t.Fatalf("coreHits = %d, want 0", coreHits.Load())
+	}
+
+	stmts := world.statements()
+	if len(stmts) != 5 {
+		t.Fatalf("captured %d Cypher statements, want 5 (1 #203 + 4 #204)", len(stmts))
+	}
+	var sawHydration, sawSeedApps, sawSeedPlats, sawNodesApps, sawNodesPlats bool
+	for i, stmt := range stmts {
+		if findings := graphread.WriteFindings(stmt); len(findings) != 0 {
+			t.Errorf("stmt[%d] failed write-token scan: findings=%v\n%s", i, findings, stmt)
+		}
+		switch {
+		case strings.Contains(stmt, "MATCH (n:CloudResource)") && strings.Contains(stmt, "WHERE n.uid IN $uids"):
+			sawHydration = true
+		case strings.Contains(stmt, "MATCH (seed:SSMHostApplication)"):
+			sawSeedApps = true
+		case strings.Contains(stmt, "MATCH (seed:SSMHostPlatform)"):
+			sawSeedPlats = true
+		case strings.Contains(stmt, "MATCH (app:SSMHostApplication)") && strings.Contains(stmt, "REPORTED_WITH"):
+			sawNodesApps = true
+		case strings.Contains(stmt, "MATCH (plat:SSMHostPlatform)"):
+			sawNodesPlats = true
+		}
+	}
+	if !sawHydration || !sawSeedApps || !sawSeedPlats || !sawNodesApps || !sawNodesPlats {
+		t.Fatalf("corpus coverage incomplete: hydration=%v seedApps=%v seedPlats=%v nodesApps=%v nodesPlats=%v",
+			sawHydration, sawSeedApps, sawSeedPlats, sawNodesApps, sawNodesPlats)
 	}
 }

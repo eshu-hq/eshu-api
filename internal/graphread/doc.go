@@ -21,8 +21,9 @@
 // ESHU_API_IMPACT_COMPUTE, ESHU_API_SECRETS_IAM_COMPUTE,
 // ESHU_API_IAC_COMPUTE, ESHU_API_DEPENDENCIES_COMPUTE,
 // ESHU_API_RUNTIME_DECLARATIONS_COMPUTE, ESHU_API_GRAPH_ENTITIES_COMPUTE,
-// ESHU_API_CODEOWNERS_COMPUTE, ESHU_API_COMPARE_COMPUTE, and
-// ESHU_API_SERVICES_COMPUTE, all dark by default): with every such flag
+// ESHU_API_CODEOWNERS_COMPUTE, ESHU_API_COMPARE_COMPUTE,
+// ESHU_API_SERVICES_COMPUTE, ESHU_API_CLOUD_RESOURCES_COMPUTE, and
+// ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE, all dark by default): with every such flag
 // off, this package is never loaded or opened, and it has zero runtime
 // effect.
 // The delta route that mounts its runner adds request-level admission
@@ -126,6 +127,27 @@
 // owner consent and the Community caveat above still holds (ops-prod
 // needs its own Community user first).
 //
+// The shared credential is also wired (dark by default) for the two
+// dual-store Wave 2A cloud family routes (docs/decisions/cloud-census.md):
+// GET /api/v0/cloud/resources under ESHU_API_CLOUD_RESOURCES_COMPUTE
+// (eshu-hq/eshu-api#203, running buildCloudResourceHydrationQuery over
+// (:CloudResource) nodes selected by Postgres) and GET
+// /api/v0/cloud/ssm-host-inventory under
+// ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE (eshu-hq/eshu-api#204, running
+// the four read-only MATCH/UNWIND/OPTIONAL MATCH statements
+// ssmCommitSeedAppsCypher, ssmCommitSeedPlatsCypher,
+// ssmCommitNodesAppsCypher, and ssmCommitNodesPlatsCypher over
+// (:SSMHostApplication) and (:SSMHostPlatform)). All five statements
+// execute through QueryRunner.WithCoreCallerDeadline().WithSpanName("cloud
+// graph read") behind the runtime write-token scanner below and join the
+// recorded-statement scanner corpus in api/cloud_zero_test.go (#202 and
+// #370 are strictly PG-only and never touch graphread). Dark merge needs
+// no live consent (flag OFF opens nothing); live flag-ON usage of the
+// shared ESHU_API_GRAPH_READ_* credential for #203 and #204 is scoped to
+// the QA environment only — production is not granted and requires a
+// dedicated production re-census and owner sign-off — and the Community
+// caveat above still holds (ops-prod needs its own Community user first).
+//
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a
 // write query submitted in read mode will be rejected." What this package
@@ -192,12 +214,13 @@
 //     derived with WithSpanName or WithCoreCallerDeadline (the findings
 //     lane through ForFindingsLane, the runtime-declarations lane
 //     through ForRuntimeDeclarationsLane, and the graph-entities lane
-//     through ForGraphEntitiesLane) is a copy over the same semaphore,
-//     so impact, repositories, findings, runtime-declarations, and
-//     graph-entities statements queue on each other, and the delta-union
-//     Runner (and the status runner derived from it,
-//     Runner.StatusRunner) fails fast against all of them, inside the
-//     one per-replica cap.
+//     through ForGraphEntitiesLane, and the Wave 2A cloud dual-store lane
+//     for #203 and #204 under the "cloud graph read" span name) is a copy
+//     over the same semaphore, so impact, repositories, findings,
+//     runtime-declarations, graph-entities, and cloud ("cloud graph read")
+//     statements queue on each other, and the delta-union Runner (and the
+//     status runner derived from it, Runner.StatusRunner) fails fast against
+//     all of them, inside the one per-replica cap.
 //
 // # Configuration
 //

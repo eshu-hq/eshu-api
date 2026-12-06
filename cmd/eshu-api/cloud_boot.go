@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -151,11 +152,12 @@ func wireCloudRuntimeDriftWaveLane(deps waveLaneBootDeps) (http.Handler, []strin
 }
 
 func wireCloudLane(mode cloudLaneMode, deps waveLaneBootDeps) (http.Handler, []string, error) {
-	if deps.Getenv != nil {
-		if profile := deps.Getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
-			return nil, nil, fmt.Errorf("%s=%q is unsupported; leave blank or set %q",
-				g2PureQueryProfileEnv, strings.TrimSpace(profile), cloudQueryProfile)
-		}
+	if deps.Getenv == nil {
+		deps.Getenv = os.Getenv
+	}
+	if profile := deps.Getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
+		return nil, nil, fmt.Errorf("%s=%q is unsupported; leave blank or set %q",
+			g2PureQueryProfileEnv, strings.TrimSpace(profile), cloudQueryProfile)
 	}
 	if deps.APIKey == "" {
 		return nil, []string{"enforcement source (shared key)"}, nil
