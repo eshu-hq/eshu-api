@@ -23,6 +23,7 @@ import (
 	"github.com/eshu-hq/eshu-api/internal/incidentread"
 	"github.com/eshu-hq/eshu-api/internal/manifestread"
 	"github.com/eshu-hq/eshu-api/internal/packageregistryread"
+	"github.com/eshu-hq/eshu-api/internal/replatformingread"
 	"github.com/eshu-hq/eshu-api/internal/repositoriesread"
 	"github.com/eshu-hq/eshu-api/internal/searchread"
 	"github.com/eshu-hq/eshu-api/internal/servicecatalogread"
@@ -77,6 +78,7 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 	{"codeowners reader", api.CodeownersComputeEnvVar, codeownersread.DSNEnv, codeownersread.MaxConnsEnv, "codeowners_read", bootOpenOrderGraph},
 	{"compare reader", api.CompareComputeEnvVar, compareread.DSNEnv, compareread.MaxConnsEnv, "compare_read", bootOpenOrderGraph},
 	{"services reader", api.ServicesComputeEnvVar, servicesread.DSNEnv, servicesread.MaxConnsEnv, "services_read", bootOpenOrderGraph},
+	{"replatforming reader", api.ReplatformingComputeEnvVar, replatformingread.DSNEnv, replatformingread.MaxConnsEnv, "replatforming_read", nil},
 }
 
 // TestBootOpenOrderPinsPrimaryLineChecks drives build() with two

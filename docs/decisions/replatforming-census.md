@@ -98,3 +98,14 @@ SHA-256 digests of:
 
 Unset `ESHU_API_REPLATFORMING_COMPUTE`; all four routes return to
 `serveW8aTerminated` with zero DB/schema changes.
+
+## 7. Post-`#778` Pool-Budget Reconciliation
+
+At initial census (`bb1affed`), `internal/poolbudget` summed 23 primary-line
+consumers (`PrimaryDefaultDemand() = 73`). Merged `#778` (`evidenceread`
+plus pre-allocated `cloud_read` / `infra_read`) added 3 consumers (+6
+defaults, bringing main to 26 consumers / `79` demand). Landing
+`replatforming_read` (`ReplatformingReadConns = 2`) brings the registry
+to 27 consumers with `PrimaryDefaultDemand() = 81` (`<= 124` on `1+1`,
+43 spare; `<= 82` on `2+1`, 1 spare).
+

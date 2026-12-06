@@ -61,7 +61,15 @@ func (s *server) applyWave5Lanes(b *boot, srv *api.Server, _ *graphReadRuntime) 
 	if err := applyCollectorExtractionReadinessComputeWith(b, srv, os.Getenv, s.apiKey, s.log); err != nil {
 		return err
 	}
-	return applyComponentExtensionsComputeWith(b, srv, os.Getenv, s.apiKey, s.log)
+	if err := applyComponentExtensionsComputeWith(b, srv, os.Getenv, s.apiKey, s.log); err != nil {
+		return err
+	}
+	var src replatformingReaderSource
+	if b != nil {
+		b.replatformingReader = newReplatformingReaderRuntime(b, srv, os.Getenv, s.log)
+		src = b.replatformingReader.source
+	}
+	return applyReplatformingCompute(srv, os.Getenv, s.apiKey, src, s.log)
 }
 
 func servicesReaderPerReplicaConns(b *boot) int {
