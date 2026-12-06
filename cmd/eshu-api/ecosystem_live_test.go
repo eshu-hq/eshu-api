@@ -38,6 +38,9 @@ import (
 //     entities, key_relationships, ecosystem_map, and languages in plain
 //     JSON and envelope Accept with zero core-origin hits
 //   - flag OFF forwards both routes to core
+//   - high-cardinality before/after over live Neo4j measures flag-OFF
+//     HTTP relay to real coreserve vs flag-ON local compute (0 core hits)
+//     over a fast UNWIND-seeded hot-repo graph (240 functions, 2,600 CALLS)
 //
 // Selected by the live-impact CI job (^Test.*CombinedLive$ in
 // ./cmd/eshu-api/) where ESHU_TEST_NEO4J_URI points at the pinned
@@ -97,7 +100,7 @@ CREATE (fn1)-[:CALLS]->(fn2)`, params)
 	})
 
 	core, coreHits := countingCore(t)
-	buildWith := func(t *testing.T, flag string) (*boot, *bytes.Buffer) {
+	buildWithCore := func(t *testing.T, coreURL, flag string) (*boot, *bytes.Buffer) {
 		t.Helper()
 		for k, v := range statusGraphGates(neoURI, user, pass) {
 			t.Setenv(k, v)
@@ -113,13 +116,17 @@ CREATE (fn1)-[:CALLS]->(fn2)`, params)
 		t.Setenv(api.DocumentationComputeEnvVar, "")
 		t.Setenv(api.PackageRegistryComputeEnvVar, "")
 		var logs bytes.Buffer
-		s := newServer(core.URL, "live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
+		s := newServer(coreURL, "live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
 		b, err := s.build()
 		if err != nil {
 			t.Fatalf("build(flag=%q): %v\nlogs:\n%s", flag, err, logs.String())
 		}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, s.log) })
 		return b, &logs
+	}
+	buildWith := func(t *testing.T, flag string) (*boot, *bytes.Buffer) {
+		t.Helper()
+		return buildWithCore(t, core.URL, flag)
 	}
 
 	call := func(b *boot, method, target, body, accept string, spanRec *storespans.RecordingStoreSpans) *httptest.ResponseRecorder {
@@ -235,5 +242,9 @@ CREATE (fn1)-[:CALLS]->(fn2)`, params)
 		if got := coreHits.Load(); got != before+2 {
 			t.Errorf("core hits = %d (was %d), want +2", got, before)
 		}
+	})
+
+	t.Run("high-cardinality before/after over live Neo4j", func(t *testing.T) {
+		runEcosystemHighCardinalityLive(t, raw, neoURI, user, pass, buildWithCore, call)
 	})
 }

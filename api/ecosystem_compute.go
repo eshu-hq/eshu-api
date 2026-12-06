@@ -18,7 +18,8 @@ import (
 // wave entries (api/d4_wave.go) behind the untouched d4ReadGate, and
 // d4FamilyTerminal's "infra" branch delegates to infraWaveTerminal.
 // Only those two routes enter serveEcosystemRouted; all 7 sibling
-// "infra" D4 rows keep serveD4Terminated.
+// "infra" d4Wave routes keep their existing waveComputeTerminal
+// behavior (serveD4Terminated when their own flags are off).
 //
 // Flag OFF (default) leaves both routes on serveD4Terminated (the core
 // forward, byte for byte) and never touches the library. Flag ON serves
