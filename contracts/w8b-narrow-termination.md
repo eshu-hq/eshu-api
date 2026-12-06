@@ -103,10 +103,12 @@ QueryProfile are handler behavior OUT of every pin.
 
 ## Dark local compute overrides
 
-Two of the 15 W8b-narrow routes also carry dark, flag-gated local compute paths (default OFF; OFF keeps the versioned forward transport above byte-for-byte, and foreign credential classes still relay even when ON):
+Four of the 15 W8b-narrow routes also carry dark, flag-gated local compute paths (default OFF; OFF keeps the versioned forward transport above byte-for-byte, and foreign credential classes still relay even when ON):
 
 - `GET /api/v0/work-items/evidence` (`#313`, `ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`): see `contracts/work-items-compute.md` and `docs/decisions/work-items-census.md`.
 - `GET /api/v0/service-catalog/correlations` (`#276`, `ESHU_API_SERVICE_CATALOG_COMPUTE`): see `contracts/service-catalog-compute.md` and `docs/decisions/service-catalog-census.md`.
+- `GET /api/v0/cloud/inventory` (`#202`, `ESHU_API_CLOUD_INVENTORY_COMPUTE`): see `contracts/cloud-compute.md` and `docs/decisions/cloud-census.md`.
+- `GET /api/v0/cloud/ssm-host-inventory` (`#204`, `ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE`): see `contracts/cloud-compute.md` and `docs/decisions/cloud-census.md`.
 
 ## Relay posture
 
@@ -172,8 +174,10 @@ flag-gated local compute handlers behind the untouched `w8bNarrowReadGate`
   `ESHU_API_CODEOWNERS_COMPUTE`.
 
 With every compute flag at its default OFF state, all remaining 12 frozen
-wave entries default to `serveW8bNarrowTerminated` (four of them —
+wave entries default to `serveW8bNarrowTerminated` (six of them —
 `POST /api/v0/runtime-declarations/query`, `GET /api/v0/kubernetes/correlations`,
-`GET /api/v0/observability/coverage/correlations`, and
-`GET /api/v0/incidents/{incident_id}/context` — switch to Wave 2 local
-compute via `waveComputeTerminal` when their own flags are enabled).
+`GET /api/v0/observability/coverage/correlations`,
+`GET /api/v0/incidents/{incident_id}/context`,
+`GET /api/v0/cloud/inventory`, and `GET /api/v0/cloud/ssm-host-inventory` —
+switch to local compute via `waveComputeTerminal` when their own flags are
+enabled).
