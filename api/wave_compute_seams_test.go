@@ -309,3 +309,50 @@ func TestWaveComputeSeam_FlagOnUnwiredFailsClosed503(t *testing.T) {
 		})
 	}
 }
+
+func TestCompextAndFreshnessWaveTerminalDefaults(t *testing.T) {
+	t.Parallel()
+
+	core, coreHits := newTripwireCore(t, http.StatusOK, `{"data":[],"error":null,"truth":null}`)
+	tel := NewTelemetry(nil)
+	srv := NewServer(core.URL, skeletonTestKey).WithTelemetry(tel)
+	h := srv.Handler(DefaultV0Sunset)
+
+	compextPaths := []string{
+		"/api/v0/component-extensions",
+		"/api/v0/component-extensions/comp-1/diagnostics",
+	}
+	for i, entry := range compextWave {
+		if fn := srv.compextWaveTerminal(entry); fn == nil {
+			t.Fatalf("compextWaveTerminal(%+v) = nil", entry)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, waveReq(entry.Method, compextPaths[i], "", "Bearer "+skeletonTestKey, ""))
+		if rec.Code != http.StatusOK || rec.Body.String() != `{"data":[],"error":null,"truth":null}` {
+			t.Fatalf("compext default %s = %d %q, want 200 core forward", compextPaths[i], rec.Code, rec.Body.String())
+		}
+	}
+
+	for _, entry := range freshnessWave {
+		if fn := srv.freshnessWaveTerminal(entry); fn == nil {
+			t.Fatalf("freshnessWaveTerminal(%+v) = nil", entry)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, waveReq(entry.Method, entry.Path, "", "Bearer "+skeletonTestKey, ""))
+		if rec.Code != http.StatusOK || rec.Body.String() != `{"data":[],"error":null,"truth":null}` {
+			t.Fatalf("freshness default %s = %d %q, want 200 core forward", entry.Path, rec.Code, rec.Body.String())
+		}
+	}
+
+	wantHits := int64(len(compextWave) + len(freshnessWave))
+	if got := coreHits.Load(); got != wantHits {
+		t.Fatalf("default core hits = %d, want %d", got, wantHits)
+	}
+	snap := tel.snapshot()
+	if got := snap.dispatches["other"][viaNative][outcomeCoreOK]; got != uint64(len(compextWave)) {
+		t.Errorf("compext native core_ok = %d, want %d", got, len(compextWave))
+	}
+	if got := snap.dispatches["freshness"][viaNative][outcomeCoreOK]; got != uint64(len(freshnessWave)) {
+		t.Errorf("freshness native core_ok = %d, want %d", got, len(freshnessWave))
+	}
+}

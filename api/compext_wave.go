@@ -116,7 +116,7 @@ var compextWave = []compextRoute{
 func (s *Server) registerCompextWave(mux *http.ServeMux) {
 	for _, entry := range compextWave {
 		pattern := entry.Method + " " + entry.Path
-		gated := s.instrumented(viaNative, s.compextReadGate(http.HandlerFunc(s.serveCompextTerminated)))
+		gated := s.instrumented(viaNative, s.compextReadGate(http.HandlerFunc(s.compextWaveTerminal(entry))))
 		mux.Handle(pattern, gated)
 		mux.Handle(pattern+"/", gated)
 	}
