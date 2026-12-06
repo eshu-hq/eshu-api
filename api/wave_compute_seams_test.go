@@ -154,6 +154,7 @@ func TestWaveComputeFlagsAndEnvVars(t *testing.T) {
 		WaveLaneSemanticDocumentationObservations: "ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE",
 		WaveLaneWorkloadsContext:                  "ESHU_API_WORKLOADS_CONTEXT_COMPUTE",
 		WaveLaneWorkloadsStory:                    "ESHU_API_WORKLOADS_STORY_COMPUTE",
+		WaveLaneAnswerQualityScore:                "ESHU_API_ANSWER_QUALITY_SCORE_COMPUTE",
 	}
 	lanes := WaveComputeLanes()
 	if len(lanes) != len(wantVars) {

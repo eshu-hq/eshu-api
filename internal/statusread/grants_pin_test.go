@@ -63,7 +63,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/storage/postgres/status_blockage.go":                                           "4adb9ec4d73fb2ac9e9efe2390b0853675395d74f46c6975c374368c6e7dc1b3",
 	"internal/storage/postgres/status_read_telemetry.go":                                     "a8afddd7bd075f76bc748b44e1d7ff5c1f7d80165075bfd7870cc027dd6da819",
 	"internal/storage/postgres/reducer_generation_filter_sql.go":                             "b4ddfa019e1566b565f583fd5d813f628a3e7e5c7616b9db0017295dd580ebfb",
-	"internal/storage/postgres/reducer_queue_readiness_sql.go":                               "556a2844d446ac95a94afc080950e7f21722488a56a9b819601e98cf1d8e5814",
+	"internal/storage/postgres/reducer_queue_readiness_sql.go":                               "a407dd0870cdb022a8f18392029f0d7a887398c7c5938998cac4123424fb9174",
 	"internal/storage/postgres/workflow_status.go":                                           "6fc979627853952b53d8ea25529c5dd5348e53de7eb17ebf4bc0eb711d31ef49",
 	"internal/storage/postgres/workflow_backpressure_status.go":                              "0cc33739d2f3b8aa3dd385b19a1ed8973477cf2df164f161f95164dfddb5255c",
 	"internal/storage/postgres/workflow_terminal_failure_status.go":                          "e01ef1ccefcc6e1c6857b80c8fb8e6fd0138793545601c5f185c2be3b93043f7",

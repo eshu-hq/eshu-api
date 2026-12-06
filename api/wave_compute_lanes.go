@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Wave flag-gated local compute seams (epic #69): 39 single-route
+// Wave flag-gated local compute seams (epic #69): 40 single-route
 // compute lanes mounted behind the existing wave gates (g2, w8b-narrow,
 // w8a, leafb, d4, drift, entity, packet). Each lane owns its own env
 // flag (default OFF) and its own handler slot; leaves populate the
@@ -22,7 +22,7 @@ import (
 // lane, an unwired or unready handler fails closed with the local
 // backend_unavailable 503 (never falling back to core relay).
 
-// Binding environment flags for the 39 Wave compute seams. Each
+// Binding environment flags for the 40 Wave compute seams. Each
 // defaults OFF; only "1" or "true" (trimmed, case-insensitive) arms its
 // route.
 const (
@@ -104,6 +104,8 @@ const (
 	WorkloadsContextComputeEnvVar = "ESHU_API_WORKLOADS_CONTEXT_COMPUTE"
 	// WorkloadsStoryComputeEnvVar gates GET /api/v0/workloads/{workload_id}/story.
 	WorkloadsStoryComputeEnvVar = "ESHU_API_WORKLOADS_STORY_COMPUTE"
+	// AnswerQualityScoreComputeEnvVar gates POST /api/v0/answer-quality/score (#337).
+	AnswerQualityScoreComputeEnvVar = "ESHU_API_ANSWER_QUALITY_SCORE_COMPUTE"
 )
 
 // WaveComputeRequestBudget bounds one local Wave compute call end to
@@ -159,6 +161,7 @@ const (
 	WaveLaneSemanticDocumentationObservations WaveComputeLane = "semantic_documentation_observations"
 	WaveLaneWorkloadsContext                  WaveComputeLane = "workloads_context"
 	WaveLaneWorkloadsStory                    WaveComputeLane = "workloads_story"
+	WaveLaneAnswerQualityScore                WaveComputeLane = "answer_quality_score"
 )
 
 type waveComputeLane struct {
