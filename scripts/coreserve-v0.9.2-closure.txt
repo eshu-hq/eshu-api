@@ -1,10 +1,10 @@
-# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.0 to v0.9.1 for parent 4670f146b535, tag acee2affaf; eshu-hq/eshu-api#69).
+# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.1 to v0.9.2 on parent 4670f146b535, tag 8be9c8f69c; eshu-hq/eshu-api#69).
 # Checked by scripts/check-parity.sh: the gate fails on ANY diff
 # between the non-# lines below and the live closure (growth or
 # shrinkage).
 #
 # The pinned runtime closure reaches eshu-hq/eshu ONLY through the
-# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.1); every
+# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.2); every
 # line below must live under github.com/eshu-hq/eshu/go. Own-module
 # lines (github.com/eshu-hq/eshu-api/...) are filtered out: they are
 # the runtime itself, not upstream closure.
@@ -19,8 +19,9 @@
 # v0.8.2 delta vs v0.8.1: +0 packages (measured: 486 package lines before and after regen; the parent moves 6c4ebd579a0a -> 96d23482bb2d, which changes package contents but adds or removes no package in this closure).
 # v0.9.0 delta vs v0.8.2: +55 packages (measured: 486 -> 541 package lines; parent moves 96d23482bb2d -> 2a7f38a1b7d7 and coreserve exports MountInvestigationPacketRender, Prometheus metrics time-series source constructors, MountServiceReportCompose, and Ask: adds ask/*, askwiring, answernarration, answerquality, cli/support, cli/support/packet/render, mcp/*, metrics/env, payloadusage, replay, reportbundle, serviceintel).
 # v0.9.1 delta vs v0.9.0: +0 packages (measured: 541 package lines before and after regen; parent moves 2a7f38a1b7d7 -> 4670f146b535 carrying 449 migrations, content search budget/logger wiring (#12171), dead-IaC batched reads/bounds (#12175, #12182), 3-part regional AWS scopes (#12180), and Postgres/pool fixes (#12169, #12172, #12183, #12186, #12189), no new packages).
+# v0.9.2 delta vs v0.9.1: +1 package (measured: 541 -> 542 package lines; parent stays 4670f146b535, coreserve exports MountReportBundleCapture, MountReportBundleValidate, and MountServiceIntelligenceReport, adding internal/serviceintelhttp).
 # Regenerate from the repo root on a clean tree (then commit the result):
-#   { grep '^#' scripts/coreserve-v0.9.1-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.1-closure.txt
+#   { grep '^#' scripts/coreserve-v0.9.2-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.2-closure.txt
 #
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin
@@ -481,6 +482,7 @@ github.com/eshu-hq/eshu/go/internal/semanticpolicy
 github.com/eshu-hq/eshu/go/internal/semanticprofile
 github.com/eshu-hq/eshu/go/internal/semanticqueue
 github.com/eshu-hq/eshu/go/internal/serviceintel
+github.com/eshu-hq/eshu/go/internal/serviceintelhttp
 github.com/eshu-hq/eshu/go/internal/sourcetool
 github.com/eshu-hq/eshu/go/internal/status
 github.com/eshu-hq/eshu/go/internal/status/changedsince
