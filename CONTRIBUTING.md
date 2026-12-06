@@ -193,7 +193,7 @@ docker run -d --rm --name eshu-api-pg -e POSTGRES_PASSWORD=liveproof \
   -p 127.0.0.1:5432:5432 postgres:18-alpine
 ESHU_TEST_PG_DSN='postgres://postgres:liveproof@localhost:5432/postgres?sslmode=disable' \
 CGO_CFLAGS=-std=gnu17 go test -race -p 1 -count=1 -run Live -v \
-  ./cmd/eshu-api/ ./internal/adminread/ ./internal/adminwrite/ ./internal/authread/ ./internal/packageregistryread/ ./internal/manifestread/ ./internal/incidentread/ ./internal/correlationsread/ ./internal/codeownersread/ ./internal/workitemread/ ./internal/servicecatalogread/ ./internal/compareread/ ./internal/servicesread/ ./internal/evidenceread/ ./internal/cloudread/ ./internal/replatformingread/ ./internal/infraread/ ./internal/cicdread/ ./internal/freshnessread/
+  ./cmd/eshu-api/ ./internal/adminread/ ./internal/adminwrite/ ./internal/authread/ ./internal/packageregistryread/ ./internal/manifestread/ ./internal/incidentread/ ./internal/correlationsread/ ./internal/codeownersread/ ./internal/workitemread/ ./internal/servicecatalogread/ ./internal/compareread/ ./internal/servicesread/ ./internal/evidenceread/ ./internal/cloudread/ ./internal/replatformingread/ ./internal/infraread/ ./internal/cicdread/ ./internal/freshnessread/ ./internal/entityread/
 docker rm -f eshu-api-pg
 ```
 

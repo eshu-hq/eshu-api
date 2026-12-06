@@ -111,3 +111,13 @@ files, 16 `internal/query/entity/` + `fallback/` + `selector/` files, 8
 
 Unset `ESHU_API_ENTITIES_COMPUTE`; both routes return to `serveEntityTerminated`
 with zero DB/schema migration.
+
+## 7. Post-`#778` `poolbudget` reconciliation
+
+Upstream `#778` landed the shared `evidenceread` (`+2`), `cloudread` (`+2`), and
+`infraread` (`+2`) terms first, moving `PrimaryDefaultDemand()` to `79` across
+the twenty-six existing consumers. `internal/entityread` therefore lands as the
+**twenty-seventh** primary-line consumer (`EntityReadConns = 2`), bringing
+`PrimaryDefaultDemand()` to `81` per replica (fitting the `124` share on `1 + 1`
+ops-qa replicas at `914/1000` with `43` spare, and fitting `81 <= 82` at
+`995/1000` on `2 + 1` replicas).

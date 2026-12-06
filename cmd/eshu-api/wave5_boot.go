@@ -91,7 +91,17 @@ func (s *server) applyWave5Lanes(b *boot, srv *api.Server, graph *graphReadRunti
 		b.freshnessReader = newFreshnessReaderRuntime(b, srv, os.Getenv, s.log)
 		freshSrc = b.freshnessReader.source
 	}
-	return applyFreshnessCompute(srv, os.Getenv, s.apiKey, freshSrc, s.log)
+	if err := applyFreshnessCompute(srv, os.Getenv, s.apiKey, freshSrc, s.log); err != nil {
+		return err
+	}
+	// The entities lane (#220/#408) rides dark behind ESHU_API_ENTITIES_COMPUTE
+	// (30th primary-line consumer).
+	var entitySrc entityReaderSource
+	if b != nil {
+		b.entityReader = newEntityReaderRuntime(b, srv, os.Getenv, s.log)
+		entitySrc = b.entityReader.source
+	}
+	return applyEntitiesCompute(srv, os.Getenv, s.apiKey, graph, entitySrc, s.log)
 }
 
 func servicesReaderPerReplicaConns(b *boot) int {

@@ -19,6 +19,16 @@ func TestCypherWriteFindings_CallAndStartCorrections(t *testing.T) {
 		"CALL { MATCH (a) RETURN a UNION MATCH (b) RETURN b } RETURN a",
 		"call{ MATCH (a) RETURN a } RETURN a",
 		"MATCH (n) CALL { WITH n MATCH (n)-->(m) RETURN count(m) AS c } RETURN n, c",
+		// Cypher 5 empty-scope subquery CALL () { ... } (buildNeo4jEntityContextAnchor).
+		"CALL () { MATCH (a) RETURN a UNION MATCH (b) RETURN b } RETURN a",
+		"call(){ MATCH (a) RETURN a } RETURN a",
+		"CALL   (   )   { MATCH (a) RETURN a }",
+		"CALL\n(\t)\r\n{ MATCH (a) RETURN a } RETURN a",
+		"CALL /* a */ ( /* b */ ) /* c */ { MATCH (a) RETURN a } RETURN a",
+		"CALL // c1\n( // c2\r) // c3\n{ MATCH (a) RETURN a } RETURN a",
+		"MATCH (n) CALL () { MATCH (n)-->(m) RETURN count(m) AS c } RETURN n, c",
+		"// bare-cr comment\rMATCH (n) RETURN n",
+		"CALL () {\n\t\t\tMATCH (e:Function|Class|Repository {uid: $entity_id}) WHERE e.id = $entity_id\n\t\t\tRETURN e\n\t\t\tUNION\n\t\t\tMATCH (e:Workload|WorkloadInstance {id: $entity_id})\n\t\t\tRETURN e\n\t\t}\n\t\tWITH e, head([i IN range(0, 4) WHERE [\"Function\", \"Class\", \"Repository\", \"Workload\", \"WorkloadInstance\"][i] IN labels(e) | i]) AS anchor_rank\n\t\tORDER BY anchor_rank\n\t\tLIMIT 1\n\t\tOPTIONAL MATCH (e)<-[:CONTAINS]-(r:Repository) RETURN e, r",
 		// The entity-map traversal variable.
 		"MATCH (start:Repository)-[:DEPENDS_ON*1..3]->(dep) RETURN dep",
 		"MATCH (stop:Repository) RETURN stop.name",
@@ -34,7 +44,19 @@ func TestCypherWriteFindings_CallAndStartCorrections(t *testing.T) {
 		"CALL db.labels() YIELD label RETURN label":        "CALL",
 		"call apoc.cypher.run('x', {})":                    "CALL",
 		"MATCH (n) CALL db.labels() RETURN n":              "CALL",
+		"CALL (x) { MATCH (x) RETURN x }":                  "CALL",
+		"CALL (*) { MATCH (a) RETURN a }":                  "CALL",
+		"CALL () RETURN 1":                                 "CALL",
+		"CALL () IN TRANSACTIONS":                          "CALL",
+		"CALL ()":                                          "CALL",
+		"CALL (":                                           "CALL",
+		"call.x { MATCH (a) RETURN a }":                    "CALL",
+		"call.proc()":                                      "CALL",
+		"CALL () { CREATE (n) }":                           "CREATE",
 		"CALL { CREATE (n) } RETURN n":                     "CREATE",
+		"// bare-cr comment\rCREATE (n)":                   "CREATE",
+		"// bare-cr comment\rCALL () { CREATE (n) }":       "CREATE",
+		"// bare-cr comment\rCALL db.labels()":             "CALL",
 		"START DATABASE neo4j":                             "START",
 		"stop database neo4j":                              "STOP",
 		"START MATCH (n) RETURN n":                         "START",
@@ -58,6 +80,9 @@ func TestCypherWriteFindings_CallAndStartCorrections(t *testing.T) {
 	// The exported face judges identically.
 	if got := WriteFindings("CALL { MATCH (a) RETURN a } RETURN a"); len(got) != 0 {
 		t.Errorf("WriteFindings subquery = %v, want none", got)
+	}
+	if got := WriteFindings("CALL () { MATCH (a) RETURN a } RETURN a"); len(got) != 0 {
+		t.Errorf("WriteFindings empty-scope subquery = %v, want none", got)
 	}
 	if got := WriteFindings("CREATE (n)"); len(got) != 1 || got[0] != "CREATE" {
 		t.Errorf("WriteFindings create = %v, want [CREATE]", got)

@@ -136,3 +136,35 @@ func TestQueryRunner_ForRuntimeDeclarationsLane(t *testing.T) {
 		t.Fatalf("spans = %+v, want one %s neo4j read span", spans, RuntimeDeclarationsSpanName)
 	}
 }
+
+// TestQueryRunner_ForEntitiesLane pins the entities lane span name,
+// raw caller-deadline policy, shared slots, and nil receiver handling.
+func TestQueryRunner_ForEntitiesLane(t *testing.T) {
+	t.Parallel()
+
+	if EntitiesSpanName != "graphread.entities_query" {
+		t.Fatalf("EntitiesSpanName = %q", EntitiesSpanName)
+	}
+	var nilRunner *QueryRunner
+	if got := nilRunner.ForEntitiesLane(); got != nil {
+		t.Fatalf("nil ForEntitiesLane = %v, want nil", got)
+	}
+
+	fake := &fakeFactory{rows: []map[string]any{{"id": "e1"}}}
+	base := newTestQueryRunner(t, fake)
+	derived := base.ForEntitiesLane()
+	if derived == base {
+		t.Fatal("ForEntitiesLane must return a derived copy")
+	}
+	if !derived.callerDeadlineRaw || base.callerDeadlineRaw {
+		t.Fatalf("callerDeadlineRaw = (derived %v, base %v), want (true, false)", derived.callerDeadlineRaw, base.callerDeadlineRaw)
+	}
+	ctx, rec := withRecorder(context.Background())
+	if _, err := derived.Run(ctx, "CALL () { MATCH (e:Repository {id: $id}) RETURN e } RETURN e", map[string]any{"id": "r1"}); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	spans := rec.Snapshot()
+	if len(spans) != 1 || spans[0].Name != EntitiesSpanName || spans[0].System != "neo4j" || spans[0].Operation != "read" {
+		t.Fatalf("spans = %+v, want one %s neo4j read span", spans, EntitiesSpanName)
+	}
+}

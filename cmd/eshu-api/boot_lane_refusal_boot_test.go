@@ -174,6 +174,16 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		api.FreshnessComputeEnvVar: "1",
 		g2PureQueryProfileEnv:      "local_lightweight",
 	},
+	// The entity reader leg refuses before opening its pool.
+	"entity reader": {
+		"ESHU_API_ENTITIES_COMPUTE": "1",
+		"ESHU_API_ENTITY_READ_DSN":  ":::bogus:::",
+	},
+	// The entities lane refuses a non-production query profile.
+	"entities non-production profile": {
+		api.EntitiesComputeEnvVar: "1",
+		g2PureQueryProfileEnv:     "local_lightweight",
+	},
 	// The storeless service-report compose leg refuses a non-production profile.
 	"service report compose": {
 		api.ServiceReportComputeEnvVar: "1",

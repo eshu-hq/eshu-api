@@ -224,12 +224,12 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	}
 	// A second steady replica (2 + 1 surge) cuts the share to
 	// (1000 - 692 - 60) / 3 = 82, so 82 passes at 998 while all
-	// twenty-nine consumers at their defaults (PrimaryDefaultDemand() = 85)
-	// exceed it and refuse at 1007.
+	// thirty consumers at their defaults (PrimaryDefaultDemand() = 87)
+	// exceed it and refuse at 1013.
 	second := PrimaryLine(PrimaryDefaultDemand())
 	second.MaxReplicas = 2
-	if err := second.Validate(); err == nil || second.Total() != 1007 {
-		t.Fatalf("85 per replica (PrimaryDefaultDemand) on 2 + 1 replicas = %d (%v), want 1007 refusing", second.Total(), err)
+	if err := second.Validate(); err == nil || second.Total() != 1013 {
+		t.Fatalf("87 per replica (PrimaryDefaultDemand) on 2 + 1 replicas = %d (%v), want 1013 refusing", second.Total(), err)
 	}
 	second.PerReplicaMaxConns = 82
 	if err := second.Validate(); err != nil || second.Total() != 998 {
@@ -350,17 +350,23 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if FreshnessReadConns != 2 {
 		t.Fatalf("FreshnessReadConns = %d, want 2", FreshnessReadConns)
 	}
-	if got := PrimaryDefaultDemand(); got != 85 {
-		t.Fatalf("PrimaryDefaultDemand() = %d, want 85", got)
-	}
 	if got := PrimaryLine(85).Total(); got != 922 {
-		t.Fatalf("all twenty-nine defaults through freshness total = %d, want 922", got)
+		t.Fatalf("twenty-nine defaults through freshness total = %d, want 922", got)
+	}
+	if EntityReadConns != 2 {
+		t.Fatalf("EntityReadConns = %d, want 2", EntityReadConns)
+	}
+	if got := PrimaryDefaultDemand(); got != 87 {
+		t.Fatalf("PrimaryDefaultDemand() = %d, want 87", got)
+	}
+	if got := PrimaryLine(87).Total(); got != 926 {
+		t.Fatalf("all thirty defaults through entity total = %d, want 926", got)
 	}
 	if err := PrimaryLine(PrimaryDefaultDemand()).Validate(); err != nil {
-		t.Fatalf("all twenty-nine defaults (%d) must fit 124 share: %v", PrimaryDefaultDemand(), err)
+		t.Fatalf("all thirty defaults (%d) must fit 124 share: %v", PrimaryDefaultDemand(), err)
 	}
-	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemand(); spare != 39 {
-		t.Fatalf("share left after all twenty-nine defaults = %d, want 39", spare)
+	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemand(); spare != 37 {
+		t.Fatalf("share left after all thirty defaults = %d, want 37", spare)
 	}
 }
 
