@@ -91,10 +91,6 @@ func wireRelationshipsCompute(deps waveLaneBootDeps) (http.Handler, []string, er
 	if h := cachedRelationshipsHandler(deps.Boot); h != nil {
 		return h, nil, nil
 	}
-	tel, owned, err := deps.waveTelemetry()
-	if err != nil {
-		return nil, nil, err
-	}
 	opened, err := deps.Graph.open()
 	if err != nil {
 		return nil, nil, err
@@ -106,11 +102,9 @@ func wireRelationshipsCompute(deps waveLaneBootDeps) (http.Handler, []string, er
 	if runner == nil {
 		return nil, []string{graphread.EnvURI}, nil
 	}
-	if owned {
-		if deps.Server != nil {
-			deps.Server.WithMetricsAppender(tel.writeMetrics)
-		}
-		tel.installGlobals()
+	tel, owned, err := deps.waveTelemetry()
+	if err != nil {
+		return nil, nil, err
 	}
 	log := deps.Log
 	if log == nil {
@@ -133,6 +127,12 @@ func wireRelationshipsCompute(deps waveLaneBootDeps) (http.Handler, []string, er
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("relationships library mux: %w", err)
+	}
+	if owned {
+		if deps.Server != nil {
+			deps.Server.WithMetricsAppender(tel.writeMetrics)
+		}
+		tel.installGlobals()
 	}
 	h := relationshipsV1RewriteHandler(mux)
 	cacheRelationshipsHandler(deps.Boot, h)
@@ -166,22 +166,29 @@ func cacheRelationshipsHandler(b *boot, h http.Handler) {
 	relationshipsBootMu.Unlock()
 }
 
-// relationshipsV1RewriteHandler wraps mux so direct /api/v1/* calls rewrite
-// identically to api's v1PrefixAliasMiddleware while /api/v0/* calls pass
-// straight through with zero extra allocations.
-func relationshipsV1RewriteHandler(mux http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, relationshipsV1Prefix) {
-			r2 := r.Clone(r.Context())
-			u := *r.URL
-			u.Path = relationshipsV0Prefix + r.URL.Path[len(relationshipsV1Prefix):]
-			if strings.HasPrefix(u.RawPath, relationshipsV1Prefix) {
-				u.RawPath = relationshipsV0Prefix + u.RawPath[len(relationshipsV1Prefix):]
-			}
-			r2.URL = &u
-			mux.ServeHTTP(w, r2)
-			return
+type relationshipsV1Handler struct {
+	mux http.Handler
+}
+
+func (h *relationshipsV1Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, relationshipsV1Prefix) {
+		r2 := r.Clone(r.Context())
+		u := *r.URL
+		u.Path = relationshipsV0Prefix + r.URL.Path[len(relationshipsV1Prefix):]
+		if strings.HasPrefix(u.RawPath, relationshipsV1Prefix) {
+			u.RawPath = relationshipsV0Prefix + u.RawPath[len(relationshipsV1Prefix):]
 		}
-		mux.ServeHTTP(w, r)
-	})
+		r2.URL = &u
+		h.mux.ServeHTTP(w, r2)
+		return
+	}
+	h.mux.ServeHTTP(w, r)
+}
+
+// relationshipsV1RewriteHandler wraps mux in a pointer struct so direct
+// /api/v1/* calls rewrite identically to api's v1PrefixAliasMiddleware while
+// /api/v0/* calls pass straight through and handlers remain comparable by
+// pointer identity.
+func relationshipsV1RewriteHandler(mux http.Handler) http.Handler {
+	return &relationshipsV1Handler{mux: mux}
 }

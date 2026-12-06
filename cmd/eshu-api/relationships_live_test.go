@@ -68,7 +68,9 @@ CREATE (wa:Workload {id: $wlA, name: $wlAName})
 CREATE (wb:Workload {id: $wlB, name: $wlBName})
 CREATE (wa)-[:DEPENDS_ON {source_tool: 'terraform', rationale: 'live workload dependency'}]->(wb)`, params)
 	t.Cleanup(func() {
-		statusGraphExec(ctx, t, raw, `MATCH (n) WHERE n.id IN [$repoA, $repoB, $wlA, $wlB] DETACH DELETE n`, params)
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cleanCancel()
+		statusGraphExec(cleanCtx, t, raw, `MATCH (n) WHERE n.id IN [$repoA, $repoB, $wlA, $wlB] DETACH DELETE n`, params)
 	})
 
 	buildWith := func(t *testing.T, coreURL, flag string) *boot {

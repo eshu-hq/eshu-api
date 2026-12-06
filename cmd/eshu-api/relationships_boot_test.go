@@ -224,13 +224,23 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 					graph.openSource = func(graphread.Config) (*graphread.Source, error) { return nil, nil }
 				}
 			}
+			telBuilt := 0
 			log, buf := bootLog()
 			srv := api.NewServer(core.URL, "key")
 			if err := applyWaveComputeLanes(srv, relBootWirers(), waveLaneBootDeps{
 				Boot: b, Server: srv, Getenv: get, APIKey: "key", Graph: graph, Log: log,
+				buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
+					telBuilt++
+					return nil, errors.New("telemetry must not be built when graph is unconfigured")
+				},
 			}); err != nil {
 				core.Close()
 				t.Fatalf("%s: err = %v", tc.name, err)
+			}
+			if len(b.closers()) != 0 || b.waveTelemetry != nil || telBuilt != 0 {
+				core.Close()
+				t.Fatalf("%s: closers=%v waveTelemetry=%v telBuilt=%d, want zero closers and zero telemetry",
+					tc.name, closerNames(b), b.waveTelemetry != nil, telBuilt)
 			}
 			h := srv.Handler(api.DefaultV0Sunset)
 			for _, reqTC := range []struct{ path, body string }{
@@ -295,6 +305,7 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 		}
 
 		b3 := &boot{}
+		t.Cleanup(func() { closePools(b3.closers(), poolCloseTimeout, nil) })
 		telRT, _ := relBootGraphRuntime(b3, openEnv, &relBootGraphFake{})
 		srv3 := api.NewServer("http://core.invalid", "key")
 		errTel := errors.New("otel boom")
@@ -330,8 +341,8 @@ func TestRelationshipsBootOnSharesGraphMuxZeroFulltextAndDirectV1(t *testing.T) 
 	if len(b.wavePrimaryPools) != 0 {
 		t.Fatalf("wavePrimaryPools = %v, want empty (0 PG)", b.wavePrimaryPools)
 	}
-	if names := closerNames(b); len(names) != 2 || names[0] != graphReadPoolCloser || names[1] != otelProvidersCloser {
-		t.Fatalf("closers = %v, want [%s %s]", names, graphReadPoolCloser, otelProvidersCloser)
+	if names := closerNames(b); len(names) != 2 || names[0] != otelProvidersCloser || names[1] != graphReadPoolCloser {
+		t.Fatalf("closers = %v, want [%s %s]", names, otelProvidersCloser, graphReadPoolCloser)
 	}
 	if !strings.Contains(buf.String(), `"msg":"wave compute lane wired"`) {
 		t.Errorf("logs = %s, want wired info log", buf.String())
@@ -381,15 +392,30 @@ func TestRelationshipsBootOnSharesGraphMuxZeroFulltextAndDirectV1(t *testing.T) 
 		}
 	}
 
-	// Direct lane handler invocation rewrites /api/v1/ (including RawPath) cleanly and reuses cached mux.
-	directH, missing, err := wireRelationshipsCatalogCompute(deps)
-	if err != nil || len(missing) != 0 || directH == nil {
-		t.Fatalf("direct wireRelationshipsCatalogCompute = (%v, %v, %v)", directH, missing, err)
+	// Direct lane handler invocation rewrites /api/v1/ (including RawPath) cleanly and shares cached mux.
+	hCat, missing, err := wireRelationshipsCatalogCompute(deps)
+	if err != nil || len(missing) != 0 || hCat == nil {
+		t.Fatalf("direct wireRelationshipsCatalogCompute = (%v, %v, %v)", hCat, missing, err)
+	}
+	hEdges, missing, err := wireRelationshipsEdgesCompute(deps)
+	if err != nil || len(missing) != 0 || hEdges == nil {
+		t.Fatalf("direct wireRelationshipsEdgesCompute = (%v, %v, %v)", hEdges, missing, err)
+	}
+	if hCat != hEdges || cachedRelationshipsHandler(b) != hCat {
+		t.Fatalf("handler identity mismatch: hCat=%p hEdges=%p cached=%p", hCat, hEdges, cachedRelationshipsHandler(b))
+	}
+	if cachedRelationshipsHandler(nil) != nil {
+		t.Fatalf("cachedRelationshipsHandler(nil) != nil")
+	}
+	cacheRelationshipsHandler(nil, hCat)
+	cacheRelationshipsHandler(b, nil)
+	if cachedRelationshipsHandler(b) != hCat {
+		t.Fatalf("nil cache guard clobbered cached handler")
 	}
 	v1Req := relBootReq(relCatalogV1Path, `{}`, "Bearer key")
 	v1Req.URL.RawPath = relCatalogV1Path
 	v1Rec := httptest.NewRecorder()
-	directH.ServeHTTP(v1Rec, v1Req)
+	hCat.ServeHTTP(v1Rec, v1Req)
 	if v1Rec.Code != http.StatusOK || !strings.Contains(v1Rec.Body.String(), `"verb_count":21`) {
 		t.Fatalf("direct v1 rewrite = %d %q, want 200", v1Rec.Code, v1Rec.Body.String())
 	}
