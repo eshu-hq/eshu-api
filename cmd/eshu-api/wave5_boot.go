@@ -29,7 +29,14 @@ func (s *server) applyPostWaveLanes(b *boot, srv *api.Server, graph *graphReadRu
 	}
 	// The Ask lane (#338) rides dark behind ESHU_API_ASK_COMPUTE with a
 	// deferred in-process handler bound to b.handler in build() (zero pools).
-	askDeferred := applyAskCompute(srv, os.Getenv, s.apiKey, s.log)
+	// Reuse b.askBuild from build() so BuildAsk runs at most once across
+	// status (#282) and ask (#338); when ESHU_API_ASK_COMPUTE=0, Handler is
+	// never mounted and POST /api/v0/ask keeps relaying to core.
+	var askBuild *askBootBuild
+	if b != nil {
+		askBuild = b.askBuild
+	}
+	askDeferred := applyAskComputeBuilt(srv, os.Getenv, s.apiKey, askBuild, s.askBuilder(), s.log)
 	// The codeowners lane (#205, Option 3A) rides dark behind
 	// ESHU_API_CODEOWNERS_COMPUTE. ON builds the codeowners library mux
 	// only when both the shared graph source and the probed codeowners

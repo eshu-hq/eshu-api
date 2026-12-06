@@ -49,9 +49,13 @@ relayed reference, and the line-verbatim spec subsets
 under `StatusExtraReadAdmission v0` (see
 `contracts/status-extra-read-admission.md`). See
 `contracts/d6-status-supplychain.md` for the termination record and
-rollback. The 3 remaining extra-port Status aspects stay relay: their
-readers carry no versioned pin (the GovernanceAudit Summary, the
-NarrationPosture override, index counts via Neo4j).
+rollback. The remaining extra-port Status aspects left the D6 relay
+disclosure when the W8a lane terminated governance, hosted-readiness,
+and answer-narration (`contracts/w8a-termination.md`); all 13 status
+routes now also serve locally behind `ESHU_API_STATUS_COMPUTE`
+(`docs/decisions/status-read-census.md`), with `NarrationPosture`
+dest-supplied via `coreserve.BuildAsk` on the flag-on local lane and
+core-side only on the flag-off forward.
 
 ## Enforcement
 

@@ -50,14 +50,17 @@ import (
 // pin in its gap-04 lane (CompareReadAdmission v0 — see
 // api/compare_wave.go).
 //
-// Scoping line (hard, from the pin contracts): the Status pin never
+// Scoping line (hard, from the pin contracts): the D6 Status pin never
 // covers the GovernanceAudit Summary, the NarrationPosture override,
 // or the Neo4j index counts — governance, answer-narration, and
-// hosted-readiness stay relay with the reason disclosed per route in
-// the contract. The terminated index and operations routes still cross
-// unpinned legs (Neo4j counts, the narration override, env-derived
-// config); those legs ride the terminated forward as core-served
-// bytes with no dest-owned port, disclosed per route in the contract.
+// hosted-readiness left the D6 relay disclosure when the W8a lane
+// terminated them (see api/w8a_wave.go and contracts/w8a-termination.md)
+// and serve locally behind ESHU_API_STATUS_COMPUTE (NarrationPosture is
+// dest-supplied via coreserve.BuildAsk on the flag-on local lane and
+// core-side only on the flag-off forward). On the flag-off forward
+// transport, the terminated index and operations routes still cross
+// unpinned legs (Neo4j counts, env-derived config) as core-served bytes
+// with no dest-owned port, disclosed per route in the contract.
 // The investigations impact packet admits through the writer
 // ImpactPacketResponder plus shared graph/content ports the pin
 // explicitly excludes, so it stays relay. Compare

@@ -279,19 +279,18 @@ func TestStatusGovernanceOnRealLibraryNoStoreNever500s(t *testing.T) {
 	counter.AssertZero(t, "status governance real library no store")
 }
 
-// TestStatusGovernanceOnLeavesOtherW8aStatusRoutesForwarded
-// pins the held-out scope: with the flag ON, the remaining
-// unflipped W8a status route (#282 answer-narration,
-// deferred; #287 flipped in PR5, proven in its own suite)
-// keeps its core forward byte for byte and files core_ok,
-// never local_ok.
-func TestStatusGovernanceOnLeavesOtherW8aStatusRoutesForwarded(t *testing.T) {
+// TestStatusGovernanceOnLeavesOtherW8aSiblingsForwarded
+// pins the held-out scope: with ESHU_API_STATUS_COMPUTE ON (all three
+// W8a status leaves — #286 governance, #287 hosted-readiness, and #282
+// answer-narration — now flipped), non-status W8a siblings keep their
+// core forward byte for byte and file core_ok, never local_ok.
+func TestStatusGovernanceOnLeavesOtherW8aSiblingsForwarded(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
 	library := &countingLibrary{body: `{"local":true}`}
 	_, handler, core, _ := statusServer(t, library, true, tel)
-	for _, target := range []string{"/api/v0/status/answer-narration"} {
+	for _, target := range []string{"/api/v0/metrics/timeseries", "/api/v0/secrets-iam/identity-trust-chains"} {
 		before := core.hits
 		rec := serveScanner(handler, target, "")
 		if rec.Code != http.StatusOK || rec.Body.String() != core.body || core.hits != before+1 {
@@ -302,8 +301,11 @@ func TestStatusGovernanceOnLeavesOtherW8aStatusRoutesForwarded(t *testing.T) {
 		t.Errorf("library calls = %d, want 0", library.callCount())
 	}
 	snap := tel.snapshot()
-	if snap.dispatches["status"][viaNative][outcomeCoreOK] != 1 || snap.dispatches["status"][viaNative][outcomeLocalOK] != 0 {
-		t.Errorf("dispatches = %v, want 1 native core_ok row and no local_ok", snap.dispatches["status"])
+	if snap.dispatches["status"][viaNative][outcomeLocalOK] != 0 {
+		t.Errorf("status dispatches = %v, want no local_ok", snap.dispatches["status"])
+	}
+	if snap.dispatches["metrics"][viaNative][outcomeCoreOK] != 1 || snap.dispatches["secrets_iam"][viaNative][outcomeCoreOK] != 1 {
+		t.Errorf("sibling dispatches = %v, want 1 core_ok each for metrics and secrets_iam", snap.dispatches)
 	}
 }
 

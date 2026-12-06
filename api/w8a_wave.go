@@ -25,7 +25,7 @@ import (
 // identity it can construct and core re-judges every forwarded call
 // as backstop (tenant scope, permission catalog, governance mode).
 // That binding is the forward terminal. The flag-on local terminals
-// (the two status rows, the five secrets/IAM GETs, terraform drift,
+// (the three status rows, the five secrets/IAM GETs, terraform drift,
 // AWS runtime drift, and metrics timeseries, see registerW8aWave) run
 // core's library handlers inside eshu-api over dest handles instead.
 //
@@ -54,8 +54,10 @@ import (
 //     (contracts/terraform-drift-read-admission.md) covers the
 //     terraform row.
 // The answer-narration row clears on StatusReadAdmission v0 alone:
-// NarrationPosture is a handler func field, not a port, and rides
-// core-side under the forward transport. The minting rule forbids
+// NarrationPosture is a handler func field, not a port — it is
+// dest-supplied via coreserve.BuildAsk on the flag-on local lane
+// (ESHU_API_STATUS_COMPUTE=1, zero PG/Graph handles) and rides
+// core-side only on the flag-off forward. The minting rule forbids
 // inventing pins beyond these; the S3 external-principal grant leg
 // stays OUT of the secrets pin and blends core-side on the forwarded
 // call (with ESHU_API_SECRETS_IAM_COMPUTE on, the pinned library
@@ -132,11 +134,11 @@ var w8aWave = []w8aRoute{
 // each slash twin rides along never-split. Lives here (not in
 // routes()) so the shared router stays under the file-size cap.
 // Terminals come from w8aWaveTerminal (api/status_compute.go):
-// the status governance spelling swaps its terminal behind
+// the three status spellings swap their terminals behind
 // ESHU_API_STATUS_COMPUTE (serveStatusGovernanceRouted, see
-// api/status_governance_compute.go), as does hosted-readiness
-// since PR5 (serveStatusHostedReadinessRouted, see
-// api/status_graph_compute.go). The five secrets/IAM GETs go
+// api/status_governance_compute.go; serveStatusHostedReadinessRouted,
+// see api/status_graph_compute.go; serveStatusAnswerNarrationRouted,
+// see api/status_answer_narration_compute.go). The five secrets/IAM GETs go
 // through findingsTerminal's selector, which serves them locally
 // behind ESHU_API_SECRETS_IAM_COMPUTE (api/secretsiam_compute.go)
 // and forwards them with the flag off. Every other entry keeps
