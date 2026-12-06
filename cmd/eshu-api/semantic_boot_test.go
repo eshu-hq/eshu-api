@@ -403,24 +403,25 @@ func TestSemanticBootV1DirectRewriteAndFullStackAuthZeroCore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildSemanticMux: %v", err)
 	}
-	for _, target := range []struct {
-		path    string
-		rawPath string
-		want    string
-	}{
-		{"/api/v1/semantic/code-hints?scope_id=s1", "", `"code_hints"`},
-		{"/api/v1/semantic/documentation-observations?scope_id=s1", "", `"observations"`},
-		{"/api/v1/semantic/code-hints?scope_id=s1", "/api/v1/semantic/code-hints", `"sh-boot-1"`},
+	for _, target := range []struct{ path, want string }{
+		{"/api/v1/semantic/code-hints?scope_id=s1", `"code_hints"`},
+		{"/api/v1/semantic/documentation-observations?scope_id=s1", `"observations"`},
 	} {
-		req := waveBootReq(http.MethodGet, target.path, "", "Bearer key")
-		if target.rawPath != "" {
-			req.URL.RawPath = target.rawPath
-		}
 		rec := httptest.NewRecorder()
-		directMux.ServeHTTP(rec, req)
+		directMux.ServeHTTP(rec, waveBootReq(http.MethodGet, target.path, "", "Bearer key"))
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), target.want) {
 			t.Fatalf("direct v1 %s = %d %s, want 200 with %s", target.path, rec.Code, rec.Body.String(), target.want)
 		}
+	}
+	var gotPath, gotRawPath string
+	rawReq := waveBootReq(http.MethodGet, "/api/v1/semantic/code-hints?scope_id=s1", "", "Bearer key")
+	rawReq.URL.RawPath = "/api/v1/semantic/code-hints"
+	semanticV1RewriteHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotRawPath = r.URL.Path, r.URL.RawPath
+		w.WriteHeader(http.StatusNoContent)
+	})).ServeHTTP(httptest.NewRecorder(), rawReq)
+	if gotPath != "/api/v0/semantic/code-hints" || gotRawPath != "/api/v0/semantic/code-hints" {
+		t.Fatalf("semanticV1RewriteHandler rewrote Path=%q RawPath=%q, want /api/v0/semantic/code-hints", gotPath, gotRawPath)
 	}
 
 	var coreHits atomic.Int64
