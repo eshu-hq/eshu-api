@@ -195,7 +195,8 @@ func TestDeltaUnionTelemetryLogAndMetrics(t *testing.T) {
 		`eshu_api_delta_union_checks_total{result="ok"} 1`,
 		`eshu_api_delta_union_checks_total{result="bad_request"} 1`,
 		`eshu_api_delta_union_checks_total{result="failed"} 1`,
-		`eshu_api_dispatch_total{family="admin",via="native",outcome="local_ok"} 3`,
+		`eshu_api_dispatch_total{family="admin",via="native",outcome="local_error"} 1`,
+		`eshu_api_dispatch_total{family="admin",via="native",outcome="local_ok"} 2`,
 	} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("/metrics lacks %q", want)

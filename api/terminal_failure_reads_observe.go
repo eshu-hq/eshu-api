@@ -226,14 +226,11 @@ func (w *terminalFailureStatusWriter) Write(b []byte) (int, error) {
 
 // fileTerminalFailureReadOutcome files the native-lane dispatch outcome
 // from the status written, with the local latency: 503 is local_503
-// (never Retry-After), 403 is denied, anything else local_ok. No core
-// answered, so the core latency stays zero.
+// (never Retry-After), any other 5xx is local_error, 403 is denied,
+// anything else local_ok. No core answered, so the core latency stays zero.
 func (s *Server) fileTerminalFailureReadOutcome(r *http.Request, status int, elapsed time.Duration) {
-	outcome := outcomeLocalOK
-	switch status {
-	case http.StatusServiceUnavailable:
-		outcome = outcomeLocal503
-	case http.StatusForbidden:
+	outcome, _ := localDispatchOutcome(status, false)
+	if status == http.StatusForbidden {
 		outcome = outcomeDenied
 	}
 	if rec := dispatchNote(r); rec != nil {

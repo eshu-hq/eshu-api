@@ -82,6 +82,9 @@ func applyImpactCompute(srv *api.Server, getenv func(string) string, apiKey stri
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	if err := validateProductionQueryProfile(getenv, "impact compute ("+api.ImpactComputeEnvVar+")"); err != nil {
+		return err
+	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.ImpactComputeEnvVar)
 	if err != nil {
 		return err

@@ -82,7 +82,9 @@ func (s *Server) serveAuthG7Login(w http.ResponseWriter, r *http.Request, librar
 	ctx, cancel := context.WithTimeoutCause(r.Context(), s.authG2RequestBudget(), errAuthG2Budget)
 	defer cancel()
 	observed := newAuthG7Writer(w, r, ctx)
-	library.ServeHTTP(observed, r.WithContext(ctx))
+	s.callLocalWithPanicRecovery(observed, r, &observed.status, func() {
+		library.ServeHTTP(observed, r.WithContext(ctx))
+	})
 	if observed.status == 0 {
 		// The library returned without writing: after expiry that is an
 		// unknown outcome, never an implicit empty 200.
@@ -176,14 +178,11 @@ func (w *authG7Writer) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 // expiry). No core answered, so the core latency stays zero. The labels
 // are the G4 write lane's closed set: no new label value.
 func (s *Server) fileAuthG7Outcome(r *http.Request, sw *authG7Writer, elapsed time.Duration) {
-	outcome, retryAfter, failure := outcomeLocalOK, false, ""
+	outcome, retryAfter := localDispatchOutcome(sw.status, sw.retryAfter)
+	failure := ""
 	switch {
 	case sw.unknown:
-		outcome, failure = outcomeLocalUnknown, reasonOutcomeUnknown
-	case sw.status == http.StatusServiceUnavailable && sw.retryAfter:
-		outcome, retryAfter = outcomeLocalRetryable, true
-	case sw.status == http.StatusServiceUnavailable:
-		outcome = outcomeLocal503
+		outcome, retryAfter, failure = outcomeLocalUnknown, false, reasonOutcomeUnknown
 	case sw.late:
 		failure = reasonLateCommit
 	}

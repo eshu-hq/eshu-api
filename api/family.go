@@ -4,6 +4,7 @@
 package api
 
 import (
+	"net/http"
 	"strings"
 )
 
@@ -32,15 +33,37 @@ const (
 // local_retryable_503 is a dest-side retryable verdict that carries
 // Retry-After (the flag-ON delta-union lane's graph-unavailable and
 // admission answers), so local_503 keeps meaning "never Retry-After".
+// A local_error is any other dest-side 5xx answer (500, 502, 504,
+// including a contained library panic), keeping local_ok reserved for
+// non-5xx local answers (eshu-hq/eshu-api#710).
 const (
 	outcomeCoreOK         = "core_ok"
 	outcomeCore503        = "core_503"
 	outcomeCoreRetryable  = "core_retryable_503"
 	outcomeLocal503       = "local_503"
 	outcomeLocalOK        = "local_ok"
+	outcomeLocalError     = "local_error"
 	outcomeLocalRetryable = "local_retryable_503"
 	outcomeDenied         = "denied"
 )
+
+// localDispatchOutcome maps a local-lane HTTP status and Retry-After
+// flag to its closed dispatch outcome: 503 with Retry-After is
+// local_retryable_503, any other 503 is local_503, any other 5xx
+// (500..599) is local_error, and every non-5xx answer (2xx/3xx/4xx or
+// implicit 0) is local_ok.
+func localDispatchOutcome(status int, retryAfter bool) (string, bool) {
+	if status == http.StatusServiceUnavailable {
+		if retryAfter {
+			return outcomeLocalRetryable, true
+		}
+		return outcomeLocal503, false
+	}
+	if status >= http.StatusInternalServerError && status < 600 {
+		return outcomeLocalError, false
+	}
+	return outcomeLocalOK, false
+}
 
 // Family authorizer decisions and the fallback family label.
 const (

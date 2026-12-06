@@ -10,8 +10,8 @@ import (
 
 // TestOutcomeForCodeBundlesStatus pins the dispatch-outcome mapping
 // for the bundles lane: a 503 carrying Retry-After files
-// local_retryable_503, any other 503 files local_503, and every
-// other answer files local_ok.
+// local_retryable_503, any other 503 files local_503, any other 5xx
+// files local_error, and every other answer files local_ok.
 func TestOutcomeForCodeBundlesStatus(t *testing.T) {
 	t.Parallel()
 
@@ -23,7 +23,7 @@ func TestOutcomeForCodeBundlesStatus(t *testing.T) {
 		"plain 503 is local_503":                 {http.StatusServiceUnavailable, false, outcomeLocal503},
 		"retry-after 503 is local_retryable_503": {http.StatusServiceUnavailable, true, outcomeLocalRetryable},
 		"200 is local_ok":                        {http.StatusOK, false, outcomeLocalOK},
-		"500 is local_ok":                        {http.StatusInternalServerError, false, outcomeLocalOK},
+		"500 is local_error":                     {http.StatusInternalServerError, false, outcomeLocalError},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

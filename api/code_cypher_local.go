@@ -107,7 +107,9 @@ func (s *Server) serveCodeCypherLocalCore(w http.ResponseWriter, r *http.Request
 	ctx, cancel := context.WithTimeout(r.Context(), codeCypherLocalBudget)
 	defer cancel()
 	sw := &codeCypherLocalStatusWriter{ResponseWriter: w}
-	handler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		handler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// The library returned without writing after the request
 		// budget expired: answer the lane's retryable 503 (the
@@ -122,16 +124,10 @@ func (s *Server) serveCodeCypherLocalCore(w http.ResponseWriter, r *http.Request
 // fileCodeCypherLocalOutcome files the native-lane dispatch outcome
 // from the answer the lane wrote, with the local latency: a 503
 // carrying Retry-After is local_retryable_503, any other 503
-// local_503, and every other answer local_ok. No core answered,
-// so the core latency stays zero.
+// local_503, any other 5xx local_error, and every other answer
+// local_ok. No core answered, so the core latency stays zero.
 func (s *Server) fileCodeCypherLocalOutcome(r *http.Request, sw *codeCypherLocalStatusWriter, elapsed time.Duration) {
-	outcome, retryAfter := outcomeLocalOK, false
-	if sw.status == http.StatusServiceUnavailable {
-		outcome = outcomeLocal503
-		if sw.retryAfter {
-			outcome, retryAfter = outcomeLocalRetryable, true
-		}
-	}
+	outcome, retryAfter := localDispatchOutcome(sw.status, sw.retryAfter)
 	if rec := dispatchNote(r); rec != nil {
 		rec.outcome = outcome
 		rec.localLatency = elapsed

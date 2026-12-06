@@ -112,17 +112,11 @@ func (s *Server) serveAuthG2Local(w http.ResponseWriter, r *http.Request) {
 // fileAuthG2Outcome files the library answer the way the delta-union
 // lane does (fileDeltaUnionOutcome): a 503 that carried Retry-After is
 // local_retryable_503 with retry_after=true on the request log line, any
-// other 503 local_503, every other answer local_ok. A budget expiry is
-// local_retryable_503 with failure=timeout on the log line. No core
-// answered, so the core latency stays zero.
+// other 503 local_503, any other 5xx local_error, every other answer
+// local_ok. A budget expiry is local_retryable_503 with failure=timeout
+// on the log line. No core answered, so the core latency stays zero.
 func (s *Server) fileAuthG2Outcome(r *http.Request, sw *authG2StatusWriter, elapsed time.Duration) {
-	outcome, retryAfter := outcomeLocalOK, false
-	if sw.status == http.StatusServiceUnavailable {
-		outcome = outcomeLocal503
-		if sw.retryAfter {
-			outcome, retryAfter = outcomeLocalRetryable, true
-		}
-	}
+	outcome, retryAfter := localDispatchOutcome(sw.status, sw.retryAfter)
 	if rec := dispatchNote(r); rec != nil {
 		rec.outcome = outcome
 		rec.localLatency = elapsed

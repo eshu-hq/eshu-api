@@ -187,7 +187,9 @@ func (s *Server) serveServicesLocalAs(w http.ResponseWriter, r *http.Request, al
 	ctx, cancel := context.WithTimeout(r.Context(), s.servicesRequestBudget())
 	defer cancel()
 	sw := &supplyChainStatusWriter{ResponseWriter: w}
-	lane.library.ServeHTTP(sw, r.WithContext(ctx))
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		lane.library.ServeHTTP(sw, r.WithContext(ctx))
+	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		sw.Header().Set("Retry-After", servicesBudgetRetryAfter)
 		writeBackendUnavailable(sw, r, servicesBudgetMessage, reasonTimeout)

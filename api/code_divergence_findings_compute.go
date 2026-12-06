@@ -199,7 +199,9 @@ func (s *Server) serveCodeDivergenceFindingsLocalAs(w http.ResponseWriter, r *ht
 	ctx, cancel := context.WithTimeout(r.Context(), CodeDivergenceFindingsRequestBudget)
 	defer cancel()
 	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
-	s.codeDivergenceFindingsHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		s.codeDivergenceFindingsHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// The library returned without writing after the request
 		// budget expired: answer the lane's retryable 503 (the
@@ -221,13 +223,7 @@ func (s *Server) serveCodeDivergenceFindingsLocalAs(w http.ResponseWriter, r *ht
 // investigate/report land and the three collapse to one, so this
 // lane owns no shared file.)
 func (s *Server) fileCodeDivergenceFindingsLocalOutcomeFromWriter(r *http.Request, sw *codeFlowLocalStatusWriter, elapsed time.Duration) {
-	outcome, retryAfter := outcomeLocalOK, false
-	if sw.status == http.StatusServiceUnavailable {
-		outcome = outcomeLocal503
-		if sw.retryAfter {
-			outcome, retryAfter = outcomeLocalRetryable, true
-		}
-	}
+	outcome, retryAfter := localDispatchOutcome(sw.status, sw.retryAfter)
 	s.fileCodeDivergenceFindingsLocalOutcome(r, outcome, elapsed, retryAfter)
 }
 

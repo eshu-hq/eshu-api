@@ -190,7 +190,9 @@ func (s *Server) serveCodeImportsInvestigateLocalAs(w http.ResponseWriter, r *ht
 	ctx, cancel := context.WithTimeout(r.Context(), CodeImportsInvestigateRequestBudget)
 	defer cancel()
 	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
-	s.codeImportsInvestigateHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		s.codeImportsInvestigateHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// The library returned without writing after the request
 		// budget expired: answer the lane's retryable 503 (the

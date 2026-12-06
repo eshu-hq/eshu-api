@@ -324,7 +324,7 @@ func TestPackageRegistryInventoryBudgetExpiry(t *testing.T) {
 // TestPackageRegistryInventoryGraphFailureFilesFromWrittenAnswer pins
 // that the dispatch outcome follows the answer the library actually
 // wrote: the handler's fixed 500 and a graph deadline's 504 file
-// local_ok, while the graph-unavailable verdict's retryable 503
+// local_error, while the graph-unavailable verdict's retryable 503
 // (Retry-After set) files local_retryable_503, and none touches core.
 func TestPackageRegistryInventoryGraphFailureFilesFromWrittenAnswer(t *testing.T) {
 	t.Parallel()
@@ -334,8 +334,8 @@ func TestPackageRegistryInventoryGraphFailureFilesFromWrittenAnswer(t *testing.T
 		status  int
 		outcome string
 	}{
-		{"read failure", errors.New("inventory-forced-failure"), http.StatusInternalServerError, outcomeLocalOK},
-		{"graph deadline", context.DeadlineExceeded, http.StatusGatewayTimeout, outcomeLocalOK},
+		{"read failure", errors.New("inventory-forced-failure"), http.StatusInternalServerError, outcomeLocalError},
+		{"graph deadline", context.DeadlineExceeded, http.StatusGatewayTimeout, outcomeLocalError},
 		{"graph unavailable", apilibadmin.ErrGraphUnavailable, http.StatusServiceUnavailable, outcomeLocalRetryable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

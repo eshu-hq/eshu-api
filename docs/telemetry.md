@@ -17,7 +17,7 @@ cardinality is bounded by (families x classes x lanes x outcomes).
 | --- | --- | --- |
 | `eshu_api_requests_total` | `family`, `class` (`2xx`–`5xx`, `unknown`) | Which family, and its status mix (gate 401s count here too). |
 | `eshu_api_request_duration_seconds` | `family` | Dest-side latency per family (end to end). |
-| `eshu_api_dispatch_total` | `family`, `via` (`native`, `relay`), `outcome` | Which lane served it, and what happened: `core_ok`, `core_503`, `core_retryable_503`, `local_ok`, `local_503`, `local_retryable_503`, `local_unknown_outcome_503` (an auth-G4 write whose outcome is unknown after the request budget; never `Retry-After`), `denied`. |
+| `eshu_api_dispatch_total` | `family`, `via` (`native`, `relay`), `outcome` | Which lane served it, and what happened: `core_ok`, `core_503`, `core_retryable_503`, `local_ok`, `local_error` (local 5xx other than 503, including pre-write contained library panics; post-write panics abort with `http.ErrAbortHandler` and never file `local_error`), `local_503`, `local_retryable_503`, `local_unknown_outcome_503` (an auth-G4 write whose outcome is unknown after the request budget; never `Retry-After`), `denied`. |
 | `eshu_api_core_latency_seconds` | `family`, `via` | Core-side latency. Compare with the request duration to split core-slow from dest-slow. |
 | `eshu_api_authorizer_total` | `family`, `decision` (`allow`, `deny`) | Family authorizer judgments. The deny branch is unreachable in production today (shared key maps to AllScopes), so a `deny` here is the canary for the scoped-resolver day. |
 | `eshu_api_readiness_total` | `result` (`ready`, `not_ready`), `reason` (`none`, `unconfigured`, `connection_refused`, `timeout`, `other`, `draining`) | Readiness probe verdicts. `draining` is filed once the process has begun its graceful drain: the probe answers `503` without dialing the core. Probes never pass through the instrumented chain, so this is the only series that observes them. A `not_ready` here explains the matching `local_503` spell on `/api/*`. |
@@ -40,6 +40,17 @@ marked retryable (`core_retryable_503` vs `core_503`). A truncated
 mid-body relay keeps the already-sent core status and outcome: the
 caller sees a transport error instead of a clean end (Refs
 eshu-hq/eshu-api#129).
+
+Shared non-content local compute panic containment (`api/local_panic.go`,
+`eshu-hq/eshu-api#702`) wraps every non-content, non-storeless local
+library dispatch: `http.ErrAbortHandler` passes straight through without
+logging; any other panic emits one ERROR log (`local compute library
+panicked; contained`, with `family`, `panic_type`, and `stack` as
+`function file:line` frames, never the panic value). Pre-write panics
+answer a fixed 500 JSON envelope and file `outcome="local_error"`;
+post-write panics re-panic `http.ErrAbortHandler` to abort the response
+without filing `local_error` (so alert on the `local compute library
+panicked; contained` ERROR log alongside `local_error`).
 
 Locally synthesized errors carry the closed reason in
 `details.reason`, in both the plain and the negotiated-envelope
@@ -337,8 +348,9 @@ shared key; never opened when only `#428` relationships and/or `#429`
 resources/search are on) registers as `infra_read` (PostgreSQL store
 span name `"infra read"`), adds 2 at the default ceiling via
 `reservePrimaryLinePool` as the twenty-sixth primary-line consumer
-(`poolbudget.InfraReadDefaultMaxConns = 2`; 26-consumer prefix `79`,
-full 30-consumer `PrimaryDefaultDemand() = 87` of `124`), logs `infra
+(`poolbudget.InfraReadDefaultMaxConns = 2`; 26-consumer prefix `79`
+under single-admin-lane accounting, full 30-consumer
+`PrimaryDefaultDemand() = 107` of `124`), logs `infra
 reader pool configured` and `infra schema probe passed` / `infra schema
 probe failed` / `infra schema probe did not pass` (closed vocabularies,
 never DSNs), and reuses an earlier lane's providers before building its
@@ -412,9 +424,10 @@ answers `503 backend_unavailable` + `Retry-After: 1`
 `ESHU_API_KEY` and `ESHU_API_ENTITY_READ_DSN`) registers as `entity_read`
 (store span name `"entity read"`), adds `EntityReadConns = 2` via
 `postServicesPrimaryLineTerms` as the thirtieth and final primary-line
-consumer — bringing the thirty-consumer `PrimaryDefaultDemand()` to 87
-of 124 per replica (leaving 37 spare, 926 of 1000 on `1 + 1` replicas;
-a hypothetical `2 + 1` surge share of 82 refuses at 87 / 1013 of 1000
+consumer — bringing the thirty-consumer `PrimaryDefaultDemand()` (with
+all eleven admin-mutation writer pools plus audit, `24`) to 107 of 124
+per replica (leaving 17 spare, 966 of 1000 on `1 + 1` replicas; a
+hypothetical `2 + 1` surge share of 82 refuses at 107 / 1073 of 1000
 while 82 passes at 998) — logs `entity reader pool configured`, `entity
 schema probe passed` / `entity schema probe failed` / `entity schema
 probe did not pass`, and `entities compute lane wired` (closed
@@ -462,7 +475,8 @@ lane's route answering the local `503` (`"reason":"unconfigured"`); only
 [admin mutations record](decisions/admin-mutations/README.md)).
 
 The auth-G2 reads file the dispatch row on the native lane with
-`local_ok` for every library answer except a `503`, and `local_503` (or
+`local_ok` for non-5xx library answers, `local_error` for non-`503`
+5xx library answers (including recovered panics), and `local_503` (or
 `local_retryable_503` when the library set `Retry-After`) for a library
 `503` or the unconfigured lane. They never file a core outcome or a core
 latency. The request log line says `retry_after=true` beside
@@ -474,8 +488,9 @@ missing variable names, never a value); the three routes then answer the
 local `503` and log no WARN per request.
 
 The auth-G3 admin reads (`eshu-hq/eshu-api#557`) file the same way: the
-native lane, `local_ok` for every library answer except a `503`, and
-`local_503` or `local_retryable_503` otherwise, never a core outcome.
+native lane, `local_ok` for non-5xx library answers, `local_error` for
+non-`503` 5xx library answers, and `local_503` or `local_retryable_503`
+for `503` answers, never a core outcome.
 Their families are the existing ones for those paths (`classifyFamily`).
 With the compute flag on and the G3 reads unmounted (the admin read DSN,
 a G2 DSN, or an enforcement source absent), the boot logs one WARN,
@@ -890,9 +905,10 @@ connect-failure counter exist for `delta_union_read` (pgxpool exposes
 no `sql.DB` for `RegisterDBStats` and no connector hook).
 The flag-on code-flow lanes (`eshu-hq/eshu-api#383`, `#384`, `#386`) add no log
 line of its own per query: the request line files its dispatch
-outcome on the native lane (`local_ok` for every library answer
-except a `503`, `local_503`, or `local_retryable_503` when the
-503 carries `Retry-After`) with `core_latency_ms` 0, and its store
+outcome on the native lane (`local_ok` for non-5xx library answers,
+`local_error` for non-`503` 5xx library answers, `local_503`, or
+`local_retryable_503` when the 503 carries `Retry-After`) with
+`core_latency_ms` 0, and its store
 span is one `postgresql/read` per statement core's reader runs
 (`code-flow read`, emitted at the pool connector). Core's bounded
 connector on the reader pool also writes its own
@@ -906,20 +922,19 @@ and `eshu_api_db_pool_connect_failures_total` register under
 The flag-on findings lanes (findings drive: the five secrets/IAM GETs
 and the six documentation GETs) add no log line of their own per
 query. The request line files its dispatch outcome on the native lane
-under family `secrets_iam` or `documentation`: `local_ok` for every library answer except
-a `503`, `local_503` for the not-configured answer (no library, no
+under family `secrets_iam` or `documentation`: `local_ok` for non-5xx
+library answers, `local_error` for non-`503` 5xx library answers,
+`local_503` for the not-configured answer (no library, no
 probed reader, or no graph for `posture-summary`),
 `local_retryable_503` when the 30 s request budget expires with nothing
 written (`Retry-After: 1`) or the library's 503 carries `Retry-After`
 (the graph-unavailable answer of `posture-summary` does), and `denied`
 on the family authorizer's deny branch, with `core_latency_ms` 0. A
 PostgreSQL leg the budget cancels answers the library's fixed `500` and
-files `local_ok`, as on the sibling lanes; watch the status code and
-the `findings read` span duration for store stalls, not the outcome
-label. A `posture-summary` graph deadline (504, the runner's statement
-budget or a server-side timeout) and a caller deadline in the graph leg
-(the fixed 500, as core) both file `local_ok`, like every non-503
-library answer. Its store spans are one `postgresql/read` per
+files `local_error`, as on the sibling lanes. A `posture-summary` graph
+deadline (504, the runner's statement budget or a server-side timeout)
+and a caller deadline in the graph leg (the fixed 500, as core) both
+file `local_error`, like every non-`503` 5xx library answer. Its store spans are one `postgresql/read` per
 statement the library runs (`findings read`, emitted at the pool
 connector; one per secrets/IAM list request, five per
 `posture-summary`, one to four per documentation request — four on
@@ -958,10 +973,10 @@ census finding 4). Core's
 management store also opens its own `iac_management` store spans and
 its handlers their route spans through the global tracer. A PostgreSQL
 statement that outlives the 30 s budget answers the library's fixed
-500 (the library writes it), not the seam's 503. A resources graph
-deadline (504, the runner's statement budget or a server-side timeout)
-and a budget that expires inside the graph leg (the fixed 500, as core)
-both file `local_ok`, like every non-503 library answer. When the IaC flag is
+500 (the library writes it), not the seam's 503. A resources graph deadline (504, the runner's statement budget or a
+server-side timeout) and a budget that expires inside the graph leg
+(the fixed 500, as core) both file `local_error`, like every non-`503`
+5xx library answer. When the IaC flag is
 on the boot also logs the graph step: `findings compute is on but the
 graph reads are unconfigured` (error, `missing` names
 `ESHU_API_GRAPH_READ_URI`) when the graph is absent.
@@ -990,7 +1005,8 @@ The flag-on semantic search lane (`ESHU_API_SEMANTIC_SEARCH_COMPUTE`,
 `eshu-hq/eshu-api#441`: `POST /api/v0/search/semantic` and its
 trailing-slash twin, which the library 404s like core) adds no log line of its own per query; the
 request line files its dispatch outcome under family `semantic_search`
-on the native lane (`local_ok` for every library answer except a `503`,
+on the native lane (`local_ok` for non-5xx library answers,
+`local_error` for non-`503` 5xx library answers,
 `local_503` when `s.core == nil`, unconfigured/probe-failed reader, or
 the provider-profiles block guard, `local_retryable_503` when the 30 s
 request budget expires with nothing written carrying `Retry-After: 1`,
@@ -1028,8 +1044,9 @@ bearer, browser session cookies) relay to core at `w8bNarrowReadGate`
 contact; and non-`GET`/non-`HEAD` methods (`POST`, `PUT`, `OPTIONS`) do
 not match the `GET` pattern on `w8bNarrowWave` and fall through to the
 generic `/api/` core relay (identical to flag-OFF, never invoking the
-local library). On the native lane, dispatch records `local_ok` for non-`503`
-library answers, `local_503` on missing core origin or unconfigured/unready
+local library). On the native lane, dispatch records `local_ok` for
+non-5xx library answers, `local_error` for non-`503` 5xx library
+answers, `local_503` on missing core origin or unconfigured/unready
 reader (no `Retry-After`), `local_retryable_503` carrying `Retry-After: 1`
 only when the `30s` request budget expires with nothing written by the
 library (any status written by the pinned library on context deadline, for

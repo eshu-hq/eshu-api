@@ -87,6 +87,9 @@ func applyRepositoriesCompute(srv *api.Server, getenv func(string) string, apiKe
 		log = slog.New(slog.DiscardHandler)
 	}
 	flag := repositoriesFlagLabel(repoOn, catalogOn)
+	if err := validateProductionQueryProfile(getenv, "repositories compute ("+flag+")"); err != nil {
+		return err
+	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, flag)
 	if err != nil {
 		return err

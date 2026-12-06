@@ -36,6 +36,9 @@ func applyCodeRouteCallersCompute(srv *api.Server, getenv func(string) string, s
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	if err := validateProductionQueryProfile(getenv, "code-graph routes-callers compute ("+api.CodeRoutesCallersComputeEnvVar+")"); err != nil {
+		return err
+	}
 	handler, missing, err := codeRouteCallersStoresHandler(source)
 	if err != nil {
 		return fmt.Errorf("eshu-api: code-graph routes-callers compute (%s): %w", api.CodeRoutesCallersComputeEnvVar, err)

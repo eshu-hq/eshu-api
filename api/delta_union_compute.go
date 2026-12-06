@@ -163,7 +163,9 @@ func (s *Server) serveAdminDeltaUnionLocalAs(w http.ResponseWriter, r *http.Requ
 			Count: scopeCount, Limit: deltaUnionMaxScopes, Unit: "scopes",
 		}).Error())
 	default:
-		apilibadmin.ServeDeltaUnionCompleteness(sw, r.WithContext(withDeltaUnionNote(r.Context(), note)), s.deltaUnion, deltaUnionStoreError)
+		s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+			apilibadmin.ServeDeltaUnionCompleteness(sw, r.WithContext(withDeltaUnionNote(r.Context(), note)), s.deltaUnion, deltaUnionStoreError)
+		})
 	}
 	elapsed := time.Since(start)
 	s.fileDeltaUnionOutcome(r, sw, elapsed)
@@ -172,17 +174,11 @@ func (s *Server) serveAdminDeltaUnionLocalAs(w http.ResponseWriter, r *http.Requ
 
 // fileDeltaUnionOutcome files the native-lane dispatch outcome from the
 // answer the lane wrote, with the local latency: a 503 carrying
-// Retry-After is local_retryable_503, any other 503 local_503, and
-// every other answer local_ok. No core answered, so the core latency
-// stays zero.
+// Retry-After is local_retryable_503, any other 503 local_503, any
+// other 5xx local_error, and every other answer local_ok. No core
+// answered, so the core latency stays zero.
 func (s *Server) fileDeltaUnionOutcome(r *http.Request, sw *deltaUnionStatusWriter, elapsed time.Duration) {
-	outcome, retryAfter := outcomeLocalOK, false
-	if sw.status == http.StatusServiceUnavailable {
-		outcome = outcomeLocal503
-		if sw.retryAfter {
-			outcome, retryAfter = outcomeLocalRetryable, true
-		}
-	}
+	outcome, retryAfter := localDispatchOutcome(sw.status, sw.retryAfter)
 	if rec := dispatchNote(r); rec != nil {
 		rec.outcome = outcome
 		rec.localLatency = elapsed

@@ -45,10 +45,11 @@ func adminMutationResultFor(status int) string {
 }
 
 // fileAdminMutationOutcome files one ON request: the counter, the log
-// line, and (unless the handler panicked) the native dispatch outcome
-// with the local latency. A 503 carrying Retry-After is
-// local_retryable_503, any other 503 local_503, and every other answer
-// local_ok. No core answered, so the core latency stays zero.
+// line, and the native dispatch outcome with the local latency. A 503
+// carrying Retry-After is local_retryable_503, any other 503 is
+// local_503, any other 5xx (including recovered pre-header panics) is
+// local_error, and every non-5xx answer is local_ok. No core answered,
+// so the core latency stays zero.
 func (s *Server) fileAdminMutationOutcome(r *http.Request, sw *adminMutationStatusWriter, op AdminMutationOp, result string, elapsed time.Duration) {
 	status := sw.status
 	if status == 0 {
@@ -70,13 +71,7 @@ func (s *Server) fileAdminMutationOutcome(r *http.Request, sw *adminMutationStat
 		// and the instrumented chain files nothing either.
 		return
 	}
-	outcome, retryAfter := outcomeLocalOK, false
-	if status == http.StatusServiceUnavailable {
-		outcome = outcomeLocal503
-		if sw.retryAfter {
-			outcome, retryAfter = outcomeLocalRetryable, true
-		}
-	}
+	outcome, retryAfter := localDispatchOutcome(status, sw.retryAfter)
 	if rec := dispatchNote(r); rec != nil {
 		rec.outcome = outcome
 		rec.localLatency = elapsed

@@ -136,9 +136,11 @@ func (s *Server) serveAdminCollectorFailuresLocalAs(w http.ResponseWriter, r *ht
 	defer cancel()
 	note := &terminalFailureReadNote{}
 	sw := &terminalFailureStatusWriter{ResponseWriter: w}
-	apilibadmin.ServeCollectorFailuresQueryGated(sw, r.WithContext(withTerminalFailureNote(ctx, note)),
-		s.collectorFailures, collectorFailuresStoreError,
-		func(*http.Request) bool { return allowed })
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		apilibadmin.ServeCollectorFailuresQueryGated(sw, r.WithContext(withTerminalFailureNote(ctx, note)),
+			s.collectorFailures, collectorFailuresStoreError,
+			func(*http.Request) bool { return allowed })
+	})
 	elapsed := time.Since(start)
 	note.finish(sw.status)
 	s.fileTerminalFailureReadOutcome(r, sw.status, elapsed)

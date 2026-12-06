@@ -172,7 +172,9 @@ func (s *Server) serveAskLocalAs(w http.ResponseWriter, r *http.Request, allScop
 	// on a stalled client socket.
 	sw.clearWriteDeadline()
 	defer sw.setBoundedWriteDeadline()
-	handler.ServeHTTP(sw, r)
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		handler.ServeHTTP(sw, r)
+	})
 	s.fileAskOutcome(r, sw, time.Since(start))
 }
 
@@ -180,13 +182,7 @@ func (s *Server) serveAskLocalAs(w http.ResponseWriter, r *http.Request, allScop
 // the Ask handler actually wrote, with local latency and zero core
 // latency.
 func (s *Server) fileAskOutcome(r *http.Request, sw *askStatusWriter, elapsed time.Duration) {
-	outcome, retryAfter := outcomeLocalOK, false
-	if sw.status == http.StatusServiceUnavailable {
-		outcome = outcomeLocal503
-		if sw.retryAfter {
-			outcome, retryAfter = outcomeLocalRetryable, true
-		}
-	}
+	outcome, retryAfter := localDispatchOutcome(sw.status, sw.retryAfter)
 	if rec := dispatchNote(r); rec != nil {
 		rec.outcome = outcome
 		rec.localLatency = elapsed

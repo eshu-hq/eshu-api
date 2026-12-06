@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+
+	"github.com/eshu-hq/eshu-api/api"
+)
+
+func TestValidateProductionQueryProfile(t *testing.T) {
+	t.Run("accepts blank and production", func(t *testing.T) {
+		for _, val := range []string{"", "   ", "production", "  production  "} {
+			get := bootEnv(map[string]string{"ESHU_QUERY_PROFILE": val})
+			if err := validateProductionQueryProfile(get, "test lane"); err != nil {
+				t.Fatalf("profile %q refused: %v", val, err)
+			}
+		}
+	})
+
+	t.Run("refuses non-production naming variable and symptom", func(t *testing.T) {
+		for _, val := range []string{"local_lightweight", "development", "PRODUCTION"} {
+			get := bootEnv(map[string]string{"ESHU_QUERY_PROFILE": val})
+			err := validateProductionQueryProfile(get, "test lane")
+			if err == nil {
+				t.Fatalf("profile %q unexpectedly accepted", val)
+			}
+			for _, want := range []string{"ESHU_QUERY_PROFILE", "truth.profile", "production"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("err = %v, want substring %q", err, want)
+				}
+			}
+		}
+	})
+
+	t.Run("nil getenv reads process environment", func(t *testing.T) {
+		t.Setenv("ESHU_QUERY_PROFILE", "local_lightweight")
+		err := validateProductionQueryProfile(nil, "test lane")
+		if err == nil || !strings.Contains(err.Error(), "ESHU_QUERY_PROFILE") {
+			t.Fatalf("nil getenv err = %v, want ESHU_QUERY_PROFILE refusal", err)
+		}
+	})
+}
+
+// TestMergedLocalComputeLanesRefuseNonProductionQueryProfile pins #719:
+// every merged production-profile local compute lane ignores
+// ESHU_QUERY_PROFILE when its flag is OFF, refuses boot naming
+// ESHU_QUERY_PROFILE and truth.profile when its flag is ON with a
+// non-production profile, and proceeds past the profile guard when
+// ESHU_QUERY_PROFILE is unset or "production".
+func TestMergedLocalComputeLanesRefuseNonProductionQueryProfile(t *testing.T) {
+	t.Parallel()
+
+	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	type laneCase struct {
+		name  string
+		flag  string
+		apply func(get func(string) string) error
+	}
+	cases := []laneCase{
+		{
+			name: "impact",
+			flag: api.ImpactComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyImpactCompute(srv, get, "", nil, nil, nil, discard)
+			},
+		},
+		{
+			name: "repositories",
+			flag: api.RepositoriesComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyRepositoriesCompute(srv, get, "", nil, nil, nil, discard)
+			},
+		},
+		{
+			name: "catalog",
+			flag: api.CatalogComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyRepositoriesCompute(srv, get, "", nil, nil, nil, discard)
+			},
+		},
+		{
+			name: "code_call_chain",
+			flag: api.CodeCallChainComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyCodeCallChainCompute(srv, get, nil, discard)
+			},
+		},
+		{
+			name: "code_routes_callers",
+			flag: api.CodeRoutesCallersComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyCodeRouteCallersCompute(srv, get, nil, discard)
+			},
+		},
+		{
+			name: "code_call_graph_metrics",
+			flag: api.CodeCallGraphMetricsComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyCodeCallGraphMetricsCompute(srv, get, nil, discard)
+			},
+		},
+		{
+			name: "code_imports_investigate",
+			flag: api.CodeScanImportsInvestigateComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyCodeImportsInvestigateCompute(srv, get, nil, discard)
+			},
+		},
+		{
+			name: "capabilities",
+			flag: api.CapabilitiesComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyCapabilitiesCompute(srv, get, "", nil, discard)
+			},
+		},
+		{
+			name: "codeowners",
+			flag: api.CodeownersComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyCodeownersCompute(srv, get, "", nil, nil, nil, discard)
+			},
+		},
+		{
+			name: "compare",
+			flag: api.CompareComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyCompareCompute(srv, get, "", nil, nil, nil, discard)
+			},
+		},
+		{
+			name: "correlations_kubernetes",
+			flag: api.KubernetesComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+					Boot: &boot{}, Server: srv, Getenv: get, APIKey: "", Log: discard,
+				})
+			},
+		},
+		{
+			name: "correlations_observability",
+			flag: api.ObservabilityComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+					Boot: &boot{}, Server: srv, Getenv: get, APIKey: "", Log: discard,
+				})
+			},
+		},
+		{
+			name: "dependencies",
+			flag: api.DependenciesComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyDependenciesCompute(srv, get, "", nil, nil, discard)
+			},
+		},
+		{
+			name: "findings",
+			flag: api.SecretsIAMComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyFindingsLanes(&boot{}, srv, get, "", nil, nil, discard)
+			},
+		},
+		{
+			name: "graph_entities",
+			flag: api.GraphEntitiesComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyGraphEntitiesCompute(srv, get, "", nil, nil, discard)
+			},
+		},
+		{
+			name: "package_registry",
+			flag: api.PackageRegistryComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyPackageRegistryCompute(srv, get, "", nil, nil, nil, discard)
+			},
+		},
+		{
+			name: "runtime_declarations",
+			flag: api.RuntimeDeclarationsComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
+					Boot: &boot{}, Server: srv, Getenv: get, APIKey: "", Log: discard,
+				})
+			},
+		},
+		{
+			name: "status",
+			flag: api.StatusComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applyStatusCompute(srv, get, "", nil, discard)
+			},
+		},
+		{
+			name: "supply_chain",
+			flag: api.SupplyChainComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applySupplyChainCompute(srv, get, "", nil, discard)
+			},
+		},
+		{
+			name: "supply_chain_suppression",
+			flag: api.SupplyChainSuppressionComputeEnvVar,
+			apply: func(get func(string) string) error {
+				srv := api.NewServer("http://core.invalid", "key")
+				return applySupplyChainSuppressionCompute(srv, get, "", nil, nil, discard)
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Flag OFF ignores ESHU_QUERY_PROFILE.
+			if err := tc.apply(bootEnv(map[string]string{"ESHU_QUERY_PROFILE": "local_lightweight"})); err != nil {
+				t.Fatalf("flag OFF with non-production profile refused: %v", err)
+			}
+
+			// Flag ON with non-production profile refuses boot naming variable and symptom.
+			err := tc.apply(bootEnv(map[string]string{
+				tc.flag:              "1",
+				"ESHU_QUERY_PROFILE": "local_lightweight",
+			}))
+			if err == nil {
+				t.Fatalf("flag ON (%s) with ESHU_QUERY_PROFILE=local_lightweight unexpectedly passed", tc.flag)
+			}
+			for _, want := range []string{"ESHU_QUERY_PROFILE", "truth.profile"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("err = %v, want substring %q", err, want)
+				}
+			}
+
+			// Flag ON with production profile clears the profile guard.
+			if err := tc.apply(bootEnv(map[string]string{
+				tc.flag:              "1",
+				"ESHU_QUERY_PROFILE": "production",
+			})); err != nil {
+				t.Fatalf("flag ON (%s) with ESHU_QUERY_PROFILE=production refused: %v", tc.flag, err)
+			}
+		})
+	}
+}

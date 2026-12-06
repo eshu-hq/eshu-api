@@ -178,7 +178,9 @@ func (s *Server) serveCodeownersOwnershipLocalAs(w http.ResponseWriter, r *http.
 	ctx, cancel := context.WithTimeout(r.Context(), s.codeownersRequestBudget())
 	defer cancel()
 	sw := &supplyChainStatusWriter{ResponseWriter: w}
-	lane.library.ServeHTTP(sw, r.WithContext(ctx))
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		lane.library.ServeHTTP(sw, r.WithContext(ctx))
+	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		sw.Header().Set("Retry-After", codeownersBudgetRetryAfter)
 		writeBackendUnavailable(sw, r, codeownersBudgetMessage, reasonTimeout)

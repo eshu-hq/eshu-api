@@ -170,7 +170,9 @@ func (s *Server) serveCapabilitiesLocalAs(w http.ResponseWriter, r *http.Request
 	ctx, cancel := context.WithTimeout(r.Context(), s.capabilitiesRequestBudget())
 	defer cancel()
 	sw := &supplyChainStatusWriter{ResponseWriter: w}
-	library.ServeHTTP(sw, r.WithContext(ctx))
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		library.ServeHTTP(sw, r.WithContext(ctx))
+	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// The library returned without writing after the request
 		// budget expired: answer the lane's retryable 503 instead of

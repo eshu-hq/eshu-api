@@ -262,7 +262,11 @@ apilib ports to coreserve.
   `target_session_attrs=read-write` plus a `pg_is_in_recovery()` probe
   (precedent `census:719-731`). Mutations, locks, idempotency claims and
   audit appends use the primary (`0002:89-93`). Pool budgets are sized on
-  the primary line (`0002:86-93`).
+  the primary line (`0002:86-93`): enabling all 11 operations plus the
+  shared audit pool at defaults demands `11 * 2 + 2 = 24` connections per
+  replica, accounted for in `poolbudget.PrimaryDefaultDemand()` (`107 <=
+  124` per replica, `17` spare; `PrimaryLine(107).Total() = 966 <= 1000`
+  across `1 + 1` replicas).
 - PostgreSQL privilege rules the manifests rely on (docs: sql-insert,
   sql-select, sql-lock): every `ON CONFLICT` form needs SELECT on the
   conflict-target columns; `RETURNING` needs SELECT on the returned

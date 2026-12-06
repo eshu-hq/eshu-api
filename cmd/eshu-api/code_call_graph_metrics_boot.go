@@ -36,6 +36,9 @@ func applyCodeCallGraphMetricsCompute(srv *api.Server, getenv func(string) strin
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	if err := validateProductionQueryProfile(getenv, "code-graph call-graph-metrics compute ("+api.CodeCallGraphMetricsComputeEnvVar+")"); err != nil {
+		return err
+	}
 	handler, missing, err := codeCallGraphMetricsStoresHandler(source)
 	if err != nil {
 		return fmt.Errorf("eshu-api: code-graph call-graph-metrics compute (%s): %w", api.CodeCallGraphMetricsComputeEnvVar, err)

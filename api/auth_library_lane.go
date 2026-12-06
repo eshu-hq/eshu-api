@@ -31,7 +31,9 @@ func (s *Server) serveAuthLibraryLocal(w http.ResponseWriter, r *http.Request, l
 	ctx, cancel := context.WithTimeoutCause(r.Context(), s.authG2RequestBudget(), errAuthG2Budget)
 	defer cancel()
 	observed := newAuthG2StatusWriter(w, r, ctx)
-	library.ServeHTTP(observed, r.WithContext(ctx))
+	s.callLocalWithPanicRecovery(observed, r, &observed.status, func() {
+		library.ServeHTTP(observed, r.WithContext(ctx))
+	})
 	if observed.status == 0 {
 		// The library returned without writing: an expired budget still
 		// answers the lane 503 rather than an implicit empty 200.

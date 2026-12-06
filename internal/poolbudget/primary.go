@@ -19,9 +19,11 @@ package poolbudget
 // freshness, and entity reader pools) sizes against PrimaryLine, and
 // the boot validates their summed per-replica demand. At the sibling
 // defaults that sum is
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 87
-// per replica (PrimaryDefaultDemand), fitting inside the 124 share
-// below with 37 connections per replica to spare.
+// 26 + 24 + 3 + 27*2 = 107
+// per replica (PrimaryDefaultDemand), counting all 11 adminwrite
+// operations plus the audit pool (11*2 + 2 = 24), fitting inside the
+// 124 share below with 17 connections per replica to spare (966 of
+// 1000 server connections across 1 + 1 replicas).
 //
 // Provenance (ops-qa read-only re-census, 2026-12-05, eshu-hq/eshu-api#69,
 // replacing the pre-cap eshu#11301 standing-fleet number of 873; follows
@@ -130,9 +132,9 @@ const (
 // services reader, the cloud reader, the evidence reader, the infra
 // reader, the replatforming reader, the cicd reader, the freshness
 // reader, and the entity reader —
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 87
+// 26 + 24 + 3 + 27*2 = 107
 // at their defaults, PrimaryDefaultDemand) split it, so the full set at
-// defaults fits with 37 per replica to spare.
+// defaults fits with 17 per replica to spare.
 func PrimaryPerReplicaShare() int {
 	return (PrimaryServerMaxConnections - PrimaryStandingFleet - PrimaryHeadroom) /
 		(PrimaryMaxReplicas + PrimarySurgeReplicas)
@@ -140,7 +142,8 @@ func PrimaryPerReplicaShare() int {
 
 // PrimaryDefaultDemand is the summed per-replica demand of the
 // thirty primary-line consumers at their defaults, in boot order:
-// authwrite 26, adminwrite 4, delta-union reader 3, then 2 each for
+// authwrite 26, adminwrite 24 (all 11 operations at 2 + audit 2),
+// delta-union reader 3, then 2 each for
 // the collector-failure reader, supply-chain reader, supply-chain
 // suppression writer, code-flow reader, code-content reader, status
 // reader, impact reader, repositories reader, findings reader,
@@ -159,7 +162,7 @@ func PrimaryPerReplicaShare() int {
 // defaults live in the consumer packages (which import this one), so
 // this is the census record, pinned by test, not a live sum.
 func PrimaryDefaultDemand() int {
-	return 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 +
+	return 26 + 24 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 +
 		ManifestReadDefaultMaxConns + CorrelationsReadDefaultMaxConns +
 		IncidentReadDefaultMaxConns + CodeownersReadConns + CompareReadConns +
 		ServicesReadConns + CloudReadDefaultMaxConns +

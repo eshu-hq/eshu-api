@@ -178,7 +178,9 @@ func (s *Server) serveCodeBundlesLocalAs(w http.ResponseWriter, r *http.Request,
 	ctx, cancel := context.WithTimeout(r.Context(), CodeBundlesRequestBudget)
 	defer cancel()
 	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
-	handler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		handler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// The library returned without writing after the request
 		// budget expired: answer the lane's retryable 503 (the
@@ -192,16 +194,11 @@ func (s *Server) serveCodeBundlesLocalAs(w http.ResponseWriter, r *http.Request,
 
 // outcomeForCodeBundlesStatus maps the answer the lane library
 // wrote to its dispatch outcome: a 503 carrying Retry-After is
-// local_retryable_503, any other 503 local_503, and every other
-// answer local_ok.
+// local_retryable_503, any other 503 local_503, any other 5xx
+// local_error, and every other answer local_ok.
 func outcomeForCodeBundlesStatus(sw *codeFlowLocalStatusWriter) string {
-	if sw.status == http.StatusServiceUnavailable {
-		if sw.retryAfter {
-			return outcomeLocalRetryable
-		}
-		return outcomeLocal503
-	}
-	return outcomeLocalOK
+	outcome, _ := localDispatchOutcome(sw.status, sw.retryAfter)
+	return outcome
 }
 
 // fileCodeBundlesLocalOutcome files the native-lane dispatch outcome

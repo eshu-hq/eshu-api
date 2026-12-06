@@ -84,7 +84,9 @@ func (s *Server) serveW8bPGHandler(w http.ResponseWriter, r *http.Request, handl
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), budget)
 	defer cancel()
-	handler.ServeHTTP(sw, r.WithContext(ctx))
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		handler.ServeHTTP(sw, r.WithContext(ctx))
+	})
 	if sw.status == 0 {
 		switch {
 		case errors.Is(ctx.Err(), context.DeadlineExceeded):

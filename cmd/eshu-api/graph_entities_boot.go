@@ -60,6 +60,9 @@ func applyGraphEntitiesCompute(srv *api.Server, getenv func(string) string, apiK
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	if err := validateProductionQueryProfile(getenv, "graph entities compute ("+api.GraphEntitiesComputeEnvVar+")"); err != nil {
+		return err
+	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.GraphEntitiesComputeEnvVar)
 	if err != nil {
 		return err

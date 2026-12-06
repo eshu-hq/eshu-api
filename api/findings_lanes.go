@@ -245,7 +245,9 @@ func (s *Server) serveFindingsLocalAs(w http.ResponseWriter, r *http.Request, al
 	ctx, cancel := context.WithTimeout(r.Context(), s.findingsRequestBudget())
 	defer cancel()
 	sw := &supplyChainStatusWriter{ResponseWriter: w}
-	library.ServeHTTP(sw, r.WithContext(ctx))
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		library.ServeHTTP(sw, r.WithContext(ctx))
+	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// The library returned without writing after the budget
 		// expired: answer the retryable 503 instead of filing

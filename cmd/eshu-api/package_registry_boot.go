@@ -78,6 +78,9 @@ func applyPackageRegistryCompute(srv *api.Server, getenv func(string) string, ap
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	if err := validateProductionQueryProfile(getenv, "package registry compute ("+api.PackageRegistryComputeEnvVar+")"); err != nil {
+		return err
+	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.PackageRegistryComputeEnvVar)
 	if err != nil {
 		return err

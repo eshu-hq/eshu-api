@@ -133,7 +133,9 @@ func (s *Server) serveSemanticSearchLocalAs(w http.ResponseWriter, r *http.Reque
 	default:
 		ctx, cancel := context.WithTimeout(r.Context(), s.semanticSearch.budget())
 		defer cancel()
-		s.semanticSearch.library.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+		s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+			s.semanticSearch.library.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+		})
 		if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			sw.Header().Set("Retry-After", semanticSearchBudgetRetryAfter)
 			writeBackendUnavailable(sw, r, semanticSearchBudgetMessage, reasonTimeout)
