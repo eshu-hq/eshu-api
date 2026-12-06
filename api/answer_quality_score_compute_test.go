@@ -358,6 +358,10 @@ func TestAnswerQualityScoreFailClosed503BudgetAndPanicContainment(t *testing.T) 
 	if postRecovered != http.ErrAbortHandler {
 		t.Fatalf("post-write panic recovered %v, want http.ErrAbortHandler", postRecovered)
 	}
+	wantPostMetric := `eshu_api_library_panics_total{route="/api/v0/answer-quality/score"} 2`
+	if !strings.Contains(tel.render(), wantPostMetric) {
+		t.Errorf("metrics after post-write panic missing %q:\n%s", wantPostMetric, tel.render())
+	}
 
 	// 6. http.ErrAbortHandler passes straight through without incrementing panic counter.
 	abortTel := NewTelemetry(nil)

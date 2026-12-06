@@ -282,7 +282,7 @@ lazy `supply_chain_read` (`supplyChainReaderRuntime`, serialized with
 in Wave 5 (for `#280` `ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE`) so
 both `services_read` and `supply_chain_read` share a single OTEL set and
 never replace an earlier `/metrics` appender.
-The remaining 12 Unit 1A default-OFF dark-compute route seams
+The remaining 13 Unit 1A default-OFF dark-compute route seams
 (`ESHU_API_FACT_SCHEMA_VERSIONS_COMPUTE`,
 `ESHU_API_FACT_SCHEMA_VERSIONS_KIND_COMPUTE`, `ESHU_API_IMAGES_COMPUTE`,
 `ESHU_API_IMAGES_TAG_HISTORY_COMPUTE`,
@@ -295,7 +295,7 @@ The remaining 12 Unit 1A default-OFF dark-compute route seams
 `ESHU_API_ANSWER_QUALITY_SCORE_COMPUTE`,
 `ESHU_API_WORKLOADS_CONTEXT_COMPUTE`, and
 `ESHU_API_WORKLOADS_STORY_COMPUTE`) add zero new PostgreSQL pools (`+0`
-`poolbudget` terms — eight storeless lanes open no backends, `images`
+`poolbudget` terms — nine storeless lanes open no backends, `images`
 reuses `graphread.QueryRunner` under `"images graph read"`, and
 `workloads` lazily reuses `b.servicesReader` + `graphread.QueryRunner`)
 and record standard `via="native"` / `via="relay"` dispatch and

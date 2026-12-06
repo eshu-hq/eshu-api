@@ -159,11 +159,11 @@ func applyServiceIntelligenceReportComputeWith(
 
 func parseServiceIntelWinnersRead(getenv func(string) string) (bool, error) {
 	if getenv == nil {
-		return false, nil
+		return true, nil
 	}
 	raw := strings.TrimSpace(getenv(supplyChainWinnersGateEnv))
 	if raw == "" {
-		return false, nil
+		return true, nil
 	}
 	v, err := strconv.ParseBool(raw)
 	if err != nil {
