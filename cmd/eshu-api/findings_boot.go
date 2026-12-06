@@ -55,9 +55,12 @@ const (
 // terms twenty-four through twenty-six (PrimaryDefaultDemand = 79 / 124). OFF
 // everywhere (default) reads only the six flags and constructs the
 // strictly lazy findingsReaderRuntime (zero DSN reads, zero pool opens,
-// no graph, no mux) so downstream Wave lanes can reuse b.findingsReader
-// lazily when needed, while every findings route keeps its core forward
-// byte for byte. Any flag ON builds the lane (applyFindingsCompute).
+// no graph, no mux) so explicitly permitted bounded Wave 2 lanes
+// (such as semantic evidence #274/#275 under DocumentationGrants with
+// +0 grant delta) can reuse b.findingsReader lazily when enabled, while
+// every findings route keeps its core forward byte for byte and
+// uncensused lanes remain forbidden. Any flag ON builds the lane
+// (applyFindingsCompute).
 func applyFindingsLanes(b *boot, srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, chains *supplyChainChainSource, log *slog.Logger) error {
 	flags := api.FindingsFlagsFromEnv(getenv)
 	srv.WithFindingsFlags(flags)

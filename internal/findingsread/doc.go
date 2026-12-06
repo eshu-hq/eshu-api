@@ -19,8 +19,10 @@
 // the twenty-first, and the compare reader as the twenty-second and
 // final), is
 // cmd/eshu-api/findings_reader_boot.go. findings_boot.go hands the
-// handle to the findings mux. This package serves only behind the six
-// findings compute flags, dark by default.
+// handle to the findings mux, and Wave 2's semantic evidence wirers
+// (semantic_boot.go, census docs/decisions/semantic-census.md) reuse
+// it lazily behind the semantic compute flags (strict subset of
+// DocumentationGrants with +0 grants), dark by default.
 //
 // The reads themselves are core's: the library mux runs core's
 // handlers at the pinned parent, so this package keeps no copy of any
@@ -57,10 +59,13 @@
 // drift findings (POST /api/v0/terraform/config-state-drift/findings,
 // #444, strict subset of the IaC grants with +0 grants), Terraform
 // content-entity facts (the IaC inventory before its read model is
-// ready), and IaC repository files for dead-IaC fallback (#410, 47
-// columns across 8 tables in Grants). When ESHU_API_IAC_DEAD_COMPUTE is
-// on and DSNEnv is configured, cmd/eshu-api refuses boot unless
-// MaxConnsEnv is at least 4 (DefaultMaxConns and MinMaxConns stay 2
-// here). It is not a general fact-read role, and no other lane may ride
-// this pool.
+// ready), IaC repository files for dead-IaC fallback (#410, 47
+// columns across 8 tables in Grants), and the bounded Wave 2 semantic
+// evidence routes (GET /api/v0/semantic/code-hints #274 and GET
+// /api/v0/semantic/documentation-observations #275), which read a
+// strict subset of DocumentationGrants with +0 grant delta. When
+// ESHU_API_IAC_DEAD_COMPUTE is on and DSNEnv is configured,
+// cmd/eshu-api refuses boot unless MaxConnsEnv is at least 4
+// (DefaultMaxConns and MinMaxConns stay 2 here). It is not a general
+// fact-read role, and no uncensused lane may ride this pool.
 package findingsread

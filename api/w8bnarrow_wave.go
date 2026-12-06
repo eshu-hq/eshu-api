@@ -71,11 +71,13 @@ import (
 // carries no transport constructor by design: when its dark local
 // compute flag is off (the default for all 15 routes), dest serves the
 // read through the versioned forward transport only, and any other
-// backend pairing needs a new arbiter ruling. Eleven of the 15 routes
-// carry dark local compute flags dispatched via w8bNarrowWaveTerminal
-// (the work-items and service-catalog direct overrides, the dependencies,
-// graph/entities, and codeowners opt-ins, plus six waveComputeTerminal
-// lanes including cloud/inventory and cloud/ssm-host-inventory; see
+// backend pairing needs a new arbiter ruling. All 15 routes carry dark
+// local compute flags dispatched via w8bNarrowWaveTerminal (the
+// work-items and service-catalog direct overrides, the dependencies,
+// graph/entities, and codeowners opt-ins, plus ten waveComputeTerminal
+// lanes including cloud/inventory, cloud/ssm-host-inventory, images,
+// images/tag-history, semantic/code-hints, and
+// semantic/documentation-observations; see
 // contracts/w8b-narrow-termination.md). Handler behavior stays
 // satellite-side and unpinned: grant checks, fixed failure messages,
 // packet bounds, QueryProfile. This lane cites no other pin, and no
