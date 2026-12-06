@@ -50,7 +50,15 @@ local 503 when no core origin is configured (never Retry-After).
 | Route | Standing | Owed item (met) |
 |---|---|---|
 | `GET /api/v0/entities/{entity_id}/context` | native (shared-key gate, forward transport) | satisfier `entity/content/fallback.Builder` merged core-side (#10745 + #10779); the pin freezes its two exercised reads |
-| `GET /api/v0/investigations/services/{service_name}` | native (shared-key gate, forward transport) | pin extension 27->30 merged core-side (#10747): `ListRepoEntitiesByTypes`, `RepositoryReadModelSummary`, `SearchFileReferenceAnyRepo` |
+| `GET /api/v0/investigations/services/{service_name}` | native (shared-key gate; forward transport with `ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` OFF, local compute when ON — see `contracts/investigations-compute.md`) | pin extension 27->30 merged core-side (#10747): `ListRepoEntitiesByTypes`, `RepositoryReadModelSummary`, `SearchFileReferenceAnyRepo` |
+
+When `ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE` (`#242`, dark by default) is
+OFF, `GET /api/v0/investigations/services/{service_name}` keeps the forward
+transport above byte for byte; when ON, shared-key callers serve locally
+through pinned `coreserve.NewCoreServeMux` (`internal/impactread` +
+`internal/graphread`, zero core calls), while foreign credential classes
+keep relaying explicitly and keyless/bad-key callers keep dest `401` (see
+`contracts/investigations-compute.md`).
 
 Pinning: TestEntityWaveFrozen (all 9 rows gated),
 TestEntityWaveAheadOfRelay (native lane filed explicitly),

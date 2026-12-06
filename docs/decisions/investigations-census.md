@@ -3,15 +3,15 @@
 Census and architecture record for the four `investigations` routes
 (`eshu-hq/eshu-api#240`, `#241`, `#242`, `#243`; epic `#69`, Wave 2D).
 
-Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.0`,
-`github.com/eshu-hq/eshu/go` `v0.0.0-20261205165236-2a7f38a1b7d7`.
+Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.1`,
+`github.com/eshu-hq/eshu/go` `v0.0.0-20261205232949-4670f146b535`.
 Upstream paths below (`pin:`) are under `internal/` of that module unless
 noted otherwise.
 
 ## Route classification and store topology
 
 All four routes are pure reads already mounted by
-`coreserve.NewCoreServeMux` at `v0.9.0` (zero upstream release required,
+`coreserve.NewCoreServeMux` at `v0.9.1` (zero upstream release required,
 zero writes, zero transactions, zero governance-audit appends). Wave 2D
 adds **zero new PostgreSQL reader packages** and **zero `poolbudget`
 terms** (`+0` new primary-line pools) by reusing existing least-privilege
@@ -47,8 +47,11 @@ reader runtimes and the shared `graphread` runtime:
 2. **Fail-closed readiness gates (closing boxed-nil / nil-Inner panics):**
    - Every lane validates `ESHU_QUERY_PROFILE` (unset or `"production"` only;
      any other value refuses boot before opening any pool or graph driver)
-     and `deps.APIKey != ""` (empty key reports missing enforcement source
-     and opens nothing).
+     and `deps.APIKey != ""` (empty server `ESHU_API_KEY` reports missing
+     enforcement source and leaves the lane unwired without opening stores;
+     externally callers receive `401` at the wave gate, while local `503
+     backend_unavailable` is defense-in-depth only on direct terminal calls
+     bypassing the wave gate).
    - `#240` and `#241` require `dbReady` (`len(missing) == 0 && reader != nil
      && reader.DB != nil`) before calling `coreserve.NewCoreServeMux`. If
      absent or unprobed, the wirer returns `(nil, missing, nil)` so

@@ -22,15 +22,22 @@ wholesale, and the D6 pin alone is not packet coverage.
 
 ## Terminated (1)
 
-| Route | Family | Gate |
-|---|---|---|
-| `GET /api/v0/investigations/supply-chain/impact/packet` | supply_chain | packetReadGate |
+| Route | Family | Gate | Standing |
+|---|---|---|---|
+| `GET /api/v0/investigations/supply-chain/impact/packet` | supply_chain | packetReadGate | native (shared-key gate; forward transport with `ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE` OFF, local compute when ON — see `contracts/investigations-compute.md`) |
 
 The wave gate answers every credential shape per the entity/impact/
 story lane rule; the family authorizer (authorizePacketSharedKey)
 allows only the shared-key (AllScopes) identity; the only
-dest-synthesized errors are the gate 401, the future-resolver family
-403, and the permanent local 503 (never Retry-After).
+dest-synthesized errors on the flag-OFF forward path are the gate 401,
+the future-resolver family 403, and the permanent local 503 (never
+Retry-After). With `ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE`
+(`#243`, dark by default) OFF, shared-key callers keep the forward
+transport byte for byte; with the flag ON, shared-key callers serve
+locally through pinned `coreserve.NewCoreServeMux` (`internal/supplyread`
++ `internal/graphread`, zero core calls — see
+`contracts/investigations-compute.md`), while foreign credential classes
+keep relaying explicitly and keyless/bad-key callers keep dest `401`.
 
 ## Decision 2 (closed in-lane)
 
@@ -49,10 +56,13 @@ shapes:
 7. unconfigured-origin 503 — permanent local 503, never Retry-After.
 
 No hold was needed: every case closes on the forward-transport shape
-with no new satisfier. The responder
+with no new satisfier while `ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE`
+is OFF. With the flag OFF, the responder
 (RespondSupplyChainImpact/RespondSupplyChainScopeRefusal) and the
 composers stay core-side by design — pure core logic under the forward
-transport, not pin methods.
+transport, not pin methods; with the flag ON, shared-key requests execute
+them locally through pinned `coreserve.NewCoreServeMux` (see
+`contracts/investigations-compute.md`).
 
 ## Proofs
 
