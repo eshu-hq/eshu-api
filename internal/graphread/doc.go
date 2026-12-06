@@ -27,10 +27,12 @@
 // ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE,
 // ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE,
 // ESHU_API_INFRA_RELATIONSHIPS_COMPUTE,
-// ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE, and
-// ESHU_API_ECOSYSTEM_COMPUTE, all dark by default): with every such flag
-// off, this package is never loaded or opened, and it has zero runtime
-// effect.
+// ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE,
+// ESHU_API_ECOSYSTEM_COMPUTE,
+// ESHU_API_WORKLOADS_CONTEXT_COMPUTE, and
+// ESHU_API_WORKLOADS_STORY_COMPUTE, all dark by default): with every
+// such flag off, this package is never loaded or opened, and it has zero
+// runtime effect.
 // The delta route that mounts its runner adds request-level admission
 // and a 30 s deadline around the checker (api/delta_union_store.go);
 // the impact seam supplies its own whole-request budget
@@ -186,6 +188,28 @@
 // and the Community caveat above still holds (ops-prod needs its own
 // Community user first).
 //
+// The shared credential is also wired (dark by default) for the two
+// dual-store Wave 2G workloads routes (docs/decisions/workloads-census.md):
+// GET /api/v0/workloads/{workload_id}/context under
+// ESHU_API_WORKLOADS_CONTEXT_COMPUTE (eshu-hq/eshu-api#314) and GET
+// /api/v0/workloads/{workload_id}/story under
+// ESHU_API_WORKLOADS_STORY_COMPUTE (eshu-hq/eshu-api#315). All 20
+// reachable read-only Cypher statement templates (21 MATCH clauses
+// including the two-arm UNION in QueryRelatedRepositoryArtifactSources,
+// plus the OPTIONAL MATCH on the workload: handle lookup: exact id and
+// handle candidate lookup, repository access, runtime/platform topology,
+// repo dependencies/infrastructure/API surface/deployment evidence,
+// provisioning candidates, consumer name backfill, materialized and
+// uncorrelated cloud resources, three-query ingress posture, doc
+// overview, and related artifact sources) run through
+// QueryRunner.WithCoreCallerDeadline behind the runtime write-token
+// scanner below and join the recorded-statement scanner corpus in
+// api/workloads_compute_test.go. Dark merge needs no live consent (flag
+// OFF opens nothing); live flag-ON enablement requires recorded owner
+// sign-off extending the shared ESHU_API_GRAPH_READ_* credential to #314
+// and #315 (production is not granted), and the Community caveat above
+// still holds (ops-prod needs its own Community user first).
+//
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a
 // write query submitted in read mode will be rejected." What this package
@@ -253,12 +277,13 @@
 //     lane through ForFindingsLane, the runtime-declarations lane
 //     through ForRuntimeDeclarationsLane, the graph-entities lane
 //     through ForGraphEntitiesLane, the Wave 2A cloud dual-store lane
-//     for #203 and #204 under the "cloud graph read" span name, and the
-//     ecosystem lane through ForEcosystemLane) is a copy over the same
+//     for #203 and #204 under the "cloud graph read" span name, the
+//     ecosystem lane through ForEcosystemLane, and the Wave 2G workloads
+//     dual-store lane for #314 and #315) is a copy over the same
 //     semaphore, so impact, repositories, findings,
 //     runtime-declarations, graph-entities, cloud ("cloud graph read"),
-//     and ecosystem statements queue on each other, and the delta-union
-//     Runner (and the status runner derived from it,
+//     ecosystem, and workloads statements queue on each other, and the
+//     delta-union Runner (and the status runner derived from it,
 //     Runner.StatusRunner) fails fast against all of them, inside the
 //     one per-replica cap.
 //

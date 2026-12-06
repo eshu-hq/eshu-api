@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2025-2026 eshu-hq
+
+package main
+
+import (
+	"database/sql"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"runtime"
+	"strings"
+	"sync"
+	"weak"
+
+	coreserve "github.com/eshu-hq/eshu/go/coreserve"
+
+	"github.com/eshu-hq/eshu-api/api"
+	"github.com/eshu-hq/eshu-api/internal/graphread"
+)
+
+// Workloads boot (epic #69 Wave 2G, issues #314 GET /api/v0/workloads/{workload_id}/context,
+// #315 GET /api/v0/workloads/{workload_id}/story; census docs/decisions/workloads-census.md):
+//
+// Reuses the shared graphread QueryRunner (derived WithCoreCallerDeadline) and the
+// lazily initialized internal/servicesread pool (b.servicesReader.source(), +0 tables,
+// +0 columns, +0 functions, +0 poolbudget terms). Both lanes fail closed unwired
+// (local 503, zero core calls) unless ALL of deps.APIKey != "", graphReady, and
+// dbReady hold so neither the nil-Graph panic in lookupWorkloadRows nor the silent
+// nil-DB 200 degradation in EnrichServiceQueryContextWithOptions is reachable.
+
+const (
+	workloadsQueryProfile = coreserve.QueryProfile("production")
+	workloadsGraphBackend = coreserve.GraphBackendNeo4j
+	workloadsV1Prefix     = "/api/v1/"
+	workloadsV0Prefix     = "/api/v0/"
+)
+
+func init() {
+	registerWaveLaneWirer(api.WaveLaneWorkloadsContext, wireWorkloadsContextWaveLane)
+	registerWaveLaneWirer(api.WaveLaneWorkloadsStory, wireWorkloadsStoryWaveLane)
+}
+
+type workloadsMuxBuilder func(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error)
+
+type workloadsLaneRuntime struct {
+	buildMux workloadsMuxBuilder
+
+	mu  sync.Mutex
+	mux http.Handler
+}
+
+var (
+	workloadsBootMu    sync.Mutex
+	workloadsBootCache = map[weak.Pointer[boot]]*workloadsLaneRuntime{}
+)
+
+func workloadsRuntimeFor(deps waveLaneBootDeps) *workloadsLaneRuntime {
+	if deps.Boot == nil {
+		return &workloadsLaneRuntime{buildMux: buildWorkloadsMuxForFlag}
+	}
+	wp := weak.Make(deps.Boot)
+	workloadsBootMu.Lock()
+	defer workloadsBootMu.Unlock()
+	if rt, ok := workloadsBootCache[wp]; ok {
+		return rt
+	}
+	rt := &workloadsLaneRuntime{buildMux: buildWorkloadsMuxForFlag}
+	workloadsBootCache[wp] = rt
+	runtime.AddCleanup(deps.Boot, func(key weak.Pointer[boot]) {
+		workloadsBootMu.Lock()
+		delete(workloadsBootCache, key)
+		workloadsBootMu.Unlock()
+	}, wp)
+	return rt
+}
+
+func wireWorkloadsContextWaveLane(deps waveLaneBootDeps) (http.Handler, []string, error) {
+	return wireWorkloadsWaveLane(api.WaveLaneWorkloadsContext, deps)
+}
+
+func wireWorkloadsStoryWaveLane(deps waveLaneBootDeps) (http.Handler, []string, error) {
+	return wireWorkloadsWaveLane(api.WaveLaneWorkloadsStory, deps)
+}
+
+func wireWorkloadsWaveLane(lane api.WaveComputeLane, deps waveLaneBootDeps) (http.Handler, []string, error) {
+	flag := api.WaveComputeEnvVar(lane)
+	if deps.Getenv == nil {
+		deps.Getenv = os.Getenv
+	}
+	if profile := deps.Getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
+		return nil, nil, fmt.Errorf("%s=%q is unsupported; leave blank or set %q",
+			g2PureQueryProfileEnv, strings.TrimSpace(profile), workloadsQueryProfile)
+	}
+	if deps.APIKey == "" {
+		return nil, []string{"enforcement source (shared key)"}, nil
+	}
+	log := deps.Log
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+
+	var missing []string
+	var query coreserve.GraphQuery
+	_, enabled, err := deps.Graph.load()
+	if err != nil {
+		return nil, nil, err
+	}
+	if enabled {
+		opened, err := deps.Graph.open()
+		if err != nil {
+			return nil, nil, err
+		}
+		if opened != nil {
+			query = opened.QueryRunner().WithCoreCallerDeadline()
+		}
+	}
+	if query == nil {
+		missing = append(missing, "graph read ("+graphread.EnvURI+")")
+	}
+
+	var src servicesReaderSource
+	if deps.Boot != nil && deps.Boot.servicesReader != nil {
+		src = deps.Boot.servicesReader.source
+	}
+	reader, readerMissing, err := servicesLaneReader(src)
+	if err != nil {
+		return nil, nil, err
+	}
+	missing = append(missing, readerMissing...)
+	if len(missing) > 0 || query == nil || reader == nil || reader.DB == nil {
+		if len(missing) == 0 {
+			missing = append(missing, "workloads store dependencies")
+		}
+		return nil, missing, nil
+	}
+
+	tel, owned, err := deps.waveTelemetry()
+	if err != nil {
+		return nil, nil, err
+	}
+	if owned {
+		if deps.Server != nil {
+			deps.Server.WithMetricsAppender(tel.writeMetrics)
+		}
+		tel.installGlobals()
+	}
+	instruments := reader.Instruments
+	if instruments == nil && tel != nil {
+		instruments = tel.instruments
+	}
+
+	rt := workloadsRuntimeFor(deps)
+	mux, err := rt.resolveMux(deps.Getenv, deps.APIKey, reader.DB, query, instruments, log, flag)
+	if err != nil {
+		return nil, nil, err
+	}
+	return mux, nil, nil
+}
+
+func (rt *workloadsLaneRuntime) resolveMux(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if rt.mux != nil {
+		return rt.mux, nil
+	}
+	mux, err := rt.buildMux(getenv, apiKey, db, graph, instruments, log, flag)
+	if err != nil {
+		return nil, err
+	}
+	wrapped := wrapWorkloadsV1Alias(mux)
+	rt.mux = wrapped
+	return wrapped, nil
+}
+
+func buildWorkloadsMuxForFlag(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	if db == nil || graph == nil {
+		return nil, fmt.Errorf("eshu-api: %s on: workloads library mux needs both the graph source and the reader pool", flag)
+	}
+	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+		DB:                        db,
+		Graph:                     graph,
+		Getenv:                    servicesGateGetenv(),
+		APIKey:                    apiKey,
+		ScopedTokenResolver:       nil,
+		AuthEnforcementConfigured: apiKey != "",
+		Governance:                coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		GovernanceAudit:           nil,
+		Instruments:               instruments,
+		Logger:                    log,
+		Profile:                   workloadsQueryProfile,
+		GraphBackend:              workloadsGraphBackend,
+		GraphDriven:               false,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("eshu-api: %s on: workloads library mux: %w", flag, err)
+	}
+	return mux, nil
+}
+
+func wrapWorkloadsV1Alias(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, workloadsV1Prefix) {
+			r2 := r.Clone(r.Context())
+			u := *r.URL
+			u.Path = workloadsV0Prefix + r.URL.Path[len(workloadsV1Prefix):]
+			if strings.HasPrefix(u.RawPath, workloadsV1Prefix) {
+				u.RawPath = workloadsV0Prefix + u.RawPath[len(workloadsV1Prefix):]
+			}
+			r2.URL = &u
+			next.ServeHTTP(w, r2)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
