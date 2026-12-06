@@ -53,10 +53,10 @@ Explicitly out of scope:
      answers retryable `503` with `Retry-After: 1`
      (`outcome="local_retryable_503"`).
 5. **Boot and pool-budget contract:**
-   - Joins `internal/poolbudget/primary.go` as the **29th** primary-line
-     consumer (`EntityReadConns = 2`, `PrimaryDefaultDemand() = 85 <= 124`,
-     `39` spare; `922/1000` on 1+1 replicas; a hypothetical 2+1 surge share
-     of 82 refuses at `85 > 82` / `1007/1000` while 82 passes at `998/1000`)
+   - Joins `internal/poolbudget/primary.go` as the **30th** primary-line
+     consumer (`EntityReadConns = 2`, `PrimaryDefaultDemand() = 87 <= 124`,
+     `37` spare; `926/1000` on 1+1 replicas; a hypothetical 2+1 surge share
+     of 82 refuses at `87 > 82` / `1013/1000` while 82 passes at `998/1000`)
      via `postServicesPrimaryLineTerms` and `b.wave5PrimaryPools`.
    - Non-blank `ESHU_QUERY_PROFILE` other than `"production"`, unparseable
      `ESHU_API_ENTITY_READ_DSN`, `ESHU_API_ENTITY_READ_MAX_CONNS` without
@@ -73,6 +73,6 @@ Explicitly out of scope:
 | Cypher scanner `CALL () {` + bare `\r` comment fix + `ForEntitiesLane` | `internal/graphread` `TestCypherWriteFindings_CallAndStartCorrections`, `TestForEntitiesLane*`, `TestQueryRunner_ForEntitiesLane` |
 | AST & runtime zero-core boundary + auth + readiness + budget + flag-OFF control | `api/entities_zero_test.go` |
 | Differential parity for `#220` & `#408` over real `ForEntitiesLane()` | `api.TestEntitiesDifferentialParity` |
-| Upstream SHA-256 lock (34 files at `coreserve v0.9.3` / `17d640193f8d`) + 4-table / 22-column / 2-function manifest + live PG 18 proof | `internal/entityread` (`grants_pin_test.go`, `TestEntityReadLive`) |
-| Boot wiring, 29-term `poolbudget` boundary, Wave 5 telemetry reuse, closer order | `cmd/eshu-api/entities_boot_test.go`, `boot_lane_refusal_boot_test.go`, `boot_open_order_test.go` |
+| Upstream SHA-256 lock (34 files at `coreserve v0.9.3` / `17d640193f8d`) + 4-table / 22-column (2 JSONB-probed: `content_entities.metadata`, `ingestion_scopes.payload`) / 2-function manifest + live PG 18 proof | `internal/entityread` (`grants_pin_test.go`, `TestEntityReadLive`) |
+| Boot wiring, 30-term `poolbudget` boundary, Wave 5 telemetry reuse, closer order | `cmd/eshu-api/entities_boot_test.go`, `boot_lane_refusal_boot_test.go`, `boot_open_order_test.go` |
 | Live dual-store PG 18 + Neo4j combined parity (`CALL ()` anchor + PG fallback + `#408` + `42501` + flag-OFF control) | `cmd/eshu-api.TestEntitiesCombinedLive` (`live-impact` CI) |

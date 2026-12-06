@@ -338,7 +338,7 @@ resources/search are on) registers as `infra_read` (PostgreSQL store
 span name `"infra read"`), adds 2 at the default ceiling via
 `reservePrimaryLinePool` as the twenty-sixth primary-line consumer
 (`poolbudget.InfraReadDefaultMaxConns = 2`; 26-consumer prefix `79`,
-full 29-consumer `PrimaryDefaultDemand() = 85` of `124`), logs `infra
+full 30-consumer `PrimaryDefaultDemand() = 87` of `124`), logs `infra
 reader pool configured` and `infra schema probe passed` / `infra schema
 probe failed` / `infra schema probe did not pass` (closed vocabularies,
 never DSNs), and reuses an earlier lane's providers before building its

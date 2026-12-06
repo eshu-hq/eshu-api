@@ -78,10 +78,10 @@ wires `Entities: &EntityHandler{GraphBackend: deps.GraphBackend, Neo4j: graphRea
    `ESHU_QUERY_PROFILE` check), `ForEntitiesLane()` / `WithCoreCallerDeadline()`,
    and `30s` request budget.
 
-## 3. PostgreSQL grant manifest (4 tables, 22 columns, 2 readiness functions)
+## 3. PostgreSQL grant manifest (4 tables, 22 columns, 2 JSONB-probed columns, 2 readiness functions)
 
 - Schema: `USAGE` on `public`
-- `public.content_entities` (10): `end_line, entity_id, entity_name, entity_type, language, metadata, relative_path, repo_id, source_cache, start_line`
+- `public.content_entities` (10): `end_line, entity_id, entity_name, entity_type, language, metadata, relative_path, repo_id, source_cache, start_line` (`metadata` probed as `pg_catalog.jsonb`)
 - `public.content_files` (7 — explicitly omits `content` and `content_lower`): `artifact_type, commit_sha, content_hash, language, line_count, relative_path, repo_id`
 - `public.content_substring_index_state` (2): `singleton, state`
 - `public.ingestion_scopes` (3): `payload, scope_id, scope_kind` (`payload` probed as `pg_catalog.jsonb`)
@@ -112,15 +112,15 @@ files, 16 `internal/query/entity/` + `fallback/` + `selector/` files, 8
 Unset `ESHU_API_ENTITIES_COMPUTE`; both routes return to `serveEntityTerminated`
 with zero DB/schema migration.
 
-## 7. Post-`#778`/`#788`/`#793` `poolbudget` reconciliation
+## 7. Post-`#778`/`#788`/`#793`/`#804` `poolbudget` reconciliation
 
 Upstream `#778` landed the shared `evidenceread` (`+2`), `cloudread` (`+2`), and
 `infraread` (`+2`) terms (bringing `PrimaryDefaultDemand()` to `79` across 26
 consumers), `#788` added `replatformingread` (`+2`, bringing the 27-consumer
-total to `81`), and `#793` added `cicdread` (`+2`, bringing the 28-consumer
-total to `83`). `internal/entityread` therefore lands as the
-**twenty-ninth** primary-line consumer (`EntityReadConns = 2`), bringing
-`PrimaryDefaultDemand()` to `85` per replica (fitting the `124` share on `1 + 1`
-ops-qa replicas at `922/1000` with `39` spare; a hypothetical `2 + 1` surge
-share of `82` refuses all 29 defaults at `85 > 82` / `1007/1000` while `82`
-passes at `998/1000`).
+total to `81`), `#793` added `cicdread` (`+2`, bringing the 28-consumer total to
+`83`), and `#804` added `freshnessread` (`+2`, bringing the 29-consumer total to
+`85`). `internal/entityread` therefore lands as the **thirtieth** primary-line
+consumer (`EntityReadConns = 2`), bringing `PrimaryDefaultDemand()` to `87` per
+replica (fitting the `124` share on `1 + 1` ops-qa replicas at `926/1000` with
+`37` spare; a hypothetical `2 + 1` surge share of `82` refuses all 30 defaults
+at `87 > 82` / `1013/1000` while `82` passes at `998/1000`).
