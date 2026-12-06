@@ -148,7 +148,6 @@ func TestSessionWriteFlagOffReadsNothingAndKeepsGolden(t *testing.T) {
 	}
 	restoreOtelGlobal(t)
 	bootFlag(t, false)
-	t.Setenv(localAuthEnvVar, "")
 	t.Setenv(authwrite.SessionWriteDSNEnv, g4SessionWriteDSN)
 	t.Setenv(authwrite.SessionWriteMaxConnsEnv, "lots")
 	b, err := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()

@@ -20,7 +20,7 @@ const supplyImpactDSNLine = "          " + liveDSNEnv + ": postgres://postgres:i
 // TestLivePostgresSupplyChainImpactJobShape pins the impact sibling of
 // the #540 live-proof lane: it needs the classifier, runs on the
 // run-test gate, gets the same digest-pinned throwaway PostgreSQL as
-// quarantine-fixtures, points the DSN only at that container, and runs
+// live-postgres, points the DSN only at that container, and runs
 // only the impact serve matrix under -race with the C standard pin.
 // TestLivePostgresRegistersEveryProof (ci_live_postgres_test.go)
 // requires every DSN proof to sit in exactly one of the live-postgres
@@ -37,8 +37,8 @@ func TestLivePostgresSupplyChainImpactJobShape(t *testing.T) {
 		t.Errorf("live-postgres-supplychain-impact gate drifted from the run-test gate %q", gate)
 	}
 	image := postgresServiceImage.FindString(body)
-	if image == "" || image != postgresServiceImage.FindString(block(t, "quarantine-fixtures")) {
-		t.Errorf("live-postgres-supplychain-impact service image %q, want the quarantine-fixtures digest pin", image)
+	if image == "" || image != postgresServiceImage.FindString(block(t, "live-postgres")) {
+		t.Errorf("live-postgres-supplychain-impact service image %q, want the live-postgres digest pin", image)
 	}
 	if strings.Count(body, supplyImpactDSNLine) != 1 {
 		t.Errorf("live-postgres-supplychain-impact must set the DSN exactly once, to the service container:\n%s", supplyImpactDSNLine)

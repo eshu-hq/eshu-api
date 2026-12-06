@@ -288,6 +288,12 @@ func forwardToCore(s *Server, w http.ResponseWriter, r *http.Request, via string
 	// this hop's Content-Length itself, so a relayed length can never
 	// disagree with the bytes written.
 	relayed.Del("Content-Length")
+	// Core stamps Deprecation/Sunset on the rewritten /api/v0/* path;
+	// strip them when the caller arrived on /api/v1/* (#715).
+	if isV1Alias(r) {
+		relayed.Del("Deprecation")
+		relayed.Del("Sunset")
+	}
 	retryAfter := resp.StatusCode == http.StatusServiceUnavailable &&
 		resp.Header.Get("Retry-After") != ""
 	outcome := outcomeCoreOK

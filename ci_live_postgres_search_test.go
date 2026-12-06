@@ -27,8 +27,8 @@ func TestLivePostgresSearchJobShape(t *testing.T) {
 		t.Errorf("live-postgres-search gate drifted from the run-test gate %q", gate)
 	}
 	image := postgresServiceImage.FindString(body)
-	if image == "" || image != postgresServiceImage.FindString(block(t, "quarantine-fixtures")) {
-		t.Errorf("live-postgres-search service image %q, want the quarantine-fixtures digest pin", image)
+	if image == "" || image != postgresServiceImage.FindString(block(t, "live-postgres")) {
+		t.Errorf("live-postgres-search service image %q, want the live-postgres digest pin", image)
 	}
 	if strings.Count(body, searchDSNLine) != 1 {
 		t.Errorf("live-postgres-search must set the DSN exactly once, to the service container:\n%s", searchDSNLine)

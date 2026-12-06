@@ -112,7 +112,6 @@ func (h *findingsCombinedLive) env(flags api.FindingsFlags) map[string]string {
 		supplyread.DSNEnv:                "",
 		api.DeltaUnionComputeEnvVar:      "",
 		"ESHU_API_AUTH_COMPUTE":          "",
-		"ESHU_LOCAL_AUTH":                "",
 		"ESHU_API_ADMIN_READ_DSN":        "",
 		"ESHU_API_AUTH_READ_DSN":         "",
 		ackFlag:                          "",

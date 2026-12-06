@@ -6,7 +6,6 @@ package main
 import (
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/eshu-hq/eshu-api/api"
 	"github.com/eshu-hq/eshu-api/internal/authwrite"
@@ -47,10 +46,6 @@ const adminWritePerReplica = 0
 //
 //   - Flag off (the default): reads only the compute flag and returns
 //     nil.
-//   - Flag on with ESHU_LOCAL_AUTH on and any auth library DSN set:
-//     refuses, naming the variables and never a value. The N3 credential
-//     front and the library pools are two auth paths and never run
-//     together.
 //   - Otherwise: loads the config (an unset DSN leaves that pool absent),
 //     validates the joint primary-line budget, and opens the configured
 //     pools lazily (no dial). It logs one info line, and returns nil
@@ -61,18 +56,6 @@ func openAuthPools(getenv func(string) string, log *slog.Logger) (*authwrite.Poo
 	}
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
-	}
-	if localAuthEnabled(getenv) {
-		var set []string
-		for _, p := range authwrite.All() {
-			if strings.TrimSpace(getenv(p.DSNEnv())) != "" {
-				set = append(set, p.DSNEnv())
-			}
-		}
-		if len(set) > 0 {
-			return nil, fmt.Errorf("eshu-api: %s on: %s cannot be combined with %s; unset one of them",
-				api.AuthComputeEnvVar, localAuthEnvVar, strings.Join(set, ", "))
-		}
 	}
 	cfg, err := authwrite.LoadConfig(getenv)
 	if err != nil {

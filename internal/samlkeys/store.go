@@ -260,8 +260,7 @@ func (s *Store) swap(provider string, next Snapshot) {
 }
 
 // audit records one key lifecycle event without material: event,
-// actor, provider, version, fingerprint, expiry, and timestamp only,
-// mirroring the sessionstore Rotating audit shape.
+// actor, provider, version, fingerprint, expiry, and timestamp only.
 func (s *Store) audit(event, actor, provider, version, fingerprint string, notAfter time.Time) {
 	log := s.log
 	if log == nil {

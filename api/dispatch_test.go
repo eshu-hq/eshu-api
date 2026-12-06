@@ -153,25 +153,31 @@ func TestDispatch_MutationBatchRelaysMethodAndBody(t *testing.T) {
 }
 
 // TestDispatch_V1RewritesBeforeProxy pins the alias ahead of dispatch:
-// the core sees the rewritten v0 path and the response carries no
-// deprecation headers.
+// core sees the rewritten v0 path and core's Deprecation/Sunset headers
+// are stripped on /api/v1/* while other headers pass through (#715).
 func TestDispatch_V1RewritesBeforeProxy(t *testing.T) {
 	t.Parallel()
 
-	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
+	core := &stubCore{
+		status: http.StatusOK,
+		body:   `{"ok":true}`,
+		header: http.Header{
+			"Deprecation":   []string{"true"},
+			"Sunset":        []string{DefaultV0Sunset},
+			"X-Core-Header": []string{"preserved"},
+		},
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
-	handler := srv.Handler(DefaultV0Sunset)
-
+	handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, authedRequest("GET", "/api/v1/repositories"))
 
 	if core.lastPath != "/api/v0/repositories" {
-		t.Errorf("upstream path = %q, want the rewritten /api/v0 path", core.lastPath)
+		t.Errorf("upstream path = %q, want /api/v0/repositories", core.lastPath)
 	}
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -181,6 +187,9 @@ func TestDispatch_V1RewritesBeforeProxy(t *testing.T) {
 	}
 	if got := rec.Header().Get("Sunset"); got != "" {
 		t.Errorf("Sunset = %q, want empty on v1", got)
+	}
+	if got := rec.Header().Get("X-Core-Header"); got != "preserved" {
+		t.Errorf("X-Core-Header = %q, want preserved", got)
 	}
 }
 

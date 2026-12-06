@@ -182,7 +182,7 @@ type laneScriptCase struct {
 }
 
 // runLaneScriptCases runs job's own script against a fake `go` (fakeGo,
-// ci_quarantine_test.go) once per case and checks the exit status.
+// ci_postgres_lanes_test.go) once per case and checks the exit status.
 func runLaneScriptCases(t *testing.T, job string, cases []laneScriptCase) {
 	t.Helper()
 

@@ -12,8 +12,6 @@ import (
 
 	apilibadmin "github.com/eshu-hq/eshu/go/apilib/admin"
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
-
-	"github.com/eshu-hq/eshu-api/internal/credresolver"
 )
 
 // Server holds the dependencies of the dispatch surface. It answers
@@ -29,7 +27,6 @@ type Server struct {
 	core        *url.URL
 	httpClient  *http.Client
 	telemetry   *Telemetry
-	credentials *credresolver.Resolver
 	// authCompute is the SINGLE G1-G7 compute flag (see
 	// api/auth_providers_compute.go). Default off: every leaf stays
 	// on its legacy core-fetch path. The binary wires it from

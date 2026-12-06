@@ -8,8 +8,6 @@
 # TYPE eshu_api_core_latency_seconds histogram
 # HELP eshu_api_authorizer_total Family authorizer judgments by route family and decision.
 # TYPE eshu_api_authorizer_total counter
-# HELP eshu_api_resolver_total Unified credential resolutions by outcome class. No credential-class label: denials stay non-disclosing.
-# TYPE eshu_api_resolver_total counter
 # HELP eshu_api_readiness_total Readiness probe verdicts by result and closed failure reason.
 # TYPE eshu_api_readiness_total counter
 # HELP eshu_api_delta_union_checks_total Delta-union completeness checks served locally, by closed result.

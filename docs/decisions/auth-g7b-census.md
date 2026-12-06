@@ -10,13 +10,12 @@ sets no DSN, and the live roll on ops-qa is the separate L2 leaf
 against this table and update it in the same change.
 
 **Baseline identity** — the unmounted leaf landed on branch
-`drive/609-g7b-l1-oauth-login`; the mountable flip lands in this series
-on top of it. Pinned library `go/coreserve v0.6.0` (re-pinned from
-v0.5.0 in this series), whose `go.mod` pins the core module
-`github.com/eshu-hq/eshu/go v0.0.0-20261201152459-294076df39ba`. Every
-`core:` reference below is a path inside that pinned module. The login
-SQL below is byte-identical between the v0.5.0 and v0.6.0 parents
-(measured), so the 122-grant census carries over unchanged.
+`drive/609-g7b-l1-oauth-login`; the mountable flip landed on top of it;
+the grant census was reconciled to the live 216-column role in
+`eshu-hq/eshu-api#642`. Pinned library `go/coreserve v0.9.3`, whose
+`go.mod` pins the core module
+`github.com/eshu-hq/eshu/go v0.0.0-20261206054943-17d640193f8d`. Every
+`core:` reference below is a path inside that pinned module.
 
 **Ruling** — the auth-G6/G7 arbiter ruling (on top of the G3, G4 and G5
 rulings): six privilege classes; G7b is the four OIDC and GitHub login and
@@ -122,7 +121,7 @@ mounted mux under the census role against a loopback mock issuer: the
 strict client writes its state row, then discovery is denied before any
 dial (zero issuer hits, no redirect), while the `_test.go`-only
 permissive client discovers once and redirects. The env-file provider
-keeps that positive leg inside the 122 grants (no revision read);
+keeps that positive leg inside the census grants (no DB revision read);
 `TestAuthG7bNoEgressWhileUnmounted` still trips a seam-layer change that
 makes the api-terminated routes fetch while unmounted.
 
@@ -140,48 +139,62 @@ fixture proves the upsert shape on the library's own SQL text
 (`TestFixture_AuthG7bStateConsumedOnce` asserts both seeded providers read
 back `active`).
 
-## SQL (core `internal/storage/postgres/oidc_login_schema.go`, `github_login_schema.go`)
+## SQL (core `internal/storage/postgres/`)
 
 | Statement | Used by |
 | --- | --- |
-| upsert `identity_provider_configs` (9 INSERT columns, 7 UPDATE columns, `ON CONFLICT (provider_config_id) DO UPDATE ... WHERE tombstoned_at IS NULL`) | both login starts |
+| upsert `identity_provider_configs` (9 INSERT columns, 7 UPDATE columns, `ON CONFLICT (provider_config_id) DO UPDATE ... WHERE tombstoned_at IS NULL`) (`oidc_login_schema.go`, `github_login_schema.go`) | both login starts |
 | `INSERT INTO identity_oidc_login_states` (12 columns) / `identity_github_login_states` (11 columns) | login starts |
 | `UPDATE ..._login_states SET consumed_at, updated_at WHERE state_hash AND consumed_at IS NULL AND expires_at > now RETURNING ...` | callbacks |
-| `resolveOIDCGroupRolesQuery` (mappings JOIN roles, tenants, workspaces) | grant resolution |
-| `resolveOIDCActiveRolesQuery`, `resolveOIDCRoleScopeTargetsQuery`, `resolveOIDCRoleRepositoryTargetsQuery`, `externalSubjectActiveQuery` | grant resolution, subject link |
+| `selectActiveProviderConfigForLoginQuery` (`identity_provider_config_login_reads.go`): `identity_provider_configs` JOIN `identity_provider_config_revisions` (`active_revision_id`, `provider_config_id, revision_id, sealed_secret, configuration`) | DB-backed provider login start & callback |
+| `resolveOIDCGroupRolesQuery`, `resolveOIDCRoleScopeTargetsQuery`, `resolveOIDCRoleRepositoryTargetsQuery`, `resolveIdentityAPITokenPermissionsQuery` (`identity_api_tokens_sql.go`) | callback grant & permission resolution |
+| `createBrowserSessionQuery` (`browser_sessions_schema.go`: 26 INSERT, 24 `DO UPDATE`, 25 SELECT, plus `workspaces.policy_revision_hash`) | callback session issuance |
+| `selectSignInPolicyQuery` & `recordSSOAdminVerificationQuery` (`identity_sign_in_policy_sql.go`: 10 SELECT, 4 INSERT, 2 UPDATE) | callback session timeout policy & sticky SSO-admin verification |
 
-No statement reads `xmax`. The creates carry no `RETURNING`.
+No statement reads `xmax`. The creates carry no `RETURNING`. Refresh-only
+statements (`resolveOIDCActiveRolesQuery` reading
+`identity_role_scope_targets.policy_revision_hash`, and
+`externalSubjectActiveQuery` reading `identity_external_subjects` and
+`identity_users`) do not run on OAuth login routes and are excluded from
+the grant set.
 
-## Grants (census-derived, fixture-proven)
+## Grants (census-derived, fixture-proven, live 216-column role)
 
 Role `eshu_api_authlib_oauth_login`, column level only, no table-level
-privilege, no DELETE, member of no role. 122 column privileges: 32 INSERT,
-11 UPDATE, 79 SELECT. The single record is `authG7bOAuthLoginGrants`
+privilege, no DELETE, member of no role. 216 column privileges across 23
+column GRANT statements: 62 INSERT, 37 UPDATE, 117 SELECT
+(`eshu-hq/eshu-api#642`). The single record is `authG7bOAuthLoginGrants`
 (`cmd/eshu-api/auth_g7b_fixture_test.go`).
 
 | Table | INSERT | UPDATE | SELECT |
 | --- | --- | --- | --- |
-| `identity_provider_configs` | `provider_config_id, tenant_id, provider_kind, provider_key_hash, status, issuer_hash, client_id_hash, created_at, updated_at` | `tenant_id, provider_kind, provider_key_hash, status, issuer_hash, client_id_hash, updated_at` | `provider_config_id, tenant_id, provider_kind, provider_key_hash, status, issuer_hash, client_id_hash, updated_at, tombstoned_at` |
-| `identity_oidc_login_states` | all 12 columns | `consumed_at, updated_at` | all but `created_at` (11) |
-| `identity_github_login_states` | all 11 columns | `consumed_at, updated_at` | all but `created_at` (10) |
-| `identity_provider_group_role_mappings` | — | — | `provider_config_id, external_group_hash, tenant_id, workspace_id, role_id, status, policy_revision_hash, effective_at, expires_at, tombstoned_at` |
-| `identity_roles` | — | — | `role_id, tenant_id, status, tombstoned_at` |
-| `identity_role_scope_targets` | — | — | `tenant_id, workspace_id, role_id, scope_id, policy_revision_hash, status, effective_at, expires_at, tombstoned_at` |
-| `identity_role_repository_targets` | — | — | `tenant_id, workspace_id, role_id, repo_id, scope_id, status, effective_at, expires_at, tombstoned_at` |
-| `tenants` | — | — | `tenant_id, status, tombstoned_at` |
-| `workspaces` | — | — | `tenant_id, workspace_id, status, tombstoned_at` |
-| `identity_external_subjects` | — | — | `provider_config_id, external_subject_id_hash, status, disabled_at, tombstoned_at, user_id` |
-| `identity_users` | — | — | `user_id, status, disabled_at, tombstoned_at` |
+| `identity_provider_configs` | `provider_config_id, tenant_id, provider_kind, provider_key_hash, status, issuer_hash, client_id_hash, created_at, updated_at` (9) | `tenant_id, provider_kind, provider_key_hash, status, issuer_hash, client_id_hash, updated_at` (7) | `provider_config_id, tenant_id, provider_kind, provider_key_hash, status, issuer_hash, client_id_hash, updated_at, tombstoned_at, active_revision_id` (10) |
+| `identity_provider_config_revisions` | — | — | `provider_config_id, revision_id, sealed_secret, configuration` (4) |
+| `identity_oidc_login_states` | all 12 columns | `consumed_at, updated_at` (2) | all but `created_at` (11) |
+| `identity_github_login_states` | all 11 columns | `consumed_at, updated_at` (2) | all but `created_at` (10) |
+| `identity_provider_group_role_mappings` | — | — | `provider_config_id, external_group_hash, tenant_id, workspace_id, role_id, status, policy_revision_hash, effective_at, expires_at, tombstoned_at` (10) |
+| `identity_roles` | — | — | `role_id, tenant_id, status, tombstoned_at` (4) |
+| `identity_role_grants` | — | — | `tenant_id, role_id, feature, data_class, status, tombstoned_at, effective_at, expires_at` (8) |
+| `identity_role_scope_targets` | — | — | `tenant_id, workspace_id, role_id, scope_id, status, effective_at, expires_at, tombstoned_at` (8) |
+| `identity_role_repository_targets` | — | — | `tenant_id, workspace_id, role_id, repo_id, scope_id, status, effective_at, expires_at, tombstoned_at` (9) |
+| `tenants` | — | — | `tenant_id, status, tombstoned_at` (3) |
+| `workspaces` | — | — | `tenant_id, workspace_id, status, tombstoned_at, policy_revision_hash` (5) |
+| `browser_sessions` | all 26 columns of `createBrowserSessionQuery` (26) | the 24 `DO UPDATE` columns (24) | those 24 plus `session_hash` (25) |
+| `identity_sign_in_policies` | `tenant_id, sso_admin_verified_at, sso_admin_verified_provider_config_id, updated_at` (4) | `sso_admin_verified_at, sso_admin_verified_provider_config_id` (2) | `tenant_id, require_sso, allow_local_user_creation, require_mfa_for_all_users, idle_timeout_seconds, absolute_timeout_seconds, sso_admin_verified_at, sso_admin_verified_provider_config_id, policy_revision_hash, updated_at` (10) |
 
 Nothing on `governance_audit_events` (the audit pool's role appends),
-`identity_provider_config_revisions` (the callback's sealed-secret open
-rides the mountable wiring's DEK read, not a role SELECT),
-`browser_sessions`, the local credential, MFA, bootstrap, or token
-tables. `TestFixture_AuthG7bNegativeGrants` pins exactly those 122
-privileges, reads every census SELECT column, and gets `42501` on every
-read of `sealed_secret`, `configuration`, handles, `password_hash`,
-`secret_credential_handle`, `sealed_credential`, `token_hash`, any write
-outside the census columns, DELETE, TRUNCATE, and the other tables.
+`identity_external_subjects`, `identity_users`, or the local credential,
+MFA, bootstrap, or token tables. `TestFixture_AuthG7bNegativeGrants` pins
+exactly those 216 privileges, reads every census SELECT column, and gets
+`42501` on every ungranted column (`configuration_hash`, `metadata_handle`,
+`credential_handle`, `metadata_url_hash`, `entity_id_hash`,
+`identity_role_scope_targets.policy_revision_hash`,
+`browser_sessions.created_at`, `password_hash`, `secret_credential_handle`,
+`sealed_credential`, `token_hash`), any read of `identity_external_subjects`
+or `identity_users`, any write outside the census columns (including
+`browser_sessions.session_hash`, non-verification `identity_sign_in_policies`
+columns, or `identity_provider_config_revisions`), DELETE, TRUNCATE, and
+the audit table.
 
 ### Deviations from the ruling's literal lists
 
@@ -197,13 +210,13 @@ arbiter column or the predicate column is refused with `42501`).
 `created_at` is never read, so it is not granted. `xmax` is not read, so
 it is not granted.
 
-The provider-config revision reads (`sealed_secret`, `configuration`,
-`active_revision_id`) and the callback session create stay named here,
-not granted: the mounted fixture's env-file provider leg deliberately
-stays inside the 122 (above), so no leg in this leaf proves them and the
-census does not claim them. Granting them is L2 work
-(`eshu-hq/eshu-api#611`), gated on the callback-positive parity leg and
-its sign-offs.
+In `eshu-hq/eshu-api#642`, the census and fixture were reconciled with
+the live 216-column `eshu_api_authlib_oauth_login` role: removing the
+refresh-only over-grants (`identity_external_subjects`, `identity_users`,
+and `identity_role_scope_targets.policy_revision_hash`) and pinning the
+active revision read, callback session-create (`browser_sessions`
+26I/24U/25S + `workspaces.policy_revision_hash`), `identity_role_grants`,
+and `identity_sign_in_policies` grants.
 
 ## Budget lane
 
@@ -295,9 +308,8 @@ with the real sealed secret (callback-positive parity); owner sign-offs
 (sealed-secret read and DEK open on satellite, public-route
 provider-config write, egress, pool budget fresh census); login CSRF /
 no-PKCE / no shared limiter (parity: upstream asks, eshu-api adds
-nothing); the revision-read and session-create grant extensions above.
-All of it is `eshu-hq/eshu-api#611`; this leaf changes no DSN, env, or
-iac surface.
+nothing). All of it is `eshu-hq/eshu-api#611`; this leaf changes no DSN,
+env, or iac surface.
 
 ## Rollback
 

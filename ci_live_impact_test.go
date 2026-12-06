@@ -21,7 +21,7 @@ const impactCombinedDSNLine = "          " + liveDSNEnv + ": postgres://postgres
 
 // TestLiveImpactJobShape pins the combined dual-store lane: it
 // needs the classifier, runs on the run-test gate, gets the same
-// digest-pinned throwaway PostgreSQL as quarantine-fixtures plus
+// digest-pinned throwaway PostgreSQL as live-postgres plus
 // the live-neo4j job's pinned Community service, points both
 // live envs only at those containers, and runs only the
 // Test*CombinedLive proofs under -race with the C standard pin.
@@ -39,8 +39,8 @@ func TestLiveImpactJobShape(t *testing.T) {
 		t.Errorf("live-impact gate drifted from the run-test gate %q", gate)
 	}
 	image := postgresServiceImage.FindString(body)
-	if image == "" || image != postgresServiceImage.FindString(block(t, "quarantine-fixtures")) {
-		t.Errorf("live-impact service image %q, want the quarantine-fixtures digest pin", image)
+	if image == "" || image != postgresServiceImage.FindString(block(t, "live-postgres")) {
+		t.Errorf("live-impact service image %q, want the live-postgres digest pin", image)
 	}
 	if strings.Count(body, impactCombinedDSNLine) != 1 {
 		t.Errorf("live-impact must set the DSN exactly once, to the service container:\n%s", impactCombinedDSNLine)

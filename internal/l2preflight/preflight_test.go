@@ -30,7 +30,6 @@ func TestPreflightMatrix(t *testing.T) {
 				{lp.CheckAPIKey, "ESHU_API_KEY", lp.SideDest, lp.Pass},
 				{lp.CheckFlagDSNs, "ESHU_API_AUTH_COMPUTE", lp.SideDest, lp.Pass},
 				{lp.CheckFlagDSNs, "ESHU_API_AUTH_READ_DSN", lp.SideDest, lp.Pass},
-				{lp.CheckLocalAuth, "ESHU_LOCAL_AUTH", lp.SideDest, lp.Pass},
 			},
 			verdict: lp.Pass,
 		},
@@ -80,38 +79,6 @@ func TestPreflightMatrix(t *testing.T) {
 				{lp.CheckFlagDSNs, "ESHU_API_AUTH_COMPUTE", lp.SideDest, lp.Unknown},
 				{lp.CheckFlagDSNs, "ESHU_API_AUTH_AUDIT_DSN", lp.SideDest, lp.Unknown},
 			},
-			verdict: lp.Unknown,
-		},
-		"local auth on with a g2 dsn fails": {
-			edit:    func(_, d *workload) { d.env = append(d.env, lit("ESHU_LOCAL_AUTH", "TRUE")) },
-			want:    []want{{lp.CheckLocalAuth, "ESHU_LOCAL_AUTH", lp.SideDest, lp.Fail}},
-			verdict: lp.Fail,
-		},
-		"local auth on without g2 dsns passes": {
-			edit: func(_, d *workload) {
-				d.env = []any{lit("ESHU_LOCAL_AUTH", "1"), secretKey("ESHU_API_KEY", "s", "k")}
-			},
-			want:    []want{{lp.CheckLocalAuth, "ESHU_LOCAL_AUTH", lp.SideDest, lp.Pass}},
-			verdict: lp.Pass,
-		},
-		"local auth from a secret with a g2 dsn is unknown": {
-			edit:    func(_, d *workload) { d.env = append(d.env, secretKey("ESHU_LOCAL_AUTH", "s", "l")) },
-			want:    []want{{lp.CheckLocalAuth, "ESHU_LOCAL_AUTH", lp.SideDest, lp.Unknown}},
-			verdict: lp.Unknown,
-		},
-		"local auth off literal passes": {
-			edit:    func(_, d *workload) { d.env = append(d.env, lit("ESHU_LOCAL_AUTH", "false")) },
-			want:    []want{{lp.CheckLocalAuth, "ESHU_LOCAL_AUTH", lp.SideDest, lp.Pass}},
-			verdict: lp.Pass,
-		},
-		"local auth on with an unknown g2 dsn is unknown": {
-			edit: func(_, d *workload) {
-				d.env = []any{
-					lit("ESHU_LOCAL_AUTH", "1"), secretKey("ESHU_API_KEY", "s", "k"),
-					optionalSecretKey("ESHU_API_AUTH_AUDIT_DSN", "s", "a"),
-				}
-			},
-			want:    []want{{lp.CheckLocalAuth, "ESHU_LOCAL_AUTH", lp.SideDest, lp.Unknown}},
 			verdict: lp.Unknown,
 		},
 		"later env entry wins": {

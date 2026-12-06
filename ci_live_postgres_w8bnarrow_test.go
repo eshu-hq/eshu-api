@@ -28,8 +28,8 @@ func TestLivePostgresW8bNarrowPGJobShape(t *testing.T) {
 		t.Errorf("live-postgres-w8bnarrow-pg gate drifted from the run-test gate %q", gate)
 	}
 	image := postgresServiceImage.FindString(body)
-	if image == "" || image != postgresServiceImage.FindString(block(t, "quarantine-fixtures")) {
-		t.Errorf("live-postgres-w8bnarrow-pg service image %q, want the quarantine-fixtures digest pin", image)
+	if image == "" || image != postgresServiceImage.FindString(block(t, "live-postgres")) {
+		t.Errorf("live-postgres-w8bnarrow-pg service image %q, want the live-postgres digest pin", image)
 	}
 	if strings.Count(body, w8bNarrowPGDSNLine) != 1 {
 		t.Errorf("live-postgres-w8bnarrow-pg must set the DSN exactly once, to the service container:\n%s", w8bNarrowPGDSNLine)

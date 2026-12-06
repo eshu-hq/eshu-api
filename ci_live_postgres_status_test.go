@@ -26,7 +26,7 @@ const statusDSNLine = "          " + liveDSNEnv + ": postgres://postgres:statusl
 // TestLivePostgresStatusJobShape pins the status sibling of the
 // #540 live-proof lane: it needs the classifier, runs on the
 // run-test gate, gets the same digest-pinned throwaway PostgreSQL as
-// quarantine-fixtures, points the DSN only at that container, and
+// live-postgres, points the DSN only at that container, and
 // runs only the status live proofs under -race with the C standard
 // pin. Since PR5 the job is dual-store: the hosted-readiness and
 // index proofs also read a live graph, so the job carries the
@@ -47,8 +47,8 @@ func TestLivePostgresStatusJobShape(t *testing.T) {
 		t.Errorf("live-postgres-status gate drifted from the run-test gate %q", gate)
 	}
 	image := postgresServiceImage.FindString(body)
-	if image == "" || image != postgresServiceImage.FindString(block(t, "quarantine-fixtures")) {
-		t.Errorf("live-postgres-status service image %q, want the quarantine-fixtures digest pin", image)
+	if image == "" || image != postgresServiceImage.FindString(block(t, "live-postgres")) {
+		t.Errorf("live-postgres-status service image %q, want the live-postgres digest pin", image)
 	}
 	if strings.Count(body, statusDSNLine) != 1 {
 		t.Errorf("live-postgres-status must set the DSN exactly once, to the service container:\n%s", statusDSNLine)

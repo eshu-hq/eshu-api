@@ -45,7 +45,6 @@ func TestOpenAuthPoolsFlagOffReadsNothing(t *testing.T) {
 	spy := newEnvSpy(map[string]string{
 		authwrite.SessionDSNEnv:      g2SentinelDSN,
 		authwrite.SessionMaxConnsEnv: "lots",
-		localAuthEnvVar:              "1",
 	})
 	pools, err := openAuthPools(spy.getenv, nil)
 	if err != nil || pools != nil {
@@ -59,58 +58,12 @@ func TestOpenAuthPoolsFlagOffReadsNothing(t *testing.T) {
 	}
 }
 
-// TestOpenAuthPoolsRefusesLocalAuthConflict pins the conflict: the N3
-// front and the library pools never run together. The error names the
-// variables and never a value.
-func TestOpenAuthPoolsRefusesLocalAuthConflict(t *testing.T) {
-	for name, dsnEnv := range map[string]string{
-		"session":        authwrite.SessionDSNEnv,
-		"audit":          authwrite.AuditDSNEnv,
-		"admin_read":     authwrite.AdminReadDSNEnv,
-		"session_write":  authwrite.SessionWriteDSNEnv,
-		"identity_login": authwrite.IdentityLoginDSNEnv,
-		"identity_write": authwrite.IdentityWriteDSNEnv,
-		"admin_write":    authwrite.AdminWriteDSNEnv,
-		"provider_write": authwrite.ProviderWriteDSNEnv,
-		"provider_read":  authwrite.ProviderReadDSNEnv,
-		"provider_probe": authwrite.ProviderProbeDSNEnv,
-		"saml_login":     authwrite.SAMLLoginDSNEnv,
-		"oauth_login":    authwrite.OAuthLoginDSNEnv,
-	} {
-		t.Run(name, func(t *testing.T) {
-			opened := stubAuthPoolOpen(t)
-			env := bootEnv(map[string]string{
-				api.AuthComputeEnvVar: "1",
-				localAuthEnvVar:       "true",
-				dsnEnv:                g2SentinelDSN,
-			})
-			_, err := openAuthPools(env, nil)
-			if err == nil {
-				t.Fatal("want a conflict refusal")
-			}
-			for _, want := range []string{localAuthEnvVar, dsnEnv, api.AuthComputeEnvVar} {
-				if !strings.Contains(err.Error(), want) {
-					t.Errorf("error %q must name %s", err, want)
-				}
-			}
-			for _, leak := range []string{"g2user7d", "g2pass7d", "g2host7d", "g2db7d"} {
-				if strings.Contains(err.Error(), leak) {
-					t.Errorf("error leaks %q: %s", leak, err)
-				}
-			}
-			if len(*opened) != 0 {
-				t.Fatal("a refused boot must open nothing")
-			}
-		})
-	}
-}
-
-// TestOpenAuthPoolsLocalAuthWithoutDSNsPasses pins the shared flag: the
-// G1 state (flag on, local auth on, no G2 DSN) still boots.
-func TestOpenAuthPoolsLocalAuthWithoutDSNsPasses(t *testing.T) {
+// TestOpenAuthPoolsWithoutDSNsLogsAbsent pins the shared flag: flag on
+// with no auth library DSNs boots with nil pools and logs every absent pool.
+func TestOpenAuthPoolsWithoutDSNsLogsAbsent(t *testing.T) {
 	stubAuthPoolOpen(t)
 	var logs bytes.Buffer
-	env := bootEnv(map[string]string{api.AuthComputeEnvVar: "1", localAuthEnvVar: "1"})
+	env := bootEnv(map[string]string{api.AuthComputeEnvVar: "1"})
 	pools, err := openAuthPools(env, slog.New(slog.NewTextHandler(&logs, nil)))
 	if err != nil || pools != nil {
 		t.Fatalf("openAuthPools = (%v, %v), want (nil, nil)", pools, err)
@@ -185,15 +138,14 @@ func TestValidatePrimaryLine(t *testing.T) {
 }
 
 // TestBootFlagOffIgnoresAuthPoolInputs pins the dark default through the
-// whole boot: flag off, the G2 DSNs, a bad ceiling, and ESHU_LOCAL_AUTH
-// together boot unchanged and open no pool.
+// whole boot: flag off, the G2 DSNs, and a bad ceiling together boot
+// unchanged and open no pool.
 func TestBootFlagOffIgnoresAuthPoolInputs(t *testing.T) {
 	opened := stubAuthPoolOpen(t)
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
 	t.Setenv(api.AuthComputeEnvVar, "")
-	t.Setenv(localAuthEnvVar, "1")
 	t.Setenv(authwrite.SessionDSNEnv, "not a dsn")
 	t.Setenv(authwrite.SessionMaxConnsEnv, "lots")
 	t.Setenv(authwrite.AuditDSNEnv, g2SentinelDSN)
@@ -206,27 +158,12 @@ func TestBootFlagOffIgnoresAuthPoolInputs(t *testing.T) {
 	}
 }
 
-// TestBootConflictRefusesWithFlagOn pins the conflict through the boot.
-func TestBootConflictRefusesWithFlagOn(t *testing.T) {
-	stubAuthPoolOpen(t)
-	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
-	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv(api.AuthComputeEnvVar, "1")
-	t.Setenv(localAuthEnvVar, "1")
-	t.Setenv(authwrite.SessionDSNEnv, g2SentinelDSN)
-	_, err := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
-	if err == nil || !strings.Contains(err.Error(), localAuthEnvVar) {
-		t.Fatalf("build() err = %v, want the local-auth conflict refusal", err)
-	}
-}
-
 // TestBootAuthPoolsCloseOnLaterFailure pins the unwind: a step after the
 // auth pools opened refuses the boot, and the pools are closed.
 func TestBootAuthPoolsCloseOnLaterFailure(t *testing.T) {
 	opened := stubAuthPoolOpen(t)
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
-	t.Setenv(localAuthEnvVar, "")
 	t.Setenv(api.AuthComputeEnvVar, "1")
 	t.Setenv(api.BootstrapModeEnvVar, "bogus") // applyAuthCompute refuses after the pools open
 	t.Setenv(authwrite.SessionDSNEnv, g2SentinelDSN)

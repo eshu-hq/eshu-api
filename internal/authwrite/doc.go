@@ -75,8 +75,7 @@
 //     ESHU_API_AUTH_OAUTH_LOGIN_MAX_CONNS (default 2), role
 //     eshu_api_authlib_oauth_login (column-level grants).
 //
-// No DSN may reuse eshu_api_session_rw (its migration grants it
-// table-wide), the G1 reader, or the owner login. The loader refuses
+// No DSN may reuse the G1 reader or the owner login. The loader refuses
 // any two pools on one login identity (parsed user plus the role runtime
 // parameter). An unset DSN leaves that pool absent: Config.Absent lists
 // it and the boot does not refuse.

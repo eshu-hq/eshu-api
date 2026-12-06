@@ -19,8 +19,7 @@ import (
 // pool handles it opened so the drain can close them after the last
 // handler returns. A failure after a pool opened closes what was
 // already opened. The request log flows through s.log, so binary
-// output carries the per-request structured lines. The N3 credential
-// front rides dark unless ESHU_LOCAL_AUTH switches it on. The
+// output carries the per-request structured lines. The
 // work-items, dead-letters, decisions, input-invalid-facts,
 // poisoned-links, and replay-events query lanes read through the
 // reader-role PG store when ESHU_API_ADMIN_READ_DSN mounts it; unset
@@ -447,9 +446,6 @@ func (s *server) build() (*boot, error) {
 	askDeferred, err := s.applyPostWaveLanes(b, srv, graph, supplyChains)
 	if err != nil {
 		return fail(err)
-	}
-	if res := localAuthResolver(os.Getenv, s.apiKey); res != nil {
-		srv.WithCredentialResolver(res)
 	}
 	b.handler = srv.Handler(api.V0SunsetFromEnv(os.Getenv))
 	if askDeferred != nil {

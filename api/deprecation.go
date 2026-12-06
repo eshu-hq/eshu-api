@@ -18,11 +18,11 @@ const DefaultV0Sunset = "Thu, 01 Jul 2027 00:00:00 GMT"
 const v0SunsetEnvVar = "ESHU_API_V0_SUNSET_DATE"
 
 // V0SunsetFromEnv returns the date for the Sunset response header. A set
-// variable must validate as RFC 1123 (http.TimeFormat); a parse failure
-// falls back to the default. Ported behavior from readSunsetDate in
-// go/cmd/api/wiring_router.go in eshu.
+// variable is whitespace-trimmed and must validate as RFC 1123
+// (http.TimeFormat); a parse failure falls back to the default. Matches
+// core-api's readSunsetDate trim and parse behavior (#715).
 func V0SunsetFromEnv(getenv func(string) string) string {
-	if v := getenv(v0SunsetEnvVar); v != "" {
+	if v := strings.TrimSpace(getenv(v0SunsetEnvVar)); v != "" {
 		if _, err := time.Parse(time.RFC1123, v); err == nil {
 			return v
 		}

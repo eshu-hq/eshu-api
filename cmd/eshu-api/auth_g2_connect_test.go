@@ -185,7 +185,6 @@ func TestAuthG2ConnectFailuresFlagOffGoldenUnchanged(t *testing.T) {
 		opened := stubAuthPoolOpen(t)
 		restoreOtelGlobal(t)
 		bootFlag(t, on)
-		t.Setenv(localAuthEnvVar, "")
 		t.Setenv(oidcBearerAudienceEnv, "")
 		t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
 		t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)

@@ -50,9 +50,8 @@ var contentLocal401Credentials = []struct{ name, header, value string }{
 //   - the subtree spellings <route>/x and <route>/x/y answer core's
 //     standard 404 on both sides, the flag-on lane with no core or
 //     library contact;
-//   - the /api/v1/ alias differs only by the declared delta: the
-//     forward relays core-api's Deprecation and Sunset, the lane
-//     carries neither (eshu-hq/eshu-api#715);
+//   - the /api/v1/ alias carries neither Deprecation nor Sunset on either
+//     the flag-off forward or the flag-on lane (eshu-hq/eshu-api#715);
 //   - with core-api's Sunset skewed from dest's, the forward relays
 //     core's date on /api/v0/ and the lane answers dest's;
 //   - scoped token, OIDC bearer, and session cookie still relay (one
@@ -123,7 +122,7 @@ func assertContentFlippedRoute(t *testing.T, h *contentLive, bare *contentDest, 
 		assertContentSubtreeParity(t, bare, off, on, c)
 	})
 
-	t.Run("v1 alias differs only by the declared Deprecation and Sunset delta", func(t *testing.T) {
+	t.Run("v1 alias matches byte-for-byte with neither Deprecation nor Sunset", func(t *testing.T) {
 		assertContentV1Delta(t, off, on, c)
 	})
 

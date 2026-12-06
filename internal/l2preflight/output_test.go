@@ -36,7 +36,6 @@ func leakFixture() (core, dest workload, extra []any) {
 		kind: "StatefulSet", name: "sentdestwl7", namespace: "sentnsq7", container: "sentctrq7d", image: "senthostq7/sentimgq7:2",
 		env: []any{
 			lit("ESHU_API_AUTH_COMPUTE", "1"),
-			lit("ESHU_LOCAL_AUTH", "1"),
 			lit("ESHU_API_AUTH_SESSION_DSN", "postgres://u:sentpassq7@senthostq7:5432/db"),
 			configMapKey("ESHU_API_AUTH_READ_DSN", "sentcmq7", "sentkeyq7", false),
 			secretKey("ESHU_API_AUTH_AUDIT_DSN", "sentsecretq7", "sentkeyq7"),

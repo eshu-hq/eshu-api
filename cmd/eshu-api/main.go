@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/eshu-hq/eshu-api/api"
@@ -23,24 +22,6 @@ import (
 // never appears in process flags; an unset variable fails closed and
 // every /api/* request 401s until the operator sets it.
 const apiKeyEnvVar = "ESHU_API_KEY"
-
-// localAuthEnvVar switches the N3 unified credential resolver on.
-// Unset or any other value keeps the legacy relay gates byte-for-byte;
-// "1" or "true" (case-insensitive) enables local resolution of the
-// shared key and safe-method session cookies, with scoped tokens,
-// OIDC bearers, and unsafe-method cookies still relaying.
-const localAuthEnvVar = "ESHU_LOCAL_AUTH"
-
-// localAuthEnabled reports whether the unified credential front is
-// switched on for this process. Default off: today's behavior.
-func localAuthEnabled(getenv func(string) string) bool {
-	switch strings.ToLower(strings.TrimSpace(getenv(localAuthEnvVar))) {
-	case "1", "true":
-		return true
-	default:
-		return false
-	}
-}
 
 // server holds the dependencies of the dispatch surface. It answers
 // health and readiness itself, gates /api/* behind the shared key, and

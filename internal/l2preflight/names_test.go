@@ -55,7 +55,6 @@ func TestPreflightNamesMatchTheBoot(t *testing.T) {
 		"authwrite.OAuthLoginDSNEnv":       authwrite.OAuthLoginDSNEnv,
 		"authwrite.SAMLLoginDSNEnv":        authwrite.SAMLLoginDSNEnv,
 		"cmd/eshu-api apiKeyEnvVar":        bootConst(t, "apiKeyEnvVar"),
-		"cmd/eshu-api localAuthEnvVar":     bootConst(t, "localAuthEnvVar"),
 		"cmd/eshu-api oidcBearerAudience":  bootConst(t, "oidcBearerAudienceEnv"),
 		"cmd/eshu-api scopedTokensFileEnv": bootConst(t, "scopedTokensFileEnv"),
 	}

@@ -23,7 +23,6 @@ const (
 	envAdminReadDSN  = "ESHU_API_AUTH_ADMIN_READ_DSN"
 	envSessionWrite  = "ESHU_API_AUTH_SESSION_WRITE_DSN"
 	envIdentityLogin = "ESHU_API_AUTH_IDENTITY_LOGIN_DSN"
-	envLocalAuth     = "ESHU_LOCAL_AUTH"
 )
 
 // envIdentityWrite is the G5b identity_write pool DSN
@@ -59,10 +58,6 @@ const envOAuthLogin = "ESHU_API_AUTH_OAUTH_LOGIN_DSN"
 // environment" answers diverge; and a malformed SAML environment refuses
 // the whole flag-on boot, so the wiring must be built before a roll.
 const envSAMLLogin = "ESHU_API_AUTH_SAML_LOGIN_DSN"
-
-// g2DSNs are the two library session-pool DSNs (internal/authwrite). The
-// boot refuses ESHU_LOCAL_AUTH beside either.
-var g2DSNs = []string{envSessionDSN, envAuditDSN}
 
 // flagDSNs are the DSNs a truthy flag needs in the same change: the G1
 // reader, both G2 pools, the G3 admin_read pool, the G4 session_write pool
@@ -105,7 +100,6 @@ func Check(render *Render, core, dest Target) (Report, error) {
 	rows = append(rows, render.checkScopedTokens(c, d)...)
 	rows = append(rows, render.checkAPIKey(d))
 	rows = append(rows, render.checkFlagDSNs(d)...)
-	rows = append(rows, render.checkLocalAuth(d))
 	rows = append(rows, render.checkEgressPolicy(d)...)
 	rows = append(rows, render.checkEnvFrom(c)...)
 	rows = append(rows, render.checkEnvFrom(d)...)
@@ -191,35 +185,6 @@ func setRow(check, name string, s side, b binding) Row {
 		return row(check, name, s, b, Fail, "unset_or_empty")
 	default:
 		return row(check, name, s, b, Unknown, "presence_unknown")
-	}
-}
-
-// checkLocalAuth (e): ESHU_LOCAL_AUTH on beside a set G2 DSN fails. The
-// boot refuses the pair only with the flag on; the preflight refuses it
-// regardless, since the L2 change is the one that turns the flag on.
-func (r *Render) checkLocalAuth(d side) Row {
-	local := r.lookup(d, envLocalAuth)
-	dsn := no
-	for _, name := range g2DSNs {
-		switch r.lookup(d, name).set() {
-		case yes:
-			dsn = yes
-		case maybe:
-			if dsn == no {
-				dsn = maybe
-			}
-		}
-	}
-	on := local.truthy()
-	switch {
-	case on == no:
-		return row(CheckLocalAuth, envLocalAuth, d, local, Pass, "off")
-	case dsn == no:
-		return row(CheckLocalAuth, envLocalAuth, d, local, Pass, "no_g2_dsn")
-	case on == yes && dsn == yes:
-		return row(CheckLocalAuth, envLocalAuth, d, local, Fail, "on_with_g2_dsn")
-	default:
-		return row(CheckLocalAuth, envLocalAuth, d, local, Unknown, "undecided")
 	}
 }
 
