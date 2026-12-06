@@ -8,8 +8,8 @@ P0 record and binding `arbiter-eshu` rulings for
 (`api/entity_terminate.go:116-148`) and `entityWaveTerminal`
 (`api/wave_compute_terminal.go:18-24`).
 
-Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.2`,
-`github.com/eshu-hq/eshu/go` `v0.0.0-20261205232949-4670f146b535`.
+Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.3`,
+`github.com/eshu-hq/eshu/go` `v0.0.0-20261206054943-17d640193f8d`.
 Upstream paths below (`pin:`) are under that `eshu/go` module unless
 noted otherwise.
 
@@ -101,7 +101,7 @@ wires `Entities: &EntityHandler{GraphBackend: deps.GraphBackend, Neo4j: graphRea
 
 ## 5. Digest pin set (`internal/entityread/grants_pin_test.go`)
 
-Pin `coreserve v0.9.2`, `eshu/go v0.0.0-20261205232949-4670f146b535`, and
+Pin `coreserve v0.9.3`, `eshu/go v0.0.0-20261206054943-17d640193f8d`, and
 SHA-256 digests of the 4 migrations, `serve_router.go`, 4 `querycontract`
 files, 16 `internal/query/entity/` + `fallback/` + `selector/` files, 8
 `content_reader*` / `elixir_semantic_types.go` files, and
