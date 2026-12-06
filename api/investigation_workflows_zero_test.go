@@ -90,7 +90,7 @@ func TestInvestigationWorkflowsZeroEgressTripwire(t *testing.T) {
 // TestInvestigationWorkflowsAuthMatrixAndPositiveControl proves Layer 4
 // (CoreCallCounter increments on explicit foreign-credential relay) plus the
 // full D4 auth matrix: local 401 (keyless, junk cookie, CSRF-only cookie,
-// empty session cookie, empty apiKey), authorizer deny 403, and viaRelay
+// empty apiKey), authorizer deny 403, and viaRelay
 // telemetry on foreign bearers and browser session cookies.
 func TestInvestigationWorkflowsAuthMatrixAndPositiveControl(t *testing.T) {
 	t.Parallel()
@@ -218,9 +218,9 @@ func TestInvestigationWorkflowsAuthMatrixAndPositiveControl(t *testing.T) {
 }
 
 // TestInvestigationWorkflowsRollbackAndFailClosed503 proves byte-identical
-// flag-OFF rollback (including independent per-lane rollback), local 503 when
-// unwired/unready/nil-origin (no Retry-After, 0 core calls), and retryable 503
-// with Retry-After: 1 on local request budget expiry.
+// flag-OFF rollback, local 503 when unwired or unready (no Retry-After,
+// 0 core calls), and retryable 503 with Retry-After: 1 on local request
+// budget expiry.
 func TestInvestigationWorkflowsRollbackAndFailClosed503(t *testing.T) {
 	t.Parallel()
 
