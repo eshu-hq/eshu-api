@@ -346,7 +346,7 @@ func TestCompextAndFreshnessWaveTerminalDefaults(t *testing.T) {
 	srv := NewServer(core.URL, skeletonTestKey).WithTelemetry(tel)
 	h := srv.Handler(DefaultV0Sunset)
 
-	wantCompextFn := runtime.FuncForPC(reflect.ValueOf(srv.serveCompextTerminated).Pointer()).Name()
+	wantCompextFn := runtime.FuncForPC(reflect.ValueOf(srv.serveComponentExtensionsRouted).Pointer()).Name()
 	compextPaths := []string{
 		"/api/v0/component-extensions",
 		"/api/v0/component-extensions/comp-1/diagnostics",
