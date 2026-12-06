@@ -50,9 +50,10 @@ at every `QueryProfile`).
   - Grants: `USAGE` on `public` + column-level `SELECT` on **all 11 base
     tables / 73 columns** (7 core tables / 45 cols + 4 `changed_since_*` ledger
     tables / 28 cols), 0 custom SQL functions, no `eshu_schema_migrations` probe.
-  - `poolbudget`: authorized as part of the 23 -> 27 expansion (`+2` via
-    `FreshnessReadConns = 2`; combined `PrimaryDefaultDemand() = 81 <= 124` on
-    1+1 ops-qa and `<= 82` on 2+1).
+  - `poolbudget`: originally authorized as part of the 23 -> 27 expansion (`+2` via
+    `FreshnessReadConns = 2`; reconciled below as the 29th consumer after
+    `#778`/`#788`/`#793` with `PrimaryDefaultDemand() = 85 <= 124` on 1+1 ops-qa
+    and refusing `1007 > 1000` on 2+1).
   - Mux deps: PG-only (`Graph: nil`), `ScopedTokenResolver: nil`,
     `GovernanceAudit: nil`, `Profile: "production"` with `ESHU_QUERY_PROFILE`
     validation (`""` or `"production"`), `30s` request budget.
@@ -111,6 +112,6 @@ and 3 `freshness/links/*.go` files, plus the 9 migrations (`001`, `002`,
 Unset `ESHU_API_FRESHNESS_COMPUTE`; all three routes return to
 `serveFreshnessTerminated` with zero DB/schema migration.
 
-## Post-#778 `poolbudget` reconciliation note
+## Post-#778 / Post-#788 / Post-#793 `poolbudget` reconciliation note
 
-After PR #778 added `cloud_read` (+2), `evidence_read` (+2), and `infra_read` (+2) as consumers 24–26 (`PrimaryDefaultDemand() = 79`), adding `internal/freshnessread` (`FreshnessReadConns = 2`, `MinMaxConns = 2`) as the **27th** primary-line consumer raises `PrimaryDefaultDemand()` from `79` to **`81`** per replica against `PrimaryPerReplicaShare() = 124` (`43` spare per replica; `914 / 1000` server connections on `1 + 1` replicas; `81 <= 82` and `995 / 1000` server connections on `2 + 1` replicas).
+Following PR `#778` (Wave 2A `cloud`, `evidence`, and `infra` reader pools, consumers 24–26, `PrimaryDefaultDemand() = 79`), PR `#788` (Wave 2B `replatforming` reader pool, 27th consumer, `ReplatformingReadConns = 2`, `PrimaryDefaultDemand() = 81`), and PR `#793` (Wave 2B `ci-cd` reader pool, 28th consumer, `CicdReadConns = 2`, `PrimaryDefaultDemand() = 83`), adding `internal/freshnessread` (`FreshnessReadConns = 2`, `MinMaxConns = 2`) via `postServicesPrimaryLineTerms` as the **29th** primary-line consumer raises `PrimaryDefaultDemand()` from `83` to **`85`** per replica against `PrimaryPerReplicaShare() = 124` (`39` spare per replica; `922 / 1000` server connections on `1 + 1` replicas; on `2 + 1` replicas `85 > 82` refuses at `1007 > 1000` while `82` passes at `998`).

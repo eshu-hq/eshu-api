@@ -89,7 +89,7 @@ for that day and unreachable on live routes.
 
 | Family | Routes | Serve | Authorizer note |
 | --- | --- | --- | --- |
-| Freshness | 3 GETs (`freshness/changed-since`, `freshness/generations`, `freshness/services/changed-since`) | wave-gated terminate / relay-explicit | shared-key allow |
+| Freshness | 3 GETs (`freshness/changed-since`, `freshness/generations`, `freshness/services/changed-since`) | wave-gated terminate / relay-explicit; flag-on local behind `ESHU_API_FRESHNESS_COMPUTE` (see `docs/decisions/freshness-census.md`) | shared-key allow |
 
 Cookie rule (D2 follow-up lesson, shared with the D3/D4/D6 gates): only
 session-cookie-shaped credentials relay — a Cookie member named
