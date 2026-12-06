@@ -22,10 +22,14 @@
 // ESHU_API_IAC_COMPUTE, ESHU_API_DEPENDENCIES_COMPUTE,
 // ESHU_API_RUNTIME_DECLARATIONS_COMPUTE, ESHU_API_GRAPH_ENTITIES_COMPUTE,
 // ESHU_API_CODEOWNERS_COMPUTE, ESHU_API_COMPARE_COMPUTE,
-// ESHU_API_SERVICES_COMPUTE, ESHU_API_CLOUD_RESOURCES_COMPUTE, and
-// ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE, all dark by default): with every such flag
-// off, this package is never loaded or opened, and it has zero runtime
-// effect.
+// ESHU_API_SERVICES_COMPUTE, ESHU_API_CLOUD_RESOURCES_COMPUTE,
+// ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE,
+// ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE,
+// ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE,
+// ESHU_API_INFRA_RELATIONSHIPS_COMPUTE, and
+// ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE, all dark by default): with
+// every such flag off, this package is never loaded or opened, and it
+// has zero runtime effect.
 // The delta route that mounts its runner adds request-level admission
 // and a 30 s deadline around the checker (api/delta_union_store.go);
 // the impact seam supplies its own whole-request budget
@@ -147,6 +151,26 @@
 // the QA environment only — production is not granted and requires a
 // dedicated production re-census and owner sign-off — and the Community
 // caveat above still holds (ops-prod needs its own Community user first).
+//
+// The shared credential is likewise wired (dark by default) for the four
+// Wave 2C infra routes (eshu-hq/eshu-api#235, #236, #428, #429;
+// docs/decisions/infra-census.md, contracts/infra-compute.md):
+// GET /api/v0/infra/resources/count (#235, ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE),
+// GET /api/v0/infra/resources/inventory (#236, ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE),
+// POST /api/v0/infra/relationships (#428, ESHU_API_INFRA_RELATIONSHIPS_COMPUTE), and
+// POST /api/v0/infra/resources/search (#429, ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE).
+// All four routes run read-only Cypher through
+// QueryRunner.WithCoreCallerDeadline().WithSpanName("infra graph read")
+// behind the runtime write-token scanner below (corpus recorded in
+// api/infra_parity_test.go), with GraphDriven: false and an empty Getenv
+// allowlist (keeping ESHU_INFRA_SEARCH_KEY_READ off so
+// startCoreInfraSearchKeyRead spawns zero fulltext.Readiness.Watch
+// goroutines and cypher_scan.go never sees CALL db.index.fulltext.queryNodes).
+// Dark merge needs no live consent (flags OFF open nothing); live flag-ON
+// enablement requires recorded QA-only owner sign-off extending the
+// shared credential to #235, #236, #428, and #429 before flag-ON
+// enablement (production is not granted, and the Community caveat above
+// still holds).
 //
 // Every session is AccessModeRead, but that is defense in depth only: the
 // Neo4j Go driver manual states "There is no security guarantee that a
