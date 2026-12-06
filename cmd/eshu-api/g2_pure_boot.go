@@ -232,6 +232,12 @@ func existingBootTelemetry(b *boot) *telemetry {
 			return b.waveTelemetry
 		},
 		func() *telemetry {
+			if b.servicesReader != nil {
+				return b.servicesReader.tel
+			}
+			return nil
+		},
+		func() *telemetry {
 			return b.g2PureTel
 		},
 	} {

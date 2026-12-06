@@ -108,7 +108,8 @@ func codeownersReaderPerReplicaConns(b *boot) int {
 // twenty-two-term sum.
 func (rt *compareReaderRuntime) comparePrimaryLine(own int) []primaryLineTerm {
 	return append(
-		wavePrimaryLineTerms(rt.b, "codeowners reader", codeownersReaderPerReplicaConns(rt.b)),
+		appendActiveServicesReaderTerm(wavePrimaryLineBaseTerms(rt.b), rt.b),
+		primaryLineTerm{name: "codeowners reader", conns: codeownersReaderPerReplicaConns(rt.b)},
 		primaryLineTerm{name: "compare reader", conns: own},
 	)
 }

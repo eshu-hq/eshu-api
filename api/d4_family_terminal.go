@@ -7,10 +7,11 @@ import "net/http"
 
 // d4FamilyTerminal picks the terminal behind the D4 wave gate for one
 // wave entry. The repositories, package_registry, and documentation
-// families reach their family switches; the infra and evidence families
-// dispatch Wave compute routes through waveComputeTerminal (leaving
-// non-target infra/evidence rows on serveD4Terminated); every other D4
-// row keeps the untouched core forward (serveD4Terminated).
+// families reach their family switches; the infra, evidence,
+// investigation_workflows, and playbooks families dispatch Wave compute
+// routes through waveComputeTerminal (leaving non-target rows on
+// serveD4Terminated); every other D4 row keeps the untouched core
+// forward (serveD4Terminated).
 func (s *Server) d4FamilyTerminal(entry d4Route) http.HandlerFunc {
 	switch entry.Family {
 	case "repositories":
@@ -19,7 +20,7 @@ func (s *Server) d4FamilyTerminal(entry d4Route) http.HandlerFunc {
 		return s.packageRegistryWaveTerminal(entry)
 	case "documentation":
 		return s.documentationWaveTerminal(entry)
-	case "infra", "evidence":
+	case "infra", "evidence", "investigation_workflows", "playbooks":
 		return s.waveComputeTerminal(entry.Method, entry.Path, s.serveD4Terminated,
 			authorizeD4SharedKey, d4FamilyDenyMessage)
 	default:

@@ -102,7 +102,10 @@ func (rt *codeownersReaderRuntime) source() (*codeownersReader, []string, error)
 // pools such as the manifest, correlations, and incident readers, and
 // this lane's ceiling last, ahead of the compare reader lane).
 func (rt *codeownersReaderRuntime) codeownersPrimaryLine(own int) []primaryLineTerm {
-	return wavePrimaryLineTerms(rt.b, "codeowners reader", own)
+	return append(
+		appendActiveServicesReaderTerm(wavePrimaryLineBaseTerms(rt.b), rt.b),
+		primaryLineTerm{name: "codeowners reader", conns: own},
+	)
 }
 
 // build runs the codeowners reader boot steps in order:

@@ -46,7 +46,9 @@ func (s *server) applyPostWaveLanes(b *boot, srv *api.Server, graph *graphReadRu
 	if err := applyCompareCompute(srv, os.Getenv, s.apiKey, graph, b.compareReader.source, supplyChains, s.log); err != nil {
 		return nil, err
 	}
-	b.servicesReader = newServicesReaderRuntime(b, srv, os.Getenv, s.log)
+	if b.servicesReader == nil {
+		b.servicesReader = newServicesReaderRuntime(b, srv, os.Getenv, s.log)
+	}
 	if err := applyServicesCompute(srv, os.Getenv, s.apiKey, graph, b.servicesReader.source, s.log); err != nil {
 		return nil, err
 	}
@@ -88,7 +90,7 @@ func postServicesPrimaryLineTerms(b *boot, name string, conns int) []primaryLine
 // by any earlier lane through servicesReader or an earlier Wave 5 lane,
 // or nil when none has initialized telemetry yet.
 func existingPostServicesTelemetry(b *boot) *telemetry {
-	if tel := existingWaveTelemetry(b); tel != nil {
+	if tel := existingPreServicesWaveTelemetry(b); tel != nil {
 		return tel
 	}
 	if b == nil {

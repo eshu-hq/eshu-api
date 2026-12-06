@@ -352,8 +352,8 @@ func TestGoal69WaveSeams_WiredHandlerAndNonTargetSiblingsUnaffected(t *testing.T
 		})
 	}
 
-	// Non-target sibling routes across D4 (infra), W8b-narrow, and Entity waves
-	// remain on their untouched core forwards even when all 23 Wave flags are ON.
+	// Non-target sibling routes across G2, D4, LeafB, and Entity waves
+	// remain on their untouched core forwards even when all 39 Wave flags are ON.
 	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	allOn := NewServer(core.URL, skeletonTestKey)
 	for _, lane := range WaveComputeLanes() {
@@ -363,11 +363,11 @@ func TestGoal69WaveSeams_WiredHandlerAndNonTargetSiblingsUnaffected(t *testing.T
 	siblings := []struct{ method, path, body string }{
 		{http.MethodGet, "/api/v0/ecosystem/overview", ""},
 		{http.MethodPost, "/api/v0/ecosystem/graph-summary", `{}`},
-		{http.MethodPost, "/api/v0/relationships/catalog", `{}`},
-		{http.MethodPost, "/api/v0/relationships/edges", `{}`},
-		{http.MethodGet, "/api/v0/images", ""},
+		{http.MethodGet, "/api/v0/ci-cd/run-correlations", ""},
+		{http.MethodGet, "/api/v0/collector-extraction-readiness", ""},
+		{http.MethodPost, "/api/v0/answer-quality/score", `{}`},
 		{http.MethodGet, "/api/v0/entities/ent-1/context", ""},
-		{http.MethodGet, "/api/v0/workloads/wl-1/story", ""},
+		{http.MethodPost, "/api/v0/entities/resolve", `{}`},
 		{http.MethodGet, "/api/v0/services/orders/context", ""},
 		{http.MethodGet, "/api/v0/services/orders/story", ""},
 		{http.MethodGet, "/api/v0/services/orders/api-surface/endpoints", ""},

@@ -243,14 +243,37 @@ reuses an earlier lane's providers (work-item evidence, service-catalog,
 Wave 2, and codeowners included) before building its own. The services
 reader pool (`eshu-hq/eshu-api#277,#278,#279,#281`,
 `ESHU_API_SERVICES_COMPUTE` on with a shared key (`ESHU_API_KEY`) and a set
-`ESHU_API_SERVICES_READ_DSN`) registers as `services_read` (store span
+`ESHU_API_SERVICES_READ_DSN`, or lazily warmed via `b.servicesReader` by a
+consuming Wave 2 lane during `applyWaveComputeLanes`) registers as `services_read` (store span
 name `"services read"`), adds 2 at the default ceiling as the
-twenty-third term of the same joint primary-line check, logs `services schema probe
+twenty-third term of the same joint primary-line check (and is included
+in `validateCurrentPrimaryLine`, `reservePrimaryLinePool`,
+`codeownersPrimaryLine`, and `comparePrimaryLine` whenever lazily opened
+before `applyServicesCompute`), logs `services schema probe
 passed` / `services schema probe failed` / `services schema probe did
 not pass` and `services compute lane wired` (closed vocabularies, never
 DSNs), and reuses an earlier lane's providers (work-item evidence,
 service-catalog, Wave 2, codeowners, and compare included) before
-building its own. The shared cloud reader pool (`internal/cloudread`,
+building its own (while exposing `b.servicesReader.tel` through
+`existingWaveTelemetry` and `existingBootTelemetry` when lazily warmed first).
+The 16 Unit 1A default-OFF dark-compute route seams
+(`ESHU_API_FACT_SCHEMA_VERSIONS_COMPUTE`,
+`ESHU_API_FACT_SCHEMA_VERSIONS_KIND_COMPUTE`, `ESHU_API_IMAGES_COMPUTE`,
+`ESHU_API_IMAGES_TAG_HISTORY_COMPUTE`,
+`ESHU_API_INVESTIGATION_WORKFLOWS_COMPUTE`,
+`ESHU_API_INVESTIGATION_WORKFLOWS_RESOLVE_COMPUTE`,
+`ESHU_API_QUERY_PLAYBOOKS_COMPUTE`,
+`ESHU_API_QUERY_PLAYBOOKS_RESOLVE_COMPUTE`,
+`ESHU_API_RELATIONSHIPS_CATALOG_COMPUTE`,
+`ESHU_API_RELATIONSHIPS_EDGES_COMPUTE`,
+`ESHU_API_REPORT_BUNDLE_CAPTURE_COMPUTE`,
+`ESHU_API_REPORT_BUNDLE_VALIDATE_COMPUTE`,
+`ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE`,
+`ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE`,
+`ESHU_API_WORKLOADS_CONTEXT_COMPUTE`, and
+`ESHU_API_WORKLOADS_STORY_COMPUTE`) open zero pools and zero OTEL
+providers on their own and record standard `via="native"` / `via="relay"`
+dispatch and authorizer metrics at `waveComputeTerminal`. The shared cloud reader pool (`internal/cloudread`,
 `ESHU_API_CLOUD_READ_DSN`, opened at most once per boot via
 `cloudLaneRuntime` for Wave 2A cloud routes `#202`, `#203`, `#204`, and
 `#370`) registers as `cloud_read` (store span name `"cloud read"`,
@@ -922,9 +945,11 @@ shared key, and no provider-profiles block) and
 `ESHU_API_SEARCH_READ_DSN` is set. `compare_read_pool` is the compare
 reader pool, opened only when `ESHU_API_COMPARE_COMPUTE` is on (with an
 enforcement source) and `ESHU_API_COMPARE_READ_DSN` is set.
-`services_read_pool` is the services reader pool, opened only when
-`ESHU_API_SERVICES_COMPUTE` is on (with an enforcement source) and
-`ESHU_API_SERVICES_READ_DSN` is set. `evidence_read_pool` is the shared
+`services_read_pool` is the services reader pool, constructed lazily
+before `applyWaveComputeLanes` (zero DSN reads or opens when OFF) and
+opened at most once per boot when `ESHU_API_SERVICES_COMPUTE` is on (with
+an enforcement source) or a consuming Wave 2 lane warms `b.servicesReader`
+with `ESHU_API_SERVICES_READ_DSN` set. `evidence_read_pool` is the shared
 evidence reader pool, opened at most once per boot when a consuming
 evidence or deployable-unit compute flag is on and
 `ESHU_API_EVIDENCE_READ_DSN` is set. When the
