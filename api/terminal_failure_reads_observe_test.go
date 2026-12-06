@@ -77,9 +77,9 @@ func TestTerminalFailureReadsTelemetry(t *testing.T) {
 		{"denied", &fakeCollectorFailureStore{}, matchedBody, false, "denied", "authorize", "not_all_scopes", "", "WARN", outcomeDenied, false, false},
 		{"unconfigured", nil, matchedBody, true, "unconfigured", "validate", "store_unset", "", "ERROR", outcomeLocal503, false, false},
 		{"standby", &fakeCollectorFailureStore{err: replica}, matchedBody, true, "unconfigured", "primary_check", "replica", "", "ERROR", outcomeLocal503, false, false},
-		{"not current", &fakeCollectorFailureStore{err: notCurrent}, matchedBody, true, "projection_not_current", "store", "projection_not_current", "", "ERROR", outcomeLocalOK, true, false},
-		{"grant missing", &fakeCollectorFailureStore{err: grant}, matchedBody, true, "failed", "store", "grant_missing", "42501", "ERROR", outcomeLocalOK, false, false},
-		{"schema missing", &fakeCollectorFailureStore{err: schema}, unmatchedBody, true, "failed", "store", "schema_missing", "42703", "ERROR", outcomeLocalOK, false, false},
+		{"not current", &fakeCollectorFailureStore{err: notCurrent}, matchedBody, true, "projection_not_current", "store", "projection_not_current", "", "ERROR", outcomeLocalError, true, false},
+		{"grant missing", &fakeCollectorFailureStore{err: grant}, matchedBody, true, "failed", "store", "grant_missing", "42501", "ERROR", outcomeLocalError, false, false},
+		{"schema missing", &fakeCollectorFailureStore{err: schema}, unmatchedBody, true, "failed", "store", "schema_missing", "42703", "ERROR", outcomeLocalError, false, false},
 	} {
 		var buf bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&buf, nil)))

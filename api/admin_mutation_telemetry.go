@@ -70,13 +70,7 @@ func (s *Server) fileAdminMutationOutcome(r *http.Request, sw *adminMutationStat
 		// and the instrumented chain files nothing either.
 		return
 	}
-	outcome, retryAfter := outcomeLocalOK, false
-	if status == http.StatusServiceUnavailable {
-		outcome = outcomeLocal503
-		if sw.retryAfter {
-			outcome, retryAfter = outcomeLocalRetryable, true
-		}
-	}
+	outcome, retryAfter := localDispatchOutcome(status, sw.retryAfter)
 	if rec := dispatchNote(r); rec != nil {
 		rec.outcome = outcome
 		rec.localLatency = elapsed

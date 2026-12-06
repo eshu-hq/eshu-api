@@ -178,7 +178,9 @@ func (s *Server) serveCodeCallChainCompareLocalAs(w http.ResponseWriter, r *http
 	ctx, cancel := context.WithTimeout(r.Context(), CodeCallChainCompareRequestBudget)
 	defer cancel()
 	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
-	s.codeCallChainCompareHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		s.codeCallChainCompareHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// The library returned without writing after the request
 		// budget expired: answer the lane's retryable 503 (the

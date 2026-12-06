@@ -60,6 +60,9 @@ func runtimeDeclarationsGateGetenv() func(string) string {
 
 func wireRuntimeDeclarationsCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 	flag := api.RuntimeDeclarationsComputeEnvVar
+	if err := validateProductionQueryProfile(deps.Getenv, "runtime declarations compute ("+flag+")"); err != nil {
+		return nil, nil, err
+	}
 	scoped, err := supplyChainChain(deps.SupplyChains, deps.Getenv, deps.APIKey, deps.Log, flag)
 	if err != nil {
 		return nil, nil, err

@@ -35,6 +35,9 @@ func applyCodeCallChainCompute(srv *api.Server, getenv func(string) string, sour
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	if err := validateProductionQueryProfile(getenv, "code-graph call-chain compute ("+api.CodeCallChainComputeEnvVar+")"); err != nil {
+		return err
+	}
 	handler, missing, err := codeCallChainStoresHandler(source)
 	if err != nil {
 		return fmt.Errorf("eshu-api: code-graph call-chain compute (%s): %w", api.CodeCallChainComputeEnvVar, err)

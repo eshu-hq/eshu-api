@@ -122,10 +122,10 @@ func TestCollectorAcksTelemetry(t *testing.T) {
 		{"denied", &fakeCollectorAckStore{}, collectorAcksBody, false, "denied", "authorize", "not_all_scopes", "", "WARN", outcomeDenied, nil, 0},
 		{"unconfigured", nil, collectorAcksBody, true, "unconfigured", "validate", "store_unset", "", "ERROR", outcomeLocal503, nil, 0},
 		{"standby", &fakeCollectorAckStore{err: replica}, collectorAcksBody, true, "unconfigured", "primary_check", "replica", "", "ERROR", outcomeLocal503, nil, 0},
-		{"not current", &fakeCollectorAckStore{err: notCurrent}, collectorAcksBody, true, "projection_not_current", "store", "projection_not_current", "", "ERROR", outcomeLocalOK, []string{"nc-kind", "nc-instance"}, 0},
-		{"not current unpinned", &fakeCollectorAckStore{err: notCurrentUnpinned}, collectorAcksBody, true, "projection_not_current", "store", "projection_not_current", "", "ERROR", outcomeLocalOK, []string{"", ""}, 0},
-		{"grant missing", &fakeCollectorAckStore{err: grant}, collectorAcksBody, true, "failed", "store", "grant_missing", "42501", "ERROR", outcomeLocalOK, nil, 0},
-		{"schema missing", &fakeCollectorAckStore{err: schema}, collectorAcksBody, true, "failed", "store", "schema_missing", "42703", "ERROR", outcomeLocalOK, nil, 0},
+		{"not current", &fakeCollectorAckStore{err: notCurrent}, collectorAcksBody, true, "projection_not_current", "store", "projection_not_current", "", "ERROR", outcomeLocalError, []string{"nc-kind", "nc-instance"}, 0},
+		{"not current unpinned", &fakeCollectorAckStore{err: notCurrentUnpinned}, collectorAcksBody, true, "projection_not_current", "store", "projection_not_current", "", "ERROR", outcomeLocalError, []string{"", ""}, 0},
+		{"grant missing", &fakeCollectorAckStore{err: grant}, collectorAcksBody, true, "failed", "store", "grant_missing", "42501", "ERROR", outcomeLocalError, nil, 0},
+		{"schema missing", &fakeCollectorAckStore{err: schema}, collectorAcksBody, true, "failed", "store", "schema_missing", "42703", "ERROR", outcomeLocalError, nil, 0},
 	} {
 		var buf bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&buf, nil)))

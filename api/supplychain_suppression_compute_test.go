@@ -243,14 +243,15 @@ func TestSupplyChainSuppressionOnLibraryAnswersFiledVerbatim(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
-		name   string
-		status int
-		body   string
+		name        string
+		status      int
+		body        string
+		wantOutcome string
 	}{
-		{"unchanged 200", http.StatusOK, `{"suppression_id":"s1","status":"unchanged"}`},
-		{"library 403", http.StatusForbidden, `{"error":"Forbidden","detail":"all-scopes operator authorization is required"}`},
-		{"library 400", http.StatusBadRequest, `{"error":"Bad Request","detail":"unknown field"}`},
-		{"library fixed 500", http.StatusInternalServerError, `{"error":"Internal Server Error","detail":"persist vulnerability suppression"}`},
+		{"unchanged 200", http.StatusOK, `{"suppression_id":"s1","status":"unchanged"}`, outcomeLocalOK},
+		{"library 403", http.StatusForbidden, `{"error":"Forbidden","detail":"all-scopes operator authorization is required"}`, outcomeLocalOK},
+		{"library 400", http.StatusBadRequest, `{"error":"Bad Request","detail":"unknown field"}`, outcomeLocalOK},
+		{"library fixed 500", http.StatusInternalServerError, `{"error":"Internal Server Error","detail":"persist vulnerability suppression"}`, outcomeLocalError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -265,8 +266,8 @@ func TestSupplyChainSuppressionOnLibraryAnswersFiledVerbatim(t *testing.T) {
 				t.Errorf("core hits = %d, want 0", core.hits)
 			}
 			counter.AssertZero(t, "suppression library answer "+tc.name)
-			if got := tel.snapshot().dispatches["suppression"][viaNative][outcomeLocalOK]; got != 1 {
-				t.Errorf("local_ok = %d, want 1 (filed from the written status)", got)
+			if got := tel.snapshot().dispatches["suppression"][viaNative][tc.wantOutcome]; got != 1 {
+				t.Errorf("%s = %d, want 1 (filed from the written status)", tc.wantOutcome, got)
 			}
 		})
 	}

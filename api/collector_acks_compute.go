@@ -139,9 +139,11 @@ func (s *Server) serveAdminCollectorAcksLocalAs(w http.ResponseWriter, r *http.R
 	defer cancel()
 	note := &terminalFailureReadNote{}
 	sw := &terminalFailureStatusWriter{ResponseWriter: w}
-	apilibadmin.ServeAcknowledgementsQueryGated(sw, r.WithContext(withTerminalFailureNote(ctx, note)),
-		s.collectorAcks, collectorAcksStoreError,
-		func(*http.Request) bool { return allowed })
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		apilibadmin.ServeAcknowledgementsQueryGated(sw, r.WithContext(withTerminalFailureNote(ctx, note)),
+			s.collectorAcks, collectorAcksStoreError,
+			func(*http.Request) bool { return allowed })
+	})
 	elapsed := time.Since(start)
 	note.finish(sw.status)
 	s.fileTerminalFailureReadOutcome(r, sw.status, elapsed)

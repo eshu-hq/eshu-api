@@ -188,10 +188,16 @@ func TestPrimaryLineEdges(t *testing.T) {
 // 124 across 1 + 1 replicas, 82 across 2 + 1 replicas).
 func TestPrimaryLineWorkedExamples(t *testing.T) {
 	t.Parallel()
-	// Adminwrite default-all (11 operations at 2 = 22) and auth library
-	// milestones (6, 8, 10, 14, 26).
+	// Adminwrite default-all (11 operations at 2 = 22, plus audit pool
+	// 2 = 24) and auth library milestones (6, 8, 10, 14, 26).
 	if got := PrimaryLine(22).Total(); got != 796 {
 		t.Fatalf("adminwrite default-all total = %d, want 796", got)
+	}
+	if got := PrimaryLine(24).Total(); got != 800 {
+		t.Fatalf("adminwrite default-all plus audit (24) total = %d, want 800", got)
+	}
+	if got := PrimaryLine(26 + 24).Total(); got != 852 {
+		t.Fatalf("auth 26 plus adminwrite default-all + audit 24 total = %d, want 852", got)
 	}
 	if got := PrimaryLine(22 + 6).Total(); got != 808 {
 		t.Fatalf("adminwrite plus auth total = %d, want 808", got)
@@ -224,12 +230,12 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	}
 	// A second steady replica (2 + 1 surge) cuts the share to
 	// (1000 - 692 - 60) / 3 = 82, so 82 passes at 998 while all
-	// thirty consumers at their defaults (PrimaryDefaultDemand() = 87)
-	// exceed it and refuse at 1013.
+	// thirty consumers at their defaults (PrimaryDefaultDemand() = 107)
+	// exceed it and refuse at 1073.
 	second := PrimaryLine(PrimaryDefaultDemand())
 	second.MaxReplicas = 2
-	if err := second.Validate(); err == nil || second.Total() != 1013 {
-		t.Fatalf("87 per replica (PrimaryDefaultDemand) on 2 + 1 replicas = %d (%v), want 1013 refusing", second.Total(), err)
+	if err := second.Validate(); err == nil || second.Total() != 1073 {
+		t.Fatalf("107 per replica (PrimaryDefaultDemand) on 2 + 1 replicas = %d (%v), want 1073 refusing", second.Total(), err)
 	}
 	second.PerReplicaMaxConns = 82
 	if err := second.Validate(); err != nil || second.Total() != 998 {
@@ -356,17 +362,17 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if EntityReadConns != 2 {
 		t.Fatalf("EntityReadConns = %d, want 2", EntityReadConns)
 	}
-	if got := PrimaryDefaultDemand(); got != 87 {
-		t.Fatalf("PrimaryDefaultDemand() = %d, want 87", got)
+	if got := PrimaryDefaultDemand(); got != 107 {
+		t.Fatalf("PrimaryDefaultDemand() = %d, want 107", got)
 	}
-	if got := PrimaryLine(87).Total(); got != 926 {
-		t.Fatalf("all thirty defaults through entity total = %d, want 926", got)
+	if got := PrimaryLine(107).Total(); got != 966 {
+		t.Fatalf("all thirty defaults through entity total = %d, want 966", got)
 	}
 	if err := PrimaryLine(PrimaryDefaultDemand()).Validate(); err != nil {
 		t.Fatalf("all thirty defaults (%d) must fit 124 share: %v", PrimaryDefaultDemand(), err)
 	}
-	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemand(); spare != 37 {
-		t.Fatalf("share left after all thirty defaults = %d, want 37", spare)
+	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemand(); spare != 17 {
+		t.Fatalf("share left after all thirty defaults = %d, want 17", spare)
 	}
 }
 

@@ -188,7 +188,10 @@ func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 	mux := http.NewServeMux()
 	handler.Mount(mux)
 	captured := &captureResponseWriter{header: http.Header{}}
-	mux.ServeHTTP(captured, r)
+	if s.callLocalWithPanicRecovery(w, r, nil, func() { mux.ServeHTTP(captured, r) }) {
+		s.dispatchLocalOutcome(r, outcomeLocalError, time.Since(entryStart))
+		return
+	}
 	if captured.status != http.StatusOK {
 		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,

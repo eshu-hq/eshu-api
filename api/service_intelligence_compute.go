@@ -201,7 +201,9 @@ func (s *Server) serveServiceIntelligenceReportLocalAs(w http.ResponseWriter, r 
 	ctx, cancel := context.WithTimeout(r.Context(), s.serviceIntelligenceReportRequestBudget())
 	defer cancel()
 	localReq := r.WithContext(coreserve.ContextWithSharedAuthContext(ctx))
-	lane.library.ServeHTTP(sw, localReq)
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		lane.library.ServeHTTP(sw, localReq)
+	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		sw.Header().Set("Retry-After", serviceIntelligenceReportBudgetRetryAfter)
 		writeBackendUnavailable(sw, r, serviceIntelligenceReportBudgetMessage, reasonTimeout)

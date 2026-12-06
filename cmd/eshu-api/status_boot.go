@@ -83,6 +83,9 @@ func applyStatusComputeChained(srv *api.Server, getenv func(string) string, apiK
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	if err := validateProductionQueryProfile(getenv, "status compute ("+api.StatusComputeEnvVar+")"); err != nil {
+		return err
+	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.StatusComputeEnvVar)
 	if err != nil {
 		return err

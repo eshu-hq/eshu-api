@@ -57,6 +57,9 @@ func applySupplyChainSuppressionCompute(srv *api.Server, getenv func(string) str
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	if err := validateProductionQueryProfile(getenv, "supply-chain suppression compute ("+api.SupplyChainSuppressionComputeEnvVar+")"); err != nil {
+		return err
+	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.SupplyChainSuppressionComputeEnvVar)
 	if err != nil {
 		return err

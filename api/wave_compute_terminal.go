@@ -175,7 +175,9 @@ func (s *Server) serveWaveComputeLocalAs(w http.ResponseWriter, r *http.Request,
 	ctx, cancel := context.WithTimeout(r.Context(), lane.requestBudget())
 	defer cancel()
 	sw := &supplyChainStatusWriter{ResponseWriter: w}
-	lane.handler.ServeHTTP(sw, r.WithContext(ctx))
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		lane.handler.ServeHTTP(sw, r.WithContext(ctx))
+	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		sw.Header().Set("Retry-After", waveComputeBudgetRetryAfter)
 		writeBackendUnavailable(sw, r, spec.budgetMessage, reasonTimeout)

@@ -56,10 +56,11 @@ var bootOpenOrderGraph = map[string]string{
 	"ESHU_NEO4J_PASSWORD": "unused",
 }
 
-// bootOpenOrderLanes lists the reader lanes in the order build() opens
-// them. Each lane's joint check sums only the terms of the lanes that
-// open before it, so the order is the budget contract.
+// bootOpenOrderLanes lists the primary-line lanes in the order build()
+// opens them. Each lane's joint check sums only the terms of the lanes
+// that open before it, so the order is the budget contract.
 var bootOpenOrderLanes = []bootOpenOrderLane{
+	{"adminwrite", api.AdminMutationComputeEnvVar(api.AdminMutationWorkflowRetireUnclaimed), "ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_DSN", "ESHU_API_ADMIN_WRITE_WORKFLOW_RETIRE_UNCLAIMED_MAX_CONNS", "retire_role", nil},
 	{"delta-union reader", api.DeltaUnionComputeEnvVar, deltaunionread.DSNEnv, deltaunionread.MaxConnsEnv, "delta_union_read", bootOpenOrderGraph},
 	{"collector-failure reader", api.CollectorFailuresQueryComputeEnvVar, failureread.DSNEnv, failureread.MaxConnsEnv, "collector_read", nil},
 	{"supply-chain reader", api.SupplyChainComputeEnvVar, supplyread.DSNEnv, supplyread.MaxConnsEnv, "supply_read", nil},
@@ -88,16 +89,16 @@ var bootOpenOrderLanes = []bootOpenOrderLane{
 }
 
 // TestBootOpenOrderPinsPrimaryLineChecks drives build() with two
-// adjacent reader lanes ON at 63 connections each over unreachable
+// adjacent primary-line lanes ON at 63 connections each over unreachable
 // DSNs: 126 overflows the 124 share only in the later lane's joint
 // check, which sums the earlier lane's opened pool. A schema probe or
 // graph check against an unreachable endpoint is a missing piece, not
 // a refusal, so the overflow is the only refusal. Swapping the two
 // openers in build() moves the later lane ahead, where neither check
 // sees the other's pool, and the boot serves 126 connections over the
-// share. The chain runs from the delta-union reader through the entity
-// reader; the auth library and admin writer terms open earlier and are
-// not driven here.
+// share. The chain runs from adminwrite through the entity reader;
+// the auth library and admin-writer swap needs no test because each
+// check sums the other's configured demand (eshu-hq/eshu-api#726).
 func TestBootOpenOrderPinsPrimaryLineChecks(t *testing.T) {
 	for i := 1; i < len(bootOpenOrderLanes); i++ {
 		earlier, later := bootOpenOrderLanes[i-1], bootOpenOrderLanes[i]

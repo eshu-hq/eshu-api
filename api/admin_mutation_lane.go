@@ -211,8 +211,10 @@ func (s *Server) adminMutationTerminal(route string, legacy http.HandlerFunc) ht
 // contact. Order: unconfigured origin (legacy bytes), unconfigured lane
 // (no handler or no auth context), the family authorizer allow, then
 // the handler on the injected context with the request otherwise
-// untouched. The outcome files in a defer, so a panicking handler
-// counts as failed; the panic is never recovered.
+// untouched. The handler runs under local panic containment
+// (eshu-hq/eshu-api#702), so a panic before headers are written answers
+// the standard 500 JSON error envelope, counts as failed, and files
+// outcome="local_error" instead of dropping the connection.
 func (s *Server) serveAdminMutationLocal(w http.ResponseWriter, r *http.Request, op AdminMutationOp) {
 	start := time.Now()
 	sw := &adminMutationStatusWriter{ResponseWriter: w}
@@ -237,7 +239,9 @@ func (s *Server) serveAdminMutationLocal(w http.ResponseWriter, r *http.Request,
 	if tel := s.telemetry; tel != nil {
 		tel.observeAuthorizer(classifyFamily(r.URL.Path), decisionAllow)
 	}
-	lane.handler.ServeHTTP(sw, r.WithContext(inject(r.Context())))
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		lane.handler.ServeHTTP(sw, r.WithContext(inject(r.Context())))
+	})
 	result = adminMutationResultFor(sw.status)
 }
 

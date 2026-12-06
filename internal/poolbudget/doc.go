@@ -40,7 +40,7 @@
 // (internal/cicdread; 2 at its default), the freshness reader pool
 // (internal/freshnessread; 2 at its default), and, as the thirtieth and
 // final term, the entity reader pool (internal/entityread; 2 at its
-// default, making the boot's full default sum 87, inside the 124 share).
+// default, making the boot's full default sum 107, inside the 124 share).
 // The other reader lanes
 // (internal/adminread, internal/authread) size their replica line
 // with the same Budget and their own inputs.
@@ -56,8 +56,10 @@
 // nothing until their DSNs are set. The admin-mutations writer pools
 // (adminwrite) split the same share: one enabled lane reserves 4 at the
 // defaults (a writer pool of 2 plus the shared audit pool of 2, 30 of
-// 124 with the twelve auth pools), and each further lane adds its own
-// MAX_CONNS. The delta-union reader pool (3 at its default), the
+// 124 with the twelve auth pools), each further lane adds its own
+// MAX_CONNS, and enabling all 11 operations plus the audit pool reserves
+// 24 at the defaults (11 x 2 + 2 = 24, 50 of 124 with the twelve auth
+// pools). The delta-union reader pool (3 at its default), the
 // collector-failure reader pool, the supply-chain reader pool, the
 // supply-chain suppression writer pool, the code-flow reader pool, the
 // code-content reader pool, the status reader pool, the impact reader
@@ -72,14 +74,14 @@
 // reader pool, and the entity reader pool split the same share too, 2
 // each at their defaults except delta-union's 3. At full sibling
 // defaults the thirty consumers therefore demand
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 87
-// per replica (PrimaryDefaultDemand), leaving 37 per replica to spare
-// on the 124 share (926 of 1000 server connections across 1 + 1
+// 26 + 24 + 3 + 27*2 = 107
+// per replica (PrimaryDefaultDemand), leaving 17 per replica to spare
+// on the 124 share (966 of 1000 server connections across 1 + 1
 // replicas). Next to the twelve auth pools at the defaults the joint
 // check admits at most 98 adminwrite connections per replica (26 + 98 =
 // 124, 26 + 99 refuses). A second steady replica (2 + 1 surge) cuts the
 // share to (1000 - 692 - 60) / 3 = 82, so enabling all thirty
-// consumers simultaneously at their defaults (87 > 82, 1013 of 1000
+// consumers simultaneously at their defaults (107 > 82, 1073 of 1000
 // server connections) refuses on 2 + 1 while 82 passes at 998.
 //
 // These inputs describe the ops-qa primary line as of 2026-12-05;

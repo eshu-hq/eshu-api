@@ -103,6 +103,9 @@ func applyFindingsCompute(srv *api.Server, getenv func(string) string, apiKey st
 		log = slog.New(slog.DiscardHandler)
 	}
 	flag := findingsFlagLabel(flags)
+	if err := validateProductionQueryProfile(getenv, "findings compute ("+flag+")"); err != nil {
+		return err
+	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, flag)
 	if err != nil {
 		return err

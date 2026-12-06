@@ -213,7 +213,7 @@ func TestSecretsIAMSummaryDispatchOutcomes(t *testing.T) {
 		}
 	}
 	rows := tel.snapshot().dispatches["secrets_iam"][viaNative]
-	for outcome, want := range map[string]uint64{outcomeLocalOK: 2, outcomeLocalRetryable: 1, outcomeLocal503: 1} {
+	for outcome, want := range map[string]uint64{outcomeLocalOK: 1, outcomeLocalError: 1, outcomeLocalRetryable: 1, outcomeLocal503: 1} {
 		if got := rows[outcome]; got != want {
 			t.Errorf("%s = %d, want %d (rows %v)", outcome, got, want, rows)
 		}

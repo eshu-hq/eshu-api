@@ -178,7 +178,9 @@ func (s *Server) serveCompareEnvironmentsLocalAs(w http.ResponseWriter, r *http.
 	ctx, cancel := context.WithTimeout(r.Context(), s.compareRequestBudget())
 	defer cancel()
 	sw := &supplyChainStatusWriter{ResponseWriter: w}
-	lane.library.ServeHTTP(sw, r.WithContext(ctx))
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		lane.library.ServeHTTP(sw, r.WithContext(ctx))
+	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		sw.Header().Set("Retry-After", compareBudgetRetryAfter)
 		writeBackendUnavailable(sw, r, compareBudgetMessage, reasonTimeout)

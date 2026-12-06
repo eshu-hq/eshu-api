@@ -76,6 +76,9 @@ func applySupplyChainComputeChained(srv *api.Server, getenv func(string) string,
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	if err := validateProductionQueryProfile(getenv, "supply-chain compute ("+api.SupplyChainComputeEnvVar+")"); err != nil {
+		return err
+	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.SupplyChainComputeEnvVar)
 	if err != nil {
 		return err

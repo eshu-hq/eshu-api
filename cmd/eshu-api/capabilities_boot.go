@@ -50,6 +50,9 @@ func applyCapabilitiesCompute(srv *api.Server, getenv func(string) string, apiKe
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	if err := validateProductionQueryProfile(getenv, "capabilities compute ("+api.CapabilitiesComputeEnvVar+")"); err != nil {
+		return err
+	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.CapabilitiesComputeEnvVar)
 	if err != nil {
 		return err

@@ -36,6 +36,9 @@ func applyCodeImportsInvestigateCompute(srv *api.Server, getenv func(string) str
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	if err := validateProductionQueryProfile(getenv, "code-scan imports-investigate compute ("+api.CodeScanImportsInvestigateComputeEnvVar+")"); err != nil {
+		return err
+	}
 	handler, missing, err := codeImportsInvestigateStoresHandler(source)
 	if err != nil {
 		return fmt.Errorf("eshu-api: code-scan imports-investigate compute (%s): %w", api.CodeScanImportsInvestigateComputeEnvVar, err)

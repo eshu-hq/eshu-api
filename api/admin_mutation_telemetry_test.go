@@ -89,8 +89,8 @@ func TestAdminMutationTelemetryFilesClosedResults(t *testing.T) {
 		t.Fatalf("metrics missing ordered rows:\n%s", metrics)
 	}
 	native := rig.tel.snapshot().dispatches["recovery"]["native"]
-	if native[outcomeLocalOK] != 4 || native[outcomeLocal503] != 1 || native[outcomeLocalRetryable] != 1 {
-		t.Fatalf("recovery native dispatch = %v, want local_ok 4, local_503 1, local_retryable_503 1", native)
+	if native[outcomeLocalOK] != 3 || native[outcomeLocalError] != 1 || native[outcomeLocal503] != 1 || native[outcomeLocalRetryable] != 1 {
+		t.Fatalf("recovery native dispatch = %v, want local_ok 3, local_error 1, local_503 1, local_retryable_503 1", native)
 	}
 
 	lines := adminMutationLogLines(t, buf)
@@ -145,9 +145,10 @@ func TestAdminMutationLogCarriesNoSecrets(t *testing.T) {
 	}
 }
 
-// TestAdminMutationPanicCountsFailed pins the defer: a panicking handler
-// files result failed and logs at error, and the panic still escapes
-// the lane (never recovered).
+// TestAdminMutationPanicCountsFailed pins #702 + #710: a panicking
+// handler is contained to a 500 JSON error response instead of dropping
+// the connection, files result failed, logs at error with status 500,
+// and files outcome local_error in eshu_api_dispatch_total.
 func TestAdminMutationPanicCountsFailed(t *testing.T) {
 	t.Parallel()
 
@@ -156,23 +157,22 @@ func TestAdminMutationPanicCountsFailed(t *testing.T) {
 	rig.srv.WithAdminMutationAuthContext(adminMutationTestInject).
 		WithAdminMutationCompute(AdminMutationBackfill, true).
 		WithAdminMutationHandler(AdminMutationBackfill, fake.handler())
-	escaped := func() (escaped bool) {
-		defer func() { escaped = recover() != nil }()
-		serveAdminMutation(rig.handler, http.MethodPost, "/api/v0/admin/backfill", strings.NewReader(`{}`), nil)
-		return false
-	}()
-	if !escaped {
-		t.Fatal("the planted panic was swallowed by the lane")
+	rec := serveAdminMutation(rig.handler, http.MethodPost, "/api/v0/admin/backfill", strings.NewReader(`{}`), nil)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500; body=%q", rec.Code, rec.Body.String())
 	}
 	if got := rig.tel.snapshot().adminMutations["backfill"]["failed"]; got != 1 {
 		t.Fatalf("backfill failed = %d, want 1", got)
+	}
+	if got := rig.tel.snapshot().dispatches["admin"][viaNative][outcomeLocalError]; got != 1 {
+		t.Fatalf("admin native local_error = %d, want 1", got)
 	}
 	lines := adminMutationLogLines(t, buf)
 	if len(lines) != 1 || lines[0]["level"] != "ERROR" || lines[0]["result"] != "failed" {
 		t.Fatalf("panic log lines = %v, want one error line with result failed", lines)
 	}
-	if status, ok := lines[0]["status"]; ok && status != float64(0) {
-		t.Fatalf("panic log status = %v, want 0 or absent: nothing was written, so no status can be claimed", status)
+	if status, ok := lines[0]["status"]; !ok || status != float64(http.StatusInternalServerError) {
+		t.Fatalf("panic log status = %v, want 500", status)
 	}
 }
 

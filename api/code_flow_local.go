@@ -63,16 +63,10 @@ func (s *Server) serveCodeFlowLocalAs(w http.ResponseWriter, r *http.Request, al
 // fileCodeFlowLocalOutcome files the native-lane dispatch outcome
 // from the answer the lane wrote, with the local latency: a 503
 // carrying Retry-After is local_retryable_503, any other 503
-// local_503, and every other answer local_ok. No core answered,
-// so the core latency stays zero.
+// local_503, any other 5xx local_error, and every other answer
+// local_ok. No core answered, so the core latency stays zero.
 func (s *Server) fileCodeFlowLocalOutcome(r *http.Request, sw *codeFlowLocalStatusWriter, elapsed time.Duration) {
-	outcome, retryAfter := outcomeLocalOK, false
-	if sw.status == http.StatusServiceUnavailable {
-		outcome = outcomeLocal503
-		if sw.retryAfter {
-			outcome, retryAfter = outcomeLocalRetryable, true
-		}
-	}
+	outcome, retryAfter := localDispatchOutcome(sw.status, sw.retryAfter)
 	if rec := dispatchNote(r); rec != nil {
 		rec.outcome = outcome
 		rec.localLatency = elapsed

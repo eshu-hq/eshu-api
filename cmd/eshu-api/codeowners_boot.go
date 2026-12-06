@@ -43,6 +43,9 @@ func applyCodeownersCompute(srv *api.Server, getenv func(string) string, apiKey 
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	if err := validateProductionQueryProfile(getenv, "codeowners compute ("+api.CodeownersComputeEnvVar+")"); err != nil {
+		return err
+	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.CodeownersComputeEnvVar)
 	if err != nil {
 		return err

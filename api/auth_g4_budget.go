@@ -65,7 +65,9 @@ func (s *Server) serveAuthLibraryWrite(w http.ResponseWriter, r *http.Request, l
 	ctx, cancel := context.WithTimeoutCause(r.Context(), s.authG2RequestBudget(), errAuthG2Budget)
 	defer cancel()
 	observed := newAuthG4WriteWriter(w, r, ctx)
-	library.ServeHTTP(observed, r.WithContext(ctx))
+	s.callLocalWithPanicRecovery(observed, r, &observed.status, func() {
+		library.ServeHTTP(observed, r.WithContext(ctx))
+	})
 	if observed.status == 0 {
 		// The library returned without writing: after expiry that is an
 		// unknown outcome, never an implicit empty 200.
@@ -154,14 +156,11 @@ func (w *authG4WriteWriter) Unwrap() http.ResponseWriter { return w.ResponseWrit
 // answer local_ok (failure=late_commit when the 2xx came after expiry).
 // No core answered, so the core latency stays zero.
 func (s *Server) fileAuthG4WriteOutcome(r *http.Request, sw *authG4WriteWriter, elapsed time.Duration) {
-	outcome, retryAfter, failure := outcomeLocalOK, false, ""
+	outcome, retryAfter := localDispatchOutcome(sw.status, sw.retryAfter)
+	failure := ""
 	switch {
 	case sw.unknown:
-		outcome, failure = outcomeLocalUnknown, reasonOutcomeUnknown
-	case sw.status == http.StatusServiceUnavailable && sw.retryAfter:
-		outcome, retryAfter = outcomeLocalRetryable, true
-	case sw.status == http.StatusServiceUnavailable:
-		outcome = outcomeLocal503
+		outcome, retryAfter, failure = outcomeLocalUnknown, false, reasonOutcomeUnknown
 	case sw.late:
 		failure = reasonLateCommit
 	}

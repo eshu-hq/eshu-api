@@ -42,6 +42,9 @@ func applyCompareCompute(srv *api.Server, getenv func(string) string, apiKey str
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	if err := validateProductionQueryProfile(getenv, "compare compute ("+api.CompareComputeEnvVar+")"); err != nil {
+		return err
+	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.CompareComputeEnvVar)
 	if err != nil {
 		return err

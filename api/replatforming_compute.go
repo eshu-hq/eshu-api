@@ -190,7 +190,9 @@ func (s *Server) serveReplatformingLocalAs(w http.ResponseWriter, r *http.Reques
 	ctx, cancel := context.WithTimeout(r.Context(), s.replatformingRequestBudget())
 	defer cancel()
 	sw := &supplyChainStatusWriter{ResponseWriter: w}
-	lane.library.ServeHTTP(sw, r.WithContext(ctx))
+	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
+		lane.library.ServeHTTP(sw, r.WithContext(ctx))
+	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		sw.Header().Set("Retry-After", replatformingBudgetRetryAfter)
 		writeBackendUnavailable(sw, r, replatformingBudgetMessage, reasonTimeout)

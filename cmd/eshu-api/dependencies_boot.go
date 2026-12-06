@@ -54,6 +54,9 @@ func applyDependenciesCompute(srv *api.Server, getenv func(string) string, apiKe
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	if err := validateProductionQueryProfile(getenv, "dependencies compute ("+api.DependenciesComputeEnvVar+")"); err != nil {
+		return err
+	}
 	scoped, err := supplyChainChain(chains, getenv, apiKey, log, api.DependenciesComputeEnvVar)
 	if err != nil {
 		return err
