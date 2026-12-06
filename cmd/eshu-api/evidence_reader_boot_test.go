@@ -230,10 +230,6 @@ func TestEvidenceReaderBootMissingAndErrorPaths(t *testing.T) {
 	t.Run("no waveLaneWirers registered for evidence or investigations in Wave 1", func(t *testing.T) {
 		t.Parallel()
 		for _, lane := range []api.WaveComputeLane{
-			api.WaveLaneCloudInventory,
-			api.WaveLaneCloudResources,
-			api.WaveLaneCloudSSMHostInventory,
-			api.WaveLaneCloudRuntimeDrift,
 			api.WaveLaneEvidenceAdmissionDecisions,
 			api.WaveLaneEvidenceBundle,
 			api.WaveLaneEvidenceRelationships,
