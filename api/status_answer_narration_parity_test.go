@@ -18,6 +18,7 @@ package api
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -83,18 +84,21 @@ var answerNarrationEnvArms = []struct {
 	},
 }
 
-func statusAnswerNarrationLibraryMux(t *testing.T, vars map[string]string) http.Handler {
+func statusAnswerNarrationLibraryMux(t testing.TB, vars map[string]string) http.Handler {
 	t.Helper()
+	discard := slog.New(slog.DiscardHandler)
 	getenv := func(key string) string { return vars[key] }
 	askRes := coreserve.BuildAsk(coreserve.AskDeps{
 		Getenv:           getenv,
 		InProcessHandler: http.NewServeMux(),
 		APIKey:           skeletonTestKey,
+		Logger:           discard,
 	})
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		APIKey:                    skeletonTestKey,
 		AuthEnforcementConfigured: true,
 		NarrationPosture:          askRes.NarrationPosture(),
+		Logger:                    discard,
 	})
 	if err != nil {
 		t.Fatalf("NewCoreServeMux: %v", err)

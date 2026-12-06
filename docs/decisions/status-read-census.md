@@ -25,7 +25,7 @@ snapshot store is `internal/storage/postgres` `StatusStore`.
 
 | Issue | Operation | Store class | Semantics |
 |---|---|---|---|
-| #282 | GET status/answer-narration | PostgreSQL + handler `NarrationPosture` func | read — **DEFER**: coreserve exports no `NarrationPosture` wiring, so a dest-built mux cannot carry the governed posture override; waits on a coreserve export |
+| #282 | GET status/answer-narration | handler `NarrationPosture` func (zero PG/Graph handles when `ESHU_API_STATUS_COMPUTE=1`; core-side only on flag-OFF forward) | read — **W8a (landed)** via `coreserve.BuildAsk` `NarrationPosture` export (`v0.9.0+`) |
 | #283 | GET status/collector-readiness (+ collector-readiness alias) | PostgreSQL | read |
 | #284 | GET status/collectors (+ collectors alias) | PostgreSQL | read |
 | #285 | GET status/freshness-causality | PostgreSQL | read |
@@ -43,8 +43,11 @@ Route homes today: #283, #284, #285, #289, #290, #291, #292, #293,
 #294 (and the #288 spellings) terminate on the D6 wave; #282, #286,
 #287 terminate on the W8a wave. The seam therefore needs a terminal
 switch on both waves (`d6WaveTerminal` exists for supply-chain;
-`w8aWaveTerminal` is added by this PR with no status route flipped
-on it yet — PR4/PR5 flip #286/#287 there).
+`w8aWaveTerminal` was added in PR0 and now flips all three W8a status
+leaves — #286 in PR4, #287 in PR5, and #282 in the W8a answer-narration
+leaf, where `NarrationPosture` runs locally with zero PG/Graph handles
+when `ESHU_API_STATUS_COMPUTE=1` and stays core-side only on the
+flag-OFF forward).
 
 Auth classes (all 13, current D6/W8a record): shared-key
 (AllScopes) terminates on the native lane; scoped token, OIDC
@@ -187,7 +190,9 @@ Leaf train on this seam: PR0 (this PR) builds the seam and lands
 the #289 pilot. Later PRs add the PG-only leaves (#290 first — it
 shares the pilot's snapshot selection and grant set), then #286 on
 the W8a switch, then #287/#288 in PR5 behind the graph adapter.
-#282 waits on the coreserve `NarrationPosture` export. Grant rows
+#282 landed once coreserve exported `BuildAsk` / `NarrationPosture`
+(`v0.9.0+`), with zero PG/Graph handles (`needsStore=false`,
+`needsGraph=false`; core-side only on flag-OFF forward). Grant rows
 are added per leaf as each leaf's store SQL is opened; no grant is
 widened ahead of its leaf.
 
@@ -651,7 +656,8 @@ Non-PostgreSQL legs (verified at the pin, not re-litigated):
 the D6 contract's disclosed unpinned legs do not reach this
 route's fields. The narration-posture override is read only
 by the answer-narration handler and `getOperations` has zero
-references to it (dest never sets it); the env-derived
+references to it (dest wires `CoreServeDeps.NarrationPosture` for #282,
+never read by `getOperations`); the env-derived
 governance config is read only by the governance handler.
 The only environment that reaches either PR3 leaf is the
 summary-reader config the boot already mirrors
@@ -750,9 +756,11 @@ flag. The shared-key class serves locally; foreign classes
 keep the W8a explicit relay (`w8aRelayExplicit`), credential-
 less and junk-cookie callers keep the dest 401, and flag OFF
 is the byte-identical `serveW8aTerminated` forward. The other
-two W8a status routes do not move: #282 answer-narration stays
-deferred on the `NarrationPosture` export and #287
-hosted-readiness waits for PR5's graph adapter.
+two W8a status routes did not move in PR4: #287 hosted-readiness
+landed in PR5 behind the graph adapter, and #282 answer-narration has
+since landed on `w8aWaveTerminal` with `NarrationPosture` wired at boot
+(zero PG/Graph handles when `ESHU_API_STATUS_COMPUTE=1`, core-side only
+on the flag-OFF forward).
 
 ### #286 governance
 
@@ -862,7 +870,10 @@ built through `GovernanceStatusConfigFromEnv` in each arm,
 never zero deps; the DB-nil spot-check gains this route's
 `governance status read failed` 500, and
 `TestStatusOnWiresLandedLeavesOnly` drops governance from
-the untouched forwards, leaving #282/#287 pinned there).
+the untouched forwards; in PR4 that left #282/#287 pinned there, and
+once PR5 (#287) and #282 landed, all 13 status leaves compute locally
+so `TestStatusOnWiresLandedLeavesOnly` pins non-status D6/W8a siblings
+as the remaining untouched forwards).
 Live (PostgreSQL 18): `TestStatusGovernanceLive` in
 `cmd/eshu-api/` serves the route through the real boot as a
 role holding only the extended manifest, byte-identical to
@@ -1320,3 +1331,88 @@ of re-probing `fact_records` per scope. The CTE reads `fact_records`
 `fact_records` row already grants. The `ingestion_scopes` predicates
 are unchanged. `grants.go` is unchanged; only the digest moves. The
 index migration needs no grant and is not pinned.
+
+## #282 answer-narration (W8a)
+
+Landed against `github.com/eshu-hq/eshu/go/coreserve v0.9.3` (which
+carries the `BuildAsk` / `NarrationPosture()` export introduced in
+`v0.9.0`; see `docs/decisions/ask-census.md`). This is the thirteenth
+and final status leaf in epic `#69` and the third W8a status leaf
+alongside `#286` governance and `#287` hosted-readiness.
+
+### Boot wiring and store/graph independence
+
+- **Single shared `BuildAsk` construction:** `cmd/eshu-api/boot.go`
+  calls `buildAskOnceWith` (`cmd/eshu-api/ask_boot.go`) once before
+  `status_boot` (`applyStatusComputeWithAsk`,
+  `cmd/eshu-api/status_boot.go`) whenever either
+  `ESHU_API_STATUS_COMPUTE` or `ESHU_API_ASK_COMPUTE` is ON. When both
+  flags are OFF, `buildAskOnceWith` returns `nil` and `coreserve.BuildAsk`
+  is never called. When both flags are ON, `BuildAsk` runs once and
+  both lanes share the resulting `askBootBuild` (`NarrationPosture()`
+  for `#282`, `Handler` for `#338`).
+- **Env gating:** `askGateGetenv` exposes only the 5 static Ask keys
+  plus at most 1 collision-guarded `credential_source.handle` env var
+  name; a colliding handle fails closed so `GET /api/v0/status/answer-narration`
+  reports `provider_configured=false`, `state=provider_unavailable`.
+- **Zero PG/Graph handles (`needsStore=false`, `needsGraph=false`):**
+  `buildStatusMuxGraphWithAsk` threads `askBuild.result.NarrationPosture()`
+  into `CoreServeDeps.NarrationPosture`. When `NarrationPosture` is
+  wired, the coreserve status handler resolves governed narration
+  posture in-process without touching PostgreSQL or Neo4j.
+  `api/status_answer_narration_compute.go` swaps the terminal on
+  `w8aWaveTerminal` behind `ESHU_API_STATUS_COMPUTE` with
+  `needsStore=false` and `needsGraph=false`: zero reader pools opened,
+  zero `poolbudget` terms, zero grant rows added. Flag OFF keeps
+  `serveW8aTerminated` (core-side forward) byte for byte; foreign
+  credential classes keep `w8aReadGate`'s explicit relay; shared-key
+  class serves locally.
+
+### Proofs (executed)
+
+- **Zero-core proof:** `api/status_answer_narration_compute_test.go`
+  (`TestStatusAnswerNarrationOffRollbackRelaysByteForByte`,
+  `TestStatusAnswerNarrationOnRoutingAndZeroCore`,
+  `TestStatusAnswerNarrationOnUnconfiguredLibrary503`,
+  `TestStatusAnswerNarrationOnNoCoreOrigin503`,
+  `TestStatusAnswerNarrationOnBudgetExpiryAnswersRetryable503`,
+  `TestStatusAnswerNarrationOnGateMatrix`,
+  `TestStatusAnswerNarrationOnDenyBranchShapePinned`, and static AST
+  `TestZeroCore_StatusAnswerNarrationClaim`),
+  `api/status_answer_narration_parity_test.go`
+  (`TestStatusAnswerNarrationOnUsesNoDefaultClient`), and
+  `cmd/eshu-api/status_answer_narration_boot_test.go`
+  (`TestBootStatusAnswerNarrationAndAskMatrix`,
+  `TestBootStatusAnswerNarrationCollisionGuardFailsClosed`,
+  `TestAskBuilderFallbackAndNilBuilder`).
+- **Parity proof:** `api/status_answer_narration_parity_test.go`
+  (`TestStatusAnswerNarrationParityVsLibraryStandalone` and
+  `TestStatusAnswerNarrationParityVsCoreForward`) across all three
+  env arms (disabled/unavailable, ask-enabled/narration-disabled,
+  enabled/configured) and six request shapes (plain, envelope, trailing
+  slash, v1 alias, v1 envelope, query param) with RFC3339 `updated_at`
+  scrubbing and `storeReady=false`, `graphReady=false`, plus full-boot
+  parity in `cmd/eshu-api/status_answer_narration_boot_test.go`.
+- **Paired benchmark proof (`api/status_answer_narration_bench_test.go`):**
+  Metric boundary: both legs run the real pinned `coreserve` library
+  mux (enabled/configured arm, `storeReady=false`, `graphReady=false`)
+  through the full production `Handler` chain (deprecation -> v1
+  rewrite -> telemetry -> W8a wave gate -> W8a family authorizer ->
+  terminal); Local serves in-process (flag ON, zero HTTP hops) and
+  Relay forwards over loopback to the identical library mux (flag OFF,
+  one HTTP hop). Network transit outside loopback is excluded and no
+  production wall-time claim rides these numbers. Executed
+  `go test -bench='BenchmarkStatusAnswerNarration' -benchmem -count=5 -run='^$' ./api`
+  on linux/arm64 (2026-12-06):
+  - `BenchmarkStatusAnswerNarrationLocalRead-16` (5 runs):
+    `11877`, `11740`, `11750`, `11786`, `11763` ns/op;
+    `9007`, `9008`, `9007`, `9007`, `9008` B/op; `112` allocs/op.
+    **Median: `11,763 ns/op`, `9,007 B/op`, `112 allocs/op`.**
+  - `BenchmarkStatusAnswerNarrationRelayRead-16` (5 runs):
+    `54308`, `54359`, `54507`, `55833`, `54746` ns/op;
+    `50706`, `50717`, `50677`, `50623`, `50629` B/op;
+    `205`, `205`, `206`, `205`, `205` allocs/op.
+    **Median: `54,507 ns/op`, `50,677 B/op`, `205 allocs/op`.**
+  - **Local/Relay median ratio: `0.216`** (`11,763 / 54,507`, 4.63x
+    faster, -82.2% `B/op`, -45.4% `allocs/op`), well below D6's `1.50`
+    stop bound.

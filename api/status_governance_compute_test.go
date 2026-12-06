@@ -279,12 +279,12 @@ func TestStatusGovernanceOnRealLibraryNoStoreNever500s(t *testing.T) {
 	counter.AssertZero(t, "status governance real library no store")
 }
 
-// TestStatusGovernanceOnLeavesOtherW8aStatusRoutesForwarded
+// TestStatusGovernanceOnLeavesOtherW8aSiblingsForwarded
 // pins the held-out scope: with ESHU_API_STATUS_COMPUTE ON (all three
 // W8a status leaves — #286 governance, #287 hosted-readiness, and #282
 // answer-narration — now flipped), non-status W8a siblings keep their
 // core forward byte for byte and file core_ok, never local_ok.
-func TestStatusGovernanceOnLeavesOtherW8aStatusRoutesForwarded(t *testing.T) {
+func TestStatusGovernanceOnLeavesOtherW8aSiblingsForwarded(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)

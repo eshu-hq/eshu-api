@@ -337,11 +337,10 @@ func TestStatusIngestersOnGateMatrix(t *testing.T) {
 	}
 }
 
-// TestStatusOnWiresLandedLeavesOnly pins the wired scope after
-// #282: every D6 and W8a status leaf (#289, #284, #290, #293, #283,
-// #285, #294, #291, #292, #286, #287, #288, and #282) serves locally
-// with ESHU_API_STATUS_COMPUTE ON, while non-status D6/W8a siblings
-// keep their core forwards.
+// TestStatusOnWiresLandedLeavesOnly pins that with
+// ESHU_API_STATUS_COMPUTE ON (all 13 D6 and W8a status leaves now
+// landed), non-status D6/W8a siblings keep their untouched core
+// forwards and never reach the status library.
 func TestStatusOnWiresLandedLeavesOnly(t *testing.T) {
 	t.Parallel()
 

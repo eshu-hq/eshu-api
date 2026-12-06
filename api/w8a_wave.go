@@ -54,8 +54,10 @@ import (
 //     (contracts/terraform-drift-read-admission.md) covers the
 //     terraform row.
 // The answer-narration row clears on StatusReadAdmission v0 alone:
-// NarrationPosture is a handler func field, not a port, and rides
-// core-side under the forward transport. The minting rule forbids
+// NarrationPosture is a handler func field, not a port — it is
+// dest-supplied via coreserve.BuildAsk on the flag-on local lane
+// (ESHU_API_STATUS_COMPUTE=1, zero PG/Graph handles) and rides
+// core-side only on the flag-off forward. The minting rule forbids
 // inventing pins beyond these; the S3 external-principal grant leg
 // stays OUT of the secrets pin and blends core-side on the forwarded
 // call (with ESHU_API_SECRETS_IAM_COMPUTE on, the pinned library

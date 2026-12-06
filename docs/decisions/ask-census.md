@@ -83,8 +83,8 @@ injection knob, no `MountAsk` twin):
     - `Handler http.Handler` (mounted `ask.Handler`, default-off `503` when
       Ask is disabled or provider adapter construction fails)
     - `AdapterReady() bool`
-    - `NarrationPosture() func() AnswerNarrationStatus` (also consumable
-      later by `#282` `GET /api/v0/status/answer-narration`)
+    - `NarrationPosture() func() AnswerNarrationStatus` (now consumed by
+      `#282` `GET /api/v0/status/answer-narration`)
   - No `HTTPClient` field on `AskDeps` and no separate `MountAsk` helper.
 
 ### Destination (`eshu-hq/eshu-api`)
