@@ -26,11 +26,12 @@ func (s *Server) entityWaveTerminal(entry entityRoute) http.HandlerFunc {
 }
 
 // compextWaveTerminal returns the terminal behind compextReadGate for one
-// frozen Wave-1b component-extension entry. By default every row dispatches
-// through serveCompextTerminated; Wave 5 local compute lanes opt in here
-// without touching the frozen compextWave table.
+// frozen Wave-1b component-extension entry: both routes (#210, #211)
+// dispatch through serveComponentExtensionsRouted
+// (api/component_extensions_compute.go), keeping the frozen compextWave
+// table untouched.
 func (s *Server) compextWaveTerminal(_ compextRoute) http.HandlerFunc {
-	return s.serveCompextTerminated
+	return s.serveComponentExtensionsRouted
 }
 
 // freshnessWaveTerminal returns the terminal behind freshnessReadGate for
