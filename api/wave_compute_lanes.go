@@ -8,12 +8,12 @@ import (
 	"time"
 )
 
-// Wave 2 flag-gated local compute seams (epic #69): seven single-route
+// Wave flag-gated local compute seams (epic #69): 23 single-route
 // compute lanes mounted behind the existing wave gates (g2, w8b-narrow,
-// w8a, leafb). Each lane owns its own env flag (default OFF) and its
-// own handler slot; Wave 2 leaves populate the handlers and boot wirers
-// in parallel without touching api/server.go, api/router.go, or
-// api/*_terminate.go.
+// w8a, leafb, d4, drift, entity, packet). Each lane owns its own env
+// flag (default OFF) and its own handler slot; leaves populate the
+// handlers and boot wirers in parallel without touching api/server.go,
+// api/router.go, or api/*_terminate.go.
 //
 // Flag OFF (default) keeps every route on its untouched wave forward.
 // Flag ON keeps the existing wave auth gate intact (401 on missing/bad
@@ -22,7 +22,7 @@ import (
 // lane, an unwired or unready handler fails closed with the local
 // backend_unavailable 503 (never falling back to core relay).
 
-// Binding environment flags for the seven Wave 2 compute seams. Each
+// Binding environment flags for the 23 Wave compute seams. Each
 // defaults OFF; only "1" or "true" (trimmed, case-insensitive) arms its
 // route.
 const (
@@ -40,9 +40,41 @@ const (
 	MetricsComputeEnvVar = "ESHU_API_METRICS_COMPUTE"
 	// InvestigationPacketRenderComputeEnvVar gates POST /api/v0/investigation/packet/render (#431).
 	InvestigationPacketRenderComputeEnvVar = "ESHU_API_INVESTIGATION_PACKET_RENDER_COMPUTE"
+	// CloudInventoryComputeEnvVar gates GET /api/v0/cloud/inventory (#202).
+	CloudInventoryComputeEnvVar = "ESHU_API_CLOUD_INVENTORY_COMPUTE"
+	// CloudResourcesComputeEnvVar gates GET /api/v0/cloud/resources (#203).
+	CloudResourcesComputeEnvVar = "ESHU_API_CLOUD_RESOURCES_COMPUTE"
+	// CloudSSMHostInventoryComputeEnvVar gates GET /api/v0/cloud/ssm-host-inventory (#204).
+	CloudSSMHostInventoryComputeEnvVar = "ESHU_API_CLOUD_SSM_HOST_INVENTORY_COMPUTE"
+	// CloudRuntimeDriftComputeEnvVar gates POST /api/v0/cloud/runtime-drift/findings.
+	CloudRuntimeDriftComputeEnvVar = "ESHU_API_CLOUD_RUNTIME_DRIFT_COMPUTE"
+	// EvidenceAdmissionDecisionsComputeEnvVar gates GET /api/v0/evidence/admission-decisions (#221).
+	EvidenceAdmissionDecisionsComputeEnvVar = "ESHU_API_EVIDENCE_ADMISSION_DECISIONS_COMPUTE"
+	// EvidenceBundleComputeEnvVar gates GET /api/v0/evidence/bundle (#222).
+	EvidenceBundleComputeEnvVar = "ESHU_API_EVIDENCE_BUNDLE_COMPUTE"
+	// EvidenceRelationshipsComputeEnvVar gates GET /api/v0/evidence/relationships/{resolved_id} (#223).
+	EvidenceRelationshipsComputeEnvVar = "ESHU_API_EVIDENCE_RELATIONSHIPS_COMPUTE"
+	// EvidenceCitationsComputeEnvVar gates POST /api/v0/evidence/citations (#409).
+	EvidenceCitationsComputeEnvVar = "ESHU_API_EVIDENCE_CITATIONS_COMPUTE"
+	// InfraResourcesCountComputeEnvVar gates GET /api/v0/infra/resources/count (#235).
+	InfraResourcesCountComputeEnvVar = "ESHU_API_INFRA_RESOURCES_COUNT_COMPUTE"
+	// InfraResourcesInventoryComputeEnvVar gates GET /api/v0/infra/resources/inventory (#236).
+	InfraResourcesInventoryComputeEnvVar = "ESHU_API_INFRA_RESOURCES_INVENTORY_COMPUTE"
+	// InfraRelationshipsComputeEnvVar gates POST /api/v0/infra/relationships (#428).
+	InfraRelationshipsComputeEnvVar = "ESHU_API_INFRA_RELATIONSHIPS_COMPUTE"
+	// InfraResourcesSearchComputeEnvVar gates POST /api/v0/infra/resources/search (#429).
+	InfraResourcesSearchComputeEnvVar = "ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE"
+	// InvestigationsDeployableUnitComputeEnvVar gates GET /api/v0/investigations/deployable-unit/packet (#240).
+	InvestigationsDeployableUnitComputeEnvVar = "ESHU_API_INVESTIGATIONS_DEPLOYABLE_UNIT_COMPUTE"
+	// InvestigationsDriftComputeEnvVar gates GET /api/v0/investigations/drift/packet.
+	InvestigationsDriftComputeEnvVar = "ESHU_API_INVESTIGATIONS_DRIFT_COMPUTE"
+	// InvestigationsServicesComputeEnvVar gates GET /api/v0/investigations/services/{service_name} (#242).
+	InvestigationsServicesComputeEnvVar = "ESHU_API_INVESTIGATIONS_SERVICES_COMPUTE"
+	// InvestigationsSupplyChainImpactComputeEnvVar gates GET /api/v0/investigations/supply-chain/impact/packet.
+	InvestigationsSupplyChainImpactComputeEnvVar = "ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE"
 )
 
-// WaveComputeRequestBudget bounds one local Wave 2 compute call end to
+// WaveComputeRequestBudget bounds one local Wave compute call end to
 // end, matching the 30 s relay dispatch bound and staying under the
 // server write timeout.
 const WaveComputeRequestBudget = 30 * time.Second
@@ -51,87 +83,35 @@ const WaveComputeRequestBudget = 30 * time.Second
 // budget-expiry 503.
 const waveComputeBudgetRetryAfter = "1"
 
-// WaveComputeLane identifies one Wave 2 flag-gated local compute lane.
+// WaveComputeLane identifies one flag-gated local compute lane.
 type WaveComputeLane string
 
-// Closed set of Wave 2 compute lane identifiers.
+// Closed set of Wave compute lane identifiers.
 const (
-	WaveLaneManifest                  WaveComputeLane = "manifest"
-	WaveLaneRuntimeDeclarations       WaveComputeLane = "runtime_declarations"
-	WaveLaneKubernetes                WaveComputeLane = "kubernetes"
-	WaveLaneObservability             WaveComputeLane = "observability"
-	WaveLaneIncident                  WaveComputeLane = "incident"
-	WaveLaneMetrics                   WaveComputeLane = "metrics"
-	WaveLaneInvestigationPacketRender WaveComputeLane = "investigation_packet_render"
+	WaveLaneManifest                        WaveComputeLane = "manifest"
+	WaveLaneRuntimeDeclarations             WaveComputeLane = "runtime_declarations"
+	WaveLaneKubernetes                      WaveComputeLane = "kubernetes"
+	WaveLaneObservability                   WaveComputeLane = "observability"
+	WaveLaneIncident                        WaveComputeLane = "incident"
+	WaveLaneMetrics                         WaveComputeLane = "metrics"
+	WaveLaneInvestigationPacketRender       WaveComputeLane = "investigation_packet_render"
+	WaveLaneCloudInventory                  WaveComputeLane = "cloud_inventory"
+	WaveLaneCloudResources                  WaveComputeLane = "cloud_resources"
+	WaveLaneCloudSSMHostInventory           WaveComputeLane = "cloud_ssm_host_inventory"
+	WaveLaneCloudRuntimeDrift               WaveComputeLane = "cloud_runtime_drift"
+	WaveLaneEvidenceAdmissionDecisions      WaveComputeLane = "evidence_admission_decisions"
+	WaveLaneEvidenceBundle                  WaveComputeLane = "evidence_bundle"
+	WaveLaneEvidenceRelationships           WaveComputeLane = "evidence_relationships"
+	WaveLaneEvidenceCitations               WaveComputeLane = "evidence_citations"
+	WaveLaneInfraResourcesCount             WaveComputeLane = "infra_resources_count"
+	WaveLaneInfraResourcesInventory         WaveComputeLane = "infra_resources_inventory"
+	WaveLaneInfraRelationships              WaveComputeLane = "infra_relationships"
+	WaveLaneInfraResourcesSearch            WaveComputeLane = "infra_resources_search"
+	WaveLaneInvestigationsDeployableUnit    WaveComputeLane = "investigations_deployable_unit"
+	WaveLaneInvestigationsDrift             WaveComputeLane = "investigations_drift"
+	WaveLaneInvestigationsServices          WaveComputeLane = "investigations_services"
+	WaveLaneInvestigationsSupplyChainImpact WaveComputeLane = "investigations_supply_chain_impact"
 )
-
-type waveComputeSpec struct {
-	lane                WaveComputeLane
-	envVar              string
-	method              string
-	path                string
-	unconfiguredMessage string
-	budgetMessage       string
-}
-
-var waveComputeTable = [...]waveComputeSpec{
-	{
-		lane:                WaveLaneManifest,
-		envVar:              ManifestComputeEnvVar,
-		method:              http.MethodGet,
-		path:                g2RepositoryManifestDependenciesPath,
-		unconfiguredMessage: "eshu-api: manifest compute is not configured",
-		budgetMessage:       "eshu-api: the manifest compute library did not answer within the request budget; retry",
-	},
-	{
-		lane:                WaveLaneRuntimeDeclarations,
-		envVar:              RuntimeDeclarationsComputeEnvVar,
-		method:              http.MethodPost,
-		path:                "/api/v0/runtime-declarations/query",
-		unconfiguredMessage: "eshu-api: runtime declarations compute is not configured",
-		budgetMessage:       "eshu-api: the runtime declarations compute library did not answer within the request budget; retry",
-	},
-	{
-		lane:                WaveLaneKubernetes,
-		envVar:              KubernetesComputeEnvVar,
-		method:              http.MethodGet,
-		path:                "/api/v0/kubernetes/correlations",
-		unconfiguredMessage: "eshu-api: kubernetes compute is not configured",
-		budgetMessage:       "eshu-api: the kubernetes compute library did not answer within the request budget; retry",
-	},
-	{
-		lane:                WaveLaneObservability,
-		envVar:              ObservabilityComputeEnvVar,
-		method:              http.MethodGet,
-		path:                "/api/v0/observability/coverage/correlations",
-		unconfiguredMessage: "eshu-api: observability compute is not configured",
-		budgetMessage:       "eshu-api: the observability compute library did not answer within the request budget; retry",
-	},
-	{
-		lane:                WaveLaneIncident,
-		envVar:              IncidentComputeEnvVar,
-		method:              http.MethodGet,
-		path:                "/api/v0/incidents/{incident_id}/context",
-		unconfiguredMessage: "eshu-api: incident compute is not configured",
-		budgetMessage:       "eshu-api: the incident compute library did not answer within the request budget; retry",
-	},
-	{
-		lane:                WaveLaneMetrics,
-		envVar:              MetricsComputeEnvVar,
-		method:              http.MethodGet,
-		path:                "/api/v0/metrics/timeseries",
-		unconfiguredMessage: "eshu-api: metrics compute is not configured",
-		budgetMessage:       "eshu-api: the metrics compute library did not answer within the request budget; retry",
-	},
-	{
-		lane:                WaveLaneInvestigationPacketRender,
-		envVar:              InvestigationPacketRenderComputeEnvVar,
-		method:              http.MethodPost,
-		path:                "/api/v0/investigation/packet/render",
-		unconfiguredMessage: "eshu-api: investigation packet render compute is not configured",
-		budgetMessage:       "eshu-api: the investigation packet render compute library did not answer within the request budget; retry",
-	},
-}
 
 type waveComputeLane struct {
 	on      bool

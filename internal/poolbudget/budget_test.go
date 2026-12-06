@@ -223,12 +223,12 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 		t.Fatal("auth 26 + adminwrite 99 = 1002 must refuse")
 	}
 	// A second steady replica (2 + 1 surge) cuts the share to
-	// (1000 - 692 - 60) / 3 = 82, which still fits all twenty-three
-	// consumers at their defaults (73 -> 971). 82 passes at 998; 83 refuses.
+	// (1000 - 692 - 60) / 3 = 82, which still fits all twenty-six
+	// consumers at their defaults (79 -> 989). 82 passes at 998; 83 refuses.
 	second := PrimaryLine(PrimaryDefaultDemand())
 	second.MaxReplicas = 2
-	if err := second.Validate(); err != nil || second.Total() != 971 {
-		t.Fatalf("73 per replica on 2 + 1 replicas = %d (%v), want 971 passing", second.Total(), err)
+	if err := second.Validate(); err != nil || second.Total() != 989 {
+		t.Fatalf("79 per replica on 2 + 1 replicas = %d (%v), want 989 passing", second.Total(), err)
 	}
 	second.PerReplicaMaxConns = 82
 	if err := second.Validate(); err != nil || second.Total() != 998 {
@@ -317,17 +317,35 @@ func TestPrimaryLineWorkedExamples(t *testing.T) {
 	if ServicesReadConns != 2 {
 		t.Fatalf("ServicesReadConns = %d, want 2", ServicesReadConns)
 	}
-	if got := PrimaryDefaultDemand(); got != 73 {
-		t.Fatalf("PrimaryDefaultDemand() = %d, want 73", got)
-	}
 	if got := PrimaryLine(73).Total(); got != 898 {
-		t.Fatalf("all twenty-three defaults through services total = %d, want 898", got)
+		t.Fatalf("twenty-three defaults through services total = %d, want 898", got)
+	}
+	if CloudReadDefaultMaxConns != 2 {
+		t.Fatalf("CloudReadDefaultMaxConns = %d, want 2", CloudReadDefaultMaxConns)
+	}
+	if got := PrimaryLine(75).Total(); got != 902 {
+		t.Fatalf("twenty-four defaults through cloud total = %d, want 902", got)
+	}
+	if EvidenceReadDefaultMaxConns != 2 {
+		t.Fatalf("EvidenceReadDefaultMaxConns = %d, want 2", EvidenceReadDefaultMaxConns)
+	}
+	if got := PrimaryLine(77).Total(); got != 906 {
+		t.Fatalf("twenty-five defaults through evidence total = %d, want 906", got)
+	}
+	if InfraReadDefaultMaxConns != 2 {
+		t.Fatalf("InfraReadDefaultMaxConns = %d, want 2", InfraReadDefaultMaxConns)
+	}
+	if got := PrimaryDefaultDemand(); got != 79 {
+		t.Fatalf("PrimaryDefaultDemand() = %d, want 79", got)
+	}
+	if got := PrimaryLine(79).Total(); got != 910 {
+		t.Fatalf("all twenty-six defaults through infra total = %d, want 910", got)
 	}
 	if err := PrimaryLine(PrimaryDefaultDemand()).Validate(); err != nil {
-		t.Fatalf("all twenty-three defaults (%d) must fit 124 share: %v", PrimaryDefaultDemand(), err)
+		t.Fatalf("all twenty-six defaults (%d) must fit 124 share: %v", PrimaryDefaultDemand(), err)
 	}
-	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemand(); spare != 51 {
-		t.Fatalf("share left after all twenty-three defaults = %d, want 51", spare)
+	if spare := PrimaryPerReplicaShare() - PrimaryDefaultDemand(); spare != 45 {
+		t.Fatalf("share left after all twenty-six defaults = %d, want 45", spare)
 	}
 }
 

@@ -15,12 +15,12 @@ package poolbudget
 // work-item evidence reader pool, the service-catalog reader pool, the
 // manifest reader pool, the correlations reader pool, the incident
 // reader pool, the codeowners reader pool, the compare reader pool,
-// and the services reader pool) sizes against PrimaryLine, and the
-// boot validates their summed per-replica demand. At the sibling
-// defaults that sum is
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 73
+// and the services, cloud, evidence, and infra reader pools) sizes
+// against PrimaryLine, and the boot validates their summed per-replica
+// demand. At the sibling defaults that sum is
+// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 79
 // per replica (PrimaryDefaultDemand), fitting inside the 124 share
-// below with 51 connections per replica to spare.
+// below with 45 connections per replica to spare.
 //
 // Provenance (ops-qa read-only re-census, 2026-12-05, eshu-hq/eshu-api#69,
 // replacing the pre-cap eshu#11301 standing-fleet number of 873; follows
@@ -84,15 +84,25 @@ const (
 	// the twenty-second primary-line consumer (internal/compareread, #399).
 	CompareReadConns = 2
 	// ServicesReadConns is the default per-replica pool ceiling of
-	// the twenty-third and final primary-line consumer
+	// the twenty-third primary-line consumer
 	// (internal/servicesread, #277/#278/#279/#281).
 	ServicesReadConns = 2
+	// CloudReadDefaultMaxConns is the default per-replica pool ceiling
+	// of the twenty-fourth primary-line consumer (internal/cloudread).
+	CloudReadDefaultMaxConns = 2
+	// EvidenceReadDefaultMaxConns is the default per-replica pool ceiling
+	// of the twenty-fifth primary-line consumer (internal/evidenceread).
+	EvidenceReadDefaultMaxConns = 2
+	// InfraReadDefaultMaxConns is the default per-replica pool ceiling
+	// of the twenty-sixth and final primary-line consumer
+	// (internal/infraread).
+	InfraReadDefaultMaxConns = 2
 )
 
 // PrimaryPerReplicaShare is the largest summed per-replica demand the
 // live primary line admits: (PrimaryServerMaxConnections -
 // PrimaryStandingFleet - PrimaryHeadroom) / (PrimaryMaxReplicas +
-// PrimarySurgeReplicas), 124 today. All twenty-three primary-line consumers
+// PrimarySurgeReplicas), 124 today. All twenty-six primary-line consumers
 // (authwrite, adminwrite, the delta-union reader, the collector-failure
 // reader, the supply-chain reader, the supply-chain suppression
 // writer, the code-flow reader, the code-content reader, the status
@@ -100,18 +110,18 @@ const (
 // reader, the package-registry reader, the content reader, the semantic
 // search reader, the work-item evidence reader, the service-catalog
 // reader, the manifest reader, the correlations reader, the incident
-// reader, the codeowners reader, the compare reader, and the services
-// reader —
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 73
+// reader, the codeowners reader, the compare reader, the services
+// reader, the cloud reader, the evidence reader, and the infra reader —
+// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 79
 // at their defaults, PrimaryDefaultDemand) split it, so the full set at
-// defaults fits with 51 per replica to spare.
+// defaults fits with 45 per replica to spare.
 func PrimaryPerReplicaShare() int {
 	return (PrimaryServerMaxConnections - PrimaryStandingFleet - PrimaryHeadroom) /
 		(PrimaryMaxReplicas + PrimarySurgeReplicas)
 }
 
 // PrimaryDefaultDemand is the summed per-replica demand of the
-// twenty-three primary-line consumers at their defaults, in boot order:
+// twenty-six primary-line consumers at their defaults, in boot order:
 // authwrite 26, adminwrite 4, delta-union reader 3, then 2 each for
 // the collector-failure reader, supply-chain reader, supply-chain
 // suppression writer, code-flow reader, code-content reader, status
@@ -121,15 +131,19 @@ func PrimaryPerReplicaShare() int {
 // (ManifestReadDefaultMaxConns), correlations reader
 // (CorrelationsReadDefaultMaxConns), incident reader
 // (IncidentReadDefaultMaxConns), codeowners reader
-// (CodeownersReadConns), compare reader (CompareReadConns), and
-// services reader (ServicesReadConns). The
+// (CodeownersReadConns), compare reader (CompareReadConns),
+// services reader (ServicesReadConns), cloud reader
+// (CloudReadDefaultMaxConns), evidence reader
+// (EvidenceReadDefaultMaxConns), and infra reader
+// (InfraReadDefaultMaxConns). The
 // defaults live in the consumer packages (which import this one), so
 // this is the census record, pinned by test, not a live sum.
 func PrimaryDefaultDemand() int {
 	return 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 +
 		ManifestReadDefaultMaxConns + CorrelationsReadDefaultMaxConns +
 		IncidentReadDefaultMaxConns + CodeownersReadConns + CompareReadConns +
-		ServicesReadConns
+		ServicesReadConns + CloudReadDefaultMaxConns +
+		EvidenceReadDefaultMaxConns + InfraReadDefaultMaxConns
 }
 
 // PrimaryLine returns the live primary-line budget for a per-replica

@@ -243,15 +243,25 @@ reader pool (`eshu-hq/eshu-api#277,#278,#279,#281`,
 `ESHU_API_SERVICES_COMPUTE` on with a shared key (`ESHU_API_KEY`) and a set
 `ESHU_API_SERVICES_READ_DSN`) registers as `services_read` (store span
 name `"services read"`), adds 2 at the default ceiling as the
-twenty-third and final term of the same joint primary-line check (73 of
-124 at full sibling defaults, leaving 51 spare, 898 of 1000 across
-1 + 1 replicas, and 971 of 1000 across 2 + 1 replicas with 73 <= 82; it
-validates the full twenty-three-term sum), logs `services schema probe
+twenty-third term of the same joint primary-line check, logs `services schema probe
 passed` / `services schema probe failed` / `services schema probe did
 not pass` and `services compute lane wired` (closed vocabularies, never
 DSNs), and reuses an earlier lane's providers (work-item evidence,
 service-catalog, Wave 2, codeowners, and compare included) before
-building its own.
+building its own. The shared evidence reader pool (`internal/evidenceread`,
+`ESHU_API_EVIDENCE_READ_DSN`, opened at most once per boot via
+`evidenceReaderFor` for consuming Wave 2 evidence and deployable-unit
+lanes) registers as `evidence_read` (store span name `"evidence read"`),
+adds 2 at the default ceiling via `reservePrimaryLinePool` as the
+twenty-fifth primary-line consumer alongside pre-allocated `cloud_read`
+(twenty-fourth, +2) and `infra_read` (twenty-sixth, +2) — bringing the
+full twenty-six-consumer `PrimaryDefaultDemand()` to 79 of 124 per
+replica (leaving 45 spare, 910 of 1000 across 1 + 1 replicas, and 989 of
+1000 across 2 + 1 replicas with 79 <= 82) — logs `evidence reader pool
+configured` and `evidence schema probe passed` / `evidence schema probe
+failed` / `evidence schema probe did not pass` (closed vocabularies,
+never DSNs), and reuses an earlier lane's providers before building its
+own.
 Connection budget: the auth library pools' `max_open` ceilings sum
 to the per-replica primary-line demand, 26 at the defaults with all
 twelve set (session 4, audit 2, admin read 2, session write 2, identity
@@ -872,7 +882,7 @@ three, since no request was forced.
 began), `abandoned_requests` (still running after the 5 s settle), and
 `drain_budget_ms`; the process then exits `1`. `eshu-api pool close
 timed out` (error) carries `pool` (`otel_providers`, `auth_library_pools`,
-`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `findings_read_pool`, `content_read_pool`, `search_read_pool`, `work_items_read_pool`, `service_catalog_read_pool`, `codeowners_read_pool`, `compare_read_pool`, `services_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
+`admin_mutation_pools`, `collector_failure_read_pool`, `supply_chain_read_pool`, `code_flow_read_pool`, `findings_read_pool`, `content_read_pool`, `search_read_pool`, `work_items_read_pool`, `service_catalog_read_pool`, `evidence_read_pool`, `codeowners_read_pool`, `compare_read_pool`, `services_read_pool`, `delta_union_read_pool`, `admin_read`, `auth_read`, `graph_read`) for each closer not finished
 within the 5 s bound. `auth_library_pools` is the auth library session,
 audit, admin read, session write, identity login, identity write, admin write, provider write, provider read, provider probe, SAML login, and OAuth login pools, opened only with `ESHU_API_AUTH_COMPUTE` on
 and one of their DSNs set; it closes last, because pools close in reverse open order and
@@ -900,7 +910,10 @@ reader pool, opened only when `ESHU_API_COMPARE_COMPUTE` is on (with an
 enforcement source) and `ESHU_API_COMPARE_READ_DSN` is set.
 `services_read_pool` is the services reader pool, opened only when
 `ESHU_API_SERVICES_COMPUTE` is on (with an enforcement source) and
-`ESHU_API_SERVICES_READ_DSN` is set. When the
+`ESHU_API_SERVICES_READ_DSN` is set. `evidence_read_pool` is the shared
+evidence reader pool, opened at most once per boot when a consuming
+evidence or deployable-unit compute flag is on and
+`ESHU_API_EVIDENCE_READ_DSN` is set. When the
 reader builds its own
 OTEL providers (no auth library and no mutation runtime), `otel_providers` is
 opened first and closes after this pool, which closes in reverse open order.

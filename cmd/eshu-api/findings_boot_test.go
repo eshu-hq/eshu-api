@@ -44,8 +44,8 @@ func findingsServe(srv *api.Server, key string) *httptest.ResponseRecorder {
 }
 
 // TestApplyFindingsLanesOffOpensNothing pins the dark boot: every flag
-// off reads the six flags and nothing else, builds no reader runtime,
-// opens no pool, and never asks the graph.
+// off reads the six flags and nothing else, leaves the lazy reader
+// runtime unwarmed, opens no pool, and never asks the graph.
 func TestApplyFindingsLanesOffOpensNothing(t *testing.T) {
 	t.Parallel()
 
@@ -66,8 +66,12 @@ func TestApplyFindingsLanesOffOpensNothing(t *testing.T) {
 			t.Errorf("OFF read %q; only the six flags may be read", key)
 		}
 	}
-	if b.findingsReader != nil || len(b.pools) != 0 || graph.loadBuilt || graph.source != nil {
-		t.Fatalf("OFF built reader %v, pools %v, graph load %v: want nothing", b.findingsReader, closerNames(b), graph.loadBuilt)
+	if b.findingsReader == nil || b.findingsReader.built || b.findingsReader.db != nil || len(b.pools) != 0 || graph.loadBuilt || graph.source != nil {
+		t.Fatalf("OFF reader=%v built=%v db=%v pools=%v graph load=%v: want unwarmed lazy runtime and zero pools",
+			b.findingsReader != nil,
+			b.findingsReader != nil && b.findingsReader.built,
+			b.findingsReader != nil && b.findingsReader.db != nil,
+			closerNames(b), graph.loadBuilt)
 	}
 }
 

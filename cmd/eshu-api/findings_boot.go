@@ -50,19 +50,19 @@ const (
 // seventeen, Wave 2 manifest eighteen, Wave 2 correlations nineteen,
 // Wave 2 incident twenty, codeowners twenty-one, and the compare
 // reader's twenty-two-term check is the final full sum. OFF
-// everywhere (default) reads only the six flags: no reader runtime, no
-// pool, no graph, no
-// mux, and every findings route keeps its core forward byte for byte.
-// Any flag ON builds the one shared reader runtime and the lane
-// (applyFindingsCompute).
+// everywhere (default) reads only the six flags and constructs the
+// strictly lazy findingsReaderRuntime (zero DSN reads, zero pool opens,
+// no graph, no mux) so downstream Wave lanes can reuse b.findingsReader
+// lazily when needed, while every findings route keeps its core forward
+// byte for byte. Any flag ON builds the lane (applyFindingsCompute).
 func applyFindingsLanes(b *boot, srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, chains *supplyChainChainSource, log *slog.Logger) error {
 	flags := api.FindingsFlagsFromEnv(getenv)
 	srv.WithFindingsFlags(flags)
+	readers := newFindingsReaderRuntime(b, srv, getenv, log)
+	b.findingsReader = readers
 	if !flags.Any() {
 		return nil
 	}
-	readers := newFindingsReaderRuntime(b, srv, getenv, log)
-	b.findingsReader = readers
 	return applyFindingsCompute(srv, getenv, apiKey, flags, graph, readers.source, chains, log)
 }
 

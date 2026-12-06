@@ -65,7 +65,32 @@ func (d waveLaneBootDeps) reservePrimaryLinePool(name string, conns int) (int, e
 	return poolbudget.PrimaryLine(total).Total(), nil
 }
 
-func wavePrimaryLineTerms(b *boot, name string, conns int) []primaryLineTerm {
+// validateCurrentPrimaryLine sums every pre-wave primary-line pool plus
+// every recorded Wave primary-line pool on d.Boot (without appending an
+// extra 0-conn term) and validates the cumulative demand against
+// poolbudget.PrimaryLine. It catches overflow when a Wave lane wirer
+// lazily opens an earlier reader runtime (such as statusReader,
+// findingsReader, impactReader, or supplyChainReader) whose own prefix
+// check does not see pools opened after it.
+func (d waveLaneBootDeps) validateCurrentPrimaryLine() error {
+	terms := wavePrimaryLineBaseTerms(d.Boot)
+	total := 0
+	parts := make([]string, 0, len(terms))
+	for _, term := range terms {
+		total = poolbudget.SaturatingAdd(total, term.conns)
+		parts = append(parts, fmt.Sprintf("%s %d", term.name, term.conns))
+	}
+	if total == 0 {
+		return nil
+	}
+	if err := poolbudget.PrimaryLine(total).Validate(); err != nil {
+		return fmt.Errorf("primary-line pool budget (%s per replica, share %d): %w",
+			strings.Join(parts, " + "), poolbudget.PrimaryPerReplicaShare(), err)
+	}
+	return nil
+}
+
+func wavePrimaryLineBaseTerms(b *boot) []primaryLineTerm {
 	var authConns, writers, deltaConns int
 	if b != nil {
 		authConns = authPerReplicaConns(b.authPools)
@@ -96,7 +121,11 @@ func wavePrimaryLineTerms(b *boot, name string, conns int) []primaryLineTerm {
 	if b != nil {
 		terms = append(terms, b.wavePrimaryPools...)
 	}
-	return append(terms, primaryLineTerm{name: name, conns: conns})
+	return terms
+}
+
+func wavePrimaryLineTerms(b *boot, name string, conns int) []primaryLineTerm {
+	return append(wavePrimaryLineBaseTerms(b), primaryLineTerm{name: name, conns: conns})
 }
 
 // waveTelemetry returns the telemetry provider already installed by an
@@ -242,6 +271,9 @@ func wireWaveComputeLane(srv *api.Server, lane api.WaveComputeLane, wirer waveLa
 		var err error
 		handler, missing, err = wirer(deps)
 		if err != nil {
+			return fmt.Errorf("eshu-api: wave compute %s (%s): %w", lane, flag, err)
+		}
+		if err := deps.validateCurrentPrimaryLine(); err != nil {
 			return fmt.Errorf("eshu-api: wave compute %s (%s): %w", lane, flag, err)
 		}
 		if len(missing) == 0 && handler == nil {
