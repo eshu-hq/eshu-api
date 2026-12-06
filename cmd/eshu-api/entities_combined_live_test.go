@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -240,6 +241,7 @@ func TestEntitiesCombinedLive(t *testing.T) {
 		AuthEnforcementConfigured: true,
 		Governance:                coreserve.GovernanceStatusConfigFromEnv(func(string) string { return "" }, true),
 		GovernanceAudit:           nil,
+		Logger:                    slog.New(slog.DiscardHandler),
 		Profile:                   coreserve.QueryProfile("production"),
 		GraphBackend:              coreserve.GraphBackendNeo4j,
 		GraphDriven:               false,
@@ -330,5 +332,9 @@ func TestEntitiesCombinedLive(t *testing.T) {
 		if got := coreHits.Load(); got != before+2 {
 			t.Errorf("core hits = %d (was %d), want +2 forwards", got, before)
 		}
+	})
+
+	t.Run("high_cardinality_before_after_perf", func(t *testing.T) {
+		runEntitiesHighCardinalityLive(t, db, raw, refMux, makeEnv, doReq)
 	})
 }

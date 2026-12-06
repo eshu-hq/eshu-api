@@ -4,9 +4,9 @@ P0 record and binding `arbiter-eshu` rulings for
 `GET /api/v0/entities/{entity_id}/context` (`#220`) and
 `POST /api/v0/entities/resolve` (`#408`), taken against `eshu-api`
 `HEAD` `bb1affed`. Both routes reside in frozen `entityWave`
-(`api/entity_wave.go:103-104`) behind `entityReadGate`
-(`api/entity_terminate.go:116-148`) and `entityWaveTerminal`
-(`api/wave_compute_terminal.go:18-24`).
+(`api/entity_wave.go:110-111`) behind `entityReadGate`
+(`api/entity_terminate.go:124-149`) and `entityWaveTerminal`
+(`api/wave_compute_terminal.go:19-28`).
 
 Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.3`,
 `github.com/eshu-hq/eshu/go` `v0.0.0-20261206054943-17d640193f8d`.
@@ -53,21 +53,21 @@ wires `Entities: &EntityHandler{GraphBackend: deps.GraphBackend, Neo4j: graphRea
    - `#220` (`pin: internal/query/entity/context_anchor_neo4j.go:154`) emits
      Cypher 5 empty-variable-scope subquery `CALL () { ... UNION ... }`
      (verified compatible with `ops-qa` `neo4j:2026.08.1-community`).
-   - Current `callIsSubquery` (`internal/graphread/cypher_scan.go:159-173`)
-     rejects `CALL () {` because it expects `{` immediately after `CALL`.
-   - Extend `callIsSubquery` so that, **in addition to** the existing plain
-     subquery form `CALL` followed by `[ \t\n\r]*` and `'{'` (preserving
-     `CALL { ... }`), it strictly accepts `CALL` followed by `[ \t\n\r]*`,
-     `'('`, `[ \t\n\r]*`, `')'`, `[ \t\n\r]*`, and `'{'` (matching `CALL () {`,
-     `CALL(){`, and whitespace variants after `stripCypherLiterals`), while
-     continuing to reject `CALL <proc>`, `CALL (x) {`, `CALL (*) {`, `CALL ()`
-     without `'{'`, and any write keyword inside `{ ... }`.
+   - `callIsSubquery` (`internal/graphread/cypher_scan.go:185-202`) now accepts
+     Cypher 5 empty-variable-scope `CALL () {` (and `CALL(){` / whitespace
+     variants) **in addition to** the existing plain subquery form `CALL {`
+     (`CALL` followed by `[ \t\n\r]*` and `'{'`), paired with
+     `stripCypherLiterals` (`internal/graphread/cypher_scan.go:63-96`)
+     scrubbing quoted strings and backticked identifiers to `" _ "` so
+     ``CALL (`x`) {`` never collapses into `CALL () {`, while continuing to
+     reject `CALL <proc>`, `CALL (x) {`, `CALL (*) {`, `CALL ()` without `'{'`,
+     dotted `call.x`, and any write keyword inside `{ ... }`.
 3. **Mandatory dual-store `503`:** Build the `entities` library mux ONLY when
    `graphReady && dbReady` and fail closed locally with `503` (no `Retry-After`)
    unless `s.core != nil && lane.library != nil && lane.graphReady && lane.dbReady`,
    preventing upstream's silent nil-Neo4j / nil-Content fallback behavior.
 4. **Routing & mux deps:** Add `case entityResolvePath, entityContextPath: return s.serveEntitiesRouted`
-   to `entityWaveTerminal` (`api/wave_compute_terminal.go:18-24`) behind dark
+   to `entityWaveTerminal` (`api/wave_compute_terminal.go:19-28`) behind dark
    flag `ESHU_API_ENTITIES_COMPUTE` (`api/entities_compute.go`), leaving
    `entityWave` frozen and leaving workload context/story and investigations
    untouched on `serveEntityTerminated` (`#280` lives in `leafbWave` /
