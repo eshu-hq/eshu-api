@@ -5,7 +5,7 @@ package main
 
 // The library content search log lines routed to the injected logger
 // the content mux is built with, with zero leaks to slog.Default
-// (fixed in coreserve v0.9.1 / eshu-hq/eshu#12171, #12169).
+// (fixed in coreserve v0.9.1 / eshu-hq/eshu#12171).
 
 import (
 	"context"
@@ -84,7 +84,7 @@ func assertInjectedLine(t *testing.T, defaultText, injected, msg string, level s
 // TestContentSearchDefaultLoggerLive pins, through the flag-on local
 // mux, that each content search line from the pinned library lands on
 // the injected logger with its closed attribute set and never leaks to
-// slog.Default (since coreserve v0.9.1 / eshu-hq/eshu#12171, #12169:
+// slog.Default (since coreserve v0.9.1 / eshu-hq/eshu#12171:
 // telemetry.go in internal/query/search/unscoped, and
 // content_reader_search_snippets.go and content_reader_search_page.go
 // in internal/query). It swaps the process default logger, so it must
@@ -158,7 +158,7 @@ func TestContentSearchDefaultLoggerLive(t *testing.T) {
 		h.db.exec(t, "REVOKE SELECT (content) ON public.content_files FROM "+own.role.name)
 		from := defaultLog.Len()
 		on.serve(contentLivePost(contentFilesSearchPrefix, unscoped))
-		// Since coreserve v0.9.1 / eshu-hq/eshu#12169, the degradation warning
+		// Since coreserve v0.9.1 / eshu-hq/eshu#12171, the degradation warning
 		// emits only the closed redacted fields (counts, error_class, and
 		// optional validated 5-character sqlstate), never a raw "error" field.
 		record := assertInjectedLine(t, defaultLog.String()[from:], on.logs.String(), "search snippet enrichment degraded to omission",
