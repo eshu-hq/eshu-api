@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -36,6 +37,9 @@ func freshnessGateGetenv(getenv func(string) string) func(string) string {
 // wires the PG-only Wave 2B freshness local-compute lane (#226, #227,
 // #228) with zero Neo4j dependencies.
 func applyFreshnessCompute(srv *api.Server, getenv func(string) string, apiKey string, source freshnessReaderSource, log *slog.Logger) error {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
 	on := api.FreshnessComputeEnabled(getenv)
 	srv.WithFreshnessCompute(on)
 	if !on {

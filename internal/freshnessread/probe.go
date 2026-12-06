@@ -81,7 +81,7 @@ SELECT
 	(rel.relid IS NOT NULL AND a.attnum IS NOT NULL AND has_column_privilege(rel.relid, a.attnum, 'SELECT')) AS granted,
 	CASE
 		WHEN want.table_name = 'fact_records' AND want.column_name = 'payload'
-			THEN (t.typname = 'jsonb' AND tn.nspname = 'pg_catalog')
+			THEN COALESCE(t.typname = 'jsonb' AND tn.nspname = 'pg_catalog', FALSE)
 		ELSE (a.attnum IS NOT NULL)
 	END AS shaped
 FROM want
@@ -158,6 +158,7 @@ func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 				missing = append(missing, "table "+r.name)
 			} else if !r.shaped {
 				incompatible = true
+				absentTables[r.name] = true
 				missing = append(missing, "table "+r.name)
 			}
 		}

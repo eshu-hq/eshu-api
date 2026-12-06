@@ -431,4 +431,9 @@ func TestApplyWave5LanesWiresFreshness(t *testing.T) {
 	if err := srv.applyWave5Lanes(&boot{}, api.NewServer(core.URL, "key"), nil); err == nil {
 		t.Fatal("expected profile refusal in applyWave5Lanes")
 	}
+
+	t.Setenv(g2PureQueryProfileEnv, "")
+	if err := applyFreshnessCompute(api.NewServer(core.URL, "key"), nil, "key", nil, discardLog()); err != nil {
+		t.Fatalf("applyFreshnessCompute(nil getenv, flag ON) = %v, want nil", err)
+	}
 }

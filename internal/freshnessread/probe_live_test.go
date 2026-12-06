@@ -480,5 +480,12 @@ func TestFreshnessReadLive(t *testing.T) {
 		if err != nil || rep.Verdict != VerdictIncompatible || !slices.Equal(rep.Missing, []string{"table changed_since_scope_cursor"}) {
 			t.Fatalf("view masquerading as table: Probe = (%+v, %v)", rep, err)
 		}
+		if _, err := adminPool.ExecContext(ctx, "DROP TABLE public.fact_records"); err != nil {
+			t.Fatal(err)
+		}
+		rep, err = Probe(ctx, db)
+		if err != nil || rep.Verdict != VerdictAbsent || !slices.Equal(rep.Missing, []string{"table changed_since_scope_cursor", "table fact_records"}) {
+			t.Fatalf("dropped fact_records: Probe = (%+v, %v)", rep, err)
+		}
 	})
 }
