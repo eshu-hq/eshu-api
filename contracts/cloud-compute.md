@@ -81,7 +81,7 @@ trimmed; default OFF):
 | Guarantee | Test |
 |---|---|
 | Least-privilege 4-table / 26-column grants, PG 18 OID/relkind/jsonb probe, config redaction, span emission | `internal/cloudread/{config,grants,pool,pool_span,probe}_test.go` |
-| 19-file upstream SHA-256 census pin at `coreserve v0.9.0` | `internal/cloudread/grants_pin_test.go` |
+| 19-file upstream SHA-256 census pin at `coreserve v0.9.1` | `internal/cloudread/grants_pin_test.go` |
 | Live PG 18 role probe, column necessity sweep, write/superuser/read-only refusals | `internal/cloudread/probe_live_test.go` (`live-postgres` CI) |
 | Boot wirers, single shared pool across 4 flags, strict readiness guards, profile/DSN/graph/budget refusals, `#204` SSM bounds allowlist parity | `cmd/eshu-api/cloud_boot_test.go` |
 | Differential parity across `#202,#203,#204,#370` (200, 400, 503 unset SSM bounds, HEAD, `/api/v1/`, trailing-slash 404, plain + envelope) | `api/cloud_parity_test.go` |
