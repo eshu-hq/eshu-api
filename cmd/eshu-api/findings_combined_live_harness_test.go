@@ -91,6 +91,10 @@ func (h *findingsCombinedLive) env(flags api.FindingsFlags) map[string]string {
 		}
 		return ""
 	}
+	maxConns := ""
+	if flags.IaCDead {
+		maxConns = "4"
+	}
 	env := map[string]string{
 		api.DocumentationComputeEnvVar:   on(flags.Documentation),
 		api.SecretsIAMComputeEnvVar:      on(flags.SecretsIAM),
@@ -99,7 +103,7 @@ func (h *findingsCombinedLive) env(flags api.FindingsFlags) map[string]string {
 		api.TerraformDriftComputeEnvVar:  on(flags.TerraformDrift),
 		api.AWSRuntimeDriftComputeEnvVar: on(flags.AWSRuntimeDrift),
 		findingsread.DSNEnv:              h.db.roleDSN(h.role, "auto"),
-		findingsread.MaxConnsEnv:         "",
+		findingsread.MaxConnsEnv:         maxConns,
 		api.ImpactComputeEnvVar:          "",
 		impactread.DSNEnv:                "",
 		api.StatusComputeEnvVar:          "",

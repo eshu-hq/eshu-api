@@ -98,12 +98,12 @@ func TestDocumentationGrantsRenderTheCensus(t *testing.T) {
 }
 
 // unionWant is the role manifest with the secrets/IAM, documentation,
-// and IaC (without dead) families landed: documentation's columns cover
-// secrets/IAM's and IaC's on every shared table except
-// scope_generations.ingested_at, which IaC adds with its three
-// infra_resource_* tables.
+// and full IaC (including #410 dead-IaC) families landed: 47 columns
+// across 8 tables.
 var unionWant = []string{
-	`GRANT SELECT ("active_generation_id", "payload", "scope_id", "source_key", "status") ON TABLE "public"."ingestion_scopes" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("active_generation_id", "payload", "scope_id", "scope_kind", "source_key", "status") ON TABLE "public"."ingestion_scopes" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("artifact_name", "artifact_path", "confidence", "evidence", "family", "finding", "generation_id", "limitations", "observed_at", "reachability", "repo_id", "scope_id", "updated_at") ON TABLE "public"."iac_reachability_rows" TO "eshu_api_findings_read"`,
+	`GRANT SELECT ("content", "relative_path", "repo_id") ON TABLE "public"."content_files" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("data_type", "entity_id", "entity_name", "generation_id", "label", "provider", "relative_path", "repo_id", "resource_type") ON TABLE "public"."infra_resource_entities" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("fact_id", "fact_kind", "generation_id", "is_tombstone", "observed_at", "payload", "scope_id", "source_record_id", "source_system", "source_uri") ON TABLE "public"."fact_records" TO "eshu_api_findings_read"`,
 	`GRANT SELECT ("generation_id", "ingested_at", "scope_id", "status") ON TABLE "public"."scope_generations" TO "eshu_api_findings_read"`,
@@ -113,9 +113,8 @@ var unionWant = []string{
 }
 
 // TestGrantsIsTheFamilyUnion pins the role manifest at this PR: the
-// secrets/IAM, documentation, and IaC (without dead) families have
-// landed, so the union is their column union. A later family's
-// manifest widens this set in its own PR, with its own pin.
+// secrets/IAM, documentation, and full IaC (#410 included) families have
+// landed, so the union is their column union (47 columns across 8 tables).
 func TestGrantsIsTheFamilyUnion(t *testing.T) {
 	want := slices.Clone(unionWant)
 	slices.Sort(want)
@@ -126,12 +125,23 @@ func TestGrantsIsTheFamilyUnion(t *testing.T) {
 	if !slices.Equal(names, []string{"secrets-iam", "documentation", "iac"}) {
 		t.Fatalf("landed families = %v, want [secrets-iam documentation iac]", names)
 	}
-	if got := renderAll(t, Grants()); !slices.Equal(got, want) {
+	union := Grants()
+	tableCount, colCount := 0, 0
+	for _, g := range union {
+		if g.Kind == coreserve.AdminMutationObjectTable {
+			tableCount++
+			colCount += len(g.Columns)
+		}
+	}
+	if tableCount != 8 || colCount != 47 {
+		t.Fatalf("Grants union = %d tables / %d columns, want 8 / 47", tableCount, colCount)
+	}
+	if got := renderAll(t, union); !slices.Equal(got, want) {
 		t.Fatalf("Grants =\n%v\nwant\n%v", got, want)
 	}
 	for _, family := range familyManifests() {
 		for _, row := range family.grants {
-			if !coveredBy(row, Grants()) {
+			if !coveredBy(row, union) {
 				t.Errorf("family %s row %+v is not covered by the union", family.name, row)
 			}
 		}

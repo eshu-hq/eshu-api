@@ -75,6 +75,15 @@ var bootLaneRefusalSeeds = map[string]map[string]string{
 		"ESHU_API_IMPACT_COMPUTE":       "",
 		"ESHU_API_REPOSITORIES_COMPUTE": "",
 	},
+	"findings (iac dead min conns)": {
+		api.IaCDeadComputeEnvVar:        "1",
+		findingsread.DSNEnv:             findingsReaderDSN,
+		findingsread.MaxConnsEnv:        "",
+		"ESHU_API_STATUS_COMPUTE":       "",
+		"ESHU_API_IMPACT_COMPUTE":       "",
+		"ESHU_API_REPOSITORIES_COMPUTE": "",
+		"ESHU_API_CATALOG_COMPUTE":      "",
+	},
 	"findings": {
 		api.SecretsIAMComputeEnvVar:     "1",
 		findingsread.DSNEnv:             ":::bogus:::",

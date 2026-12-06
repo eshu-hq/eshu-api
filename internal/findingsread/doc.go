@@ -46,13 +46,21 @@
 //     bump or edit to those files fails a test here until the family is
 //     re-censused.
 //
-// The role reads fact payloads (fact_records.payload) and scope
-// payloads (ingestion_scopes.payload), so provision it knowing it can
-// read reducer secrets/IAM posture facts, documentation findings,
-// packets, and facts, AWS runtime drift findings, Terraform
-// config-vs-state drift findings (POST
-// /api/v0/terraform/config-state-drift/findings, #444, strict subset of
-// the IaC grants with +0 grants), and Terraform content-entity facts
-// (the IaC inventory before its read model is ready). It is not a
-// general fact-read role, and no other lane may ride this pool.
+// The role reads fact payloads (fact_records.payload), scope
+// payloads (ingestion_scopes.payload), materialized dead-IaC
+// reachability rows (iac_reachability_rows), and bounded repository
+// file bodies (content_files.{content,relative_path,repo_id} ONLY —
+// never content_lower, artifact_type, commit_sha, content_hash,
+// language, or line_count), so provision it knowing it can read
+// reducer secrets/IAM posture facts, documentation findings, packets,
+// and facts, AWS runtime drift findings, Terraform config-vs-state
+// drift findings (POST /api/v0/terraform/config-state-drift/findings,
+// #444, strict subset of the IaC grants with +0 grants), Terraform
+// content-entity facts (the IaC inventory before its read model is
+// ready), and IaC repository files for dead-IaC fallback (#410, 47
+// columns across 8 tables in Grants). When ESHU_API_IAC_DEAD_COMPUTE is
+// on and DSNEnv is configured, cmd/eshu-api refuses boot unless
+// MaxConnsEnv is at least 4 (DefaultMaxConns and MinMaxConns stay 2
+// here). It is not a general fact-read role, and no other lane may ride
+// this pool.
 package findingsread

@@ -83,12 +83,16 @@ func TestFindingsReaderLive(t *testing.T) {
 	})
 
 	t.Run("granted columns read and everything else is 42501", func(t *testing.T) {
-		// The role holds the family union (secrets/IAM and
-		// documentation), so the granted set is the union's columns.
+		// The role holds the family union (secrets/IAM, documentation,
+		// and IaC including #410 dead), so the granted set is the
+		// union's 47 columns across 8 tables.
 		granted := []string{
+			`SELECT content, relative_path, repo_id FROM content_files`,
 			`SELECT fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_record_id, source_system, source_uri FROM fact_records`,
-			`SELECT active_generation_id, payload, scope_id, source_key, status FROM ingestion_scopes`,
-			`SELECT generation_id, scope_id, status FROM scope_generations`,
+			`SELECT artifact_name, artifact_path, confidence, evidence, family, finding, generation_id, limitations, observed_at, reachability, repo_id, scope_id, updated_at FROM iac_reachability_rows`,
+			`SELECT active_generation_id, payload, scope_id, scope_kind, source_key, status FROM ingestion_scopes`,
+			`SELECT generation_id, ingested_at, scope_id, status FROM scope_generations`,
+			`SELECT * FROM iac_reachability_rows`,
 		}
 		denied := []string{
 			`SELECT stable_fact_key FROM fact_records`,
@@ -98,7 +102,13 @@ func TestFindingsReaderLive(t *testing.T) {
 			`SELECT collector_kind FROM ingestion_scopes`,
 			`SELECT trigger_kind FROM scope_generations`,
 			`SELECT payload FROM scope_generations`,
-			`SELECT count(*) FROM content_files`,
+			`SELECT artifact_type FROM content_files`,
+			`SELECT commit_sha FROM content_files`,
+			`SELECT content_hash FROM content_files`,
+			`SELECT content_lower FROM content_files`,
+			`SELECT language FROM content_files`,
+			`SELECT line_count FROM content_files`,
+			`SELECT * FROM content_files`,
 		}
 		for table, column := range map[string]string{
 			"fact_records": "payload", "ingestion_scopes": "scope_id", "scope_generations": "status",

@@ -24,6 +24,10 @@ const (
 	iacLiveContentScope = "iac-live-content-scope"
 	iacLiveAWSScope     = "aws:123456789012:us-east-1:s3"
 	iacLiveOtherScope   = "aws:210987654321:us-east-1:s3"
+	iacLiveDeadMatRepo  = "repository:iac-dead-mat"
+	iacLiveDeadMatSlug  = "iac-dead-mat-slug"
+	iacLiveDeadFBRepo   = "repository:iac-dead-fb"
+	iacLiveDeadFBSlug   = "iac-dead-fb-slug"
 	iacLiveMarker       = "infra_resource_entities_v2"
 	iacLiveDriftKind    = "reducer_aws_cloud_runtime_drift_finding"
 	iacLiveReadModel    = "read model"
@@ -86,6 +90,35 @@ func seedIaCLive(t *testing.T, db *retireLiveDB) {
 	scope(iacLiveContentScope, "repository", "gen-iac-active", "gen-iac-stale")
 	scope(iacLiveAWSScope, "aws", "gen-aws-active", "gen-aws-stale")
 	scope(iacLiveOtherScope, "aws", "gen-other-active", "")
+	repoScope := func(id, name, slug, active, stale string) {
+		payload := fmt.Sprintf(`{"repo_id":%q,"name":%q,"repo_slug":%q}`, id, name, slug)
+		db.exec(t, `INSERT INTO ingestion_scopes (scope_id, scope_kind, source_system, source_key, collector_kind,
+			partition_key, observed_at, ingested_at, status, active_generation_id, payload)
+			VALUES ($1, 'repository', 'eshu', $1, 'repository', $1, $2, $2, 'active', NULL, $3::jsonb)`, id, now, payload)
+		db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+			VALUES ($1, $2, 'test', $3, $3, 'active')`, active, id, now)
+		if stale != "" {
+			db.exec(t, `INSERT INTO scope_generations (generation_id, scope_id, trigger_kind, observed_at, ingested_at, status)
+				VALUES ($1, $2, 'test', $3, $3, 'superseded')`, stale, id, now.Add(-time.Hour))
+		}
+		db.exec(t, `UPDATE ingestion_scopes SET active_generation_id = $1 WHERE scope_id = $2`, active, id)
+	}
+	repoScope(iacLiveDeadMatRepo, "IaC Dead Materialized Repo", iacLiveDeadMatSlug, "gen-dead-mat-active", "gen-dead-mat-stale")
+	repoScope(iacLiveDeadFBRepo, "IaC Dead Fallback Repo", iacLiveDeadFBSlug, "gen-dead-fb-active", "")
+	reachRow := func(gen, path, name, reach, finding string, conf float64) {
+		db.exec(t, `INSERT INTO iac_reachability_rows (scope_id, generation_id, repo_id, family, artifact_path,
+			artifact_name, reachability, finding, confidence, evidence, limitations, observed_at, updated_at)
+			VALUES ($1, $2, $1, 'terraform', $3, $4, $5, $6, $7, '["no module ref"]'::jsonb, '[]'::jsonb, $8, $8)`,
+			iacLiveDeadMatRepo, gen, path, name, reach, finding, conf, now)
+	}
+	reachRow("gen-dead-mat-active", "modules/dead-mod/main.tf", "dead-mod", "unused", "candidate_dead_iac", 0.91)
+	reachRow("gen-dead-mat-active", "modules/dyn-mod/main.tf", "dyn-mod", "ambiguous", "ambiguous_dynamic_reference", 0.45)
+	reachRow("gen-dead-mat-active", "modules/live-mod/main.tf", "live-mod", "used", "in_use", 0.99)
+	reachRow("gen-dead-mat-stale", "modules/stale-mod/main.tf", "stale-mod", "unused", "candidate_dead_iac", 0.90)
+	const tfBody = "resource \"aws_s3_bucket\" \"orphan\" { bucket = \"dead-fb-bucket\" }\n"
+	db.exec(t, `INSERT INTO content_files (repo_id, relative_path, commit_sha, content, content_hash, line_count, language, indexed_at, artifact_type)
+		VALUES ($1, 'modules/orphan-tf/main.tf', 'abc123', $2, md5($2), 1, 'hcl', $3, 'terraform')`,
+		iacLiveDeadFBRepo, tfBody, now)
 	fact := func(id, scope, gen, kind string, tombstone bool, payload string) {
 		db.exec(t, `INSERT INTO fact_records (fact_id, scope_id, generation_id, fact_kind, stable_fact_key, source_system,
 			source_fact_key, observed_at, ingested_at, is_tombstone, payload)
@@ -159,6 +192,8 @@ func iacLiveTargets() []iacLiveTarget {
 		{"status", iacLiveReadModel, http.MethodPost, "/api/v0/iac/management-status", `{` + acct + `,"arn":"` + arnA + `"}`, []string{"bucket-live-a"}, []string{"bucket-live-b"}},
 		{"explain", iacLiveReadModel, http.MethodPost, "/api/v0/iac/management-status/explain", `{` + acct + `,"arn":"` + arnA + `"}`, []string{"bucket-live-a"}, []string{"bucket-live-b"}},
 		{"tfplan", iacLiveReadModel, http.MethodPost, "/api/v0/iac/terraform-import-plan/candidates", `{` + acct + `,"resource_id":"` + arnA + `"}`, []string{"bucket-live-a"}, nil},
+		{"dead materialized slug", iacLiveReadModel, http.MethodPost, "/api/v0/iac/dead", `{"repo_id":"` + iacLiveDeadMatSlug + `","include_ambiguous":true,"limit":10}`, []string{"modules/dead-mod/main.tf", "modules/dyn-mod/main.tf", "IaC Dead Materialized Repo", `"materialized_reachability"`}, []string{"modules/live-mod/main.tf", "modules/stale-mod/main.tf"}},
+		{"dead fallback", iacLiveReadModel, http.MethodPost, "/api/v0/iac/dead", `{"repo_id":"` + iacLiveDeadFBSlug + `","limit":10}`, []string{"modules/orphan-tf", "IaC Dead Fallback Repo", `"derived_candidate_analysis"`}, []string{"modules/dead-mod/main.tf"}},
 	}
 }
 
@@ -229,8 +264,8 @@ func requireIaCColumnNecessity(t *testing.T, db *retireLiveDB, role liveRole, ha
 			}
 		}
 	}
-	if swept != 25 {
-		t.Fatalf("swept %d census columns, want the 25 of the IaC census", swept)
+	if swept != 43 {
+		t.Fatalf("swept %d census columns, want the 43 of the IaC census", swept)
 	}
 	t.Logf("column necessity sweep: swept %d IaC census columns over %d targets", swept, len(targets))
 }

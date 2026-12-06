@@ -71,12 +71,18 @@ var pinnedIaCSources = map[string]string{
 	"internal/storage/postgres/infra/inventory/labels.go":                  "d928922e18c58e453009699a1b097b47222f26e9e04aeeba5802313cf3552788",
 	"internal/storage/postgres/infra/inventory/list.go":                    "569321f7043b2d4aafeed1c43f4eda5cb8d5e0307c6bab99443cb715d79554ab",
 	"internal/storage/postgres/aws_cloud_runtime_drift_findings.go":        "ab4dc370e8ca3adc500876c1da1314e8a335505e8de34780f69a8cb97c0a7ef7",
+	"internal/storage/postgres/iac/reachability.go":                        "7b64d4f3787d164e6488ac99956acd8c725a5b08724f1ecb41900d3430792b66",
 	"internal/storage/postgres/instrumented.go":                            "430ea6b32c3b0424931255f5213c52e97b8e848b6ba7e29b420e6a58811a6fa5",
 	"internal/storage/postgres/adapters.go":                                "fc02d43b41c8442b97f19faacae0d96ad7d4adb4028dfbf03b1522d8711ab4b6",
+	"internal/content/artifacts/statements.go":                             "2b64a3c43e4e19fb4663ac593bec2ca8d23fd2d8fde534106fa25f7322371762",
+	"internal/query/content_reader_language.go":                            "91b12b9a5e9e5b4be09909704a55a5a8d3a71d350adb67b66dc6ea839c9fd690",
+	"internal/query/content_reader_repository_catalog.go":                  "062ac9473ac4722390ea660761e277afcae40e334f5ddb011f943e56fa4b0dfb",
 	"internal/query/serve_router.go":                                       "6fb2543f67cc264d152308e1ee05234f3cfd6510fb6b73792f7fd2f6e92fc7bc",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":        "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":       "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/003_fact_records.sql":            "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
+	"internal/storage/postgres/migrations/004_content_store.sql":           "236862da7ff45760fad77bd97d7bb82d323f0f3509e52032def81da77476b1cc",
+	"internal/storage/postgres/migrations/016_iac_reachability.sql":        "2fe477986c80c08349ce740974359f958eedcf6165c8534438b52e87be24ab11",
 	"internal/storage/postgres/migrations/109_infra_resource_entities.sql": "c5c9d5f338eca77a594d38faabf9d9855069656931199421bd90d838212767e0",
 }
 

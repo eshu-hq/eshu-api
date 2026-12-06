@@ -8,11 +8,11 @@ import (
 	"strings"
 )
 
-// IaC routes on the findings lane (eshu-hq/eshu-api#230, #411–#414;
+// IaC routes on the findings lane (eshu-hq/eshu-api#230, #410–#414;
 // census docs/decisions/iac-census.md). Five routes flip behind
 // ESHU_API_IAC_COMPUTE: the resources GET (PG + graph) and the four
-// management POSTs (PG only). POST /api/v0/iac/dead keeps its forward
-// until its own leaf adds a case behind ESHU_API_IAC_DEAD_COMPUTE.
+// management POSTs (PG only). POST /api/v0/iac/dead (#410) flips
+// independently behind ESHU_API_IAC_DEAD_COMPUTE (PG only).
 //
 // These routes sit inside RequireAuth (api/router.go), not a wave gate:
 // only the shared key reaches a terminal, so flag ON keeps the standing
@@ -30,10 +30,11 @@ const (
 	iacManagementStatusPath              = "/api/v0/iac/management-status"
 	iacManagementStatusExplainPath       = "/api/v0/iac/management-status/explain"
 	iacTerraformImportPlanCandidatesPath = "/api/v0/iac/terraform-import-plan/candidates"
+	iacDeadPath                          = "/api/v0/iac/dead"
 )
 
 // iacTerminal is the IaC family's findings selector: one case per
-// flipped route, nil for every other path (dead included).
+// flipped route, nil for every other path.
 func (s *Server) iacTerminal(path string) http.HandlerFunc {
 	switch path {
 	case iacResourcesPath:
@@ -46,6 +47,8 @@ func (s *Server) iacTerminal(path string) http.HandlerFunc {
 		return s.serveIaCManagementStatusExplainRouted
 	case iacTerraformImportPlanCandidatesPath:
 		return s.serveIaCTerraformImportPlanCandidatesRouted
+	case iacDeadPath:
+		return s.serveIaCDeadRouted
 	default:
 		return nil
 	}
@@ -113,8 +116,16 @@ func (s *Server) serveIaCTerraformImportPlanCandidatesRouted(w http.ResponseWrit
 	s.iacForward(w, r)
 }
 
+func (s *Server) serveIaCDeadRouted(w http.ResponseWriter, r *http.Request) {
+	if s.findingsFlags.IaCDead {
+		s.serveIaCDeadLocal(w, r)
+		return
+	}
+	s.iacForward(w, r)
+}
+
 // The local terminals serve one shared-key call with zero core contact.
-// Every route is PG-legged (a nil-DB library panics on four of them, so
+// Every route is PG-legged (a nil-DB library panics on five of them, so
 // the db-ready gate is mandatory); only resources is graph-legged.
 
 func (s *Server) serveIaCResourcesLocal(w http.ResponseWriter, r *http.Request) {
@@ -134,5 +145,9 @@ func (s *Server) serveIaCManagementStatusExplainLocal(w http.ResponseWriter, r *
 }
 
 func (s *Server) serveIaCTerraformImportPlanCandidatesLocal(w http.ResponseWriter, r *http.Request) {
+	s.serveFindingsLocalAs(w, r, true, true, false)
+}
+
+func (s *Server) serveIaCDeadLocal(w http.ResponseWriter, r *http.Request) {
 	s.serveFindingsLocalAs(w, r, true, true, false)
 }

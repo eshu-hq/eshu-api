@@ -4,16 +4,17 @@
 package api
 
 // Findings lane seam (findings drive PR1, #271 posture-summary,
-// #444 Terraform config-vs-state drift, and #369 AWS runtime-drift
-// findings): the six flags, the per-route selector, the readiness
-// gate, the request budget, and the dispatch outcomes. The flipped
-// W8a wave routes are the five secrets/IAM GETs (four PG-only,
+// #444 Terraform config-vs-state drift, #369 AWS runtime-drift
+// findings, and #410 dead IaC): the six flags, the per-route selector,
+// the readiness gate, the request budget, and the dispatch outcomes. The
+// flipped W8a wave routes are the five secrets/IAM GETs (four PG-only,
 // posture-summary PG plus graph), POST
 // /api/v0/terraform/config-state-drift/findings (PG-only), and POST
 // /api/v0/aws/runtime-drift/findings (PG-only). The documentation
 // routes flip on their D4 entries (documentation_lane_test.go) and
-// the IaC routes inside RequireAuth (iac_compute_pattern_test.go);
-// POST /api/v0/iac/dead keeps forwarding.
+// the six IaC routes (including POST /api/v0/iac/dead behind
+// ESHU_API_IAC_DEAD_COMPUTE) inside RequireAuth
+// (iac_compute_pattern_test.go).
 
 import (
 	"net/http"
@@ -135,11 +136,16 @@ func TestFindingsSelectorFlipsExactlyTheFiveRoutes(t *testing.T) {
 	if claimed != len(flipped) {
 		t.Errorf("wave entries claimed = %d, want %d", claimed, len(flipped))
 	}
+	if srv.findingsTerminal("/api/v0/iac/dead") == nil {
+		t.Errorf("/api/v0/iac/dead: not claimed by the findings selector, want IaC dead routed terminal")
+	}
 	for _, p := range []string{
-		"/api/v0/iac/dead",
+		"/api/v0/iac/dead/",
+		"/api/v0/iac",
+		"/api/v0/repositories",
 	} {
 		if srv.findingsTerminal(p) != nil {
-			t.Errorf("%s: claimed by the findings selector, want the existing forward", p)
+			t.Errorf("%s: claimed by the findings selector, want nil", p)
 		}
 	}
 }

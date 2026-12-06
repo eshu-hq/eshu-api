@@ -6,6 +6,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -50,7 +51,7 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 	h := newFindingsCombinedLive(t, base, neoURI)
 	seedIaCLive(t, h.db)
 	seedIaCLiveGraph(t, h)
-	b, logs := h.boot(t, api.FindingsFlags{IaC: true})
+	b, logs := h.boot(t, api.FindingsFlags{IaC: true, IaCDead: true})
 	for _, want := range []string{`"graph_ready":true`, `"db_ready":true`, "findings schema probe passed"} {
 		if !strings.Contains(logs.String(), want) {
 			t.Fatalf("IaC boot lacks %s; logs:\n%s", want, logs.String())
@@ -80,17 +81,53 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 		}
 	})
 
+	t.Run("dead route 400 validation, v1 alias, and envelope parity with zero core hits", func(t *testing.T) {
+		tooMany := `{"repo_ids":["repository:1","repository:2","repository:3","repository:4","repository:5","repository:6","repository:7","repository:8","repository:9","repository:10","repository:11"]}`
+		postDead := func(path, body, accept string) *httptest.ResponseRecorder {
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+			req.Header.Set("Authorization", "Bearer key")
+			req.Header.Set("Content-Type", "application/json")
+			if accept != "" {
+				req.Header.Set("Accept", accept)
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			return rec
+		}
+		for _, tc := range []struct {
+			name     string
+			path     string
+			body     string
+			accept   string
+			wantCode int
+			contains string
+		}{
+			{"empty body 400", "/api/v0/iac/dead", `{}`, "", http.StatusBadRequest, "repo_id or repo_ids is required"},
+			{"over 10 repo_ids 400", "/api/v0/iac/dead", tooMany, "", http.StatusBadRequest, "repo_ids exceeds maximum"},
+			{"v1 materialized envelope", "/api/v1/iac/dead", `{"repo_id":"` + iacLiveDeadMatSlug + `","include_ambiguous":true}`, api.EnvelopeMIME, http.StatusOK, `"materialized_reachability"`},
+			{"v1 fallback envelope", "/api/v1/iac/dead", `{"repo_ids":["` + iacLiveDeadFBRepo + `"]}`, api.EnvelopeMIME, http.StatusOK, `"derived_candidate_analysis"`},
+		} {
+			rec := postDead(tc.path, tc.body, tc.accept)
+			if rec.Code != tc.wantCode || !strings.Contains(rec.Body.String(), tc.contains) {
+				t.Errorf("%s = %d %q, want %d containing %q", tc.name, rec.Code, rec.Body.String(), tc.wantCode, tc.contains)
+			}
+		}
+		if got := h.coreHits.Load(); got != 0 {
+			t.Errorf("core hits = %d after dead validation/v1/envelope serves, want 0", got)
+		}
+	})
+
 	t.Run("granted columns read and everything else is 42501", func(t *testing.T) {
 		granted := []string{
+			`SELECT content, relative_path, repo_id FROM content_files`,
+			`SELECT artifact_name, artifact_path, confidence, evidence, family, finding, generation_id, limitations, observed_at, reachability, repo_id, scope_id, updated_at FROM iac_reachability_rows`,
 			`SELECT data_type, entity_id, entity_name, generation_id, label, provider, relative_path, repo_id, resource_type FROM infra_resource_entities`,
 			`SELECT marker_name FROM infra_resource_entity_backfill_markers`,
 			`SELECT 1 FROM infra_resource_entity_dirty_repos`,
 			`SELECT fact_id, fact_kind, generation_id, is_tombstone, observed_at, payload, scope_id, source_system FROM fact_records`,
 			`SELECT generation_id, ingested_at, scope_id, status FROM scope_generations`,
-			// The role holds the findings union (findingsread.Grants), and
-			// the documentation family grants ingestion_scopes.payload. It
-			// is still dead-only for IaC (findingsread.IaCGrants omits it).
-			`SELECT payload FROM ingestion_scopes`,
+			`SELECT active_generation_id, payload, scope_id, scope_kind FROM ingestion_scopes`,
+			`SELECT * FROM iac_reachability_rows`,
 		}
 		denied := []string{
 			`SELECT environment FROM infra_resource_entities`,
@@ -98,16 +135,25 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 			`SELECT completed_at FROM infra_resource_entity_backfill_markers`,
 			`SELECT marked_at FROM infra_resource_entity_dirty_repos`,
 			`SELECT cursor FROM infra_resource_entity_reconcile_cursor`,
-			`SELECT count(*) FROM iac_reachability_rows`,
-			`SELECT count(*) FROM content_files`,
-			`SELECT scope_kind FROM ingestion_scopes`,
+			`SELECT artifact_type FROM content_files`,
+			`SELECT commit_sha FROM content_files`,
+			`SELECT content_hash FROM content_files`,
+			`SELECT content_lower FROM content_files`,
+			`SELECT language FROM content_files`,
+			`SELECT line_count FROM content_files`,
+			`SELECT * FROM content_files`,
+			`SELECT * FROM infra_resource_entities`,
+			`SELECT * FROM infra_resource_entity_backfill_markers`,
+			`SELECT * FROM infra_resource_entity_dirty_repos`,
 		}
 		for table, column := range map[string]string{
-			"infra_resource_entities": "entity_name", "infra_resource_entity_backfill_markers": "marker_name",
-			"infra_resource_entity_dirty_repos": "repo_id",
+			"infra_resource_entities":                "entity_name",
+			"infra_resource_entity_backfill_markers": "marker_name",
+			"infra_resource_entity_dirty_repos":      "repo_id",
+			"content_files":                          "content",
+			"iac_reachability_rows":                  "artifact_path",
 		} {
 			denied = append(denied,
-				`SELECT * FROM `+table,
 				`INSERT INTO `+table+` DEFAULT VALUES`,
 				`UPDATE `+table+` SET `+column+` = `+column,
 				`DELETE FROM `+table,
@@ -147,12 +193,14 @@ func TestIaCResourcesCombinedLive(t *testing.T) {
 	t.Run("flag off forwards to core", func(t *testing.T) {
 		before := h.coreHits.Load()
 		off, _ := h.boot(t, api.FindingsFlags{})
-		rec := iacLiveServe(t, db, off.handler, iacLiveTargets()[0])
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("flag OFF resources = %d %.300s, want the core stub's relayed 200", rec.Code, rec.Body.String())
-		}
-		if got := h.coreHits.Load(); got != before+1 {
-			t.Errorf("core hits = %d (was %d), want exactly one forward", got, before)
+		for i, tc := range []iacLiveTarget{iacLiveTargets()[0], iacLiveTargets()[len(iacLiveTargets())-1]} {
+			rec := iacLiveServe(t, db, off.handler, tc)
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
+				t.Errorf("flag OFF %s = %d %.300s, want the core stub's relayed 200", tc.name, rec.Code, rec.Body.String())
+			}
+			if got := h.coreHits.Load(); got != before+int64(i+1) {
+				t.Errorf("core hits = %d (was %d), want forward #%d", got, before, i+1)
+			}
 		}
 	})
 }
