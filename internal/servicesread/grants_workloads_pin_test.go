@@ -17,14 +17,14 @@ import (
 )
 
 const (
-	pinnedWorkloadsParentVersion    = "v0.0.0-20261205232949-4670f146b535"
-	pinnedWorkloadsCoreserveVersion = "v0.9.2"
+	pinnedWorkloadsParentVersion    = "v0.0.0-20261206054943-17d640193f8d"
+	pinnedWorkloadsCoreserveVersion = "v0.9.3"
 )
 
 // pinnedWorkloadsSources pins, by sha256, the 10 upstream workload handler,
 // helper, and additional SQL-bearing service/content sources censused in
 // docs/decisions/workloads-census.md at github.com/eshu-hq/eshu/go
-// v0.0.0-20261205232949-4670f146b535 (coreserve v0.9.2), complementing the
+// v0.0.0-20261206054943-17d640193f8d (coreserve v0.9.3), complementing the
 // 40 SQL-bearing enrichment/content/storage files pinned by grants_pin_test.go.
 var pinnedWorkloadsSources = map[string]string{
 	"internal/query/entity/workload_handlers.go":          "d56dac1d93f8c810898b2fd971f23d8983387acc7eeb289c7e67bbb9e3848157",
