@@ -7,8 +7,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
 const (
@@ -99,14 +97,14 @@ func (s *Server) serveCollectorExtractionReadinessLocal(w http.ResponseWriter, r
 
 func (s *Server) serveCollectorExtractionReadinessLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, route string) {
 	start := time.Now()
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
 		return
 	}
 	family := classifyFamily(r.URL.Path)
-	if !authorizeG2SharedKey(allScopes) {
+	if !s.unifiedAuth && !authorizeG2SharedKey(allScopes) {
 		if tel := s.telemetry; tel != nil {
 			tel.observeAuthorizer(family, decisionDeny)
 		}
@@ -127,7 +125,7 @@ func (s *Server) serveCollectorExtractionReadinessLocalAs(w http.ResponseWriter,
 			"eshu-api: local compute library is not configured for "+route)
 		s.fileCodeFlowLocalOutcome(r, sw, time.Since(start))
 	default:
-		localReq := r.WithContext(coreserve.ContextWithSharedAuthContext(r.Context()))
+		localReq := r.WithContext(s.withLegacySharedAuthContext(r.Context()))
 		s.serveBoundedLibrary(w, localReq, route, s.collectorExtractionReadiness.library)
 	}
 }

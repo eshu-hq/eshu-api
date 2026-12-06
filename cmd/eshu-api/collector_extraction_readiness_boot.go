@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 
@@ -61,7 +62,7 @@ func applyCollectorExtractionReadinessComputeWith(b *boot, srv *api.Server, gete
 	if profile := getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
 		return fmt.Errorf("eshu-api: collector extraction readiness compute: %s=%q in eshu-api's environment; the local lane answers as the production profile only (unset it or set production)", g2PureQueryProfileEnv, profile)
 	}
-	if apiKey == "" {
+	if !laneEnforcementConfigured(b.unifiedAuthBoot(), apiKey) {
 		log.Error("collector extraction readiness compute is on but there is no shared key; library slot remains nil",
 			"missing", "enforcement source (shared key)")
 		return nil
@@ -83,7 +84,12 @@ func applyCollectorExtractionReadinessComputeWith(b *boot, srv *api.Server, gete
 	if tel != nil {
 		instruments = tel.instruments
 	}
-	mux, err := collectorExtractionReadinessMuxBuilder(getenv, apiKey, instruments, log)
+	var mux http.Handler
+	if unified := b.unifiedAuthBoot(); unified != nil {
+		mux, err = buildG2PureMuxWithUnified(unified, getenv, apiKey, instruments, log)
+	} else {
+		mux, err = collectorExtractionReadinessMuxBuilder(getenv, apiKey, instruments, log)
+	}
 	if err != nil {
 		if owned {
 			tel.shutdown(context.Background())

@@ -53,7 +53,7 @@ func applyCodeDeadCodeCompute(srv *api.Server, getenv func(string) string, sourc
 		return nil
 	}
 	if handler := buildCodeDeadCodeHandler(stores); handler != nil {
-		srv.WithDeadCodeHandler(handler)
+		srv.WithDeadCodeHandler(wrapCoreAuthWithUnified(stores.unifiedAuth(), handler))
 	}
 	log.Info("code dead-code compute lane wired",
 		"flag", api.DeadCodeComputeEnvVar,

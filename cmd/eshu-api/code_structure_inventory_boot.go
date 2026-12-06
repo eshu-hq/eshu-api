@@ -63,7 +63,7 @@ func applyCodeStructureInventoryCompute(srv *api.Server, getenv func(string) str
 	if herr != nil {
 		return fmt.Errorf("eshu-api: code-structure inventory compute (%s): %w", api.CodeStructureInventoryComputeEnvVar, herr)
 	}
-	srv.WithCodeStructureInventoryHandler(handler)
+	srv.WithCodeStructureInventoryHandler(wrapCoreAuthWithUnified(stores.unifiedAuth(), handler))
 	if len(missing) > 0 {
 		log.Error("code-structure inventory compute is on but the lane is unconfigured",
 			"flag", api.CodeStructureInventoryComputeEnvVar,

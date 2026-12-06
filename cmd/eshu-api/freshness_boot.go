@@ -37,6 +37,10 @@ func freshnessGateGetenv(getenv func(string) string) func(string) string {
 // wires the PG-only Wave 2B freshness local-compute lane (#226, #227,
 // #228) with zero Neo4j dependencies.
 func applyFreshnessCompute(srv *api.Server, getenv func(string) string, apiKey string, source freshnessReaderSource, log *slog.Logger) error {
+	return applyFreshnessComputeUnified(srv, getenv, apiKey, source, nil, log)
+}
+
+func applyFreshnessComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, source freshnessReaderSource, unified *unifiedAuthBoot, log *slog.Logger) error {
 	if getenv == nil {
 		getenv = os.Getenv
 	}
@@ -52,7 +56,7 @@ func applyFreshnessCompute(srv *api.Server, getenv func(string) string, apiKey s
 		return fmt.Errorf("eshu-api: %s (%s=%q): freshness compute only supports the %s profile",
 			api.FreshnessComputeEnvVar, g2PureQueryProfileEnv, profile, freshnessQueryProfile)
 	}
-	if apiKey == "" {
+	if !laneEnforcementConfigured(unified, apiKey) {
 		log.Error("freshness compute is on but the lane is unconfigured",
 			"flag", api.FreshnessComputeEnvVar,
 			"missing", "enforcement source (shared key)")
@@ -68,7 +72,7 @@ func applyFreshnessCompute(srv *api.Server, getenv func(string) string, apiKey s
 			"flag", api.FreshnessComputeEnvVar,
 			"missing", strings.Join(missing, ", "))
 	} else {
-		mux, err := buildFreshnessMux(getenv, apiKey, reader.DB, reader.Instruments, log, api.FreshnessComputeEnvVar)
+		mux, err := buildFreshnessMuxUnified(unified, getenv, apiKey, reader.DB, reader.Instruments, log, api.FreshnessComputeEnvVar)
 		if err != nil {
 			return err
 		}
@@ -83,8 +87,8 @@ func applyFreshnessCompute(srv *api.Server, getenv func(string) string, apiKey s
 	return nil
 }
 
-func buildFreshnessMux(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+func buildFreshnessMuxUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		Getenv:                    freshnessGateGetenv(getenv),

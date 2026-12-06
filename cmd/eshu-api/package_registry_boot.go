@@ -123,7 +123,7 @@ func applyPackageRegistryCompute(srv *api.Server, getenv func(string) string, ap
 			"missing", strings.Join(missing, ", "))
 	}
 	if graphReady && dbReady {
-		mux, err := buildPackageRegistryMuxForFlag(scoped, getenv, apiKey, reader.DB, query, reader.Instruments, log, api.PackageRegistryComputeEnvVar)
+		mux, err := buildPackageRegistryMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, reader.DB, query, reader.Instruments, log, api.PackageRegistryComputeEnvVar)
 		if err != nil {
 			return err
 		}
@@ -155,10 +155,14 @@ func packageRegistryGateGetenv() func(string) string {
 // and DB must be present; the caller refuses to build otherwise.
 // flag names the lane in a build refusal.
 func buildPackageRegistryMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	return buildPackageRegistryMuxForFlagUnified(nil, scoped, getenv, apiKey, db, graph, instruments, log, flag)
+}
+
+func buildPackageRegistryMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	if db == nil || graph == nil {
 		return nil, fmt.Errorf("eshu-api: %s on: package registry library mux needs both the graph source and the reader pool", flag)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    packageRegistryGateGetenv(),

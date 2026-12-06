@@ -71,7 +71,7 @@ func applyServiceIntelligenceReportComputeWith(
 	if err != nil {
 		return err
 	}
-	if apiKey == "" {
+	if !laneEnforcementConfigured(b.unifiedAuthBoot(), apiKey) {
 		log.Error("service intelligence report compute is on but the lane is unconfigured",
 			"flag", api.ServiceIntelligenceReportComputeEnvVar,
 			"missing", "enforcement source (shared key)")
@@ -139,7 +139,7 @@ func applyServiceIntelligenceReportComputeWith(
 				srv.WithLibraryTracerProvider(tp)
 			}
 		}
-		srv.WithServiceIntelligenceReportLibrary(mux)
+		srv.WithServiceIntelligenceReportLibrary(wrapCoreAuthWithUnified(b.unifiedAuthBoot(), mux))
 	}
 
 	srv.WithServiceIntelligenceReportServicesDBReady(servicesDBReady).

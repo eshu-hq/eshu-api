@@ -5,6 +5,7 @@ package authwrite
 
 import (
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"sync/atomic"
@@ -30,6 +31,13 @@ type Pools struct {
 // connects on first use, so a primary outage cannot block API boot. An
 // empty Config opens nothing.
 func Open(cfg Config) (*Pools, error) {
+	return OpenWith(cfg, nil)
+}
+
+// OpenWith builds one pool per configured entry through adminwrite.OpenPinnedWith
+// so the boot can compose core's bounded connector around the pgx connector
+// while keeping the redacting ConnectError wrapper outermost.
+func OpenWith(cfg Config, connector func(driver.Connector) driver.Connector) (*Pools, error) {
 	p := &Pools{
 		dbs:      make(map[Pool]*sql.DB, len(cfg.entries)),
 		maxes:    make(map[Pool]int, len(cfg.entries)),
@@ -45,11 +53,16 @@ func Open(cfg Config) (*Pools, error) {
 		// connect, the background opener's included, so it is the one
 		// place a failure count can sit: dial, TLS, and login failures
 		// never reach a pgx connect hook.
-		p.dbs[pool] = adminwrite.OpenPinned(e.conn, pool.AppName(), e.maxConns, func(err error) error {
+		db, err := adminwrite.OpenPinnedWith(e.conn, pool.AppName(), e.maxConns, func(err error) error {
 			ce := newConnectError(pool, err)
 			p.connectFailed(pool, ce.reason)
 			return ce
-		})
+		}, connector)
+		if err != nil {
+			_ = p.Close()
+			return nil, err
+		}
+		p.dbs[pool] = db
 		p.maxes[pool] = e.maxConns
 	}
 	return p, nil

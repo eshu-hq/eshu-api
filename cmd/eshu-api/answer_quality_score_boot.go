@@ -55,7 +55,7 @@ func wireAnswerQualityScoreLaneWith(deps waveLaneBootDeps, mount answerQualitySc
 		return nil, nil, fmt.Errorf("%s=%q in eshu-api's environment; answer quality score answers as the production profile only (unset it or set production)",
 			g2PureQueryProfileEnv, profile)
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	mux := http.NewServeMux()
@@ -70,5 +70,5 @@ func wireAnswerQualityScoreLaneWith(deps waveLaneBootDeps, mount answerQualitySc
 		deps.Server.WithMetricsAppender(tel.writeMetrics)
 		tel.installGlobals()
 	}
-	return reportBundleV1AliasHandler(mux), nil, nil
+	return reportBundleV1AliasHandler(wrapCoreAuthWithUnified(deps.unifiedAuth(), mux)), nil, nil
 }

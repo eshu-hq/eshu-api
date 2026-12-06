@@ -94,7 +94,7 @@ func codeSecretsLaneHandler(source codeStoresSource) (http.Handler, []string, er
 	if handler == nil {
 		return nil, append(missing, "code secrets handler (mount returned none)"), nil
 	}
-	return handler, missing, nil
+	return wrapCoreAuthWithUnified(stores.unifiedAuth(), handler), missing, nil
 }
 
 // buildCodeSecretsHandler mounts core's hardcoded-secrets route

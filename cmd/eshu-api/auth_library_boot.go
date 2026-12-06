@@ -31,6 +31,10 @@ type libraryAuth struct {
 	// CoreServeDeps.Governance, loaded the way core-api loads it. It
 	// must never be left zero: the zero value admits all-scope bearers.
 	governance coreserve.GovernanceStatusConfig
+	// cookieSecure and bootstrapMode capture the validated auth wiring settings
+	// so every unified-auth compute lane reuses the identical values.
+	cookieSecure  coreserve.CookieSecureMode
+	bootstrapMode string
 	// telemetry is the OTEL providers and the Instruments the wiring
 	// was built with (issue #513). The drain shuts it down first.
 	telemetry *telemetry
@@ -92,6 +96,8 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 	if !authCompute {
 		return nil, nil
 	}
+	unified := api.UnifiedAuthEnabled(getenv)
+	srv.WithUnifiedAuth(unified)
 	mode, err := api.BootstrapModeFromEnv(getenv)
 	if err != nil {
 		return nil, err
@@ -195,13 +201,16 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 		return nil, fmt.Errorf("eshu-api: %s on: library auth wiring: %w", api.AuthComputeEnvVar, err)
 	}
 	lib := &libraryAuth{
-		wiring:     wiring,
-		governance: coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
-		telemetry:  tel,
+		wiring:        wiring,
+		governance:    coreserve.GovernanceStatusConfigFromEnv(getenv, apiKey != ""),
+		cookieSecure:  cookieSecure,
+		bootstrapMode: bootstrapMode,
+		telemetry:     tel,
 	}
 	in := authLibraryInputs{
 		getenv:        getenv,
 		apiKey:        apiKey,
+		unifiedAuth:   api.UnifiedAuthEnabled(getenv),
 		cookieSecure:  cookieSecure,
 		bootstrapMode: bootstrapMode,
 		pools:         pools,

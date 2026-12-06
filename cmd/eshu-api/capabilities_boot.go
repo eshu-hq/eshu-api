@@ -63,7 +63,7 @@ func applyCapabilitiesCompute(srv *api.Server, getenv func(string) string, apiKe
 			"missing", "enforcement source (shared key or "+scopedTokensFileEnv+")")
 		return nil
 	}
-	mux, err := buildCapabilitiesMux(scoped, getenv, apiKey, log)
+	mux, err := buildCapabilitiesMuxUnified(chains.unifiedAuth(), scoped, getenv, apiKey, log)
 	if err != nil {
 		return err
 	}
@@ -74,12 +74,12 @@ func applyCapabilitiesCompute(srv *api.Server, getenv func(string) string, apiKe
 	return nil
 }
 
-// buildCapabilitiesMux builds the store-free capabilities coreserve
+// buildCapabilitiesMuxUnified builds the store-free capabilities coreserve
 // mux: DB, Graph, and GovernanceAudit stay nil, Getenv is an explicit
 // empty allowlist, Profile is pinned to production, and credentials
-// judge through the shared scoped-token chain.
-func buildCapabilitiesMux(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, log *slog.Logger) (http.Handler, error) {
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+// judge through the shared scoped-token / unified-auth chain.
+func buildCapabilitiesMuxUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, log *slog.Logger) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
 		Getenv:                    func(string) string { return "" },

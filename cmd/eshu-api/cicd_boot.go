@@ -31,6 +31,10 @@ const cicdQueryProfile = coreserve.QueryProfile("production")
 // applyCICDCompute reads ESHU_API_CICD_COMPUTE once at boot and wires the
 // lane inside applyWave5Lanes.
 func applyCICDCompute(srv *api.Server, getenv func(string) string, apiKey string, source cicdReaderSource, log *slog.Logger) error {
+	return applyCICDComputeUnified(srv, getenv, apiKey, source, nil, log)
+}
+
+func applyCICDComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, source cicdReaderSource, unified *unifiedAuthBoot, log *slog.Logger) error {
 	on := api.CICDComputeEnabled(getenv)
 	srv.WithCICDCompute(on)
 	if !on {
@@ -45,7 +49,7 @@ func applyCICDCompute(srv *api.Server, getenv func(string) string, apiKey string
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if apiKey == "" {
+	if !laneEnforcementConfigured(unified, apiKey) {
 		log.Error("cicd compute is on but the lane is unconfigured",
 			"flag", api.CICDComputeEnvVar,
 			"missing", "enforcement source (shared key)")
@@ -62,7 +66,7 @@ func applyCICDCompute(srv *api.Server, getenv func(string) string, apiKey string
 			"missing", strings.Join(missing, ", "))
 	}
 	if dbReady {
-		mux, err := buildCICDMuxForFlag(getenv, apiKey, reader.DB, reader.Instruments, log, api.CICDComputeEnvVar)
+		mux, err := buildCICDMuxForFlagUnified(unified, getenv, apiKey, reader.DB, reader.Instruments, log, api.CICDComputeEnvVar)
 		if err != nil {
 			return err
 		}
@@ -85,10 +89,14 @@ func cicdGateGetenv() func(string) string {
 }
 
 func buildCICDMuxForFlag(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	return buildCICDMuxForFlagUnified(nil, getenv, apiKey, db, instruments, log, flag)
+}
+
+func buildCICDMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	if db == nil {
 		return nil, fmt.Errorf("eshu-api: %s on: cicd library mux needs the reader pool", flag)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		Getenv:                    cicdGateGetenv(),

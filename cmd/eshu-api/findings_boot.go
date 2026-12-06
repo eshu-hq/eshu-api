@@ -133,7 +133,7 @@ func applyFindingsCompute(srv *api.Server, getenv func(string) string, apiKey st
 	} else {
 		db, instruments = reader.DB, reader.Instruments
 	}
-	mux, err := buildFindingsMuxForFlag(scoped, getenv, apiKey, db, query, instruments, log, flag)
+	mux, err := buildFindingsMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, db, query, instruments, log, flag)
 	if err != nil {
 		return err
 	}
@@ -262,7 +262,11 @@ func findingsGateGetenv(getenv func(string) string) func(string) string {
 // Governance from the unfiltered getenv like the siblings,
 // GovernanceAudit explicitly nil. flag names the lane in a refusal.
 func buildFindingsMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	return buildFindingsMuxForFlagUnified(nil, scoped, getenv, apiKey, db, graph, instruments, log, flag)
+}
+
+func buildFindingsMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    findingsGateGetenv(getenv),

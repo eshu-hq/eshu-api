@@ -34,6 +34,13 @@ type waveLaneBootDeps struct {
 	buildTelemetry func(func(string) string, *slog.Logger) (*telemetry, error)
 }
 
+func (d waveLaneBootDeps) unifiedAuth() *unifiedAuthBoot {
+	if d.Boot == nil {
+		return nil
+	}
+	return d.Boot.unifiedAuth
+}
+
 func contentReaderPerReplicaConns(b *boot) int {
 	if b == nil || b.contentReader == nil || b.contentReader.db == nil {
 		return 0

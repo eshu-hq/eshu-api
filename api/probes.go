@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"time"
@@ -95,16 +96,25 @@ func (s *Server) readyDialAddress() (string, bool) {
 	return net.JoinHostPort(host, port), true
 }
 
-// checkReady reports whether the relay can currently reach its core:
-// an open TCP connection within readyProbeTimeout. The dial stays at
+// checkReadyContext reports whether the relay can currently reach its core:
+// an open TCP connection within readyProbeTimeout (or runs localReadyCheck
+// when unifiedAuth is active with no core origin). The dial stays at
 // the transport layer on purpose — no TLS handshake, no credential,
 // no core route — so a bare listener reads ready and only a truly
 // unreachable origin reads not-ready. The reason is empty when ready
 // and otherwise the closed relay-failure reason, so the probe body
 // and the readiness metric share one vocabulary with the relay lane.
-func (s *Server) checkReady() (bool, string) {
+func (s *Server) checkReadyContext(ctx context.Context) (bool, string) {
 	if s.draining.Load() {
 		return false, reasonDraining
+	}
+	if s.core == nil && s.unifiedAuth {
+		if s.localReadyCheck != nil {
+			if err := s.localReadyCheck(ctx); err != nil {
+				return false, dispatchFailureReason(err)
+			}
+		}
+		return true, ""
 	}
 	addr, ok := s.readyDialAddress()
 	if !ok {
@@ -127,8 +137,8 @@ func (s *Server) checkReady() (bool, string) {
 // /api/* would only answer the local 503. Every verdict files the
 // readiness counter (see telemetry.go) so an operator can see why the
 // probe failed without reading the probe body.
-func (s *Server) ready(w http.ResponseWriter, _ *http.Request) {
-	ok, reason := s.checkReady()
+func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
+	ok, reason := s.checkReadyContext(r.Context())
 	if tel := s.telemetry; tel != nil {
 		result, metricReason := readinessReady, readinessReasonNone
 		if !ok {

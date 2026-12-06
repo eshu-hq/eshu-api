@@ -225,14 +225,14 @@ func (s *Server) serveImpactBlastRadiusLocal(w http.ResponseWriter, r *http.Requ
 // actually written.
 func (s *Server) serveImpactLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, needsDB bool) {
 	start := time.Now()
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
 		return
 	}
 	family := classifyFamily(r.URL.Path)
-	if !authorizeImpactSharedKey(allScopes) {
+	if !s.unifiedAuth && !authorizeImpactSharedKey(allScopes) {
 		if tel := s.telemetry; tel != nil {
 			tel.observeAuthorizer(family, decisionDeny)
 		}

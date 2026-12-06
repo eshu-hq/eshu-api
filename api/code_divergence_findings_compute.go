@@ -171,14 +171,14 @@ func (s *Server) serveCodeDivergenceFindingsLocal(w http.ResponseWriter, r *http
 // 503.
 func (s *Server) serveCodeDivergenceFindingsLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	start := time.Now()
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
 		return
 	}
 	family := classifyFamily(r.URL.Path)
-	if !authorizeCodeDivergenceSharedKey(allScopes) {
+	if !s.unifiedAuth && !authorizeCodeDivergenceSharedKey(allScopes) {
 		if tel := s.telemetry; tel != nil {
 			tel.observeAuthorizer(family, decisionDeny)
 		}
@@ -200,7 +200,7 @@ func (s *Server) serveCodeDivergenceFindingsLocalAs(w http.ResponseWriter, r *ht
 	defer cancel()
 	sw := &codeFlowLocalStatusWriter{ResponseWriter: w}
 	s.callLocalWithPanicRecovery(sw, r, &sw.status, func() {
-		s.codeDivergenceFindingsHandler.ServeHTTP(sw, r.WithContext(coreserve.ContextWithSharedAuthContext(ctx)))
+		s.codeDivergenceFindingsHandler.ServeHTTP(sw, r.WithContext(s.withLegacySharedAuthContext(ctx)))
 	})
 	if sw.status == 0 && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// The library returned without writing after the request

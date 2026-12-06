@@ -191,6 +191,10 @@ func applyAskCompute(srv *api.Server, getenv func(string) string, apiKey string,
 //     (defaulting to coreserve.BuildAsk only when builder is nil) if built
 //     is nil.
 func applyAskComputeBuilt(srv *api.Server, getenv func(string) string, apiKey string, built *askBootBuild, builder func(coreserve.AskDeps) coreserve.AskResult, log *slog.Logger) *deferredHandler {
+	return applyAskComputeBuiltUnified(srv, getenv, apiKey, built, builder, nil, log)
+}
+
+func applyAskComputeBuiltUnified(srv *api.Server, getenv func(string) string, apiKey string, built *askBootBuild, builder func(coreserve.AskDeps) coreserve.AskResult, unified *unifiedAuthBoot, log *slog.Logger) *deferredHandler {
 	on := api.AskComputeEnabled(getenv)
 	srv.WithAskCompute(on)
 	if !on {
@@ -202,7 +206,7 @@ func applyAskComputeBuilt(srv *api.Server, getenv func(string) string, apiKey st
 	if built == nil || !built.built {
 		built = buildAskDirect(getenv, apiKey, log, builder)
 	}
-	srv.WithAskHandler(built.result.Handler)
+	srv.WithAskHandler(wrapCoreAuthWithUnified(unified, built.result.Handler))
 	log.Info("ask compute lane wired",
 		"flag", api.AskComputeEnvVar,
 		"adapter_ready", built.result.AdapterReady(),

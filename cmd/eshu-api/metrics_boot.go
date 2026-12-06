@@ -57,6 +57,7 @@ const (
 )
 
 type metricsMuxConfig struct {
+	unified     *unifiedAuthBoot
 	getenv      func(string) string
 	apiKey      string
 	source      coreserve.MetricsTimeSeriesSource
@@ -67,6 +68,7 @@ type metricsMuxConfig struct {
 type metricsReaderRuntime struct {
 	b              *boot
 	srv            *api.Server
+	unified        *unifiedAuthBoot
 	getenv         func(string) string
 	apiKey         string
 	log            *slog.Logger
@@ -92,6 +94,7 @@ func newMetricsReaderRuntime(deps waveLaneBootDeps) *metricsReaderRuntime {
 	return &metricsReaderRuntime{
 		b:              b,
 		srv:            deps.Server,
+		unified:        deps.unifiedAuth(),
 		getenv:         getenv,
 		apiKey:         deps.APIKey,
 		log:            log,
@@ -114,7 +117,7 @@ func (rt *metricsReaderRuntime) wire() (http.Handler, []string, error) {
 		return nil, nil, fmt.Errorf("metrics compute: %s=%q in eshu-api's environment; the metrics lane answers as the %s profile only (unset it or set %s)",
 			contentQueryProfileEnv, profile, metricsQueryProfile, metricsQueryProfile)
 	}
-	if rt.apiKey == "" {
+	if !laneEnforcementConfigured(rt.unified, rt.apiKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 
@@ -146,6 +149,7 @@ func (rt *metricsReaderRuntime) wire() (http.Handler, []string, error) {
 	}
 
 	mux, err := rt.buildMux(metricsMuxConfig{
+		unified:     rt.unified,
 		getenv:      rt.getenv,
 		apiKey:      rt.apiKey,
 		source:      src,
@@ -197,7 +201,7 @@ func newMetricsHTTPClient() (*http.Client, func()) {
 }
 
 func buildMetricsMux(cfg metricsMuxConfig) (http.Handler, error) {
-	return coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	return newCoreServeMuxWithUnified(cfg.unified, coreserve.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     nil,
 		Metrics:                   cfg.source,

@@ -84,7 +84,7 @@ func applySupplyChainSuppressionCompute(srv *api.Server, getenv func(string) str
 			"request_budget_ms", api.SupplyChainRequestBudget.Milliseconds())
 		return nil
 	}
-	mux, err := buildSupplyChainMuxForFlag(scoped, getenv, apiKey, writer.DB, writer.Instruments, log, api.SupplyChainSuppressionComputeEnvVar)
+	mux, err := buildSupplyChainMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, writer.DB, writer.Instruments, log, api.SupplyChainSuppressionComputeEnvVar)
 	if err != nil {
 		return err
 	}

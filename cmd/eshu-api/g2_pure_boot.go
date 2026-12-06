@@ -66,7 +66,7 @@ func applyG2PureComputeWith(b *boot, srv *api.Server, getenv func(string) string
 	if profile := getenv(g2PureQueryProfileEnv); !g2PureQueryProfileValid(profile) {
 		return fmt.Errorf("eshu-api: g2 storeless compute: %s=%q in eshu-api's environment; the local lane answers as the production profile only (unset it or set production)", g2PureQueryProfileEnv, profile)
 	}
-	if apiKey == "" {
+	if !laneEnforcementConfigured(b.unifiedAuthBoot(), apiKey) {
 		log.Error("g2 storeless compute is on but there is no shared key; both library slots remain nil",
 			"missing", "enforcement source (shared key)")
 		return nil
@@ -79,7 +79,7 @@ func applyG2PureComputeWith(b *boot, srv *api.Server, getenv func(string) string
 	if tel != nil {
 		instruments = tel.instruments
 	}
-	mux, err := buildG2PureMuxWithInstruments(getenv, apiKey, instruments, log)
+	mux, err := buildG2PureMuxWithUnified(b.unifiedAuthBoot(), getenv, apiKey, instruments, log)
 	if err != nil {
 		if owned {
 			tel.shutdown(context.Background())
@@ -285,5 +285,9 @@ func buildG2PureMux(getenv func(string) string, apiKey string, log *slog.Logger)
 }
 
 func buildG2PureMuxWithInstruments(getenv func(string) string, apiKey string, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
-	return coreserve.NewCoreServeMux(g2PureMuxDepsWithInstruments(getenv, apiKey, instruments, log))
+	return buildG2PureMuxWithUnified(nil, getenv, apiKey, instruments, log)
+}
+
+func buildG2PureMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	return newCoreServeMuxWithUnified(unified, g2PureMuxDepsWithInstruments(getenv, apiKey, instruments, log))
 }

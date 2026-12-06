@@ -35,14 +35,27 @@ type (
 // GET /api/v0/semantic/code-hints (#274). It reuses b.findingsReader
 // lazily with +0 grants and +0 poolbudget terms.
 func wireSemanticCodeHintsCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireSemanticComputeWith(deps, findingsLaneReader, buildSemanticMux)
+	return wireSemanticComputeWith(deps, findingsLaneReader, semanticMuxBuilderWithUnified(deps.unifiedAuth()))
 }
 
 // wireSemanticDocumentationObservationsCompute is the Wave 2 lane wirer
 // for GET /api/v0/semantic/documentation-observations (#275). It shares
 // b.findingsReader lazily with findings lanes and code-hints.
 func wireSemanticDocumentationObservationsCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireSemanticComputeWith(deps, findingsLaneReader, buildSemanticMux)
+	return wireSemanticComputeWith(deps, findingsLaneReader, semanticMuxBuilderWithUnified(deps.unifiedAuth()))
+}
+
+func semanticMuxBuilderWithUnified(unified *unifiedAuthBoot) semanticMuxBuildFn {
+	if unified == nil {
+		return buildSemanticMux
+	}
+	return func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+		mux, err := newCoreServeMuxWithUnified(unified, semanticMuxDeps(getenv, apiKey, db, instruments, log))
+		if err != nil {
+			return nil, fmt.Errorf("semantic evidence library mux: %w", err)
+		}
+		return semanticV1RewriteHandler(mux), nil
+	}
 }
 
 func wireSemanticComputeWith(deps waveLaneBootDeps, readFn semanticReadFn, buildMux semanticMuxBuildFn) (http.Handler, []string, error) {
@@ -56,7 +69,7 @@ func wireSemanticComputeWith(deps waveLaneBootDeps, readFn semanticReadFn, build
 		return nil, nil, fmt.Errorf("%s=%q in eshu-api's environment; the semantic evidence lanes answer as the production profile only (unset it or set production)",
 			semanticQueryEnv, profile)
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 

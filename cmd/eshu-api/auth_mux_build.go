@@ -56,6 +56,7 @@ const authLibraryBuildTimeout = 30 * time.Second
 type authLibraryInputs struct {
 	getenv        func(string) string
 	apiKey        string
+	unifiedAuth   bool
 	cookieSecure  coreserve.CookieSecureMode
 	bootstrapMode string
 	pools         *authwrite.Pools
@@ -239,5 +240,8 @@ const noEnforcementReason = "the library has no auth enforcement source (an empt
 // build the chain over; the OIDC bearer source cannot count, because the
 // boot refuses ESHU_AUTH_RESOURCE_URI whenever both G2 pools are set.
 func noEnforcementSource(in authLibraryInputs) bool {
+	if in.unifiedAuth && strings.TrimSpace(in.getenv(oidcBearerAudienceEnv)) != "" {
+		return false
+	}
 	return in.apiKey == "" && strings.TrimSpace(in.getenv(scopedTokensFileEnv)) == ""
 }

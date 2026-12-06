@@ -86,10 +86,14 @@ func buildAuthG2(lib *libraryAuth, in authLibraryInputs) error {
 			absent = append(absent, apiKeyEnvVar)
 			reason += " and " + noEnforcementReason
 		}
+		if in.unifiedAuth {
+			return fmt.Errorf("eshu-api: %s on requires both %s and %s (%s)",
+				api.UnifiedAuthEnvVar, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv, strings.Join(absent, ", "))
+		}
 		warnAuthG2Unmounted(in.log, reason, absent)
 		return nil
 	}
-	if strings.TrimSpace(in.getenv(oidcBearerAudienceEnv)) != "" {
+	if !in.unifiedAuth && strings.TrimSpace(in.getenv(oidcBearerAudienceEnv)) != "" {
 		return fmt.Errorf("eshu-api: %s on: %s cannot be set while %s and %s are set: OIDC bearer resolution stays dark until its own wave; unset it",
 			api.AuthComputeEnvVar, oidcBearerAudienceEnv, authwrite.SessionDSNEnv, authwrite.AuditDSNEnv)
 	}
@@ -102,6 +106,10 @@ func buildAuthG2(lib *libraryAuth, in authLibraryInputs) error {
 	// enforcement source the chain is nil. Never widen access on the flip:
 	// leave G2 unmounted.
 	if chain == nil {
+		if in.unifiedAuth {
+			return fmt.Errorf("eshu-api: %s on: %s (%s, %s, or %s)",
+				api.UnifiedAuthEnvVar, noEnforcementReason, apiKeyEnvVar, scopedTokensFileEnv, oidcBearerAudienceEnv)
+		}
 		warnAuthG2Unmounted(in.log, noEnforcementReason, []string{apiKeyEnvVar})
 		return nil
 	}

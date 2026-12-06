@@ -146,6 +146,10 @@ func (s *Server) serveContentSearchTerminated(w http.ResponseWriter, r *http.Req
 // gate: no public carve-out exists in this lane.
 func (s *Server) contentSearchReadGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.unifiedAuth {
+			s.serveUnifiedGate(w, r, next)
+			return
+		}
 		if s.apiKey == "" {
 			WriteUnauthorized(w, r)
 			return

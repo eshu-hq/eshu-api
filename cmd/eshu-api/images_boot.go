@@ -71,8 +71,14 @@ var (
 )
 
 func imagesRuntimeFor(deps waveLaneBootDeps) *imagesLaneRuntime {
+	builder := buildImagesMux
+	if unified := deps.unifiedAuth(); unified != nil {
+		builder = func(getenv func(string) string, apiKey string, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+			return buildImagesMuxWithUnified(unified, getenv, apiKey, graph, instruments, log)
+		}
+	}
 	if deps.Boot == nil {
-		return &imagesLaneRuntime{buildMux: buildImagesMux}
+		return &imagesLaneRuntime{buildMux: builder}
 	}
 	wp := weak.Make(deps.Boot)
 	imagesBootMu.Lock()
@@ -80,7 +86,7 @@ func imagesRuntimeFor(deps waveLaneBootDeps) *imagesLaneRuntime {
 	if rt, ok := imagesBootCache[wp]; ok {
 		return rt
 	}
-	rt := &imagesLaneRuntime{buildMux: buildImagesMux}
+	rt := &imagesLaneRuntime{buildMux: builder}
 	imagesBootCache[wp] = rt
 	runtime.AddCleanup(deps.Boot, func(key weak.Pointer[boot]) {
 		imagesBootMu.Lock()
@@ -111,7 +117,7 @@ func wireImagesCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
 		return nil, nil, fmt.Errorf("%s=%q is unsupported; leave blank or set %q",
 			g2PureQueryProfileEnv, strings.TrimSpace(profile), imagesQueryProfile)
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	if deps.Graph == nil {
@@ -189,10 +195,14 @@ func (rt *imagesLaneRuntime) resolveMux(getenv func(string) string, apiKey strin
 func imagesGateGetenv(string) string { return "" }
 
 func buildImagesMux(getenv func(string) string, apiKey string, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	return buildImagesMuxWithUnified(nil, getenv, apiKey, graph, instruments, log)
+}
+
+func buildImagesMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
 	if graph == nil {
 		return nil, fmt.Errorf("images library mux requires a graph runner")
 	}
-	mux, err := coreserve.NewCoreServeMux(imagesMuxDeps(getenv, apiKey, graph, instruments, log))
+	mux, err := newCoreServeMuxWithUnified(unified, imagesMuxDeps(getenv, apiKey, graph, instruments, log))
 	if err != nil {
 		return nil, fmt.Errorf("images library mux: %w", err)
 	}

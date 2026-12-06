@@ -7,6 +7,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -100,7 +101,7 @@ func runWith(args []string, logOut *slog.Logger, listen func(network, address st
 	// The key travels by environment only, never by flag, so it stays out
 	// of the process table. Empty fails closed at the auth gate.
 	key := os.Getenv(apiKeyEnvVar)
-	if *coreBaseURL == "" {
+	if *coreBaseURL == "" && !api.UnifiedAuthEnabled(os.Getenv) {
 		return fmt.Errorf("eshu-api: --core-base-url is required")
 	}
 	// The drain plan loads before any pool opens, so a bad value
@@ -154,8 +155,14 @@ func buildServer(addr string, handler http.Handler) *http.Server {
 	}
 }
 
+func initDefaultLogger(w io.Writer) *slog.Logger {
+	logger := slog.New(slog.NewJSONHandler(w, nil))
+	slog.SetDefault(logger)
+	return logger
+}
+
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	logger := initDefaultLogger(os.Stdout)
 	if err := run(os.Args[1:], logger); err != nil {
 		logger.Error("eshu-api exited", "error", err)
 		os.Exit(1)

@@ -87,7 +87,7 @@ func applyCompareCompute(srv *api.Server, getenv func(string) string, apiKey str
 			"missing", strings.Join(missing, ", "))
 	}
 	if graphReady && dbReady {
-		mux, err := buildCompareMuxForFlag(scoped, getenv, apiKey, reader.DB, query, reader.Instruments, log, api.CompareComputeEnvVar)
+		mux, err := buildCompareMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, reader.DB, query, reader.Instruments, log, api.CompareComputeEnvVar)
 		if err != nil {
 			return err
 		}
@@ -110,10 +110,14 @@ func compareGateGetenv() func(string) string {
 }
 
 func buildCompareMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	return buildCompareMuxForFlagUnified(nil, scoped, getenv, apiKey, db, graph, instruments, log, flag)
+}
+
+func buildCompareMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	if db == nil || graph == nil {
 		return nil, fmt.Errorf("eshu-api: %s on: compare library mux needs both the graph source and the reader pool", flag)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    compareGateGetenv(),

@@ -121,13 +121,13 @@ func (s *Server) serveAdminCollectorAcksLocal(w http.ResponseWriter, r *http.Req
 // answer actually written.
 func (s *Server) serveAdminCollectorAcksLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	start := time.Now()
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")
 		return
 	}
-	allowed := authorizeD3SharedKey(allScopes)
+	allowed := s.unifiedAuth || authorizeD3SharedKey(allScopes)
 	if tel := s.telemetry; tel != nil {
 		decision := decisionAllow
 		if !allowed {

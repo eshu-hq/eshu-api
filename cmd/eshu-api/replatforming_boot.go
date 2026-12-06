@@ -34,6 +34,10 @@ func replatformingLaneReader(source replatformingReaderSource) (*replatformingRe
 // flag-ON calls answer the local 503 with zero core contact and never
 // hit coreserve's nil-DB panic.
 func applyReplatformingCompute(srv *api.Server, getenv func(string) string, apiKey string, source replatformingReaderSource, log *slog.Logger) error {
+	return applyReplatformingComputeUnified(srv, getenv, apiKey, source, nil, log)
+}
+
+func applyReplatformingComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, source replatformingReaderSource, unified *unifiedAuthBoot, log *slog.Logger) error {
 	on := api.ReplatformingComputeEnabled(getenv)
 	srv.WithReplatformingCompute(on)
 	if !on {
@@ -48,7 +52,7 @@ func applyReplatformingCompute(srv *api.Server, getenv func(string) string, apiK
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	if apiKey == "" {
+	if !laneEnforcementConfigured(unified, apiKey) {
 		log.Error("replatforming compute is on but the lane is unconfigured",
 			"flag", api.ReplatformingComputeEnvVar,
 			"missing", "enforcement source (shared key)")
@@ -68,7 +72,7 @@ func applyReplatformingCompute(srv *api.Server, getenv func(string) string, apiK
 			"missing", strings.Join(missing, ", "))
 	}
 	if dbReady {
-		mux, err := buildReplatformingMuxForFlag(getenv, apiKey, reader.DB, reader.Instruments, log, api.ReplatformingComputeEnvVar)
+		mux, err := buildReplatformingMuxForFlagUnified(unified, getenv, apiKey, reader.DB, reader.Instruments, log, api.ReplatformingComputeEnvVar)
 		if err != nil {
 			return err
 		}
@@ -91,10 +95,14 @@ func replatformingGateGetenv() func(string) string {
 }
 
 func buildReplatformingMuxForFlag(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	return buildReplatformingMuxForFlagUnified(nil, getenv, apiKey, db, instruments, log, flag)
+}
+
+func buildReplatformingMuxForFlagUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	if db == nil {
 		return nil, fmt.Errorf("eshu-api: %s on: replatforming library mux needs the reader pool", flag)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		Getenv:                    replatformingGateGetenv(),

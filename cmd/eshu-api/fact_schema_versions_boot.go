@@ -116,7 +116,7 @@ func buildFactSchemaVersionsLane(deps waveLaneBootDeps, buildMux factSchemaVersi
 		return nil, nil, fmt.Errorf("fact schema versions compute: %s=%q in eshu-api's environment; the local lane answers as the %s profile only (unset it or set %s)",
 			g2PureQueryProfileEnv, profile, factSchemaVersionsQueryProfile, factSchemaVersionsQueryProfile)
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	deps.Getenv = getenv
@@ -129,7 +129,7 @@ func buildFactSchemaVersionsLane(deps waveLaneBootDeps, buildMux factSchemaVersi
 	if tel != nil {
 		instruments = tel.instruments
 	}
-	mux, err := buildMux(factSchemaVersionsMuxDeps(getenv, deps.APIKey, instruments, log))
+	mux, err := newUnifiedMuxBuilder(deps.unifiedAuth(), buildMux)(factSchemaVersionsMuxDeps(getenv, deps.APIKey, instruments, log))
 	if err != nil {
 		if owned && deps.Boot == nil && tel != nil && tel.providers != nil {
 			tel.shutdown(context.Background())

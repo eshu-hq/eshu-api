@@ -108,6 +108,10 @@ func (s *Server) serveD6TerminatedAs(w http.ResponseWriter, r *http.Request, all
 // contact. An empty configured key fails closed like RequireAuth.
 func (s *Server) d6ReadGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.unifiedAuth {
+			s.serveUnifiedGate(w, r, next)
+			return
+		}
 		if s.apiKey == "" {
 			WriteUnauthorized(w, r)
 			return

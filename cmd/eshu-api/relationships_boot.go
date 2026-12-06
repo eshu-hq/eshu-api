@@ -85,7 +85,7 @@ func wireRelationshipsCompute(deps waveLaneBootDeps) (http.Handler, []string, er
 		return nil, nil, fmt.Errorf("%s=%q is unsupported; leave blank or set %q",
 			g2PureQueryProfileEnv, strings.TrimSpace(profile), relationshipsQueryProfile)
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	if deps.Graph == nil {
@@ -120,7 +120,7 @@ func wireRelationshipsCompute(deps waveLaneBootDeps) (http.Handler, []string, er
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(deps.unifiedAuth(), coreserve.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     runner,
 		GraphBackend:              relationshipsGraphBackend,

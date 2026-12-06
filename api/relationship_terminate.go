@@ -115,6 +115,10 @@ func (s *Server) serveRelationshipTerminated(w http.ResponseWriter, r *http.Requ
 // authed in this gate: no public carve-out exists in this lane.
 func (s *Server) relationshipReadGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.unifiedAuth {
+			s.serveUnifiedGate(w, r, next)
+			return
+		}
 		if s.apiKey == "" {
 			WriteUnauthorized(w, r)
 			return

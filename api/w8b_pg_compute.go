@@ -41,13 +41,13 @@ func parseW8bComputeFlag(getenv func(string) string, envVar string) bool {
 }
 
 func (s *Server) serveW8bPGLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, cfg w8bPGConfig) {
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 		writeBackendUnavailable(w, r, "upstream core is unconfigured", reasonUnconfigured)
 		return
 	}
 	family := classifyFamily(r.URL.Path)
-	if !authorizeW8bNarrowSharedKey(allScopes) {
+	if !s.unifiedAuth && !authorizeW8bNarrowSharedKey(allScopes) {
 		if s.telemetry != nil {
 			s.telemetry.observeAuthorizer(family, decisionDeny)
 		}

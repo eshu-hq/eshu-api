@@ -104,7 +104,7 @@ type publicSignInPolicyReader interface {
 // answered.
 func (s *Server) servePublicSignInPolicyLocal(w http.ResponseWriter, r *http.Request) {
 	entryStart := time.Now()
-	if s.core == nil {
+	if s.coreMissingForLocal() {
 		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
 			"eshu-api: core origin is not configured; no core routes are served")

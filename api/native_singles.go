@@ -23,11 +23,11 @@ func (s *Server) registerNativeSingles(mux *http.ServeMux) {
 	// trailing-slash twin to the suppression-only writer library mux
 	// — no other registration resolves to that mux (guard test in
 	// api/supplychain_suppression_compute_test.go).
-	mux.Handle(suppressionRoute, s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.serveSuppressionRouted))))
+	mux.Handle(suppressionRoute, s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.serveSuppressionRouted))))
 	// The trailing-slash spelling is the same upsert (core mounts the
 	// exact path and decides; dest keeps both spellings on the native
 	// route so the family is never split across dispatch paths).
-	mux.Handle(suppressionRoute+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.serveSuppressionRouted))))
+	mux.Handle(suppressionRoute+"/", s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.serveSuppressionRouted))))
 	// Native dispatch, SignInPolicyMutations (W7 writers): the admin
 	// sign-in policy PATCH terminates natively behind the family
 	// credential-class gate (see api/signin.go): shared-key callers
@@ -47,14 +47,14 @@ func (s *Server) registerNativeSingles(mux *http.ServeMux) {
 	// AllScopes authorizer, ahead of the generic proxy. The trailing
 	// slash stays on the native route for the same never-split reason;
 	// every other family still crosses the byte-relay below.
-	mux.Handle(retirementRoute, s.instrumented(viaNative, RequireAuth(s.apiKey, s.adminMutationTerminal(retirementRoute, s.retirementWriteThrough))))
-	mux.Handle(retirementRoute+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, s.adminMutationTerminal(retirementRoute, s.retirementWriteThrough))))
+	mux.Handle(retirementRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(retirementRoute, s.retirementWriteThrough))))
+	mux.Handle(retirementRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(retirementRoute, s.retirementWriteThrough))))
 	// Native dispatch, AdminTerminalFailure (tier C-a): the operator
 	// collector-failure acknowledgement POST has its explicit per-family
 	// route with the AllScopes authorizer, ahead of the generic proxy.
 	// The trailing slash stays on the native route for the same
 	// never-split reason; the family's query reads and every other
 	// family still cross the byte-relay below.
-	mux.Handle(terminalFailureRoute, s.instrumented(viaNative, RequireAuth(s.apiKey, s.adminMutationTerminal(terminalFailureRoute, s.terminalFailureWriteThrough))))
-	mux.Handle(terminalFailureRoute+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, s.adminMutationTerminal(terminalFailureRoute, s.terminalFailureWriteThrough))))
+	mux.Handle(terminalFailureRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(terminalFailureRoute, s.terminalFailureWriteThrough))))
+	mux.Handle(terminalFailureRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(terminalFailureRoute, s.terminalFailureWriteThrough))))
 }

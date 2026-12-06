@@ -126,11 +126,17 @@ func newCloudLaneRuntime(deps waveLaneBootDeps) *cloudLaneRuntime {
 	if telBuilder == nil {
 		telBuilder = telemetryBuilder
 	}
+	builder := buildCloudMux
+	if unified := deps.unifiedAuth(); unified != nil {
+		builder = func(mode cloudLaneMode, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+			return buildCloudMuxWithUnified(unified, mode, getenv, apiKey, db, graph, instruments, log)
+		}
+	}
 	return &cloudLaneRuntime{
 		probe:          cloudread.Probe,
 		open:           cloudread.Open,
 		buildTelemetry: telBuilder,
-		buildMux:       buildCloudMux,
+		buildMux:       builder,
 		muxes:          map[cloudLaneMode]http.Handler{},
 	}
 }
@@ -159,7 +165,7 @@ func wireCloudLane(mode cloudLaneMode, deps waveLaneBootDeps) (http.Handler, []s
 		return nil, nil, fmt.Errorf("%s=%q is unsupported; leave blank or set %q",
 			g2PureQueryProfileEnv, strings.TrimSpace(profile), cloudQueryProfile)
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 
@@ -337,13 +343,17 @@ func cloudSSMGateGetenv(getenv func(string) string) func(string) string {
 }
 
 func buildCloudMux(mode cloudLaneMode, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	return buildCloudMuxWithUnified(nil, mode, getenv, apiKey, db, graph, instruments, log)
+}
+
+func buildCloudMuxWithUnified(unified *unifiedAuthBoot, mode cloudLaneMode, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
 	if db == nil {
 		return nil, fmt.Errorf("cloud library mux needs the reader pool")
 	}
 	if mode != cloudModePGOnly && graph == nil {
 		return nil, fmt.Errorf("cloud dual-store library mux needs both the graph source and the reader pool")
 	}
-	mux, err := coreserve.NewCoreServeMux(cloudMuxDeps(mode, getenv, apiKey, db, graph, instruments, log))
+	mux, err := newCoreServeMuxWithUnified(unified, cloudMuxDeps(mode, getenv, apiKey, db, graph, instruments, log))
 	if err != nil {
 		return nil, fmt.Errorf("cloud library mux: %w", err)
 	}

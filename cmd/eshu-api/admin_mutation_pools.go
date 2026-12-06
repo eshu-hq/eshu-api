@@ -90,6 +90,7 @@ func (rt *adminMutationRuntime) deps() adminMutationBootDeps {
 	return adminMutationBootDeps{
 		Getenv:      rt.getenv,
 		Log:         rt.log,
+		UnifiedAuth: rt.b.unifiedAuthBoot(),
 		AuthContext: coreserve.ContextWithSharedAuthContext,
 		Prepare:     rt.prepare,
 		Writer:      rt.writer,

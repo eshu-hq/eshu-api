@@ -87,7 +87,7 @@ func applyDependenciesCompute(srv *api.Server, getenv func(string) string, apiKe
 			"flag", api.DependenciesComputeEnvVar,
 			"missing", "graph read ("+graphread.EnvURI+")")
 	} else {
-		mux, err := buildDependenciesMuxForFlag(scoped, getenv, apiKey, runner, log, api.DependenciesComputeEnvVar)
+		mux, err := buildDependenciesMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, runner, log, api.DependenciesComputeEnvVar)
 		if err != nil {
 			return err
 		}
@@ -102,13 +102,13 @@ func applyDependenciesCompute(srv *api.Server, getenv func(string) string, apiKe
 	return nil
 }
 
-// buildDependenciesMuxForFlag builds the graph-only coreserve mux for
+// buildDependenciesMuxForFlagUnified builds the graph-only coreserve mux for
 // GET /api/v0/dependencies: DB is explicitly nil, Graph is the shared
 // graphread QueryRunner with core's caller-deadline policy, Getenv is an
 // explicit empty allowlist (pinned dependency handlers read no env keys),
-// and GovernanceAudit is explicitly nil.
-func buildDependenciesMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, runner coreserve.GraphQuery, log *slog.Logger, flag string) (http.Handler, error) {
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+// and GovernanceAudit defaults to nil unless unified auth populates it.
+func buildDependenciesMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, runner coreserve.GraphQuery, log *slog.Logger, flag string) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        nil,
 		Graph:                     runner,
 		Getenv:                    func(string) string { return "" },

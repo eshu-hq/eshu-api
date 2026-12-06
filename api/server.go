@@ -4,6 +4,7 @@
 package api
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/url"
@@ -27,6 +28,10 @@ type Server struct {
 	core        *url.URL
 	httpClient  *http.Client
 	telemetry   *Telemetry
+	// unifiedAuth enables P5 unified auth + zero-relay standalone mode.
+	unifiedAuth     bool
+	unifiedAuthDeps *coreserve.CoreServeDeps
+	localReadyCheck func(context.Context) error
 	// authCompute is the SINGLE G1-G7 compute flag (see
 	// api/auth_providers_compute.go). Default off: every leaf stays
 	// on its legacy core-fetch path. The binary wires it from

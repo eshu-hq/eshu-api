@@ -125,6 +125,10 @@ func (s *Server) serveW8aTerminatedAs(w http.ResponseWriter, r *http.Request, al
 // this lane, and keyless callers keep the standing 401 here.
 func (s *Server) w8aReadGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.unifiedAuth {
+			s.serveUnifiedGate(w, r, next)
+			return
+		}
 		if s.apiKey == "" {
 			WriteUnauthorized(w, r)
 			return

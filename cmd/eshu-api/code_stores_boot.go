@@ -60,6 +60,21 @@ type codeStores struct {
 	// Lanes build their reader per mount over it; a nil pool
 	// degrades the mount (the lane's 503), never a forward.
 	contentDB *sql.DB
+	unified   *unifiedAuthBoot
+}
+
+func (s *codeStores) unifiedAuth() *unifiedAuthBoot {
+	if s == nil {
+		return nil
+	}
+	return s.unified
+}
+
+func (rt *codeStoresRuntime) unifiedAuth() *unifiedAuthBoot {
+	if rt == nil {
+		return nil
+	}
+	return rt.b.unifiedAuthBoot()
 }
 
 // codeStoresRuntime builds the shared code stores once per boot:
@@ -191,7 +206,7 @@ func (rt *codeStoresRuntime) build() (http.Handler, *codeStores, []string, error
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	stores := &codeStores{}
+	stores := &codeStores{unified: rt.b.unifiedAuthBoot()}
 	var missing []string
 	if !cfg.Configured() {
 		missing = append(missing, "content pool ("+codecontentread.DSNEnv+")")
@@ -351,12 +366,12 @@ func applyCodeStoresCompute(srv *api.Server, getenv func(string) string, source 
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	handler, _, missing, err := codeStoresHandler(source)
+	handler, stores, missing, err := codeStoresHandler(source)
 	if err != nil {
 		return fmt.Errorf("eshu-api: code stores compute: %w", err)
 	}
 	if handler != nil {
-		srv.WithCodeStoresHandler(handler)
+		srv.WithCodeStoresHandler(wrapCoreAuthWithUnified(stores.unifiedAuth(), handler))
 	}
 	if len(missing) != 0 {
 		log.Error("code stores compute is on but the lane is unconfigured",

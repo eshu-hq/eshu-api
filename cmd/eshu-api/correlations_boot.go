@@ -44,10 +44,11 @@ type correlationsMuxBuilder func(getenv func(string) string, apiKey string, db *
 // one runtime per *boot so enabling both flags opens one pool and one
 // mux while keeping each flag independently toggleable.
 type correlationsLaneRuntime struct {
-	srv    *api.Server
-	getenv func(string) string
-	apiKey string
-	log    *slog.Logger
+	srv     *api.Server
+	unified *unifiedAuthBoot
+	getenv  func(string) string
+	apiKey  string
+	log     *slog.Logger
 
 	probe          func(context.Context, *sql.DB) (correlationsread.Report, error)
 	open           func(correlationsread.Config, correlationsread.OpenOptions) (*sql.DB, error)
@@ -91,15 +92,23 @@ func newCorrelationsLaneRuntime(deps waveLaneBootDeps) *correlationsLaneRuntime 
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	unified := deps.unifiedAuth()
+	builder := correlationsMuxBuilder(buildCorrelationsMux)
+	if unified != nil {
+		builder = func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+			return buildCorrelationsMuxWithUnified(unified, getenv, apiKey, db, instruments, log)
+		}
+	}
 	return &correlationsLaneRuntime{
 		srv:            deps.Server,
+		unified:        unified,
 		getenv:         deps.Getenv,
 		apiKey:         deps.APIKey,
 		log:            log,
 		probe:          correlationsread.Probe,
 		open:           correlationsread.Open,
 		buildTelemetry: telemetryBuilder,
-		buildMux:       buildCorrelationsMux,
+		buildMux:       builder,
 	}
 }
 
@@ -124,7 +133,7 @@ func (rt *correlationsLaneRuntime) build(b *boot) (http.Handler, []string, error
 	if err := validateProductionQueryProfile(rt.getenv, "correlations compute"); err != nil {
 		return nil, nil, err
 	}
-	if rt.apiKey == "" {
+	if !laneEnforcementConfigured(rt.unified, rt.apiKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	cfg, err := correlationsread.LoadConfig(rt.getenv)
@@ -214,7 +223,11 @@ func probeCorrelationsRole(ctx context.Context, probe func(context.Context, *sql
 func correlationsGateGetenv(string) string { return "" }
 
 func buildCorrelationsMux(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
-	mux, err := coreserve.NewCoreServeMux(correlationsMuxDeps(getenv, apiKey, db, instruments, log))
+	return buildCorrelationsMuxWithUnified(nil, getenv, apiKey, db, instruments, log)
+}
+
+func buildCorrelationsMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, correlationsMuxDeps(getenv, apiKey, db, instruments, log))
 	if err != nil {
 		return nil, fmt.Errorf("correlations library mux: %w", err)
 	}

@@ -134,7 +134,7 @@ func applyRepositoriesCompute(srv *api.Server, getenv func(string) string, apiKe
 	} else {
 		db, instruments = reader.DB, reader.Instruments
 	}
-	mux, err := buildRepositoriesMuxForFlag(scoped, getenv, apiKey, db, query, instruments, log, flag)
+	mux, err := buildRepositoriesMuxForFlagUnified(chains.unifiedAuth(), scoped, getenv, apiKey, db, query, instruments, log, flag)
 	if err != nil {
 		return err
 	}
@@ -171,16 +171,15 @@ func repositoriesGateGetenv() func(string) string {
 	return func(string) string { return "" }
 }
 
-// buildRepositoriesMuxForFlag builds the repositories-specific
+// buildRepositoriesMuxForFlagUnified builds the repositories-specific
 // coreserve mux: Graph is the shared graphread QueryRunner (nil
 // on the missing-graph build, whose flipped routes the seam
 // keeps on the local 503), DB the probed repositories reader
 // pool (nil on the missing-reader build, whose PG-legged routes
 // the seam keeps on the local 503), Profile and GraphBackend the
-// pin deployment values, GovernanceAudit explicitly nil. flag
-// names the lane in a build refusal.
-func buildRepositoriesMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+// pin deployment values, GovernanceAudit populated by unified auth when enabled.
+func buildRepositoriesMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    repositoriesGateGetenv(),

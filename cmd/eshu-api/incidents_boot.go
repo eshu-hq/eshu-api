@@ -31,6 +31,7 @@ const (
 )
 
 type incidentMuxConfig struct {
+	unified     *unifiedAuthBoot
 	getenv      func(string) string
 	apiKey      string
 	db          *sql.DB
@@ -41,6 +42,7 @@ type incidentMuxConfig struct {
 type incidentReaderRuntime struct {
 	b              *boot
 	srv            *api.Server
+	unified        *unifiedAuthBoot
 	getenv         func(string) string
 	apiKey         string
 	log            *slog.Logger
@@ -66,6 +68,7 @@ func newIncidentReaderRuntime(deps waveLaneBootDeps) *incidentReaderRuntime {
 	return &incidentReaderRuntime{
 		b:              b,
 		srv:            deps.Server,
+		unified:        deps.unifiedAuth(),
 		getenv:         getenv,
 		apiKey:         deps.APIKey,
 		log:            log,
@@ -88,7 +91,7 @@ func (rt *incidentReaderRuntime) wire() (http.Handler, []string, error) {
 		return nil, nil, fmt.Errorf("incident compute: %s=%q in eshu-api's environment; the incident lane answers as the %s profile only (unset it or set %s)",
 			contentQueryProfileEnv, profile, incidentQueryProfile, incidentQueryProfile)
 	}
-	if rt.apiKey == "" {
+	if !laneEnforcementConfigured(rt.unified, rt.apiKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	cfg, err := incidentread.LoadConfig(rt.getenv)
@@ -142,6 +145,7 @@ func (rt *incidentReaderRuntime) wire() (http.Handler, []string, error) {
 		return nil, missing, nil
 	}
 	mux, err := rt.buildMux(incidentMuxConfig{
+		unified:     rt.unified,
 		getenv:      rt.getenv,
 		apiKey:      rt.apiKey,
 		db:          db,
@@ -181,7 +185,7 @@ func probeIncidentRole(ctx context.Context, probe func(context.Context, *sql.DB)
 }
 
 func buildIncidentMux(cfg incidentMuxConfig) (http.Handler, error) {
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(cfg.unified, coreserve.CoreServeDeps{
 		DB:                        cfg.db,
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    cfg.apiKey,

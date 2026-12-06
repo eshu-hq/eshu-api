@@ -52,8 +52,8 @@ func (s *Server) routes() *http.ServeMux {
 	// (pure move to hold the file cap; behavior identical).
 	s.registerNativeSingles(mux)
 	// AdminRetireUnclaimed writer: explicit route + slash twin ahead of the relay, AllScopes-gated (see api/retireunclaimed.go).
-	mux.Handle(retireUnclaimedRoute, s.instrumented(viaNative, RequireAuth(s.apiKey, s.adminMutationTerminal(retireUnclaimedRoute, s.retireUnclaimedWriteThrough))))
-	mux.Handle(retireUnclaimedRoute+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, s.adminMutationTerminal(retireUnclaimedRoute, s.retireUnclaimedWriteThrough))))
+	mux.Handle(retireUnclaimedRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(retireUnclaimedRoute, s.retireUnclaimedWriteThrough))))
+	mux.Handle(retireUnclaimedRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(retireUnclaimedRoute, s.retireUnclaimedWriteThrough))))
 	// Native dispatch, IaC reads (W3 IaC-6, see api/iac.go): the four
 	// POST legs cleared on IaCReadAdmission v0 plus the dead POST leg
 	// cleared on the supplemental IaCDeadContentAdmission v0 dual pin,
@@ -61,12 +61,12 @@ func (s *Server) routes() *http.ServeMux {
 	// IaCInventorySearchAdmission v0 (own slice, own pin, same
 	// write-through handler).
 	for _, route := range iacNativeRoutes {
-		mux.Handle(route, s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.iacWriteThrough))))
-		mux.Handle(route+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.iacWriteThrough))))
+		mux.Handle(route, s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.iacWriteThrough))))
+		mux.Handle(route+"/", s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.iacWriteThrough))))
 	}
 	for _, route := range iacResourcesRoutes {
-		mux.Handle(route, s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.iacWriteThrough))))
-		mux.Handle(route+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, http.HandlerFunc(s.iacWriteThrough))))
+		mux.Handle(route, s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.iacWriteThrough))))
+		mux.Handle(route+"/", s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.iacWriteThrough))))
 	}
 	s.registerAuthMounts(mux)
 	// Native dispatch, AdminRecoveryMutations (tier C-c2): the four
@@ -83,12 +83,12 @@ func (s *Server) routes() *http.ServeMux {
 	// never-split reason. See api/d7.go and contracts/d7-admin-four.md:
 	// tier-C dispatch only, not termination.
 	for _, route := range d7Routes {
-		mux.Handle(route, s.instrumented(viaNative, RequireAuth(s.apiKey, s.adminMutationTerminal(route, s.d7WriteThrough))))
-		mux.Handle(route+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, s.adminMutationTerminal(route, s.d7WriteThrough))))
+		mux.Handle(route, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(route, s.d7WriteThrough))))
+		mux.Handle(route+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(route, s.d7WriteThrough))))
 	}
 	for _, route := range recoveryRoutes {
-		mux.Handle(route, s.instrumented(viaNative, RequireAuth(s.apiKey, s.adminMutationTerminal(route, s.recoveryWriteThrough))))
-		mux.Handle(route+"/", s.instrumented(viaNative, RequireAuth(s.apiKey, s.adminMutationTerminal(route, s.recoveryWriteThrough))))
+		mux.Handle(route, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(route, s.recoveryWriteThrough))))
+		mux.Handle(route+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(route, s.recoveryWriteThrough))))
 	}
 	// D2 Leaf B Native-now termination (Refs eshu-hq/eshu#9669): the
 	// wave-gated reads register explicitly inside the wave gate,
@@ -312,7 +312,7 @@ func (s *Server) routes() *http.ServeMux {
 			mux.Handle(pattern+"/", public)
 		}
 	}
-	mux.Handle("/api/", s.instrumented(viaRelay, RequireAuth(s.apiKey, http.HandlerFunc(s.dispatch))))
+	mux.Handle("/api/", s.instrumented(viaRelay, s.requireAuthGate(http.HandlerFunc(s.dispatch))))
 	return mux
 }
 

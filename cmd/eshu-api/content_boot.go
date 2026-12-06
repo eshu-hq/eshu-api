@@ -103,6 +103,10 @@ type contentMuxBuilder func(getenv func(string) string, apiKey string, db *sql.D
 // Values are never logged; the query-profile refusal is the one error
 // that quotes its value.
 func applyContentCompute(srv *api.Server, getenv func(string) string, apiKey string, source contentReaderSource, build contentMuxBuilder, log *slog.Logger) error {
+	return applyContentComputeUnified(srv, getenv, apiKey, source, build, nil, log)
+}
+
+func applyContentComputeUnified(srv *api.Server, getenv func(string) string, apiKey string, source contentReaderSource, build contentMuxBuilder, unified *unifiedAuthBoot, log *slog.Logger) error {
 	srv.WithContentComputeFlags(getenv)
 	if !api.AnyContentComputeEnabled(getenv) {
 		return nil
@@ -116,7 +120,7 @@ func applyContentCompute(srv *api.Server, getenv func(string) string, apiKey str
 	if profile := getenv(contentQueryProfileEnv); !contentQueryProfileValid(profile) {
 		return fmt.Errorf("eshu-api: content compute: %s=%q in eshu-api's environment; the content lane answers as the production profile only (unset it or set production, and run core-api on production)", contentQueryProfileEnv, profile)
 	}
-	if apiKey == "" {
+	if !laneEnforcementConfigured(unified, apiKey) {
 		log.Error("content compute is on but there is no shared key; nothing opens and every content route answers 401",
 			"missing", "enforcement source (shared key)")
 		return nil
@@ -196,7 +200,17 @@ func contentGateGetenv(getenv func(string) string) func(string) string {
 // buildContentMux is the production contentMuxBuilder: the pinned
 // NewCoreServeMux over contentMuxDeps.
 func buildContentMux(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
-	mux, err := coreserve.NewCoreServeMux(contentMuxDeps(getenv, apiKey, db, instruments, log))
+	return buildContentMuxWithUnified(nil, getenv, apiKey, db, instruments, log)
+}
+
+func contentMuxWithUnified(unified *unifiedAuthBoot) contentMuxBuilder {
+	return func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+		return buildContentMuxWithUnified(unified, getenv, apiKey, db, instruments, log)
+	}
+}
+
+func buildContentMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, contentMuxDeps(getenv, apiKey, db, instruments, log))
 	if err != nil {
 		return nil, fmt.Errorf("content library mux: %w", err)
 	}

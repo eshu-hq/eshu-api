@@ -50,7 +50,13 @@ func defaultManifestWireSeams() manifestWireSeams {
 // invokes it only when ESHU_API_MANIFEST_COMPUTE is ON; OFF reads no DSN
 // and opens no pool.
 func wireManifestCompute(deps waveLaneBootDeps) (http.Handler, []string, error) {
-	return wireManifestComputeWith(deps, defaultManifestWireSeams())
+	seams := defaultManifestWireSeams()
+	if unified := deps.unifiedAuth(); unified != nil {
+		seams.buildMux = func(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+			return buildManifestMuxWithUnified(unified, getenv, apiKey, db, instruments, log)
+		}
+	}
+	return wireManifestComputeWith(deps, seams)
 }
 
 func wireManifestComputeWith(deps waveLaneBootDeps, seams manifestWireSeams) (http.Handler, []string, error) {
@@ -64,7 +70,7 @@ func wireManifestComputeWith(deps waveLaneBootDeps, seams manifestWireSeams) (ht
 		return nil, nil, fmt.Errorf("%s=%q in eshu-api's environment; the manifest lane answers as the production profile only (unset it or set production)",
 			manifestQueryEnv, profile)
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	cfg, err := manifestread.LoadConfig(deps.Getenv)
@@ -157,7 +163,11 @@ func probeManifestRole(ctx context.Context, probe func(context.Context, *sql.DB)
 }
 
 func buildManifestMux(getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
-	mux, err := coreserve.NewCoreServeMux(manifestMuxDeps(getenv, apiKey, db, instruments, log))
+	return buildManifestMuxWithUnified(nil, getenv, apiKey, db, instruments, log)
+}
+
+func buildManifestMuxWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger) (http.Handler, error) {
+	mux, err := newCoreServeMuxWithUnified(unified, manifestMuxDeps(getenv, apiKey, db, instruments, log))
 	if err != nil {
 		return nil, fmt.Errorf("manifest library mux: %w", err)
 	}

@@ -54,6 +54,14 @@ func TestLoadDrainConfigAcceptsValid(t *testing.T) {
 	if err != nil || cfg.budget != 2*time.Minute || cfg.readinessDelay != 10*time.Second {
 		t.Errorf("loadDrainConfig(2m, 10s) = %+v, %v, want budget 2m and delay 10s", cfg, err)
 	}
+	// Long admin-mutation drain budgets (>= 360s) must be accepted cleanly.
+	for _, raw := range []string{"390s", "420s"} {
+		want, _ := time.ParseDuration(raw)
+		cfg, err = loadDrainConfig(drainEnv(map[string]string{drainBudgetEnvVar: raw}))
+		if err != nil || cfg.budget != want {
+			t.Errorf("loadDrainConfig(%q) = %+v, %v; want budget %s", raw, cfg, err, want)
+		}
+	}
 	// Both ceilings are inclusive.
 	cfg, err = loadDrainConfig(drainEnv(map[string]string{drainBudgetEnvVar: "10m", drainReadinessDelayEnvVar: "60s"}))
 	if err != nil || cfg.budget != 10*time.Minute || cfg.readinessDelay != time.Minute {

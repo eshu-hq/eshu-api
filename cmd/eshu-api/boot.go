@@ -106,6 +106,9 @@ func (s *server) build() (*boot, error) {
 		return fail(err)
 	}
 	b.libraryAuth = lib
+	if err := applyUnifiedAuthBoot(b, srv, os.Getenv, s.apiKey, lib, s.log); err != nil {
+		return fail(err)
+	}
 	// The admin mutation lanes (#497 S3) ride dark behind one flag per
 	// operation. ON lanes run core's own handler locally over their
 	// writer and audit pools with core's shared auth context injected
@@ -157,7 +160,7 @@ func (s *server) build() (*boot, error) {
 	// read mux here and the suppression writer mux below) and the
 	// status mux further down: the first ON lane builds it, the
 	// later lanes reuse the identical result.
-	supplyChains := &supplyChainChainSource{}
+	supplyChains := &supplyChainChainSource{unified: b.unifiedAuth}
 	if err := applySupplyChainComputeChained(srv, os.Getenv, s.apiKey, supplyReaders.source, supplyChains, s.log); err != nil {
 		return fail(err)
 	}
@@ -399,14 +402,14 @@ func (s *server) build() (*boot, error) {
 	// evidence, service-catalog, Wave 2, codeowners, and compare readers
 	// (cmd/eshu-api/content_boot.go, cmd/eshu-api/content_reader_boot.go).
 	b.contentReader = newContentReaderRuntime(b, srv, os.Getenv, s.log)
-	if err := applyContentCompute(srv, os.Getenv, s.apiKey, b.contentReader.source, buildContentMux, s.log); err != nil {
+	if err := applyContentComputeUnified(srv, os.Getenv, s.apiKey, b.contentReader.source, contentMuxWithUnified(b.unifiedAuth), b.unifiedAuth, s.log); err != nil {
 		return fail(err)
 	}
 	// The semantic search lane (#441) rides dark behind
 	// ESHU_API_SEMANTIC_SEARCH_COMPUTE (15th primary-line term;
 	// cmd/eshu-api/search_boot.go, cmd/eshu-api/search_reader_boot.go).
 	b.searchReader = newSearchReaderRuntime(b, srv, os.Getenv, s.log)
-	if err := applySemanticSearchCompute(srv, os.Getenv, s.apiKey, b.searchReader.source, buildSearchMux, s.log); err != nil {
+	if err := applySemanticSearchComputeUnified(srv, os.Getenv, s.apiKey, b.searchReader.source, searchMuxWithUnified(b.unifiedAuth), b.unifiedAuth, s.log); err != nil {
 		return fail(err)
 	}
 	// The graph-entities lane (#229) rides dark behind its own flag
@@ -418,11 +421,11 @@ func (s *server) build() (*boot, error) {
 	// The work-items evidence (#313) and service-catalog (#276) lanes ride
 	// dark behind their own flags (16th and 17th primary-line terms).
 	b.workItemReader = newWorkItemReaderRuntime(b, srv, os.Getenv, s.log)
-	if err := applyWorkItemEvidenceCompute(srv, os.Getenv, s.apiKey, b.workItemReader.source, supplyChains, buildWorkItemMuxForFlag, s.log); err != nil {
+	if err := applyWorkItemEvidenceCompute(srv, os.Getenv, s.apiKey, b.workItemReader.source, supplyChains, workItemMuxWithUnified(b.unifiedAuth), s.log); err != nil {
 		return fail(err)
 	}
 	b.serviceCatalogReader = newServiceCatalogReaderRuntime(b, srv, os.Getenv, s.log)
-	if err := applyServiceCatalogCompute(srv, os.Getenv, s.apiKey, b.serviceCatalogReader.source, supplyChains, buildServiceCatalogMuxForFlag, s.log); err != nil {
+	if err := applyServiceCatalogCompute(srv, os.Getenv, s.apiKey, b.serviceCatalogReader.source, supplyChains, serviceCatalogMuxWithUnified(b.unifiedAuth), s.log); err != nil {
 		return fail(err)
 	}
 	// Pre-construct the strictly lazy services reader runtime before

@@ -57,8 +57,14 @@ var (
 )
 
 func workloadsRuntimeFor(deps waveLaneBootDeps) *workloadsLaneRuntime {
+	builder := buildWorkloadsMuxForFlag
+	if unified := deps.unifiedAuth(); unified != nil {
+		builder = func(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+			return buildWorkloadsMuxForFlagWithUnified(unified, getenv, apiKey, db, graph, instruments, log, flag)
+		}
+	}
 	if deps.Boot == nil {
-		return &workloadsLaneRuntime{buildMux: buildWorkloadsMuxForFlag}
+		return &workloadsLaneRuntime{buildMux: builder}
 	}
 	wp := weak.Make(deps.Boot)
 	workloadsBootMu.Lock()
@@ -66,7 +72,7 @@ func workloadsRuntimeFor(deps waveLaneBootDeps) *workloadsLaneRuntime {
 	if rt, ok := workloadsBootCache[wp]; ok {
 		return rt
 	}
-	rt := &workloadsLaneRuntime{buildMux: buildWorkloadsMuxForFlag}
+	rt := &workloadsLaneRuntime{buildMux: builder}
 	workloadsBootCache[wp] = rt
 	runtime.AddCleanup(deps.Boot, func(key weak.Pointer[boot]) {
 		workloadsBootMu.Lock()
@@ -93,7 +99,7 @@ func wireWorkloadsWaveLane(lane api.WaveComputeLane, deps waveLaneBootDeps) (htt
 		return nil, nil, fmt.Errorf("%s=%q is unsupported; leave blank or set %q",
 			g2PureQueryProfileEnv, strings.TrimSpace(profile), workloadsQueryProfile)
 	}
-	if deps.APIKey == "" {
+	if !laneEnforcementConfigured(deps.unifiedAuth(), deps.APIKey) {
 		return nil, []string{"enforcement source (shared key)"}, nil
 	}
 	log := deps.Log
@@ -175,10 +181,14 @@ func (rt *workloadsLaneRuntime) resolveMux(getenv func(string) string, apiKey st
 }
 
 func buildWorkloadsMuxForFlag(getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	return buildWorkloadsMuxForFlagWithUnified(nil, getenv, apiKey, db, graph, instruments, log, flag)
+}
+
+func buildWorkloadsMuxForFlagWithUnified(unified *unifiedAuthBoot, getenv func(string) string, apiKey string, db *sql.DB, graph coreserve.GraphQuery, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
 	if db == nil || graph == nil {
 		return nil, fmt.Errorf("eshu-api: %s on: workloads library mux needs both the graph source and the reader pool", flag)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     graph,
 		Getenv:                    servicesGateGetenv(),

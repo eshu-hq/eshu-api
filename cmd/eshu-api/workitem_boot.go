@@ -305,7 +305,7 @@ func applyWorkItemEvidenceCompute(srv *api.Server, getenv func(string) string, a
 		return fmt.Errorf("%s: unsupported %s (want empty or %q)", api.WorkItemEvidenceComputeEnvVar, contentQueryProfileEnv, contentQueryProfile)
 	}
 	srv.WithWorkItemEvidenceCompute(true)
-	if apiKey == "" {
+	if !laneEnforcementConfigured(chains.unifiedAuth(), apiKey) {
 		log.Error("work-item evidence compute is on but there is no shared key; nothing opens and the route answers 401",
 			"flag", api.WorkItemEvidenceComputeEnvVar,
 			"missing", "enforcement source (shared key)")
@@ -341,14 +341,24 @@ func applyWorkItemEvidenceCompute(srv *api.Server, getenv func(string) string, a
 	return nil
 }
 
-func buildWorkItemMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, _ *slog.Logger, flag string) (http.Handler, error) {
+func buildWorkItemMuxForFlag(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+	return buildWorkItemMuxForFlagUnified(nil, scoped, getenv, apiKey, db, instruments, log, flag)
+}
+
+func workItemMuxWithUnified(unified *unifiedAuthBoot) func(*coreserve.ScopedTokenAuth, func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger, string) (http.Handler, error) {
+	return func(scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, log *slog.Logger, flag string) (http.Handler, error) {
+		return buildWorkItemMuxForFlagUnified(unified, scoped, getenv, apiKey, db, instruments, log, flag)
+	}
+}
+
+func buildWorkItemMuxForFlagUnified(unified *unifiedAuthBoot, scoped *coreserve.ScopedTokenAuth, getenv func(string) string, apiKey string, db *sql.DB, instruments *coreserve.Instruments, _ *slog.Logger, flag string) (http.Handler, error) {
 	if db == nil {
 		return nil, fmt.Errorf("%s: work-item evidence reader pool is nil", flag)
 	}
 	if scoped == nil {
 		return nil, fmt.Errorf("%s: scoped-token chain is nil", flag)
 	}
-	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
+	mux, err := newCoreServeMuxWithUnified(unified, coreserve.CoreServeDeps{
 		DB:                        db,
 		Graph:                     nil,
 		Profile:                   contentQueryProfile,

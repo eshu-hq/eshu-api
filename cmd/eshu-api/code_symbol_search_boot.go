@@ -94,7 +94,7 @@ func codeSymbolSearchStoresHandler(source codeStoresSource, ranker codeSymbolSea
 		return nil, []string{"code stores content pool (unopened)"}, nil
 	}
 	if handler := codeSymbolSearchLaneHandler(stores, ranker); handler != nil {
-		return handler, nil, nil
+		return wrapCoreAuthWithUnified(stores.unifiedAuth(), handler), nil, nil
 	}
 	return nil, []string{"code stores content pool (unopened)"}, nil
 }

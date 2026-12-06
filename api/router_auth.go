@@ -35,8 +35,8 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 	// The auth-G6 seam (api/auth_g6_seam.go) returns the native chain
 	// unchanged for every route outside the G6 sets.
 	for _, route := range adminIdentityRoutes {
-		mux.Handle(route, s.instrumented(viaNative, s.authG6Seam(route, RequireAuth(s.apiKey, http.HandlerFunc(s.adminIdentityWriteThrough)))))
-		mux.Handle(route+"/", s.instrumented(viaNative, s.authG6Seam(route, RequireAuth(s.apiKey, http.HandlerFunc(s.adminIdentityWriteThrough)))))
+		mux.Handle(route, s.instrumented(viaNative, s.authG6Seam(route, s.requireAuthGate(http.HandlerFunc(s.adminIdentityWriteThrough)))))
+		mux.Handle(route+"/", s.instrumented(viaNative, s.authG6Seam(route, s.requireAuthGate(http.HandlerFunc(s.adminIdentityWriteThrough)))))
 	}
 	// Native dispatch, Setup (D10 GET plus W7-writers trio): the four
 	// pre-auth first-run wizard routes are the strict
@@ -70,8 +70,8 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 	// (api/auth_g6_seam.go) returns the native chain unchanged for every
 	// route outside the G6 sets.
 	for _, route := range providerConfigRoutes {
-		mux.Handle(route, s.instrumented(viaNative, s.authG6Seam(route, RequireAuth(s.apiKey, http.HandlerFunc(s.providerConfigWriteThrough)))))
-		mux.Handle(route+"/", s.instrumented(viaNative, s.authG6Seam(route, RequireAuth(s.apiKey, http.HandlerFunc(s.providerConfigWriteThrough)))))
+		mux.Handle(route, s.instrumented(viaNative, s.authG6Seam(route, s.requireAuthGate(http.HandlerFunc(s.providerConfigWriteThrough)))))
+		mux.Handle(route+"/", s.instrumented(viaNative, s.authG6Seam(route, s.requireAuthGate(http.HandlerFunc(s.providerConfigWriteThrough)))))
 	}
 	// Native dispatch, SessionResolver tier-C clones (D8): the 18
 	// authed session/token-lifecycle routes cross the D8
