@@ -93,8 +93,14 @@ func TestAdminMutationLongWriteSurvivesShortServerWriteTimeout(t *testing.T) {
 			srv := NewServer("http://core.invalid", skeletonTestKey).
 				WithAdminMutationCompute(op, true).
 				WithAdminMutationAuthContext(adminMutationTestInject).
-				WithAdminMutationHandler(op, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					time.Sleep(150 * time.Millisecond)
+				WithAdminMutationHandler(op, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					timer := time.NewTimer(150 * time.Millisecond)
+					defer timer.Stop()
+					select {
+					case <-timer.C:
+					case <-r.Context().Done():
+						return
+					}
 					w.WriteHeader(http.StatusOK)
 					_, _ = w.Write([]byte(`{"extended":true}`))
 				}))
