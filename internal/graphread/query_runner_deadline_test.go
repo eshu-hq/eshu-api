@@ -3,13 +3,12 @@
 
 package graphread
 
-// Caller-deadline parity for the findings lane (arbiter ruling recorded
-// in docs/decisions/secrets-iam-graph-errors.md, "Deadlines inside the
-// graph leg"): pinned core's reader consults the parent context first,
-// so a plain caller deadline that expires inside the graph leg surfaces
-// as a raw context.DeadlineExceeded and the handler answers its fixed
-// 500. A runner derived WithCoreCallerDeadline mirrors that; the
-// default runner (impact) keeps the bridged deadline face.
+// Parent-first caller-deadline parity on QueryRunner (eshu-hq/eshu-api#713,
+// extending the arbiter ruling in docs/decisions/secrets-iam-graph-errors.md):
+// pinned core's reader consults the parent context first, so a plain caller
+// deadline that expires inside the graph leg surfaces as a raw
+// context.DeadlineExceeded. Parent-first classification is QueryRunner's
+// default for every lane.
 
 import (
 	"context"
@@ -19,17 +18,14 @@ import (
 )
 
 // stalledRunner builds a runner over a fake whose every statement
-// blocks until its context ends. policy derives the core caller-deadline
-// runner; readTimeout, when non-zero, shortens the statement budget.
-func stalledRunner(t *testing.T, policy bool, readTimeout time.Duration) (*QueryRunner, *fakeFactory) {
+// blocks until its context ends. readTimeout, when non-zero, shortens
+// the statement budget.
+func stalledRunner(t *testing.T, readTimeout time.Duration) (*QueryRunner, *fakeFactory) {
 	t.Helper()
 	fake := &fakeFactory{block: make(chan struct{})}
 	q := newTestQueryRunner(t, fake)
 	if readTimeout > 0 {
-		q.readTimeout = readTimeout
-	}
-	if policy {
-		q = q.WithCoreCallerDeadline()
+		q = q.WithReadTimeout(readTimeout)
 	}
 	return q, fake
 }
@@ -61,36 +57,25 @@ func TestQueryRunner_CoreCallerDeadlineTable(t *testing.T) {
 	const stmt = "MATCH (n) RETURN n"
 	for _, tc := range []struct {
 		name        string
-		policy      bool
 		readTimeout time.Duration
 		ctx         func() (context.Context, context.CancelFunc)
 		check       func(*testing.T, error)
 	}{
 		{
-			name: "default runner bridges a plain caller deadline",
-			ctx: func() (context.Context, context.CancelFunc) {
-				return context.WithTimeout(context.Background(), 20*time.Millisecond)
-			},
-			check: wantDeadlineFace,
-		},
-		{
-			name:   "policy runner keeps a plain caller deadline raw",
-			policy: true,
+			name: "default runner keeps a plain caller deadline raw",
 			ctx: func() (context.Context, context.CancelFunc) {
 				return context.WithTimeout(context.Background(), 20*time.Millisecond)
 			},
 			check: wantRawDeadline,
 		},
 		{
-			name:        "policy runner bridges its own statement budget",
-			policy:      true,
+			name:        "default runner bridges its own statement budget",
 			readTimeout: 20 * time.Millisecond,
 			ctx:         func() (context.Context, context.CancelFunc) { return context.WithCancel(context.Background()) },
 			check:       wantDeadlineFace,
 		},
 		{
-			name:        "policy runner bridges its budget inside a live caller deadline",
-			policy:      true,
+			name:        "default runner bridges its budget inside a live caller deadline",
 			readTimeout: 20 * time.Millisecond,
 			ctx: func() (context.Context, context.CancelFunc) {
 				return context.WithTimeout(context.Background(), 5*time.Second)
@@ -98,16 +83,14 @@ func TestQueryRunner_CoreCallerDeadlineTable(t *testing.T) {
 			check: wantDeadlineFace,
 		},
 		{
-			name:   "policy runner bridges core's bounded graph read budget",
-			policy: true,
+			name: "default runner bridges core's bounded graph read budget",
 			ctx: func() (context.Context, context.CancelFunc) {
 				return context.WithTimeoutCause(context.Background(), 20*time.Millisecond, errors.New(coreTextBoundedBudget))
 			},
 			check: wantDeadlineFace,
 		},
 		{
-			name:   "policy runner keeps a caller cancel a cancel",
-			policy: true,
+			name: "default runner keeps a caller cancel a cancel",
 			ctx: func() (context.Context, context.CancelFunc) {
 				ctx, cancel := context.WithCancel(context.Background())
 				time.AfterFunc(20*time.Millisecond, cancel)
@@ -123,7 +106,7 @@ func TestQueryRunner_CoreCallerDeadlineTable(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			q, fake := stalledRunner(t, tc.policy, tc.readTimeout)
+			q, fake := stalledRunner(t, tc.readTimeout)
 			ctx, cancel := tc.ctx()
 			defer cancel()
 			start := time.Now()
@@ -141,34 +124,40 @@ func TestQueryRunner_CoreCallerDeadlineTable(t *testing.T) {
 
 // TestQueryRunner_CoreCallerDeadlineAlreadyExpired pins the pre-session
 // path: an already expired plain caller deadline is raw and opens no
-// session; the default runner still bridges it.
+// session, while an already expired core bounded graph-read budget
+// bridges to the deadline face.
 func TestQueryRunner_CoreCallerDeadlineAlreadyExpired(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 
-	q, fake := stalledRunner(t, true, 0)
+	q, fake := stalledRunner(t, 0)
 	_, err := q.Run(ctx, "MATCH (n) RETURN n", nil)
 	wantRawDeadline(t, err)
 	if got := fake.sessionsOpened(); got != 0 {
 		t.Fatalf("sessions opened = %d, want 0", got)
 	}
 
-	def, _ := stalledRunner(t, false, 0)
-	_, err = def.Run(ctx, "MATCH (n) RETURN n", nil)
+	bounded, boundedCancel := context.WithDeadlineCause(
+		context.Background(), time.Now().Add(-time.Second), errors.New(coreTextBoundedBudget),
+	)
+	defer boundedCancel()
+	_, err = q.Run(bounded, "MATCH (n) RETURN n", nil)
 	wantDeadlineFace(t, err)
+	if got := fake.sessionsOpened(); got != 0 {
+		t.Fatalf("sessions opened = %d, want 0", got)
+	}
 }
 
 // TestQueryRunner_CoreCallerDeadlineDuringSlotWait pins the wait path:
-// a policy leg whose plain caller deadline expires while it waits for
-// the shared slot answers raw and opens no session.
+// a leg whose plain caller deadline expires while it waits for the
+// shared slot answers raw and opens no session.
 func TestQueryRunner_CoreCallerDeadlineDuringSlotWait(t *testing.T) {
 	t.Parallel()
 
 	fake := &fakeFactory{block: make(chan struct{}), entered: make(chan struct{}, 1)}
 	holder, waiter := waitPair(t, fake)
-	waiter = waiter.WithCoreCallerDeadline()
 	held := holdSlot(t, fake, holder)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
@@ -184,46 +173,41 @@ func TestQueryRunner_CoreCallerDeadlineDuringSlotWait(t *testing.T) {
 	}
 }
 
-// TestQueryRunner_WithCoreCallerDeadlineDerives pins the derivation: a
-// nil receiver stays nil, the source runner is not mutated (it still
-// bridges), and the derived runner shares the sessions, slots and span
-// name.
-func TestQueryRunner_WithCoreCallerDeadlineDerives(t *testing.T) {
+// TestQueryRunner_WithReadTimeoutDerivesAndClamps pins WithReadTimeout:
+// nil stays nil, base is untouched, valid durations tighten the
+// statement budget while sharing sessions/slots/span, and <= 0 or
+// above ReadTimeout clamps to ReadTimeout.
+func TestQueryRunner_WithReadTimeoutDerivesAndClamps(t *testing.T) {
 	t.Parallel()
 
 	var nilRunner *QueryRunner
-	if got := nilRunner.WithCoreCallerDeadline(); got != nil {
-		t.Fatalf("nil WithCoreCallerDeadline = %v, want nil", got)
+	if got := nilRunner.WithReadTimeout(25 * time.Millisecond); got != nil {
+		t.Fatalf("nil WithReadTimeout = %v, want nil", got)
 	}
 
-	fake := &fakeFactory{}
-	src, err := NewSource(fake, smallConfig(t))
+	src, err := NewSource(&fakeFactory{}, smallConfig(t))
 	if err != nil {
 		t.Fatalf("NewSource: %v", err)
 	}
 	base := src.QueryRunner().WithSpanName(FindingsSpanName)
-	derived := base.WithCoreCallerDeadline()
-	if derived == base || base.callerDeadlineRaw {
-		t.Fatal("WithCoreCallerDeadline must return a new runner and leave the source unchanged")
+	tight := base.WithReadTimeout(35 * time.Millisecond)
+	if tight == base || base.readTimeout != ReadTimeout {
+		t.Fatal("WithReadTimeout must return a new runner and leave base untouched")
 	}
-	if !derived.callerDeadlineRaw || derived.slots != base.slots || derived.slots != src.query.slots {
-		t.Fatal("derived runner must carry the policy and share the source's slots")
+	if tight.readTimeout != 35*time.Millisecond || tight.slots != base.slots || tight.sessions != base.sessions || tight.storeSpanName() != FindingsSpanName {
+		t.Fatalf("derived runner = %+v, want 35ms budget sharing slots/sessions/span", tight)
 	}
-	if derived.sessions != base.sessions || derived.storeSpanName() != FindingsSpanName {
-		t.Fatal("derived runner must share the sessions and keep the span name")
+	for _, bad := range []time.Duration{0, -time.Second, ReadTimeout + time.Second} {
+		if clamped := base.WithReadTimeout(bad); clamped.readTimeout != ReadTimeout {
+			t.Fatalf("WithReadTimeout(%v) = %v, want clamped %v", bad, clamped.readTimeout, ReadTimeout)
+		}
 	}
-
-	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
-	defer cancel()
-	_, err = base.Run(ctx, "MATCH (n) RETURN n", nil)
-	wantDeadlineFace(t, err)
 }
 
 // TestForFindingsLaneAppliesSpanNameAndCallerDeadlinePolicy pins the
 // one findings derivation the boot and every findings test fake share:
-// the findings span name plus core's caller-deadline policy, on the
-// source's own sessions and slots. A plain caller deadline that expires
-// before the statement returns the raw context.DeadlineExceeded.
+// the findings span name on the source's own sessions and slots, with
+// QueryRunner's default parent-first caller-deadline policy.
 func TestForFindingsLaneAppliesSpanNameAndCallerDeadlinePolicy(t *testing.T) {
 	t.Parallel()
 
@@ -238,12 +222,11 @@ func TestForFindingsLaneAppliesSpanNameAndCallerDeadlinePolicy(t *testing.T) {
 	}
 	base := src.QueryRunner()
 	derived := base.ForFindingsLane()
-	if derived == base || base.callerDeadlineRaw || base.storeSpanName() != ImpactSpanName {
+	if derived == base || base.storeSpanName() != ImpactSpanName {
 		t.Fatal("ForFindingsLane must return a new runner and leave the source unchanged")
 	}
-	if !derived.callerDeadlineRaw || derived.storeSpanName() != FindingsSpanName {
-		t.Fatalf("derived span %q policy %v, want %q with the core caller-deadline policy",
-			derived.storeSpanName(), derived.callerDeadlineRaw, FindingsSpanName)
+	if derived.storeSpanName() != FindingsSpanName {
+		t.Fatalf("derived span %q, want %q", derived.storeSpanName(), FindingsSpanName)
 	}
 	if derived.slots != src.query.slots || derived.sessions != base.sessions {
 		t.Fatal("derived runner must share the source's slots and sessions")
@@ -256,9 +239,9 @@ func TestForFindingsLaneAppliesSpanNameAndCallerDeadlinePolicy(t *testing.T) {
 }
 
 // TestForGraphEntitiesLaneAppliesSpanNameAndCallerDeadlinePolicy pins
-// the graph-entities lane derivation (#229): GraphEntitiesSpanName plus
-// core's caller-deadline policy, sharing the source's slots and
-// sessions without mutating the source runner.
+// the graph-entities lane derivation (#229): GraphEntitiesSpanName,
+// sharing the source's slots and sessions without mutating the source
+// runner.
 func TestForGraphEntitiesLaneAppliesSpanNameAndCallerDeadlinePolicy(t *testing.T) {
 	t.Parallel()
 
@@ -276,12 +259,11 @@ func TestForGraphEntitiesLaneAppliesSpanNameAndCallerDeadlinePolicy(t *testing.T
 	}
 	base := src.QueryRunner()
 	derived := base.ForGraphEntitiesLane()
-	if derived == base || base.callerDeadlineRaw || base.storeSpanName() != ImpactSpanName {
+	if derived == base || base.storeSpanName() != ImpactSpanName {
 		t.Fatal("ForGraphEntitiesLane must return a new runner and leave the source unchanged")
 	}
-	if !derived.callerDeadlineRaw || derived.storeSpanName() != GraphEntitiesSpanName {
-		t.Fatalf("derived span %q policy %v, want %q with core caller-deadline policy",
-			derived.storeSpanName(), derived.callerDeadlineRaw, GraphEntitiesSpanName)
+	if derived.storeSpanName() != GraphEntitiesSpanName {
+		t.Fatalf("derived span %q, want %q", derived.storeSpanName(), GraphEntitiesSpanName)
 	}
 	if derived.slots != src.query.slots || derived.sessions != base.sessions {
 		t.Fatal("derived runner must share the source's slots and sessions")
@@ -294,9 +276,8 @@ func TestForGraphEntitiesLaneAppliesSpanNameAndCallerDeadlinePolicy(t *testing.T
 }
 
 // TestForEntitiesLaneAppliesSpanNameAndCallerDeadlinePolicy pins the
-// entities lane derivation (#220/#408): EntitiesSpanName plus core's
-// caller-deadline policy, sharing the source's slots and sessions
-// without mutating the source runner.
+// entities lane derivation (#220/#408): EntitiesSpanName, sharing the
+// source's slots and sessions without mutating the source runner.
 func TestForEntitiesLaneAppliesSpanNameAndCallerDeadlinePolicy(t *testing.T) {
 	t.Parallel()
 
@@ -314,12 +295,11 @@ func TestForEntitiesLaneAppliesSpanNameAndCallerDeadlinePolicy(t *testing.T) {
 	}
 	base := src.QueryRunner()
 	derived := base.ForEntitiesLane()
-	if derived == base || base.callerDeadlineRaw || base.storeSpanName() != ImpactSpanName {
+	if derived == base || base.storeSpanName() != ImpactSpanName {
 		t.Fatal("ForEntitiesLane must return a new runner and leave the source unchanged")
 	}
-	if !derived.callerDeadlineRaw || derived.storeSpanName() != EntitiesSpanName {
-		t.Fatalf("derived span %q policy %v, want %q with core caller-deadline policy",
-			derived.storeSpanName(), derived.callerDeadlineRaw, EntitiesSpanName)
+	if derived.storeSpanName() != EntitiesSpanName {
+		t.Fatalf("derived span %q, want %q", derived.storeSpanName(), EntitiesSpanName)
 	}
 	if derived.slots != src.query.slots || derived.sessions != base.sessions {
 		t.Fatal("derived runner must share the source's slots and sessions")

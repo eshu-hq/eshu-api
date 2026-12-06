@@ -141,7 +141,7 @@ func TestServicesCombinedLive(t *testing.T) {
 	t.Cleanup(func() { _ = refGraph.Close(context.Background()) })
 	refMux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        refDB,
-		Graph:                     refGraph.QueryRunner().WithCoreCallerDeadline(),
+		Graph:                     refGraph.QueryRunner(),
 		Getenv:                    func(string) string { return "" },
 		APIKey:                    "key",
 		ScopedTokenResolver:       nil,

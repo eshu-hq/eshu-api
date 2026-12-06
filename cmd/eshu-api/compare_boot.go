@@ -19,7 +19,7 @@ import (
 // Compare environments boot (epic #69, issue #399, census
 // docs/decisions/compare-census.md, Option A): builds the
 // compare-specific coreserve library mux over the shared graph
-// QueryRunner (derived WithCoreCallerDeadline) and the probed
+// QueryRunner and the probed
 // internal/compareread pool, only when BOTH graphReady && dbReady hold
 // so both the nil-Neo4j panic trap and the silent nil-DB downgrade trap
 // in pinned CompareHandler are unreachable.
@@ -64,7 +64,7 @@ func applyCompareCompute(srv *api.Server, getenv func(string) string, apiKey str
 			return fmt.Errorf("eshu-api: compare compute (%s): %w", api.CompareComputeEnvVar, err)
 		}
 		if opened != nil {
-			query = opened.QueryRunner().WithCoreCallerDeadline()
+			query = opened.QueryRunner()
 			graphReady = true
 		}
 	}

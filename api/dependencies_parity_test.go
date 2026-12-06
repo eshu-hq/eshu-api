@@ -157,7 +157,7 @@ func depsQueryRunner(t testing.TB, fake *depsGraphFake) *graphread.QueryRunner {
 	if err != nil {
 		t.Fatalf("NewQueryRunner: %v", err)
 	}
-	return q.WithCoreCallerDeadline()
+	return q
 }
 
 func depsMux(t testing.TB, graph coreserve.GraphQuery) http.Handler {

@@ -23,7 +23,7 @@ import (
 // Workloads boot (epic #69 Wave 2G, issues #314 GET /api/v0/workloads/{workload_id}/context,
 // #315 GET /api/v0/workloads/{workload_id}/story; census docs/decisions/workloads-census.md):
 //
-// Reuses the shared graphread QueryRunner (derived WithCoreCallerDeadline) and the
+// Reuses the shared graphread QueryRunner and the
 // lazily initialized internal/servicesread pool (b.servicesReader.source(), +0 tables,
 // +0 columns, +0 functions, +0 poolbudget terms). Both lanes fail closed unwired
 // (local 503, zero core calls) unless ALL of deps.APIKey != "", graphReady, and
@@ -113,7 +113,7 @@ func wireWorkloadsWaveLane(lane api.WaveComputeLane, deps waveLaneBootDeps) (htt
 			return nil, nil, err
 		}
 		if opened != nil {
-			query = opened.QueryRunner().WithCoreCallerDeadline()
+			query = opened.QueryRunner()
 		}
 	}
 	if query == nil {

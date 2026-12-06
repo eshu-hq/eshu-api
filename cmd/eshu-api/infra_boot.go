@@ -177,7 +177,7 @@ func openInfraGraphQuery(graph *graphReadRuntime) (coreserve.GraphQuery, bool, e
 	if opened == nil {
 		return nil, false, nil
 	}
-	runner := opened.QueryRunner().WithCoreCallerDeadline().WithSpanName(infraGraphReadSpanName)
+	runner := opened.QueryRunner().WithSpanName(infraGraphReadSpanName)
 	if runner == nil {
 		return nil, false, nil
 	}

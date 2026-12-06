@@ -47,5 +47,5 @@
 // still probes compatible. The manifest names exactly 8 columns on
 // 1 table (public.content_files, explicitly omitting content_lower) and
 // zero SQL functions. The graph legs ride the shared graphread
-// QueryRunner (derived WithCoreCallerDeadline), not this pool.
+// QueryRunner, not this pool.
 package compareread

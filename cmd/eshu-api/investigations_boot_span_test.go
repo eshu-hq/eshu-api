@@ -19,7 +19,7 @@ import (
 // TestInvestigationsBootGraphSpanNamesAndCallerDeadline pins the graph
 // QueryRunner derivations for #242 and #243: each dual-store wirer must
 // emit its documented Neo4j store span name and preserve core's raw
-// caller-deadline policy (WithCoreCallerDeadline).
+// parent-first caller-deadline policy (QueryRunner default).
 func TestInvestigationsBootGraphSpanNamesAndCallerDeadline(t *testing.T) {
 	t.Parallel()
 
@@ -77,7 +77,7 @@ func TestInvestigationsBootGraphSpanNamesAndCallerDeadline(t *testing.T) {
 			_, err := tc.runner.Run(expiredCtx, "MATCH (n) RETURN n", nil)
 			var coreErr *graphread.CoreGraphError
 			if !errors.Is(err, context.DeadlineExceeded) || errors.As(err, &coreErr) {
-				t.Fatalf("%s: expired caller deadline = %v (%T), want raw context.DeadlineExceeded (WithCoreCallerDeadline)", tc.label, err, err)
+				t.Fatalf("%s: expired caller deadline = %v (%T), want raw context.DeadlineExceeded", tc.label, err, err)
 			}
 		})
 	}

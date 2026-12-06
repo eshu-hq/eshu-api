@@ -161,17 +161,17 @@ func findingsNeedsGraph(flags api.FindingsFlags) bool { return flags.SecretsIAM 
 // logs the missing piece and leaves the graph not-ready (graph-legged
 // routes answer the local 503). Unneeded never asks the runtime. The
 // runner it returns is the shared QueryRunner derived by
-// graphread.QueryRunner.ForFindingsLane (the findings span name and
-// core's caller-deadline policy; the findings test fakes derive theirs
-// the same way): it shares the source's one
-// slots semaphore with the impact and repositories lanes and with the
-// delta-union Runner (and the status runner derived from it), so the
-// per-replica graph cap is unchanged and the lanes contend for the same
-// slots. Only its store span name and its caller-deadline answer differ:
-// a plain caller deadline that expires in the graph leg stays a raw
-// context.DeadlineExceeded, as pinned core's reader returns it, so the
-// handler answers its fixed 500 (docs/decisions/secrets-iam-graph-errors.md,
-// "Deadlines inside the graph leg").
+// graphread.QueryRunner.ForFindingsLane (the findings span name; the
+// findings test fakes derive theirs the same way): it shares the
+// source's one slots semaphore with the impact and repositories lanes
+// and with the delta-union Runner (and the status runner derived from
+// it), so the per-replica graph cap is unchanged and the lanes contend
+// for the same slots. QueryRunner classifies caller deadlines
+// parent-first by default: a plain caller deadline that expires in the
+// graph leg stays a raw context.DeadlineExceeded, as pinned core's
+// reader returns it, so the handler answers its fixed 500
+// (docs/decisions/secrets-iam-graph-errors.md, "Deadlines inside the
+// graph leg").
 func findingsOpenGraph(graph *graphReadRuntime, need bool, flag string, log *slog.Logger) (coreserve.GraphQuery, bool, error) {
 	if !need {
 		return nil, false, nil

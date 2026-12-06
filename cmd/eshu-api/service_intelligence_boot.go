@@ -89,7 +89,7 @@ func applyServiceIntelligenceReportComputeWith(
 			return fmt.Errorf("eshu-api: service intelligence report compute (%s): %w", api.ServiceIntelligenceReportComputeEnvVar, err)
 		}
 		if opened != nil {
-			query = opened.QueryRunner().WithCoreCallerDeadline()
+			query = opened.QueryRunner()
 			graphReady = true
 		}
 	}

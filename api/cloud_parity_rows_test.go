@@ -287,7 +287,7 @@ func newCloudPopulatedMuxes(tb testing.TB, world *cloudPopulatedWorld) (pgMux, d
 		tb.Fatalf("graphread.NewSource: %v", err)
 	}
 	tb.Cleanup(func() { _ = src.Close(context.Background()) })
-	graphQuery := src.QueryRunner().WithCoreCallerDeadline().WithSpanName("cloud graph read")
+	graphQuery := src.QueryRunner().WithSpanName("cloud graph read")
 
 	build := func(g coreserve.GraphQuery, ssmBounds bool) http.Handler {
 		getenv := func(string) string { return "" }

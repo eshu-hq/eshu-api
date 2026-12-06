@@ -4,13 +4,18 @@
 package api
 
 // #424 bounded-wait proofs through the real muxes (arbiter
-// ruling (c), Required proof 2): with the shared 4-slot pool
-// saturated by blocked sessions and the test request's context
-// expiring sooner than a slot can free, a queued impact leg
+// ruling (c), Required proof 2; updated for #713 parent-first
+// caller-deadline parity): with the shared 4-slot pool
+// saturated by blocked sessions and the queued runner's own
+// per-statement budget expiring sooner than a slot can free
+// (while the caller context stays live), a queued impact leg
 // answers the bridged deadline face — a 504 envelope byte-equal
 // between the dest flag-ON lane and the standalone library mux
 // — where the superseded fail-fast admission answered an
-// instant 503. The pilot (#415) and one L4 route (#421) carry
+// instant 503. Conversely, a plain caller deadline that expires
+// before the per-statement budget returns raw
+// context.DeadlineExceeded so the handler answers its fixed 500
+// matching core. The pilot (#415) and one L4 route (#421) carry
 // the dest leg here (the L4-followup re-proof: served-or-504
 // instead of instant-503); cancel-during-wait runs on the #424
 // selector fan-out standalone, asserting zero sessions opened
@@ -128,8 +133,10 @@ func saturatePool(t *testing.T, handler http.Handler, gate *gateGraphSessions) (
 }
 
 // TestImpactQueuedLegDeadline504ByteEqual is Required proof 2
-// through the real mux: a queued leg whose budget expires
-// while it waits answers the 504, byte-equal dest-vs-
+// through the real mux: driven by QueryRunner's per-statement
+// budget (WithReadTimeout on the shared 4-slot semaphore, with
+// a live request context), a queued leg whose statement budget
+// expires while it waits answers the 504, byte-equal dest-vs-
 // standalone, and the same request serves 200 once released.
 func TestImpactQueuedLegDeadline504ByteEqual(t *testing.T) {
 	t.Parallel()
@@ -146,16 +153,16 @@ func TestImpactQueuedLegDeadline504ByteEqual(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			gate := &gateGraphSessions{}
-			library := impactBlastMux(t, nil, gateQueryRunner(t, gate))
+			base := gateQueryRunner(t, gate)
+			holderLibrary := impactBlastMux(t, nil, base)
+			library := impactBlastMux(t, nil, base.WithReadTimeout(60*time.Millisecond))
 			srv, handler, core, counter := impactBlastServer(t, library)
 			standalone := deprecationHeadersMiddleware(
 				v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
 			queued504 := func(h http.Handler) *httptest.ResponseRecorder {
-				release, saturated := saturatePool(t, standalone, gate)
-				ctx, cancel := context.WithTimeout(context.Background(), 60*time.Millisecond)
-				defer cancel()
-				rec := serveWaitBound(h, ctx, tc.path, tc.body)
+				release, saturated := saturatePool(t, holderLibrary, gate)
+				rec := serveWaitBound(h, context.Background(), tc.path, tc.body)
 				release()
 				if holder := <-saturated; holder.Code != http.StatusOK {
 					t.Errorf("saturating request = %d %q, want the handler 200 after release", holder.Code, holder.Body.String())
@@ -179,6 +186,50 @@ func TestImpactQueuedLegDeadline504ByteEqual(t *testing.T) {
 			if rec.Code != http.StatusOK {
 				t.Errorf("post-release %s = %d %q, want the handler 200", tc.name, rec.Code, rec.Body.String())
 			}
+		})
+	}
+}
+
+// TestImpactPlainCallerDeadlineAnswers500 proves the parent-first
+// caller-deadline parity (#713): when a plain request deadline
+// expires while waiting on the saturated pool (ahead of the 10 s
+// per-statement budget), QueryRunner returns raw
+// context.DeadlineExceeded and the impact handlers answer their
+// fixed 500s matching core, never the bridged 504.
+func TestImpactPlainCallerDeadlineAnswers500(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		path    string
+		body    string
+		wantMsg string
+	}{
+		{"pilot blast-radius", impactBlastRadiusPath, blastRepositoryBody, "blast radius query failed"},
+		{"l4 entity-map", impactEntityMapPath, `{"from":"payments","from_type":"repository"}`, "entity map start resolution failed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			gate := &gateGraphSessions{}
+			library := impactBlastMux(t, nil, gateQueryRunner(t, gate))
+			_, handler, core, counter := impactBlastServer(t, library)
+
+			release, saturated := saturatePool(t, library, gate)
+			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Millisecond)
+			defer cancel()
+			rec := serveWaitBound(handler, ctx, tc.path, tc.body)
+			release()
+			if holder := <-saturated; holder.Code != http.StatusOK {
+				t.Errorf("saturating request = %d %q, want the handler 200 after release", holder.Code, holder.Body.String())
+			}
+			if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), tc.wantMsg) {
+				t.Errorf("%s plain caller deadline = %d %q, want 500 containing %q", tc.name, rec.Code, rec.Body.String(), tc.wantMsg)
+			}
+			if core.hits != 0 {
+				t.Errorf("core hits = %d, want 0", core.hits)
+			}
+			counter.AssertZero(t, "impact plain caller deadline 500 "+tc.name)
 		})
 	}
 }

@@ -125,7 +125,7 @@ func newRelMux(t testing.TB, fake graphread.SessionFactory) http.Handler {
 	}
 	mux, err := coreserve.NewCoreServeMux(coreserve.CoreServeDeps{
 		DB:                        nil,
-		Graph:                     runner.WithCoreCallerDeadline(),
+		Graph:                     runner,
 		GraphBackend:              coreserve.GraphBackendNeo4j,
 		GraphDriven:               false,
 		Getenv:                    func(string) string { return "" },

@@ -402,7 +402,7 @@ func TestDependenciesFlagOnLeavesSiblingsUntouched(t *testing.T) {
 	}
 }
 
-// TestDependenciesCallerDeadlineAndCancelPolicy pins the WithCoreCallerDeadline
+// TestDependenciesCallerDeadlineAndCancelPolicy pins QueryRunner's parent-first
 // classification contract end to end through the dependencies lane:
 // (a) an expired caller/handler deadline returns core's fixed 500 (not 504
 // and not the seam's 503), (b) server-side ErrGraphReadDeadline returns 504,

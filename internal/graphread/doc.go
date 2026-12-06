@@ -14,8 +14,8 @@
 // own store span name (WithSpanName, FindingsSpanName) on the same
 // slots. The runtime-declarations lane (eshu-hq/eshu-api#440,
 // POST /api/v0/runtime-declarations/query) likewise reuses that
-// QueryRunner via ForRuntimeDeclarationsLane (RuntimeDeclarationsSpanName
-// and WithCoreCallerDeadline) on the same slots, with zero PostgreSQL
+// QueryRunner via ForRuntimeDeclarationsLane (RuntimeDeclarationsSpanName)
+// on the same slots, with zero PostgreSQL
 // connections. cmd/eshu-api opens the shared source only when a compute
 // flag that needs it is on (among them ESHU_API_DELTA_UNION_COMPUTE,
 // ESHU_API_IMPACT_COMPUTE, ESHU_API_SECRETS_IAM_COMPUTE,
@@ -85,8 +85,8 @@
 // too.
 //
 // GET /api/v0/dependencies behind ESHU_API_DEPENDENCIES_COMPUTE
-// (eshu-hq/eshu-api#212) also runs on the shared QueryRunner
-// (WithCoreCallerDeadline); its two read-only MATCH ... RETURN
+// (eshu-hq/eshu-api#212) also runs on the shared QueryRunner;
+// its two read-only MATCH ... RETURN
 // statements (ForwardCypher and reverseCypher) run behind the runtime
 // write-token scanner below and join the recorded-statement scanner
 // corpus (api/dependencies_zero_test.go). Dark merge needs no consent
@@ -120,7 +120,7 @@
 // (eshu-hq/eshu-api#399, docs/decisions/compare-census.md). Its four
 // read-only MATCH ... RETURN statements (workload lookup by id and by
 // name handle ladder, WorkloadInstance lookup, and bounded
-// CloudResource traversal) run through QueryRunner.WithCoreCallerDeadline
+// CloudResource traversal) run through QueryRunner
 // behind the runtime write-token scanner below and join the scanner
 // corpus in api/compare_zero_test.go. Dark merge needs no live consent
 // (flag OFF opens nothing); live flag-ON enablement requires recorded
@@ -137,7 +137,7 @@
 // GET /api/v0/services/{service_name}/intelligence-report (#280, wired
 // independently behind ESHU_API_SERVICE_INTELLIGENCE_REPORT_COMPUTE on
 // coreserve v0.9.3). All Neo4j statements
-// run read-only through QueryRunner.WithCoreCallerDeadline behind the
+// run read-only through QueryRunner behind the
 // runtime write-token scanner below. Dark merge needs no live consent
 // (flag OFF opens nothing); live flag-ON enablement requires recorded
 // owner consent and the Community caveat above still holds (ops-prod
@@ -154,7 +154,7 @@
 // ssmCommitSeedAppsCypher, ssmCommitSeedPlatsCypher,
 // ssmCommitNodesAppsCypher, and ssmCommitNodesPlatsCypher over
 // (:SSMHostApplication) and (:SSMHostPlatform)). All five statements
-// execute through QueryRunner.WithCoreCallerDeadline().WithSpanName("cloud
+// execute through QueryRunner.WithSpanName("cloud
 // graph read") behind the runtime write-token scanner below and join the
 // recorded-statement scanner corpus in api/cloud_zero_test.go (#202 and
 // #370 are strictly PG-only and never touch graphread). Dark merge needs
@@ -172,7 +172,7 @@
 // POST /api/v0/infra/relationships (#428, ESHU_API_INFRA_RELATIONSHIPS_COMPUTE), and
 // POST /api/v0/infra/resources/search (#429, ESHU_API_INFRA_RESOURCES_SEARCH_COMPUTE).
 // All four routes run read-only Cypher through
-// QueryRunner.WithCoreCallerDeadline().WithSpanName("infra graph read")
+// QueryRunner.WithSpanName("infra graph read")
 // behind the runtime write-token scanner below (corpus recorded in
 // api/infra_parity_test.go), with GraphDriven: false and an empty Getenv
 // allowlist (keeping ESHU_INFRA_SEARCH_KEY_READ off so
@@ -187,7 +187,7 @@
 // GET /api/v0/ecosystem/overview (eshu-hq/eshu-api#219) and POST
 // /api/v0/ecosystem/graph-summary (eshu-hq/eshu-api#407) under
 // ESHU_API_ECOSYSTEM_COMPUTE share this runner through ForEcosystemLane
-// (EcosystemSpanName and WithCoreCallerDeadline, zero PostgreSQL
+// (EcosystemSpanName, zero PostgreSQL
 // connections) for their 16 read-only MATCH ... RETURN statements
 // (four per-label overview counts, five repo-anchored code relationship
 // counts, four repo ecosystem counts, repo languages, Neo4j degree
@@ -211,7 +211,7 @@
 // provisioning candidates, consumer name backfill, materialized and
 // uncorrelated cloud resources, three-query ingress posture, doc
 // overview, and related artifact sources) run through
-// QueryRunner.WithCoreCallerDeadline behind the runtime write-token
+// QueryRunner behind the runtime write-token
 // scanner below and join the recorded-statement scanner corpus in
 // api/workloads_compute_test.go. Dark merge needs no live consent (flag
 // OFF opens nothing); live flag-ON enablement requires recorded owner
@@ -231,14 +231,14 @@
 //     repository dependencies and infrastructure, service API surface and
 //     deployment evidence, provisioning candidates/consumers,
 //     cloud-resource dependencies, and ingress posture) via
-//     QueryRunner.WithCoreCallerDeadline().WithSpanName("investigations services graph read")
+//     QueryRunner.WithSpanName("investigations services graph read")
 //     behind the runtime write-token scanner below.
 //   - ESHU_API_INVESTIGATIONS_SUPPLY_CHAIN_IMPACT_COMPUTE
 //     (eshu-hq/eshu-api#243,
 //     GET /api/v0/investigations/supply-chain/impact/packet): runs only
 //     the two read-only MATCH (r:Repository) ... RETURN statements for
 //     non-canonical repository_id selector fallback via
-//     QueryRunner.WithCoreCallerDeadline().WithSpanName("investigations supply-chain graph read")
+//     QueryRunner.WithSpanName("investigations supply-chain graph read")
 //     behind the runtime write-token scanner below.
 //
 // (#240 deployable-unit/packet and #241 drift/packet are PG-only and
@@ -258,7 +258,7 @@
 // read-only single-clause statements FirstPageCypher, AfterKeyCypher,
 // NullTailCypher, and OffsetCypher over (:ContainerImageTagObservation)).
 // Those five shared-key statements execute locally through
-// QueryRunner.WithCoreCallerDeadline().WithSpanName("images graph read")
+// QueryRunner.WithSpanName("images graph read")
 // behind the runtime write-token scanner below and join the
 // recorded-statement scanner corpus in api/images_compute_test.go;
 // scoped-only BuiltFromCypher never runs on the local QueryRunner because
@@ -280,7 +280,7 @@
 // (eshu-hq/eshu-api#434, running bounded source-label-anchored concrete
 // edge slices with LIMIT $limit). Both lanes run with DB: nil (zero
 // PostgreSQL connections, zero poolbudget delta) and GraphDriven: false
-// through QueryRunner.WithCoreCallerDeadline().WithSpanName("relationships
+// through QueryRunner.WithSpanName("relationships
 // graph read") behind the runtime write-token scanner below and join the
 // recorded-statement scanner corpus in api/relationships_compute_test.go.
 // Dark merge needs no live consent (flag OFF opens nothing); live flag-ON
@@ -353,7 +353,7 @@
 //     part-way; impact waiters never hold a slot while waiting, so they
 //     cannot widen that window — the delta statement still fails fast
 //     past them. Every graph consumer shares these slots: a runner
-//     derived with WithSpanName or WithCoreCallerDeadline (the findings
+//     derived with WithSpanName or WithReadTimeout (the findings
 //     lane through ForFindingsLane, the runtime-declarations lane
 //     through ForRuntimeDeclarationsLane, the graph-entities lane
 //     through ForGraphEntitiesLane, the Wave 2A cloud dual-store lane
@@ -361,11 +361,10 @@
 //     ecosystem lane through ForEcosystemLane, the Wave 2G workloads
 //     dual-store lane for #314 and #315, the dual-store Wave 2D
 //     investigations lanes #242/#243 through
-//     WithCoreCallerDeadline().WithSpanName(...), the Wave 2D images
+//     WithSpanName(...), the Wave 2D images
 //     lane for #231 and #232 under the "images graph read" span name,
 //     the Wave 2E relationships lanes for #433 and #434 under the
-//     "relationships graph read" span name through
-//     WithCoreCallerDeadline, and the entities compute lane under
+//     "relationships graph read" span name, and the entities compute lane under
 //     ESHU_API_ENTITIES_COMPUTE through ForEntitiesLane) is a copy over
 //     the same semaphore, so impact, repositories, findings,
 //     runtime-declarations, graph-entities, services, cloud ("cloud
@@ -386,17 +385,17 @@
 //
 // # Errors
 //
-// Classification consults the read context before the driver error: an
-// expired read context is the deadline verdict and a canceled one stays a
-// cancel, because the driver's connectivity error does not unwrap to the
-// context error. A QueryRunner derived WithCoreCallerDeadline (the
-// findings lane, through ForFindingsLane) first consults the caller's context, as pinned core's
-// reader does: an expired plain caller deadline returns the raw
-// context.DeadlineExceeded, which the pinned handlers answer with their
-// fixed 500, and only the runner's own statement budget, core's bounded
-// graph-read budget, or a server-side timeout is the deadline verdict
-// (docs/decisions/secrets-iam-graph-errors.md). The default runner (the
-// impact lane) keeps the deadline verdict for every expired deadline. Then
+// Classification consults the caller (parent) context first on
+// QueryRunner, as pinned core's reader does: an expired plain caller
+// deadline returns the raw context.DeadlineExceeded and a caller cancel
+// returns the raw context.Canceled (matching core's neo4j_read_policy.go);
+// only the runner's own per-statement budget, core's bounded graph-read
+// budget, or a server-side timeout is the bridged deadline verdict
+// (CoreGraphError, 504). For the delta Runner (and after the parent
+// check on QueryRunner), classification consults the read context before
+// the driver error so an expired read context is the deadline verdict
+// and a canceled one stays a cancel, because the driver's connectivity
+// error does not unwrap to the context error. Then
 // connectivity and retryable server failures map to the unavailable
 // verdict and are retried once on a fresh session (deadline, cancel, and
 // failed reads are never retried); Neo.* transaction timeouts map to the

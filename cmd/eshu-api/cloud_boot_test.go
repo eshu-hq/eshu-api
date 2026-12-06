@@ -418,7 +418,7 @@ func TestCloudMuxDepsAndSSMBoundsAllowlist(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open graph source: %v", err)
 	}
-	runner := src.QueryRunner().WithCoreCallerDeadline().WithSpanName(cloudGraphSpanName)
+	runner := src.QueryRunner().WithSpanName(cloudGraphSpanName)
 
 	// Defense-in-depth refusals on nil stores.
 	if _, err := buildCloudMux(cloudModePGOnly, bootEnv(nil), "key", nil, nil, nil, nil); err == nil {

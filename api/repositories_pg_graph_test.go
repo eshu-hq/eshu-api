@@ -152,11 +152,17 @@ type repositoriesFakeGraphSession struct {
 	f *repositoriesFakeGraph
 }
 
-func (s *repositoriesFakeGraphSession) Run(_ context.Context, cypher string, params map[string]any, _ time.Duration) ([]map[string]any, error) {
+func (s *repositoriesFakeGraphSession) Run(ctx context.Context, cypher string, params map[string]any, _ time.Duration) ([]map[string]any, error) {
 	s.f.mu.Lock()
-	defer s.f.mu.Unlock()
 	s.f.stmts = append(s.f.stmts, cypher)
-	if err := s.f.failErr(cypher); err != nil {
+	err := s.f.failErr(cypher)
+	if err == errFakeHonorCtx {
+		s.f.mu.Unlock()
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	defer s.f.mu.Unlock()
+	if err != nil {
 		return nil, err
 	}
 	if rows, handled := s.f.queryStoryGraph(cypher, params); handled {
@@ -190,11 +196,17 @@ func (s *repositoriesFakeGraphSession) Run(_ context.Context, cypher string, par
 	}
 }
 
-func (s *repositoriesFakeGraphSession) RunSingle(_ context.Context, cypher string, params map[string]any, _ time.Duration) (map[string]any, error) {
+func (s *repositoriesFakeGraphSession) RunSingle(ctx context.Context, cypher string, params map[string]any, _ time.Duration) (map[string]any, error) {
 	s.f.mu.Lock()
-	defer s.f.mu.Unlock()
 	s.f.stmts = append(s.f.stmts, cypher)
-	if err := s.f.failErr(cypher); err != nil {
+	err := s.f.failErr(cypher)
+	if err == errFakeHonorCtx {
+		s.f.mu.Unlock()
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	defer s.f.mu.Unlock()
+	if err != nil {
 		return nil, err
 	}
 	if rows, handled := s.f.queryStoryGraph(cypher, params); handled {

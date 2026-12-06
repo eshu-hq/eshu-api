@@ -294,7 +294,7 @@ func TestCompareFailClosedReadiness(t *testing.T) {
 }
 
 // TestCompareCallerDeadlineAndCancel pins core's caller-deadline
-// semantics under WithCoreCallerDeadline:
+// semantics under QueryRunner's parent-first caller-deadline policy:
 //   - plain expired caller deadline -> 500 (fixed workload lookup msg)
 //   - statement timeout (live caller) -> 504
 //   - caller cancel -> 499
@@ -313,7 +313,7 @@ func TestCompareCallerDeadlineAndCancel(t *testing.T) {
 		rec := httptest.NewRecorder()
 		h.handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "environment comparison workload lookup failed") {
-			t.Fatalf("expired caller deadline = %d %q, want 500 fixed message (WithCoreCallerDeadline)", rec.Code, rec.Body.String())
+			t.Fatalf("expired caller deadline = %d %q, want 500 fixed message", rec.Code, rec.Body.String())
 		}
 	})
 

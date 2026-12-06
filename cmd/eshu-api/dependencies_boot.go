@@ -42,7 +42,7 @@ const (
 //     config logs the missing piece, skips mux allocation, and wires the
 //     lane degraded (graphReady=false, so flag-ON calls answer the dest
 //     local 503 and never relay). With the graph open, the mux builds over
-//     source.QueryRunner().WithCoreCallerDeadline() (DB: nil, explicit
+//     source.QueryRunner() (DB: nil, explicit
 //     empty Getenv allowlist, GovernanceAudit: nil). Values are never
 //     logged.
 func applyDependenciesCompute(srv *api.Server, getenv func(string) string, apiKey string, graph *graphReadRuntime, chains *supplyChainChainSource, log *slog.Logger) error {
@@ -75,7 +75,7 @@ func applyDependenciesCompute(srv *api.Server, getenv func(string) string, apiKe
 			return fmt.Errorf("eshu-api: dependencies compute (%s): %w", api.DependenciesComputeEnvVar, err)
 		}
 		if source != nil {
-			runner = source.QueryRunner().WithCoreCallerDeadline()
+			runner = source.QueryRunner()
 		}
 	}
 	graphReady := runner != nil
