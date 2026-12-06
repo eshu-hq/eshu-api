@@ -15,12 +15,13 @@ package poolbudget
 // work-item evidence reader pool, the service-catalog reader pool, the
 // manifest reader pool, the correlations reader pool, the incident
 // reader pool, the codeowners reader pool, the compare reader pool,
-// and the services, cloud, evidence, infra, replatforming, and cicd
-// reader pools) sizes against PrimaryLine, and the boot validates
-// their summed per-replica demand. At the sibling defaults that sum is
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 83
+// and the services, cloud, evidence, infra, replatforming, cicd, and
+// freshness reader pools) sizes against PrimaryLine, and the boot
+// validates their summed per-replica demand. At the sibling defaults
+// that sum is
+// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 85
 // per replica (PrimaryDefaultDemand), fitting inside the 124 share
-// below with 41 connections per replica to spare.
+// below with 39 connections per replica to spare.
 //
 // Provenance (ops-qa read-only re-census, 2026-12-05, eshu-hq/eshu-api#69,
 // replacing the pre-cap eshu#11301 standing-fleet number of 873; follows
@@ -101,15 +102,19 @@ const (
 	// (internal/replatformingread, #256/#435/#436/#437).
 	ReplatformingReadConns = 2
 	// CicdReadConns is the default per-replica pool ceiling of the
-	// twenty-eighth and final primary-line consumer
+	// twenty-eighth primary-line consumer
 	// (internal/cicdread, #199/#200/#201).
 	CicdReadConns = 2
+	// FreshnessReadConns is the default per-replica pool ceiling
+	// of the twenty-ninth and final primary-line consumer
+	// (internal/freshnessread, #226/#227/#228).
+	FreshnessReadConns = 2
 )
 
 // PrimaryPerReplicaShare is the largest summed per-replica demand the
 // live primary line admits: (PrimaryServerMaxConnections -
 // PrimaryStandingFleet - PrimaryHeadroom) / (PrimaryMaxReplicas +
-// PrimarySurgeReplicas), 124 today. All twenty-eight primary-line
+// PrimarySurgeReplicas), 124 today. All twenty-nine primary-line
 // consumers (authwrite, adminwrite, the delta-union reader, the
 // collector-failure reader, the supply-chain reader, the supply-chain
 // suppression writer, the code-flow reader, the code-content reader,
@@ -119,17 +124,18 @@ const (
 // service-catalog reader, the manifest reader, the correlations reader,
 // the incident reader, the codeowners reader, the compare reader, the
 // services reader, the cloud reader, the evidence reader, the infra
-// reader, the replatforming reader, and the cicd reader —
-// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 83
+// reader, the replatforming reader, the cicd reader, and the freshness
+// reader —
+// 26 + 4 + 3 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 + 2 = 85
 // at their defaults, PrimaryDefaultDemand) split it, so the full set at
-// defaults fits with 41 per replica to spare.
+// defaults fits with 39 per replica to spare.
 func PrimaryPerReplicaShare() int {
 	return (PrimaryServerMaxConnections - PrimaryStandingFleet - PrimaryHeadroom) /
 		(PrimaryMaxReplicas + PrimarySurgeReplicas)
 }
 
 // PrimaryDefaultDemand is the summed per-replica demand of the
-// twenty-eight primary-line consumers at their defaults, in boot order:
+// twenty-nine primary-line consumers at their defaults, in boot order:
 // authwrite 26, adminwrite 4, delta-union reader 3, then 2 each for
 // the collector-failure reader, supply-chain reader, supply-chain
 // suppression writer, code-flow reader, code-content reader, status
@@ -144,7 +150,8 @@ func PrimaryPerReplicaShare() int {
 // (CloudReadDefaultMaxConns), evidence reader
 // (EvidenceReadDefaultMaxConns), infra reader
 // (InfraReadDefaultMaxConns), replatforming reader
-// (ReplatformingReadConns), and cicd reader (CicdReadConns). The
+// (ReplatformingReadConns), cicd reader (CicdReadConns), and
+// freshness reader (FreshnessReadConns). The
 // defaults live in the consumer packages (which import this one), so
 // this is the census record, pinned by test, not a live sum.
 func PrimaryDefaultDemand() int {
@@ -153,7 +160,7 @@ func PrimaryDefaultDemand() int {
 		IncidentReadDefaultMaxConns + CodeownersReadConns + CompareReadConns +
 		ServicesReadConns + CloudReadDefaultMaxConns +
 		EvidenceReadDefaultMaxConns + InfraReadDefaultMaxConns +
-		ReplatformingReadConns + CicdReadConns
+		ReplatformingReadConns + CicdReadConns + FreshnessReadConns
 }
 
 // PrimaryLine returns the live primary-line budget for a per-replica

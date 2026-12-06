@@ -83,7 +83,15 @@ func (s *server) applyWave5Lanes(b *boot, srv *api.Server, graph *graphReadRunti
 	if err := applyCICDCompute(srv, os.Getenv, s.apiKey, cicdSrc, s.log); err != nil {
 		return err
 	}
-	return applyServiceIntelligenceReportCompute(b, srv, os.Getenv, s.apiKey, graph, s.log)
+	if err := applyServiceIntelligenceReportCompute(b, srv, os.Getenv, s.apiKey, graph, s.log); err != nil {
+		return err
+	}
+	var freshSrc freshnessReaderSource
+	if b != nil {
+		b.freshnessReader = newFreshnessReaderRuntime(b, srv, os.Getenv, s.log)
+		freshSrc = b.freshnessReader.source
+	}
+	return applyFreshnessCompute(srv, os.Getenv, s.apiKey, freshSrc, s.log)
 }
 
 func servicesReaderPerReplicaConns(b *boot) int {

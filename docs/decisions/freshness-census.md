@@ -5,8 +5,8 @@ P0 census, SQL audit, and binding `arbiter-eshu` rulings for the three
 taken against `eshu-api` `HEAD` `bb1affed` and `iac-eks-eshu` `origin/main`
 `ops-qa` overlay.
 
-Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.0`,
-`github.com/eshu-hq/eshu/go` `v0.0.0-20261205165236-2a7f38a1b7d7`.
+Pins (`go.mod`): `github.com/eshu-hq/eshu/go/coreserve` `v0.9.3`,
+`github.com/eshu-hq/eshu/go` `v0.0.0-20261206054943-17d640193f8d`.
 Upstream paths below (`pin:`) are under `internal/` of that module unless
 noted otherwise.
 
@@ -50,9 +50,10 @@ at every `QueryProfile`).
   - Grants: `USAGE` on `public` + column-level `SELECT` on **all 11 base
     tables / 73 columns** (7 core tables / 45 cols + 4 `changed_since_*` ledger
     tables / 28 cols), 0 custom SQL functions, no `eshu_schema_migrations` probe.
-  - `poolbudget`: authorized as part of the 23 -> 27 expansion (`+2` via
-    `FreshnessReadConns = 2`; combined `PrimaryDefaultDemand() = 81 <= 124` on
-    1+1 ops-qa and `<= 82` on 2+1).
+  - `poolbudget`: originally authorized as part of the 23 -> 27 expansion (`+2` via
+    `FreshnessReadConns = 2`; reconciled below as the 29th consumer after
+    `#778`/`#788`/`#793` with `PrimaryDefaultDemand() = 85 <= 124` on 1+1 ops-qa
+    and refusing `1007 > 1000` on 2+1).
   - Mux deps: PG-only (`Graph: nil`), `ScopedTokenResolver: nil`,
     `GovernanceAudit: nil`, `Profile: "production"` with `ESHU_QUERY_PROFILE`
     validation (`""` or `"production"`), `30s` request budget.
@@ -97,7 +98,7 @@ migration `136` are never read and stay excluded.
 
 ## 5. Digest pin set (`internal/freshnessread/grants_pin_test.go`)
 
-Pin `coreserve v0.9.0`, `eshu/go v0.0.0-20261205165236-2a7f38a1b7d7`, and
+Pin `coreserve v0.9.3`, `eshu/go v0.0.0-20261206054943-17d640193f8d`, and
 SHA-256 digests of the 21 directly reachable upstream `.go` files (or 25 total
 when all 9 non-test `internal/query/freshness/*.go` files are pinned under a
 whole-package directory guard): `serve_router.go`, `serve_adapters_data.go`,
@@ -110,3 +111,7 @@ and 3 `freshness/links/*.go` files, plus the 9 migrations (`001`, `002`,
 
 Unset `ESHU_API_FRESHNESS_COMPUTE`; all three routes return to
 `serveFreshnessTerminated` with zero DB/schema migration.
+
+## Post-#778 / Post-#788 / Post-#793 `poolbudget` reconciliation note
+
+Following PR `#778` (Wave 2A `cloud`, `evidence`, and `infra` reader pools, consumers 24–26, `PrimaryDefaultDemand() = 79`), PR `#788` (Wave 2B `replatforming` reader pool, 27th consumer, `ReplatformingReadConns = 2`, `PrimaryDefaultDemand() = 81`), and PR `#793` (Wave 2B `ci-cd` reader pool, 28th consumer, `CicdReadConns = 2`, `PrimaryDefaultDemand() = 83`), adding `internal/freshnessread` (`FreshnessReadConns = 2`, `MinMaxConns = 2`) via `postServicesPrimaryLineTerms` as the **29th** primary-line consumer raises `PrimaryDefaultDemand()` from `83` to **`85`** per replica against `PrimaryPerReplicaShare() = 124` (`39` spare per replica; `922 / 1000` server connections on `1 + 1` replicas; on `2 + 1` replicas `85 > 82` refuses at `1007 > 1000` while `82` passes at `998`).

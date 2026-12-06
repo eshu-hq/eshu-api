@@ -108,6 +108,9 @@ type boot struct {
 	// cicdReader is the CI/CD reader runtime (#199/#200/#201); its pool
 	// is nil unless ESHU_API_CICD_COMPUTE opened it.
 	cicdReader *cicdReaderRuntime
+	// freshnessReader is the Wave 2B freshness reader runtime (#226/#227/#228);
+	// its pool is nil unless the ON freshness lane opened it.
+	freshnessReader *freshnessReaderRuntime
 	// graphRead is the shared graph-read runtime (#169, #415);
 	// its source opens only when an ON lane (delta-union or
 	// impact) first asks, and registers the one graph_read

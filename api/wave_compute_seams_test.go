@@ -395,7 +395,7 @@ func TestCompextAndFreshnessWaveTerminalDefaults(t *testing.T) {
 		}
 	}
 
-	wantFreshnessFn := runtime.FuncForPC(reflect.ValueOf(srv.serveFreshnessTerminated).Pointer()).Name()
+	wantFreshnessFn := runtime.FuncForPC(reflect.ValueOf(srv.serveFreshnessRouted).Pointer()).Name()
 	for _, entry := range freshnessWave {
 		fn := srv.freshnessWaveTerminal(entry)
 		if fn == nil {
