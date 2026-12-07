@@ -147,12 +147,15 @@ func applyAuthComputeWith(srv *api.Server, getenv func(string) string, apiKey st
 // buildLibraryAuthWith builds the library auth wiring for the flag-ON
 // boot, in core-api's order: cookie-secure mode, then BuildAuthWiring,
 // then the governance posture. It passes the real environment through
-// unfiltered, so the provider-config DEK (ESHU_AUTH_SECRET_ENC_KEY or
-// its _FILE twin) must be valid: an unset or malformed key refuses the
-// boot, as it does in core-api. The OTEL providers (issue #513) build
-// before the wiring and hand it non-nil Instruments; any later refusal
-// shuts them down, and only a fully built wiring installs the otel
-// global tracer.
+// unfiltered: under coreserve v0.9.7 (#12273), an unset provider-config
+// DEK (both ESHU_AUTH_SECRET_ENC_KEY and ESHU_AUTH_SECRET_ENC_KEY_FILE
+// empty) starts degraded with a nil keyring (logged at WARN with
+// auth_keyring=nil_degraded; secret-backed writes, TOTP, and DB-backed
+// OIDC/GitHub/SAML login fail closed at request time), whereas a
+// malformed or short DEK refuses the boot, as it does in core-api. The
+// OTEL providers (issue #513) build before the wiring and hand it
+// non-nil Instruments; any later refusal shuts them down, and only a
+// fully built wiring installs the otel global tracer.
 //
 // The first BuildAuthWiring always runs over a nil database and a nil
 // governance audit store, so any provider-login configuration (OIDC,
@@ -227,12 +230,14 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 		}
 	}
 	tel.installGlobals()
+	keyringState := authKeyringState(getenv)
 	message := "library auth wiring built; no library route is mounted"
 	if mounted := lib.mountedWaves(); len(mounted) > 0 {
 		message = "library auth wiring built; " + strings.Join(mounted, ", ") + " routes are mounted"
 	}
 	attrs := []any{
 		"flag", api.AuthComputeEnvVar,
+		"auth_keyring", keyringState,
 		"cookie_secure_mode", string(cookieSecure),
 		"bootstrap_mode", bootstrapMode,
 		"trace_export", tel.traceExport(),
@@ -248,8 +253,24 @@ func buildLibraryAuthWith(getenv func(string) string, bootstrapMode, apiKey stri
 	attrs = append(attrs, lib.authG6dLogAttrs()...)
 	attrs = append(attrs, lib.authG7aLogAttrs()...)
 	attrs = append(attrs, lib.authG7bLogAttrs()...)
-	log.Info(message, attrs...)
+	if keyringState == "nil_degraded" {
+		log.Warn(message, attrs...)
+	} else {
+		log.Info(message, attrs...)
+	}
 	return lib, nil
+}
+
+// authKeyringState reports whether the provider-config DEK environment
+// is populated ("configured") or empty ("nil_degraded", coreserve v0.9.7
+// #12273 degraded nil-keyring startup). Malformed or short keys fail
+// earlier in BuildAuthWiring.
+func authKeyringState(getenv func(string) string) string {
+	if strings.TrimSpace(getenv("ESHU_AUTH_SECRET_ENC_KEY")) == "" &&
+		strings.TrimSpace(getenv("ESHU_AUTH_SECRET_ENC_KEY_FILE")) == "" {
+		return "nil_degraded"
+	}
+	return "configured"
 }
 
 // mountedWaves names the waves whose library mux the boot built, in wave

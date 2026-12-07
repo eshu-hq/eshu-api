@@ -617,10 +617,14 @@ boot whenever core-api would:
 
 - **Flag off (the default):** none of the variables below is read.
 - **`ESHU_AUTH_SECRET_ENC_KEY` or `ESHU_AUTH_SECRET_ENC_KEY_FILE`:**
-  required with the flag on. The provider-config key must be standard
-  base64 of exactly 32 bytes. Unset or malformed refuses the boot with
-  `configure provider secret keyring`, naming the flag. Use the same
-  key core-api uses.
+  standard base64 of exactly 32 bytes (use the same key core-api uses).
+  Under `go/coreserve v0.9.7` (`eshu#12273`), leaving both unset with the
+  flag on starts degraded (logged at `WARN` with
+  `auth_keyring=nil_degraded`): provider-config secret writes, TOTP
+  enrollment/verification, and DB-backed OIDC/GitHub/SAML login fail
+  closed at request time until a DEK is configured, while env-file
+  providers keep working. A malformed or short key still refuses the boot
+  with `configure provider secret keyring`, naming the flag.
 - **`ESHU_AUTH_COOKIE_SECURE`:** empty means `auto`. A value the library
   does not recognize refuses the boot.
 - **Provider login (`ESHU_AUTH_OIDC_*`, `ESHU_AUTH_GITHUB_*`,

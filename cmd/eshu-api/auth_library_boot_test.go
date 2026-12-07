@@ -114,6 +114,9 @@ func TestApplyAuthComputeOnBuildsLibraryWiring(t *testing.T) {
 	if !strings.Contains(logs, "library auth wiring built") || strings.Count(logs, "library auth wiring built") != 1 {
 		t.Fatalf("flag on logs = %q, want one library-wiring info line", logs)
 	}
+	if !strings.Contains(logs, "level=INFO") || !strings.Contains(logs, "auth_keyring=configured") {
+		t.Fatalf("flag on logs = %q, want level=INFO and auth_keyring=configured", logs)
+	}
 	read := map[string]bool{}
 	for _, key := range spy.keys() {
 		read[key] = true
@@ -127,10 +130,11 @@ func TestApplyAuthComputeOnBuildsLibraryWiring(t *testing.T) {
 
 // TestApplyAuthComputeOnUnsetDEKBuildsDegradedWiring pins the v0.9.7
 // (#12273) contract: flag ON with an unset DEK still builds the library
-// wiring with a nil keyring (provider-secret writes fail closed at
-// request time), while malformed DEK values still refuse boot.
+// wiring with a nil keyring and logs a WARN boot line carrying
+// auth_keyring=nil_degraded so operators can distinguish degraded boots
+// from configured boots.
 func TestApplyAuthComputeOnUnsetDEKBuildsDegradedWiring(t *testing.T) {
-	lib, _, err := applyLibraryAuth(t, bootEnv(map[string]string{
+	lib, logs, err := applyLibraryAuth(t, bootEnv(map[string]string{
 		api.AuthComputeEnvVar: "1",
 	}))
 	if err != nil {
@@ -139,6 +143,9 @@ func TestApplyAuthComputeOnUnsetDEKBuildsDegradedWiring(t *testing.T) {
 	shutdownLibraryAuth(t, lib)
 	if lib == nil || lib.wiring == nil || lib.wiring.BrowserSessions == nil || lib.wiring.AuthProviders == nil {
 		t.Fatalf("applyAuthCompute() flag on unset DEK holder = %+v, want library wiring built", lib)
+	}
+	if !strings.Contains(logs, "library auth wiring built") || !strings.Contains(logs, "level=WARN") || !strings.Contains(logs, "auth_keyring=nil_degraded") {
+		t.Fatalf("unset DEK logs = %q, want level=WARN with auth_keyring=nil_degraded", logs)
 	}
 }
 
