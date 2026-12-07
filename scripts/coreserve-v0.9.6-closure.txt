@@ -1,10 +1,10 @@
-# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.4 to v0.9.5 on parent 828c009e9af9, tag 9194a8715640).
+# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.5 to v0.9.6 on parent 097414b9d2f8, tag cff6180eab).
 # Checked by scripts/check-parity.sh: the gate fails on ANY diff
 # between the non-# lines below and the live closure (growth or
 # shrinkage).
 #
 # The pinned runtime closure reaches eshu-hq/eshu ONLY through the
-# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.5); every
+# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.6); every
 # line below must live under github.com/eshu-hq/eshu/go. Own-module
 # lines (github.com/eshu-hq/eshu-api/...) are filtered out: they are
 # the runtime itself, not upstream closure.
@@ -23,8 +23,9 @@
 # v0.9.3 delta vs v0.9.2: +0 packages (measured: 542 package lines before and after regen; parent moves 4670f146b535 -> 17d640193f8d carrying streaming dead-IaC reachability and narrowed content queries (#12198), index-anchored UNION ALL readiness vulnerability_advisory arms (#12196/#12192), and L1/L2 producer activation lock order (#12195/#11923), no new packages).
 # v0.9.4 delta vs v0.9.3: +0 packages (measured: 542 package lines before and after regen; parent moves 17d640193f8d -> 31b6dc7a9fb7 with 456 migrations, coreserve exports MountAnswerQualityScore and WrapCoreAuth inside existing packages, no new packages).
 # v0.9.5 delta vs v0.9.4: +0 packages (measured: 542 package lines before and after regen; parent moves 31b6dc7a9fb7 -> 828c009e9af9 with 456 migrations unchanged, carrying ScopedTokenDeps.HTTPClient (#11945), identity-store outage 503 (#11802), SAML single-conn fix (#11863), incident pre-LIMIT grants (#11852), GetFileLines inverted-range guard (#12041), and admin retirement 409 / atomic backfill 404 (#11949/#11778), no new packages).
+# v0.9.6 delta vs v0.9.5: +1 package (measured: 542 -> 543 package lines; parent moves 828c009e9af9 -> 097414b9d2f8 with 465 migrations (+9: 400, 401, 434-440), carrying 297-column probe shape table for CodeFlowReadGrants/CodeContentReadGrants (#12261); adds internal/reducer/maintenance/backstop pulled via internal/storage/postgres — stateless sharded drift backstop (#11942 Stage 2B), no net/http imports, no dialing surface — reviewed).
 # Regenerate from the repo root on a clean tree (then commit the result):
-#   { grep '^#' scripts/coreserve-v0.9.5-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.5-closure.txt
+#   { grep '^#' scripts/coreserve-v0.9.6-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.6-closure.txt
 #
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin
@@ -418,6 +419,7 @@ github.com/eshu-hq/eshu/go/internal/reducer/intents/shared/worker
 github.com/eshu-hq/eshu/go/internal/reducer/internetexposure
 github.com/eshu-hq/eshu/go/internal/reducer/kubernetescorrelation
 github.com/eshu-hq/eshu/go/internal/reducer/maintenance/accepted
+github.com/eshu-hq/eshu/go/internal/reducer/maintenance/backstop
 github.com/eshu-hq/eshu/go/internal/reducer/maintenance/config/artifacts
 github.com/eshu-hq/eshu/go/internal/reducer/maintenance/evidence
 github.com/eshu-hq/eshu/go/internal/reducer/maintenance/infra
