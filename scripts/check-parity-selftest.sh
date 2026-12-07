@@ -137,7 +137,7 @@ mkscratch() {
 	{
 		echo 'github.com/eshu-hq/eshu/go/apilib'
 		echo 'github.com/eshu-hq/eshu/go/coreserve'
-	} >"$dir/scripts/coreserve-v0.9.7-closure.txt"
+	} >"$dir/scripts/coreserve-v0.9.8-closure.txt"
 }
 
 # run_gate DIR PROXYROOT — run the gate's exemption block against the
@@ -350,22 +350,22 @@ leg "coreserve version red leg" fail "got: $COREWRONG clean" \
 # growth. This is the golden's reason to exist alongside the ban.)
 mkscratch "$TMP/growth" "$PIN" "$COREPIN"
 leg "golden growth red leg" fail \
-	"transitive eshu closure differs from scripts/coreserve-v0.9.7-closure.txt" \
+	"transitive eshu closure differs from scripts/coreserve-v0.9.8-closure.txt" \
 	"$TMP/growth" "$TMP/proxy-growth"
 
 # --- golden shrinkage: a golden entry with no live package fails ---
 mkscratch "$TMP/shrink" "$PIN" "$COREPIN"
 printf 'github.com/eshu-hq/eshu/go/zzstale\n' \
-	>>"$TMP/shrink/scripts/coreserve-v0.9.7-closure.txt"
+	>>"$TMP/shrink/scripts/coreserve-v0.9.8-closure.txt"
 leg "golden shrinkage red leg" fail \
-	"transitive eshu closure differs from scripts/coreserve-v0.9.7-closure.txt" \
+	"transitive eshu closure differs from scripts/coreserve-v0.9.8-closure.txt" \
 	"$TMP/shrink" "$TMP/proxy-slim"
 
 # --- golden missing: no golden file fails the gate ---
 mkscratch "$TMP/nogolden" "$PIN" "$COREPIN"
-rm "$TMP/nogolden/scripts/coreserve-v0.9.7-closure.txt"
+rm "$TMP/nogolden/scripts/coreserve-v0.9.8-closure.txt"
 leg "golden missing red leg" fail \
-	"scripts/coreserve-v0.9.7-closure.txt is missing or empty" \
+	"scripts/coreserve-v0.9.8-closure.txt is missing or empty" \
 	"$TMP/nogolden" "$TMP/proxy-slim"
 
 # --- parity.d include hook (#481) ---

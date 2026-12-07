@@ -63,16 +63,16 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.7 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.6 on parent db6deb4e5fa1 with
-# 471 migrations (+6: 441-446), carrying DEK-less degraded startup
-# (#12273), strict JSON request decoding (#12278), readiness query
-# gating/collector_kind narrowing (#12288), and cross-scope AWS/tfstate
-# joins (#12271/#12286); tag go/coreserve/v0.9.7 sits on eshu-hq/eshu
-# b6961fa4e9, and coreserve_want below holds the pinned version. The
-# v0.9.7 closure golden records +3 packages vs v0.9.6, 546 lines:
-# internal/oci/registry, internal/projector/cloud/tfstate, and
-# internal/reducer/cloud/tfstate).
+# github.com/eshu-hq/eshu/go/coreserve v0.9.8 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.7 on parent 887822079957 with
+# 475 migrations (+4: 447-450), carrying the CloudDNS records read model
+# (#12223/#12224), IaC module metadata hydration, cloud resource
+# enrichment with extended filters, and evidence detail projection;
+# tag go/coreserve/v0.9.8 sits on eshu-hq/eshu 32db02a827b8, and
+# coreserve_want below holds the pinned version. The v0.9.8 closure
+# golden records +4 packages vs v0.9.7, 550 lines:
+# internal/projector/cloud/dns, internal/query/cloud/dns,
+# internal/reducer/cloud/dns, and internal/storage/postgres/cloud/dns).
 # Everything else under
 # eshu-hq/eshu (go/internal
 # query tree, sdk, any other sibling) stays banned, and a
@@ -88,8 +88,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.7"
-  local closure_golden="scripts/coreserve-v0.9.7-closure.txt"
+  local coreserve_want="v0.9.8"
+  local closure_golden="scripts/coreserve-v0.9.8-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2

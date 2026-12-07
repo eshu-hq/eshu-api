@@ -1,10 +1,10 @@
-# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.6 to v0.9.7 on parent db6deb4e5fa1, tag b6961fa4e9).
+# Pinned transitive eshu closure (satellite eshu-hq/eshu-api#191; re-pinned from go/coreserve v0.9.7 to v0.9.8 on parent 887822079957, tag 32db02a827b8).
 # Checked by scripts/check-parity.sh: the gate fails on ANY diff
 # between the non-# lines below and the live closure (growth or
 # shrinkage).
 #
 # The pinned runtime closure reaches eshu-hq/eshu ONLY through the
-# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.7); every
+# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.8); every
 # line below must live under github.com/eshu-hq/eshu/go. Own-module
 # lines (github.com/eshu-hq/eshu-api/...) are filtered out: they are
 # the runtime itself, not upstream closure.
@@ -25,8 +25,9 @@
 # v0.9.5 delta vs v0.9.4: +0 packages (measured: 542 package lines before and after regen; parent moves 31b6dc7a9fb7 -> 828c009e9af9 with 456 migrations unchanged, carrying ScopedTokenDeps.HTTPClient (#11945), identity-store outage 503 (#11802), SAML single-conn fix (#11863), incident pre-LIMIT grants (#11852), GetFileLines inverted-range guard (#12041), and admin retirement 409 / atomic backfill 404 (#11949/#11778), no new packages).
 # v0.9.6 delta vs v0.9.5: +1 package (measured: 542 -> 543 package lines; parent moves 828c009e9af9 -> 097414b9d2f8 with 465 migrations (+9: 400, 401, 434-440), carrying 297-column probe shape table for CodeFlowReadGrants/CodeContentReadGrants (#12261); adds internal/reducer/maintenance/backstop pulled via internal/storage/postgres — stateless sharded drift backstop (#11942 Stage 2B), no net/http imports, no dialing surface — reviewed).
 # v0.9.7 delta vs v0.9.6: +3 packages (measured: 543 -> 546 package lines; parent moves 097414b9d2f8 -> db6deb4e5fa1 with 471 migrations (+6: 441-446), carrying DEK-less degraded startup (#12273), strict JSON request decoding (#12278), readiness query gating/collector_kind narrowing (#12288), and cross-scope AWS/tfstate joins (#12220/#12221/#12271/#12286); adds internal/oci/registry, internal/projector/cloud/tfstate, and internal/reducer/cloud/tfstate — pure parser/projector/reducer packages, no net/http imports, no dialing surface — reviewed).
+# v0.9.8 delta vs v0.9.7: +4 packages (measured: 546 -> 550 package lines; parent moves db6deb4e5fa1 -> 887822079957 with 475 migrations (+4: 447-450), carrying CloudDNS records read model (#12223/#12224), IaC module metadata hydration, cloud resource enrichment with extended filters, and evidence detail projection; adds internal/projector/cloud/dns, internal/query/cloud/dns, internal/reducer/cloud/dns, and internal/storage/postgres/cloud/dns — mount-only handler plus projector/reducer/storage, no dialing surface — reviewed).
 # Regenerate from the repo root on a clean tree (then commit the result):
-#   { grep '^#' scripts/coreserve-v0.9.7-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.7-closure.txt
+#   { grep '^#' scripts/coreserve-v0.9.8-closure.txt; go list -deps ./api/... ./internal/... ./cmd/... 2>/dev/null | grep '^github\\.com/eshu-hq/eshu/' | grep -v '^github\\.com/eshu-hq/eshu-api/' | sort; } > /tmp/coreserve-closure.new && mv /tmp/coreserve-closure.new scripts/coreserve-v0.9.8-closure.txt
 #
 github.com/eshu-hq/eshu/go/apilib
 github.com/eshu-hq/eshu/go/apilib/admin
@@ -220,6 +221,7 @@ github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/runtime/drift
 github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/s3
 github.com/eshu-hq/eshu/go/internal/projector/cloud/aws/ssm
 github.com/eshu-hq/eshu/go/internal/projector/cloud/azure
+github.com/eshu-hq/eshu/go/internal/projector/cloud/dns
 github.com/eshu-hq/eshu/go/internal/projector/cloud/gcp
 github.com/eshu-hq/eshu/go/internal/projector/cloud/inventory
 github.com/eshu-hq/eshu/go/internal/projector/cloud/runtime/drift/multi
@@ -257,6 +259,7 @@ github.com/eshu-hq/eshu/go/internal/query/auth
 github.com/eshu-hq/eshu/go/internal/query/auth/session
 github.com/eshu-hq/eshu/go/internal/query/capability
 github.com/eshu-hq/eshu/go/internal/query/cicd
+github.com/eshu-hq/eshu/go/internal/query/cloud/dns
 github.com/eshu-hq/eshu/go/internal/query/codedivergence
 github.com/eshu-hq/eshu/go/internal/query/codemodel
 github.com/eshu-hq/eshu/go/internal/query/codeowners
@@ -365,6 +368,7 @@ github.com/eshu-hq/eshu/go/internal/reducer/advisory/group
 github.com/eshu-hq/eshu/go/internal/reducer/advisory/rollup
 github.com/eshu-hq/eshu/go/internal/reducer/awscloud
 github.com/eshu-hq/eshu/go/internal/reducer/cicdrun
+github.com/eshu-hq/eshu/go/internal/reducer/cloud/dns
 github.com/eshu-hq/eshu/go/internal/reducer/cloud/tfstate
 github.com/eshu-hq/eshu/go/internal/reducer/cloudasset
 github.com/eshu-hq/eshu/go/internal/reducer/cloudinventory
@@ -522,6 +526,7 @@ github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill
 github.com/eshu-hq/eshu/go/internal/storage/postgres/backfill/targeted
 github.com/eshu-hq/eshu/go/internal/storage/postgres/boundederr
 github.com/eshu-hq/eshu/go/internal/storage/postgres/claim/fence
+github.com/eshu-hq/eshu/go/internal/storage/postgres/cloud/dns
 github.com/eshu-hq/eshu/go/internal/storage/postgres/code/producers
 github.com/eshu-hq/eshu/go/internal/storage/postgres/code/reachability
 github.com/eshu-hq/eshu/go/internal/storage/postgres/config/artifacts

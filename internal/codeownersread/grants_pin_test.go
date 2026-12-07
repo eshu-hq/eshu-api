@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, the 15 core files the Grants
 // census rests on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261207114903-db6deb4e5fa1,
-// coreserve v0.9.7): the service-catalog correlation SQL
+// (github.com/eshu-hq/eshu/go v0.0.0-20261207181353-887822079957,
+// coreserve v0.9.8): the service-catalog correlation SQL
 // (ListServiceCatalogCorrelationsQuery), every non-test source of
 // internal/query/codeowners, the router and adapter wiring
 // (serve_router.go, serve_adapters_core.go, serve_adapters_data.go),
@@ -33,7 +33,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/codeowners/ownership_precedence.go":              "a24aaf9f5f3cdf3d1eb7a44748e7b2aa633aab4e083252c9aa9295942314f8b0",
 	"internal/query/codeowners/ownership_read_admission.go":          "c231fcbcf5560ae441c07b0f2e8d7ae7bc99ab7999bcd9126a78a059e08ee9b5",
 	"internal/query/codeowners/ownership_rows.go":                    "76c5853ab8b2cf481fc69dcb913334884d1d9283ece0e6b606d2bc499f06fc65",
-	"internal/query/serve_router.go":                                 "6fb2543f67cc264d152308e1ee05234f3cfd6510fb6b73792f7fd2f6e92fc7bc",
+	"internal/query/serve_router.go":                                 "396fae5f5c0b3add7162da0e6e1163e67f209786c5d823c70862874eef4dfea6",
 	"internal/query/serve_adapters_core.go":                          "3594b13d3cbd0aa0c398fdda294c012b00db5e2d6f6dc73cd79dffb1eecdeb52",
 	"internal/query/serve_adapters_data.go":                          "a9c3de946a4eca24906fb162b214ac5ebe475349ecc59cdc877691a6d060b31d",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
@@ -54,8 +54,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261207114903-db6deb4e5fa1"
-	pinnedCoreserveVersion = "v0.9.7"
+	pinnedParentVersion    = "v0.0.0-20261207181353-887822079957"
+	pinnedCoreserveVersion = "v0.9.8"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {
