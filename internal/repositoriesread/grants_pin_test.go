@@ -17,7 +17,7 @@ import (
 // pinnedCensusSources pins, by sha256, the 82 core files the Grants
 // census and the lane's execution rest on (one map entry per file)
 // at the linked parent module (github.com/eshu-hq/eshu/go
-// v0.0.0-20261207114903-db6deb4e5fa1, coreserve v0.9.7 — both
+// v0.0.0-20261207181353-887822079957, coreserve v0.9.8 — both
 // versions asserted in TestPinnedCensusSource): the store SQL the
 // census was taken against — the ContentReader file, listing,
 // aggregate, coverage, resolve, refs, workload-identity, and
@@ -79,7 +79,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/repository/context.go":                                           "3254012db3bc3edf8799b09e8d6e96202c2de7c3621ac72a9f200eb6b908b428",
 	"internal/query/repository/context_degrade.go":                                   "2a5aae6011d4adc00847072cbdf6932975f0861e3c2b39ac16a8e1b030f7117e",
 	"internal/query/manifest/store.go":                                               "5bc6519931a5d2e4e6b26250363984b92774db7af2ce11cb062e844b349db9cb",
-	"internal/query/serve_router.go":                                                 "6fb2543f67cc264d152308e1ee05234f3cfd6510fb6b73792f7fd2f6e92fc7bc",
+	"internal/query/serve_router.go":                                                 "396fae5f5c0b3add7162da0e6e1163e67f209786c5d823c70862874eef4dfea6",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":                  "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":                 "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
 	"internal/storage/postgres/migrations/003_fact_records.sql":                      "17e98ba4f72588f0913d2ed631e6699c24e52958674b367ca4b9218c1f2a47d1",
@@ -205,8 +205,8 @@ var factTableMigrations = []string{}
 // pin"; the version assertions make every bump fail here by name,
 // so re-pinning is always a reviewed census act.
 const (
-	pinnedParentVersion    = "v0.0.0-20261207114903-db6deb4e5fa1"
-	pinnedCoreserveVersion = "v0.9.7"
+	pinnedParentVersion    = "v0.0.0-20261207181353-887822079957"
+	pinnedCoreserveVersion = "v0.9.8"
 )
 
 // TestPinnedDispatchSourcesPresent pins that every leg-dispatch

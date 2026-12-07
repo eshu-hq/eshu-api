@@ -293,10 +293,10 @@ func TestCloudOnUsesNoCoreAndEmitsBothStoreSpans(t *testing.T) {
 
 // TestCloudCypherCorpusScansClean captures all 5 Cypher statements emitted
 // by populated #203 and #204 executions through graphread.NewSource
-// (buildCloudResourceHydrationQuery, ssmCommitSeedAppsCypher,
-// ssmCommitSeedPlatsCypher, ssmCommitNodesAppsCypher,
-// ssmCommitNodesPlatsCypher) and proves graphread.WriteFindings returns
-// zero findings on every one.
+// (buildCloudResourceHydrationQuery, the WorkloadInstance ownership
+// query, ssmCommitSeedAppsCypher, ssmCommitSeedPlatsCypher,
+// ssmCommitNodesAppsCypher, ssmCommitNodesPlatsCypher) and proves
+// graphread.WriteFindings returns zero findings on every one.
 func TestCloudCypherCorpusScansClean(t *testing.T) {
 	t.Parallel()
 
@@ -317,10 +317,10 @@ func TestCloudCypherCorpusScansClean(t *testing.T) {
 	}
 
 	stmts := world.statements()
-	if len(stmts) != 5 {
-		t.Fatalf("captured %d Cypher statements, want 5 (1 #203 + 4 #204)", len(stmts))
+	if len(stmts) != 6 {
+		t.Fatalf("captured %d Cypher statements, want 6 (2 #203 + 4 #204)", len(stmts))
 	}
-	var sawHydration, sawSeedApps, sawSeedPlats, sawNodesApps, sawNodesPlats bool
+	var sawHydration, sawOwnership, sawSeedApps, sawSeedPlats, sawNodesApps, sawNodesPlats bool
 	for i, stmt := range stmts {
 		if findings := graphread.WriteFindings(stmt); len(findings) != 0 {
 			t.Errorf("stmt[%d] failed write-token scan: findings=%v\n%s", i, findings, stmt)
@@ -328,6 +328,8 @@ func TestCloudCypherCorpusScansClean(t *testing.T) {
 		switch {
 		case strings.Contains(stmt, "MATCH (n:CloudResource)") && strings.Contains(stmt, "WHERE n.uid IN $uids"):
 			sawHydration = true
+		case strings.Contains(stmt, "MATCH (wi:WorkloadInstance)-[:USES]->(n:CloudResource)"):
+			sawOwnership = true
 		case strings.Contains(stmt, "MATCH (seed:SSMHostApplication)"):
 			sawSeedApps = true
 		case strings.Contains(stmt, "MATCH (seed:SSMHostPlatform)"):
@@ -338,8 +340,8 @@ func TestCloudCypherCorpusScansClean(t *testing.T) {
 			sawNodesPlats = true
 		}
 	}
-	if !sawHydration || !sawSeedApps || !sawSeedPlats || !sawNodesApps || !sawNodesPlats {
-		t.Fatalf("corpus coverage incomplete: hydration=%v seedApps=%v seedPlats=%v nodesApps=%v nodesPlats=%v",
-			sawHydration, sawSeedApps, sawSeedPlats, sawNodesApps, sawNodesPlats)
+	if !sawHydration || !sawOwnership || !sawSeedApps || !sawSeedPlats || !sawNodesApps || !sawNodesPlats {
+		t.Fatalf("corpus coverage incomplete: hydration=%v ownership=%v seedApps=%v seedPlats=%v nodesApps=%v nodesPlats=%v",
+			sawHydration, sawOwnership, sawSeedApps, sawSeedPlats, sawNodesApps, sawNodesPlats)
 	}
 }

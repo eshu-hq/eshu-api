@@ -60,6 +60,10 @@ func (s *cloudPopulatedGraphSession) Run(ctx context.Context, cypher string, par
 		return w.filterSSMSeeds(w.ssmApps, params), nil
 	case strings.Contains(cypher, "MATCH (seed:SSMHostPlatform)"):
 		return w.filterSSMSeeds(w.ssmPlats, params), nil
+	case strings.Contains(cypher, "MATCH (wi:WorkloadInstance)-[:USES]->(n:CloudResource)"):
+		// coreserve v0.9.8 ownership hydration: the populated world has
+		// no WorkloadInstance nodes, so no UID resolves an owning repo.
+		return nil, nil
 	case strings.Contains(cypher, "MATCH (app:SSMHostApplication)") && strings.Contains(cypher, "REPORTED_WITH"):
 		return w.matchSSMAppNodes(params), nil
 	case strings.Contains(cypher, "MATCH (plat:SSMHostPlatform)"):
@@ -164,6 +168,16 @@ func (c *cloudPopulatedPGConn) QueryContext(_ context.Context, query string, arg
 	switch {
 	case strings.Contains(query, "SELECT EXISTS"):
 		return &cloudSingleValueRows{col: "exists", val: false}, nil
+	case strings.Contains(query, "WITH identity_facts"):
+		// coreserve v0.9.8 enrichment facts probe (identity_facts plus
+		// drift_multi_facts UNION): the populated world carries no
+		// source-fact or ARN matches, so enrichment resolves empty and
+		// the page renders exactly the pre-enrichment rows.
+		return &cloudMatrixRows{cols: []string{
+			"row_kind", "match_key", "management_origin", "owning_repo_id",
+			"terraform_state_address", "drift_config_scope_id",
+			"state_backend_kind", "state_locator_hash", "attributes",
+		}}, nil
 	case strings.Contains(query, "reducer_cloud_resource_identity"):
 		return w.queryCloudInventory(query, args)
 	case strings.Contains(query, "FROM graph_node_owner"):
@@ -227,6 +241,22 @@ func (w *cloudPopulatedWorld) queryCloudResourceIdentities(query string, args []
 	rtype := boundStr(query, args, "owner.winning_row->>'resource_type' = $")
 	reg := boundStr(query, args, "owner.winning_row->>'region' = $")
 	acct := boundStr(query, args, "owner.winning_row->>'account_id' = $")
+	if strings.Contains(query, "owner.uid = ANY") {
+		// coreserve v0.9.8 enrichment target probe: the populated owner
+		// rows carry no source-fact, ARN, origin, repo, or state-address
+		// metadata, so every target resolves with empty enrichment keys.
+		rows := make([][]driver.Value, 0, len(w.ownerRows))
+		for _, r := range w.ownerRows {
+			if !w.isActive(r.scopeID, r.generationID, r.tombstone) {
+				continue
+			}
+			rows = append(rows, []driver.Value{r.uid, r.resourceType, "", "", "", "", ""})
+		}
+		return &cloudMatrixRows{cols: []string{
+			"uid", "resource_type", "source_fact_id", "arn",
+			"management_origin", "owning_repo_id", "terraform_state_address",
+		}, rows: rows}, nil
+	}
 	afterType, afterID := boundPair(query, args, "(owner.winning_row->>'resource_type', owner.uid) > ($")
 	limit := argInt(args, len(args)-1, 51)
 

@@ -217,6 +217,11 @@ func (c iacFakeConn) QueryContext(ctx context.Context, query string, args []driv
 			out = append(out, []driver.Value{r.id, r.name, "", "", "", r.slug, false})
 		}
 		return &iacFakeRows{cols: []string{"id", "name", "path", "local_path", "remote_url", "repo_slug", "has_remote"}, rows: out}, nil
+	case strings.Contains(query, "terraform_modules"):
+		// coreserve v0.9.8 module metadata lookup: the seeded corpus has
+		// no parsed terraform_modules entries, so no module resolves
+		// source/version metadata and rows render exactly as before.
+		return &iacFakeRows{cols: []string{"repo_id", "relative_path", "terraform_modules"}}, nil
 	case strings.Contains(query, "SELECT relative_path, content") && strings.Contains(query, "FROM content_files"):
 		repoID, _ := args[0].Value.(string)
 		files := d.deadFiles[repoID]

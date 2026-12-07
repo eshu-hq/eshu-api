@@ -15,23 +15,23 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and cloud route dispatch rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261207114903-db6deb4e5fa1
-// (coreserve v0.9.7).
+// github.com/eshu-hq/eshu/go v0.0.0-20261207181353-887822079957
+// (coreserve v0.9.8).
 var pinnedCensusSources = map[string]string{
 	"internal/query/cloud_inventory_readback.go":                          "f23f1aec3913099927e664ea6aaa2287e47c60cbbfc7e3975d3af4dd113657cf",
 	"internal/query/cloud_inventory_read_model.go":                        "34d975ec702f6a455d30319ff2698ecbd51f7478005294721f2caedddd7a9277",
 	"internal/query/cloud_inventory_rollout_signal.go":                    "82361b0c80ba58df7e72334f6e09ef7dccd552d7153d5bbd40bb8bc7e0771df6",
-	"internal/query/cloud_resources.go":                                   "910a9dc8fb0b7c1d125f7f0ad3e2a9c13a279e4cde685c77c0614b3b1a2bed42",
-	"internal/query/cloud_resource_list_store.go":                         "0a29740967b212b330f9caa4af65f12faa9b25a6b993ca7c0f0dea31973943ad",
+	"internal/query/cloud_resources.go":                                   "1c712cee2f1d0c82deb1901c54021ca6e3364e7273cdf7376f03314d0a3981b7",
+	"internal/query/cloud_resource_list_store.go":                         "0c919b62e21b3c65f79deb982a153657a7e6674d411f491d9ae2fa7ec49fbef4",
 	"internal/query/ssm_host_inventory_handler.go":                        "b18e36bdd41792778faeb545d1a35a6ac4fa50f3d9318476b4ba3fd9927a0e43",
 	"internal/query/ssm_host_inventory_read_model.go":                     "4f29d661e686c918f55954417a432cda6a5d26f06391fd173a1e308ff5ac97aa",
 	"internal/query/ssm_host_inventory_facts.go":                          "66c7b06160fa4754df3a628e4522b59f36490d8ebcebd1c79e39cc7b6859a5df",
 	"internal/query/ssm_host_inventory_committed.go":                      "c81f5f4d6bb6a721e36306f8c9e102a1cda27a889d927206e0a683364fcb0b23",
 	"internal/query/ssm_host_inventory_overlay.go":                        "db484667f3c7b5e4a337de980fcf803cb288b94e3fa2e2a66452dd668cfdc4ee",
 	"internal/query/cloud_runtime_drift.go":                               "f849bce5251f0eafcb7debc23735561ebe332ff3e5a20132206b605eb5c26d47",
-	"internal/query/cloud_runtime_drift_store.go":                         "e699a0eefe4dd5ca0756038bfd1d1593f7fb7d93a6f8a11e11a6e7414bac525e",
+	"internal/query/cloud_runtime_drift_store.go":                         "dcd98be09300143838d7a0b668bb2da7fc576a1c093a250ee0390a92aca5ba65",
 	"internal/storage/postgres/cloud_runtime_drift_aggregate_findings.go": "b85a6700fe2dffdd98d7e4182937b1ccdd2e1e871632ff31705b234c45167ab2",
-	"internal/query/serve_router.go":                                      "6fb2543f67cc264d152308e1ee05234f3cfd6510fb6b73792f7fd2f6e92fc7bc",
+	"internal/query/serve_router.go":                                      "396fae5f5c0b3add7162da0e6e1163e67f209786c5d823c70862874eef4dfea6",
 	"internal/query/serve_adapters_core.go":                               "3594b13d3cbd0aa0c398fdda294c012b00db5e2d6f6dc73cd79dffb1eecdeb52",
 	"internal/storage/postgres/migrations/001_ingestion_scopes.sql":       "054ebcb810faf78c693141834892781be1ce4d22268bed154c16bd5cc9e3dc1b",
 	"internal/storage/postgres/migrations/002_scope_generations.sql":      "74a1776523f3a14f27b53e42dc0275248f5774fcc8d4a88bd769922514f29de7",
@@ -58,8 +58,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261207114903-db6deb4e5fa1"
-	pinnedCoreserveVersion = "v0.9.7"
+	pinnedParentVersion    = "v0.0.0-20261207181353-887822079957"
+	pinnedCoreserveVersion = "v0.9.8"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {
