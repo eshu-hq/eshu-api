@@ -6,6 +6,17 @@ package infrastructure
 // Routes is the OpenAPI path fragment documenting the `/api/v0/*` routes.
 // openapi.Spec concatenates it into the published document; keep it in
 // lockstep with the handlers and docs/public/reference/http-api.md.
+//
+// Satellite-side description note (#824): the pinned core fragment claimed
+// a graph read that exceeds its deadline answers 504 on the two
+// relationships routes; this satellite overrides those two description
+// lines to document that once the 30s wave request budget has expired the
+// local lane instead answers the retryable 503 backend_unavailable
+// (reason timeout, Retry-After: 1), including for a graph-deadline 504
+// produced at or after the budget instant, while a graph deadline under
+// a live budget still answers 504 (see
+// check_infra_routes_description_at in scripts/check-parity.sh). Every
+// other payload line matches the pinned core fragment byte for byte.
 const Routes = `
     "/api/v0/infra/resources/search": {
       "post": {
@@ -223,7 +234,7 @@ const Routes = `
       "post": {
         "tags": ["infrastructure"],
         "summary": "List the typed-edge relationship verb catalog",
-        "description": "Returns the fixed catalog of typed-edge relationship verbs across the code-to-cloud graph, each with its layer, a bounded whole-graph edge count, and an evidence/source label. Each verb is counted with its own bounded relationship-type aggregate that the graph backend answers from the relationship-type index; no source-label population scan and no unlabeled-node all-node scan is run. The count is the whole-graph edge population for the verb across all source labels; it may exceed the edge-slice count when a relationship type is written by more than one source label (the edge slice is anchored on the catalog entry's primary source label). A 503 with Retry-After means a transient condition that is safe to retry: the graph backend is unavailable; a 503 without Retry-After means a configuration state, such as no graph backend configured on this API instance. A graph read that exceeds its deadline answers 504. No 5xx body carries backend error text. A graph or reader verdict 503 names capability platform_impact.relationships_catalog in its error envelope.",
+        "description": "Returns the fixed catalog of typed-edge relationship verbs across the code-to-cloud graph, each with its layer, a bounded whole-graph edge count, and an evidence/source label. Each verb is counted with its own bounded relationship-type aggregate that the graph backend answers from the relationship-type index; no source-label population scan and no unlabeled-node all-node scan is run. The count is the whole-graph edge population for the verb across all source labels; it may exceed the edge-slice count when a relationship type is written by more than one source label (the edge slice is anchored on the catalog entry's primary source label). A 503 with Retry-After means a transient condition that is safe to retry: the graph backend is unavailable; a 503 without Retry-After means a configuration state, such as no graph backend configured on this API instance. A graph read that exceeds its deadline while the request budget is still live answers 504. When the 30s request budget itself has expired, the route instead answers the local retryable 503 backend_unavailable with reason timeout and Retry-After: 1, including for a graph-deadline 504 produced at or after the budget instant. No 5xx body carries backend error text. A graph or reader verdict 503 names capability platform_impact.relationships_catalog in its error envelope.",
         "operationId": "getRelationshipsCatalog",
         "requestBody": {
           "required": false,
@@ -274,7 +285,7 @@ const Routes = `
       "post": {
         "tags": ["infrastructure"],
         "summary": "List concrete edges for one relationship verb",
-        "description": "Returns a bounded slice of concrete typed edges for one catalog verb, each with its source and target endpoints plus evidence. The verb must be one of the catalog verbs; the query is anchored on that verb's source-node label, ordered by the indexed source-anchor property, and always carries a LIMIT, so the index-ordered scan short-circuits at the page boundary and the slice is bounded. Scoped tokens receive edges whose source endpoint is attributable to a granted repository/ingestion scope, and whose target endpoint is additionally grant-checked for verbs whose target carries its own tenant attribution (repository-to-repository and workload-family verbs); a scoped caller with no grants receives an empty page without a graph read. A 503 with Retry-After means a transient condition that is safe to retry: the graph backend is unavailable; a 503 without Retry-After means a configuration state, such as no graph backend configured on this API instance. A graph read that exceeds its deadline answers 504. No 5xx body carries backend error text. A graph or reader verdict 503 names capability platform_impact.relationships_catalog in its error envelope.",
+        "description": "Returns a bounded slice of concrete typed edges for one catalog verb, each with its source and target endpoints plus evidence. The verb must be one of the catalog verbs; the query is anchored on that verb's source-node label, ordered by the indexed source-anchor property, and always carries a LIMIT, so the index-ordered scan short-circuits at the page boundary and the slice is bounded. Scoped tokens receive edges whose source endpoint is attributable to a granted repository/ingestion scope, and whose target endpoint is additionally grant-checked for verbs whose target carries its own tenant attribution (repository-to-repository and workload-family verbs); a scoped caller with no grants receives an empty page without a graph read. A 503 with Retry-After means a transient condition that is safe to retry: the graph backend is unavailable; a 503 without Retry-After means a configuration state, such as no graph backend configured on this API instance. A graph read that exceeds its deadline while the request budget is still live answers 504. When the 30s request budget itself has expired, the route instead answers the local retryable 503 backend_unavailable with reason timeout and Retry-After: 1, including for a graph-deadline 504 produced at or after the budget instant. No 5xx body carries backend error text. A graph or reader verdict 503 names capability platform_impact.relationships_catalog in its error envelope.",
         "operationId": "getRelationshipEdges",
         "x-scoped-token-support": true,
         "requestBody": {
