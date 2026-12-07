@@ -234,8 +234,9 @@ readiness stores from it — with zero core-origin HTTP calls for
 the request. Eleven wired routes total (one static plus ten
 store-backed). Flag ON without a probed reader answers these
 routes with the lane's local 503 at boot (never the relay, never
-the library's store-down 500); flag OFF is byte-for-byte the D6
-forward. The winners gate these routes were built for resolves
+the library's store-down 500); flag OFF runs `serveD6Terminated`,
+which since ADR-0002 Phase P8 (`#818`) is the locally written 503
+with zero core contact (no D6 forward remains). The winners gate these routes were built for resolves
 through the same filtered getenv: with it on, the findings,
 aggregate, and grouped reads serve from
 `supply_chain_impact_canonical_winners` under its maintainer
@@ -280,7 +281,9 @@ this one write). Flag ON without a probed writer leaves the
 lane unconfigured at boot, so the route answers the local 503
 at request time (never the relay, never the library's nil-store
 answer — the mux is built only over a probed pool);
-flag OFF is byte-for-byte the tier-C write-through. The auth
+flag OFF runs the terminated handler, which since ADR-0002 Phase P8
+(`#818`) is the locally written 503 with zero core contact (no
+tier-C write-through remains). The auth
 judgment is the library's whole (no dest pre-forge; core's
 handler 403s non-AllScopes and browser-session callers itself).
 Neither read-model gate reaches the upsert — the writer census
@@ -329,7 +332,8 @@ Known divergences (disclosed, not hidden):
   `StatusReadAdmission v0` alone (`NarrationPosture` is a handler func
   field, not a port — dest-supplied via `coreserve.BuildAsk` on the
   flag-on local lane under `ESHU_API_STATUS_COMPUTE=1`, and core-side
-  only on the flag-off forward).
+  only (the flag-off leg is the locally written 503, never a
+  forward).
   They left the D6 relay disclosure when the W8a lane mounted them
   natively with their fragments disclosed core-side.
 - The `investigations/supply-chain/impact/packet` read terminated in

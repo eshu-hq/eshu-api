@@ -85,10 +85,11 @@ Errors on the local terminal:
 
 Everything below that states the forward model, core-side authz
 re-judging, unmodified core bytes, or exactly one core call per
-terminated call still holds for these five with the flag off, and for
-foreign credential classes either way: they relay to core, and
-credential-less callers keep the 401. This amendment moves no other
-wave row. Of the other eleven, governance, hosted-readiness, and
+terminated call now holds only for foreign credential classes, which
+relay to core either way (credential-less callers keep the 401):
+since ADR-0002 Phase P8 (`#818`) the shared-key flag-off leg on these
+five is the locally written 503 with zero core contact. This amendment
+moves no other wave row. Of the other eleven, governance, hosted-readiness, and
 answer-narration have their own switch under `ESHU_API_STATUS_COMPUTE`
 (`docs/decisions/status-read-census.md`, and the answer-narration
 amendment below),
@@ -99,8 +100,9 @@ amendment below),
 /api/v0/aws/runtime-drift/findings` has its own switch under
 `ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE` (see the amendment below); the
 remaining six (metrics, semantic search, and the four replatforming
-routes) keep the forward model only when their own compute flags are
-off.
+routes) run their own terminate handlers when their compute flags are
+off, which since ADR-0002 Phase P8 (`#818`) fail closed with the locally
+written 503 (no forward model remains).
 
 Proofs, in `api/`: `TestFindingsSelectorFlipsExactlyTheFiveRoutes`,
 `TestFindingsFlagOffForwardsByteForByte`,
@@ -136,8 +138,9 @@ selected through its own `awsRuntimeDriftTerminal` in
 `api/aws_runtime_drift_compute.go` (leaving `iacTerminal` untouched for
 the RequireAuth IaC routes).
 
-- With the flag off (default), shared-key calls keep the W8a core
-  forward (`serveW8aTerminated`) byte for byte.
+- With the flag off (default), shared-key calls run `serveW8aTerminated`,
+  which since ADR-0002 Phase P8 (`#818`) fails closed with the locally
+  written 503 (no W8a core forward remains).
 - With the flag on, a shared-key call is answered locally by the shared
   pinned `coreserve` library mux over the shared findings reader pool
   (`internal/findingsread`, `ESHU_API_FINDINGS_READ_DSN`, zero PG grant
@@ -194,8 +197,9 @@ behind the untouched `w8aReadGate`:
   in-process without touching DB or Graph, this leaf requires neither a
   PostgreSQL reader pool nor a graph adapter (`needsStore=false`,
   `needsGraph=false`) and makes zero core-origin HTTP calls.
-- With `ESHU_API_STATUS_COMPUTE` off (default), shared-key calls keep
-  the W8a core forward (`serveW8aTerminated`) byte for byte. Foreign
+- With `ESHU_API_STATUS_COMPUTE` off (default), shared-key calls run
+  `serveW8aTerminated`, which since ADR-0002 Phase P8 (`#818`) fails
+  closed with the locally written 503 (no W8a core forward remains). Foreign
   credential classes (scoped tokens, OIDC bearers, browser sessions)
   keep relaying explicitly via `w8aReadGate`; credential-less and
   junk-cookie callers keep the local 401.
@@ -274,11 +278,10 @@ terminated natively in the W3 lane on its supplemental SearchActive
 pin — see `contracts/iac-read-admission.md`.) The G-a absorption is
 pinned by `TestW8aWaveNeverAbsorbsGraphMetrics`. The forward terminal
 (`serveW8aTerminated`) does no direct-store serving (no
-`*WithReadStore`/`*WithQueryer` satisfier): its transport is the
-proven forward model only (dest caller gate + family authorizer +
-bounded no-retry/no-redirect `forwardToCore`,
-credential/body/negotiation intact, core re-judges authz atomically,
-core bytes unmodified). The flag-on local terminals on the W8a wave are
+`*WithReadStore`/`*WithQueryer` satisfier): since ADR-0002 Phase P8
+(`#818`) it fails closed with the locally written 503 and holds no
+core transport (`forwardToCore` no longer exists; zero outbound core
+HTTP calls). The flag-on local terminals on the W8a wave are
 the exceptions: the five secrets/IAM reads in the amendment above
 (`ESHU_API_SECRETS_IAM_COMPUTE`), `POST
 /api/v0/terraform/config-state-drift/findings`
@@ -292,8 +295,10 @@ three status rows under their own census (`ESHU_API_STATUS_COMPUTE`,
 `GET /api/v0/status/answer-narration` in the amendment above), and `GET
 /api/v0/metrics/timeseries` (`ESHU_API_METRICS_COMPUTE`,
 `docs/decisions/metrics-census.md`); the remaining five wave rows
-(semantic search and the four replatforming routes) keep the forward
-model only when their own compute flags are off. (Sibling shipped flag-on local terminals
+(semantic search and the four replatforming routes) run their own
+terminate handlers when their own compute flags are off, which fail
+closed with the locally written 503 (no forward model remains).
+(Sibling shipped flag-on local terminals
 outside W8a are the six documentation GETs behind
 `ESHU_API_DOCUMENTATION_COMPUTE` on the D4 wave in
 `contracts/d4-native-next.md`, and the five IaC routes behind

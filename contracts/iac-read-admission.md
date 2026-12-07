@@ -205,8 +205,10 @@ serves local `503`.
 - Selector: one case per route in `api/findings_iac.go`
   (`iacTerminal`). `iacWriteThrough` hands the request to it on the
   pattern the router matched (`r.Pattern`, route or slash twin);
-  `api/router.go` and `RequireAuth` are unchanged. OFF is byte-for-byte
-  the write-through forward above. These six routes are not D4 wave
+  `api/router.go` and `RequireAuth` are unchanged. OFF runs `iacForward`,
+  which since ADR-0002 Phase P8 (`#818`) is the locally written 503 with
+  zero core contact (no write-through forward remains). These six routes
+  are not D4 wave
   entries, so `d4FamilyTerminal` (`api/d4_family_terminal.go`) never
   sees them.
 - HEAD rides the GET pattern: Go's `ServeMux` matches HEAD to a
@@ -258,7 +260,8 @@ serves local `503`.
   streaming `ListRepoFilePaths` + `GetFileBodies` fallback (reading only
   `content_files.{content,relative_path,repo_id}`). The contract shapes
   are unchanged; only the host serving them moves. Rollback is the flag:
-  off restores the forward, with no data migration.
+  off leaves the terminated local 503 (post-P8 there is no forward to
+  restore), with no data migration.
 - Proof: `api/iac_compute_zero_test.go` (zero-core claims, auth gate,
   readiness 503s, tripwire), `api/iac_compute_parity_test.go`
   (differential parity against the standalone library and the OFF

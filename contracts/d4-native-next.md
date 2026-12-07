@@ -62,8 +62,9 @@ change. The documentation case of `d4FamilyTerminal`
 (`api/d4_family_terminal.go`) hands these six entries, and so the slash
 twins registered with them, to their flag switch
 (`documentationWaveTerminal`, `api/findings_documentation.go`); with
-the flag off the switch runs the same forward, `serveD4Terminated`,
-byte for byte.
+with the flag off the switch runs `serveD4Terminated`, which since
+ADR-0002 Phase P8 (`#818`) fails closed with the locally written 503
+(no core forward).
 
 With the flag on, a shared-key call to one of these GETs is answered by
 the pinned `coreserve` library mux over the findings reader pool

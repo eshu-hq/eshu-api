@@ -41,8 +41,9 @@ where that run shows local p95 above the relay's unless the owner accepts that o
 With `ESHU_API_CONTENT_FILES_SEARCH_COMPUTE` or `ESHU_API_CONTENT_ENTITIES_SEARCH_COMPUTE` on,
 the shared-key leg of that route is answered by the pinned coreserve library mux over the content
 reader pool (`api/content_search_terminate.go`, `api/content_local.go`). It makes zero core calls,
-and a missing piece answers the local 503, never a forward. Off, the default, is the core forward
-byte for byte. Scoped tokens, OIDC bearers and session cookies keep relaying; no credential and a
+and a missing piece answers the local 503, never a forward. Off, the default, runs the same
+terminate handler, which since ADR-0002 Phase P8 (`#818`) writes the local 503 with zero core
+contact (there is no core forward). Scoped tokens, OIDC bearers and session cookies keep relaying; no credential and a
 junk cookie keep the dest 401. Subtree spellings (`<route>/x`) answer core's `404 page not found`
 on both sides. Rollback is the flag; no data migrates.
 
@@ -58,8 +59,8 @@ answers the local 503. The pool is the fourteenth of twenty-two primary-line ter
 The declared header delta (`Sunset`, `/api/v1/`) and framing delta
 (`Content-Length`/`Transfer-Encoding`) in `contracts/content-point-reads-wave.md` apply to these
 two routes unchanged: since ADR-0002 Phase P8 (`#818`) both the flag-off
-503 leg and the flag-on local leg are locally written single buffered
-writes through `writeJSON`. The flag-off 503 carries `Content-Length`
+503 leg and the flag-on local leg are local writes with no flush (OFF
+via `writeError` through `writeJSON`, ON via the local library lane). The flag-off 503 carries `Content-Length`
 with no `Transfer-Encoding` for ordinary requests (it echoes the caller's
 `X-Correlation-ID`, so a very long one pushes it past the buffer into
 chunked); the flag-on answer carries `Content-Length` at or below 2048
@@ -72,7 +73,8 @@ both, served and subtree rows.
 ## Proof
 
 Live tests are in `cmd/eshu-api` and run in the `live-postgres-content` job. "Both sides" means
-flag off (the forward to a reference core origin) and flag on with the core origin unreachable.
+flag off (the locally written 503 with zero core contact, post-P8) and flag on with the core
+origin unreachable.
 
 | Checklist item | Where it is proved |
 | --- | --- |

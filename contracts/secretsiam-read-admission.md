@@ -89,8 +89,9 @@ handlers and stores, not a re-implementation here.
 `TestPinnedSecretsIAMSources` (`internal/findingsread`) fails when
 those sources change. `TestSecretsIAMParityShaped` and
 `TestSecretsIAMSummaryParityShaped` (`api/`) hold the flag-on bytes
-equal to the standalone library mux and to the flag-off forward from a
-test origin running that mux. Neither is a live-core proof.
+equal to the standalone library mux; the flag-off leg is the locally
+written 503 with zero core contact (post-P8 there is no forward to a
+test origin). Neither is a live-core proof.
 
 ## Read surface
 
