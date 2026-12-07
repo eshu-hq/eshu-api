@@ -83,7 +83,7 @@ var censusFunctions = []string{
 
 // probeQuery reads, in one statement over the reader's own session,
 // the schema USAGE verdict, the session role's EXECUTE on each
-// census function (censusFunctions; constant rows, no parameters),
+// census function (censusFunctions, the $4 signature list),
 // and, per census table and column, presence in pg_catalog
 // (world-readable, so a least-privilege role can judge absence),
 // the session role's SELECT privilege, and a minimal shape verdict:
@@ -98,92 +98,71 @@ var censusFunctions = []string{
 // schema, each table, and each census function. Display names stay
 // unqualified in public and qualify with the schema anywhere else,
 // so the public rows keep their established Missing spellings byte
-// for byte. The privilege functions sit behind existence guards:
-// has_schema_privilege raises (does not return false) when the
-// schema is absent, has_column_privilege likewise for an absent
-// column, and has_function_privilege likewise for an absent
-// function signature, so unguarded calls would file a failed probe
-// where the Report contract names a missing schema, column, or
-// function (settled against PostgreSQL 18).
+// for byte.
+//
+// Every object resolves to an OID through pg_catalog joins, and the
+// privilege functions take that OID: on PostgreSQL 18 a
+// schema-qualified text name (to_regclass, to_regprocedure, or the
+// text forms of has_*_privilege) raises "permission denied for
+// schema" when the role lacks USAGE, and the privilege functions
+// raise on an absent object, so a name-resolving probe would file a
+// failed probe where the Report contract names the missing piece
+// (eshu-hq/eshu-api#712). A function matches on
+// its name plus pg_get_function_identity_arguments, so the census
+// zero-argument signatures ("name()") compare exactly.
 const probeQuery = `
+WITH want AS (
+    SELECT w.schema_name, w.table_name, w.column_name
+    FROM unnest($1::text[], $2::text[], $3::text[]) AS w(schema_name, table_name, column_name)
+),
+rel AS (
+    SELECT DISTINCT want.schema_name, want.table_name, c.oid AS relid, c.relkind
+    FROM want
+    LEFT JOIN pg_catalog.pg_namespace AS n ON n.nspname = want.schema_name
+    LEFT JOIN pg_catalog.pg_class AS c ON c.relnamespace = n.oid AND c.relname = want.table_name
+)
 SELECT DISTINCT 'schema', want.schema_name, TRUE,
-       CASE WHEN EXISTS (
-           SELECT 1
+       COALESCE((
+           SELECT has_schema_privilege(n.oid, 'USAGE')
            FROM pg_catalog.pg_namespace AS n
            WHERE n.nspname = want.schema_name
-       ) THEN has_schema_privilege(want.schema_name, 'USAGE')
-            ELSE FALSE
-       END, TRUE
-FROM unnest($1::text[], $2::text[], $3::text[]) AS want(schema_name, table_name, column_name)
+       ), FALSE), TRUE
+FROM want
 UNION ALL
-SELECT 'function', 'eshu_content_substring_indexes_valid()',
-       to_regprocedure('public.eshu_content_substring_indexes_valid()') IS NOT NULL,
-       CASE WHEN to_regprocedure('public.eshu_content_substring_indexes_valid()') IS NULL THEN FALSE
-            ELSE has_function_privilege('public.eshu_content_substring_indexes_valid()', 'EXECUTE')
-       END, TRUE
+SELECT 'function', fn.signature,
+       p.oid IS NOT NULL,
+       COALESCE(has_function_privilege(p.oid, 'EXECUTE'), FALSE), TRUE
+FROM unnest($4::text[]) AS fn(signature)
+LEFT JOIN LATERAL (
+    SELECT pr.oid
+    FROM pg_catalog.pg_proc AS pr
+    JOIN pg_catalog.pg_namespace AS n ON n.oid = pr.pronamespace
+    WHERE n.nspname = 'public'
+      AND pr.proname || '(' || pg_catalog.pg_get_function_identity_arguments(pr.oid) || ')' = fn.signature
+) AS p ON TRUE
 UNION ALL
-SELECT 'function', 'eshu_require_content_substring_indexes_ready()',
-       to_regprocedure('public.eshu_require_content_substring_indexes_ready()') IS NOT NULL,
-       CASE WHEN to_regprocedure('public.eshu_require_content_substring_indexes_ready()') IS NULL THEN FALSE
-            ELSE has_function_privilege('public.eshu_require_content_substring_indexes_ready()', 'EXECUTE')
-       END, TRUE
-UNION ALL
-SELECT DISTINCT 'table',
-       CASE WHEN want.schema_name = 'public' THEN want.table_name
-            ELSE want.schema_name || '.' || want.table_name END,
-       to_regclass(want.schema_name || '.' || want.table_name) IS NOT NULL, TRUE,
-       EXISTS (
-           SELECT 1
-           FROM pg_catalog.pg_class AS c
-           JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-           WHERE n.nspname = want.schema_name
-             AND c.relname = want.table_name
-             AND c.relkind IN ('r', 'p')
-       )
-FROM unnest($1::text[], $2::text[], $3::text[]) AS want(schema_name, table_name, column_name)
+SELECT 'table',
+       CASE WHEN rel.schema_name = 'public' THEN rel.table_name
+            ELSE rel.schema_name || '.' || rel.table_name END,
+       rel.relid IS NOT NULL, TRUE,
+       COALESCE(rel.relkind IN ('r', 'p'), FALSE)
+FROM rel
 UNION ALL
 SELECT 'column',
        CASE WHEN want.schema_name = 'public' THEN want.table_name || '.' || want.column_name
             ELSE want.schema_name || '.' || want.table_name || '.' || want.column_name END,
-       EXISTS (
-           SELECT 1
-           FROM pg_catalog.pg_attribute AS a
-           JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
-           JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-           WHERE n.nspname = want.schema_name
-             AND c.relname = want.table_name
-             AND a.attname = want.column_name
-             AND NOT a.attisdropped
-       ),
-       CASE WHEN to_regclass(want.schema_name || '.' || want.table_name) IS NULL THEN FALSE
-            WHEN NOT EXISTS (
-           SELECT 1
-           FROM pg_catalog.pg_attribute AS a
-           JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
-           JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-           WHERE n.nspname = want.schema_name
-             AND c.relname = want.table_name
-             AND a.attname = want.column_name
-             AND NOT a.attisdropped
-       ) THEN FALSE
-            ELSE has_column_privilege(want.schema_name || '.' || want.table_name, want.column_name, 'SELECT')
+       a.attnum IS NOT NULL,
+       CASE WHEN a.attnum IS NULL THEN FALSE
+            ELSE has_column_privilege(rel.relid, a.attnum, 'SELECT')
        END,
        CASE WHEN want.column_name NOT IN ('payload', 'metadata') THEN TRUE
-            ELSE EXISTS (
-                SELECT 1
-                FROM pg_catalog.pg_attribute AS a
-                JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
-                JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-                JOIN pg_catalog.pg_type AS t ON t.oid = a.atttypid
-                WHERE n.nspname = want.schema_name
-                  AND c.relname = want.table_name
-                  AND a.attname = want.column_name
-                  AND NOT a.attisdropped
-                  AND t.typname = 'jsonb'
-                  AND t.typnamespace = 'pg_catalog'::regnamespace
-            )
+            ELSE COALESCE(t.typname = 'jsonb' AND t.typnamespace = 'pg_catalog'::regnamespace, FALSE)
        END
-FROM unnest($1::text[], $2::text[], $3::text[]) AS want(schema_name, table_name, column_name)
+FROM want
+JOIN rel ON rel.schema_name = want.schema_name AND rel.table_name = want.table_name
+LEFT JOIN pg_catalog.pg_attribute AS a
+       ON a.attrelid = rel.relid AND a.attname = want.column_name AND NOT a.attisdropped
+LEFT JOIN pg_catalog.pg_type AS t ON t.oid = a.atttypid
 `
 
 // censusColumns flattens Grants to parallel (schema, table,
@@ -209,7 +188,7 @@ func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 		return Report{}, fmt.Errorf("impactread: probe needs a reader pool")
 	}
 	schemas, tables, columns := censusColumns()
-	rows, err := db.QueryContext(ctx, probeQuery, textArray(schemas), textArray(tables), textArray(columns))
+	rows, err := db.QueryContext(ctx, probeQuery, textArray(schemas), textArray(tables), textArray(columns), textArray(censusFunctions))
 	if err != nil {
 		return Report{}, fmt.Errorf("impactread: probe query: %w", err)
 	}
