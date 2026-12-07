@@ -4,7 +4,7 @@
 # shrinkage).
 #
 # The pinned runtime closure reaches eshu-hq/eshu ONLY through the
-# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.7); every
+# two pinned libraries (go/apilib v0.5.0, go/coreserve v0.9.8); every
 # line below must live under github.com/eshu-hq/eshu/go. Own-module
 # lines (github.com/eshu-hq/eshu-api/...) are filtered out: they are
 # the runtime itself, not upstream closure.
