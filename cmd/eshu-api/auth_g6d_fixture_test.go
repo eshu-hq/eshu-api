@@ -26,7 +26,8 @@ import (
 // denies everything cannot pass, and the mock IdP must have seen OIDC
 // discovery, a SAML metadata fetch, and a GitHub API root probe. The dest
 // core origin counts calls: none of the G6d requests reaches it, and the
-// flag-off positive control proves the counter fires. Failure output is
+// flag-off control fails closed locally with 503 backend_unavailable
+// (unconfigured) and zero core contact. Failure output is
 // redacted: no body secret is printed.
 func TestFixture_AuthG6dDifferential(t *testing.T) {
 	core, calls := failingCore(t)
@@ -86,11 +87,9 @@ func TestFixture_AuthG6dDifferential(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("dest contacted core %d times on the G6d routes, want 0", n)
 	}
-	off := api.NewServer(core.URL, g2FixtureKey)
-	g6bDo(t, off.Handler(""), p.dest.owner, g6bCase(g6dTestPath(g6dOIDC), `{}`, g4Case{name: "control", apply: bearer(g2FixtureKey)}))
-	if n := calls.Load(); n != 1 {
-		t.Fatalf("positive control: the flag-off lane did not reach core (total %d)", n)
-	}
+	off := api.NewServer(g2FixtureKey)
+	offAns := g6bDo(t, off.Handler(""), p.dest.owner, g6bCase(g6dTestPath(g6dOIDC), `{}`, g4Case{name: "control", apply: bearer(g2FixtureKey)}))
+	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, core, calls)
 }
 
 // TestFixture_AuthG6dStoreDown points every dest pool and the reference at

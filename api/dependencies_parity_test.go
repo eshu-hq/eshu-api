@@ -183,19 +183,18 @@ func depsSeededMux(t testing.TB, fake *depsGraphFake) http.Handler {
 	return depsMux(t, depsQueryRunner(t, fake))
 }
 
-func depsServer(t testing.TB, library http.Handler, graphReady bool) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func depsServer(t testing.TB, library http.Handler, graphReady bool) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithDependenciesCompute(true).
 		WithDependenciesLibrary(library).
 		WithDependenciesGraphReady(graphReady)
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 func serveDeps(handler http.Handler, target, accept string, headers map[string]string) *httptest.ResponseRecorder {
@@ -247,7 +246,7 @@ func depsParityCases() []depsCase {
 
 func runDepsDifferential(t *testing.T, label string, library http.Handler, cases []depsCase) {
 	t.Helper()
-	srv, handler, _, onCounter := depsServer(t, library, true)
+	srv, handler, _ := depsServer(t, library, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -258,7 +257,7 @@ func runDepsDifferential(t *testing.T, label string, library http.Handler, cases
 	})
 	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).
+	fwd := NewServer(skeletonTestKey).
 		WithDependenciesLibrary(library).
 		WithDependenciesGraphReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
@@ -271,20 +270,18 @@ func runDepsDifferential(t *testing.T, label string, library http.Handler, cases
 			assertRepositoriesParity(t, name+"/standalone", got, want)
 
 			fwd.WithDependenciesCompute(false)
-			before := coreHits.callCount()
 			off := serveDeps(fwdHandler, tc.target, accept, nil)
-			if hits := coreHits.callCount(); hits != before+1 {
-				t.Errorf("%s: OFF leg core-origin hits %d -> %d, want 1 forward", name, before, hits)
+			if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", name, off.Code, off.Body.String())
 			}
 			fwd.WithDependenciesCompute(true)
 			on := serveDeps(fwdHandler, tc.target, accept, nil)
-			if hits := coreHits.callCount() - (before + 1); hits != 0 {
-				t.Errorf("%s: ON leg core-origin hits = %d, want 0", name, hits)
+			if hits := coreHits.callCount(); hits != 0 {
+				t.Errorf("%s: core-origin hits = %d, want 0", name, hits)
 			}
-			assertRepositoriesParity(t, name+"/off-forward", on, off)
+			assertRepositoriesParity(t, name+"/re-enabled", on, want)
 		}
 	}
-	onCounter.AssertZero(t, "dependencies differential "+label)
 }
 
 func TestDependenciesParityShaped(t *testing.T) {
@@ -300,7 +297,7 @@ func TestDependenciesParityShaped(t *testing.T) {
 func TestDependenciesParityStatusClassesAndCursorFollow(t *testing.T) {
 	t.Parallel()
 
-	_, handler, _, counter := depsServer(t, depsSeededMux(t, &depsGraphFake{}), true)
+	_, handler, _ := depsServer(t, depsSeededMux(t, &depsGraphFake{}), true)
 	for _, tc := range []struct {
 		target string
 		code   int
@@ -355,7 +352,6 @@ func TestDependenciesParityStatusClassesAndCursorFollow(t *testing.T) {
 	if len(body2.Dependencies) != 1 || body2.Dependencies[0].EdgeID == body1.Dependencies[0].EdgeID {
 		t.Fatalf("page 2 = %+v, want distinct next dependency after %q", body2, body1.Dependencies[0].EdgeID)
 	}
-	counter.AssertZero(t, "dependencies status classes and cursor follow")
 }
 
 func TestDependenciesParityEmptyAndGraphErrors(t *testing.T) {
@@ -392,7 +388,7 @@ func TestDependenciesParityEmptyAndGraphErrors(t *testing.T) {
 			t.Parallel()
 			library := depsSeededMux(t, &depsGraphFake{err: tc.err})
 			runDepsDifferential(t, name, library, probe)
-			_, handler, _, counter := depsServer(t, library, true)
+			_, handler, _ := depsServer(t, library, true)
 			rec := serveDeps(handler, dependenciesPath+"?limit=10", "", nil)
 			if rec.Code != tc.code || !strings.Contains(rec.Body.String(), tc.substr) {
 				t.Errorf("%s = %d %q, want %d containing %q", name, rec.Code, rec.Body.String(), tc.code, tc.substr)
@@ -403,7 +399,6 @@ func TestDependenciesParityEmptyAndGraphErrors(t *testing.T) {
 			if strings.Contains(rec.Body.String(), "Neo.") || strings.Contains(rec.Body.String(), "connectivity") {
 				t.Errorf("%s leaks driver detail: %q", name, rec.Body.String())
 			}
-			counter.AssertZero(t, name)
 		})
 	}
 
@@ -411,7 +406,7 @@ func TestDependenciesParityEmptyAndGraphErrors(t *testing.T) {
 	t.Run("caller canceled 499", func(t *testing.T) {
 		t.Parallel()
 		library := depsSeededMux(t, &depsGraphFake{block: true})
-		srv, handler, _, counter := depsServer(t, library, true)
+		srv, handler, _ := depsServer(t, library, true)
 		standalone := deprecationHeadersMiddleware(
 			v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -434,7 +429,6 @@ func TestDependenciesParityEmptyAndGraphErrors(t *testing.T) {
 			}
 			assertRepositoriesParity(t, "cancel/accept="+accept, got, want)
 		}
-		counter.AssertZero(t, "dependencies caller canceled 499")
 	})
 }
 
@@ -445,7 +439,7 @@ func TestDependenciesBudgetExpiry(t *testing.T) {
 		<-r.Context().Done()
 	})
 	tel := NewTelemetry(nil)
-	srv, _, core, counter := depsServer(t, blocking, true)
+	srv, _, core := depsServer(t, blocking, true)
 	srv.WithTelemetry(tel).WithDependenciesBudget(20 * time.Millisecond)
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -462,7 +456,6 @@ func TestDependenciesBudgetExpiry(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "dependencies budget expiry")
 	snap := tel.snapshot()
 	if got := snap.dispatches["dependencies"][viaNative][outcomeLocalRetryable]; got != 1 {
 		t.Errorf("dispatches[dependencies][native][local_retryable_503] = %d, want 1", got)

@@ -72,17 +72,17 @@ func TestAdminSignInPolicyTerminatedMatchesRelayByteForByte(t *testing.T) {
 						return req
 					}
 
-					nativeSrv := NewServer(nativeUpstream.URL, skeletonTestKey)
+					nativeSrv := NewServer(skeletonTestKey)
 					nativeRec := httptest.NewRecorder()
 					nativeSrv.Handler(DefaultV0Sunset).ServeHTTP(nativeRec, build(route))
 
-					relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+					relaySrv := NewServer(skeletonTestKey)
 					relayRec := httptest.NewRecorder()
 					relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(route))
 
 					nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
-					if nativeRes.StatusCode != relayRes.StatusCode {
-						t.Fatalf("native status = %d, relay status = %d, want identical", nativeRes.StatusCode, relayRes.StatusCode)
+					if nativeRes.StatusCode != http.StatusServiceUnavailable || relayRes.StatusCode != http.StatusServiceUnavailable {
+						t.Fatalf("native status = %d, relay status = %d, want both fail-closed 503", nativeRes.StatusCode, relayRes.StatusCode)
 					}
 					nativeBody, _ := io.ReadAll(nativeRes.Body)
 					relayBody, _ := io.ReadAll(relayRes.Body)
@@ -95,8 +95,8 @@ func TestAdminSignInPolicyTerminatedMatchesRelayByteForByte(t *testing.T) {
 								header, nativeRes.Header.Get(header), relayRes.Header.Get(header))
 						}
 					}
-					if nativeCore.hits != 1 || relayCore.hits != 1 {
-						t.Errorf("upstream hits native = %d relay = %d, want exactly 1 each (no retry on terminated reads)",
+					if nativeCore.hits != 0 || relayCore.hits != 0 {
+						t.Errorf("upstream hits native = %d relay = %d, want 0 (zero core relay)",
 							nativeCore.hits, relayCore.hits)
 					}
 				})
@@ -132,7 +132,7 @@ func TestAdminSignInPolicyRelayExplicitForUnresolvableIdentities(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			for _, target := range []string{
@@ -146,22 +146,11 @@ func TestAdminSignInPolicyRelayExplicitForUnresolvableIdentities(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if core.hits != 1 {
-					t.Errorf("%s GET %s: upstream hits = %d, want 1 (relay explicitly, never gate-invent)", tc.name, target, core.hits)
+				if core.hits != 0 {
+					t.Errorf("%s GET %s: upstream hits = %d, want 0 (zero core relay)", tc.name, target, core.hits)
 				}
-				// Reset the stub hit counter per spelling so each leg
-				// proves its own dispatch.
-				core.hits = 0
-				if rec.Code != http.StatusOK {
-					t.Errorf("%s GET %s: status = %d, want the relayed core 200 (never 401/403/404/500-invented)", tc.name, target, rec.Code)
-				}
-				body, _ := io.ReadAll(rec.Result().Body)
-				if string(body) != core.body {
-					t.Errorf("%s GET %s: body = %q, want the relayed core bytes %q", tc.name, target, body, core.body)
-				}
-				snap := tel.snapshot()
-				if snap.dispatches["sign_in_policy"][viaRelay] == nil {
-					t.Errorf("%s GET %s: dispatches = %v, want a relay lane row (never invented)", tc.name, target, snap.dispatches["sign_in_policy"])
+				if rec.Code != http.StatusUnauthorized {
+					t.Errorf("%s GET %s: status = %d, want fail-closed 401 without unifiedAuth", tc.name, target, rec.Code)
 				}
 			}
 		})
@@ -181,7 +170,7 @@ func TestAdminSignInPolicyJunkCookieStays401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -214,7 +203,7 @@ func TestAdminSignInPolicyCredentiallessStays401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{

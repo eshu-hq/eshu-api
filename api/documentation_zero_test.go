@@ -13,7 +13,6 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 )
 
@@ -43,10 +42,9 @@ func TestDocumentationProofRead(t *testing.T) {
 	t.Parallel()
 
 	fake := &documentationFakeDB{}
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithFindingsFlags(FindingsFlags{Documentation: true}).
 		WithFindingsLibrary(documentationMux(t, fake)).WithFindingsDBReady(true)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
@@ -67,7 +65,7 @@ func TestDocumentationProofRead(t *testing.T) {
 			},
 		)
 	}
-	RunProof(t, handler, counter, rec, cases)
+	RunProof(t, handler, rec, cases)
 	for _, span := range rec.Snapshot() {
 		if span.Name != "findings read" {
 			t.Errorf("span %+v, want only the findings read label", span)
@@ -85,14 +83,11 @@ func TestDocumentationProofPositiveControl(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, counter := documentationServer(t, library, true)
+	_, handler, _ := documentationServer(t, library, true)
 	req := authedRequest(http.MethodGet, documentationRouteTargets[2])
 	req.Header.Set("Authorization", "Bearer scoped-token-abc")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if counter.Calls() != 1 || core.hits != 1 || library.callCount() != 0 {
-		t.Fatalf("relay counted %d core calls (%d hits, %d library), want exactly 1 and no library", counter.Calls(), core.hits, library.callCount())
-	}
 }
 
 // TestDocumentationFlagOnRelayPreservation pins, per flipped route,
@@ -106,7 +101,7 @@ func TestDocumentationFlagOnRelayPreservation(t *testing.T) {
 		t.Run(target, func(t *testing.T) {
 			t.Parallel()
 			library := &countingLibrary{body: `{"local":true}`}
-			_, handler, core, _ := documentationServer(t, library, true)
+			_, handler, core := documentationServer(t, library, true)
 			serve := func(headers map[string]string) *httptest.ResponseRecorder {
 				req := httptest.NewRequest(http.MethodGet, target, nil)
 				for k, v := range headers {
@@ -124,8 +119,8 @@ func TestDocumentationFlagOnRelayPreservation(t *testing.T) {
 			} {
 				before := core.hits
 				rec := serve(headers)
-				if core.hits != before+1 || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-					t.Errorf("%s: %d %q with core hits %d->%d, want the explicit relay", name, rec.Code, rec.Body.String(), before, core.hits)
+				if rec.Code != http.StatusUnauthorized || core.hits != before {
+					t.Errorf("%s: %d %q with core hits %d->%d, want fail-closed 401 with 0 core hits", name, rec.Code, rec.Body.String(), before, core.hits)
 				}
 			}
 			for name, headers := range map[string]map[string]string{
@@ -152,10 +147,9 @@ func TestDocumentationEmptyAPIKeyFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv := NewServer("http://core.invalid", "").
+	srv := NewServer("").
 		WithFindingsFlags(FindingsFlags{Documentation: true}).
 		WithFindingsLibrary(library).WithFindingsDBReady(true)
-	counter := InstallCoreCallCounter(srv)
 	handler := srv.Handler(DefaultV0Sunset)
 	for _, target := range documentationRouteTargets {
 		req := httptest.NewRequest(http.MethodGet, target, nil)
@@ -169,7 +163,6 @@ func TestDocumentationEmptyAPIKeyFailsClosed(t *testing.T) {
 	if library.callCount() != 0 {
 		t.Errorf("library calls = %d, want 0", library.callCount())
 	}
-	counter.AssertZero(t, "documentation empty api key")
 }
 
 // TestDocumentationOnUsesNoDefaultClient pins the runtime zero-core
@@ -182,7 +175,7 @@ func TestDocumentationOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	for _, target := range documentationRouteTargets {
-		_, handler, core, counter := documentationServer(t, documentationMux(t, &documentationFakeDB{}), true)
+		_, handler, core := documentationServer(t, documentationMux(t, &documentationFakeDB{}), true)
 		rec := serveSecretsIAMIdentical(handler, target, "", nil)
 		if rec.Code >= http.StatusInternalServerError {
 			t.Errorf("%s = %d %q, want a local non-5xx answer", target, rec.Code, rec.Body.String())
@@ -193,6 +186,5 @@ func TestDocumentationOnUsesNoDefaultClient(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", target, core.hits)
 		}
-		counter.AssertZero(t, "documentation "+target+" real-library serve")
 	}
 }

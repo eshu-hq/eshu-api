@@ -92,7 +92,7 @@ CREATE (wa)-[:DEPENDS_ON {source_tool: 'terraform', rationale: 'live workload de
 		t.Setenv(api.PackageRegistryComputeEnvVar, "")
 		t.Setenv(api.GraphEntitiesComputeEnvVar, "")
 		var logs bytes.Buffer
-		s := newServer(coreURL, "live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
+		s := newServer("live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
 		b, err := s.build()
 		if err != nil {
 			t.Fatalf("build(flag=%q): %v\nlogs:\n%s", flag, err, logs.String())
@@ -117,9 +117,7 @@ CREATE (wa)-[:DEPENDS_ON {source_tool: 'terraform', rationale: 'live workload de
 	}
 
 	t.Run("flag on serves live Neo4j with zero core hits", func(t *testing.T) {
-		scream := screamingCore(t)
-		defer scream.Close()
-		b := buildWith(t, scream.URL, "1")
+		b := buildWith(t, "", "1")
 
 		for _, accept := range []string{"", api.EnvelopeMIME} {
 			var spanRec *storespans.RecordingStoreSpans
@@ -192,7 +190,7 @@ CREATE (wa)-[:DEPENDS_ON {source_tool: 'terraform', rationale: 'live workload de
 		}
 	})
 
-	t.Run("flag off forwards to core", func(t *testing.T) {
+	t.Run("flag off fails closed locally", func(t *testing.T) {
 		core, hits := countingCore(t)
 		b := buildWith(t, core.URL, "")
 		for _, tc := range []struct{ target, body string }{
@@ -200,12 +198,12 @@ CREATE (wa)-[:DEPENDS_ON {source_tool: 'terraform', rationale: 'live workload de
 			{"/api/v0/relationships/edges", `{"verb":"DEPENDS_ON"}`},
 		} {
 			rec := post(b, tc.target, tc.body, "", nil)
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-				t.Fatalf("flag OFF %s = %d %q, want relayed 200", tc.target, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
+				t.Fatalf("flag OFF %s = %d %q, want fail-closed 503 unconfigured", tc.target, rec.Code, rec.Body.String())
 			}
 		}
-		if got := hits.Load(); got != 2 {
-			t.Fatalf("flag OFF core hits = %d, want 2", got)
+		if got := hits.Load(); got != 0 {
+			t.Fatalf("flag OFF core hits = %d, want 0", got)
 		}
 	})
 }

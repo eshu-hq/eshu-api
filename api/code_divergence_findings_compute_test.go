@@ -81,7 +81,7 @@ func TestCodeDivergenceFindingsOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeDivergenceFindingsScriptedHandler(t, nil)
-	_, production, core, counter := codeDivergenceFindingsServer(t, handler, nil)
+	_, production, core := codeDivergenceFindingsServer(t, handler, nil)
 	for _, tc := range []struct {
 		target, accept string
 	}{
@@ -108,7 +108,6 @@ func TestCodeDivergenceFindingsOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "findings ON success")
 
 	slash := serveCodeDivergenceFindings(production, codeDivergenceFindingsPath+"/", codeDivergenceFindingsCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
@@ -123,26 +122,23 @@ func TestCodeDivergenceFindingsOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeDivergenceFindingsScriptedHandler(t, nil)
-	srv, production, core, counter := codeDivergenceFindingsServer(t, handler, nil)
+	srv, production, core := codeDivergenceFindingsServer(t, handler, nil)
 	srv.WithCodeDivergenceFindingsCompute(false)
 
 	body := codeDivergenceFindingsBodies[0]
 	off := serveCodeDivergenceFindings(production, codeDivergenceFindingsPath, body, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || db.queries.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, statements %d; want 1, 1, 0", core.hits, counter.Calls(), db.queries.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeDivergenceFindingsCompute(true)
-	if on := serveCodeDivergenceFindings(production, codeDivergenceFindingsPath, codeDivergenceFindingsCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveCodeDivergenceFindings(production, codeDivergenceFindingsPath, codeDivergenceFindingsCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeDivergenceFindingsCompute(false)
 	back := serveCodeDivergenceFindings(production, codeDivergenceFindingsPath, body, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || db.queries.Load() != 2 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 2 {
 		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
 	}
 }
@@ -155,7 +151,7 @@ func TestCodeDivergenceFindingsOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeDivergenceFindingsOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := codeDivergenceFindingsServer(t, nil, nil)
+	_, production, core := codeDivergenceFindingsServer(t, nil, nil)
 	rec := serveCodeDivergenceFindings(production, codeDivergenceFindingsPath, codeDivergenceFindingsCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -165,23 +161,20 @@ func TestCodeDivergenceFindingsOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 
 	handler, db := codeDivergenceFindingsScriptedHandler(t, nil)
-	bare := NewServer("", skeletonTestKey).WithCodeDivergenceFindingsCompute(true).WithCodeDivergenceFindingsHandler(handler)
+	bare := NewServer(skeletonTestKey).WithCodeDivergenceFindingsCompute(true).WithCodeDivergenceFindingsHandler(handler)
 	rec = serveCodeDivergenceFindings(bare.Handler(DefaultV0Sunset), codeDivergenceFindingsPath, codeDivergenceFindingsCanonicalBody, "")
-	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-		t.Errorf("no origin = %d %q, want the permanent 503", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Errorf("standalone = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "core origin is not configured") {
-		t.Errorf("no origin body = %q, want the core-origin message", rec.Body.String())
-	}
-	if db.queries.Load() != 0 {
-		t.Errorf("no origin: statements = %d, want 0", db.queries.Load())
+	if db.queries.Load() == 0 {
+		t.Errorf("standalone: statements = %d, want >0", db.queries.Load())
 	}
 
 	nilHandler, err := newCodeDivergenceFindingsHandler(nil, coreserve.GraphBackendNeo4j, nil)
 	if err != nil {
 		t.Fatalf("nil-db builder: %v", err)
 	}
-	_, production, core, _ = codeDivergenceFindingsServer(t, nilHandler, nil)
+	_, production, core = codeDivergenceFindingsServer(t, nilHandler, nil)
 	rec = serveCodeDivergenceFindings(production, codeDivergenceFindingsPath, codeDivergenceFindingsCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "divergence findings content index is unavailable") || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("nil content = %d %q Retry-After %q, want core's staying 503", rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
@@ -198,7 +191,7 @@ func TestCodeDivergenceFindingsOnCoreOrder(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeDivergenceFindingsScriptedHandler(t, nil)
-	_, production, core, counter := codeDivergenceFindingsServer(t, handler, nil)
+	_, production, core := codeDivergenceFindingsServer(t, handler, nil)
 	for _, tc := range []struct {
 		name string
 		body string
@@ -214,7 +207,6 @@ func TestCodeDivergenceFindingsOnCoreOrder(t *testing.T) {
 		if db.queries.Load() != 0 || core.hits != 0 {
 			t.Errorf("%s: statements %d core hits %d, want 0 and 0", tc.name, db.queries.Load(), core.hits)
 		}
-		counter.AssertZero(t, tc.name)
 	}
 }
 
@@ -229,7 +221,7 @@ func TestCodeDivergenceFindingsNonCanonicalSelectorResolvesViaCatalog(t *testing
 	t.Parallel()
 
 	handler, db := codeDivergenceFindingsScriptedHandler(t, nil)
-	_, production, core, counter := codeDivergenceFindingsServer(t, handler, nil)
+	_, production, core := codeDivergenceFindingsServer(t, handler, nil)
 
 	laneBefore := db.queries.Load()
 	rec := serveCodeDivergenceFindings(production, codeDivergenceFindingsPath, codeDivergenceFindingsNameBody, "")
@@ -252,7 +244,6 @@ func TestCodeDivergenceFindingsNonCanonicalSelectorResolvesViaCatalog(t *testing
 	if core.hits != 0 {
 		t.Errorf("name selector: core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "findings name selector")
 }
 
 // TestCodeDivergenceFindingsBudgetExpiryAnswersRetryable503 pins
@@ -266,7 +257,7 @@ func TestCodeDivergenceFindingsBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeDivergenceFindingsServer(t, silent, tel)
+	srv, _, core := codeDivergenceFindingsServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeDivergenceAuthedPost(codeDivergenceFindingsPath, codeDivergenceFindingsCanonicalBody, "").WithContext(ctx)
@@ -300,7 +291,7 @@ func TestCodeDivergenceFindingsBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeDivergenceFindingsUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := codeDivergenceFindingsServer(t, nil, nil)
+	_, production, _ := codeDivergenceFindingsServer(t, nil, nil)
 	rec := serveCodeDivergenceFindings(production, codeDivergenceFindingsPath, codeDivergenceFindingsCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -322,7 +313,7 @@ func TestCodeDivergenceFindingsDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeDivergenceFindingsScriptedHandler(t, nil)
-	srv, _, core, _ := codeDivergenceFindingsServer(t, handler, nil)
+	srv, _, core := codeDivergenceFindingsServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeDivergenceFindingsLocalAs(rec, codeDivergenceAuthedPost(codeDivergenceFindingsPath, codeDivergenceFindingsCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeDivergenceFamilyDenyMessage) {

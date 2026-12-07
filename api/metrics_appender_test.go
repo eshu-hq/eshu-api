@@ -23,7 +23,7 @@ func TestMetricsAppenderTail(t *testing.T) {
 		t.Fatal("golden already names the tail family")
 	}
 	calls := 0
-	srv := NewServer("https://core:8443", "key").WithMetricsAppender(func(w io.Writer) {
+	srv := NewServer("key").WithMetricsAppender(func(w io.Writer) {
 		calls++
 		_, _ = io.WriteString(w, tail)
 	})
@@ -33,7 +33,7 @@ func TestMetricsAppenderTail(t *testing.T) {
 	if calls != 1 {
 		t.Fatalf("appender called %d times per scrape, want 1", calls)
 	}
-	if got := scrapeMetrics(t, NewServer("https://core:8443", "key").WithMetricsAppender(nil)); got != string(want) {
+	if got := scrapeMetrics(t, NewServer("key").WithMetricsAppender(nil)); got != string(want) {
 		t.Fatalf("GET /metrics with nil appender = %q, want golden", got)
 	}
 }

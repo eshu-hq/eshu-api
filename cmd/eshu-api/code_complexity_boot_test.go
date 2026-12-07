@@ -50,15 +50,9 @@ func bootServeComplexity(srv *api.Server, body string) *httptest.ResponseRecorde
 func TestApplyCodeComplexityComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{api.CodeScanComplexityComputeEnvVar: ""}}
 	src := &complexityCountingSource{}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeComplexityCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -68,8 +62,8 @@ func TestApplyCodeComplexityComputeOffReadsOnlyTheFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeComplexity(srv, `{"repo_id":"repo-1","limit":2}`)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 || src.calls.Load() != 0 {
-		t.Errorf("OFF = %d %q (core hits %d, source calls %d), want the core forward", rec.Code, rec.Body.String(), hits, src.calls.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || src.calls.Load() != 0 {
+		t.Errorf("OFF = %d %q (source calls %d), want local unconfigured 503", rec.Code, rec.Body.String(), src.calls.Load())
 	}
 }
 
@@ -90,7 +84,7 @@ func TestApplyCodeComplexityComputeWithMissingStoresServesLocal503(t *testing.T)
 	var logs bytes.Buffer
 	env := &recordingEnv{vars: map[string]string{api.CodeScanComplexityComputeEnvVar: "1"}}
 	src := &complexityCountingSource{stores: &codeStores{}, missing: []string{"code stores graph (verify)"}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeComplexityCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON missing = %v", err)
 	}
@@ -114,8 +108,6 @@ func TestApplyCodeComplexityComputeWithMissingStoresServesLocal503(t *testing.T)
 func TestApplyCodeComplexityComputeDegradedLogsDegraded(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	graph, err := coreserve.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
 		"ESHU_NEO4J_URI":      "bolt://127.0.0.1:1",
 		"ESHU_NEO4J_USERNAME": "reader",
@@ -134,7 +126,7 @@ func TestApplyCodeComplexityComputeDegradedLogsDegraded(t *testing.T) {
 		stores:  &codeStores{graph: graph},
 		missing: []string{"content pool (ESHU_API_CODE_CONTENT_READ_DSN)"},
 	}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeComplexityCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON degraded = %v", err)
 	}
@@ -162,7 +154,7 @@ func TestApplyCodeComplexityComputeRefusesInvalidStores(t *testing.T) {
 
 	env := &recordingEnv{vars: map[string]string{api.CodeScanComplexityComputeEnvVar: "true"}}
 	src := &complexityCountingSource{err: errors.New("boom")}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeComplexityCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), "code complexity compute") {
 		t.Fatalf("ON error = %v, want the lane-named refusal", err)
@@ -227,8 +219,6 @@ func TestCodeComplexityLaneHandlerMountsOverContentPool(t *testing.T) {
 func TestApplyCodeComplexityComputeWiresHandler(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	graph, err := coreserve.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
 		"ESHU_NEO4J_URI":      "bolt://127.0.0.1:1",
 		"ESHU_NEO4J_USERNAME": "reader",
@@ -241,7 +231,7 @@ func TestApplyCodeComplexityComputeWiresHandler(t *testing.T) {
 	if graph.Reader() == nil {
 		t.Fatal("Reader() = nil, want the shared executor")
 	}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	src := &complexityCountingSource{handler: http.NewServeMux(), stores: &codeStores{graph: graph}}
 	if err := applyCodeComplexityCompute(srv, bootEnv(map[string]string{api.CodeScanComplexityComputeEnvVar: "1"}), src.source, nil); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)

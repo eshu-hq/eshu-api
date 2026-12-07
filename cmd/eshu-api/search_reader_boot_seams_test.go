@@ -38,7 +38,7 @@ func newTestSearchReaderRuntime(t *testing.T, getenv func(string) string) (*sear
 	t.Helper()
 	var buf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&buf, nil))
-	srv := api.NewServer("http://core.invalid", "k")
+	srv := api.NewServer("k")
 	b := &boot{api: srv}
 	rt := newSearchReaderRuntime(b, srv, getenv, log)
 	calls := &searchProbeCalls{report: searchread.Report{Verdict: searchread.VerdictCompatible}}
@@ -64,7 +64,7 @@ func searchReaderEnv(extra map[string]string) func(string) string {
 func TestSearchReaderRuntimeDefaultsAndMemoization(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "k")
+	srv := api.NewServer("k")
 	rtNilLog := newSearchReaderRuntime(&boot{api: srv}, srv, searchReaderEnv(nil), nil)
 	if rtNilLog.log == nil {
 		t.Fatalf("nil log did not default")

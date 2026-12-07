@@ -107,8 +107,8 @@ FROM governance_audit_events WHERE event_id NOT LIKE 'ev-%' ORDER BY persisted_a
 // body, and governance audit rows. The success legs must succeed, so a
 // harness that denies everything cannot pass. The dest core origin counts
 // calls: neither the nine reads nor the three provider-config reads (G6c,
-// unmounted here) reach it, and the flag-off positive control proves the
-// counter fires.
+// unmounted here) reach it, and the flag-off control fails closed locally
+// with 503 backend_unavailable (unconfigured) and zero core contact.
 func TestFixture_AuthG3Differential(t *testing.T) {
 	f := newG3Fixture(t)
 	core, calls := failingCore(t)
@@ -171,11 +171,9 @@ func TestFixture_AuthG3Differential(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("the provider-config reads reached core %d times, want 0", n)
 	}
-	off := api.NewServer(core.URL, g2FixtureKey)
-	g3Do(t, off.Handler(""), f.owner, "/api/v0/auth/admin/roles", g2Case{name: "control", apply: bearer(g2FixtureKey)})
-	if n := calls.Load(); n != 1 {
-		t.Fatalf("positive control: the flag-off lane did not reach core (total %d)", n)
-	}
+	off := api.NewServer(g2FixtureKey)
+	offAns := g3Do(t, off.Handler(""), f.owner, "/api/v0/auth/admin/roles", g2Case{name: "control", apply: bearer(g2FixtureKey)})
+	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, core, calls)
 }
 
 // TestFixture_AuthG3StoreDown points every dest pool and the reference at

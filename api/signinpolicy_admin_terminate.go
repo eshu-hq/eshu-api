@@ -3,10 +3,7 @@
 
 package api
 
-import (
-	"crypto/subtle"
-	"net/http"
-)
+import "net/http"
 
 // W7-read admin sign-in-policy GET termination engine (Refs
 // eshu-hq/eshu#9669, D13 tracker eshu-hq/eshu#10491, satellite
@@ -61,11 +58,9 @@ func (s *Server) registerAdminSignInPolicyRead(mux *http.ServeMux) {
 	}
 }
 
-// serveAdminSignInPolicyTerminated terminates one admin
-// sign-in-policy GET for a shared-key caller: the family authorizer
-// runs first, then the call crosses the versioned port transport
-// (forwardToCore on the native lane) with the caller's negotiation
-// headers and credential intact and core bytes come back unmodified.
+// serveAdminSignInPolicyTerminated enforces the family authorizer and fails closed
+// locally with permanent 503 backend_unavailable when no local
+// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
 func (s *Server) serveAdminSignInPolicyTerminated(w http.ResponseWriter, r *http.Request) {
 	s.serveAdminSignInPolicyTerminatedAs(w, r, true)
 }
@@ -79,12 +74,6 @@ func (s *Server) serveAdminSignInPolicyTerminated(w http.ResponseWriter, r *http
 // 503 when no core origin is configured, so a native route can never
 // dereference an unconfigured origin.
 func (s *Server) serveAdminSignInPolicyTerminatedAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	// The family authorizer judgment counts on both branches, so the
 	// unreachable deny branch stays observable from dest signals. A
 	// deny never dispatches: it files the denied outcome on the native
@@ -104,7 +93,9 @@ func (s *Server) serveAdminSignInPolicyTerminatedAs(w http.ResponseWriter, r *ht
 	if tel := s.telemetry; tel != nil {
 		tel.observeAuthorizer(family, decisionAllow)
 	}
-	forwardToCore(s, w, r, viaNative)
+	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+		"eshu-api: local compute lane is not configured")
 }
 
 // adminSignInPolicyTerminatedHandler selects the terminated handler
@@ -140,51 +131,5 @@ func (s *Server) serveAdminSignInPolicyUnknownRouteTerminated(w http.ResponseWri
 // gets the standing dest 401 with zero core contact. An empty
 // configured key fails closed like RequireAuth.
 func (s *Server) adminSignInPolicyReadGate(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.unifiedAuth {
-			s.serveUnifiedGate(w, r, next)
-			return
-		}
-		if s.apiKey == "" {
-			WriteUnauthorized(w, r)
-			return
-		}
-		if got, ok := bearerKey(r); ok {
-			if subtle.ConstantTimeCompare([]byte(got), []byte(s.apiKey)) == 1 {
-				next.ServeHTTP(w, r)
-				return
-			}
-			// A non-key Bearer [REDACTED] a foreign credential class (scoped
-			// token, OIDC): relay explicitly so core judges it.
-			s.adminSignInPolicyRelayExplicit(w, r)
-			return
-		}
-		if hasLeafBSessionCookie(r) {
-			// A session-cookie-shaped Cookie without a Bearer [REDACTED] a
-			// browser-session caller: relay explicitly so core judges
-			// it. Junk cookies fall through to the standing 401 below.
-			s.adminSignInPolicyRelayExplicit(w, r)
-			return
-		}
-		WriteUnauthorized(w, r)
-	})
-}
-
-// adminSignInPolicyRelayExplicit forwards one family call carrying an
-// unresolvable credential class to the same core route and relays
-// core bytes untouched on the relay lane. The instrumented middleware
-// files the lane from the record, so the gate flips the record lane
-// before forwarding; direct (uninstrumented) calls already carry the
-// relay lane through forwardToCore.
-func (s *Server) adminSignInPolicyRelayExplicit(w http.ResponseWriter, r *http.Request) {
-	if rec := dispatchNote(r); rec != nil {
-		rec.via = viaRelay
-	}
-	if s.core == nil {
-		s.dispatchOutcome(r, viaRelay, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	forwardToCore(s, w, r, viaRelay)
+	return s.requireAuthGate(next)
 }

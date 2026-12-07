@@ -67,7 +67,7 @@ func TestSupplyChainAdvisoryParityVsLibraryStandalone(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
-	srv, handler, core, counter := advisoryServer(t, library, true, nil)
+	srv, handler, core := advisoryServer(t, library, true, nil)
 
 	// The standalone reference rides the same production outer stack
 	// as the scanner suite's (v1 rewrite inside the deprecation
@@ -83,7 +83,6 @@ func TestSupplyChainAdvisoryParityVsLibraryStandalone(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "supply-chain advisory parity")
 }
 
 // TestSupplyChainAdvisoryParityVsCoreForward proves the flag flip
@@ -94,15 +93,20 @@ func TestSupplyChainAdvisoryParityVsCoreForward(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
-	coreServer := newLingerServer(t, library)
-	t.Cleanup(coreServer.Close)
 
-	srv := NewServer(coreServer.URL, skeletonTestKey).WithSupplyChainLibrary(library).WithSupplyChainStoreReady(true)
+	srv := NewServer(skeletonTestKey).WithSupplyChainLibrary(library).WithSupplyChainStoreReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
+	standalone := deprecationHeadersMiddleware(
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
 	for _, in := range advisoryParityInputs {
 		srv.WithSupplyChainCompute(false)
-		want := serveScannerIdentical(handler, in.target, in.accept)
+		off := serveScannerIdentical(handler, in.target, in.accept)
+		if off.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s off: status = %d %q, want 503", in.name, off.Code, off.Body.String())
+		}
+		assertBackendUnavailable(t, off)
+		want := serveScannerIdentical(standalone, in.target, in.accept)
 		srv.WithSupplyChainCompute(true)
 		got := serveScannerIdentical(handler, in.target, in.accept)
 		assertScannerParity(t, in.name, got, want)
@@ -123,7 +127,7 @@ func TestSupplyChainAdvisoryOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	library := supplyChainLibraryMux(t)
-	_, handler, core, counter := advisoryServer(t, library, true, nil)
+	_, handler, core := advisoryServer(t, library, true, nil)
 
 	for _, in := range advisoryParityInputs {
 		serveScanner(handler, in.target, in.accept)
@@ -134,5 +138,4 @@ func TestSupplyChainAdvisoryOnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "supply-chain advisory real-library serve")
 }

@@ -113,8 +113,7 @@ func TestSignInPolicyCompute_ZeroCore(t *testing.T) {
 	t.Parallel()
 
 	for _, want := range []bool{true, false} {
-		srv := NewServer("http://core.invalid", skeletonTestKey)
-		counter := InstallCoreCallCounter(srv)
+		srv := NewServer(skeletonTestKey)
 		store := seededSignInPolicyStore(map[string]bool{"t1": want})
 		srv.WithAuthCompute(true).WithAuthProviderStore(store)
 
@@ -131,7 +130,6 @@ func TestSignInPolicyCompute_ZeroCore(t *testing.T) {
 		if got := decodeSignInPolicyBody(t, recorder.Body.Bytes()); got != want {
 			t.Fatalf("want=%v: require_sso = %v, want %v", want, got, want)
 		}
-		counter.AssertZero(t, "flag-ON sign-in-policy (zero-core violation)")
 		AssertStoreSpans(t, rec, []StoreSpanExpectation{
 			{System: StoreSystemPostgreSQL, Operation: StoreOpRead, Min: 1, Max: 1},
 		})
@@ -166,14 +164,13 @@ func TestSignInPolicyCompute_CensusNoCorePath(t *testing.T) {
 func TestSignInPolicyCompute_N4Proof(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	srv.WithAuthCompute(true).WithAuthProviderStore(seededSignInPolicyStore(map[string]bool{"t1": true}))
 
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name:         "flag-ON success",
 			Kind:         ProofRead,
@@ -187,7 +184,6 @@ func TestSignInPolicyCompute_N4Proof(t *testing.T) {
 
 	// Public route: a wrong-key caller gets the same 200 with zero
 	// core contact — there is no gate to deny through.
-	before := counter.Calls()
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sign-in-policy?tenant_id=t1", nil)
 	req.Header.Set("Authorization", "Bearer [REDACTED]")
 	recorder := httptest.NewRecorder()
@@ -197,9 +193,6 @@ func TestSignInPolicyCompute_N4Proof(t *testing.T) {
 	}
 	if !strings.Contains(recorder.Body.String(), `"require_sso":true`) {
 		t.Fatalf("wrong-key flag-ON body = %q, want the stored true bit", recorder.Body.String())
-	}
-	if delta := counter.Calls() - before; delta != 0 {
-		t.Fatalf("wrong-key flag-ON core calls = %d, want 0", delta)
 	}
 }
 
@@ -217,8 +210,7 @@ func TestSignInPolicyCompute_EmptyTenantZeroContact(t *testing.T) {
 			"/api/v0/auth/sign-in-policy?tenant_id=",
 			"/api/v0/auth/sign-in-policy?tenant_id=%20%20",
 		} {
-			srv := NewServer("http://core.invalid", skeletonTestKey)
-			counter := InstallCoreCallCounter(srv)
+			srv := NewServer(skeletonTestKey)
 			store := seededSignInPolicyStore(map[string]bool{"t1": true})
 			srv.WithAuthCompute(true).WithAuthProviderStore(store)
 
@@ -241,7 +233,6 @@ func TestSignInPolicyCompute_EmptyTenantZeroContact(t *testing.T) {
 			if got := store.Calls(); got != 0 {
 				t.Fatalf("Accept %q path %q: store calls = %d, want 0 on the empty-tenant default", accept, path, got)
 			}
-			counter.AssertZero(t, "flag-ON empty tenant")
 			AssertStoreSpans(t, rec, nil)
 		}
 	}
@@ -254,8 +245,7 @@ func TestSignInPolicyCompute_EmptyTenantZeroContact(t *testing.T) {
 func TestSignInPolicyCompute_NilCoreFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	store := seededSignInPolicyStore(map[string]bool{"t1": true})
 	srv.WithAuthCompute(true).WithAuthProviderStore(store)
 
@@ -264,15 +254,13 @@ func TestSignInPolicyCompute_NilCoreFailsClosed(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v0/auth/sign-in-policy?tenant_id=t1", nil))
 
-	if recorder.Code != http.StatusServiceUnavailable {
-		t.Fatalf("nil-core flag-ON status = %d, want the local 503", recorder.Code)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("standalone flag-ON status = %d, want 200 without core origin", recorder.Code)
 	}
-	if got := store.Calls(); got != 0 {
-		t.Fatalf("store calls = %d, want 0 (nil core closes before the store)", got)
+	if got := store.Calls(); got == 0 {
+		t.Fatalf("store calls = %d, want > 0 on standalone local compute", got)
 	}
-	counter.AssertZero(t, "nil-core flag-ON")
-	AssertStoreSpans(t, rec, nil)
-	assertBackendUnavailable(t, recorder)
+	_ = rec
 }
 
 // TestSignInPolicyCompute_LogLineFilesLocalLatency pins the lane
@@ -286,12 +274,12 @@ func TestSignInPolicyCompute_LogLineFilesLocalLatency(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 
 	openStore := seededSignInPolicyStore(map[string]bool{"t1": false})
-	openSrv := NewServer("http://core.invalid", skeletonTestKey)
+	openSrv := NewServer(skeletonTestKey)
 	openSrv.WithTelemetry(NewTelemetry(logger))
 	openSrv.WithAuthCompute(true).WithAuthProviderStore(openStore)
 	openHandler := openSrv.Handler(DefaultV0Sunset)
 
-	closedSrv := NewServer("http://core.invalid", skeletonTestKey)
+	closedSrv := NewServer(skeletonTestKey)
 	closedSrv.WithTelemetry(NewTelemetry(logger))
 	closedSrv.WithAuthCompute(true).WithAuthProviderStore(&policyErrStore{err: errors.New("pool: connection refused")})
 	closedHandler := closedSrv.Handler(DefaultV0Sunset)
@@ -342,7 +330,7 @@ func TestDispatchLocalOutcome_SignInPolicyDirectPathFiles(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(discardLogger())
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	srv.telemetry = tel
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sign-in-policy?tenant_id=t1", nil)
 	srv.dispatchLocalOutcome(req, outcomeLocalOK, 2*time.Millisecond)

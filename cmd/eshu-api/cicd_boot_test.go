@@ -61,7 +61,7 @@ func newTestCICDReaderRuntime(t *testing.T, getenv func(string) string) (*cicdRe
 	b := &boot{}
 	var logs bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	rt := newCICDReaderRuntime(b, srv, getenv, log)
 	var opens atomic.Int32
 	rt.open = func(cfg cicdread.Config, _ cicdread.OpenOptions) (*sql.DB, error) {
@@ -88,7 +88,7 @@ func TestApplyCICDComputeOffReadsOnlyFlag(t *testing.T) {
 	vars[api.CICDComputeEnvVar] = ""
 	env := &recordingEnv{vars: vars}
 	src := &countingCICDSource{reader: &cicdReader{DB: statusFakePool(t, 2)}}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyCICDCompute(srv, env.get, "key", src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF: err = %v", err)
 	}
@@ -107,7 +107,7 @@ func TestApplyCICDComputeNoAPIKeyStaysUnmounted(t *testing.T) {
 	get := bootEnv(cicdEnv(nil))
 	src := &countingCICDSource{}
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	if err := applyCICDCompute(srv, get, "", src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want boot with lane unmounted", err)
 	}
@@ -126,7 +126,7 @@ func TestApplyCICDComputeMissingReaderAndErrors(t *testing.T) {
 	t.Run("nil source answers local 503", func(t *testing.T) {
 		t.Parallel()
 		var logs bytes.Buffer
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		if err := applyCICDCompute(srv, bootEnv(vars), "key", nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 			t.Fatalf("nil source must not refuse boot: %v", err)
 		}
@@ -145,7 +145,7 @@ func TestApplyCICDComputeMissingReaderAndErrors(t *testing.T) {
 
 	t.Run("reader error refuses boot", func(t *testing.T) {
 		t.Parallel()
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		errSrc := &countingCICDSource{err: errCICDSeamBoom}
 		if err := applyCICDCompute(srv, bootEnv(vars), "key", errSrc.source, nil); !errors.Is(err, errCICDSeamBoom) {
 			t.Fatalf("reader error = %v, want wrapped %v", err, errCICDSeamBoom)
@@ -168,7 +168,7 @@ func TestApplyCICDComputeReadyWiresLibrary(t *testing.T) {
 	db := statusFakePool(t, 2)
 	src := &countingCICDSource{reader: &cicdReader{DB: db}}
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyCICDCompute(srv, bootEnv(vars), "key", src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ready apply: %v", err)
 	}
@@ -221,7 +221,7 @@ func TestCICDReaderRuntimeBuildMemoizeCloserAndWave5State(t *testing.T) {
 		t.Errorf("wave5PrimaryPools = %+v, want [{%s %d}]", b.wave5PrimaryPools, cicdProbeRole, cicdread.DefaultMaxConns)
 	}
 
-	if nilLogRT := newCICDReaderRuntime(&boot{}, api.NewServer("http://core.invalid", "k"), bootEnv(nil), nil); nilLogRT.log == nil {
+	if nilLogRT := newCICDReaderRuntime(&boot{}, api.NewServer("k"), bootEnv(nil), nil); nilLogRT.log == nil {
 		t.Error("newCICDReaderRuntime(nil log) left log nil")
 	}
 }
@@ -351,7 +351,7 @@ func TestCICDReaderRuntimeOpenAndTelemetryErrors(t *testing.T) {
 
 func TestApplyCICDComputeRejectsNonProductionProfile(t *testing.T) {
 	t.Parallel()
-	srv := api.NewServer("http://core.invalid", "k")
+	srv := api.NewServer("k")
 	getenv := bootEnv(map[string]string{
 		api.CICDComputeEnvVar: "1",
 		g2PureQueryProfileEnv: "local_lightweight",

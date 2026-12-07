@@ -62,7 +62,7 @@ func awsRuntimeDriftParityInputs() []awsRuntimeDriftInput {
 
 func runAWSRuntimeDriftDifferential(t *testing.T, label string, library http.Handler, inputs []awsRuntimeDriftInput, headers map[string]string, wantLocal bool) {
 	t.Helper()
-	srv, handler, _, onCounter := awsRuntimeDriftServer(t, library, true, false)
+	srv, handler, _ := awsRuntimeDriftServer(t, library, true, false)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -73,9 +73,8 @@ func runAWSRuntimeDriftDifferential(t *testing.T, label string, library http.Han
 	})
 	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).
+	fwd := NewServer(skeletonTestKey).
 		WithFindingsLibrary(library).WithFindingsDBReady(true)
-	fwdCounter := InstallCoreCallCounter(fwd)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 
 	for _, in := range inputs {
@@ -87,28 +86,24 @@ func runAWSRuntimeDriftDifferential(t *testing.T, label string, library http.Han
 				assertRepositoriesParity(t, name+"/standalone", got, want)
 			}
 			fwd.WithFindingsFlags(FindingsFlags{})
-			before, beforeCounted := coreHits.callCount(), fwdCounter.Calls()
 			off := serveAWSRuntimeDrift(fwdHandler, in.target, in.body, accept, headers)
-			if hits := coreHits.callCount(); hits != before+1 {
-				t.Errorf("%s: OFF core hits %d->%d, want +1", name, before, hits)
-			}
 			fwd.WithFindingsFlags(FindingsFlags{AWSRuntimeDrift: true})
 			on := serveAWSRuntimeDrift(fwdHandler, in.target, in.body, accept, headers)
-			onHits := coreHits.callCount() - (before + 1)
-			if wantLocal && onHits != 0 {
-				t.Errorf("%s: ON core hits = %d, want 0", name, onHits)
+			if hits := coreHits.callCount(); hits != 0 {
+				t.Errorf("%s: core hits = %d, want 0", name, hits)
 			}
-			if !wantLocal && onHits != 1 {
-				t.Errorf("%s: ON relay core hits = %d, want 1", name, onHits)
+			if wantLocal {
+				want := serveAWSRuntimeDrift(standalone, in.target, in.body, accept, headers)
+				if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+					t.Errorf("%s: OFF = %d %q, want local 503 unconfigured", name, off.Code, off.Body.String())
+				}
+				assertRepositoriesParity(t, name+"/re-enabled", on, want)
+			} else {
+				if off.Code != http.StatusUnauthorized || on.Code != http.StatusUnauthorized {
+					t.Errorf("%s: foreign creds OFF=%d ON=%d, want 401/401", name, off.Code, on.Code)
+				}
 			}
-			if !wantLocal && fwdCounter.Calls()-beforeCounted != 2 {
-				t.Errorf("%s: relay counted calls = %d, want 2", name, fwdCounter.Calls()-beforeCounted)
-			}
-			assertRepositoriesParity(t, name+"/off-forward", on, off)
 		}
-	}
-	if wantLocal {
-		onCounter.AssertZero(t, "aws runtime drift differential "+label)
 	}
 }
 
@@ -130,7 +125,7 @@ func TestAWSRuntimeDriftParityStatusClasses(t *testing.T) {
 	t.Parallel()
 
 	library := awsRuntimeDriftSeededMux(t, awsRuntimeDriftSeed())
-	_, handler, _, _ := awsRuntimeDriftServer(t, library, true, false)
+	_, handler, _ := awsRuntimeDriftServer(t, library, true, false)
 	for _, tc := range []struct {
 		name   string
 		target string
@@ -202,7 +197,7 @@ func TestAWSRuntimeDriftParityEmptyAndFailure(t *testing.T) {
 		"list failure":   {&awsRuntimeDriftFakeDB{drift: awsRuntimeDriftSeed().drift, failList: true}, "list AWS runtime drift findings failed"},
 		"decode failure": {awsRuntimeDriftMalformedSeed(), "list AWS runtime drift findings failed"},
 	} {
-		_, handler, _, _ := awsRuntimeDriftServer(t, awsRuntimeDriftSeededMux(t, tc.fake), true, false)
+		_, handler, _ := awsRuntimeDriftServer(t, awsRuntimeDriftSeededMux(t, tc.fake), true, false)
 		rec := serveAWSRuntimeDrift(handler, awsRuntimeDriftFindingsPath, awsRuntimeDriftDefaultBody, "", nil)
 		if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), tc.want) {
 			t.Errorf("%s = %d %q, want 500 containing %q", name, rec.Code, rec.Body.String(), tc.want)
@@ -212,7 +207,7 @@ func TestAWSRuntimeDriftParityEmptyAndFailure(t *testing.T) {
 		}
 	}
 
-	_, emptyHandler, _, _ := awsRuntimeDriftServer(t, awsRuntimeDriftSeededMux(t, &awsRuntimeDriftFakeDB{}), true, false)
+	_, emptyHandler, _ := awsRuntimeDriftServer(t, awsRuntimeDriftSeededMux(t, &awsRuntimeDriftFakeDB{}), true, false)
 	rec := serveAWSRuntimeDrift(emptyHandler, awsRuntimeDriftFindingsPath, awsRuntimeDriftDefaultBody, "", nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"total_findings_count":0`) {
 		t.Errorf("empty = %d %q, want 200 with total_findings_count:0", rec.Code, rec.Body.String())
@@ -230,7 +225,7 @@ func TestAWSRuntimeDriftParityEmptyAndFailure(t *testing.T) {
 		t.Fatalf("NewCoreServeMux local_lightweight: %v", err)
 	}
 	runAWSRuntimeDriftDifferential(t, "local_lightweight", lwMux, valid, nil, true)
-	_, lwHandler, _, _ := awsRuntimeDriftServer(t, lwMux, true, false)
+	_, lwHandler, _ := awsRuntimeDriftServer(t, lwMux, true, false)
 	if rec := serveAWSRuntimeDrift(lwHandler, awsRuntimeDriftFindingsPath, awsRuntimeDriftDefaultBody, "", nil); rec.Code != http.StatusNotImplemented {
 		t.Errorf("local_lightweight = %d %q, want 501", rec.Code, rec.Body.String())
 	}
@@ -263,7 +258,7 @@ func TestAWSRuntimeDriftBudgetExpiryAndOps(t *testing.T) {
 
 	// Stalling library -> seam retryable 503 with Retry-After: 1.
 	tel := NewTelemetry(nil)
-	srv, _, core, counter := awsRuntimeDriftServer(t, findingsStallingLibrary{}, true, false)
+	srv, _, core := awsRuntimeDriftServer(t, findingsStallingLibrary{}, true, false)
 	srv.WithTelemetry(tel)
 	srv.findingsBudget = 20 * time.Millisecond
 	rec := serveAWSRuntimeDrift(srv.Handler(DefaultV0Sunset), awsRuntimeDriftFindingsPath, awsRuntimeDriftDefaultBody, "", nil)
@@ -274,7 +269,6 @@ func TestAWSRuntimeDriftBudgetExpiryAndOps(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("stalling core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "aws runtime drift stalling budget")
 	if got := tel.snapshot().dispatches["iac"][viaNative][outcomeLocalRetryable]; got != 1 {
 		t.Errorf("local_retryable_503 = %d, want 1", got)
 	}
@@ -282,7 +276,7 @@ func TestAWSRuntimeDriftBudgetExpiryAndOps(t *testing.T) {
 	// Slow DB outliving budget -> library fixed 500 bounded by budget.
 	slowFake := awsRuntimeDriftSeed()
 	slowFake.delay = 2 * time.Second
-	slowSrv, slowHandler, slowCore, slowCounter := awsRuntimeDriftServer(t, awsRuntimeDriftSeededMux(t, slowFake), true, false)
+	slowSrv, slowHandler, slowCore := awsRuntimeDriftServer(t, awsRuntimeDriftSeededMux(t, slowFake), true, false)
 	slowSrv.findingsBudget = 30 * time.Millisecond
 	start := time.Now()
 	rec = serveAWSRuntimeDrift(slowHandler, awsRuntimeDriftFindingsPath, awsRuntimeDriftDefaultBody, "", nil)
@@ -295,11 +289,10 @@ func TestAWSRuntimeDriftBudgetExpiryAndOps(t *testing.T) {
 	if slowCore.hits != 0 {
 		t.Errorf("slow DB core hits = %d, want 0", slowCore.hits)
 	}
-	slowCounter.AssertZero(t, "aws runtime drift slow db deadline")
 
 	// Concurrency under -race + two independent instances.
-	_, first, _, firstCounter := awsRuntimeDriftServer(t, awsRuntimeDriftSeededMux(t, awsRuntimeDriftSeed()), true, false)
-	_, second, _, _ := awsRuntimeDriftServer(t, awsRuntimeDriftSeededMux(t, awsRuntimeDriftSeed()), true, false)
+	_, first, _ := awsRuntimeDriftServer(t, awsRuntimeDriftSeededMux(t, awsRuntimeDriftSeed()), true, false)
+	_, second, _ := awsRuntimeDriftServer(t, awsRuntimeDriftSeededMux(t, awsRuntimeDriftSeed()), true, false)
 	inputs := awsRuntimeDriftParityInputs()
 	baseline := make(map[string]string, len(inputs))
 	for _, in := range inputs {
@@ -327,5 +320,4 @@ func TestAWSRuntimeDriftBudgetExpiryAndOps(t *testing.T) {
 	for e := range errs {
 		t.Error(e)
 	}
-	firstCounter.AssertZero(t, "aws runtime drift concurrent")
 }

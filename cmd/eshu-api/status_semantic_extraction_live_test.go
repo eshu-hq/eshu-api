@@ -60,9 +60,7 @@ func TestStatusSemanticExtractionLive(t *testing.T) {
 	targets := []string{"/api/v0/status/semantic-extraction"}
 	t.Run("matrix", func(t *testing.T) {
 		requireStatusSnapshotMatrix(t, db, reader, reference, statusSemanticExtractionLiveInputs, nil)
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
+		b, _ := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
 		semantic := bootScannerIdentical(b.handler, "key", "/api/v0/status/semantic-extraction", "")
 		if !strings.Contains(semantic.Body.String(), `"total":2`) || !strings.Contains(semantic.Body.String(), `"provider_profile_id":"st-profile"`) || !strings.Contains(semantic.Body.String(), `"estimated_input_tokens":120`) {
 			t.Errorf("seeded semantic lacks queue total 2, st-profile, or budget 120: %.400s", semantic.Body.String())

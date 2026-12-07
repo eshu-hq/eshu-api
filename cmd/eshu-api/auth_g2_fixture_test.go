@@ -211,13 +211,14 @@ func diffG2(got, want g2Answer) string {
 // database and requires identical status, observable headers, body, and
 // governance audit rows. The success legs must actually succeed, so a
 // harness that 401s everything cannot pass. The dest core origin
-// counts calls: it must see none, and the flag-off positive control
-// proves the counter fires.
+// counts calls: neither the flag-on dest nor the flag-off control
+// reaches it, and the flag-off control fails closed locally with 503
+// backend_unavailable (unconfigured).
 func TestFixture_AuthG2Differential(t *testing.T) {
 	f := newG2Fixture(t)
 	core, calls := failingCore(t)
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
-	dest, lib := g2Dest(t, core.URL, env)
+	dest, lib := g2Dest(t, env)
 	ref := g2Reference(t, f.owner, env)
 	successes := map[string]bool{}
 	destAppends := 0
@@ -267,11 +268,9 @@ func TestFixture_AuthG2Differential(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("dest contacted core %d times, want 0", n)
 	}
-	off := api.NewServer(core.URL, g2FixtureKey)
-	g2Do(t, off.Handler(""), f.owner, "/api/v0/auth/profile", g2Case{name: "control", apply: bearer(g2FixtureKey)})
-	if n := calls.Load(); n != 1 {
-		t.Fatalf("positive control: the flag-off lane reached core %d times, want 1", n)
-	}
+	off := api.NewServer(g2FixtureKey)
+	offAns := g2Do(t, off.Handler(""), f.owner, "/api/v0/auth/profile", g2Case{name: "control", apply: bearer(g2FixtureKey)})
+	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, core, calls)
 }
 
 // g2StoreDownExpects503 reports whether credential class c presents a
@@ -296,7 +295,7 @@ func g2StoreDownExpects503(name string) bool {
 // core, and the audit counter files the dropped appends as errors.
 func TestFixture_AuthG2StoreDown(t *testing.T) {
 	f := newG2Fixture(t)
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	// Read the live host once, before rewriting anything: every DSN the
 	// fixture derived shares it.
 	live := hostPort(t, f.sessionDSN)
@@ -311,7 +310,7 @@ func TestFixture_AuthG2StoreDown(t *testing.T) {
 		return dead
 	}
 	env := g2FixtureEnv(t, deadHost(f.sessionDSN), deadHost(f.auditDSN))
-	dest, lib := g2Dest(t, core.URL, env)
+	dest, lib := g2Dest(t, env)
 	refCfg, err := pgx.ParseConfig(deadHost(f.ownerDSN))
 	if err != nil {
 		t.Fatalf("parse dead reference DSN: %v", err)
@@ -424,11 +423,11 @@ func TestFixture_AuthG2NegativeGrants(t *testing.T) {
 // row stays resolvable.
 func TestFixture_AuthG2Contention(t *testing.T) {
 	f := newG2Fixture(t)
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
 	replicas := []http.Handler{}
 	for range 2 {
-		h, _ := g2Dest(t, core.URL, env)
+		h, _ := g2Dest(t, env)
 		replicas = append(replicas, h)
 	}
 	c := g2Case{name: "cookie_valid", apply: cookie("__Host-eshu_session", g2CookieValid)}

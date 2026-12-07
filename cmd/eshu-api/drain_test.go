@@ -263,7 +263,7 @@ func TestDrainReadinessFalseImmediately(t *testing.T) {
 
 	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 	t.Cleanup(core.Close)
-	apiSrv := api.NewServer(core.URL, "test-shared-key")
+	apiSrv := api.NewServer("test-shared-key")
 	hn := startDrain(t, apiSrv.Handler(api.DefaultV0Sunset), apiSrv, nil, testDrainConfig(minDrainBudget, 30*time.Second))
 	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: 5 * time.Second}
 

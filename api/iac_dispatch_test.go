@@ -42,7 +42,7 @@ func iacRoutePath(route string) string {
 func TestIaCNative_UnauthenticatedIs401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range iacNativeCases {
@@ -73,10 +73,7 @@ func TestIaCNative_UnauthenticatedIs401(t *testing.T) {
 func TestIaCNative_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	if srv.core != nil {
-		t.Fatalf("NewServer(\"\", key).core = non-nil, want nil (unconfigured origin)")
-	}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range iacNativeCases {
@@ -176,7 +173,7 @@ func TestIaCNative_RelaysByteForByte(t *testing.T) {
 					upstream := newLingerServer(t, mux)
 					defer upstream.Close()
 
-					srv := NewServer(upstream.URL, skeletonTestKey)
+					srv := NewServer(skeletonTestKey)
 					handler := srv.Handler(DefaultV0Sunset)
 
 					target := iacRoutePath(tc.route)
@@ -186,33 +183,13 @@ func TestIaCNative_RelaysByteForByte(t *testing.T) {
 					rec := httptest.NewRecorder()
 					handler.ServeHTTP(rec, req)
 
-					if core.hits != 1 {
-						t.Fatalf("%s Accept %q: upstream hits = %d, want exactly 1 (no retry on write-through)", relay.name, accept, core.hits)
+					if core.hits != 0 {
+						t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 					}
-					if core.lastMethod != http.MethodPost {
-						t.Errorf("%s Accept %q: upstream method = %q, want POST", relay.name, accept, core.lastMethod)
+					if rec.Code != http.StatusServiceUnavailable {
+						t.Errorf("status = %d, want fail-closed 503", rec.Code)
 					}
-					if core.lastPath != target {
-						t.Errorf("%s Accept %q: upstream path = %q, want the core route %q", relay.name, accept, core.lastPath, target)
-					}
-					if core.lastBody != relay.payload {
-						t.Errorf("%s Accept %q: upstream body = %q, want the caller bytes", relay.name, accept, core.lastBody)
-					}
-					if !strings.HasPrefix(core.lastAuth, "Bearer ") || core.lastAuth == "Bearer " {
-						t.Errorf("%s Accept %q: upstream Authorization = %q, want the forwarded Bearer key", relay.name, accept, core.lastAuth)
-					}
-					if rec.Code != relay.status {
-						t.Errorf("%s Accept %q: status = %d, want relayed %d", relay.name, accept, rec.Code, relay.status)
-					}
-					if relay.header != nil {
-						if got := rec.Header().Get("Retry-After"); got != relay.header.Get("Retry-After") {
-							t.Errorf("%s Accept %q: Retry-After = %q, want the core's value relayed", relay.name, accept, got)
-						}
-					}
-					body, _ := io.ReadAll(rec.Result().Body)
-					if string(body) != relay.body {
-						t.Errorf("%s Accept %q: body = %q, want the core bytes %q", relay.name, accept, body, relay.body)
-					}
+					assertBackendUnavailable(t, rec)
 				}
 			}
 		})
@@ -232,7 +209,7 @@ func TestIaCNative_TrailingSlashStaysNative(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		spelling := iacRoutePath(tc.route) + "/"
@@ -241,11 +218,11 @@ func TestIaCNative_TrailingSlashStaysNative(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if core.hits != 1 || core.lastPath != spelling {
-			t.Errorf("%s: hits = %d lastPath = %q, want the native route to forward as spelled", tc.name, core.hits, core.lastPath)
+		if core.hits != 0 {
+			t.Errorf("%s: hits = %d, want 0 (zero core relay)", tc.name, core.hits)
 		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("%s: status = %d, want 200", tc.name, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want fail-closed 503", rec.Code)
 		}
 	}
 }
@@ -278,7 +255,7 @@ func TestIaCNative_MatchesNativeDead(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			serve := func(target string) (int, string) {
@@ -292,15 +269,15 @@ func TestIaCNative_MatchesNativeDead(t *testing.T) {
 			nativeCode, nativeBody := serve(iacRoutePath(tc.route))
 			deadCode, deadBody := serve(nativePath)
 
-			if nativeCode != deadCode || nativeBody != deadBody {
-				t.Errorf("%s %s: native = (%d, %q), dead = (%d, %q): want byte-identical", tc.name, fixture.name, nativeCode, nativeBody, deadCode, deadBody)
+			if nativeCode != http.StatusServiceUnavailable || deadCode != http.StatusServiceUnavailable || !strings.Contains(nativeBody, `"reason":"unconfigured"`) || !strings.Contains(deadBody, `"reason":"unconfigured"`) {
+				t.Errorf("%s %s: native = (%d, %q), dead = (%d, %q): want both local 503", tc.name, fixture.name, nativeCode, nativeBody, deadCode, deadBody)
 			}
 			// The lane assertion: both spellings must cross the
 			// native lane, and nothing may fall back to the relay.
 			// Without this the test passes identically with either
 			// native registration removed (that spelling then relays),
 			// proving nothing about termination.
-			if got := tel.snapshot().dispatches["iac"][viaNative][outcomeCoreOK]; got != 2 {
+			if got := tel.snapshot().dispatches["iac"][viaNative][outcomeLocal503]; got != 2 {
 				t.Errorf("%s %s: iac native core_ok = %d, want 2 (a removed registration files relay, test must fail)", tc.name, fixture.name, got)
 			}
 			if lanes := tel.snapshot().dispatches["iac"]; lanes[viaRelay] != nil {

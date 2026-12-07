@@ -92,13 +92,13 @@ func TestAdminMutationRecoverGenerationsLive(t *testing.T) {
 		seed := recoverGenerationsSeed(t, db, "off")
 		env := recoverGenerationsLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
 		env[recoverGenerationsFlag] = ""
-		b, _ := bootRetireLane(t, core.URL, env)
+		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")
 		}
 		a := replayPost(b.handler, recoverGenerationsPath, recoverGenerationsRequest("off-key", seed.scope))
-		if a.code != http.StatusOK || a.raw != `{"status":"recovered"}` || coreHits.Load() != 1 {
-			t.Fatalf("OFF = %d %s with core hits %d, want the core forward", a.code, a.raw, coreHits.Load())
+		if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {
+			t.Fatalf("OFF = %d %s with core hits %d, want fail-closed 503 unconfigured / 0 core hits", a.code, a.raw, coreHits.Load())
 		}
 		if got := recoverGenerationsWorkState(t, db, seed.succWorkload); got != "succeeded" {
 			t.Fatalf("OFF moved the succeeded row to %q", got)
@@ -153,11 +153,9 @@ func requireRecoverGenerationsLaneFailsClosed(t *testing.T, db *retireLiveDB, gr
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			seed := recoverGenerationsSeed(t, db, fmt.Sprintf("rf%d", i))
 			before := db.auditReasons(t)
-			b, logs := bootRetireLane(t, core.URL, recoverGenerationsLaneEnv(tc.writerDSN, tc.auditDSN))
+			b, logs := bootRetireLane(t, recoverGenerationsLaneEnv(tc.writerDSN, tc.auditDSN))
 			a := replayPost(b.handler, recoverGenerationsPath, recoverGenerationsRequest(fmt.Sprintf("rf%d-key", i), seed.scope))
 			if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, `"reason":"unconfigured"`) {
 				t.Fatalf("fail-closed boot = %d %s, want the local unconfigured 503", a.code, a.raw)
@@ -180,10 +178,8 @@ func requireRecoverGenerationsLaneFailsClosed(t *testing.T, db *retireLiveDB, gr
 		})
 	}
 	t.Run("shared login refuses the boot", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
 		same := db.roleDSN(writer, "auto")
-		if _, _, err := tryBootRetireLane(t, core.URL, recoverGenerationsLaneEnv(same, same)); err == nil ||
+		if _, _, err := tryBootRetireLane(t, recoverGenerationsLaneEnv(same, same)); err == nil ||
 			!strings.Contains(err.Error(), "share a login identity") || strings.Contains(err.Error(), writer.password) {
 			t.Fatalf("build() error = %v, want a login identity refusal without the DSN", err)
 		}
@@ -224,9 +220,7 @@ func requireRecoverGenerationsLaneRevokedAfterBoot(t *testing.T, db *retireLiveD
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writer := db.createLoginRole(t, "recover_rev", slices.Concat(grants, probeRows))
-			core := screamingCore(t)
-			defer core.Close()
-			b, logs := bootRetireLane(t, core.URL, recoverGenerationsLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
+			b, logs := bootRetireLane(t, recoverGenerationsLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
 			h := b.handler
 			failedBefore := replayMetric(t, h, "eshu_api_admin_mutation_lane_total", `operation="recover_generations"`, `result="failed"`)
 			seed := recoverGenerationsSeed(t, db, "rv-"+strings.ReplaceAll(tc.name, " ", "-"))

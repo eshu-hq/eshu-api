@@ -216,7 +216,7 @@ func newBootedW8bHarness(t *testing.T, coreURL string, env map[string]string) (*
 	t.Helper()
 	getenv := func(k string) string { return env[k] }
 	b := &boot{}
-	srv := api.NewServer(coreURL, w8bPGTestAPIKey)
+	srv := api.NewServer(w8bPGTestAPIKey)
 	chains := &supplyChainChainSource{}
 	log := slog.New(slog.DiscardHandler)
 

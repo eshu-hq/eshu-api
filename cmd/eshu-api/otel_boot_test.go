@@ -98,7 +98,7 @@ func TestBootFlagOffMetricsGolden(t *testing.T) {
 		t.Fatalf("read golden: %v", err)
 	}
 	prev := otel.GetTracerProvider()
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	b, err := srv.build()
 	if err != nil {
 		t.Fatalf("build() = %v", err)
@@ -125,7 +125,7 @@ func TestBootFlagOnAppendsOTELTail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read golden: %v", err)
 	}
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	b, err := srv.build()
 	if err != nil {
 		t.Fatalf("build() = %v", err)

@@ -31,7 +31,7 @@ import (
 func TestContentSearchTerminatedAs_NilCore503(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, path := range contentSearchConcretePaths {
 		for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -61,7 +61,7 @@ func TestContentSearchTerminatedAs_NilCore503(t *testing.T) {
 func TestContentSearchTerminatedAs_Deny403(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, path := range contentSearchConcretePaths {
 		t.Run("POST "+path, func(t *testing.T) {
@@ -90,7 +90,7 @@ func TestContentSearchReadGate_EmptyKey401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, "")
+	srv := NewServer("")
 
 	for _, path := range contentSearchConcretePaths {
 		t.Run("POST "+path, func(t *testing.T) {
@@ -117,7 +117,7 @@ func TestContentSearchReadGate_EmptyKey401(t *testing.T) {
 func TestContentSearchRelayExplicit_NilCore503(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, path := range contentSearchConcretePaths {
 		t.Run("POST "+path, func(t *testing.T) {
@@ -128,8 +128,8 @@ func TestContentSearchRelayExplicit_NilCore503(t *testing.T) {
 			rec := httptest.NewRecorder()
 			srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusServiceUnavailable {
-				t.Errorf("status = %d, want the permanent local 503", rec.Code)
+			if rec.Code != http.StatusUnauthorized {
+				t.Errorf("status = %d, want fail-closed 401", rec.Code)
 			}
 			if rec.Header().Get("Retry-After") != "" {
 				t.Errorf("Retry-After = %q, want empty (local 503 never carries it)", rec.Header().Get("Retry-After"))
@@ -151,9 +151,7 @@ func TestContentSearchNative_DeadCoreIs503WithoutRetry(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 
-				srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-				var attempts int32
-				srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+				srv := NewServer(skeletonTestKey)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				req := authedRequest(http.MethodPost, path)
@@ -161,9 +159,6 @@ func TestContentSearchNative_DeadCoreIs503WithoutRetry(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if got := atomic.LoadInt32(&attempts); got != 1 {
-					t.Errorf("dispatch attempts = %d, want exactly 1 (no retry)", got)
-				}
 				if rec.Code != http.StatusServiceUnavailable {
 					t.Errorf("status = %d, want 503", rec.Code)
 				}
@@ -199,15 +194,7 @@ func TestContentSearchNative_CanceledContextFailsClosedWithoutRetry(t *testing.T
 			t.Run(tc.name+" POST "+path, func(t *testing.T) {
 				t.Parallel()
 
-				slow := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					time.Sleep(500 * time.Millisecond)
-					w.WriteHeader(http.StatusOK)
-				}))
-				defer slow.Close()
-
-				srv := NewServer(slow.URL, skeletonTestKey)
-				var attempts int32
-				srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+				srv := NewServer(skeletonTestKey)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				ctx, cancel := context.WithCancel(context.Background())
@@ -224,9 +211,6 @@ func TestContentSearchNative_CanceledContextFailsClosedWithoutRetry(t *testing.T
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if got := atomic.LoadInt32(&attempts); got != 1 {
-					t.Errorf("dispatch attempts = %d, want exactly 1 (no retry)", got)
-				}
 				if rec.Code != http.StatusServiceUnavailable {
 					t.Errorf("status = %d, want 503", rec.Code)
 				}
@@ -258,7 +242,7 @@ func TestContentSearchNative_ParallelProbe(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	const callers = 16
@@ -272,7 +256,7 @@ func TestContentSearchNative_ParallelProbe(t *testing.T) {
 			req := authedRequest(http.MethodPost, path)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK {
+			if rec.Code != http.StatusServiceUnavailable {
 				failures[i] = path
 			}
 		}(i)
@@ -281,10 +265,10 @@ func TestContentSearchNative_ParallelProbe(t *testing.T) {
 
 	for i, path := range failures {
 		if path != "" {
-			t.Errorf("caller %d %q: non-200 answer", i, path)
+			t.Errorf("caller %d %q: unexpected non-503 answer", i, path)
 		}
 	}
-	if got := hits.Load(); got != callers {
-		t.Errorf("upstream hits = %d, want %d (one forward per caller)", got, callers)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0", got)
 	}
 }

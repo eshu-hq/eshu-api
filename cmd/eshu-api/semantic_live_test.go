@@ -54,16 +54,13 @@ func TestSemanticEvidenceLive(t *testing.T) {
 	}()
 	t.Cleanup(func() { _ = neo4jLn.Close() })
 
-	core := screamingCore(t)
-	defer core.Close()
-
 	semanticClearWaveAndFindingsEnv(t)
 	t.Setenv(api.SemanticCodeHintsComputeEnvVar, "1")
 	t.Setenv(api.SemanticDocumentationObservationsComputeEnvVar, "1")
 	t.Setenv(findingsread.DSNEnv, roleDSN)
 	t.Setenv(graphread.EnvURI, "bolt://"+neo4jLn.Addr().String())
 
-	b, err := newServer(core.URL, "key", slog.New(slog.DiscardHandler)).build()
+	b, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 	if err != nil {
 		t.Fatalf("build() with semantic flags ON = %v", err)
 	}
@@ -169,7 +166,7 @@ func TestSemanticEvidenceLive(t *testing.T) {
 
 	t.Run("shared findings plus semantic reuses one reader pool", func(t *testing.T) {
 		t.Setenv(api.DocumentationComputeEnvVar, "1")
-		b2, err := newServer(core.URL, "key", slog.New(slog.DiscardHandler)).build()
+		b2, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 		if err != nil {
 			t.Fatalf("build() with documentation + semantic ON = %v", err)
 		}
@@ -254,7 +251,7 @@ func TestSemanticEvidenceLive(t *testing.T) {
 
 		semanticClearWaveAndFindingsEnv(t)
 		t.Setenv(findingsread.DSNEnv, roleDSN)
-		offBoot, err := newServer(relayCore.URL, "key", slog.New(slog.DiscardHandler)).build()
+		offBoot, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 		if err != nil {
 			t.Fatalf("build() with flags OFF = %v", err)
 		}
@@ -263,18 +260,18 @@ func TestSemanticEvidenceLive(t *testing.T) {
 			t.Fatal("flag-OFF build must not open findingsReader")
 		}
 
+		_ = coreMux
 		for _, target := range []string{
 			"/api/v0/semantic/code-hints?scope_id=s1",
 			"/api/v0/semantic/documentation-observations?scope_id=s1",
 		} {
 			got := documentationLiveServe(offBoot.handler, target, "", nil)
-			want := documentationLiveServe(coreMux, target, "", nil)
-			if got != want {
-				t.Errorf("flag-OFF %s:\n got  %+v\n want %+v", target, got, want)
+			if got.code != http.StatusServiceUnavailable || !strings.Contains(got.body, "unconfigured") {
+				t.Errorf("flag-OFF %s = %+v, want fail-closed 503 unconfigured", target, got)
 			}
 		}
-		if offHits.Load() != 2 {
-			t.Fatalf("flag-OFF core hits = %d, want 2", offHits.Load())
+		if offHits.Load() != 0 {
+			t.Fatalf("flag-OFF core hits = %d, want 0", offHits.Load())
 		}
 	})
 }

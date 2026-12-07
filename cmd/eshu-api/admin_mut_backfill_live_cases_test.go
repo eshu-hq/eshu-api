@@ -44,11 +44,9 @@ func requireBackfillLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, prob
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			seed := backfillSeed(t, db, fmt.Sprintf("bf%d", i))
 			before := db.auditReasons(t)
-			b, logs := bootRetireLane(t, core.URL, backfillLaneEnv(tc.writerDSN, tc.auditDSN))
+			b, logs := bootRetireLane(t, backfillLaneEnv(tc.writerDSN, tc.auditDSN))
 			key := fmt.Sprintf("bf%d-key", i)
 			a := backfillPost(b.handler, backfillPath, key, backfillRequest(seed.scope, seed.gen, "fail closed"))
 			if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, `"reason":"unconfigured"`) {
@@ -66,10 +64,8 @@ func requireBackfillLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, prob
 		})
 	}
 	t.Run("shared login refuses the boot", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
 		same := db.roleDSN(writer, "auto")
-		if _, _, err := tryBootRetireLane(t, core.URL, backfillLaneEnv(same, same)); err == nil ||
+		if _, _, err := tryBootRetireLane(t, backfillLaneEnv(same, same)); err == nil ||
 			!strings.Contains(err.Error(), "share a login identity") || strings.Contains(err.Error(), writer.password) {
 			t.Fatalf("build() error = %v, want a login identity refusal without the DSN", err)
 		}
@@ -108,9 +104,7 @@ func requireBackfillLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants,
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writer := db.createLoginRole(t, "backfill_rev", slices.Concat(grants, probeRows))
-			core := screamingCore(t)
-			defer core.Close()
-			b, logs := bootRetireLane(t, core.URL, backfillLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
+			b, logs := bootRetireLane(t, backfillLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
 			seed := backfillSeed(t, db, "rv-"+strings.ReplaceAll(tc.name, " ", "-"))
 			before := db.auditReasons(t)
 			db.exec(t, fmt.Sprintf(tc.revoke, writer.name))
@@ -158,13 +152,11 @@ func requireBackfillLaneContention(t *testing.T, db *retireLiveDB, writer, audit
 		clientsPerBoot = 4
 		postsPerClient = 5
 	)
-	core := screamingCore(t)
-	defer core.Close()
 	env := backfillLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
 	env[backfillWriterMaxConnsEnv] = "4"
 	env[retireAuditMaxConnsEnv] = "4"
-	replicaA, _ := bootRetireLane(t, core.URL, env)
-	replicaB, _ := bootRetireLane(t, core.URL, env)
+	replicaA, _ := bootRetireLane(t, env)
+	replicaB, _ := bootRetireLane(t, env)
 	replicas := []http.Handler{replicaA.handler, replicaB.handler}
 	seed := backfillSeed(t, db, "rc")
 	before := db.auditReasons(t)

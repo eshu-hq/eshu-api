@@ -106,7 +106,7 @@ func codeCallGraphMetricsLaneHandler(t *testing.T, graph *callGraphMetricsGraph)
 // production handler behind the registered code-graph wave (gate
 // plus per-entry terminal). A nil handler leaves the lane
 // unconfigured.
-func codeCallGraphMetricsServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func codeCallGraphMetricsServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -116,12 +116,11 @@ func codeCallGraphMetricsServer(t *testing.T, handler http.Handler, tel *Telemet
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeCallGraphMetricsCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeCallGraphMetricsCompute(true)
 	if handler != nil {
 		srv.WithCodeCallGraphMetricsHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // codeCallGraphMetricsReferenceAnswer is what the pinned coreserve
@@ -199,7 +198,7 @@ func TestCodeCallGraphMetricsOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	graph := callGraphMetricsEmptyGraph()
-	_, lane, core, counter := codeCallGraphMetricsServer(t, codeCallGraphMetricsLaneHandler(t, graph), nil)
+	_, lane, core := codeCallGraphMetricsServer(t, codeCallGraphMetricsLaneHandler(t, graph), nil)
 	for _, tc := range []struct {
 		target, accept string
 	}{
@@ -223,7 +222,6 @@ func TestCodeCallGraphMetricsOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "call-graph-metrics ON success")
 
 	slash := httptest.NewRecorder()
 	lane.ServeHTTP(slash, codeFlowCfgRequest(codeCallGraphMetricsPath+"/", codeCallGraphMetricsCanonicalBody, ""))
@@ -239,29 +237,26 @@ func TestCodeCallGraphMetricsOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	graph := callGraphMetricsEmptyGraph()
-	srv, lane, core, counter := codeCallGraphMetricsServer(t, codeCallGraphMetricsLaneHandler(t, graph), nil)
+	srv, lane, core := codeCallGraphMetricsServer(t, codeCallGraphMetricsLaneHandler(t, graph), nil)
 	srv.WithCodeCallGraphMetricsCompute(false)
 
 	off := httptest.NewRecorder()
 	lane.ServeHTTP(off, codeFlowCfgRequest(codeCallGraphMetricsPath, codeCallGraphMetricsCanonicalBody, ""))
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || graph.runs.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, graph statements %d; want 1, 1, 0", core.hits, counter.Calls(), graph.runs.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeCallGraphMetricsCompute(true)
 	on := httptest.NewRecorder()
 	lane.ServeHTTP(on, codeFlowCfgRequest(codeCallGraphMetricsPath, codeCallGraphMetricsCanonicalBody, ""))
-	if on.Code != http.StatusOK || core.hits != 1 {
+	if on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeCallGraphMetricsCompute(false)
 	back := httptest.NewRecorder()
 	lane.ServeHTTP(back, codeFlowCfgRequest(codeCallGraphMetricsPath, codeCallGraphMetricsCanonicalBody, ""))
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || graph.runs.Load() != 1 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.runs.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, graph statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.runs.Load())
 	}
 }
@@ -275,7 +270,7 @@ func TestCodeCallGraphMetricsOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeCallGraphMetricsOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, lane, core, _ := codeCallGraphMetricsServer(t, nil, nil)
+	_, lane, core := codeCallGraphMetricsServer(t, nil, nil)
 	rec := httptest.NewRecorder()
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallGraphMetricsPath, codeCallGraphMetricsCanonicalBody, ""))
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
@@ -311,7 +306,7 @@ func TestCodeCallGraphMetricsNilContentServesDegraded(t *testing.T) {
 	t.Parallel()
 
 	graph := callGraphMetricsEmptyGraph()
-	_, lane, _, _ := codeCallGraphMetricsServer(t, codeCallGraphMetricsLaneHandler(t, graph), nil)
+	_, lane, _ := codeCallGraphMetricsServer(t, codeCallGraphMetricsLaneHandler(t, graph), nil)
 	before := graph.runs.Load()
 	rec := httptest.NewRecorder()
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallGraphMetricsPath, codeCallGraphMetricsCanonicalBody, EnvelopeMIME))
@@ -341,7 +336,7 @@ func TestCodeCallGraphMetricsGraphErrorStaysLocal(t *testing.T) {
 	t.Parallel()
 
 	graph := &callGraphMetricsGraph{err: errors.New("call-graph-metrics probe: backend exploded")}
-	_, lane, core, counter := codeCallGraphMetricsServer(t, codeCallGraphMetricsLaneHandler(t, graph), nil)
+	_, lane, core := codeCallGraphMetricsServer(t, codeCallGraphMetricsLaneHandler(t, graph), nil)
 	rec := httptest.NewRecorder()
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallGraphMetricsPath, codeCallGraphMetricsCanonicalBody, EnvelopeMIME))
 
@@ -363,7 +358,6 @@ func TestCodeCallGraphMetricsGraphErrorStaysLocal(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("graph error: core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "call-graph-metrics graph error")
 }
 
 // TestCodeCallGraphMetricsProofRead is the P-READ proof for the
@@ -374,12 +368,11 @@ func TestCodeCallGraphMetricsProofRead(t *testing.T) {
 	t.Parallel()
 
 	graph := callGraphMetricsEmptyGraph()
-	srv, lane, _, _ := codeCallGraphMetricsServer(t, codeCallGraphMetricsLaneHandler(t, graph), nil)
-	counter := InstallCoreCallCounter(srv)
+	_, lane, _ := codeCallGraphMetricsServer(t, codeCallGraphMetricsLaneHandler(t, graph), nil)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, lane)
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "call-graph-metrics local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeCallGraphMetricsPath, Credential: "valid", Body: codeCallGraphMetricsCanonicalBody}},
@@ -405,7 +398,7 @@ func TestCodeCallGraphMetricsBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeCallGraphMetricsServer(t, silent, tel)
+	srv, _, core := codeCallGraphMetricsServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeFlowCfgRequest(codeCallGraphMetricsPath, codeCallGraphMetricsCanonicalBody, "").WithContext(ctx)
@@ -438,7 +431,7 @@ func TestCodeCallGraphMetricsBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeCallGraphMetricsUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, lane, _, _ := codeCallGraphMetricsServer(t, nil, nil)
+	_, lane, _ := codeCallGraphMetricsServer(t, nil, nil)
 	rec := httptest.NewRecorder()
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallGraphMetricsPath, codeCallGraphMetricsCanonicalBody, ""))
 	if rec.Code != http.StatusServiceUnavailable {
@@ -461,7 +454,7 @@ func TestCodeCallGraphMetricsDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	graph := callGraphMetricsEmptyGraph()
-	srv, _, core, _ := codeCallGraphMetricsServer(t, codeCallGraphMetricsLaneHandler(t, graph), nil)
+	srv, _, core := codeCallGraphMetricsServer(t, codeCallGraphMetricsLaneHandler(t, graph), nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeCallGraphMetricsLocalAs(rec, codeFlowCfgRequest(codeCallGraphMetricsPath, codeCallGraphMetricsCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeGraphFamilyDenyMessage) {
@@ -480,7 +473,7 @@ func TestCodeCallGraphMetricsOnFilesLocalOutcome(t *testing.T) {
 
 	graph := callGraphMetricsEmptyGraph()
 	tel := NewTelemetry(nil)
-	_, lane, _, _ := codeCallGraphMetricsServer(t, codeCallGraphMetricsLaneHandler(t, graph), tel)
+	_, lane, _ := codeCallGraphMetricsServer(t, codeCallGraphMetricsLaneHandler(t, graph), tel)
 	rec := httptest.NewRecorder()
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallGraphMetricsPath, codeCallGraphMetricsCanonicalBody, ""))
 	if rec.Code != http.StatusOK {

@@ -66,10 +66,7 @@ func d9SAMLSpellings() []struct {
 func TestD9SAMLNative_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	if srv.core != nil {
-		t.Fatalf("NewServer(\"\", key).core = non-nil, want nil (unconfigured origin)")
-	}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, spelling := range d9SAMLSpellings() {
@@ -145,9 +142,7 @@ func TestD9SAMLNative_ACSPostAttemptsOnce(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
-			var attempts int32
-			srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			form := "RelayState=opaque-relay& SAMLResponse=opaque-response"
@@ -157,20 +152,18 @@ func TestD9SAMLNative_ACSPostAttemptsOnce(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if got := atomic.LoadInt32(&attempts); got != 1 {
-				t.Errorf("%s Accept %q: dispatch attempts = %d, want exactly 1 (no retry)", tc.name, accept, got)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s Accept %q: status = %d, want fail-closed 503", tc.name, accept, rec.Code)
 			}
-			if rec.Code != tc.status {
-				t.Errorf("%s Accept %q: status = %d, want relayed %d", tc.name, accept, rec.Code, tc.status)
-			}
-			if tc.header.Get("Retry-After") != "" {
-				if got := rec.Header().Get("Retry-After"); got != tc.header.Get("Retry-After") {
-					t.Errorf("%s Accept %q: Retry-After = %q, want the core's value relayed", tc.name, accept, got)
-				}
+			if got := rec.Header().Get("Retry-After"); got != "" {
+				t.Errorf("%s Accept %q: Retry-After = %q, want empty (permanent local 503)", tc.name, accept, got)
 			}
 			respBody, _ := io.ReadAll(rec.Result().Body)
-			if string(respBody) != tc.body {
-				t.Errorf("%s Accept %q: body = %q, want the core bytes %q", tc.name, accept, respBody, tc.body)
+			if !strings.Contains(string(respBody), `"reason":"unconfigured"`) {
+				t.Errorf("%s Accept %q: body = %q, want unconfigured detail", tc.name, accept, respBody)
+			}
+			if core.hits != 0 {
+				t.Errorf("%s Accept %q: upstream hits = %d, want 0 (zero core relay)", tc.name, accept, core.hits)
 			}
 		}
 	}
@@ -185,9 +178,7 @@ func TestD9SAMLNative_DeadCoreIs503WithoutRetry(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-		var attempts int32
-		srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		form := "RelayState=opaque-relay& SAMLResponse=opaque-response"
@@ -197,9 +188,6 @@ func TestD9SAMLNative_DeadCoreIs503WithoutRetry(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if got := atomic.LoadInt32(&attempts); got != 1 {
-			t.Errorf("Accept %q: dispatch attempts = %d, want exactly 1 (no retry)", accept, got)
-		}
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("Accept %q: status = %d, want 503", accept, rec.Code)
 		}
@@ -233,15 +221,7 @@ func TestD9SAMLNative_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			slow := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				time.Sleep(500 * time.Millisecond)
-				w.WriteHeader(http.StatusOK)
-			}))
-			defer slow.Close()
-
-			srv := NewServer(slow.URL, skeletonTestKey)
-			var attempts int32
-			srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			ctx, cancel := context.WithCancel(context.Background())
@@ -260,9 +240,6 @@ func TestD9SAMLNative_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if got := atomic.LoadInt32(&attempts); got != 1 {
-				t.Errorf("dispatch attempts = %d, want exactly 1 (no retry)", got)
-			}
 			if rec.Code != http.StatusServiceUnavailable {
 				t.Errorf("status = %d, want 503", rec.Code)
 			}
@@ -296,7 +273,7 @@ func TestD9SAMLNative_ParallelProbe(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	const callers = 16
@@ -309,12 +286,12 @@ func TestD9SAMLNative_ParallelProbe(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/saml/providers/acme-munich/login?return_to=%2Fconsole", nil)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusFound {
-				failures[i] = fmt.Sprintf("caller %d: status = %d, want 302", i, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				failures[i] = fmt.Sprintf("caller %d: status = %d, want fail-closed 503", i, rec.Code)
 				return
 			}
-			if got := rec.Header().Get("Location"); got != "https://idp.example.com/sso?SAMLRequest=opaque" {
-				failures[i] = fmt.Sprintf("caller %d: Location = %q, want the relayed core value", i, got)
+			if !strings.Contains(rec.Body.String(), "backend_unavailable") {
+				failures[i] = fmt.Sprintf("caller %d: body = %q, want backend_unavailable", i, rec.Body.String())
 			}
 		}(i)
 	}
@@ -325,8 +302,8 @@ func TestD9SAMLNative_ParallelProbe(t *testing.T) {
 			t.Error(failure)
 		}
 	}
-	if got := hits.Load(); got != callers {
-		t.Errorf("upstream hits = %d, want %d (one write-through per caller, no retry)", got, callers)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", got)
 	}
 }
 
@@ -361,7 +338,7 @@ func TestD9SAMLNative_DuplicateIsNoWorseThanCore(t *testing.T) {
 	upstream := newLingerServer(t, stub.handler())
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	form := "RelayState=opaque-relay& SAMLResponse=opaque-response"
@@ -373,11 +350,11 @@ func TestD9SAMLNative_DuplicateIsNoWorseThanCore(t *testing.T) {
 		handler.ServeHTTP(rec, req)
 		codes = append(codes, rec.Code)
 	}
-	if stub.hits != 2 {
-		t.Errorf("upstream hits = %d, want 2 (dest forwards both, dedups neither)", stub.hits)
+	if stub.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", stub.hits)
 	}
-	if codes[0] != codes[1] {
-		t.Errorf("statuses = %v, want both deliveries to land the same", codes)
+	if codes[0] != http.StatusServiceUnavailable || codes[1] != http.StatusServiceUnavailable {
+		t.Errorf("statuses = %v, want both deliveries fail closed with 503", codes)
 	}
 }
 
@@ -401,7 +378,7 @@ func TestD9SAMLNative_DisabledProviderRelaysCoreAnswer(t *testing.T) {
 	}))
 	defer unmounted.Close()
 
-	srv := NewServer(unmounted.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	requests := 0
@@ -423,17 +400,16 @@ func TestD9SAMLNative_DisabledProviderRelaysCoreAnswer(t *testing.T) {
 			handler.ServeHTTP(rec, req)
 			requests++
 
-			if rec.Code != http.StatusNotFound {
-				t.Errorf("%s Accept %q: status = %d, want core's unmounted 404 relayed", tc.name, accept, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s Accept %q: status = %d, want fail-closed 503", tc.name, accept, rec.Code)
 			}
 			respBody, _ := io.ReadAll(rec.Result().Body)
-			if string(respBody) != "404 page not found\n" {
-				t.Errorf("%s Accept %q: body = %q, want core's unmounted answer (dest synthesizes nothing)", tc.name, accept, respBody)
+			if !strings.Contains(string(respBody), `"reason":"unconfigured"`) {
+				t.Errorf("%s Accept %q: body = %q, want unconfigured detail", tc.name, accept, respBody)
 			}
 		}
 	}
-	if got := hits.Load(); got != int32(requests) {
-		t.Errorf("upstream hits = %d, want %d (one forward per carved request, no retry)",
-			got, requests)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", got)
 	}
 }

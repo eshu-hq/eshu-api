@@ -59,7 +59,7 @@ func TestIaCDeadLive(t *testing.T) {
 			}
 			env := bootEnv(vars)
 			b := &boot{}
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			b.api = srv
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 			if err := applyFindingsLanes(b, srv, env, "key", newGraphReadRuntime(b, env), &supplyChainChainSource{}, discardLog()); err == nil || !strings.Contains(err.Error(), findingsread.MaxConnsEnv) {
@@ -195,15 +195,15 @@ func TestIaCDeadLive(t *testing.T) {
 		}
 	})
 
-	t.Run("flag off forwards to core", func(t *testing.T) {
+	t.Run("flag off fails closed locally", func(t *testing.T) {
 		before := coreHits.Load()
 		offHandler := iacDeadLiveServer(t, coreOrigin.URL, roleDSN, false)
 		rec := iacDeadLiveServe(offHandler, iacDeadLivePath, `{"repo_ids":["`+iacLiveDeadMatRepo+`"]}`, "", nil)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Fatalf("flag OFF = %d %q, want relayed 200", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
+			t.Fatalf("flag OFF = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 		}
-		if got := coreHits.Load(); got != before+1 {
-			t.Errorf("core hits = %d (was %d), want +1", got, before)
+		if got := coreHits.Load(); got != before {
+			t.Errorf("core hits = %d (was %d), want 0", got, before)
 		}
 	})
 }
@@ -211,7 +211,7 @@ func TestIaCDeadLive(t *testing.T) {
 func iacDeadLiveServer(t *testing.T, coreURL, dsn string, on bool) http.Handler {
 	t.Helper()
 	log, logs := bootLog()
-	srv := api.NewServer(coreURL, "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	vars := graphEnv(map[string]string{

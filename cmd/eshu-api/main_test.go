@@ -22,13 +22,12 @@ import (
 )
 
 // TestHandlerServesHealth pins the binary surface: /health answers the
-// contract versions and the configured origin regardless of core
-// reachability, /readyz answers 200 with a live core and 503 with a
-// dead one, all without a credential, through the production chain.
+// contract versions without disclosing a core origin, and /readyz
+// answers 200 locally without any core TCP dial.
 func TestHandlerServesHealth(t *testing.T) {
 	t.Parallel()
 
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
 	if err != nil {
 		t.Fatalf("build() error = %v, want no error without a reader DSN", err)
@@ -39,7 +38,7 @@ func TestHandlerServesHealth(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /health = %d, want 200 with a dead core", rec.Code)
+		t.Fatalf("GET /health = %d, want 200", rec.Code)
 	}
 	body, err := io.ReadAll(rec.Result().Body)
 	if err != nil {
@@ -52,31 +51,15 @@ func TestHandlerServesHealth(t *testing.T) {
 	if decoded["core_read_contracts"] != "v0" || decoded["suppression_admission_contracts"] != "v0" {
 		t.Errorf("/health contracts = %v, want the pinned v0 versions", decoded)
 	}
-	if decoded["core"] != "https://core:8443" {
-		t.Errorf("/health core = %q, want the configured origin", decoded["core"])
+	if _, hasCore := decoded["core"]; hasCore {
+		t.Errorf("/health unexpectedly contains retired core key: %v", decoded)
 	}
 
 	readyReq := httptest.NewRequest(http.MethodGet, "/readyz", nil)
 	readyRec := httptest.NewRecorder()
 	handler.ServeHTTP(readyRec, readyReq)
-	if readyRec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("GET /readyz with a dead core = %d, want 503", readyRec.Code)
-	}
-
-	live := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer live.Close()
-	liveSrv := newServer(live.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	liveHandler, err := testHandler(t, liveSrv)
-	if err != nil {
-		t.Fatalf("build() error = %v, want no error without a reader DSN", err)
-	}
-	liveReq := httptest.NewRequest(http.MethodGet, "/readyz", nil)
-	liveRec := httptest.NewRecorder()
-	liveHandler.ServeHTTP(liveRec, liveReq)
-	if liveRec.Code != http.StatusOK {
-		t.Fatalf("GET /readyz with a live core = %d, want 200", liveRec.Code)
+	if readyRec.Code != http.StatusOK {
+		t.Fatalf("GET /readyz = %d, want 200 with no failing localReadyCheck", readyRec.Code)
 	}
 }
 
@@ -108,7 +91,7 @@ func TestBuildServerSetsTimeouts(t *testing.T) {
 func TestHandlerGatesAPIWithoutKey(t *testing.T) {
 	t.Parallel()
 
-	srv := newServer("https://core:8443", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
 	if err != nil {
 		t.Fatalf("build() error = %v, want no error without a reader DSN", err)
@@ -123,14 +106,15 @@ func TestHandlerGatesAPIWithoutKey(t *testing.T) {
 	}
 }
 
-// TestRunRequiresCoreBaseURL pins the only required flag.
-func TestRunRequiresCoreBaseURL(t *testing.T) {
+// TestRunRejectsRemovedCoreBaseURLFlag pins P8: --core-base-url is removed
+// and fails closed at flag parsing.
+func TestRunRejectsRemovedCoreBaseURLFlag(t *testing.T) {
 	t.Parallel()
 
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
-	err := run([]string{}, quiet)
-	if err == nil || !strings.Contains(err.Error(), "--core-base-url") {
-		t.Fatalf("run() error = %v, want a missing --core-base-url error", err)
+	err := run([]string{"--core-base-url", "https://core:8443"}, quiet)
+	if err == nil || !strings.Contains(err.Error(), "core-base-url") {
+		t.Fatalf("run() error = %v, want an unknown-flag failure for --core-base-url", err)
 	}
 }
 
@@ -153,7 +137,7 @@ func TestRunRejectsBadFlags(t *testing.T) {
 func TestHandlerReaderDSNUnsetKeepsUnconfiguredLane(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
 	if err != nil {
 		t.Fatalf("build() error = %v, want no error without a reader DSN", err)
@@ -175,7 +159,7 @@ func TestHandlerReaderDSNBadFailsBoot(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
 	t.Setenv("ESHU_API_ADMIN_READ_MAX_CONNS", "")
 
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if _, err := testHandler(t, srv); err == nil {
 		t.Fatal("build() error = nil, want a boot refusal on an unreachable reader DSN")
 	}
@@ -188,7 +172,7 @@ func TestHandlerReaderDSNBadConfigFailsBoot(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "postgres://127.0.0.1:1/eshu?sslmode=disable")
 	t.Setenv("ESHU_API_ADMIN_READ_MAX_CONNS", "many")
 
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	_, err := testHandler(t, srv)
 	if err == nil || !strings.Contains(err.Error(), "ESHU_API_ADMIN_READ_MAX_CONNS") {
 		t.Fatalf("build() error = %v, want a ceiling config refusal", err)
@@ -203,7 +187,7 @@ func TestRunReaderDSNBadFailsBoot(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_MAX_CONNS", "")
 
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
-	err := run([]string{"--core-base-url", "https://core:8443"}, quiet)
+	err := run(nil, quiet)
 	if err == nil {
 		t.Fatal("run() error = nil, want a boot refusal on an unreachable reader DSN")
 	}
@@ -265,7 +249,7 @@ func TestHandlerReaderDSNLiveServesLocally(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", u.String())
 	t.Setenv("ESHU_API_ADMIN_READ_MAX_CONNS", "")
 
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
 	if err != nil {
 		t.Fatalf("build() error = %v, want the wired reader lane", err)
@@ -283,26 +267,15 @@ func TestHandlerReaderDSNLiveServesLocally(t *testing.T) {
 	}
 }
 
-// TestHandlerAuthComputeFlagOffKeepsLegacyFetch pins the dark default
-// at the binary: with the flag unset and no store DSN, the providers
-// route still core-fetches — the stub core answers and no local lane
-// interferes.
-func TestHandlerAuthComputeFlagOffKeepsLegacyFetch(t *testing.T) {
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		if r.URL.Path == "/api/v0/auth/providers" {
-			_, _ = io.WriteString(w, `{"providers":[],"local_login_offered":false,"self_service_tokens_offered":true}`)
-			return
-		}
-		_, _ = io.WriteString(w, `{"require_sso":false}`)
-	}))
-	defer core.Close()
-
+// TestHandlerAuthComputeFlagOffFailsClosedLocally pins P8 zero-relay
+// when the auth compute flag is unset and no store DSN is mounted: the
+// providers route answers the local fail-closed 503.
+func TestHandlerAuthComputeFlagOffFailsClosedLocally(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_COMPUTE", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 
-	srv := newServer(core.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
 	if err != nil {
 		t.Fatalf("build() error = %v, want no error without the flag or a store DSN", err)
@@ -310,36 +283,24 @@ func TestHandlerAuthComputeFlagOffKeepsLegacyFetch(t *testing.T) {
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("flag-OFF providers = %d, want the legacy 200 from the stub core", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("flag-OFF providers = %d, want fail-closed 503", rec.Code)
 	}
-}
-
-// screamingCore fails the test on any request: the fail-closed proof
-// points the binary at it, so any fallback to the core fetch (or any
-// relay) fails loudly instead of answering a confusing 503.
-func screamingCore(t *testing.T) *httptest.Server {
-	t.Helper()
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Errorf("screaming core reached: %s %s (flag-ON lane must never forward)", r.Method, r.URL.Path)
-		w.WriteHeader(http.StatusTeapot)
-	}))
+	if !strings.Contains(rec.Body.String(), "backend_unavailable") {
+		t.Fatalf("body = %q, want backend_unavailable", rec.Body.String())
+	}
 }
 
 // TestHandlerAuthComputeFlagOnWithoutStoreFailsClosed pins the
 // fail-closed wiring at the binary: with the flag ON and no store
-// DSN, the providers route answers the local 503 and the (live,
-// screaming) core observes zero contact — never a fallback.
+// DSN, the providers route answers the local 503.
 func TestHandlerAuthComputeFlagOnWithoutStoreFailsClosed(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-
 	t.Setenv("ESHU_API_AUTH_COMPUTE", "1")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", testDEK(t))
 
-	srv := newServer(core.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	handler, err := testHandler(t, srv)
 	if err != nil {
 		t.Fatalf("build() error = %v, want no error: the unconfigured lane builds fine", err)
@@ -364,7 +325,7 @@ func TestHandlerAuthComputeBadDSNFailsBoot(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_MAX_CONNS", "")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if _, err := testHandler(t, srv); err == nil {
 		t.Fatal("build() error = nil, want a boot refusal on an unreachable auth reader DSN")
 	}

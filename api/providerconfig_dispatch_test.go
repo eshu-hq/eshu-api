@@ -37,7 +37,7 @@ var providerConfigNativeCases = []struct {
 func TestProviderConfigNative_UnauthenticatedIs401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range providerConfigNativeCases {
@@ -84,7 +84,7 @@ func TestProviderConfigNative_AuthorizerRejectsNonAllScopes(t *testing.T) {
 func TestProviderConfigNative_DenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, tc := range providerConfigNativeCases {
 		for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -173,7 +173,7 @@ func TestProviderConfigNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
-				srv := NewServer(upstream.URL, skeletonTestKey)
+				srv := NewServer(skeletonTestKey)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				target := route.path
@@ -188,35 +188,15 @@ func TestProviderConfigNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if core.hits != 1 {
-					t.Fatalf("%s Accept %q: upstream hits = %d, want exactly 1 (no retry on write-through)", tc.name, accept, core.hits)
+				if core.hits != 0 {
+					t.Fatalf("%s Accept %q: upstream hits = %d, want 0 (zero core relay)", tc.name, accept, core.hits)
 				}
-				if core.lastMethod != route.method {
-					t.Errorf("%s Accept %q: upstream method = %q, want %s", tc.name, accept, core.lastMethod, route.method)
-				}
-				if core.lastPath != route.path {
-					t.Errorf("%s Accept %q: upstream path = %q, want the core route %q", tc.name, accept, core.lastPath, route.path)
-				}
-				if core.lastQuery != tc.query {
-					t.Errorf("%s Accept %q: upstream query = %q, want %q", tc.name, accept, core.lastQuery, tc.query)
-				}
-				if core.lastBody != tc.payload {
-					t.Errorf("%s Accept %q: upstream body = %q, want the caller bytes", tc.name, accept, core.lastBody)
-				}
-				if !strings.HasPrefix(core.lastAuth, "Bearer ") || core.lastAuth == "Bearer " {
-					t.Errorf("%s Accept %q: upstream Authorization = %q, want the forwarded Bearer [REDACTED]", tc.name, accept, core.lastAuth)
-				}
-				if rec.Code != tc.status {
-					t.Errorf("%s Accept %q: status = %d, want relayed %d", tc.name, accept, rec.Code, tc.status)
-				}
-				if tc.header != nil {
-					if got := rec.Header().Get("Retry-After"); got != tc.header.Get("Retry-After") {
-						t.Errorf("%s Accept %q: Retry-After = %q, want the core's value relayed", tc.name, accept, got)
-					}
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Errorf("%s Accept %q: status = %d, want fail-closed 503", tc.name, accept, rec.Code)
 				}
 				body, _ := io.ReadAll(rec.Result().Body)
-				if string(body) != tc.body {
-					t.Errorf("%s Accept %q: body = %q, want the core bytes %q", tc.name, accept, body, tc.body)
+				if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+					t.Errorf("%s Accept %q: body = %q, want unconfigured detail", tc.name, accept, body)
 				}
 			}
 		})
@@ -243,19 +223,18 @@ func TestProviderConfigNative_ReadsStillProxy(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodGet, path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if core.hits != 1 || core.lastPath != path || core.lastMethod != http.MethodGet {
-			t.Errorf("path %q: hits = %d method = %q lastPath = %q, want the generic proxy to the read route",
-				path, core.hits, core.lastMethod, core.lastPath)
+		if core.hits != 0 {
+			t.Errorf("path %q: hits = %d, want 0 (zero core relay)", path, core.hits)
 		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("path %q: status = %d, want 200", path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("path %q: status = %d, want fail-closed 503", path, rec.Code)
 		}
 	}
 }

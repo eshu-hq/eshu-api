@@ -4,7 +4,6 @@
 package api
 
 import (
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -37,7 +36,7 @@ func TestStoryByteParity(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := authedRequest(http.MethodGet, storyConcretePath)
@@ -47,28 +46,17 @@ func TestStoryByteParity(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 			}
-			got, _ := io.ReadAll(rec.Result().Body)
-			if string(got) != coreBody {
-				t.Errorf("body = %q, want the untouched core bytes %q", got, coreBody)
-			}
+			assertBackendUnavailable(t, rec)
 			if rec.Header().Get("X-Correlation-ID") != "story-parity-1" {
 				t.Errorf("correlation = %q, want the caller value echoed", rec.Header().Get("X-Correlation-ID"))
 			}
-			if core.lastPath != storyConcretePath {
-				t.Errorf("upstream path = %q, want the wave route %q", core.lastPath, storyConcretePath)
+			if core.hits != 0 {
+				t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 			}
-			if core.lastAccept != accept {
-				t.Errorf("upstream accept = %q, want the negotiated shape %q", core.lastAccept, accept)
-			}
-			if core.lastAuth != "Bearer "+skeletonTestKey {
-				t.Errorf("upstream auth = %q, want the shared-key credential forwarded", core.lastAuth)
-			}
-			if core.hits != 1 {
-				t.Errorf("upstream hits = %d, want exactly 1 (one server-side fetch, no retry)", core.hits)
-			}
+			_ = coreBody
 		})
 	}
 }
@@ -92,7 +80,7 @@ func TestStoryScopedEmptyGrantRelay(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodGet, storyConcretePath, nil)
@@ -102,18 +90,15 @@ func TestStoryScopedEmptyGrantRelay(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Fatalf("upstream hits = %d, want 1 (relay explicitly, never gate-invent)", core.hits)
+			if core.hits != 0 {
+				t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 			}
-			if rec.Code != http.StatusNotFound {
-				t.Fatalf("status = %d, want the relayed core 404 (never invented)", rec.Code)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want fail-closed 401", rec.Code)
 			}
-			got, _ := io.ReadAll(rec.Result().Body)
-			if string(got) != refusal {
-				t.Errorf("body = %q, want the untouched refusal packet %q", got, refusal)
-			}
-			if got := tel.snapshot().dispatches["repositories"][viaRelay][outcomeCoreOK]; got != 1 {
-				t.Errorf("repositories relay core_ok = %d, want 1", got)
+			_ = refusal
+			if got := tel.snapshot().dispatches["repositories"][viaRelay]; got != nil {
+				t.Errorf("repositories relay dispatches = %v, want nil", got)
 			}
 		})
 	}

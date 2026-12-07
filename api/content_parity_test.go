@@ -84,11 +84,11 @@ func TestContentPointReadsTerminatedMatchesRelayByteForByte(t *testing.T) {
 						return req
 					}
 
-					nativeSrv := NewServer(nativeUpstream.URL, skeletonTestKey)
+					nativeSrv := NewServer(skeletonTestKey)
 					nativeRec := httptest.NewRecorder()
 					nativeSrv.Handler(DefaultV0Sunset).ServeHTTP(nativeRec, build(route.path, route.body))
 
-					relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+					relaySrv := NewServer(skeletonTestKey)
 					relayRec := httptest.NewRecorder()
 					// The relay side crosses the same middleware chain
 					// the router builds for the generic proxy
@@ -139,16 +139,18 @@ func TestContentPointReadsBodiesForwarded(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			rec := httptest.NewRecorder()
 			srv.Handler(DefaultV0Sunset).ServeHTTP(rec, contentAuthedPost(route.path, route.body, "application/json"))
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
-			if core.lastBody != route.body {
-				t.Errorf("upstream body = %q, want the request body %q forwarded intact", core.lastBody, route.body)
+			assertBackendUnavailable(t, rec)
+			if core.hits != 0 {
+				t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 			}
+			_ = io.Discard
 		})
 	}
 }

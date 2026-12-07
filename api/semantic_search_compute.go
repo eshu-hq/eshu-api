@@ -16,11 +16,10 @@ import (
 const SemanticSearchComputeEnvVar = "ESHU_API_SEMANTIC_SEARCH_COMPUTE"
 
 const (
-	semanticSearchPath              = "/api/v0/search/semantic"
-	semanticSearchRequestBudget     = 30 * time.Second
-	semanticSearchBudgetRetryAfter  = "1"
-	semanticSearchBudgetMessage     = "eshu-api: the semantic search compute library did not answer within the request budget; retry"
-	semanticSearchOriginDownMessage = "eshu-api: core origin is not configured; no core routes are served"
+	semanticSearchPath             = "/api/v0/search/semantic"
+	semanticSearchRequestBudget    = 30 * time.Second
+	semanticSearchBudgetRetryAfter = "1"
+	semanticSearchBudgetMessage    = "eshu-api: the semantic search compute library did not answer within the request budget; retry"
 )
 
 // semanticSearchComputeHost stores flag-gated #441 state on Server. The zero
@@ -101,11 +100,6 @@ func (s *Server) serveSemanticSearchLocal(w http.ResponseWriter, r *http.Request
 
 func (s *Server) serveSemanticSearchLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	start := time.Now()
-	if s.coreMissingForLocal() {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode, semanticSearchOriginDownMessage)
-		return
-	}
 	family := classifyFamily(r.URL.Path)
 	if !s.unifiedAuth && !authorizeW8aSharedKey(allScopes) {
 		if tel := s.telemetry; tel != nil {

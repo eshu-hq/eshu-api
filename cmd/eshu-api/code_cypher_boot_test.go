@@ -68,18 +68,12 @@ const codeCypherBootMutationBody = `{"cypher_query":"CREATE (n:Node) RETURN n"}`
 func TestApplyCodeCypherComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{
 		api.CodeCypherComputeEnvVar:        "",
 		api.CodeFlowTaintPathComputeEnvVar: "true",
 	}}
 	src := &codeCypherCountingSource{}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeCypherCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -89,8 +83,8 @@ func TestApplyCodeCypherComputeOffReadsOnlyTheFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeCypher(srv, `{"cypher_query":"MATCH (n:Function) RETURN n LIMIT 10"}`)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 || src.calls.Load() != 0 {
-		t.Errorf("OFF = %d %q (core hits %d, source calls %d), want the core forward", rec.Code, rec.Body.String(), hits, src.calls.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || src.calls.Load() != 0 {
+		t.Errorf("OFF = %d %q (source calls %d), want local unconfigured 503", rec.Code, rec.Body.String(), src.calls.Load())
 	}
 }
 
@@ -103,13 +97,11 @@ func TestApplyCodeCypherComputeOffReadsOnlyTheFlag(t *testing.T) {
 func TestApplyCodeCypherComputeOnWiresHandler(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	src := &codeCypherCountingSource{
 		handler: http.NewServeMux(),
 		stores:  &codeStores{graph: openLazyCodeGraphForBoot(t)},
 	}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeCypherCompute(srv, bootEnv(map[string]string{api.CodeCypherComputeEnvVar: "true"}), src.source, nil); err != nil {
 		t.Fatalf("ON = %v", err)
 	}
@@ -143,10 +135,8 @@ func TestApplyCodeCypherComputeWithMissingPiecesDegradesToLocal503(t *testing.T)
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
 			var logs bytes.Buffer
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			if err := applyCodeCypherCompute(srv, bootEnv(map[string]string{api.CodeCypherComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
@@ -173,7 +163,7 @@ func TestApplyCodeCypherComputeRefusesOnSourceError(t *testing.T) {
 	t.Parallel()
 
 	boom := errors.New("invalid shared stores configuration")
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeCypherCompute(srv, bootEnv(map[string]string{api.CodeCypherComputeEnvVar: "1"}), (&codeCypherCountingSource{err: boom}).source, nil)
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeCypherComputeEnvVar) {
 		t.Fatalf("err = %v, want the source error naming the flag", err)

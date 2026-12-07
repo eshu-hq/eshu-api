@@ -112,7 +112,7 @@ func TestSupplyChainSuppressionParityVsLibraryStandalone(t *testing.T) {
 	t.Parallel()
 
 	library := suppressionStoreMux(t)
-	srv, handler, core, counter := suppressionServer(t, library, true, nil)
+	srv, handler, core := suppressionServer(t, library, true, nil)
 
 	// The standalone reference rides the same production outer
 	// stack as the advisory suite's (v1 rewrite inside the
@@ -128,7 +128,6 @@ func TestSupplyChainSuppressionParityVsLibraryStandalone(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "supply-chain suppression parity")
 }
 
 // TestSupplyChainSuppressionParityVsCoreForward proves the flag
@@ -140,15 +139,20 @@ func TestSupplyChainSuppressionParityVsCoreForward(t *testing.T) {
 	t.Parallel()
 
 	library := suppressionStoreMux(t)
-	coreServer := newLingerServer(t, library)
-	t.Cleanup(coreServer.Close)
 
-	srv := NewServer(coreServer.URL, skeletonTestKey).WithSupplyChainSuppressionLibrary(library).WithSupplyChainSuppressionWriteReady(true)
+	srv := NewServer(skeletonTestKey).WithSupplyChainSuppressionLibrary(library).WithSupplyChainSuppressionWriteReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
+	standalone := deprecationHeadersMiddleware(
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
 	for _, in := range suppressionParityInputs {
 		srv.WithSupplyChainSuppressionCompute(false)
-		want := serveSuppressionIdentical(handler, in.target, in.body, in.accept)
+		off := serveSuppressionIdentical(handler, in.target, in.body, in.accept)
+		if off.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s off: status = %d %q, want 503", in.name, off.Code, off.Body.String())
+		}
+		assertBackendUnavailable(t, off)
+		want := serveSuppressionIdentical(standalone, in.target, in.body, in.accept)
 		srv.WithSupplyChainSuppressionCompute(true)
 		got := serveSuppressionIdentical(handler, in.target, in.body, in.accept)
 		assertScannerParity(t, in.name, got, want)

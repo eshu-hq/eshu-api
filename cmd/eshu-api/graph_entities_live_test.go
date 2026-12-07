@@ -70,7 +70,7 @@ CREATE (:ExternalPrincipal {id: $epID, principal_value: $epVal, principal_accoun
 		statusGraphExec(ctx, t, raw, `MATCH (n) WHERE n.id IN [$wlID, $repoID, $crID, $keyID, $epID] DETACH DELETE n`, params)
 	})
 
-	core, coreHits := countingCore(t)
+	_, coreHits := countingCore(t)
 	buildWith := func(t *testing.T, flag string) (*boot, *bytes.Buffer) {
 		t.Helper()
 		for k, v := range statusGraphGates(neoURI, user, pass) {
@@ -86,7 +86,7 @@ CREATE (:ExternalPrincipal {id: $epID, principal_value: $epVal, principal_accoun
 		t.Setenv(api.DocumentationComputeEnvVar, "")
 		t.Setenv(api.PackageRegistryComputeEnvVar, "")
 		var logs bytes.Buffer
-		s := newServer(core.URL, "live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
+		s := newServer("live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
 		b, err := s.build()
 		if err != nil {
 			t.Fatalf("build(flag=%q): %v\nlogs:\n%s", flag, err, logs.String())
@@ -165,15 +165,15 @@ CREATE (:ExternalPrincipal {id: $epID, principal_value: $epVal, principal_accoun
 		}
 	})
 
-	t.Run("flag off forwards to core", func(t *testing.T) {
+	t.Run("flag off fails closed locally", func(t *testing.T) {
 		before := coreHits.Load()
 		b, _ := buildWith(t, "")
 		rec := get(b, "/api/v0/graph/entities", "", nil)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("flag OFF = %d %q, want relayed 200", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
+			t.Errorf("flag OFF = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 		}
-		if got := coreHits.Load(); got != before+1 {
-			t.Errorf("core hits = %d (was %d), want +1", got, before)
+		if got := coreHits.Load(); got != before {
+			t.Errorf("core hits = %d (was %d), want 0", got, before)
 		}
 	})
 }

@@ -82,7 +82,7 @@ func TestSupplyChainSecurityAlertsParityVsLibraryStandalone(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
-	srv, handler, core, counter := advisoryServer(t, library, true, nil)
+	srv, handler, core := advisoryServer(t, library, true, nil)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range securityAlertsParityInputs {
@@ -93,7 +93,6 @@ func TestSupplyChainSecurityAlertsParityVsLibraryStandalone(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "supply-chain security-alerts parity")
 }
 
 // TestSupplyChainSecurityAlertsParityVsCoreForward proves the flag
@@ -102,13 +101,18 @@ func TestSupplyChainSecurityAlertsParityVsCoreForward(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
-	coreServer := newLingerServer(t, library)
-	t.Cleanup(coreServer.Close)
-	srv := NewServer(coreServer.URL, skeletonTestKey).WithSupplyChainLibrary(library).WithSupplyChainStoreReady(true)
+	srv := NewServer(skeletonTestKey).WithSupplyChainLibrary(library).WithSupplyChainStoreReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
+	standalone := deprecationHeadersMiddleware(
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range securityAlertsParityInputs {
 		srv.WithSupplyChainCompute(false)
-		want := serveScannerIdentical(handler, in.target, in.accept)
+		off := serveScannerIdentical(handler, in.target, in.accept)
+		if off.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s off: status = %d %q, want 503", in.name, off.Code, off.Body.String())
+		}
+		assertBackendUnavailable(t, off)
+		want := serveScannerIdentical(standalone, in.target, in.accept)
 		srv.WithSupplyChainCompute(true)
 		got := serveScannerIdentical(handler, in.target, in.accept)
 		assertScannerParity(t, in.name, got, want)
@@ -124,7 +128,7 @@ func TestSupplyChainSecurityAlertsOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	library := supplyChainLibraryMux(t)
-	_, handler, core, counter := advisoryServer(t, library, true, nil)
+	_, handler, core := advisoryServer(t, library, true, nil)
 	for _, in := range securityAlertsParityInputs {
 		serveScanner(handler, in.target, in.accept)
 	}
@@ -134,5 +138,4 @@ func TestSupplyChainSecurityAlertsOnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "supply-chain security-alerts real-library serve")
 }

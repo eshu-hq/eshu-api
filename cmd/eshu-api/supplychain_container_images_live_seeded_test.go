@@ -59,9 +59,7 @@ func requireContainerSeededViewViolations(t *testing.T, base string) {
 		t.Fatalf("Probe over the definer view = %q (missing %v), want incompatible naming table %s",
 			report.Verdict, report.Missing, named)
 	}
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), nil))
+	b, logs := bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, "auto"), nil))
 	if strings.Contains(logs.String(), `"store_ready":true`) {
 		t.Fatalf("definer-view boot wired store-ready; logs:\n%s", logs.String())
 	}

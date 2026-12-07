@@ -70,7 +70,7 @@ func TestCloudBootOffOpensNothing(t *testing.T) {
 	env := &recordingEnv{vars: vars}
 	b := &boot{}
 	graph := newGraphReadRuntime(b, env.get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyWaveComputeLanes(srv, cloudWirerMap(), waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: env.get, APIKey: "key", Graph: graph,
 	}); err != nil {
@@ -90,10 +90,7 @@ func TestCloudBootOffOpensNothing(t *testing.T) {
 func TestCloudBootSharesOnePoolAcrossAllFourFlags(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
@@ -185,7 +182,7 @@ func TestCloudBootInvalidProfileRefusesBoot(t *testing.T) {
 				api.WaveComputeEnvVar(lane): "1",
 				g2PureQueryProfileEnv:       "local_lightweight",
 			})
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			err := applyWaveComputeLanes(srv, cloudWirerMap(), waveLaneBootDeps{
 				Boot: &boot{}, Server: srv, Getenv: env, APIKey: "key",
 			})
@@ -201,12 +198,10 @@ func TestCloudBootFailClosedReadinessGuards(t *testing.T) {
 
 	t.Run("missing apiKey fails closed without opening stores", func(t *testing.T) {
 		t.Parallel()
-		core := screamingCore(t)
-		defer core.Close()
 		b := &boot{}
 		env := bootEnv(cloudAllOnEnv(nil))
 		graph := newGraphReadRuntime(b, env)
-		srv := api.NewServer(core.URL, "")
+		srv := api.NewServer("")
 		if err := applyWaveComputeLanes(srv, cloudWirerMap(), waveLaneBootDeps{
 			Boot: b, Server: srv, Getenv: env, APIKey: "", Graph: graph,
 		}); err != nil {
@@ -219,15 +214,13 @@ func TestCloudBootFailClosedReadinessGuards(t *testing.T) {
 
 	t.Run("missing DSN fails closed 503 across all 4 routes with zero panics or core hits", func(t *testing.T) {
 		t.Parallel()
-		core := screamingCore(t)
-		defer core.Close()
 		b := &boot{}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 		vars := cloudAllOnEnv(nil)
 		delete(vars, cloudread.DSNEnv)
 		env := bootEnv(vars)
 		graph := newGraphReadRuntime(b, env)
-		srv := api.NewServer(core.URL, "key")
+		srv := api.NewServer("key")
 		if err := applyWaveComputeLanes(srv, cloudWirerMap(), waveLaneBootDeps{
 			Boot: b, Server: srv, Getenv: env, APIKey: "key", Graph: graph,
 		}); err != nil {
@@ -250,9 +243,7 @@ func TestCloudBootFailClosedReadinessGuards(t *testing.T) {
 
 	t.Run("missing graph fails closed #203 and #204 while #202 and #370 serve locally", func(t *testing.T) {
 		t.Parallel()
-		core := screamingCore(t)
-		defer core.Close()
-		srv := api.NewServer(core.URL, "key")
+		srv := api.NewServer("key")
 		b := &boot{api: srv}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 

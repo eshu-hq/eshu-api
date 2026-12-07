@@ -22,10 +22,8 @@ import (
 // real handler chain, plus the shared-ledger 409 in both directions.
 func requireReindexLaneServes(t *testing.T, db *retireLiveDB, writer, replayWriter, audit liveRole, mode, prefix string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
 	env := reindexLaneEnv(db.roleDSN(writer, mode), db.roleDSN(audit, mode), db.roleDSN(replayWriter, mode))
-	b, logs := bootRetireLane(t, core.URL, env)
+	b, logs := bootRetireLane(t, env)
 	for _, op := range []string{"reindex", "replay"} {
 		if !strings.Contains(logs.String(), `"msg":"admin mutation lane wired","operation":"`+op+`"`) {
 			t.Fatalf("%s lane not wired; logs:\n%s", op, logs.String())
@@ -280,12 +278,10 @@ func requireReindexLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probe
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			s := reindexSeed(t, db, fmt.Sprintf("rf%d", i))
 			before := db.auditReasons(t)
 			mark := reindexFleetWatermark(t, db)
-			b, logs := bootRetireLane(t, core.URL, reindexLaneEnv(tc.writerDSN, tc.auditDSN, ""))
+			b, logs := bootRetireLane(t, reindexLaneEnv(tc.writerDSN, tc.auditDSN, ""))
 			key := fmt.Sprintf("rf%d-key", i)
 			a := reindexPostKey(b.handler, reindexPath, "key", key, reindexFleetBody())
 			if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, `"reason":"unconfigured"`) {
@@ -309,10 +305,8 @@ func requireReindexLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probe
 		})
 	}
 	t.Run("shared login refuses the boot", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
 		same := db.roleDSN(writer, "auto")
-		if _, _, err := tryBootRetireLane(t, core.URL, reindexLaneEnv(same, same, "")); err == nil ||
+		if _, _, err := tryBootRetireLane(t, reindexLaneEnv(same, same, "")); err == nil ||
 			!strings.Contains(err.Error(), "share a login identity") || strings.Contains(err.Error(), writer.password) {
 			t.Fatalf("build() error = %v, want a login identity refusal without the DSN", err)
 		}

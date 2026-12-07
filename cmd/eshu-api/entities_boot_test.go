@@ -61,7 +61,7 @@ func newTestEntityReaderRuntime(t *testing.T, getenv func(string) string) (*enti
 	b := &boot{}
 	var logs bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	rt := newEntityReaderRuntime(b, srv, getenv, log)
 	var opens atomic.Int32
 	rt.open = func(cfg entityread.Config, _ entityread.OpenOptions) (*sql.DB, error) {
@@ -89,7 +89,7 @@ func TestApplyEntitiesComputeOffReadsOnlyFlag(t *testing.T) {
 	env := &recordingEnv{vars: vars}
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	src := &countingEntitySource{reader: &entityReader{DB: statusFakePool(t, 2)}}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyEntitiesCompute(srv, env.get, "key", graph, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF: err = %v", err)
 	}
@@ -108,7 +108,7 @@ func TestApplyEntitiesComputeNoAPIKeyAndInvalidGraph(t *testing.T) {
 	get := bootEnv(entitiesEnv(nil))
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	if err := applyEntitiesCompute(srv, get, "", graph, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want boot with lane unmounted", err)
 	}
@@ -123,7 +123,7 @@ func TestApplyEntitiesComputeNoAPIKeyAndInvalidGraph(t *testing.T) {
 	vars := entitiesEnv(map[string]string{graphread.EnvURI: ":::bogus:::"})
 	graphBad := newGraphReadRuntime(&boot{}, bootEnv(vars))
 	src := &countingEntitySource{}
-	srv2 := api.NewServer("http://core.invalid", "key")
+	srv2 := api.NewServer("key")
 	if err := applyEntitiesCompute(srv2, bootEnv(vars), "key", graphBad, src.source, nil); err == nil {
 		t.Fatal("invalid graph URI must refuse boot")
 	}
@@ -149,7 +149,7 @@ func TestApplyEntitiesComputePartialReadinessAnswersLocal503(t *testing.T) {
 	graph := newGraphReadRuntime(&boot{}, bootEnv(vars))
 	src := &countingEntitySource{reader: &entityReader{DB: statusFakePool(t, 2)}}
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyEntitiesCompute(srv, bootEnv(vars), "key", graph, src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("absent graph must not refuse boot: %v", err)
 	}
@@ -176,7 +176,7 @@ func TestApplyEntitiesComputePartialReadinessAnswersLocal503(t *testing.T) {
 	b2 := &boot{}
 	graphReady, _ := findingsFakeGraphRuntime(b2, bootEnv(varsOn), fake)
 	logs.Reset()
-	srv2 := api.NewServer("http://core.invalid", "key")
+	srv2 := api.NewServer("key")
 	missingSrc := &countingEntitySource{missing: []string{"reader pool"}}
 	if err := applyEntitiesCompute(srv2, bootEnv(varsOn), "key", graphReady, missingSrc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("missing reader must not refuse boot: %v", err)
@@ -218,7 +218,7 @@ func TestApplyEntitiesComputeWiresForEntitiesLaneAndSpan(t *testing.T) {
 	fake := &fakeGraphFactory{}
 	graph, opens := findingsFakeGraphRuntime(b, bootEnv(vars), fake)
 	src := &countingEntitySource{reader: &entityReader{DB: statusFakePool(t, 2)}}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyEntitiesCompute(srv, bootEnv(vars), "key", graph, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("applyEntitiesCompute: %v", err)
 	}
@@ -381,7 +381,7 @@ func TestApplyEntitiesComputeRejectsNonProductionProfile(t *testing.T) {
 	if rt := newEntityReaderRuntime(nil, nil, bootEnv(nil), nil); rt.log == nil {
 		t.Fatal("newEntityReaderRuntime(nil log) left log nil")
 	}
-	srv := api.NewServer("http://core.invalid", "k")
+	srv := api.NewServer("k")
 	getenv := bootEnv(map[string]string{
 		api.EntitiesComputeEnvVar: "1",
 		g2PureQueryProfileEnv:     "local_lightweight",

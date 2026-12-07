@@ -23,7 +23,7 @@ import (
 func TestCodeFlowTerminatedAs_NilCore503(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, path := range codeFlowConcretePaths {
 		for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -59,7 +59,7 @@ func TestCodeFlowReadGate_EmptyKey401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, "")
+	srv := NewServer("")
 
 	for _, path := range codeFlowConcretePaths {
 		t.Run("POST "+path, func(t *testing.T) {

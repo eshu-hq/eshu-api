@@ -90,6 +90,7 @@ func runEcosystemHighCardinalityLive(
 	relayCore, relayHits := newLiveEcosystemRelayCore(t, neoURI, user, pass)
 	bOff, _ := buildWithCore(t, relayCore.URL, "")
 	bOn, logsOn := buildWithCore(t, relayCore.URL, "1")
+	refBoot := &boot{handler: relayCore.Config.Handler}
 	if !strings.Contains(logsOn.String(), `"graph_ready":true`) {
 		t.Fatalf("flag-ON boot not graph_ready; logs:\n%s", logsOn.String())
 	}
@@ -132,9 +133,19 @@ func runEcosystemHighCardinalityLive(
 		return dur, rec.Body.Bytes()
 	}
 
+	for _, rt := range routes {
+		offRec := call(bOff, rt.method, rt.target, rt.body, "", nil)
+		if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), "unconfigured") {
+			t.Fatalf("flag-OFF %s: status = %d %q, want fail-closed 503 unconfigured", rt.name, offRec.Code, offRec.Body.String())
+		}
+	}
+	if got := relayHits.Load(); got != 0 {
+		t.Fatalf("flag-OFF core hits = %d, want 0", got)
+	}
+
 	// Cold pass (exercises initial driver/Cypher plan warmup separately from warm steady-state).
 	for i, rt := range routes {
-		durOff, bodyOff := measureOne("before_cold", bOff, 1, i)
+		durOff, bodyOff := measureOne("before_cold", refBoot, 1, i)
 		durOn, bodyOn := measureOne("after_cold", bOn, 0, i)
 		beforeCold[i] = durOff
 		afterCold[i] = durOn
@@ -147,11 +158,11 @@ func runEcosystemHighCardinalityLive(
 			var durOff, durOn time.Duration
 			var bodyOff, bodyOn []byte
 			if round%2 == 0 {
-				durOff, bodyOff = measureOne("before_warm", bOff, 1, i)
+				durOff, bodyOff = measureOne("before_warm", refBoot, 1, i)
 				durOn, bodyOn = measureOne("after_warm", bOn, 0, i)
 			} else {
 				durOn, bodyOn = measureOne("after_warm", bOn, 0, i)
-				durOff, bodyOff = measureOne("before_warm", bOff, 1, i)
+				durOff, bodyOff = measureOne("before_warm", refBoot, 1, i)
 			}
 			beforeWarm[i] = append(beforeWarm[i], durOff)
 			afterWarm[i] = append(afterWarm[i], durOn)

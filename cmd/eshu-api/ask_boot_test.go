@@ -38,11 +38,10 @@ func bootServeAsk(srv *api.Server, key, target, body, accept string) *httptest.R
 
 // TestApplyAskComputeOffReadsOnlyFlag pins the dark default: flag OFF
 // reads ONLY ESHU_API_ASK_COMPUTE, returns nil deferredHandler, builds
-// nothing, and keeps the core forward byte-identical.
+// nothing, and fails closed locally with 503.
 func TestApplyAskComputeOffReadsOnlyFlag(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
 	env := &recordingEnv{vars: map[string]string{
 		api.AskComputeEnvVar:      "",
 		askEnabledEnvVar:          "true",
@@ -50,7 +49,7 @@ func TestApplyAskComputeOffReadsOnlyFlag(t *testing.T) {
 		"LLM_ASK_API_KEY":         "llm-secret",
 		askProviderProfilesEnvVar: `[{"profile_id":"x"}]`,
 	}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	deferred := applyAskCompute(srv, env.get, "key", nil)
 	if deferred != nil {
 		t.Fatal("OFF: applyAskCompute returned non-nil deferredHandler")
@@ -61,9 +60,9 @@ func TestApplyAskComputeOffReadsOnlyFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeAsk(srv, "key", "/api/v0/ask", `{"question":"hi"}`, "")
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits.Load() != 1 {
-		t.Errorf("OFF serve = %d %q with %d core hits, want relayed core answer",
-			rec.Code, rec.Body.String(), hits.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("OFF serve = %d %q, want local unconfigured 503",
+			rec.Code, rec.Body.String())
 	}
 }
 
@@ -74,7 +73,7 @@ func TestApplyAskComputeOffReadsOnlyFlag(t *testing.T) {
 func TestApplyAskComputeOnDefaultOffParity(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
+	_, hits := countingCore(t)
 	env := &recordingEnv{vars: map[string]string{
 		api.AskComputeEnvVar:         "true",
 		"ESHU_API_KEY":               "super-secret-key",
@@ -83,7 +82,7 @@ func TestApplyAskComputeOnDefaultOffParity(t *testing.T) {
 		"DATABASE_URL":               "postgres://db",
 		"OTEL_EXPORTER_OTLP_HEADERS": "auth=secret",
 	}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	deferred := applyAskCompute(srv, env.get, "key", nil)
 	if deferred == nil {
 		t.Fatal("ON: applyAskCompute returned nil deferredHandler")
@@ -301,7 +300,7 @@ func TestDeferredHandlerBeforeAndAfterSet(t *testing.T) {
 // proving zero PG/Neo4j pools open and inner MCP tool calls dispatch
 // in-process through b.handler with zero core-origin calls.
 func TestBootAskComputeOnOpensZeroPoolsAndDispatchesInProcess(t *testing.T) {
-	core, hits := countingCore(t)
+	_, hits := countingCore(t)
 	llm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer boot-llm-secret" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -346,7 +345,7 @@ func TestBootAskComputeOnOpensZeroPoolsAndDispatchesInProcess(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
-	b, err := newServer(core.URL, "key", discardLog()).build()
+	b, err := newServer("key", discardLog()).build()
 	if err != nil {
 		t.Fatalf("build() = %v, want nil", err)
 	}

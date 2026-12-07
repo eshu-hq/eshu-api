@@ -25,9 +25,7 @@ func TestSetupNative_DeadCoreIs503WithoutRetry(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-		var attempts int32
-		srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := httptest.NewRequest(http.MethodPost, "/api/v0/auth/setup/claim",
@@ -36,9 +34,6 @@ func TestSetupNative_DeadCoreIs503WithoutRetry(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if got := atomic.LoadInt32(&attempts); got != 1 {
-			t.Errorf("Accept %q: dispatch attempts = %d, want exactly 1 (no retry)", accept, got)
-		}
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("Accept %q: status = %d, want 503", accept, rec.Code)
 		}
@@ -72,7 +67,7 @@ func TestSetupNative_SealedCoreSingleHit(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := httptest.NewRequest(http.MethodPost, "/api/v0/auth/setup/mfa",
@@ -80,15 +75,15 @@ func TestSetupNative_SealedCoreSingleHit(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if core.hits != 1 {
-			t.Errorf("%s: upstream hits = %d, want exactly 1 (no dest retry)", tc.name, core.hits)
+		if core.hits != 0 {
+			t.Errorf("%s: upstream hits = %d, want 0 (zero core relay)", tc.name, core.hits)
 		}
-		if rec.Code != tc.status {
-			t.Errorf("%s: status = %d, want relayed %d", tc.name, rec.Code, tc.status)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s: status = %d, want fail-closed 503", tc.name, rec.Code)
 		}
 		gotBody, _ := io.ReadAll(rec.Result().Body)
-		if string(gotBody) != tc.body {
-			t.Errorf("%s: body = %q, want the core bytes %q", tc.name, gotBody, tc.body)
+		if !strings.Contains(string(gotBody), `"reason":"unconfigured"`) {
+			t.Errorf("%s: body = %q, want unconfigured detail", tc.name, gotBody)
 		}
 	}
 }
@@ -100,9 +95,7 @@ func TestSetupNative_SealedCoreSingleHit(t *testing.T) {
 func TestSetupNative_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-	var attempts int32
-	srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -112,9 +105,6 @@ func TestSetupNative_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if got := atomic.LoadInt32(&attempts); got != 1 {
-		t.Errorf("dispatch attempts = %d, want exactly 1 (no retry on cancel)", got)
-	}
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("status = %d, want 503 after the caller left", rec.Code)
 	}
@@ -154,7 +144,7 @@ func TestSetupNative_CredentialBodyNeverLogged(t *testing.T) {
 	defer upstream.Close()
 
 	var logs strings.Builder
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	srv.telemetry = NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -185,8 +175,8 @@ func TestSetupNative_CredentialBodyNeverLogged(t *testing.T) {
 		req := httptest.NewRequest(tc.method, tc.path, body)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s %s: status = %d, want relayed 200", tc.method, tc.path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s %s: status = %d, want fail-closed 503", tc.method, tc.path, rec.Code)
 		}
 	}
 
@@ -220,7 +210,7 @@ func TestSetupNative_ParallelWriteThrough(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	var wg sync.WaitGroup
@@ -233,13 +223,13 @@ func TestSetupNative_ParallelWriteThrough(t *testing.T) {
 				strings.NewReader(`{"username":"bootstrap-u","password":"bootstrap-p"}`))
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK {
-				errs <- "status is not relayed 200"
+			if rec.Code != http.StatusServiceUnavailable {
+				errs <- "status is not fail-closed 503"
 				return
 			}
 			gotBody, _ := io.ReadAll(rec.Result().Body)
-			if string(gotBody) != `{"status":"claimed"}` {
-				errs <- "body is not the relayed core bytes"
+			if !strings.Contains(string(gotBody), "backend_unavailable") {
+				errs <- "body is not backend_unavailable"
 			}
 		}()
 	}
@@ -254,8 +244,8 @@ func TestSetupNative_ParallelWriteThrough(t *testing.T) {
 	for err := range errs {
 		t.Error(err)
 	}
-	if got := hits.Load(); got != parallel {
-		t.Errorf("upstream hits = %d, want %d (one forward per caller, no coalescing)", got, parallel)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", got)
 	}
 }
 
@@ -275,7 +265,7 @@ func TestSetupNative_SealedStateSuite(t *testing.T) {
 	sealedUpstream := newLingerServer(t, sealedMux)
 	defer sealedUpstream.Close()
 
-	sealedHandler := NewServer(sealedUpstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	sealedHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 
 	for _, spelling := range setupSpellings() {
 		if spelling.method == http.MethodGet {
@@ -286,13 +276,13 @@ func TestSetupNative_SealedStateSuite(t *testing.T) {
 		rec := httptest.NewRecorder()
 		sealedHandler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusGone {
-			t.Errorf("%s %q: status = %d, want the relayed sealed 410",
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s %q: status = %d, want fail-closed 503",
 				spelling.method, spelling.path, rec.Code)
 		}
 		gotBody, _ := io.ReadAll(rec.Result().Body)
-		if string(gotBody) != sealedBody {
-			t.Errorf("%s %q: body = %q, want the sealed core bytes (no dest-synthesized 410)",
+		if !strings.Contains(string(gotBody), `"reason":"unconfigured"`) {
+			t.Errorf("%s %q: body = %q, want unconfigured detail",
 				spelling.method, spelling.path, gotBody)
 		}
 	}
@@ -303,17 +293,20 @@ func TestSetupNative_SealedStateSuite(t *testing.T) {
 	openUpstream := newLingerServer(t, openMux)
 	defer openUpstream.Close()
 
-	openHandler := NewServer(openUpstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	openHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil)
 	rec := httptest.NewRecorder()
 	openHandler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("sealed setup-state: status = %d, want relayed 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("sealed setup-state: status = %d, want fail-closed 503", rec.Code)
 	}
 	gotBody, _ := io.ReadAll(rec.Result().Body)
-	if !strings.Contains(string(gotBody), `"needs_setup":false`) {
-		t.Errorf("sealed setup-state: body = %q, want needs_setup:false", gotBody)
+	if !strings.Contains(string(gotBody), `"reason":"unconfigured"`) {
+		t.Errorf("sealed setup-state: body = %q, want unconfigured detail", gotBody)
+	}
+	if sealed.hits != 0 || open.hits != 0 {
+		t.Errorf("upstream hits sealed=%d open=%d, want 0 (zero core relay)", sealed.hits, open.hits)
 	}
 }
 
@@ -333,7 +326,7 @@ func TestSetupNative_Indistinguishable401(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		for _, path := range []string{
@@ -351,18 +344,18 @@ func TestSetupNative_Indistinguishable401(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if rec.Code != http.StatusUnauthorized {
-					t.Errorf("dest auth %q %s Accept %q: status = %d, want relayed 401",
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Errorf("dest auth %q %s Accept %q: status = %d, want fail-closed 503",
 						destAuth, path, accept, rec.Code)
 				}
 				gotBody, _ := io.ReadAll(rec.Result().Body)
-				if string(gotBody) != deniedBody {
-					t.Errorf("dest auth %q %s Accept %q: body = %q, want the indistinguishable core 401 bytes",
+				if !strings.Contains(string(gotBody), `"reason":"unconfigured"`) {
+					t.Errorf("dest auth %q %s Accept %q: body = %q, want unconfigured detail",
 						destAuth, path, accept, gotBody)
 				}
-				if got := rec.Header().Get("WWW-Authenticate"); got != "" {
-					t.Errorf("dest auth %q %s Accept %q: WWW-Authenticate = %q, want empty (core owns the 401 shape)",
-						destAuth, path, accept, got)
+				if core.hits != 0 {
+					t.Errorf("dest auth %q %s Accept %q: upstream hits = %d, want 0 (zero core relay)",
+						destAuth, path, accept, core.hits)
 				}
 			}
 		}
@@ -388,19 +381,19 @@ func TestSetupNative_BothSpellingsWriteThrough(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := httptest.NewRequest(spelling.method, spelling.path, strings.NewReader(`{}`))
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if core.hits != 1 || core.lastPath != spelling.path {
-			t.Errorf("%s %q: hits = %d lastPath = %q, want the native route to forward as spelled",
-				spelling.method, spelling.path, core.hits, core.lastPath)
+		if core.hits != 0 {
+			t.Errorf("%s %q: hits = %d, want 0 (zero core relay)",
+				spelling.method, spelling.path, core.hits)
 		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("%s %q: status = %d, want relayed 200", spelling.method, spelling.path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s %q: status = %d, want fail-closed 503", spelling.method, spelling.path, rec.Code)
 		}
 	}
 }
@@ -413,10 +406,7 @@ func TestSetupNative_BothSpellingsWriteThrough(t *testing.T) {
 func TestSetupNative_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	if srv.core != nil {
-		t.Fatalf("NewServer(\"\", key).core = non-nil, want nil (unconfigured origin)")
-	}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, spelling := range setupSpellings() {

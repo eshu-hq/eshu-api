@@ -85,7 +85,7 @@ func TestCodeDivergenceReportOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeDivergenceReportScriptedHandler(t, nil)
-	_, production, core, counter := codeDivergenceReportServer(t, handler, nil)
+	_, production, core := codeDivergenceReportServer(t, handler, nil)
 	for _, tc := range []struct {
 		target, accept string
 	}{
@@ -112,7 +112,6 @@ func TestCodeDivergenceReportOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "report ON success")
 
 	slash := serveCodeDivergenceReport(production, codeDivergenceReportPath+"/", codeDivergenceReportCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
@@ -127,26 +126,23 @@ func TestCodeDivergenceReportOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeDivergenceReportScriptedHandler(t, nil)
-	srv, production, core, counter := codeDivergenceReportServer(t, handler, nil)
+	srv, production, core := codeDivergenceReportServer(t, handler, nil)
 	srv.WithCodeDivergenceReportCompute(false)
 
 	body := codeDivergenceReportBodies[0]
 	off := serveCodeDivergenceReport(production, codeDivergenceReportPath, body, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || db.queries.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, statements %d; want 1, 1, 0", core.hits, counter.Calls(), db.queries.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeDivergenceReportCompute(true)
-	if on := serveCodeDivergenceReport(production, codeDivergenceReportPath, codeDivergenceReportCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveCodeDivergenceReport(production, codeDivergenceReportPath, codeDivergenceReportCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeDivergenceReportCompute(false)
 	back := serveCodeDivergenceReport(production, codeDivergenceReportPath, body, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || db.queries.Load() != 6 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 6 {
 		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
 	}
 }
@@ -158,7 +154,7 @@ func TestCodeDivergenceReportOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeDivergenceReportOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := codeDivergenceReportServer(t, nil, nil)
+	_, production, core := codeDivergenceReportServer(t, nil, nil)
 	rec := serveCodeDivergenceReport(production, codeDivergenceReportPath, codeDivergenceReportCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -171,7 +167,7 @@ func TestCodeDivergenceReportOnUnconfiguredFailsClosed(t *testing.T) {
 	if nilHandler == nil {
 		t.Fatal("nil-db builder = nil, want the mounted lane")
 	}
-	_, production, core, _ = codeDivergenceReportServer(t, nilHandler, nil)
+	_, production, core = codeDivergenceReportServer(t, nilHandler, nil)
 	rec = serveCodeDivergenceReport(production, codeDivergenceReportPath, codeDivergenceReportCanonicalBody, "")
 	wantDirect := httptest.NewRecorder()
 	wantReq := codeDivergenceAuthedPost(codeDivergenceReportPath, codeDivergenceReportCanonicalBody, "")
@@ -194,7 +190,7 @@ func TestCodeDivergenceReportOnCoreOrder(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeDivergenceReportScriptedHandler(t, nil)
-	_, production, core, counter := codeDivergenceReportServer(t, handler, nil)
+	_, production, core := codeDivergenceReportServer(t, handler, nil)
 	for _, tc := range []struct {
 		name string
 		body string
@@ -210,7 +206,6 @@ func TestCodeDivergenceReportOnCoreOrder(t *testing.T) {
 		if db.queries.Load() != 0 || core.hits != 0 {
 			t.Errorf("%s: statements %d core hits %d, want 0 and 0", tc.name, db.queries.Load(), core.hits)
 		}
-		counter.AssertZero(t, tc.name)
 	}
 }
 
@@ -225,7 +220,7 @@ func TestCodeDivergenceReportNonCanonicalSelectorResolvesViaCatalog(t *testing.T
 	t.Parallel()
 
 	handler, db := codeDivergenceReportScriptedHandler(t, nil)
-	_, production, core, counter := codeDivergenceReportServer(t, handler, nil)
+	_, production, core := codeDivergenceReportServer(t, handler, nil)
 
 	laneBefore := db.queries.Load()
 	rec := serveCodeDivergenceReport(production, codeDivergenceReportPath, codeDivergenceReportNameBody, "")
@@ -248,7 +243,6 @@ func TestCodeDivergenceReportNonCanonicalSelectorResolvesViaCatalog(t *testing.T
 	if core.hits != 0 {
 		t.Errorf("name selector: core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "report name selector")
 }
 
 // TestCodeDivergenceReportBudgetExpiryAnswersRetryable503 pins
@@ -264,7 +258,7 @@ func TestCodeDivergenceReportBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeDivergenceReportServer(t, silent, tel)
+	srv, _, core := codeDivergenceReportServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeDivergenceAuthedPost(codeDivergenceReportPath, codeDivergenceReportCanonicalBody, "").WithContext(ctx)
@@ -298,7 +292,7 @@ func TestCodeDivergenceReportBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeDivergenceReportUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := codeDivergenceReportServer(t, nil, nil)
+	_, production, _ := codeDivergenceReportServer(t, nil, nil)
 	rec := serveCodeDivergenceReport(production, codeDivergenceReportPath, codeDivergenceReportCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -321,7 +315,7 @@ func TestCodeDivergenceReportDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeDivergenceReportScriptedHandler(t, nil)
-	srv, _, core, _ := codeDivergenceReportServer(t, handler, nil)
+	srv, _, core := codeDivergenceReportServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeDivergenceReportLocalAs(rec,
 		codeDivergenceAuthedPost(codeDivergenceReportPath, codeDivergenceReportCanonicalBody, ""),
@@ -340,14 +334,14 @@ func TestCodeDivergenceReportDenyBranch(t *testing.T) {
 func TestCodeDivergenceWaveTerminalUnknownPathTerminates(t *testing.T) {
 	t.Parallel()
 
-	srv, _, core, _ := codeDivergenceReportServer(t, nil, nil)
+	srv, _, core := codeDivergenceReportServer(t, nil, nil)
 	term := srv.codeDivergenceWaveTerminal(codeDivergenceRoute{Method: "POST", Path: "/api/v0/code/divergence/unknown"})
 	rec := httptest.NewRecorder()
 	term.ServeHTTP(rec, codeDivergenceAuthedPost(codeDivergenceReportPath, codeDivergenceReportCanonicalBody, ""))
-	if core.hits != 1 {
-		t.Errorf("unknown path: core hits = %d, want the terminated forward", core.hits)
+	if core.hits != 0 {
+		t.Errorf("unknown path: core hits = %d, want 0", core.hits)
 	}
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-		t.Errorf("unknown path = %d %q, want the relayed core bytes", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusNotFound && rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("unknown path = %d %q, want local failure", rec.Code, rec.Body.String())
 	}
 }

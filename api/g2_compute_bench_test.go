@@ -36,7 +36,7 @@ func g2PureLoopbackPair(b *testing.B, body string) (*httptest.Server, *httptest.
 	}))
 	b.Cleanup(core.Close)
 
-	localEdge := httptest.NewServer(NewServer(core.URL, skeletonTestKey).
+	localEdge := httptest.NewServer(NewServer(skeletonTestKey).
 		WithSurfaceInventoryCompute(true).
 		WithSurfaceInventoryLibrary(mux).
 		WithVisualizationsCompute(true).
@@ -44,7 +44,7 @@ func g2PureLoopbackPair(b *testing.B, body string) (*httptest.Server, *httptest.
 		Handler(""))
 	b.Cleanup(localEdge.Close)
 
-	relayEdge := httptest.NewServer(NewServer(core.URL, skeletonTestKey).Handler(""))
+	relayEdge := httptest.NewServer(NewServer(skeletonTestKey).Handler(""))
 	b.Cleanup(relayEdge.Close)
 
 	return localEdge, relayEdge, &coreHits

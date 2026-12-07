@@ -128,13 +128,11 @@ func TestAuthG7bBootMountsNothingWithoutFullPreconditions(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			var pools *authwrite.Pools
 			if tc.session || tc.audit || tc.oauth {
 				pools = g7bTestPools(t, tc.session, tc.audit, tc.oauth)
 			}
-			srv, lib, logs, err := g2ApplyKey(t, core.URL, tc.key, g2BootEnv(t, nil), pools)
+			srv, lib, logs, err := g2ApplyKey(t, tc.key, g2BootEnv(t, nil), pools)
 			if err != nil {
 				t.Fatalf("applyAuthComputeWith() = %v, want a boot", err)
 			}
@@ -195,10 +193,8 @@ func TestAuthG7bBootRefusesUnusableIdPConfigFile(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			pools := g7bTestPools(t, true, true, true)
-			_, lib, logs, err := g2ApplyKey(t, core.URL, "key", g2BootEnv(t, tc.extra), pools)
+			_, lib, logs, err := g2ApplyKey(t, "key", g2BootEnv(t, tc.extra), pools)
 			if err == nil {
 				t.Fatal("applyAuthComputeWith() = nil, want the config refusal")
 			}
@@ -278,14 +274,12 @@ func TestAuthG7bGateRefusesLiveIdPWithoutPools(t *testing.T) {
 // library's own login handlers stay unconfigured), and nothing fails or
 // WARNs.
 func TestAuthG7bBootIdPDisabledValuesAreNotLive(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
 	pools := g7bTestPools(t, true, true, true)
 	extra := map[string]string{
 		"ESHU_AUTH_OIDC_ENABLED": "false", "ESHU_AUTH_OIDC_CONFIG_FILE": "",
 		"ESHU_AUTH_GITHUB_ENABLED": "0", "ESHU_AUTH_GITHUB_CONFIG_FILE": "   ",
 	}
-	_, lib, logs, err := g2ApplyKey(t, core.URL, "key", g2BootEnv(t, extra), pools)
+	_, lib, logs, err := g2ApplyKey(t, "key", g2BootEnv(t, extra), pools)
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith() = %v, want the mounted boot", err)
 	}
@@ -302,9 +296,7 @@ func TestAuthG7bBootIdPDisabledValuesAreNotLive(t *testing.T) {
 // mounted boot), so the operator-facing keys cannot drift from the
 // holder.
 func TestAuthG7bBootLogAttrs(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	_, lib, logs, err := g2Apply(t, core.URL, g2BootEnv(t, nil), g7bTestPools(t, true, true, true))
+	_, lib, logs, err := g2Apply(t, g2BootEnv(t, nil), g7bTestPools(t, true, true, true))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith() = %v", err)
 	}

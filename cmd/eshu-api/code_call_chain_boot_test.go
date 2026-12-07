@@ -54,15 +54,9 @@ const callChainCanonicalBody = `{"start":"wrapper","end":"helper","repo_id":"rep
 func TestApplyCodeCallChainComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{api.CodeCallChainComputeEnvVar: ""}}
 	src := &callChainCountingSource{}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeCallChainCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -72,8 +66,8 @@ func TestApplyCodeCallChainComputeOffReadsOnlyTheFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeCallChain(srv, "/api/v0/code/call-chain", callChainCanonicalBody)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 || src.calls.Load() != 0 {
-		t.Errorf("OFF = %d %q (core hits %d, source calls %d), want the core forward", rec.Code, rec.Body.String(), hits, src.calls.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || src.calls.Load() != 0 {
+		t.Errorf("OFF = %d %q (source calls %d), want local unconfigured 503", rec.Code, rec.Body.String(), src.calls.Load())
 	}
 }
 
@@ -94,10 +88,8 @@ func TestApplyCodeCallChainComputeWithMissingStoresServesLocal503(t *testing.T) 
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
 			var logs bytes.Buffer
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			if err := applyCodeCallChainCompute(srv, bootEnv(map[string]string{api.CodeCallChainComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
@@ -119,10 +111,8 @@ func TestApplyCodeCallChainComputeWithMissingStoresServesLocal503(t *testing.T) 
 func TestApplyCodeCallChainComputeRefusesNilReader(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	src := &callChainCountingSource{handler: http.NewServeMux(), stores: &codeStores{}}
 	if err := applyCodeCallChainCompute(srv, bootEnv(map[string]string{api.CodeCallChainComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
@@ -145,7 +135,7 @@ func TestApplyCodeCallChainComputeRefusesOnSourceError(t *testing.T) {
 	t.Parallel()
 
 	boom := errors.New("invalid stores configuration")
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeCallChainCompute(srv, bootEnv(map[string]string{api.CodeCallChainComputeEnvVar: "1"}), (&callChainCountingSource{err: boom}).source, nil)
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeCallChainComputeEnvVar) {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
@@ -158,8 +148,6 @@ func TestApplyCodeCallChainComputeRefusesOnSourceError(t *testing.T) {
 func TestApplyCodeCallChainComputeWiresHandler(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	graph, err := coreserve.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
 		"ESHU_NEO4J_URI":      "bolt://127.0.0.1:1",
 		"ESHU_NEO4J_USERNAME": "reader",
@@ -173,7 +161,7 @@ func TestApplyCodeCallChainComputeWiresHandler(t *testing.T) {
 		t.Fatal("Reader() = nil, want the shared executor")
 	}
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	src := &callChainCountingSource{handler: http.NewServeMux(), stores: &codeStores{graph: graph}}
 	if err := applyCodeCallChainCompute(srv, bootEnv(map[string]string{api.CodeCallChainComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)

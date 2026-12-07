@@ -29,12 +29,11 @@ surface. Current pin (D13 row-7 full-surface lane, satellite
 The row-7 lane closed the disclosed-absence set to zero: the served
 document covers the full CUTOVER route surface (279 served = 284
 mounted minus the 5 by-design non-API exclusions). What stays out of
-the document is the unbounded generic `/api/` byte-relay catch-all —
-catch-all riders are not bounded registrations and never gain spec
-entries — plus the 5 non-API mounts, which are not API operations. A
-byte-identical satellite-for-core spec pin (Path A) stays out of scope
-for core surface outside the mounted scope, which still relays; this
-statement scopes the satellite to the snapshot instead.
+the document is the `/api/` fallback catch-all (deleted as an outbound
+core relay in ADR-0002 Phase P8; unmounted routes fail closed locally with
+`503 backend_unavailable`) plus the 5 non-API mounts, which are not API
+operations. This statement scopes the standalone service to the
+snapshot.
 
 ## Drift gate
 
@@ -44,7 +43,7 @@ drift — owning lanes re-pin the snapshot with their change:
 - `openapi/spec_snapshot_test.go`: the assembled `Spec()` document
   (operations and full-document sha256) equals the snapshot.
 - `api/spec_snapshot_test.go`: the document served through the real
-  route, for both a configured and an unconfigured core origin,
+  route, in standalone zero-relay mode (no core origin),
   equals the snapshot and reconciles with mounted-minus-absent.
 
 Both gates read the committed file plus in-process serving only.
@@ -56,7 +55,7 @@ deployment, not the committed tree.
 The served `openapi.json` serves pre-auth like core (Refs
 eshu-hq/eshu-api#164): unauthenticated callers get 200 with the
 assembled document on the exact path only — the trailing-slash twin
-stays on the gated relay. The spec self-entry stays unmarked exactly
+stays behind the auth gate. The spec self-entry stays unmarked exactly
 like core's own self-entry. Pinned by
 `TestSetupSpecPosture_StaysCoreSide` and documented at the route
 registration in `api/router_auth.go`. This is the pre-auth branch of the
@@ -65,9 +64,12 @@ mismatch is claimed.
 
 ## Tier-C dispatch exclusion
 
-Tier-C dispatch families (D7 admin-four, D8 session-resolver, D9
-login lanes, setup mutations, and the generic `/api/` relay itself)
-are dispatch only — not termination — and carry zero removal credit.
+Historically, Tier-C dispatch families (D7 admin-four, D8
+session-resolver, D9 login lanes, setup mutations, and the former
+generic `/api/` relay) were proxy-only prior to native termination and
+the ADR-0002 Phase P8 relay deletion. All 279 operations now execute via
+local compute lanes or fail closed locally (`503 backend_unavailable`)
+with zero outbound core relay.
 Recorded where each lane lives (`api/d7.go`, `api/d8.go`, the D8/D9
 conformance tests, `contracts/d9-saml-login.md`), restated here so
 no removal-credit claim can attach to them: termination proof, with

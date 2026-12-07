@@ -37,14 +37,13 @@ func TestCodeSearchProofRead(t *testing.T) {
 		t.Fatal("buildCodeSearchHandler returned nil without error")
 	}
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithCodeSearchCompute(true).
 		WithCodeSearchHandler(handler)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	proofHandler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, proofHandler, counter, rec, []ProofCase{
+	RunProof(t, proofHandler, rec, []ProofCase{
 		{
 			Name: "search local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeSearchPath, Credential: "valid", Body: codeSearchCanonicalBody}},

@@ -210,7 +210,7 @@ func codeDivergenceFindingsScriptedHandler(t *testing.T, queryErr error) (http.H
 // codeDivergenceFindingsServer builds a server with the findings
 // lane ON over handler, a live stub core, and a counting
 // transport. A nil handler leaves the lane unconfigured.
-func codeDivergenceFindingsServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func codeDivergenceFindingsServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -220,12 +220,11 @@ func codeDivergenceFindingsServer(t *testing.T, handler http.Handler, tel *Telem
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeDivergenceFindingsCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeDivergenceFindingsCompute(true)
 	if handler != nil {
 		srv.WithCodeDivergenceFindingsHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // codeDivergenceFindingsReferenceAnswer is what the pinned

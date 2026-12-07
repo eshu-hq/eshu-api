@@ -45,11 +45,11 @@ func g5aLoginErrorRows(t *testing.T, f *g5aFixture) int {
 // deadline: its audit row is lost.
 func TestFixture_AuthG5aAuditSurvivesExpiredRequest(t *testing.T) {
 	f := newG5aFixture(t)
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	pg := newStallPG(t, true)
 	env := g5aFixtureEnv(t, f)
 	env[authwrite.IdentityLoginDSNEnv] = "postgres://g5astall_login@/eshu?sslmode=disable&host=" + pg.dir
-	dest, lib, pools := g5aDest(t, core.URL, env)
+	dest, lib, pools := g5aDest(t, env)
 	login := g5aPost("login", g5aLoginPath, g5aLoginBody(g5aUser, g5aPassword, "", ""), g5aNoCred)
 
 	start := time.Now()

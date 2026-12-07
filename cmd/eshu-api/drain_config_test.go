@@ -187,7 +187,7 @@ func TestRunRefusesBadDrainBudgetBeforeServing(t *testing.T) {
 	t.Setenv(drainBudgetEnvVar, "10s")
 	t.Setenv(drainReadinessDelayEnvVar, "")
 	logs := &syncBuffer{}
-	err := run([]string{"--addr", "127.0.0.1:0", "--core-base-url", "https://core:8443"}, slog.New(slog.NewJSONHandler(logs, nil)))
+	err := run([]string{"--addr", "127.0.0.1:0"}, slog.New(slog.NewJSONHandler(logs, nil)))
 	if err == nil || !strings.Contains(err.Error(), drainBudgetEnvVar) || !strings.Contains(err.Error(), "57s") {
 		t.Fatalf("run() with a 10s budget = %v, want a refusal naming %s and the 57s floor", err, drainBudgetEnvVar)
 	}

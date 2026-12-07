@@ -94,8 +94,7 @@ func TestAdminReindexProgressTerminatesLocally(t *testing.T) {
 	}
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithReindexProgress(store)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithReindexProgress(store)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -129,7 +128,6 @@ func TestAdminReindexProgressTerminatesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("upstream hits = %d, want 0 (shared-key terminates locally)", core.hits)
 	}
-	counter.AssertZero(t, "shared-key local termination")
 	if store.calls != 6 {
 		t.Errorf("store calls = %d, want 6 (3 reads each on exact path plus twin)", store.calls)
 	}
@@ -164,7 +162,7 @@ func TestAdminReindexProgressShapeParity(t *testing.T) {
 	defer upstream.Close()
 
 	serve := func(store *fakeMaintenanceStore, target string) *httptest.ResponseRecorder {
-		srv := NewServer(upstream.URL, skeletonTestKey).WithReindexProgress(store)
+		srv := NewServer(skeletonTestKey).WithReindexProgress(store)
 		rec := httptest.NewRecorder()
 		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, target))
 		return rec
@@ -271,7 +269,7 @@ func TestAdminReindexProgressShapeParity(t *testing.T) {
 
 	t.Run("missing store is local 503 never a forward", func(t *testing.T) {
 		t.Parallel()
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		rec := httptest.NewRecorder()
 		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, "/api/v0/admin/reindex/progress?scope_id=s1"))
 		if rec.Code != http.StatusServiceUnavailable {
@@ -318,12 +316,11 @@ func TestAdminReindexProgressProofRead(t *testing.T) {
 
 	at := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
 	store := adminread.NewStoreFromPool(&fakeProgressPool{at: at})
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithReindexProgress(store)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithReindexProgress(store)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "reindex-progress local success",
 			Kind: ProofRead,

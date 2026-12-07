@@ -125,15 +125,7 @@ func TestSemanticBootOffReadsOnlyFlagsAndZeroFindingsPool(t *testing.T) {
 	semanticClearWaveAndFindingsEnv(t)
 	t.Setenv(findingsread.DSNEnv, "postgres://not valid dsn should stay unread")
 
-	var hits atomic.Int64
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
-		w.WriteHeader(http.StatusAccepted)
-		_, _ = io.WriteString(w, `{"relayed":"`+r.URL.Path+`"}`)
-	}))
-	defer core.Close()
-
-	b, err := newServer(core.URL, "key", slog.New(slog.DiscardHandler)).build()
+	b, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 	if err != nil {
 		t.Fatalf("build() with OFF flags and invalid findings DSN = %v, want nil", err)
 	}
@@ -149,12 +141,9 @@ func TestSemanticBootOffReadsOnlyFlagsAndZeroFindingsPool(t *testing.T) {
 	for _, p := range []string{"/api/v0/semantic/code-hints?scope_id=s1", "/api/v0/semantic/documentation-observations?scope_id=s1"} {
 		rec := httptest.NewRecorder()
 		b.handler.ServeHTTP(rec, waveBootReq(http.MethodGet, p, "", "Bearer key"))
-		if rec.Code != http.StatusAccepted {
-			t.Fatalf("OFF %s = %d, want 202 core forward", p, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("OFF %s = %d %q, want local unconfigured 503", p, rec.Code, rec.Body.String())
 		}
-	}
-	if hits.Load() != 2 {
-		t.Fatalf("OFF core hits = %d, want 2", hits.Load())
 	}
 }
 
@@ -166,7 +155,7 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 			findingsread.DSNEnv: "postgres://findings:pw@127.0.0.1:5432/eshu",
 		}}
 		b := &boot{}
-		b.findingsReader = newFindingsReaderRuntime(b, api.NewServer("http://127.0.0.1:1", ""), env.get, slog.New(slog.DiscardHandler))
+		b.findingsReader = newFindingsReaderRuntime(b, api.NewServer(""), env.get, slog.New(slog.DiscardHandler))
 		b.findingsReader.open = func(findingsread.Config, findingsread.OpenOptions) (*sql.DB, error) {
 			t.Fatal("open must not be called when APIKey is empty")
 			return nil, nil
@@ -190,9 +179,7 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 			"nil_boot":            nil,
 			"nil_findings_reader": {},
 		} {
-			core := screamingCore(t)
-			defer core.Close()
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
 				Boot:   b,
 				Server: srv,
@@ -241,7 +228,7 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 					findingsread.DSNEnv:                reportErr.dsn,
 				})
 				b := &boot{waveTelemetry: tel}
-				srv := api.NewServer("http://127.0.0.1:1", "key")
+				srv := api.NewServer("key")
 				rt := newFindingsReaderRuntime(b, srv, env, slog.New(slog.DiscardHandler))
 				rt.open = func(findingsread.Config, findingsread.OpenOptions) (*sql.DB, error) {
 					return statusFakePool(t, 2), nil
@@ -287,7 +274,7 @@ func TestSemanticBootWirerFailClosedAndConfigRefusals(t *testing.T) {
 			findingsread.DSNEnv:                "postgres://[::1",
 		})
 		bBad := &boot{}
-		srv := api.NewServer("http://127.0.0.1:1", "key")
+		srv := api.NewServer("key")
 		bBad.findingsReader = newFindingsReaderRuntime(bBad, srv, env, slog.New(slog.DiscardHandler))
 		if err := applyWaveComputeLanes(srv, waveLaneWirers, waveLaneBootDeps{
 			Boot: bBad, Server: srv, APIKey: "key", Getenv: env,
@@ -328,7 +315,7 @@ func TestSemanticBootLazySharingAndMuxDepsInvariants(t *testing.T) {
 			}
 			env := bootEnv(vars)
 
-			srv := api.NewServer("http://127.0.0.1:1", "key")
+			srv := api.NewServer("key")
 			b := &boot{api: srv}
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
@@ -424,20 +411,12 @@ func TestSemanticBootV1DirectRewriteAndFullStackAuthZeroCore(t *testing.T) {
 		t.Fatalf("semanticV1RewriteHandler rewrote Path=%q RawPath=%q, want /api/v0/semantic/code-hints", gotPath, gotRawPath)
 	}
 
-	var coreHits atomic.Int64
-	core := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
-		coreHits.Add(1)
-		rw.WriteHeader(http.StatusAccepted)
-		_, _ = io.WriteString(rw, `{"relayed":true}`)
-	}))
-	defer core.Close()
-
 	env := bootEnv(map[string]string{
 		api.SemanticCodeHintsComputeEnvVar:                 "1",
 		api.SemanticDocumentationObservationsComputeEnvVar: "true",
 		findingsread.DSNEnv:                                "postgres://reader:secret@127.0.0.1:5432/eshu?sslmode=disable",
 	})
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	rt := newFindingsReaderRuntime(b, srv, env, slog.New(slog.DiscardHandler))
@@ -481,8 +460,8 @@ func TestSemanticBootV1DirectRewriteAndFullStackAuthZeroCore(t *testing.T) {
 
 	unauth := httptest.NewRecorder()
 	h.ServeHTTP(unauth, waveBootReq(http.MethodGet, "/api/v0/semantic/code-hints?scope_id=s1", "", ""))
-	if unauth.Code != http.StatusUnauthorized || coreHits.Load() != 0 {
-		t.Fatalf("unauth = %d coreHits=%d, want 401/0", unauth.Code, coreHits.Load())
+	if unauth.Code != http.StatusUnauthorized {
+		t.Fatalf("unauth = %d, want 401", unauth.Code)
 	}
 
 	foreign := httptest.NewRecorder()
@@ -491,7 +470,7 @@ func TestSemanticBootV1DirectRewriteAndFullStackAuthZeroCore(t *testing.T) {
 	sessReq.Header.Set("Cookie", "eshu_session=abc")
 	sess := httptest.NewRecorder()
 	h.ServeHTTP(sess, sessReq)
-	if foreign.Code != http.StatusAccepted || sess.Code != http.StatusAccepted || coreHits.Load() != 2 {
-		t.Fatalf("relay foreign=%d sess=%d coreHits=%d, want 202/202/2", foreign.Code, sess.Code, coreHits.Load())
+	if foreign.Code != http.StatusUnauthorized || sess.Code != http.StatusUnauthorized {
+		t.Fatalf("foreign=%d sess=%d, want 401/401", foreign.Code, sess.Code)
 	}
 }

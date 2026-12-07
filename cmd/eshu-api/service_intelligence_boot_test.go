@@ -50,7 +50,7 @@ func TestApplyServiceIntelligenceReportComputeOffAndConfigRefusals(t *testing.T)
 				}
 				return "true" // must not affect #280
 			}
-			b := &boot{api: api.NewServer("http://core.invalid", "key")}
+			b := &boot{api: api.NewServer("key")}
 			graph := newGraphReadRuntime(b, getenv)
 			graph.openSource = func(graphread.Config) (*graphread.Source, error) {
 				t.Fatalf("flag OFF opened graph")
@@ -94,7 +94,7 @@ func TestApplyServiceIntelligenceReportComputeOffAndConfigRefusals(t *testing.T)
 				want: graphread.EnvURI,
 			},
 		} {
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			b := &boot{api: srv}
 			graph := newGraphReadRuntime(b, bootEnv(tc.vars))
 			svcSrc := &countingServicesSource{}
@@ -113,7 +113,7 @@ func TestApplyServiceIntelligenceReportComputeOffAndConfigRefusals(t *testing.T)
 		t.Parallel()
 
 		var logs bytes.Buffer
-		srv := api.NewServer("http://core.invalid", "")
+		srv := api.NewServer("")
 		b := &boot{api: srv}
 		graph := newGraphReadRuntime(b, bootEnv(serviceIntelEnv(nil)))
 		graph.openSource = func(graphread.Config) (*graphread.Source, error) {
@@ -176,7 +176,7 @@ func TestApplyServiceIntelligenceReportComputeThreeStoreReadinessAndBudget(t *te
 			if tc.withNeo {
 				vars = serviceIntelEnv(nil)
 			}
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			b := &boot{api: srv}
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 			var logs bytes.Buffer
@@ -206,13 +206,13 @@ func TestApplyServiceIntelligenceReportComputeThreeStoreReadinessAndBudget(t *te
 		svcErr := &countingServicesSource{err: errServiceIntelTestBoom}
 		scReady := &countingSupplySource{reader: &supplyChainReader{DB: readyDB}}
 		vars := serviceIntelEnv(nil)
-		if err := applyServiceIntelligenceReportComputeWith(&boot{}, api.NewServer("http://core.invalid", "key"),
+		if err := applyServiceIntelligenceReportComputeWith(&boot{}, api.NewServer("key"),
 			bootEnv(vars), "key", newGraphReadRuntime(&boot{}, bootEnv(vars)), svcErr.source, scReady.source, nil); !errors.Is(err, errServiceIntelTestBoom) {
 			t.Fatalf("services reader err = %v, want wrapped %v", err, errServiceIntelTestBoom)
 		}
 		svcReady := &countingServicesSource{reader: &servicesReader{DB: readyDB}}
 		scErr := &countingSupplySource{err: errServiceIntelTestBoom}
-		if err := applyServiceIntelligenceReportComputeWith(&boot{}, api.NewServer("http://core.invalid", "key"),
+		if err := applyServiceIntelligenceReportComputeWith(&boot{}, api.NewServer("key"),
 			bootEnv(vars), "key", newGraphReadRuntime(&boot{}, bootEnv(vars)), svcReady.source, scErr.source, nil); !errors.Is(err, errServiceIntelTestBoom) {
 			t.Fatalf("supply reader err = %v, want wrapped %v", err, errServiceIntelTestBoom)
 		}
@@ -224,7 +224,7 @@ func TestApplyServiceIntelligenceReportComputeThreeStoreReadinessAndBudget(t *te
 		bootFor := func(t *testing.T, svcMax, scMax int, extraWave5 []primaryLineTerm) error {
 			t.Helper()
 			log, _ := bootLog()
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			b := &boot{api: srv, wave5PrimaryPools: extraWave5}
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
@@ -293,7 +293,7 @@ func TestApplyServiceIntelligenceReportWiresDepsAndWave5Lanes(t *testing.T) {
 			}
 
 			log, _ := bootLog()
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			b := &boot{api: srv}
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
@@ -360,8 +360,8 @@ func TestApplyServiceIntelligenceReportWiresDepsAndWave5Lanes(t *testing.T) {
 	t.Run("applyWave5Lanes rejects invalid profile when #280 flag ON", func(t *testing.T) {
 		t.Setenv(api.ServiceIntelligenceReportComputeEnvVar, "true")
 		t.Setenv(g2PureQueryProfileEnv, "staging")
-		s := newServer("https://core:8443", "key", slog.New(slog.DiscardHandler))
-		apiSrv := api.NewServer("https://core:8443", "key")
+		s := newServer("key", slog.New(slog.DiscardHandler))
+		apiSrv := api.NewServer("key")
 		b := &boot{api: apiSrv}
 		if err := s.applyWave5Lanes(b, apiSrv, nil); err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) {
 			t.Fatalf("applyWave5Lanes = %v, want refusal naming %s", err, g2PureQueryProfileEnv)

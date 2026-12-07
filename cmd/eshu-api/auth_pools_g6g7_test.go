@@ -224,7 +224,7 @@ func TestG6G7PoolsFlagOffReadsNothingAndKeepsGolden(t *testing.T) {
 	for k, v := range env {
 		t.Setenv(k, v)
 	}
-	b, err := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
+	b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 	if err != nil {
 		t.Fatalf("build(flag off) = %v", err)
 	}

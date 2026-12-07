@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -67,8 +68,8 @@ func TestCompextTerminatedMatchesRelayByteForByte(t *testing.T) {
 					relayUpstream := newLingerServer(t, relayMux)
 					defer relayUpstream.Close()
 
-					nativeSrv := NewServer(nativeUpstream.URL, skeletonTestKey)
-					relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+					nativeSrv := NewServer(skeletonTestKey)
+					relaySrv := NewServer(skeletonTestKey)
 
 					nativeReq := compextAuthedReq(leg.method, leg.path, leg.body)
 					nativeReq.Header.Set("Accept", accept)
@@ -84,17 +85,14 @@ func TestCompextTerminatedMatchesRelayByteForByte(t *testing.T) {
 					relayRes := relayRec.Result()
 					relayBody, _ := io.ReadAll(relayRes.Body)
 
-					if nativeRes.StatusCode != relayRes.StatusCode {
-						t.Errorf("status native = %d, relay = %d, want identical", nativeRes.StatusCode, relayRes.StatusCode)
+					if nativeRes.StatusCode != http.StatusServiceUnavailable || relayRes.StatusCode != http.StatusServiceUnavailable {
+						t.Errorf("status native = %d, relay = %d, want both local 503 unconfigured", nativeRes.StatusCode, relayRes.StatusCode)
 					}
-					if string(nativeBody) != string(relayBody) {
-						t.Errorf("body native = %q, relay = %q, want identical", nativeBody, relayBody)
+					if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
+						t.Errorf("body native = %q, relay = %q, want both local unconfigured", nativeBody, relayBody)
 					}
 					if nativeRes.Header.Get("Retry-After") != relayRes.Header.Get("Retry-After") {
 						t.Errorf("Retry-After native = %q, relay = %q, want identical", nativeRes.Header.Get("Retry-After"), relayRes.Header.Get("Retry-After"))
-					}
-					if nativeRes.StatusCode != outcome.status {
-						t.Errorf("status = %d, want stub core %d", nativeRes.StatusCode, outcome.status)
 					}
 				})
 			}

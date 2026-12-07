@@ -83,7 +83,7 @@ func TestTerminalFailureReadsTelemetry(t *testing.T) {
 	} {
 		var buf bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&buf, nil)))
-		srv, _, _, _ := collectorFailuresServer(t, tc.store, tel)
+		srv, _, _ := collectorFailuresServer(t, tc.store, tel)
 		rec := httptest.NewRecorder()
 		srv.serveAdminCollectorFailuresLocalAs(rec, collectorFailuresRequest(adminCollectorFailuresQueryPath, tc.body, ""), tc.allowed)
 

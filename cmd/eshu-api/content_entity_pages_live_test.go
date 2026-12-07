@@ -67,19 +67,19 @@ func TestContentEntityPagesLive(t *testing.T) {
 
 	var cursors []string
 	for _, walk := range contentPageWalks {
-		cursors = append(cursors, assertContentPageWalk(t, off, on, walk)...)
+		cursors = append(cursors, assertContentPageWalk(t, off, on, h.reference, walk)...)
 	}
 
 	t.Run("a cursor does not carry to another query", func(t *testing.T) {
-		dockerfile := firstContentCursor(t, off, contentPageWalks[0])
-		php := firstContentCursor(t, off, contentPageWalks[3])
+		dockerfile := firstContentCursor(t, on, contentPageWalks[0])
+		php := firstContentCursor(t, on, contentPageWalks[3])
 		for _, tc := range []struct{ route, body string }{
 			{contentDockerfileInstallsPath, `{"package":"git","cursor":` + dockerfile + `}`},
 			{contentDockerfileInstallsPath, `{"package":"curl","repo_id":"repo-alpha","cursor":` + dockerfile + `}`},
 			{contentPHPConfigPath, `{"directive":"upload_max_filesize","cursor":` + php + `}`},
 			{contentPHPConfigPath, `{"directive":"memory_limit","repo_id":"repo-alpha","cursor":` + php + `}`},
 		} {
-			assertContentSameAnswer(t, off, on, tc.route, tc.body, "", http.StatusBadRequest)
+			assertContentSameAnswer(t, off, on, h.reference, tc.route, tc.body, "", http.StatusBadRequest)
 		}
 	})
 
@@ -100,7 +100,7 @@ func TestContentEntityPagesLive(t *testing.T) {
 			if len(tc.cursor) != tc.bytes {
 				t.Fatalf("probe cursor is %d bytes, want %d", len(tc.cursor), tc.bytes)
 			}
-			got := assertContentSameAnswer(t, off, on, contentPHPConfigPath,
+			got := assertContentSameAnswer(t, off, on, h.reference, contentPHPConfigPath,
 				`{"directive":"memory_limit","cursor":"`+tc.cursor+`"}`, "", tc.status)
 			if !strings.Contains(got.body, tc.refusal) {
 				t.Errorf("%d-byte cursor: body %s, want %q", tc.bytes, got.body, tc.refusal)
@@ -111,7 +111,7 @@ func TestContentEntityPagesLive(t *testing.T) {
 	t.Run("every corpus row agrees under the envelope Accept header", func(t *testing.T) {
 		for _, c := range []contentOpCorpus{contentDockerfileInstallsCorpus, contentPHPConfigCorpus} {
 			for _, tc := range c.cases {
-				got := assertContentSameAnswer(t, off, on, tc.path, tc.body, contentEnvelopeAccept, tc.want)
+				got := assertContentSameAnswer(t, off, on, h.reference, tc.path, tc.body, contentEnvelopeAccept, tc.want)
 				if tc.want == http.StatusOK && !strings.Contains(got.body, `"truth":`) {
 					t.Errorf("POST %s %s: body %s, want the envelope", tc.path, tc.body, got.body)
 				}
@@ -141,26 +141,31 @@ func TestContentEntityPagesLive(t *testing.T) {
 	})
 }
 
-// assertContentSameAnswer posts body to path on both sides, with accept
-// when non-empty, and requires the flag-on answer (no core contact) to
-// equal the flag-off forward on status, headers, and body.
-func assertContentSameAnswer(t *testing.T, off, on *contentDest, path, body, accept string, status int) contentAnswer {
+// assertContentSameAnswer posts body to path on flag-off, flag-on, and
+// reference sides, asserts fail-closed 503 unconfigured on flag-off with
+// zero core calls, and requires the flag-on answer (zero core calls) to
+// equal the reference mux on status, headers, and body.
+func assertContentSameAnswer(t *testing.T, off, on *contentDest, reference http.Handler, path, body, accept string, status int) contentAnswer {
 	t.Helper()
-	post := func(d *contentDest) (contentAnswer, int32) {
+	makeReq := func() *http.Request {
 		req := contentLivePost(path, body)
+		req.Header.Set("X-Correlation-ID", contentDestCorrelationID)
 		if accept != "" {
 			req.Header.Set("Accept", accept)
 		}
-		got, core, _ := d.serve(req)
-		return got, core
+		return req
 	}
-	want, offCore := post(off)
-	got, onCore := post(on)
-	if offCore != 1 || onCore != 0 {
-		t.Errorf("POST %s %s: core hits off %d on %d, want 1 and 0", path, body, offCore, onCore)
+	want := contentAnswerOf(serveContentLive(coreAPIChain(reference, api.DefaultV0Sunset), makeReq()))
+	offGot, offCore, offLib := off.serve(makeReq())
+	got, onCore, _ := on.serve(makeReq())
+	if offGot.status != http.StatusServiceUnavailable || offCore != 0 || offLib != 0 {
+		t.Errorf("OFF POST %s %s = %d (core %d lib %d), want 503/0/0", path, body, offGot.status, offCore, offLib)
+	}
+	if onCore != 0 {
+		t.Errorf("ON POST %s %s: core hits %d, want 0", path, body, onCore)
 	}
 	if d := diffContentAnswers(got, want); d != "" || got.status != status {
-		t.Errorf("POST %s %s Accept %q = %d, want %d and the forward's answer: %s", path, body, accept, got.status, status, d)
+		t.Errorf("POST %s %s Accept %q = %d, want %d and reference answer: %s", path, body, accept, got.status, status, d)
 	}
 	return got
 }
@@ -180,12 +185,12 @@ type contentPageRow struct {
 
 // assertContentPageWalk follows walk to its last page on both sides and
 // returns the cursors it used.
-func assertContentPageWalk(t *testing.T, off, on *contentDest, walk contentPageWalk) []string {
+func assertContentPageWalk(t *testing.T, off, on *contentDest, reference http.Handler, walk contentPageWalk) []string {
 	t.Helper()
 	var ids, cursors []string
 	body := walk.base + `}`
 	for range len(walk.want) + 1 {
-		got := assertContentSameAnswer(t, off, on, walk.route, body, "", http.StatusOK)
+		got := assertContentSameAnswer(t, off, on, reference, walk.route, body, "", http.StatusOK)
 		var page contentPage
 		if err := json.Unmarshal([]byte(got.body), &page); err != nil {
 			t.Fatalf("POST %s %s: %v in %s", walk.route, body, err, got.body)

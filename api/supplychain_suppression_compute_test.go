@@ -67,7 +67,7 @@ func (l *recordingSuppressionLibrary) callCount() int64 { return l.calls.Load() 
 // core, and a counting transport, returning the production
 // handler. The read flag stays OFF: the two flags are independent.
 // A nil library leaves the lane unconfigured.
-func suppressionServer(t *testing.T, library http.Handler, writeReady bool, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func suppressionServer(t *testing.T, library http.Handler, writeReady bool, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusCreated, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -77,12 +77,11 @@ func suppressionServer(t *testing.T, library http.Handler, writeReady bool, tel 
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithSupplyChainSuppressionCompute(true).WithSupplyChainSuppressionWriteReady(writeReady)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithSupplyChainSuppressionCompute(true).WithSupplyChainSuppressionWriteReady(writeReady)
 	if library != nil {
 		srv.WithSupplyChainSuppressionLibrary(library)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // serveSuppression sends one shared-key suppression POST with body.
@@ -153,20 +152,14 @@ func TestSupplyChainSuppressionOffRollbackWriteThrough(t *testing.T) {
 	t.Parallel()
 
 	library := &recordingSuppressionLibrary{status: http.StatusCreated, body: `{"local":true}`}
-	srv, handler, core, counter := suppressionServer(t, library, true, nil)
+	srv, handler, core := suppressionServer(t, library, true, nil)
 	srv.WithSupplyChainSuppressionCompute(false)
 	for _, target := range suppressionTargets {
 		before := core.hits
 		rec := serveSuppression(handler, target, "")
-		if rec.Code != http.StatusCreated || rec.Body.String() != core.body || core.hits != before+1 {
-			t.Errorf("OFF %s = %d %q (core hits +%d), want the relayed core 201", target, rec.Code, rec.Body.String(), core.hits-before)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
+			t.Errorf("OFF %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
 		}
-		if core.lastBody != suppressionBody {
-			t.Errorf("OFF %s: upstream body = %q, want the caller bytes", target, core.lastBody)
-		}
-	}
-	if library.callCount() != 0 || counter.Calls() != len(suppressionTargets) {
-		t.Fatalf("OFF: library calls %d, counter %d; want 0 and %d", library.callCount(), counter.Calls(), len(suppressionTargets))
 	}
 	srv.WithSupplyChainSuppressionCompute(true)
 	for _, target := range suppressionTargets {
@@ -178,8 +171,8 @@ func TestSupplyChainSuppressionOffRollbackWriteThrough(t *testing.T) {
 	srv.WithSupplyChainSuppressionCompute(false)
 	for _, target := range suppressionTargets {
 		before := core.hits
-		if rec := serveSuppression(handler, target, ""); rec.Code != http.StatusCreated || rec.Body.String() != core.body || core.hits != before+1 {
-			t.Errorf("rollback %s = %d %q (core hits +%d), want the OFF answer again", target, rec.Code, rec.Body.String(), core.hits-before)
+		if rec := serveSuppression(handler, target, ""); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
+			t.Errorf("rollback %s = %d %q (core hits +%d), want fail-closed local 503 again", target, rec.Code, rec.Body.String(), core.hits-before)
 		}
 	}
 }
@@ -196,7 +189,7 @@ func TestSupplyChainSuppressionOnRoutingCredentialIntactNoPreforge(t *testing.T)
 
 	tel := NewTelemetry(nil)
 	library := &recordingSuppressionLibrary{status: http.StatusCreated, body: `{"local":true}`}
-	_, handler, core, counter := suppressionServer(t, library, true, tel)
+	_, handler, core := suppressionServer(t, library, true, tel)
 	targets := []string{
 		"/api/v0/supply-chain/impact/suppressions",
 		"/api/v0/supply-chain/impact/suppressions/",
@@ -212,7 +205,6 @@ func TestSupplyChainSuppressionOnRoutingCredentialIntactNoPreforge(t *testing.T)
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "supply-chain suppression ON success")
 	if library.callCount() != int64(len(targets)) {
 		t.Errorf("library calls = %d, want %d", library.callCount(), len(targets))
 	}
@@ -257,7 +249,7 @@ func TestSupplyChainSuppressionOnLibraryAnswersFiledVerbatim(t *testing.T) {
 			t.Parallel()
 			tel := NewTelemetry(nil)
 			library := &recordingSuppressionLibrary{status: tc.status, body: tc.body}
-			_, handler, core, counter := suppressionServer(t, library, true, tel)
+			_, handler, core := suppressionServer(t, library, true, tel)
 			rec := serveSuppression(handler, suppressionTargets[0], "")
 			if rec.Code != tc.status || rec.Body.String() != tc.body {
 				t.Errorf("status = %d body %q, want the library's %d %q verbatim", rec.Code, rec.Body.String(), tc.status, tc.body)
@@ -265,7 +257,6 @@ func TestSupplyChainSuppressionOnLibraryAnswersFiledVerbatim(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("core hits = %d, want 0", core.hits)
 			}
-			counter.AssertZero(t, "suppression library answer "+tc.name)
 			if got := tel.snapshot().dispatches["suppression"][viaNative][tc.wantOutcome]; got != 1 {
 				t.Errorf("%s = %d, want 1 (filed from the written status)", tc.wantOutcome, got)
 			}
@@ -282,7 +273,7 @@ func TestSupplyChainSuppressionOnNotWriteReadyAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &recordingSuppressionLibrary{status: http.StatusCreated, body: `{"local":true}`}
-	_, handler, core, counter := suppressionServer(t, library, false, nil)
+	_, handler, core := suppressionServer(t, library, false, nil)
 	for _, target := range suppressionTargets {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			rec := serveSuppression(handler, target, accept)
@@ -300,9 +291,8 @@ func TestSupplyChainSuppressionOnNotWriteReadyAnswersLocal503(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "suppression ON not write-ready")
 
-	_, handlerNil, coreNil, _ := suppressionServer(t, nil, true, nil)
+	_, handlerNil, coreNil := suppressionServer(t, nil, true, nil)
 	if rec := serveSuppression(handlerNil, suppressionTargets[0], ""); rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("no library: status = %d %q, want the local 503", rec.Code, rec.Body.String())
 	}
@@ -318,7 +308,7 @@ func TestSupplyChainSuppressionOnGateMatrix(t *testing.T) {
 	t.Parallel()
 
 	library := &recordingSuppressionLibrary{status: http.StatusCreated, body: `{"local":true}`}
-	_, handler, core, _ := suppressionServer(t, library, true, nil)
+	_, handler, core := suppressionServer(t, library, true, nil)
 	for _, target := range suppressionTargets {
 		for name, header := range map[string]map[string]string{
 			"credential-less": {},
@@ -352,7 +342,7 @@ func TestSupplyChainSuppressionOnlyThisRouteGuard(t *testing.T) {
 	t.Parallel()
 
 	library := &recordingSuppressionLibrary{status: http.StatusCreated, body: `{"local":true}`}
-	_, handler, _, _ := suppressionServer(t, library, true, nil)
+	_, handler, _ := suppressionServer(t, library, true, nil)
 	probes := []struct {
 		method string
 		target string
@@ -401,7 +391,7 @@ func TestSupplyChainSuppressionBudgetExpiryAnswersRetryable(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
-	srv, handler, core, counter := suppressionServer(t, silentSupplyChainLibrary{}, true, tel)
+	srv, handler, core := suppressionServer(t, silentSupplyChainLibrary{}, true, tel)
 	srv.supplyChainBudget = supplyChainTestBudget
 	rec := serveSuppression(handler, suppressionTargets[0], "")
 	if rec.Code != http.StatusServiceUnavailable {
@@ -416,7 +406,6 @@ func TestSupplyChainSuppressionBudgetExpiryAnswersRetryable(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "suppression budget expiry")
 	if got := tel.snapshot().dispatches["suppression"][viaNative][outcomeLocalRetryable]; got != 1 {
 		t.Errorf("local_retryable_503 = %d, want 1", got)
 	}
@@ -431,13 +420,13 @@ func TestSupplyChainSuppressionOnUnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	library := &recordingSuppressionLibrary{status: http.StatusCreated, body: `{"local":true}`}
-	srv := NewServer("", skeletonTestKey).WithSupplyChainSuppressionCompute(true).WithSupplyChainSuppressionLibrary(library).WithSupplyChainSuppressionWriteReady(true)
+	srv := NewServer(skeletonTestKey).WithSupplyChainSuppressionCompute(true).WithSupplyChainSuppressionLibrary(library).WithSupplyChainSuppressionWriteReady(true)
 	rec := serveSuppression(srv.Handler(DefaultV0Sunset), suppressionTargets[0], "")
-	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "backend_unavailable") {
-		t.Errorf("status = %d %q, want the permanent 503 backend_unavailable", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusCreated || rec.Body.String() != library.body {
+		t.Errorf("status = %d %q, want local 201 without core origin", rec.Code, rec.Body.String())
 	}
-	if library.callCount() != 0 {
-		t.Errorf("library calls = %d, want 0", library.callCount())
+	if library.callCount() != 1 {
+		t.Errorf("library calls = %d, want 1", library.callCount())
 	}
 }
 
@@ -458,7 +447,7 @@ func TestSupplyChainSuppressionOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	library := suppressionStoreMux(t)
-	_, handler, core, counter := suppressionServer(t, library, true, nil)
+	_, handler, core := suppressionServer(t, library, true, nil)
 
 	rec := serveSuppression(handler, suppressionTargets[0], "")
 	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "persist vulnerability suppression") {
@@ -470,7 +459,6 @@ func TestSupplyChainSuppressionOnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "supply-chain suppression real-library serve")
 }
 
 // TestZeroCore_SupplyChainSuppressionClaim is the static half of

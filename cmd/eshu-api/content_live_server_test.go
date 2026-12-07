@@ -66,7 +66,6 @@ func (h *contentLive) dest(t *testing.T, opts contentDestOptions) *contentDest {
 		d.coreHits.Add(1)
 		origin.ServeHTTP(w, r)
 	}))
-	coreURL := core.URL
 	if opts.coreDown {
 		core.Close()
 	} else {
@@ -82,7 +81,7 @@ func (h *contentLive) dest(t *testing.T, opts contentDestOptions) *contentDest {
 	getenv := bootEnv(vars)
 	log, logs := jsonBootLog()
 	d.logs = logs
-	srv := api.NewServer(coreURL, contentLiveKey).WithTelemetry(api.NewTelemetry(log))
+	srv := api.NewServer(contentLiveKey).WithTelemetry(api.NewTelemetry(log))
 	if !opts.bare {
 		b := &boot{api: srv}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })

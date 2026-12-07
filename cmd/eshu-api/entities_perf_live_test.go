@@ -109,8 +109,9 @@ func runEntitiesHighCardinalityLive(
 	}))
 	t.Cleanup(relayCore.Close)
 
-	bOff, _ := bootRetireLane(t, relayCore.URL, makeEnv(false))
-	bOn, logsOn := bootRetireLane(t, relayCore.URL, makeEnv(true))
+	bOff, _ := bootRetireLane(t, makeEnv(false))
+	bOn, logsOn := bootRetireLane(t, makeEnv(true))
+	refBoot := &boot{handler: relayCore.Config.Handler}
 	if !strings.Contains(logsOn.String(), `"graph_ready":true`) ||
 		!strings.Contains(logsOn.String(), `"db_ready":true`) ||
 		!strings.Contains(logsOn.String(), `"library":true`) {
@@ -181,10 +182,20 @@ func runEntitiesHighCardinalityLive(
 		return dur, rec.Body.Bytes()
 	}
 
+	for _, rt := range routes {
+		offRec := doReq(bOff.handler, rt.method, rt.target, rt.body, "")
+		if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), "unconfigured") {
+			t.Fatalf("flag-OFF %s: status = %d %q, want fail-closed 503 unconfigured", rt.name, offRec.Code, offRec.Body.String())
+		}
+	}
+	if got := relayHits.Load(); got != 0 {
+		t.Fatalf("flag-OFF core hits = %d, want 0", got)
+	}
+
 	// Warm-up passes (excluded from warm p50/max; round 0 recorded as cold).
 	for w := 0; w < entPerfWarmupRounds; w++ {
 		for i, rt := range routes {
-			durOff, bodyOff := measureOne("before_warmup", bOff, 1, i)
+			durOff, bodyOff := measureOne("before_warmup", refBoot, 1, i)
 			durOn, bodyOn := measureOne("after_warmup", bOn, 0, i)
 			if w == 0 {
 				beforeCold[i] = durOff
@@ -200,11 +211,11 @@ func runEntitiesHighCardinalityLive(
 			var durOff, durOn time.Duration
 			var bodyOff, bodyOn []byte
 			if round%2 == 0 {
-				durOff, bodyOff = measureOne("before_warm", bOff, 1, i)
+				durOff, bodyOff = measureOne("before_warm", refBoot, 1, i)
 				durOn, bodyOn = measureOne("after_warm", bOn, 0, i)
 			} else {
 				durOn, bodyOn = measureOne("after_warm", bOn, 0, i)
-				durOff, bodyOff = measureOne("before_warm", bOff, 1, i)
+				durOff, bodyOff = measureOne("before_warm", refBoot, 1, i)
 			}
 			beforeWarm[i] = append(beforeWarm[i], durOff)
 			afterWarm[i] = append(afterWarm[i], durOn)

@@ -47,20 +47,22 @@ func runCompareDualDifferential(t *testing.T, inputs []compareParityInput, libra
 	upstream := newLingerServer(t, library)
 	t.Cleanup(upstream.Close)
 
-	onHandler := NewServer(upstream.URL, skeletonTestKey).
+	onHandler := NewServer(skeletonTestKey).
 		WithCompareCompute(true).
 		WithCompareLibrary(library).
 		WithCompareGraphReady(true).
 		WithCompareDBReady(true).
 		Handler(DefaultV0Sunset)
-	offHandler := NewServer(upstream.URL, skeletonTestKey).
+	offHandler := NewServer(skeletonTestKey).
 		Handler(DefaultV0Sunset)
 
 	for _, in := range inputs {
 		t.Run(in.name, func(t *testing.T) {
 			gotOn := serveCompareReq(onHandler, in.target, in.body, in.accept)
 			gotOff := serveCompareReq(offHandler, in.target, in.body, in.accept)
-			compareEnvResponses(t, "ON vs OFF ("+in.name+")", gotOn, gotOff)
+			if gotOff.Code != http.StatusServiceUnavailable || !strings.Contains(gotOff.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("OFF (%s) = %d %q, want local 503 unconfigured", in.name, gotOff.Code, gotOff.Body.String())
+			}
 
 			directTarget := strings.Replace(in.target, "/api/v1/", "/api/v0/", 1)
 			gotDirect := serveCompareReq(library, directTarget, in.body, in.accept)
@@ -288,7 +290,6 @@ func TestCompareEnvironmentsBudgetExpiry(t *testing.T) {
 			if h.core.hits != 0 {
 				t.Errorf("core hits = %d, want 0", h.core.hits)
 			}
-			h.counter.AssertZero(t, "compare budget expiry ("+tc.name+")")
 		})
 	}
 }

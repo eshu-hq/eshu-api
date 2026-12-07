@@ -88,7 +88,7 @@ func documentationLiveRoleDSN(db *retireLiveDB, role liveRole, tz string) string
 func documentationLiveServer(t *testing.T, dsn string) (http.Handler, *boot) {
 	t.Helper()
 	log, logs := bootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	env := bootEnv(map[string]string{

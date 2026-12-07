@@ -169,17 +169,16 @@ func ecosystemSeededMux(t testing.TB, fake *ecosystemFake) http.Handler {
 	return mux
 }
 
-func ecosystemServer(t testing.TB, library http.Handler, graphReady bool) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func ecosystemServer(t testing.TB, library http.Handler, graphReady bool) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithEcosystemCompute(true).
 		WithEcosystemLibrary(library).
 		WithEcosystemGraphReady(graphReady)
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 func serveEcosystem(handler http.Handler, method, target, body, accept string, headers map[string]string) *httptest.ResponseRecorder {
@@ -216,7 +215,7 @@ func TestEcosystemDifferentialParity(t *testing.T) {
 
 	fake := &ecosystemFake{}
 	library := ecosystemSeededMux(t, fake)
-	srv, handler, core, onCounter := ecosystemServer(t, library, true)
+	srv, handler, core := ecosystemServer(t, library, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -226,7 +225,7 @@ func TestEcosystemDifferentialParity(t *testing.T) {
 		library.ServeHTTP(w, r)
 	}))
 	t.Cleanup(coreOrigin.Close)
-	fwd := NewServer(coreOrigin.URL, skeletonTestKey).
+	fwd := NewServer(skeletonTestKey).
 		WithEcosystemLibrary(library).
 		WithEcosystemGraphReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
@@ -260,23 +259,21 @@ func TestEcosystemDifferentialParity(t *testing.T) {
 			assertRepositoriesParity(t, name+"/standalone", got, want)
 
 			fwd.WithEcosystemCompute(false)
-			before := coreOriginHits.Load()
 			off := serveEcosystem(fwdHandler, tc.method, tc.target, tc.body, accept, nil)
-			if hits := coreOriginHits.Load(); hits != before+1 {
-				t.Errorf("%s: OFF core hits %d -> %d, want +1", name, before, hits)
+			if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", name, off.Code, off.Body.String())
 			}
 			fwd.WithEcosystemCompute(true)
 			on := serveEcosystem(fwdHandler, tc.method, tc.target, tc.body, accept, nil)
-			if hits := coreOriginHits.Load(); hits != before+1 {
-				t.Errorf("%s: ON core hits = %d, want unchanged %d", name, hits, before+1)
+			if coreOriginHits.Load() != 0 {
+				t.Errorf("%s: ON core hits = %d, want 0", name, coreOriginHits.Load())
 			}
-			assertRepositoriesParity(t, name+"/off-forward", on, off)
+			assertRepositoriesParity(t, name+"/re-enabled", on, want)
 		}
 	}
 	if core.hits != 0 {
 		t.Errorf("stub core hits = %d, want 0", core.hits)
 	}
-	onCounter.AssertZero(t, "ecosystem differential parity")
 	if fake.calls.Load() == 0 {
 		t.Fatal("graph fake saw 0 calls: differential test is vacuous")
 	}
@@ -292,7 +289,7 @@ func TestEcosystemCypherCorpusViaRealHandler(t *testing.T) {
 	t.Parallel()
 
 	fake := &ecosystemFake{}
-	_, handler, _, counter := ecosystemServer(t, ecosystemSeededMux(t, fake), true)
+	_, handler, _ := ecosystemServer(t, ecosystemSeededMux(t, fake), true)
 
 	rec1 := serveEcosystem(handler, http.MethodGet, ecosystemOverviewPath, "", "", nil)
 	if rec1.Code != http.StatusOK {
@@ -318,14 +315,11 @@ func TestEcosystemCypherCorpusViaRealHandler(t *testing.T) {
 
 	// Trigger raw CALLS edge-pass fallback (16th template).
 	fakeFallback := &ecosystemFake{forceInvalidUID: true}
-	_, fallbackHandler, _, fallbackCounter := ecosystemServer(t, ecosystemSeededMux(t, fakeFallback), true)
+	_, fallbackHandler, _ := ecosystemServer(t, ecosystemSeededMux(t, fakeFallback), true)
 	rec4 := serveEcosystem(fallbackHandler, http.MethodPost, ecosystemGraphSummaryPath, `{"repo_id":"repo-1","limit":5}`, "", nil)
 	if rec4.Code != http.StatusOK || !strings.Contains(rec4.Body.String(), `"Handle"`) {
 		t.Fatalf("fallback repo summary = %d %q", rec4.Code, rec4.Body.String())
 	}
-
-	counter.AssertZero(t, "cypher corpus normal")
-	fallbackCounter.AssertZero(t, "cypher corpus fallback")
 
 	distinct := map[string]bool{}
 	for _, stmt := range append(fake.statements(), fakeFallback.statements()...) {
@@ -349,7 +343,7 @@ func TestEcosystemGraphErrorsAndBudgetExpiry(t *testing.T) {
 	t.Run("unavailable 503 with Retry-After", func(t *testing.T) {
 		t.Parallel()
 		fake := &ecosystemFake{errToReturn: &graphread.ReadError{Sentinel: apilibadmin.ErrGraphUnavailable, Reason: "connectivity"}}
-		_, handler, _, counter := ecosystemServer(t, ecosystemSeededMux(t, fake), true)
+		_, handler, _ := ecosystemServer(t, ecosystemSeededMux(t, fake), true)
 		for _, tc := range []struct{ method, target, body string }{
 			{http.MethodGet, ecosystemOverviewPath, ""},
 			{http.MethodPost, ecosystemGraphSummaryPath, `{}`},
@@ -360,7 +354,6 @@ func TestEcosystemGraphErrorsAndBudgetExpiry(t *testing.T) {
 				t.Errorf("%s %s = %d Retry-After=%q %q, want 503 with Retry-After", tc.method, tc.target, rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
 			}
 		}
-		counter.AssertZero(t, "unavailable 503")
 	})
 
 	t.Run("deadline 504 without Neo code and unclassified 500 without driver text", func(t *testing.T) {
@@ -369,14 +362,14 @@ func TestEcosystemGraphErrorsAndBudgetExpiry(t *testing.T) {
 			Sentinel: apilibadmin.ErrGraphReadDeadline, Reason: "deadline",
 			Code: "Neo.ClientError.Transaction.TransactionTimedOut",
 		}}
-		_, dlHandler, _, _ := ecosystemServer(t, ecosystemSeededMux(t, deadlineFake), true)
+		_, dlHandler, _ := ecosystemServer(t, ecosystemSeededMux(t, deadlineFake), true)
 		dlRec := serveEcosystem(dlHandler, http.MethodGet, ecosystemOverviewPath, "", "", nil)
 		if dlRec.Code != http.StatusGatewayTimeout || strings.Contains(dlRec.Body.String(), "Neo.") {
 			t.Errorf("deadline = %d %q, want 504 without Neo.* leak", dlRec.Code, dlRec.Body.String())
 		}
 
 		rawFake := &ecosystemFake{errToReturn: errors.New("bolt://internal-neo:7687 reset")}
-		_, rawHandler, _, _ := ecosystemServer(t, ecosystemSeededMux(t, rawFake), true)
+		_, rawHandler, _ := ecosystemServer(t, ecosystemSeededMux(t, rawFake), true)
 		for _, tc := range []struct{ method, target, body, want string }{
 			{http.MethodGet, ecosystemOverviewPath, "", "ecosystem overview read failed"},
 			{http.MethodPost, ecosystemGraphSummaryPath, `{}`, "graph summary ecosystem read failed"},
@@ -392,12 +385,11 @@ func TestEcosystemGraphErrorsAndBudgetExpiry(t *testing.T) {
 	t.Run("overflow 422 on repo-scoped graph-summary", func(t *testing.T) {
 		t.Parallel()
 		fake := &ecosystemFake{forceOverflow: true}
-		_, handler, _, counter := ecosystemServer(t, ecosystemSeededMux(t, fake), true)
+		_, handler, _ := ecosystemServer(t, ecosystemSeededMux(t, fake), true)
 		rec := serveEcosystem(handler, http.MethodPost, ecosystemGraphSummaryPath, `{"repo_id":"repo-1"}`, "", nil)
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("overflow = %d %q, want 422", rec.Code, rec.Body.String())
 		}
-		counter.AssertZero(t, "overflow 422")
 	})
 
 	t.Run("silent budget expiry answers 503 Retry-After 1 and already-written stays 200", func(t *testing.T) {
@@ -405,7 +397,7 @@ func TestEcosystemGraphErrorsAndBudgetExpiry(t *testing.T) {
 		stalled := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			<-r.Context().Done()
 		})
-		srv, handler, core, counter := ecosystemServer(t, stalled, true)
+		srv, handler, core := ecosystemServer(t, stalled, true)
 		srv.WithEcosystemRequestBudget(20 * time.Millisecond)
 		for _, tc := range []struct{ method, target, body string }{
 			{http.MethodGet, ecosystemOverviewPath, ""},
@@ -419,7 +411,6 @@ func TestEcosystemGraphErrorsAndBudgetExpiry(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "silent budget expiry")
 
 		writtenThenWait := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
@@ -436,7 +427,7 @@ func TestEcosystemGraphErrorsAndBudgetExpiry(t *testing.T) {
 	t.Run("blocked graph statement stops promptly at seam budget", func(t *testing.T) {
 		t.Parallel()
 		fake := &ecosystemFake{blockMatch: "Repository"}
-		srv, handler, core, counter := ecosystemServer(t, ecosystemSeededMux(t, fake), true)
+		srv, handler, core := ecosystemServer(t, ecosystemSeededMux(t, fake), true)
 		srv.WithEcosystemRequestBudget(35 * time.Millisecond)
 
 		start := time.Now()
@@ -450,6 +441,5 @@ func TestEcosystemGraphErrorsAndBudgetExpiry(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "blocked graph budget expiry")
 	})
 }

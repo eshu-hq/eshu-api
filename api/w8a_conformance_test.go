@@ -131,7 +131,7 @@ func TestW8aWaveAheadOfRelay(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := authedRequest(http.MethodGet, route)
@@ -139,8 +139,8 @@ func TestW8aWaveAheadOfRelay(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
 			family := classifyFamily(route)
@@ -151,12 +151,12 @@ func TestW8aWaveAheadOfRelay(t *testing.T) {
 			if lanes[viaNative] == nil {
 				t.Errorf("family %q dispatches = %v, want a native lane row for the shared-key wave call", family, lanes)
 			}
-			if got := lanes[viaNative][outcomeCoreOK]; got != 1 {
+			if got := lanes[viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1", family, got)
 			}
 		})
 	}
-	for path, body := range w8aPostBodies {
+	for path := range w8aPostBodies {
 		t.Run("POST "+path, func(t *testing.T) {
 			t.Parallel()
 
@@ -167,17 +167,14 @@ func TestW8aWaveAheadOfRelay(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, w8aAuthedPost(path, "application/json"))
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-			}
-			if core.lastBody != body {
-				t.Errorf("upstream body = %q, want the wave request %q forwarded intact", core.lastBody, body)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
 			family := classifyFamily(path)
@@ -188,7 +185,7 @@ func TestW8aWaveAheadOfRelay(t *testing.T) {
 			if lanes[viaNative] == nil {
 				t.Errorf("family %q dispatches = %v, want a native lane row for the shared-key wave call", family, lanes)
 			}
-			if got := lanes[viaNative][outcomeCoreOK]; got != 1 {
+			if got := lanes[viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1", family, got)
 			}
 		})
@@ -212,7 +209,7 @@ func TestW8aSlashSpellingsTerminateNatively(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			var req *http.Request
@@ -224,12 +221,12 @@ func TestW8aSlashSpellingsTerminateNatively(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("%s %s/: status = %d, want 200 from the stub core", entry.Method, entry.Path, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
 			family := classifyFamily(entry.Path)
-			if got := snap.dispatches[family][viaNative][outcomeCoreOK]; got != 1 {
+			if got := snap.dispatches[family][viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1 for the slash spelling", family, got)
 			}
 		})
@@ -249,33 +246,15 @@ func TestW8aTerminated_ForwardsCallerBytes(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := w8aAuthedPost("/api/v0/search/semantic", EnvelopeMIME)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-	}
-	if core.hits != 1 {
-		t.Errorf("upstream hits = %d, want exactly 1 (no dest retry)", core.hits)
-	}
-	if core.lastMethod != http.MethodPost {
-		t.Errorf("upstream method = %q, want POST", core.lastMethod)
-	}
-	if core.lastPath != "/api/v0/search/semantic" {
-		t.Errorf("upstream path = %q, want the wave path", core.lastPath)
-	}
-	if core.lastBody != w8aPostBodies["/api/v0/search/semantic"] {
-		t.Errorf("upstream body = %q, want the caller body intact", core.lastBody)
-	}
-	if core.lastAccept != EnvelopeMIME {
-		t.Errorf("upstream Accept = %q, want the negotiated shape intact", core.lastAccept)
-	}
-	if core.lastAuth != "Bearer "+skeletonTestKey {
-		t.Errorf("upstream Authorization carries the caller credential forward, got %q", core.lastAuth)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
 	if got := rec.Header().Get("X-Correlation-ID"); got != "w8a-parity-1" {
 		t.Errorf("response correlation = %q, want the caller value echoed", got)
@@ -286,13 +265,6 @@ func TestW8aTerminated_ForwardsCallerBytes(t *testing.T) {
 	get.Header.Set("X-Correlation-ID", "w8a-parity-2")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, get)
-
-	if core.hits != 2 {
-		t.Errorf("upstream hits = %d, want exactly 2 total (one per call, no dest retry)", core.hits)
-	}
-	if core.lastQuery != "metric=cpu&range=1h" {
-		t.Errorf("upstream query = %q, want the caller query intact", core.lastQuery)
-	}
 }
 
 // TestW8aWaveNeverAbsorbsGraphMetrics pins the Decision 7 scoping line

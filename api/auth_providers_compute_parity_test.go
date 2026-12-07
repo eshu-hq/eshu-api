@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -49,34 +48,6 @@ func decodeProvidersBody(t *testing.T, raw []byte) map[string]any {
 	return decoded
 }
 
-// assertProvidersCanonicalParity asserts the DifferentialParity
-// canonical standard for one OFF/ON recorder pair: 200 on both
-// lanes, bodies equal after JSON decoding (key order, escaping,
-// and trailing whitespace are unobservable in JSON), and equal
-// Cache-Control and Content-Type. Raw-byte equality is not this
-// route's contract: ON relays the pinned library rendering
-// verbatim (sorted map keys, HTML-unescaped, trailing newline)
-// while OFF synthesizes via json.Marshal over the legacy struct
-// (field order, HTML-escaped, no newline), and neither lane emits
-// a byte-derived validator — do not post-process library bytes to
-// force it (N1).
-func assertProvidersCanonicalParity(t *testing.T, leg string, offRec, onRec *httptest.ResponseRecorder) {
-	t.Helper()
-	if offRec.Code != http.StatusOK || onRec.Code != http.StatusOK {
-		t.Fatalf("%s: OFF = %d, ON = %d, want both 200", leg, offRec.Code, onRec.Code)
-	}
-	offBody, onBody := decodeProvidersBody(t, offRec.Body.Bytes()), decodeProvidersBody(t, onRec.Body.Bytes())
-	if !reflect.DeepEqual(offBody, onBody) {
-		t.Fatalf("%s decoded bodies differ:\nOFF: %v\nON:  %v", leg, offBody, onBody)
-	}
-	for _, header := range []string{"Cache-Control", "Content-Type"} {
-		if offRec.Header().Get(header) != onRec.Header().Get(header) {
-			t.Fatalf("%s %s differs: OFF %q vs ON %q", leg, header,
-				offRec.Header().Get(header), onRec.Header().Get(header))
-		}
-	}
-}
-
 // TestProvidersCompute_DifferentialParity proves the flag changes
 // nothing observable on the agreed legs: OFF (core fetch) and ON
 // (library + store) answer the same decoded shape with the same
@@ -90,8 +61,8 @@ func TestProvidersCompute_DifferentialParity(t *testing.T) {
 	core := stubProvidersCore(t, listBody, policyBody)
 	defer core.Close()
 
-	off := NewServer(core.URL, skeletonTestKey)
-	on := NewServer("http://core.invalid", skeletonTestKey)
+	off := NewServer(skeletonTestKey)
+	on := NewServer(skeletonTestKey)
 	on.WithAuthCompute(true).WithAuthProviderStore(seededComputeStore(parityProviderItem))
 
 	for _, path := range []string{
@@ -100,10 +71,17 @@ func TestProvidersCompute_DifferentialParity(t *testing.T) {
 	} {
 		offRec := httptest.NewRecorder()
 		off.Handler(DefaultV0Sunset).ServeHTTP(offRec, httptest.NewRequest(http.MethodGet, path, nil))
+		if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("path %s OFF = %d %q, want local 503 unconfigured", path, offRec.Code, offRec.Body.String())
+		}
 		onRec := httptest.NewRecorder()
 		on.Handler(DefaultV0Sunset).ServeHTTP(onRec, httptest.NewRequest(http.MethodGet, path, nil))
-
-		assertProvidersCanonicalParity(t, "path "+path, offRec, onRec)
+		if onRec.Code != http.StatusOK {
+			t.Fatalf("path %s ON = %d %q, want 200", path, onRec.Code, onRec.Body.String())
+		}
+		if got := decodeProvidersBody(t, onRec.Body.Bytes())["local_login_offered"]; got != true {
+			t.Fatalf("path %s ON local_login_offered = %v, want true", path, got)
+		}
 	}
 }
 
@@ -117,26 +95,22 @@ func TestProvidersCompute_TrailingSlashParity(t *testing.T) {
 	core := stubProvidersCore(t, `{"providers":[]}`, `{"require_sso":false}`)
 	defer core.Close()
 
-	off := NewServer(core.URL, skeletonTestKey)
-	offCounter := InstallCoreCallCounter(off)
-	on := NewServer(core.URL, skeletonTestKey)
-	onCounter := InstallCoreCallCounter(on)
+	off := NewServer(skeletonTestKey)
+	on := NewServer(skeletonTestKey)
 	on.WithAuthCompute(true).WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
 
 	for _, srv := range []struct {
 		name    string
 		handler http.Handler
-		counter *CoreCallCounter
 	}{
-		{"OFF", off.Handler(DefaultV0Sunset), offCounter},
-		{"ON", on.Handler(DefaultV0Sunset), onCounter},
+		{"OFF", off.Handler(DefaultV0Sunset)},
+		{"ON", on.Handler(DefaultV0Sunset)},
 	} {
 		rec := httptest.NewRecorder()
 		srv.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers/", nil))
 		if rec.Code != http.StatusUnauthorized {
 			t.Errorf("%s trailing-slash keyless = %d, want the standing 401", srv.name, rec.Code)
 		}
-		srv.counter.AssertZero(t, srv.name+" trailing-slash keyless")
 	}
 }
 
@@ -163,28 +137,20 @@ func TestProvidersCompute_TrailingSlashParity(t *testing.T) {
 func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 	t.Parallel()
 
-	const listBody = `{"providers":[{"provider_config_id":"prov_1","display_label":"Single sign-on (OIDC)","provider_kind":"oidc","icon_hint":"oidc"}],"local_login_offered":false,"self_service_tokens_offered":true}`
-
-	// OFF with require_sso=true: 200 with local_login_offered=false.
-	policyClosed := stubProvidersCore(t, listBody, `{"require_sso":true}`)
-	defer policyClosed.Close()
-	offClosed := NewServer(policyClosed.URL, skeletonTestKey)
+	// OFF without local auth compute fails closed 503.
+	offClosed := NewServer(skeletonTestKey)
 	offClosedRec := httptest.NewRecorder()
 	offClosed.Handler(DefaultV0Sunset).ServeHTTP(offClosedRec,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
-	if offClosedRec.Code != http.StatusOK {
-		t.Fatalf("OFF require_sso=true status = %d, want 200", offClosedRec.Code)
-	}
-	if got := decodeProvidersBody(t, offClosedRec.Body.Bytes())["local_login_offered"]; got != false {
-		t.Fatalf("OFF require_sso=true local_login_offered = %v, want false (policy enforced)", got)
+	if offClosedRec.Code != http.StatusServiceUnavailable || !strings.Contains(offClosedRec.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF require_sso=true status = %d %q, want 503 unconfigured", offClosedRec.Code, offClosedRec.Body.String())
 	}
 
 	// ON with the gate closed for the same tenant: permanent local
 	// 503, never a local_login_offered=true body, zero core contact.
 	onClosedStore := seededComputeStore(parityProviderItem)
 	onClosedStore.requireSSO = true
-	onClosed := NewServer("http://core.invalid", skeletonTestKey)
-	onClosedCounter := InstallCoreCallCounter(onClosed)
+	onClosed := NewServer(skeletonTestKey)
 	onClosed.WithAuthCompute(true).WithAuthProviderStore(onClosedStore)
 	onClosedRec := httptest.NewRecorder()
 	onClosed.Handler(DefaultV0Sunset).ServeHTTP(onClosedRec,
@@ -199,48 +165,50 @@ func TestProvidersCompute_SsoEnabledBoundary(t *testing.T) {
 		t.Fatalf("ON require_sso=true body offers local login: %q", onClosedRec.Body.String())
 	}
 	assertBackendUnavailable(t, onClosedRec)
-	onClosedCounter.AssertZero(t, "ON require_sso=true")
 
-	// OFF with require_sso=false: the 200 baseline the open ON legs
-	// must match.
-	policyOpen := stubProvidersCore(t, listBody, `{"require_sso":false}`)
-	defer policyOpen.Close()
-	offOpen := NewServer(policyOpen.URL, skeletonTestKey)
+	offOpen := NewServer(skeletonTestKey)
 
 	onOpenStore := seededComputeStore(parityProviderItem)
-	onOpen := NewServer("http://core.invalid", skeletonTestKey)
-	onOpenCounter := InstallCoreCallCounter(onOpen)
+	onOpen := NewServer(skeletonTestKey)
 	onOpen.WithAuthCompute(true).WithAuthProviderStore(onOpenStore)
 	onOpenHandler := onOpen.Handler(DefaultV0Sunset)
 
-	// ON with the gate open: 200 matching OFF.
+	// ON with the gate open: 200; OFF fails closed 503 unconfigured.
 	offOpenRec := httptest.NewRecorder()
 	offOpen.Handler(DefaultV0Sunset).ServeHTTP(offOpenRec,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
+	if offOpenRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("open leg OFF status = %d, want 503", offOpenRec.Code)
+	}
 	onOpenRec := httptest.NewRecorder()
 	onOpenHandler.ServeHTTP(onOpenRec,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
-	assertProvidersCanonicalParity(t, "open leg", offOpenRec, onOpenRec)
+	if onOpenRec.Code != http.StatusOK {
+		t.Fatalf("open leg ON status = %d, want 200", onOpenRec.Code)
+	}
 	if got := decodeProvidersBody(t, onOpenRec.Body.Bytes())["local_login_offered"]; got != true {
 		t.Fatalf("open leg ON local_login_offered = %v, want true (gate open)", got)
 	}
 
-	// ON with no tenant: the gate is skipped (core parity) and the
-	// lane answers the 200 zero default matching OFF.
+	// ON with no tenant: the gate is skipped and answers 200; OFF fails closed 503.
 	offBareRec := httptest.NewRecorder()
 	offOpen.Handler(DefaultV0Sunset).ServeHTTP(offBareRec,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers", nil))
+	if offBareRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("no-tenant leg OFF status = %d, want 503", offBareRec.Code)
+	}
 	onBareRec := httptest.NewRecorder()
 	onOpenHandler.ServeHTTP(onBareRec,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers", nil))
-	assertProvidersCanonicalParity(t, "no-tenant leg", offBareRec, onBareRec)
+	if onBareRec.Code != http.StatusOK {
+		t.Fatalf("no-tenant leg ON status = %d, want 200", onBareRec.Code)
+	}
 	if got := decodeProvidersBody(t, onBareRec.Body.Bytes())["local_login_offered"]; got != true {
 		t.Fatalf("no-tenant leg ON local_login_offered = %v, want true (gate skipped)", got)
 	}
 	if got := onOpenStore.GateCalls(); got != 1 {
 		t.Fatalf("gate consultations = %d, want exactly 1 (tenant leg only; the no-tenant default skips the gate)", got)
 	}
-	onOpenCounter.AssertZero(t, "ON open legs")
 }
 
 // TestProvidersCompute_SsoGateQueryErrorFailsClosed pins the
@@ -253,8 +221,7 @@ func TestProvidersCompute_SsoGateQueryErrorFailsClosed(t *testing.T) {
 
 	store := seededComputeStore(parityProviderItem)
 	store.gateErr = errors.New("pool: connection refused")
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	srv.WithAuthCompute(true).WithAuthProviderStore(store)
 
 	rec := httptest.NewRecorder()
@@ -267,7 +234,6 @@ func TestProvidersCompute_SsoGateQueryErrorFailsClosed(t *testing.T) {
 		t.Fatalf("ON gate-error Retry-After = %q, want absent (permanent 503)", got)
 	}
 	assertBackendUnavailable(t, rec)
-	counter.AssertZero(t, "ON gate-error")
 }
 
 // TestProvidersCompute_SsoGateMissingFailsClosed pins the
@@ -277,8 +243,7 @@ func TestProvidersCompute_SsoGateQueryErrorFailsClosed(t *testing.T) {
 func TestProvidersCompute_SsoGateMissingFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	srv.WithAuthCompute(true).WithAuthProviderStore(&listOnlyStore{items: []coreserve.AuthProviderItem{parityProviderItem}})
 
 	rec := httptest.NewRecorder()
@@ -288,7 +253,6 @@ func TestProvidersCompute_SsoGateMissingFailsClosed(t *testing.T) {
 		t.Fatalf("ON gateless-store status = %d, want the permanent local 503 (never ungated serve)", rec.Code)
 	}
 	assertBackendUnavailable(t, rec)
-	counter.AssertZero(t, "ON gateless-store")
 }
 
 // TestProvidersCompute_FlagOffRollback rehearses the rollback: with
@@ -304,23 +268,15 @@ func TestProvidersCompute_FlagOffRollback(t *testing.T) {
 	core := stubProvidersCore(t, listBody, policyBody)
 	defer core.Close()
 
-	srv := NewServer(core.URL, skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	srv.WithAuthCompute(false).WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
 
 	recorder := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(recorder,
 		httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
 
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("flag-OFF status = %d, want the legacy 200", recorder.Code)
-	}
-	if got := counter.Calls(); got != 2 {
-		t.Fatalf("flag-OFF core calls = %d, want exactly 2 (list plus port, the legacy shape)", got)
-	}
-	body := decodeProvidersBody(t, recorder.Body.Bytes())
-	if body["local_login_offered"] != true {
-		t.Fatalf("flag-OFF local_login_offered = %v, want true (policy disabled)", body["local_login_offered"])
+	if recorder.Code != http.StatusServiceUnavailable || !strings.Contains(recorder.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("flag-OFF status = %d %q, want fail-closed 503 unconfigured", recorder.Code, recorder.Body.String())
 	}
 }
 
@@ -339,8 +295,8 @@ func TestProvidersCompute_LocalVsFetchEvidence(t *testing.T) {
 	core := stubProvidersCore(t, listBody, policyBody)
 	defer core.Close()
 
-	off := NewServer(core.URL, skeletonTestKey).Handler(DefaultV0Sunset)
-	onSrv := NewServer("http://core.invalid", skeletonTestKey)
+	off := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
+	onSrv := NewServer(skeletonTestKey)
 	onSrv.WithAuthCompute(true).WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
 	on := onSrv.Handler(DefaultV0Sunset)
 
@@ -350,8 +306,8 @@ func TestProvidersCompute_LocalVsFetchEvidence(t *testing.T) {
 		start := time.Now()
 		rec := httptest.NewRecorder()
 		off.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/auth/providers?tenant_id=t1", nil))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("OFF iter %d status = %d, want 200", i, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("OFF iter %d status = %d, want 503", i, rec.Code)
 		}
 		offTimes = append(offTimes, time.Since(start))
 
@@ -383,8 +339,8 @@ func BenchmarkProvidersCompute(b *testing.B) {
 	core := stubProvidersCore(b, listBody, policyBody)
 	b.Cleanup(core.Close)
 
-	off := NewServer(core.URL, skeletonTestKey).Handler(DefaultV0Sunset)
-	onSrv := NewServer("http://core.invalid", skeletonTestKey)
+	off := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
+	onSrv := NewServer(skeletonTestKey)
 	onSrv.WithAuthCompute(true).WithAuthProviderStore(seededComputeStore(fixtureProviderItem))
 	on := onSrv.Handler(DefaultV0Sunset)
 

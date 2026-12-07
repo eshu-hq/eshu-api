@@ -155,19 +155,13 @@ func TestMountLanguageQueryNilMuxContract(t *testing.T) {
 func TestApplyCodeLanguageQueryComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{
 		api.CodeLanguageQueryComputeEnvVar: "",
 		api.CodeFlowTaintPathComputeEnvVar: "true",
 		codecontentread.DSNEnv:             readerDSN,
 	}}
 	rt := &codeStoresRuntime{log: slog.New(slog.DiscardHandler)}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeLanguageQueryCompute(srv, env.get, rt, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -180,8 +174,8 @@ func TestApplyCodeLanguageQueryComputeOffReadsOnlyTheFlag(t *testing.T) {
 		t.Error("OFF must never call the stores source: the runtime must stay unbuilt")
 	}
 	rec := bootServeLanguageQuery(srv, langQueryScriptedBody)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 {
-		t.Errorf("OFF = %d %q (core hits %d), want the core forward", rec.Code, rec.Body.String(), hits)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("OFF = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }
 
@@ -192,10 +186,8 @@ func TestApplyCodeLanguageQueryComputeOffReadsOnlyTheFlag(t *testing.T) {
 func TestApplyCodeLanguageQueryComputeOnWiresHandler(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	rt, d := langQueryScriptedRuntime(t)
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeLanguageQueryCompute(srv, bootEnv(map[string]string{api.CodeLanguageQueryComputeEnvVar: "true"}), rt, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON = %v", err)
 	}
@@ -241,10 +233,8 @@ func TestApplyCodeLanguageQueryComputeWithMissingStoresServesLocal503(t *testing
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
 			var logs bytes.Buffer
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			if err := applyCodeLanguageQueryCompute(srv, bootEnv(map[string]string{api.CodeLanguageQueryComputeEnvVar: "true"}), tc.runtime(), slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
@@ -299,7 +289,7 @@ func TestApplyCodeLanguageQueryComputeRefusesOnSourceError(t *testing.T) {
 
 	boom := errors.New("invalid stores configuration")
 	rt := &codeStoresRuntime{built: true, err: boom, log: slog.New(slog.DiscardHandler)}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeLanguageQueryCompute(srv, bootEnv(map[string]string{api.CodeLanguageQueryComputeEnvVar: "1"}), rt, nil)
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeLanguageQueryComputeEnvVar) {
 		t.Fatalf("err = %v, want the source error naming the flag", err)

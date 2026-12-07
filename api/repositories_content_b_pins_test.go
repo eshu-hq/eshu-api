@@ -44,7 +44,7 @@ func TestRepositoriesCoverageReadErrorIssuesNoGraphStatements(t *testing.T) {
 			seed := repositoriesContentBSeed()
 			seed.fail = map[string]error{frag: errors.New("repositories-l4-forced-read-failure")}
 			fake := repositoriesContentGraph(t)
-			_, handler, core, counter := repositoriesL1Server(t, repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake), true)
+			_, handler, core := repositoriesL1Server(t, repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake), true)
 			before := len(fake.stmts)
 			rec := serveRepositoriesIdentical(handler, "/api/v0/repositories/repo-current/coverage", "")
 			if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "repository coverage query failed") {
@@ -62,7 +62,6 @@ func TestRepositoriesCoverageReadErrorIssuesNoGraphStatements(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("core hits = %d, want 0", core.hits)
 			}
-			counter.AssertZero(t, "repositories l4 failing coverage "+frag)
 		})
 	}
 }
@@ -110,7 +109,7 @@ func TestRepositoriesL4GraphErrorShapes(t *testing.T) {
 				}
 				return
 			}
-			_, handler, core, counter := repositoriesL1Server(t, repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake), true)
+			_, handler, core := repositoriesL1Server(t, repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake), true)
 			got := serveRepositoriesIdentical(handler, tc.target, "")
 			if got.Code != tc.status || !strings.Contains(got.Body.String(), tc.want) {
 				t.Fatalf("%s = %d %q, want %d containing %q", tc.name, got.Code, got.Body.String(), tc.status, tc.want)
@@ -121,7 +120,6 @@ func TestRepositoriesL4GraphErrorShapes(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("%s: core hits = %d, want 0", tc.name, core.hits)
 			}
-			counter.AssertZero(t, "repositories l4 graph error "+tc.name)
 		})
 	}
 }

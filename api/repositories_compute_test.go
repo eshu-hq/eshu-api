@@ -111,11 +111,11 @@ func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, co
 			}
 			before := core.hits
 			rec := serveRepositoriesRouted(t, handler, entry.Method, target, "shared-key")
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-				t.Errorf("%s %s: %d %s, want the forwarded core answer", entry.Method, target, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s %s: %d %s, want fail-closed local 503", entry.Method, target, rec.Code, rec.Body.String())
 			}
-			if core.hits != before+1 {
-				t.Errorf("%s %s: core hits %d -> %d, want one forward", entry.Method, target, before, core.hits)
+			if core.hits != before {
+				t.Errorf("%s %s: core hits %d -> %d, want zero core contact", entry.Method, target, before, core.hits)
 			}
 		}
 	}
@@ -137,14 +137,14 @@ func checkRepositoriesRoutedStillForwards(t *testing.T, handler http.Handler, co
 			before := core.hits
 			rec := serveRepositoriesRouted(t, handler, method, path, class)
 			switch class {
-			case "shared-key", "foreign", "session":
-				if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-					t.Errorf("%s %s %s: %d %s, want the relayed core answer", method, path, class, rec.Code, rec.Body.String())
+			case "shared-key":
+				if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+					t.Errorf("%s %s %s: %d %s, want fail-closed local 503", method, path, class, rec.Code, rec.Body.String())
 				}
-				if core.hits != before+1 {
-					t.Errorf("%s %s %s: core hits %d -> %d, want one forward", method, path, class, before, core.hits)
+				if core.hits != before {
+					t.Errorf("%s %s %s: core hits %d -> %d, want zero core contact", method, path, class, before, core.hits)
 				}
-			default: // junk, none
+			default: // foreign, session, junk, none without unified auth
 				if rec.Code != http.StatusUnauthorized {
 					t.Errorf("%s %s %s: %d %s, want the standing dest 401", method, path, class, rec.Code, rec.Body.String())
 				}
@@ -205,7 +205,7 @@ func TestRepositoriesVehicleFlagOnStillForwardsEverything(t *testing.T) {
 	defer upstream.Close()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithRepositoriesCompute(true).WithRepositoriesLibrary(library).
 		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
@@ -269,7 +269,7 @@ func TestRepositoriesVehicleFlagOffIsByteIdentical(t *testing.T) {
 	defer upstream.Close()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithRepositoriesCompute(false).WithRepositoriesLibrary(library).
 		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	checkRepositoriesRoutedStillForwards(t, srv.Handler(DefaultV0Sunset), core, library)
@@ -288,22 +288,22 @@ func TestRepositoriesLocalAsMatrix(t *testing.T) {
 		return authedRequest(http.MethodGet, "/api/v0/repositories")
 	}
 
-	t.Run("unconfigured origin", func(t *testing.T) {
+	t.Run("standalone wired serves without origin", func(t *testing.T) {
 		t.Parallel()
-		srv := NewServer("", skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
 			WithRepositoriesLibrary(&countingLibrary{body: `{"local":true}`}).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesLocalAs(rec, newReq(), true, false)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "core origin is not configured") {
-			t.Errorf("got %d %s, want the unconfigured-origin 503", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusOK || rec.Body.String() != `{"local":true}` {
+			t.Errorf("got %d %s, want standalone 200 without core origin", rec.Code, rec.Body.String())
 		}
 	})
 
 	t.Run("family deny never reaches the library", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer("http://core.invalid", skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
 			WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesLocalAs(rec, newReq(), false, false)
@@ -317,7 +317,7 @@ func TestRepositoriesLocalAsMatrix(t *testing.T) {
 
 	t.Run("no library is the not-configured 503", func(t *testing.T) {
 		t.Parallel()
-		srv := NewServer("http://core.invalid", skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesLocalAs(rec, newReq(), true, false)
@@ -329,7 +329,7 @@ func TestRepositoriesLocalAsMatrix(t *testing.T) {
 	t.Run("graph not ready stops before the library", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer("http://core.invalid", skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
 			WithRepositoriesLibrary(library).WithRepositoriesGraphReady(false).WithRepositoriesDBReady(true)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesLocalAs(rec, newReq(), true, false)
@@ -344,7 +344,7 @@ func TestRepositoriesLocalAsMatrix(t *testing.T) {
 	t.Run("ready serves the library", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer("http://core.invalid", skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
 			WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesLocalAs(rec, newReq(), true, false)
@@ -358,7 +358,7 @@ func TestRepositoriesLocalAsMatrix(t *testing.T) {
 
 	t.Run("budget expiry is the retryable 503", func(t *testing.T) {
 		t.Parallel()
-		srv := NewServer("http://core.invalid", skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
 			WithRepositoriesLibrary(silentRepositoriesLibrary{}).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		srv.repositoriesBudget = repositoriesTestBudget
@@ -391,7 +391,7 @@ func TestRepositoriesLocalAsDBReadyGate(t *testing.T) {
 	t.Run("PG route stops before the library while the reader is unready", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer("http://core.invalid", skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
 			WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(false)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesLocalAs(rec, newReq(), true, true)
@@ -406,7 +406,7 @@ func TestRepositoriesLocalAsDBReadyGate(t *testing.T) {
 	t.Run("PG route serves with graph and reader ready", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer("http://core.invalid", skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
 			WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesLocalAs(rec, newReq(), true, true)
@@ -418,7 +418,7 @@ func TestRepositoriesLocalAsDBReadyGate(t *testing.T) {
 	t.Run("graph-only route never waits on the reader", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer("http://core.invalid", skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
 			WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(false)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesLocalAs(rec, newReq(), true, false)
@@ -445,7 +445,7 @@ func TestRepositoriesD4TerminalSeamScope(t *testing.T) {
 	defer upstream.Close()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithRepositoriesCompute(true).WithRepositoriesLibrary(library).
 		WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
@@ -458,11 +458,11 @@ func TestRepositoriesD4TerminalSeamScope(t *testing.T) {
 	} {
 		before := core.hits
 		rec := serveRepositoriesGet(handler, target)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("%s: %d %s, want the forwarded core answer", target, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s: %d %s, want fail-closed local 503", target, rec.Code, rec.Body.String())
 		}
-		if core.hits != before+1 {
-			t.Errorf("%s: core hits %d -> %d, want one forward", target, before, core.hits)
+		if core.hits != before {
+			t.Errorf("%s: core hits %d -> %d, want zero core contact", target, before, core.hits)
 		}
 	}
 	if got := library.callCount(); got != 0 {

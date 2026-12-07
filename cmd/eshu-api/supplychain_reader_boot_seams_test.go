@@ -33,7 +33,7 @@ var errSupplySeamBoom = errors.New("supply seam refused")
 func TestSupplyChainReaderRuntimeDefaultsNilLog(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newSupplyChainReaderRuntime(b, srv, supplyReaderEnv(nil), nil)
 	if rt.log == nil {

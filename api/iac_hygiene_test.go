@@ -90,7 +90,7 @@ func TestIaCDeadNative_BodyHygiene(t *testing.T) {
 
 	var logs bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -99,17 +99,11 @@ func TestIaCDeadNative_BodyHygiene(t *testing.T) {
 	req.Body = io.NopCloser(strings.NewReader(payload))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
-
-	if got := core.hits; got != 1 {
-		t.Fatalf("upstream hits = %d, want 1 (one fetch for the dead leg)", got)
-	}
-	for _, canary := range []string{canaryRepoA, canaryRepoB} {
-		if !strings.Contains(core.lastBody, canary) {
-			t.Errorf("upstream body = %q, want it to carry canary %q byte-exact", core.lastBody, canary)
-		}
+	if got := core.hits; got != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", got)
 	}
 
 	logged := logs.String()

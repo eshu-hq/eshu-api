@@ -189,9 +189,7 @@ var supplyLiveInputs = []struct {
 // test if reached).
 func requireSupplyMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, mode string, gates map[string]string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, mode), gates))
+	b, logs := bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, mode), gates))
 	if !strings.Contains(logs.String(), `"msg":"supply-chain compute lane wired","flag":"ESHU_API_SUPPLY_CHAIN_COMPUTE","store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
@@ -355,9 +353,7 @@ VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.2
 			}
 		}
 		weak := db.createLoginRole(t, "scw", slices.Concat(short, probeRows))
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(weak, "auto"), nil))
+		b, _ := bootRetireLane(t, supplyLiveEnv(db.roleDSN(weak, "auto"), nil))
 		if rec := bootServeScanner(b.api, "key"); rec.Code != http.StatusOK {
 			t.Errorf("scanner with a short role = %d, want the local 200", rec.Code)
 		}
@@ -375,9 +371,7 @@ VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.2
 	})
 	t.Run("store down", func(t *testing.T) {
 		dead := supplyLiveEnv("postgres://supply_role:pw@127.0.0.1:1/eshu?sslmode=disable", nil)
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, dead)
+		b, _ := bootRetireLane(t, dead)
 		if rec := bootServeScanner(b.api, "key"); rec.Code != http.StatusOK {
 			t.Errorf("scanner with a dead store = %d, want the local 200", rec.Code)
 		}
@@ -395,18 +389,18 @@ VALUES ('CVE-2024-0001', 'npm:lodash'), ('CVE-2024-0001', 'pkg:npm/lodash@4.17.2
 		defer core.Close()
 		env := supplyLiveEnv(db.roleDSN(reader, "auto"), nil)
 		env[api.SupplyChainComputeEnvVar] = ""
-		b, _ := bootRetireLane(t, core.URL, env)
+		b, _ := bootRetireLane(t, env)
 		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), supplyChainReadPoolCloser) {
 			t.Fatal("flag off opened the reader pool")
 		}
-		for i, target := range []string{
+		for _, target := range []string{
 			"/api/v0/supply-chain/advisories?limit=10",
 			"/api/v0/supply-chain/advisories/evidence?limit=10&cve_id=CVE-2024-0001",
 			"/api/v0/supply-chain/vulnerabilities/CVE-2024-0001",
 		} {
 			got := bootScannerIdentical(b.handler, "key", target, "")
-			if got.Code != http.StatusOK || got.Body.String() != `{"relayed":true}` || coreHits.Load() != int64(i+1) {
-				t.Errorf("OFF %s = %d %s with core hits %d, want the core forward", target, got.Code, got.Body.String(), coreHits.Load())
+			if got.Code != http.StatusServiceUnavailable || !strings.Contains(got.Body.String(), "unconfigured") || coreHits.Load() != 0 {
+				t.Errorf("OFF %s = %d %s with core hits %d, want fail-closed 503 unconfigured / 0", target, got.Code, got.Body.String(), coreHits.Load())
 			}
 		}
 	})

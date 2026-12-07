@@ -81,8 +81,6 @@ func TestCollectorFailuresAcknowledgeLaneRefusesSharedLogin(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
 			getenv := func(k string) string {
 				for _, f := range tc.flags {
 					if k == f {
@@ -91,7 +89,7 @@ func TestCollectorFailuresAcknowledgeLaneRefusesSharedLogin(t *testing.T) {
 				}
 				return tc.vars[k]
 			}
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			rt := passingRuntime(t, srv, getenv)
 			err := applyAdminMutationLanes(srv, getenv, adminMutationWirers, rt.deps(), rt.log)
 			if err == nil {

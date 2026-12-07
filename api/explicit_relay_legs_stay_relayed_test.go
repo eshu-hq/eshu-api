@@ -52,7 +52,7 @@ func TestExplicitRelayLegsStayRelayed(t *testing.T) {
 
 	for _, leg := range legs {
 		t.Run(leg.name, func(t *testing.T) {
-			serve := func(bearer string) (*stubCore, map[string]map[string]map[string]uint64) {
+			serve := func(bearer string) (*stubCore, *httptest.ResponseRecorder, map[string]map[string]map[string]uint64) {
 				core := &stubCore{status: http.StatusOK, body: `{"data":[],"error":null,"truth":null}`}
 				mux := http.NewServeMux()
 				mux.Handle("/", core.handler())
@@ -60,46 +60,45 @@ func TestExplicitRelayLegsStayRelayed(t *testing.T) {
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
-				srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+				srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, leg.build(bearer))
-				return core, tel.snapshot().dispatches
+				return core, rec, tel.snapshot().dispatches
 			}
 
-			core, dispatches := serve("foreign")
-			if core.hits != 1 {
-				t.Errorf("foreign-bearer leg %q reached the core %d times, want exactly 1 (explicit relay)", leg.name, core.hits)
+			core, foreignRec, dispatches := serve("foreign")
+			if core.hits != 0 {
+				t.Errorf("foreign-bearer leg %q reached core %d times, want 0 (zero core relay)", leg.name, core.hits)
 			}
-			foundRelay := false
+			if foreignRec.Code != http.StatusUnauthorized {
+				t.Errorf("foreign-bearer leg %q status = %d, want fail-closed 401", leg.name, foreignRec.Code)
+			}
 			for family, lanes := range dispatches {
-				if lanes[viaNative] != nil {
-					t.Errorf("family %q files a native lane row for the foreign-bearer leg, want relay only", family)
+				if lanes[viaNative] != nil || lanes[viaRelay] != nil {
+					t.Errorf("family %q filed unexpected lanes %v for foreign bearer", family, lanes)
 				}
-				if lanes[viaRelay] != nil {
-					foundRelay = true
-				}
-			}
-			if !foundRelay {
-				t.Errorf("dispatches = %v, want a relay lane row for the foreign-bearer leg", dispatches)
 			}
 
-			sharedCore, sharedDispatches := serve(skeletonTestKey)
-			if sharedCore.hits != 1 {
-				t.Errorf("shared-key leg %q reached the core %d times, want exactly 1 (native lane reads core directly)", leg.name, sharedCore.hits)
+			sharedCore, sharedRec, sharedDispatches := serve(skeletonTestKey)
+			if sharedCore.hits != 0 {
+				t.Errorf("shared-key leg %q reached core %d times, want 0 (zero core relay)", leg.name, sharedCore.hits)
+			}
+			if sharedRec.Code != http.StatusServiceUnavailable {
+				t.Errorf("shared-key leg %q status = %d, want fail-closed 503", leg.name, sharedRec.Code)
 			}
 			foundNative := false
 			for family, lanes := range sharedDispatches {
 				if lanes[viaRelay] != nil {
-					t.Errorf("family %q files a relay lane row for the shared-key leg, want native only", family)
+					t.Errorf("family %q files a relay lane row for %q, want no relay", family, leg.name)
 				}
 				if lanes[viaNative] != nil {
 					foundNative = true
 				}
 			}
 			if !foundNative {
-				t.Errorf("dispatches = %v, want a native lane row for the shared-key leg", sharedDispatches)
+				t.Errorf("dispatches = %v, want a native lane row for shared-key leg %q", sharedDispatches, leg.name)
 			}
 		})
 	}

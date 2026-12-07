@@ -3,10 +3,7 @@
 
 package api
 
-import (
-	"crypto/subtle"
-	"net/http"
-)
+import "net/http"
 
 // signInPolicyRoute is the single native-dispatch route of the
 // SignInPolicyMutations family (terminated writer): the admin sign-in
@@ -54,12 +51,6 @@ func (s *Server) signInPolicyWriteThrough(w http.ResponseWriter, r *http.Request
 // is configured, so the native route can never dereference an
 // unconfigured origin.
 func (s *Server) signInPolicyWriteThroughAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	// The family authorizer judgment counts on both branches, so the
 	// unreachable deny branch stays observable from dest signals. A deny
 	// never dispatches: it files the denied outcome on the native lane.
@@ -76,7 +67,9 @@ func (s *Server) signInPolicyWriteThroughAs(w http.ResponseWriter, r *http.Reque
 	if tel := s.telemetry; tel != nil {
 		tel.observeAuthorizer(family, decisionAllow)
 	}
-	forwardToCore(s, w, r, viaNative)
+	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+		"eshu-api: local compute lane is not configured")
 }
 
 // authorizeSignInPolicyAdmin reports whether an identity carrying
@@ -105,51 +98,5 @@ func authorizeSignInPolicyAdmin(allScopes bool) bool {
 // api/signinpolicy_admin_terminate.go): one trust root, one
 // credential matrix for the family's authed legs.
 func (s *Server) signInPolicyWriterGate(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.unifiedAuth {
-			s.serveUnifiedGate(w, r, next)
-			return
-		}
-		if s.apiKey == "" {
-			WriteUnauthorized(w, r)
-			return
-		}
-		if got, ok := bearerKey(r); ok {
-			if subtle.ConstantTimeCompare([]byte(got), []byte(s.apiKey)) == 1 {
-				next.ServeHTTP(w, r)
-				return
-			}
-			// A non-key Bearer [REDACTED] a foreign credential class (scoped
-			// token, OIDC): relay explicitly so core judges it.
-			s.signInPolicyRelayExplicit(w, r)
-			return
-		}
-		if hasLeafBSessionCookie(r) {
-			// A session-cookie-shaped Cookie without a Bearer [REDACTED] a
-			// browser-session caller: relay explicitly so core judges
-			// it. Junk cookies fall through to the standing 401 below.
-			s.signInPolicyRelayExplicit(w, r)
-			return
-		}
-		WriteUnauthorized(w, r)
-	})
-}
-
-// signInPolicyRelayExplicit forwards one family call carrying an
-// unresolvable credential class to the same core route and relays
-// core bytes untouched on the relay lane. The instrumented middleware
-// files the lane from the record, so the gate flips the record lane
-// before forwarding; direct (uninstrumented) calls already carry the
-// relay lane through forwardToCore.
-func (s *Server) signInPolicyRelayExplicit(w http.ResponseWriter, r *http.Request) {
-	if rec := dispatchNote(r); rec != nil {
-		rec.via = viaRelay
-	}
-	if s.core == nil {
-		s.dispatchOutcome(r, viaRelay, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	forwardToCore(s, w, r, viaRelay)
+	return s.requireAuthGate(next)
 }

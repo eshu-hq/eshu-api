@@ -43,9 +43,7 @@ func guardProofRig(t *testing.T, mount func(*http.ServeMux, coreserve.AdminMutat
 		return mount(mux, deps)
 	}
 	t.Cleanup(func() { mountWorkflowRetireUnclaimed = prev })
-	core := screamingCore(t)
-	t.Cleanup(core.Close)
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	return srv, passingRuntime(t, srv, laneEnv(nil)), &connects
 }
 

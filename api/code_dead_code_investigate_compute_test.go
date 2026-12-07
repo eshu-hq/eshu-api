@@ -87,7 +87,7 @@ func TestDeadCodeInvestigateOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	handler, db := deadCodeInvestigateComputeScriptedHandler(t, nil)
-	_, production, core, counter := deadCodeInvestigateComputeServer(t, handler, nil)
+	_, production, core := deadCodeInvestigateComputeServer(t, handler, nil)
 	wantStatements := deadCodeInvestigateComputeCanonicalStatements(t)
 	for _, tc := range []struct {
 		target, accept string
@@ -112,7 +112,6 @@ func TestDeadCodeInvestigateOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "dead-code investigate ON success")
 
 	slash := serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath+"/", deadCodeInvestigateComputeCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
@@ -126,26 +125,23 @@ func TestDeadCodeInvestigateOnServesLocally(t *testing.T) {
 func TestDeadCodeInvestigateOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
-	handler, db := deadCodeInvestigateComputeScriptedHandler(t, nil)
-	srv, production, core, counter := deadCodeInvestigateComputeServer(t, handler, nil)
+	handler, _ := deadCodeInvestigateComputeScriptedHandler(t, nil)
+	srv, production, core := deadCodeInvestigateComputeServer(t, handler, nil)
 	srv.WithDeadCodeInvestigateCompute(false)
 
 	off := serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath, deadCodeInvestigateComputeCanonicalBody, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || db.queries.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, statements %d; want 1, 1, 0", core.hits, counter.Calls(), db.queries.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithDeadCodeInvestigateCompute(true)
-	if on := serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath, deadCodeInvestigateComputeCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath, deadCodeInvestigateComputeCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithDeadCodeInvestigateCompute(false)
 	back := serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath, deadCodeInvestigateComputeCanonicalBody, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
 		t.Errorf("rollback = %d %q (core hits %d), want the OFF answer again", back.Code, back.Body.String(), core.hits)
 	}
 }
@@ -157,7 +153,7 @@ func TestDeadCodeInvestigateOffRollbackRelaysByteForByte(t *testing.T) {
 func TestDeadCodeInvestigateOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := deadCodeInvestigateComputeServer(t, nil, nil)
+	_, production, core := deadCodeInvestigateComputeServer(t, nil, nil)
 	rec := serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath, deadCodeInvestigateComputeCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -167,7 +163,7 @@ func TestDeadCodeInvestigateOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 
 	failing, _ := deadCodeInvestigateComputeScriptedHandler(t, errDeadCodeInvestigateComputeProbe)
-	_, production, core, _ = deadCodeInvestigateComputeServer(t, failing, nil)
+	_, production, core = deadCodeInvestigateComputeServer(t, failing, nil)
 	rec = serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath, deadCodeInvestigateComputeCanonicalBody, "")
 	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), `"dead-code investigation scan failed"`) || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("failing store = %d %q Retry-After %q, want core's fixed-message 500", rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
@@ -192,7 +188,7 @@ func TestDeadCodeInvestigateOnCoreOrder(t *testing.T) {
 		{"mistyped language", `{"language":123}`},
 	} {
 		handler, db := deadCodeInvestigateComputeScriptedHandler(t, nil)
-		_, production, core, counter := deadCodeInvestigateComputeServer(t, handler, nil)
+		_, production, core := deadCodeInvestigateComputeServer(t, handler, nil)
 		want := deadCodeInvestigateComputeReferenceAnswer(t, tc.body, "", nil)
 		rec := serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath, tc.body, "")
 		if rec.Code != http.StatusBadRequest || rec.Body.String() != want.Body.String() {
@@ -201,7 +197,6 @@ func TestDeadCodeInvestigateOnCoreOrder(t *testing.T) {
 		if db.queries.Load() != 0 || core.hits != 0 {
 			t.Errorf("%s: statements %d core hits %d, want 0 and 0", tc.name, db.queries.Load(), core.hits)
 		}
-		counter.AssertZero(t, tc.name)
 	}
 }
 
@@ -216,7 +211,7 @@ func TestDeadCodeInvestigateBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := deadCodeInvestigateComputeServer(t, silent, tel)
+	srv, _, core := deadCodeInvestigateComputeServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := deadCodeInvestigateComputeRequest(deadCodeInvestigatePath, deadCodeInvestigateComputeCanonicalBody, "").WithContext(ctx)
@@ -245,7 +240,7 @@ func TestDeadCodeInvestigateBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestDeadCodeInvestigateUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := deadCodeInvestigateComputeServer(t, nil, nil)
+	_, production, _ := deadCodeInvestigateComputeServer(t, nil, nil)
 	rec := serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath, deadCodeInvestigateComputeCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -262,7 +257,7 @@ func TestDeadCodeInvestigateDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := deadCodeInvestigateComputeScriptedHandler(t, nil)
-	srv, _, core, _ := deadCodeInvestigateComputeServer(t, handler, nil)
+	srv, _, core := deadCodeInvestigateComputeServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveDeadCodeInvestigateLocalAs(rec, deadCodeInvestigateComputeRequest(deadCodeInvestigatePath, deadCodeInvestigateComputeCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), deadCodeFamilyDenyMessage) {
@@ -297,7 +292,7 @@ func TestDeadCodeInvestigateOnCatalogDivergence(t *testing.T) {
 		{"name selector", `{"language":"go","repo_id":"my-repo"}`, `"repository selector lookup failed"`},
 	} {
 		handler, _ := deadCodeInvestigateComputeScriptedHandler(t, nil)
-		_, production, core, counter := deadCodeInvestigateComputeServer(t, handler, nil)
+		_, production, core := deadCodeInvestigateComputeServer(t, handler, nil)
 		want := deadCodeInvestigateComputeReferenceAnswer(t, tc.body, "", nil)
 		if want.Code != http.StatusInternalServerError {
 			t.Fatalf("%s: reference = %d %q, want core's 500", tc.name, want.Code, want.Body.String())
@@ -312,7 +307,6 @@ func TestDeadCodeInvestigateOnCatalogDivergence(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", tc.name, core.hits)
 		}
-		counter.AssertZero(t, tc.name)
 	}
 }
 
@@ -324,7 +318,7 @@ func TestDeadCodeInvestigateFlagOffIdentical(t *testing.T) {
 	t.Parallel()
 
 	handler, _ := deadCodeInvestigateComputeScriptedHandler(t, nil)
-	srv, production, core, _ := deadCodeInvestigateComputeServer(t, handler, nil)
+	srv, production, _ := deadCodeInvestigateComputeServer(t, handler, nil)
 	srv.WithDeadCodeInvestigateCompute(false)
 
 	for _, tc := range []struct {
@@ -335,8 +329,8 @@ func TestDeadCodeInvestigateFlagOffIdentical(t *testing.T) {
 		{"malformed", `{"language":`, ""},
 	} {
 		rec := serveDeadCodeInvestigateCompute(production, deadCodeInvestigatePath, tc.body, tc.accept)
-		if rec.Code != http.StatusOK || rec.Body.String() != core.body {
-			t.Errorf("%s: OFF = %d %q, want the relayed core 200 %q", tc.name, rec.Code, rec.Body.String(), core.body)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s: OFF = %d %q, want fail-closed local 503", tc.name, rec.Code, rec.Body.String())
 		}
 	}
 }

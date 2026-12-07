@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 )
 
@@ -84,11 +83,11 @@ func TestFreshnessTerminatedMatchesRelayByteForByte(t *testing.T) {
 						return req
 					}
 
-					nativeSrv := NewServer(nativeUpstream.URL, skeletonTestKey)
+					nativeSrv := NewServer(skeletonTestKey)
 					nativeRec := httptest.NewRecorder()
 					nativeSrv.Handler(DefaultV0Sunset).ServeHTTP(nativeRec, build(route))
 
-					relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+					relaySrv := NewServer(skeletonTestKey)
 					relayRec := httptest.NewRecorder()
 					// The relay side crosses the same middleware chain
 					// the router builds for the generic proxy
@@ -147,16 +146,16 @@ func TestFreshnessFilterQueriesForwarded(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			rec := httptest.NewRecorder()
 			srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, target))
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d %q, want fail-closed 503", rec.Code, rec.Body.String())
 			}
-			want := strings.SplitN(target, "?", 2)[1]
-			if core.lastQuery != want {
-				t.Errorf("upstream query = %q, want the filter query %q forwarded intact", core.lastQuery, want)
+			assertBackendUnavailable(t, rec)
+			if core.hits != 0 {
+				t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 			}
 		})
 	}

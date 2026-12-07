@@ -90,7 +90,7 @@ func codeCallChainCompareLaneHandler(t *testing.T, graph *callChainCompareGraph)
 // production handler behind the registered code-graph wave (gate
 // plus per-entry terminal). A nil handler leaves the lane
 // unconfigured.
-func codeCallChainCompareServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func codeCallChainCompareServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -100,12 +100,11 @@ func codeCallChainCompareServer(t *testing.T, handler http.Handler, tel *Telemet
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeCallChainCompareCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeCallChainCompareCompute(true)
 	if handler != nil {
 		srv.WithCodeCallChainCompareHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // codeCallChainCompareReferenceAnswer is what the pinned coreserve
@@ -205,7 +204,7 @@ func TestCodeCallChainCompareOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	graph := callChainCompareSingleHop()
-	_, lane, core, counter := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), nil)
+	_, lane, core := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), nil)
 	for _, tc := range []struct {
 		target, accept string
 	}{
@@ -229,7 +228,6 @@ func TestCodeCallChainCompareOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "compare ON success")
 
 	slash := httptest.NewRecorder()
 	lane.ServeHTTP(slash, codeFlowCfgRequest(codeCallChainComparePath+"/", codeCallChainCompareCanonicalBody, ""))
@@ -244,29 +242,26 @@ func TestCodeCallChainCompareOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	graph := callChainCompareSingleHop()
-	srv, lane, core, counter := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), nil)
+	srv, lane, core := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), nil)
 	srv.WithCodeCallChainCompareCompute(false)
 
 	off := httptest.NewRecorder()
 	lane.ServeHTTP(off, codeFlowCfgRequest(codeCallChainComparePath, codeCallChainCompareCanonicalBody, ""))
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || graph.runs.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, graph statements %d; want 1, 1, 0", core.hits, counter.Calls(), graph.runs.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeCallChainCompareCompute(true)
 	on := httptest.NewRecorder()
 	lane.ServeHTTP(on, codeFlowCfgRequest(codeCallChainComparePath, codeCallChainCompareCanonicalBody, ""))
-	if on.Code != http.StatusOK || core.hits != 1 {
+	if on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeCallChainCompareCompute(false)
 	back := httptest.NewRecorder()
 	lane.ServeHTTP(back, codeFlowCfgRequest(codeCallChainComparePath, codeCallChainCompareCanonicalBody, ""))
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || graph.runs.Load() != 1 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.runs.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, graph statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.runs.Load())
 	}
 }
@@ -278,7 +273,7 @@ func TestCodeCallChainCompareOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeCallChainCompareOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, lane, core, _ := codeCallChainCompareServer(t, nil, nil)
+	_, lane, core := codeCallChainCompareServer(t, nil, nil)
 	rec := httptest.NewRecorder()
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallChainComparePath, codeCallChainCompareCanonicalBody, ""))
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
@@ -310,7 +305,7 @@ func TestCodeCallChainCompareNilContentServesDegraded(t *testing.T) {
 	t.Parallel()
 
 	graph := callChainCompareSingleHop()
-	_, lane, _, _ := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), nil)
+	_, lane, _ := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), nil)
 	before := graph.runs.Load()
 	rec := httptest.NewRecorder()
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallChainComparePath, codeCallChainCompareCanonicalBody, EnvelopeMIME))
@@ -330,7 +325,7 @@ func TestCodeCallChainCompareGraphErrorStaysLocal(t *testing.T) {
 	t.Parallel()
 
 	graph := &callChainCompareGraph{err: errors.New("compare probe: backend exploded")}
-	_, lane, core, counter := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), nil)
+	_, lane, core := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), nil)
 	rec := httptest.NewRecorder()
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallChainComparePath, codeCallChainCompareCanonicalBody, EnvelopeMIME))
 
@@ -353,7 +348,6 @@ func TestCodeCallChainCompareGraphErrorStaysLocal(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("graph error: core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "compare graph error")
 }
 
 // TestCodeCallChainCompareOnCoreOrder pins the non-canonical 400
@@ -370,7 +364,7 @@ func TestCodeCallChainCompareOnCoreOrder(t *testing.T) {
 		{"name selector", `{"start":"wrapper","end":"helper","repo_id":"repository:r_payments","max_depth":4,"max_paths":5}`},
 	} {
 		graph := callChainCompareSingleHop()
-		_, lane, core, counter := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), nil)
+		_, lane, core := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), nil)
 		laneBefore := graph.runs.Load()
 		rec := httptest.NewRecorder()
 		lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallChainComparePath, tc.body, ""))
@@ -385,7 +379,6 @@ func TestCodeCallChainCompareOnCoreOrder(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits %d, want 0", tc.name, core.hits)
 		}
-		counter.AssertZero(t, tc.name)
 	}
 }
 
@@ -397,7 +390,7 @@ func TestCodeCallChainCompareBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeCallChainCompareServer(t, silent, tel)
+	srv, _, core := codeCallChainCompareServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeFlowCfgRequest(codeCallChainComparePath, codeCallChainCompareCanonicalBody, "").WithContext(ctx)
@@ -430,7 +423,7 @@ func TestCodeCallChainCompareBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeCallChainCompareUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, lane, _, _ := codeCallChainCompareServer(t, nil, nil)
+	_, lane, _ := codeCallChainCompareServer(t, nil, nil)
 	rec := httptest.NewRecorder()
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallChainComparePath, codeCallChainCompareCanonicalBody, ""))
 	if rec.Code != http.StatusServiceUnavailable {
@@ -455,7 +448,7 @@ func TestCodeCallChainCompareDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	graph := callChainCompareSingleHop()
-	srv, _, core, _ := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), nil)
+	srv, _, core := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeCallChainCompareLocalAs(rec, codeFlowCfgRequest(codeCallChainComparePath, codeCallChainCompareCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeGraphFamilyDenyMessage) {
@@ -473,7 +466,7 @@ func TestCodeCallChainCompareOnFilesLocalOutcome(t *testing.T) {
 
 	graph := callChainCompareSingleHop()
 	tel := NewTelemetry(nil)
-	_, lane, _, _ := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), tel)
+	_, lane, _ := codeCallChainCompareServer(t, codeCallChainCompareLaneHandler(t, graph), tel)
 	rec := httptest.NewRecorder()
 	lane.ServeHTTP(rec, codeFlowCfgRequest(codeCallChainComparePath, codeCallChainCompareCanonicalBody, ""))
 	if rec.Code != http.StatusOK {

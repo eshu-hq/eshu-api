@@ -3,9 +3,7 @@
 
 package api
 
-import (
-	"net/http"
-)
+import "net/http"
 
 // Admin recovery mutation native-dispatch routes (tier C-c2): the four
 // admin recovery mutation routes from the in-tree AdminHandler.Mount at
@@ -91,17 +89,14 @@ func (s *Server) recoveryWriteThrough(w http.ResponseWriter, r *http.Request) {
 // is configured, so the native routes can never dereference an
 // unconfigured origin.
 func (s *Server) recoveryWriteThroughAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	if s.core == nil {
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	if !authorizeRecoveryAdmin(allScopes) {
 		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
 			"all-scopes operator authorization is required")
 		return
 	}
-	forwardToCore(s, w, r, viaNative)
+	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+		"eshu-api: local compute lane is not configured")
 }
 
 // authorizeRecoveryAdmin reports whether an identity carrying

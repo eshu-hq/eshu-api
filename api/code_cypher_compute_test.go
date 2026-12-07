@@ -110,7 +110,7 @@ func codeCypherScriptedHandler(t *testing.T, run func(ctx context.Context, cyphe
 // codeCypherServer builds a server with the cypher lane ON over
 // handler, a live stub core, and a counting transport. A nil
 // handler leaves the lane unconfigured.
-func codeCypherServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func codeCypherServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -120,12 +120,11 @@ func codeCypherServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Serv
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeCypherCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeCypherCompute(true)
 	if handler != nil {
 		srv.WithCodeCypherHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // serveCodeCypher sends one shared-key POST through handler,
@@ -227,7 +226,7 @@ func TestCodeCypherOnServesLocally(t *testing.T) {
 		return codeCypherSuccessRows(), nil
 	}
 	handler, graph := codeCypherScriptedHandler(t, success)
-	_, production, core, counter := codeCypherServer(t, handler, nil)
+	_, production, core := codeCypherServer(t, handler, nil)
 	for _, tc := range []struct {
 		target, accept string
 	}{
@@ -270,7 +269,6 @@ func TestCodeCypherOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "cypher ON success")
 }
 
 // TestCodeCypherOffRollbackRelaysByteForByte pins the OFF lane and
@@ -283,35 +281,30 @@ func TestCodeCypherOffRollbackRelaysByteForByte(t *testing.T) {
 		return codeCypherSuccessRows(), nil
 	}
 	handler, graph := codeCypherScriptedHandler(t, success)
-	srv, production, core, counter := codeCypherServer(t, handler, nil)
+	srv, production, core := codeCypherServer(t, handler, nil)
 	srv.WithCodeCypherCompute(false)
 
 	off := serveCodeCypher(production, codeCypherComputePath, codeCypherQueryBodies[0], "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || graph.calls.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, graph calls %d; want 1, 1, 0", core.hits, counter.Calls(), graph.calls.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeCypherCompute(true)
-	if on := serveCodeCypher(production, codeCypherComputePath, codeCypherQueryBodies[0], ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveCodeCypher(production, codeCypherComputePath, codeCypherQueryBodies[0], ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeCypherCompute(false)
 	back := serveCodeCypher(production, codeCypherComputePath, codeCypherQueryBodies[0], "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || graph.calls.Load() != 1 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.calls.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, graph calls %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.calls.Load())
 	}
 
-	// Visualize stays on its terminated forward with the flag ON
-	// (its own lane lands in #398): relayed core bytes, one new
-	// core hit, zero graph calls.
+	// Visualize stays fail-closed local 503 when only Cypher is ON.
 	srv.WithCodeCypherCompute(true)
 	vis := serveCodeCypher(production, codeCypherVisualizePath, codeCypherVisualizeBodies[0], "")
-	if vis.Code != off.Code || vis.Body.String() != core.body || core.hits != 3 || graph.calls.Load() != 1 {
-		t.Errorf("visualize ON = %d %q (core hits %d, graph calls %d), want the relayed core 200", vis.Code, vis.Body.String(), core.hits, graph.calls.Load())
+	if vis.Code != http.StatusServiceUnavailable || !strings.Contains(vis.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.calls.Load() != 1 {
+		t.Errorf("visualize ON = %d %q (core hits %d, graph calls %d), want fail-closed local 503", vis.Code, vis.Body.String(), core.hits, graph.calls.Load())
 	}
 }
 
@@ -331,7 +324,7 @@ func TestCodeCypherWriteRejectedParity(t *testing.T) {
 		_, _ = protest(ctx, cypher, params)
 		return nil, nil
 	})
-	_, production, core, counter := codeCypherServer(t, handler, nil)
+	_, production, core := codeCypherServer(t, handler, nil)
 	for _, accept := range []string{"", EnvelopeMIME} {
 		want := codeCypherReferenceAnswer(t, codeCypherMutationBody, accept, protest)
 		if want.Code != http.StatusBadRequest {
@@ -345,7 +338,6 @@ func TestCodeCypherWriteRejectedParity(t *testing.T) {
 	if graph.calls.Load() != 0 || core.hits != 0 {
 		t.Errorf("graph calls %d core hits %d, want 0 and 0", graph.calls.Load(), core.hits)
 	}
-	counter.AssertZero(t, "cypher write rejection")
 }
 
 // TestCodeCypherOnUnconfiguredFailsClosed pins the unconfigured
@@ -355,7 +347,7 @@ func TestCodeCypherWriteRejectedParity(t *testing.T) {
 func TestCodeCypherOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := codeCypherServer(t, nil, nil)
+	_, production, core := codeCypherServer(t, nil, nil)
 	rec := serveCodeCypher(production, codeCypherComputePath, codeCypherQueryBodies[0], "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -390,14 +382,13 @@ func TestCodeCypherProofRead(t *testing.T) {
 		t.Fatalf("runner: %v", err)
 	}
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithCodeCypherCompute(true).
 		WithCodeCypherHandler(codeCypherBuild(t, runner))
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "cypher local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeCypherComputePath, Credential: "valid", Body: codeCypherQueryBodies[0]}},
@@ -423,7 +414,7 @@ func TestCodeCypherBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeCypherServer(t, silent, tel)
+	srv, _, core := codeCypherServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeCypherAuthedPost(codeCypherComputePath, codeCypherQueryBodies[0], "")
@@ -457,7 +448,7 @@ func TestCodeCypherBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeCypherUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := codeCypherServer(t, nil, nil)
+	_, production, _ := codeCypherServer(t, nil, nil)
 	rec := serveCodeCypher(production, codeCypherComputePath, codeCypherQueryBodies[0], "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -481,7 +472,7 @@ func TestCodeCypherDenyBranch(t *testing.T) {
 		return codeCypherSuccessRows(), nil
 	}
 	handler, graph := codeCypherScriptedHandler(t, success)
-	srv, _, core, _ := codeCypherServer(t, handler, nil)
+	srv, _, core := codeCypherServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeCypherLocalAs(rec, codeCypherAuthedPost(codeCypherComputePath, codeCypherQueryBodies[0], ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeCypherFamilyDenyMessage) {

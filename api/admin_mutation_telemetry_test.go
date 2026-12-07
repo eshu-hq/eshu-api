@@ -183,7 +183,7 @@ func TestAdminMutationDirectCallFilesDispatch(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	rec := httptest.NewRecorder()
 	srv.serveAdminMutationLocal(rec, httptest.NewRequest(http.MethodPost, "/api/v0/admin/reindex", nil), AdminMutationReindex)
 	if rec.Code != http.StatusServiceUnavailable {
@@ -193,7 +193,7 @@ func TestAdminMutationDirectCallFilesDispatch(t *testing.T) {
 		t.Fatalf("admin native local_503 = %d, want 1", got)
 	}
 
-	silent := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(nil)
+	silent := NewServer(skeletonTestKey).WithTelemetry(nil)
 	rec = httptest.NewRecorder()
 	silent.serveAdminMutationLocal(rec, httptest.NewRequest(http.MethodPost, "/api/v0/admin/reindex", nil), AdminMutationReindex)
 	if rec.Code != http.StatusServiceUnavailable {

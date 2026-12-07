@@ -43,7 +43,7 @@ func TestApplyRepositoriesComputeOffReadsOnlyTheFlag(t *testing.T) {
 		readerCalls++
 		return nil, nil, nil
 	}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyRepositoriesCompute(srv, env.get, "key", graph, source, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF: err = %v", err)
 	}
@@ -73,7 +73,7 @@ func TestApplyRepositoriesComputeNoEnforcementStaysUnmounted(t *testing.T) {
 	get := bootEnv(repositoriesEnv(nil))
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	if err := applyRepositoriesCompute(srv, get, "", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with the lane unmounted", err)
 	}
@@ -93,7 +93,7 @@ func TestApplyRepositoriesComputeRefusesInvalidGraphConfig(t *testing.T) {
 
 	get := bootEnv(repositoriesEnv(map[string]string{graphread.EnvDatabase: "system"}))
 	graph := newGraphReadRuntime(&boot{}, get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyRepositoriesCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), api.RepositoriesComputeEnvVar) || strings.Contains(err.Error(), "pw") {
 		t.Fatalf("err = %v, want a refusal under the repositories flag without the password", err)
@@ -110,7 +110,7 @@ func TestApplyRepositoriesComputeGraphAbsentBootsNotReady(t *testing.T) {
 	get := bootEnv(map[string]string{api.RepositoriesComputeEnvVar: "1"})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyRepositoriesCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with the lane not-ready", err)
 	}
@@ -133,7 +133,7 @@ func TestApplyRepositoriesComputeWiresGraphReady(t *testing.T) {
 	get := bootEnv(repositoriesEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyRepositoriesCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
 	}
@@ -159,7 +159,7 @@ func TestApplyRepositoriesComputeWiresDBReadyFromReader(t *testing.T) {
 	get := bootEnv(repositoriesEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	ready := (&countingRepositoriesSource{reader: &repositoriesReader{DB: pool}}).source
 	if err := applyRepositoriesCompute(srv, get, "key", graph, ready, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
@@ -185,7 +185,7 @@ func TestApplyRepositoriesComputeReaderMissingKeepsGraphReady(t *testing.T) {
 	get := bootEnv(repositoriesEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	missing := (&countingRepositoriesSource{missing: []string{"reader pool (ESHU_API_REPOSITORIES_READ_DSN)"}}).source
 	if err := applyRepositoriesCompute(srv, get, "key", graph, missing, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with the PG legs unconfigured", err)
@@ -209,7 +209,7 @@ func TestApplyRepositoriesComputeReaderErrorRefusesBoot(t *testing.T) {
 
 	get := bootEnv(repositoriesEnv(nil))
 	graph := newGraphReadRuntime(&boot{}, get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	broken := (&countingRepositoriesSource{err: errRepositoriesSeamBoom}).source
 	err := applyRepositoriesCompute(srv, get, "key", graph, broken, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), api.RepositoriesComputeEnvVar) {
@@ -239,8 +239,7 @@ func TestApplyRepositoriesComputeCatalogFlagAlone(t *testing.T) {
 	get := bootEnv(catalogEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	core, hits := countingCore(t)
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	ready := (&countingRepositoriesSource{reader: &repositoriesReader{DB: pool}}).source
 	if err := applyRepositoriesCompute(srv, get, "key", graph, ready, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
@@ -263,21 +262,17 @@ func TestApplyRepositoriesComputeCatalogFlagAlone(t *testing.T) {
 		}
 	}
 
-	// Behavioral dispatch check: dropping WithCatalogCompute(catalogOn)
-	// would relay /api/v0/catalog to core; dropping WithRepositoriesLibrary,
+	// Behavioral dispatch check: dropping WithRepositoriesLibrary,
 	// WithRepositoriesGraphReady, or WithRepositoriesDBReady would stop at
 	// the seam's "not configured" 503 instead of reaching the wired mux.
 	catRec := bootServeSupply(srv, "key", "/api/v0/catalog")
 	catBody := catRec.Body.String()
-	if hits.Load() != 0 || strings.Contains(catBody, `"relayed":true`) {
-		t.Fatalf("GET /api/v0/catalog hit core (code=%d hits=%d body=%q); want local lane", catRec.Code, hits.Load(), catBody)
-	}
 	if strings.Contains(catBody, "not configured") || catRec.Code != http.StatusServiceUnavailable || !strings.Contains(catBody, "graph temporarily unavailable") {
 		t.Fatalf("GET /api/v0/catalog = %d body=%q; want wired coreserve mux graph-unavailable 503 (not seam not-configured 503)", catRec.Code, catBody)
 	}
 	repoRec := bootServeSupply(srv, "key", "/api/v0/repositories")
-	if repoRec.Code != http.StatusOK || !strings.Contains(repoRec.Body.String(), `"relayed":true`) || hits.Load() != 1 {
-		t.Fatalf("GET /api/v0/repositories = %d hits=%d body=%q; want relay to core (1 hit)", repoRec.Code, hits.Load(), repoRec.Body.String())
+	if repoRec.Code != http.StatusServiceUnavailable || !strings.Contains(repoRec.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("GET /api/v0/repositories = %d body=%q; want local unconfigured 503", repoRec.Code, repoRec.Body.String())
 	}
 }
 
@@ -293,8 +288,7 @@ func TestApplyRepositoriesComputeBothFlagsOn(t *testing.T) {
 	get := bootEnv(repositoriesEnv(map[string]string{api.CatalogComputeEnvVar: "1"}))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	core, hits := countingCore(t)
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	ready := (&countingRepositoriesSource{reader: &repositoriesReader{DB: pool}}).source
 	if err := applyRepositoriesCompute(srv, get, "key", graph, ready, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
@@ -312,9 +306,6 @@ func TestApplyRepositoriesComputeBothFlagsOn(t *testing.T) {
 	for _, target := range []string{"/api/v0/catalog", "/api/v0/repositories"} {
 		rec := bootServeSupply(srv, "key", target)
 		body := rec.Body.String()
-		if hits.Load() != 0 || strings.Contains(body, `"relayed":true`) {
-			t.Fatalf("GET %s hit core (code=%d hits=%d body=%q); want local lane", target, rec.Code, hits.Load(), body)
-		}
 		if strings.Contains(body, "not configured") || rec.Code != http.StatusServiceUnavailable || !strings.Contains(body, "graph temporarily unavailable") {
 			t.Fatalf("GET %s = %d body=%q; want wired coreserve mux graph-unavailable 503 (not seam not-configured 503)", target, rec.Code, body)
 		}
@@ -347,26 +338,20 @@ func TestApplyRepositoriesComputeFlagDispatchMatrix(t *testing.T) {
 				api.CatalogComputeEnvVar:      tc.catalogFlag,
 			})
 			graph := newGraphReadRuntime(&boot{}, get)
-			core, hits := countingCore(t)
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			if err := applyRepositoriesCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 				t.Fatalf("applyRepositoriesCompute: %v", err)
 			}
 
-			var wantHits int64
 			catRec := bootServeSupply(srv, "key", "/api/v0/catalog")
 			if tc.wantCatLocal {
 				if catRec.Code != http.StatusServiceUnavailable || !strings.Contains(catRec.Body.String(), "eshu-api: catalog compute is not configured") {
 					t.Errorf("catalog = %d %q, want local catalog 503", catRec.Code, catRec.Body.String())
 				}
 			} else {
-				wantHits++
-				if catRec.Code != http.StatusOK || !strings.Contains(catRec.Body.String(), `"relayed":true`) {
-					t.Errorf("catalog = %d %q, want core relay 200", catRec.Code, catRec.Body.String())
+				if catRec.Code != http.StatusServiceUnavailable || !strings.Contains(catRec.Body.String(), "eshu-api: local compute lane is not configured") {
+					t.Errorf("catalog OFF = %d %q, want local unconfigured 503", catRec.Code, catRec.Body.String())
 				}
-			}
-			if hits.Load() != wantHits {
-				t.Errorf("after catalog: core hits = %d, want %d", hits.Load(), wantHits)
 			}
 
 			repoRec := bootServeSupply(srv, "key", "/api/v0/repositories")
@@ -375,13 +360,9 @@ func TestApplyRepositoriesComputeFlagDispatchMatrix(t *testing.T) {
 					t.Errorf("repositories = %d %q, want local repositories 503", repoRec.Code, repoRec.Body.String())
 				}
 			} else {
-				wantHits++
-				if repoRec.Code != http.StatusOK || !strings.Contains(repoRec.Body.String(), `"relayed":true`) {
-					t.Errorf("repositories = %d %q, want core relay 200", repoRec.Code, repoRec.Body.String())
+				if repoRec.Code != http.StatusServiceUnavailable || !strings.Contains(repoRec.Body.String(), "eshu-api: local compute lane is not configured") {
+					t.Errorf("repositories OFF = %d %q, want local unconfigured 503", repoRec.Code, repoRec.Body.String())
 				}
-			}
-			if hits.Load() != wantHits {
-				t.Errorf("after repositories: core hits = %d, want %d", hits.Load(), wantHits)
 			}
 		})
 	}
@@ -398,7 +379,7 @@ func TestApplyRepositoriesComputeCatalogFlagEdgeCases(t *testing.T) {
 		get := bootEnv(catalogEnv(nil))
 		graph := newGraphReadRuntime(&boot{}, get)
 		var logs bytes.Buffer
-		srv := api.NewServer("http://core.invalid", "")
+		srv := api.NewServer("")
 		if err := applyRepositoriesCompute(srv, get, "", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 			t.Fatalf("err = %v", err)
 		}
@@ -414,7 +395,7 @@ func TestApplyRepositoriesComputeCatalogFlagEdgeCases(t *testing.T) {
 		t.Parallel()
 		get := bootEnv(catalogEnv(map[string]string{graphread.EnvDatabase: "system"}))
 		graph := newGraphReadRuntime(&boot{}, get)
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		err := applyRepositoriesCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		if err == nil || !strings.Contains(err.Error(), api.CatalogComputeEnvVar) || strings.Contains(err.Error(), "pw") {
 			t.Fatalf("err = %v, want refusal under catalog flag without password", err)
@@ -426,7 +407,7 @@ func TestApplyRepositoriesComputeCatalogFlagEdgeCases(t *testing.T) {
 		get := bootEnv(map[string]string{api.CatalogComputeEnvVar: "1"})
 		graph := newGraphReadRuntime(&boot{}, get)
 		var logs bytes.Buffer
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		if err := applyRepositoriesCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 			t.Fatalf("err = %v", err)
 		}
@@ -439,7 +420,7 @@ func TestApplyRepositoriesComputeCatalogFlagEdgeCases(t *testing.T) {
 		t.Parallel()
 		get := bootEnv(catalogEnv(nil))
 		graph := newGraphReadRuntime(&boot{}, get)
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		broken := (&countingRepositoriesSource{err: errRepositoriesSeamBoom}).source
 		err := applyRepositoriesCompute(srv, get, "key", graph, broken, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		if err == nil || !strings.Contains(err.Error(), api.CatalogComputeEnvVar) {

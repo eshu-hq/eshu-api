@@ -305,18 +305,17 @@ func terraformDriftSeededMux(t testing.TB, fake *terraformDriftFakeDB) http.Hand
 	return terraformDriftMux(t, terraformDriftSQLDB(t, fake))
 }
 
-func terraformDriftServer(t testing.TB, library http.Handler, dbReady, graphReady bool) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func terraformDriftServer(t testing.TB, library http.Handler, dbReady, graphReady bool) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithFindingsFlags(FindingsFlags{TerraformDrift: true}).
 		WithFindingsLibrary(library).WithFindingsDBReady(dbReady).WithFindingsGraphReady(graphReady)
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 func terraformDriftRequest(target, accept, body string, headers map[string]string) *http.Request {
@@ -446,7 +445,7 @@ func assertTerraformDriftOKBody(t *testing.T, name, accept string, in terraformD
 
 func runTerraformDriftDifferential(t *testing.T, label string, library http.Handler, inputs []terraformDriftInput) {
 	t.Helper()
-	srv, handler, _, onCounter := terraformDriftServer(t, library, true, false)
+	srv, handler, _ := terraformDriftServer(t, library, true, false)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -457,7 +456,7 @@ func runTerraformDriftDifferential(t *testing.T, label string, library http.Hand
 	})
 	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).WithFindingsLibrary(library).WithFindingsDBReady(true)
+	fwd := NewServer(skeletonTestKey).WithFindingsLibrary(library).WithFindingsDBReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 
 	for _, in := range inputs {
@@ -469,18 +468,16 @@ func runTerraformDriftDifferential(t *testing.T, label string, library http.Hand
 			assertRepositoriesParity(t, name+"/standalone", got, want)
 
 			fwd.WithFindingsFlags(FindingsFlags{})
-			before := coreHits.callCount()
 			off := serveTerraformDrift(fwdHandler, in.target, accept, in.body, nil)
-			if hits := coreHits.callCount(); hits != before+1 {
-				t.Errorf("%s: OFF leg core-origin hits %d -> %d, want +1 forward", name, before, hits)
+			if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", name, off.Code, off.Body.String())
 			}
 			fwd.WithFindingsFlags(FindingsFlags{TerraformDrift: true})
 			on := serveTerraformDrift(fwdHandler, in.target, accept, in.body, nil)
-			if hits := coreHits.callCount() - (before + 1); hits != 0 {
-				t.Errorf("%s: ON leg core-origin hits = %d, want 0", name, hits)
+			if hits := coreHits.callCount(); hits != 0 {
+				t.Errorf("%s: core-origin hits = %d, want 0", name, hits)
 			}
-			assertRepositoriesParity(t, name+"/off-forward", on, off)
+			assertRepositoriesParity(t, name+"/re-enabled", on, want)
 		}
 	}
-	onCounter.AssertZero(t, "terraform drift differential "+label)
 }

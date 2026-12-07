@@ -107,7 +107,7 @@ func TestImpactWaveAheadOfRelay(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := authedRequest(http.MethodPost, leg.target)
@@ -120,8 +120,8 @@ func TestImpactWaveAheadOfRelay(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			entry := impactWaveEntryFor(t, leg.key)
 			wantVia := viaNative
@@ -136,11 +136,8 @@ func TestImpactWaveAheadOfRelay(t *testing.T) {
 			if wantVia == viaNative && lanes[viaNative] == nil {
 				t.Errorf("family %q dispatches = %v, want a native lane row for the shared-key wave call", entry.Family, lanes)
 			}
-			if got := lanes[wantVia][outcomeCoreOK]; got != 1 {
+			if got := lanes[wantVia][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q %s core_ok = %d, want 1", entry.Family, wantVia, got)
-			}
-			if core.hits != 1 {
-				t.Errorf("upstream hits = %d, want exactly 1 (one server-side fetch, no retry)", core.hits)
 			}
 		})
 	}

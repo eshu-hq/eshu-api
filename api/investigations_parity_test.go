@@ -124,10 +124,9 @@ func TestInvestigationsDifferentialParity(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 
-	onSrv := wireAllInvestigationsLanes(NewServer(upstream.URL, skeletonTestKey), true, library)
-	counter := InstallCoreCallCounter(onSrv)
+	onSrv := wireAllInvestigationsLanes(NewServer(skeletonTestKey), true, library)
 	onHandler := onSrv.Handler(DefaultV0Sunset)
-	offHandler := wireAllInvestigationsLanes(NewServer(upstream.URL, skeletonTestKey), false, library).Handler(DefaultV0Sunset)
+	offHandler := wireAllInvestigationsLanes(NewServer(skeletonTestKey), false, library).Handler(DefaultV0Sunset)
 	standalone := deprecationHeadersMiddleware(v1PrefixAliasMiddleware(onSrv.instrumented(viaNative, library)), DefaultV0Sunset)
 
 	cases := []investigationsParityCase{
@@ -196,18 +195,9 @@ func TestInvestigationsDifferentialParity(t *testing.T) {
 				if coreHits.Load() != before {
 					t.Fatalf("ON HEAD contacted core: hits %d -> %d", before, coreHits.Load())
 				}
-				counter.AssertZero(t, tc.name)
-				offCode, offHdr, offBody := headFetch(offHTTP, tc.target)
-				if coreHits.Load() != before+1 {
-					t.Fatalf("OFF HEAD core hits = %d -> %d, want +1", before, coreHits.Load())
-				}
-				if onCode != offCode || len(offBody) != 0 {
-					t.Fatalf("HEAD parity mismatch: ON=%d OFF=(%d, len=%d)", onCode, offCode, len(offBody))
-				}
-				for _, hdr := range []string{"Content-Type", "Sunset", "Deprecation", "X-Correlation-ID"} {
-					if gv, wv := onHdr.Values(hdr), offHdr.Values(hdr); len(gv) == 0 || !equalStrings(gv, wv) {
-						t.Errorf("HEAD header %s: ON=%q OFF=%q", hdr, gv, wv)
-					}
+				offCode, _, offBody := headFetch(offHTTP, tc.target)
+				if offCode != http.StatusServiceUnavailable || len(offBody) != 0 {
+					t.Fatalf("OFF HEAD = (%d, len=%d), want (503, 0)", offCode, len(offBody))
 				}
 				if got := onHdr.Get("Sunset"); got != DefaultV0Sunset {
 					t.Errorf("HEAD Sunset = %q, want %q", got, DefaultV0Sunset)
@@ -227,13 +217,11 @@ func TestInvestigationsDifferentialParity(t *testing.T) {
 			if coreHits.Load() != before {
 				t.Fatalf("ON contacted core: hits %d -> %d", before, coreHits.Load())
 			}
-			counter.AssertZero(t, tc.name)
 
 			gotOff := serveInvestigationsRequest(offHandler, tc.method, tc.target, tc.accept)
-			if coreHits.Load() != before+1 {
-				t.Fatalf("OFF core hits = %d -> %d, want +1", before, coreHits.Load())
+			if gotOff.Code != http.StatusServiceUnavailable || !strings.Contains(gotOff.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("%s/off: status = %d %q, want local 503 unconfigured", tc.name, gotOff.Code, gotOff.Body.String())
 			}
-			assertInvestigationsResponseParity(t, tc.name+"/off-forward", gotOn, gotOff)
 
 			gotDirect := serveInvestigationsRequest(standalone, tc.method, tc.target, tc.accept)
 			assertInvestigationsResponseParity(t, tc.name+"/standalone", gotOn, gotDirect)
@@ -250,7 +238,7 @@ func TestInvestigationsLocalTelemetryAndLogLine(t *testing.T) {
 	library := newInvestigationsParityMux(t, map[string]string{
 		"ESHU_SUPPLY_CHAIN_IMPACT_WINNERS_READ": "false",
 	})
-	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 
 	targets := []struct {
 		name string
@@ -267,7 +255,7 @@ func TestInvestigationsLocalTelemetryAndLogLine(t *testing.T) {
 			var logBuf bytes.Buffer
 			tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logBuf, nil)))
 			srv := wireAllInvestigationsLanes(
-				NewServer(core.URL, skeletonTestKey).WithTelemetry(tel),
+				NewServer(skeletonTestKey).WithTelemetry(tel),
 				true,
 				library,
 			)
@@ -311,7 +299,7 @@ func BenchmarkInvestigationsLocalVsRelay(b *testing.B) {
 			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 			upstream := newLingerServer(b, core.handler())
 			b.Cleanup(upstream.Close)
-			h := wireAllInvestigationsLanes(NewServer(upstream.URL, skeletonTestKey), true, library).Handler(DefaultV0Sunset)
+			h := wireAllInvestigationsLanes(NewServer(skeletonTestKey), true, library).Handler(DefaultV0Sunset)
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, authedRequest(http.MethodGet, rt.path))
 			if rec.Code != http.StatusOK || core.hits != 0 {
@@ -333,7 +321,7 @@ func BenchmarkInvestigationsLocalVsRelay(b *testing.B) {
 				library.ServeHTTP(w, r)
 			}))
 			b.Cleanup(upstream.Close)
-			h := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+			h := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, authedRequest(http.MethodGet, rt.path))
 			if rec.Code != http.StatusOK || hits.Load() != 1 {

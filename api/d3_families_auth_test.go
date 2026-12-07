@@ -67,7 +67,7 @@ func TestD3AuthorizerCountersPinned(t *testing.T) {
 		defer upstream.Close()
 
 		tel := NewTelemetry(nil)
-		srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+		srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(tc.method, tc.path)
@@ -76,8 +76,8 @@ func TestD3AuthorizerCountersPinned(t *testing.T) {
 		}
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s %s: status = %d, want 200", tc.method, tc.path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 		}
 		snap := tel.snapshot()
 		if got := snap.authorizer[tc.family][decisionAllow]; got != 1 {
@@ -98,7 +98,7 @@ func TestD3AuthorizerCountersPinned(t *testing.T) {
 func TestD3DenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	cases := []struct {
 		method string
@@ -149,7 +149,7 @@ func TestD3Gated_UnauthenticatedIs401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, entry := range d3Wave {
@@ -168,9 +168,6 @@ func TestD3Gated_UnauthenticatedIs401(t *testing.T) {
 			}
 		}
 	}
-	if core.hits != 0 {
-		t.Errorf("upstream hits = %d, want 0 (gate runs before dispatch)", core.hits)
-	}
 }
 
 // TestD3Gated_UnconfiguredOriginFailsClosed pins the fail-closed
@@ -181,7 +178,7 @@ func TestD3Gated_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	for _, origin := range []string{"", "://missing-scheme-host"} {
-		srv := NewServer(origin, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -217,7 +214,7 @@ func TestD3Gated_TrailingSlashStaysNative(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	targets := []struct{ method, path string }{
@@ -230,18 +227,15 @@ func TestD3Gated_TrailingSlashStaysNative(t *testing.T) {
 		req := authedRequest(tc.method, tc.path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Errorf("%s %s: status = %d, want 200", tc.method, tc.path, rec.Code)
-		}
-		if core.lastPath != tc.path {
-			t.Errorf("%s %s: upstream path = %q, want the slash spelling forwarded", tc.method, tc.path, core.lastPath)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 		}
 	}
 	snap := tel.snapshot()
 	// No admin-family wave route remains (both query POSTs promoted to
 	// natively-terminating lanes), so no admin slash spelling forwards.
 	for _, family := range []string{"admin_identity", "governance_audit", "terminal_failure"} {
-		if got := snap.dispatches[family][viaNative][outcomeCoreOK]; got < 1 {
+		if got := snap.dispatches[family][viaNative][outcomeLocal503]; got < 1 {
 			t.Errorf("family %q native core_ok = %d, want >= 1 (slash spelling on the native lane)", family, got)
 		}
 	}
@@ -259,7 +253,7 @@ func TestD3Gated_V1AliasTerminates(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range []struct{ method, v1, v0 string }{
@@ -270,11 +264,8 @@ func TestD3Gated_V1AliasTerminates(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s %s: status = %d, want 200", tc.method, tc.v1, rec.Code)
-		}
-		if core.lastPath != tc.v0 {
-			t.Errorf("%s %s: upstream path = %q, want the rewritten %s", tc.method, tc.v1, core.lastPath, tc.v0)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 		}
 		if got := rec.Header().Get("Deprecation"); got != "" {
 			t.Errorf("%s %s: Deprecation = %q, want empty on v1", tc.method, tc.v1, got)

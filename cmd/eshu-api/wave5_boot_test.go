@@ -176,8 +176,8 @@ func TestExistingPostServicesTelemetry(t *testing.T) {
 }
 
 func TestApplyWave5LanesNoopAndG2PureRefusal(t *testing.T) {
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	apiSrv := api.NewServer("https://core:8443", "key")
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	apiSrv := api.NewServer("key")
 	b := &boot{api: apiSrv}
 	if err := srv.applyWave5Lanes(b, apiSrv, nil); err != nil {
 		t.Fatalf("applyWave5Lanes() = %v, want nil", err)

@@ -25,7 +25,7 @@ func TestCodeSecretsOnGateMatrix(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeSecretsScriptedHandler(t, true, []codeSecretsRow{codeSecretsVisibleRow}, nil)
-	_, production, core, _ := codeSecretsServer(t, handler, nil)
+	_, production, core := codeSecretsServer(t, handler, nil)
 	for _, header := range []map[string]string{
 		{"Authorization": "Bearer [REDACTED]"},
 		{"Cookie": "eshu_session=sess_123"},
@@ -37,8 +37,8 @@ func TestCodeSecretsOnGateMatrix(t *testing.T) {
 		rec := httptest.NewRecorder()
 		before := core.hits
 		production.ServeHTTP(rec, req)
-		if core.hits != before+1 || rec.Body.String() != core.body {
-			t.Errorf("%v: core hits +%d body %q, want an explicit relay", header, core.hits-before, rec.Body.String())
+		if rec.Code != http.StatusUnauthorized || core.hits != before {
+			t.Errorf("foreign %v: %d with core hits +%d, want fail-closed 401 (hits==0)", header, rec.Code, core.hits-before)
 		}
 	}
 	for _, cookie := range []string{"", "theme=dark"} {
@@ -66,7 +66,7 @@ func TestCodeSecretsWaveTerminalSelector(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeSecretsScriptedHandler(t, true, []codeSecretsRow{codeSecretsVisibleRow}, nil)
-	srv, production, core, _ := codeSecretsServer(t, handler, nil)
+	srv, production, core := codeSecretsServer(t, handler, nil)
 	found := false
 	for _, entry := range codeSecretsWave {
 		rec := httptest.NewRecorder()
@@ -113,7 +113,7 @@ func TestCodeSecretsBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeSecretsServer(t, silent, tel)
+	srv, _, core := codeSecretsServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeSecretsRequest(codeSecretsPath, codeSecretsCanonicalBody, "").WithContext(ctx)
@@ -167,7 +167,7 @@ func TestCodeSecretsOnFilesLocalOutcome(t *testing.T) {
 
 	tel := NewTelemetry(nil)
 	handler, _ := codeSecretsScriptedHandler(t, true, []codeSecretsRow{codeSecretsVisibleRow}, nil)
-	_, production, _, _ := codeSecretsServer(t, handler, tel)
+	_, production, _ := codeSecretsServer(t, handler, tel)
 	rec := serveCodeSecrets(production, codeSecretsPath, codeSecretsCanonicalBody, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
@@ -188,18 +188,18 @@ func TestCodeSecretsOnFilesLocalOutcome(t *testing.T) {
 func TestCodeSecretsForeignRelayWithoutCoreAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey).WithTelemetry(NewTelemetry(nil)).WithCodeSecretsCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(NewTelemetry(nil)).WithCodeSecretsCompute(true)
 	production := srv.Handler(DefaultV0Sunset)
 	req := httptest.NewRequest(http.MethodPost, codeSecretsPath, strings.NewReader(codeSecretsCanonicalBody))
 	req.Header.Set("Authorization", "Bearer scoped-token-123")
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	production.ServeHTTP(rec, req)
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("coreless relay = %d %q, want the local 503", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("foreign credential without unified auth = %d %q, want 401", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "core origin is not configured") {
-		t.Errorf("coreless relay body = %q, want the no-core message", rec.Body.String())
+	if !strings.Contains(rec.Body.String(), `"reason":"authentication_required"`) {
+		t.Errorf("body = %q, want authentication_required", rec.Body.String())
 	}
 }
 
@@ -208,7 +208,7 @@ func TestCodeSecretsForeignRelayWithoutCoreAnswersLocal503(t *testing.T) {
 func TestCodeSecretsUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := codeSecretsServer(t, nil, nil)
+	_, production, _ := codeSecretsServer(t, nil, nil)
 	rec := serveCodeSecrets(production, codeSecretsPath, codeSecretsCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())

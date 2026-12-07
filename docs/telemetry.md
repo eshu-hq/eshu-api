@@ -1,10 +1,10 @@
 # Destination telemetry (Refs `eshu-hq/eshu#9669`, part of `eshu-hq/eshu#6707`)
 
 Satellite Leaf E. The destination answers the operator question
-"which family, native or relay, denied or 503, core slow or dest slow"
-from its own signals alone: per-family request and dispatch metrics on
-`GET /metrics`, plus one structured log line per dispatch request keyed
-on the correlation ID the auth gate echoes-or-mints.
+"which family, route outcome, denied or 503, and local or readiness
+failure reason" from its own signals alone: per-family request and
+dispatch metrics on `GET /metrics`, plus one structured log line per
+dispatch request keyed on the correlation ID the auth gate echoes-or-mints.
 
 ## Signals
 
@@ -17,10 +17,10 @@ cardinality is bounded by (families x classes x lanes x outcomes).
 | --- | --- | --- |
 | `eshu_api_requests_total` | `family`, `class` (`2xx`–`5xx`, `unknown`) | Which family, and its status mix (gate 401s count here too). |
 | `eshu_api_request_duration_seconds` | `family` | Dest-side latency per family (end to end). |
-| `eshu_api_dispatch_total` | `family`, `via` (`native`, `relay`), `outcome` | Which lane served it, and what happened: `core_ok`, `core_503`, `core_retryable_503`, `local_ok`, `local_error` (local 5xx other than 503, including pre-write contained library panics; post-write panics abort with `http.ErrAbortHandler` and never file `local_error`), `local_503`, `local_retryable_503`, `local_unknown_outcome_503` (an auth-G4 write whose outcome is unknown after the request budget; never `Retry-After`), `denied`. |
-| `eshu_api_core_latency_seconds` | `family`, `via` | Core-side latency. Compare with the request duration to split core-slow from dest-slow. |
-| `eshu_api_authorizer_total` | `family`, `decision` (`allow`, `deny`) | Family authorizer judgments. The deny branch is unreachable in production today (shared key maps to AllScopes), so a `deny` here is the canary for the scoped-resolver day. |
-| `eshu_api_readiness_total` | `result` (`ready`, `not_ready`), `reason` (`none`, `unconfigured`, `connection_refused`, `timeout`, `other`, `draining`) | Readiness probe verdicts. `draining` is filed once the process has begun its graceful drain: the probe answers `503` without dialing the core. Probes never pass through the instrumented chain, so this is the only series that observes them. A `not_ready` here explains the matching `local_503` spell on `/api/*`. |
+| `eshu_api_dispatch_total` | `family`, `via` (`native`, `relay`), `outcome` | Which lane served it, and what happened: `local_ok`, `local_error` (local 5xx other than 503, including pre-write contained library panics; post-write panics abort with `http.ErrAbortHandler` and never file `local_error`), `local_503`, `local_retryable_503`, `local_unknown_outcome_503` (an auth-G4 write whose outcome is unknown after the request budget; never `Retry-After`), `denied`. Mounted routes file under `via="native"`; only the unmounted `/api/` fallback catch-all files `via="relay"` with `outcome="local_503"` (`failure="unconfigured"`). Historical `core_ok`, `core_503`, and `core_retryable_503` constants remain in the closed metric schema for backward compatibility and never emit after P8 deleted the core relay. |
+| `eshu_api_core_latency_seconds` | `family`, `via` | Legacy upstream latency histogram retained for schema compatibility (always observes `0` in P8 standalone zero-relay mode; compare `eshu_api_request_duration_seconds` for local execution duration). |
+| `eshu_api_authorizer_total` | `family`, `decision` (`allow`, `deny`) | Family authorizer judgments across shared-key, scoped-token, OIDC, and session-backed credentials. |
+| `eshu_api_readiness_total` | `result` (`ready`, `not_ready`), `reason` (`none`, `unconfigured`, `connection_refused`, `timeout`, `other`, `draining`) | Readiness probe verdicts. `draining` is filed once the process has begun its graceful drain: the probe answers `503`. When `localReadyCheck` fails (such as the 2 s auth-pool check under unified auth), the error classifies into the closed reason set. Probes never pass through the instrumented chain, so this is the only series that observes them. |
 | `eshu_api_delta_union_checks_total` | `result` (`ok`, `bad_request`, `unconfigured`, `admission_rejected`, `graph_unavailable`, `graph_deadline`, `cap`, `client_canceled`, `failed`) | Delta-union completeness checks answered by the flag-on local lane (`eshu-hq/eshu-api#169`). `admission_rejected` and `graph_unavailable` both answer 503 with `Retry-After: 2`; only this counter and the log line tell them apart. Silent while the flag is off. |
 | `eshu_api_admin_mutation_lane_total` | `operation` (the eleven ops in `api/admin_mutation_lane.go`), `result` (`ok` 2xx, `rejected` 4xx, `failed` any other status or a panicking handler, `unconfigured`) | Admin mutation requests answered by a flag-on local lane (`eshu-hq/eshu-api#497`). `eshu_api_dispatch_total` is keyed by family, and `admin` and `recovery` each hold four mutations, so only this counter names the operation. `unconfigured` means the lane answered the local 503 without running a handler. While every flag is off, `/metrics` shows only its HELP and TYPE lines. |
 | `eshu_api_terminal_failure_reads_total` | `operation` (`collector_failures_query`, `acknowledgements_query`), `result` (`ok`, `bad_request`, `denied`, `unconfigured`, `projection_not_current`, `client_canceled`, `failed`) | Terminal-failure reads answered by a flag-on local lane (`eshu-hq/eshu-api#322` collector failures, `eshu-hq/eshu-api#321` acknowledgements). `unconfigured` covers the unset reader DSN, a reader role whose boot schema probe did not pass, and a standby (503); `projection_not_current` is an enabled instance (#322), or the instance of a hosted-sensitive acknowledgement (#321), whose #11715 projection is not current (fixed 500; compare core's `eshu_dp_collector_instance_projection_not_current_rows` gauge). Silent while the flag is off. |
@@ -28,18 +28,11 @@ cardinality is bounded by (families x classes x lanes x outcomes).
 | `eshu_api_library_panics_total` | `route` (storeless local compute paths in `api/library_panic.go`: `/api/v0/surface-inventory`, `/api/v0/visualizations/derive`, `/api/v0/service/report/compose`, `/api/v0/collector-extraction-readiness`, `/api/v0/collector-extraction-readiness/{family}`, `/api/v0/component-extensions`, `/api/v0/component-extensions/{component_id}/diagnostics`, `/api/v0/answer-quality/score`) | Storeless local compute library panics the local lane contained (`eshu-hq/eshu-api#312`, `#445`, `#442`, `#206`, `#207`, `#210`, `#211`, `#337`). `http.ErrAbortHandler` passes straight through after ending the span cleanly with zero panic telemetry and zero `"exception"` events; any other panic records one error log (`local compute library panicked; contained`, with `route`, `panic_type`, and `stack` as `function file:line` frames, never the panic value) and marks error status on that request's `eshu-api.library.local` span, which wraps every bounded local library call (`30s` budget) and carries closed-table `eshu.library.route`. Pre-write panics answer a fixed 500 error envelope; post-write panics end the span cleanly and abort (`http.ErrAbortHandler`). `internal/otelsdk` uses `sdktrace.WithoutPanicRecording()` so boundary and child spans ending inside a panicking library never record panic-value `"exception"` events. With zero panic traffic, `/metrics` shows only its HELP and TYPE lines. |
 | `eshu_api_audit_drops_total`, `eshu_api_audit_dropped_events_total` | none | Swallowed audit-append failures observed through the Leaf A drop-observer hook. Dest emits no audits today, so these rest at zero until the audit-append port lands. |
 
-Outcome semantics follow the read-transport error rules: a `local_503`
-is synthesized by dest (unconfigured origin, unreachable core,
-unbuildable request) and never carries `Retry-After`; a
-`local_retryable_503` is a dest-side retryable verdict that does carry
-it (the flag-on delta-union lane: graph unavailable or its admission
-cap full; the flag-on admin mutation lane, when a handler's 503
-carries `Retry-After`; the flag-on storeless local compute lane when a library exceeds the `30s` dispatch budget with `Retry-After: 1`; the flag-on compare lane when `CompareHandler` exceeds the `30s` `CompareRequestBudget` before headers are written with `Retry-After: 1`; the flag-on services lane when `coreserve` exceeds the `30s` `ServicesRequestBudget` before headers are written with `Retry-After: 1`; the flag-on replatforming lane when `coreserve` exceeds the `30s` `ReplatformingRequestBudget` before headers are written with `Retry-After: 1`; the flag-on ecosystem lane when `coreserve` exceeds the `30s` `EcosystemRequestBudget` before headers are written with `Retry-After: 1`; the flag-on CI/CD lane when `coreserve` exceeds the `30s` `CICDRequestBudget` before headers are written with `Retry-After: 1`; the flag-on freshness lane when `coreserve` exceeds the `30s` `FreshnessRequestBudget` before headers are written with `Retry-After: 1`; the flag-on Wave 2E relationships lanes (`#433`/`#434`) when `WaveComputeRequestBudget` (`30s`) expires and `relationshipsBudgetWriter` suppresses `coreserve`'s `DeadlineExceeded` `500` so `waveComputeTerminal` answers `503` with `Retry-After: 1`; and the flag-on entities lane when `coreserve` exceeds the `30s` `EntitiesRequestBudget` before headers are written with `Retry-After: 1`); a relayed core
-503 keeps the `Retry-After` the core sent only when the verdict was
-marked retryable (`core_retryable_503` vs `core_503`). A truncated
-mid-body relay keeps the already-sent core status and outcome: the
-caller sees a transport error instead of a clean end (Refs
-eshu-hq/eshu-api#129).
+Outcome semantics record `local_503` whenever a local compute lane is
+off/unconfigured or unready (never carrying `Retry-After`) and
+`local_retryable_503` when a compute lane budget expires before writing
+headers (`Retry-After: 1`). Zero outbound core HTTP relay exists after
+ADR-0002 Phase P8.
 
 Shared non-content local compute panic containment (`api/local_panic.go`,
 `eshu-hq/eshu-api#702`) wraps every non-content, non-storeless local
@@ -56,12 +49,8 @@ Locally synthesized errors carry the closed reason in
 `details.reason`, in both the plain and the negotiated-envelope
 shapes: every local `401` names `authentication_required`, every
 local `403` names `forbidden`, and a local `503 backend_unavailable`
-names `unconfigured` when the origin is not configured and `other`
-otherwise. The relay-lane `503` keeps its own closed set
-(`connection_refused`, `timeout`, `other`, `unconfigured`; Refs
-eshu-hq/eshu-api#129), and relayed core bytes never gain a `details`
-field — dest only annotates errors it owns (Refs
-eshu-hq/eshu-api#130).
+names `unconfigured` when a compute lane is unconfigured and `other`
+otherwise.
 
 ## OTEL tail (compute flag on)
 
@@ -298,8 +287,9 @@ The remaining 13 Unit 1A default-OFF dark-compute route seams
 `poolbudget` terms — nine storeless lanes open no backends, `images`
 reuses `graphread.QueryRunner` under `"images graph read"`, and
 `workloads` lazily reuses `b.servicesReader` + `graphread.QueryRunner`)
-and record standard `via="native"` / `via="relay"` dispatch and
-authorizer metrics at `waveComputeTerminal`. The Wave 2
+and record standard `via="native"` dispatch and
+authorizer metrics at `waveComputeTerminal` (flag-OFF fallback delegates
+locally and fails closed with `outcome="local_503"`, zero core relay). The Wave 2
 semantic evidence lanes (`ESHU_API_SEMANTIC_CODE_HINTS_COMPUTE` for
 `#274` and `ESHU_API_SEMANTIC_DOCUMENTATION_OBSERVATIONS_COMPUTE` for
 `#275`, `cmd/eshu-api/semantic_boot.go`, family `semantic`) are wired
@@ -311,8 +301,8 @@ lane's OTEL providers or builds `otel_providers` once alongside
 then reuses `existingWaveTelemetry`, including `b.findingsReader.tel`,
 after reader readiness), recording `via="native"`
 (`local_ok`, `local_503`, `local_retryable_503` on 30 s budget expiry,
-`denied`) with `core_latency_ms=0` and `via="relay"` dispatch/authorizer
-metrics at `waveComputeTerminal`. The shared cloud reader pool (`internal/cloudread`,
+`denied`) with `core_latency_ms=0` on `via="native"` at `waveComputeTerminal`
+(flag-OFF fallback fails closed locally with `outcome="local_503"`, zero core relay). The shared cloud reader pool (`internal/cloudread`,
 `ESHU_API_CLOUD_READ_DSN`, opened at most once per boot via
 `cloudLaneRuntime` for Wave 2A cloud routes `#202`, `#203`, `#204`, and
 `#370`) registers as `cloud_read` (store span name `"cloud read"`,
@@ -500,8 +490,9 @@ routes then answer the local `503` and log no WARN per request. The
 library logs a failed store read at ERROR (`admin list ... failed`,
 `admin audit summary failed`, `admin sign-in policy read failed`) with
 the pool's redacted connect error, which names the pool and a closed
-reason, never a host or role. The three provider-config reads keep the
-core relay and its signals.
+reason, never a host or role. The three provider-config reads serve
+through the auth-G6c local compute lane (or fail closed locally with
+`503 backend_unavailable` and `outcome="local_503"` when unconfigured).
 
 The auth-G4 session and token lifecycle routes (`eshu-hq/eshu-api#569`)
 file the same way on the native lane, never a core outcome, with one
@@ -787,13 +778,12 @@ collector or a dropped batch, log `eshu-api otel sdk error` at WARN.
 One `api request` line per dispatch request at info level with
 `method`, `family`, `via`, `status`, `status_class`, `outcome`,
 `failure`, `duration_ms`, `core_latency_ms`, `retry_after`, and
-`correlation_id`. `failure` is the closed relay-failure reason
-(`connection_refused`, `timeout`, `other`, `unconfigured`); it tells a
-dead core apart from a slow one and stays empty on success and on
-lanes that terminate without a relay failure. A mid-copy abort files
-`timeout` or `other` beside the already-filed core outcome. A copy
-failure also emits one `relay body copy failed` error line keyed on
-the same correlation ID.
+`correlation_id`. `failure` is the closed 503 failure reason
+(`connection_refused`, `timeout`, `other`, `unconfigured`); it records
+why an unconfigured fallback lane failed (`unconfigured` on the
+unmounted `/api/` catch-all or disabled compute lanes) or stays empty on
+normal local `2xx`/`4xx`/`500` answers. Zero outbound core relay copy or
+`relay body copy failed` error path remains in P8.
 The flag-on delta-union lane adds one line per check, keyed on the
 same correlation ID. A failure logs `delta-union completeness check
 failed` at error level with `result` (the counter label), `stage`
@@ -984,20 +974,18 @@ graph reads are unconfigured` (error, `missing` names
 The flag-on Terraform config-vs-state drift lane
 (`ESHU_API_TERRAFORM_DRIFT_COMPUTE`: `POST
 /api/v0/terraform/config-state-drift/findings`, `#444`) files `local_ok`,
-`local_503` (missing core origin, missing library, or unready DB),
+`local_503` (missing library or unready DB),
 `local_retryable_503` (budget expiry with nothing written), and `denied`
-on the native lane under family `terraform`, while keeping `w8aReadGate`
-foreign-credential relays on `viaRelay`. Every successful serve emits two
+on the native lane under family `terraform`. Every successful serve emits two
 `findings read` `postgresql/read` spans (count and list), and never reads
 or opens Graph/Neo4j (`graph_ready:false` when `ESHU_API_SECRETS_IAM_COMPUTE`
 and `ESHU_API_IAC_COMPUTE` are off).
 The flag-on AWS runtime-drift findings lane
 (`ESHU_API_AWS_RUNTIME_DRIFT_COMPUTE`: `POST
 /api/v0/aws/runtime-drift/findings`, `#369`) files the same outcomes
-(`local_ok`, `local_503` on missing core origin, missing library, or
-unready DB, `local_retryable_503` on budget expiry with nothing written,
-and `denied`) on the native lane under family `iac`, while keeping
-`w8aReadGate` foreign-credential relays on `viaRelay`. Every successful
+(`local_ok`, `local_503` on missing library or unready DB,
+`local_retryable_503` on budget expiry with nothing written,
+and `denied`) on the native lane under family `iac`. Every successful
 serve emits two `findings read` `postgresql/read` spans (count and list)
 and never reads or opens Graph/Neo4j (`graph_ready:false` when
 `ESHU_API_SECRETS_IAM_COMPUTE` and `ESHU_API_IAC_COMPUTE` are off).
@@ -1008,7 +996,7 @@ trailing-slash twin, which the library 404s like core) adds no log line of its o
 request line files its dispatch outcome under family `semantic_search`
 on the native lane (`local_ok` for non-5xx library answers,
 `local_error` for non-`503` 5xx library answers,
-`local_503` when `s.core == nil`, unconfigured/probe-failed reader, or
+`local_503` for unconfigured/probe-failed reader or
 the provider-profiles block guard, `local_retryable_503` when the 30 s
 request budget expires with nothing written carrying `Retry-After: 1`,
 and `denied` on the family authorizer's deny branch) with
@@ -1035,19 +1023,14 @@ The flag-on work-item evidence (`ESHU_API_WORK_ITEMS_EVIDENCE_COMPUTE`,
 (`ESHU_API_SERVICE_CATALOG_COMPUTE`, `eshu-hq/eshu-api#276`,
 `GET /api/v0/service-catalog/correlations`, family `service_catalog`)
 lanes execute exact `GET`/`HEAD` in the pinned `coreserve` mux for
-shared-key callers (matching Go's `GET` pattern parity with core);
+authenticated callers (matching Go's `GET` pattern parity with core);
 trailing-slash `GET`/`HEAD .../` reach the pinned `coreserve` mux and
 answer `404` matching core's exact-path mount; `GET`/`HEAD` subpaths
 beyond `/` (e.g. `/extra`) answer `404` locally for shared-key callers
-with zero library and zero core contact; foreign credentials (scoped/OIDC
-bearer, browser session cookies) relay to core at `w8bNarrowReadGate`
-(including on `GET`/`HEAD` subpaths beyond `/`) with zero local library
-contact; and non-`GET`/non-`HEAD` methods (`POST`, `PUT`, `OPTIONS`) do
-not match the `GET` pattern on `w8bNarrowWave` and fall through to the
-generic `/api/` core relay (identical to flag-OFF, never invoking the
-local library). On the native lane, dispatch records `local_ok` for
+with zero library contact; and unconfigured or flag-OFF lanes fail closed
+locally with `503 backend_unavailable` (`local_503`). On the native lane, dispatch records `local_ok` for
 non-5xx library answers, `local_error` for non-`503` 5xx library
-answers, `local_503` on missing core origin or unconfigured/unready
+answers, `local_503` on unconfigured/unready
 reader (no `Retry-After`), `local_retryable_503` carrying `Retry-After: 1`
 only when the `30s` request budget expires with nothing written by the
 library (any status written by the pinned library on context deadline, for
@@ -1155,17 +1138,18 @@ adds no metric: the listener is closed by then and nothing would scrape
 it, so the scrapeable drain signal is the readiness `draining` reason. Requests
 cut by a forced drain are recorded by the request telemetry with the status
 their handler had reached (a handler that returned without writing counts as
-200, a relay as `local_503`, a delta-union check as `client_canceled`) because
+200, an unconfigured fallback as `local_503`, a delta-union check as `client_canceled`) because
 the abort happens after that record; the ERROR `drain forced` line carries the
 true count.
 The credential never appears. The correlation ID is the caller's
 `X-Correlation-ID` (or `X-Request-ID`) when supplied, minted otherwise,
 and the dispatch response echoes it back on the `X-Correlation-ID`
 header; probes never carry it. Trace context (`traceparent`,
-`tracestate`) crosses to the core untouched — dest forwards, never
-interprets — and the correlation ID is guaranteed upstream. Dest
-invents no truth levels or error codes: the only synthetic error stays
-the versioned `backend_unavailable` 503.
+`tracestate`) enters local OTEL spans untouched (zero outbound core
+relay exists after ADR-0002 Phase P8), and `X-Correlation-ID` is
+always echoed or minted on the dispatch response. Dest invents no truth
+levels or error codes: the synthetic unconfigured error stays the
+versioned `backend_unavailable` 503.
 
 ## Family table
 
@@ -1191,19 +1175,18 @@ clones (login start and callback GETs, family `github_login`,
 login-start GETs plus the ACS POST, family `saml_login`,
 `via="native"`) plus the setup carve-out (family `setup`,
 `via="native"`: the state GET terminates via the SetupNeeded port
-while the three credential POSTs terminate as writers filing
-native-lane outcomes (dest-local local_503, forwarded legs via the
-shared path) — same lane and outcome vocabulary, extended transport,
-no renames);
-every other family crosses the relay lane until its
-native route lands, and the `via` label tells the two apart. Wave-gated routes that relay explicitly for unresolvable
-identity classes file on `via="relay"` with their wave family, so the
-lane always names who served the bytes. When `ESHU_API_ASK_COMPUTE=1`
-(`eshu-hq/eshu-api#338`, family `ask`), shared-key `POST /api/v0/ask`
-terminates locally on `via="native"` with `core_latency_ms=0`,
-`local_latency_ms` measuring the local Ask execution (both sync JSON and
-SSE streaming through `statusWriter.Unwrap` + `askStatusWriter.Flush`),
-and `outcome="local_ok"` (or `outcome="local_503"` on default-off `503`,
-engine failure `503`, or unconfigured seam; `outcome="local_retryable_503"`
-when a `503` carries `Retry-After`), while foreign credentials still
-relay on `via="relay"`.
+(both setup state GET and the three credential POSTs run locally via
+auth-G5b handlers or fail closed with `local_503` when disabled or
+unconfigured — same lane and outcome vocabulary, extended transport, no
+renames);
+every mounted family runs on `via="native"`, while the unmounted `/api/`
+fallback catch-all files `via="relay"` with `outcome="local_503"` and
+`failure="unconfigured"` (zero core contact). When `ESHU_API_ASK_COMPUTE=1`
+(`eshu-hq/eshu-api#338`, family `ask`), `POST /api/v0/ask` terminates
+locally on `via="native"` with `core_latency_ms=0`, `local_latency_ms`
+measuring local Ask execution (both sync JSON and SSE streaming through
+`statusWriter.Unwrap` + `askStatusWriter.Flush`), and `outcome="local_ok"`
+(or `outcome="local_503"` on default-off `503`, engine failure `503`, or
+unconfigured seam; `outcome="local_retryable_503"` when a `503` carries
+`Retry-After`), while unauthorized or unscoped credentials fail closed
+locally (`401`/`403`) with zero outbound core relay.

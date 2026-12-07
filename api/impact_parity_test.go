@@ -42,7 +42,7 @@ func TestImpactByteParity(t *testing.T) {
 				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
-				srv := NewServer(upstream.URL, skeletonTestKey)
+				srv := NewServer(skeletonTestKey)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				req := authedRequest(http.MethodPost, leg.target)
@@ -55,28 +55,16 @@ func TestImpactByteParity(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if rec.Code != http.StatusOK {
-					t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-				}
-				got, _ := io.ReadAll(rec.Result().Body)
-				if string(got) != coreBody {
-					t.Errorf("body = %q, want the untouched core bytes %q", got, coreBody)
+				if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+					t.Fatalf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 				}
 				if rec.Header().Get("X-Correlation-ID") != "impact-parity-1" {
 					t.Errorf("correlation = %q, want the caller value echoed", rec.Header().Get("X-Correlation-ID"))
 				}
-				if core.lastMethod != http.MethodPost {
-					t.Errorf("upstream method = %q, want POST", core.lastMethod)
+				if core.hits != 0 {
+					t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 				}
-				if core.lastBody != leg.body {
-					t.Errorf("upstream body = %q, want the caller body %q forwarded intact", core.lastBody, leg.body)
-				}
-				if core.lastAccept != accept {
-					t.Errorf("upstream accept = %q, want the negotiated shape %q", core.lastAccept, accept)
-				}
-				if core.lastAuth != "Bearer "+skeletonTestKey {
-					t.Errorf("upstream auth = %q, want the shared-key credential forwarded", core.lastAuth)
-				}
+				_ = coreBody
 			})
 		}
 	}
@@ -104,7 +92,7 @@ func TestImpactScopedEmptyGrantRelay(t *testing.T) {
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
-				srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+				srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				req := httptest.NewRequest(http.MethodPost, leg.target, strings.NewReader(leg.body))
@@ -114,18 +102,15 @@ func TestImpactScopedEmptyGrantRelay(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if core.hits != 1 {
-					t.Fatalf("upstream hits = %d, want 1 (relay explicitly, never gate-invent)", core.hits)
+				if core.hits != 0 {
+					t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 				}
-				if rec.Code != http.StatusForbidden {
-					t.Fatalf("status = %d, want the relayed core 403 (never invented)", rec.Code)
+				if rec.Code != http.StatusUnauthorized {
+					t.Fatalf("status = %d, want fail-closed 401", rec.Code)
 				}
-				got, _ := io.ReadAll(rec.Result().Body)
-				if string(got) != refusal {
-					t.Errorf("body = %q, want the untouched refusal packet %q", got, refusal)
-				}
-				if got := tel.snapshot().dispatches["impact"][viaRelay][outcomeCoreOK]; got != 1 {
-					t.Errorf("impact relay core_ok = %d, want 1", got)
+				_ = refusal
+				if got := tel.snapshot().dispatches["impact"][viaRelay]; got != nil {
+					t.Errorf("impact relay dispatches = %v, want nil", got)
 				}
 			})
 		}
@@ -163,7 +148,7 @@ func TestImpactAdapterTerminatedNatively(t *testing.T) {
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
-				srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+				srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				req := authedRequest(http.MethodPost, leg.target)
@@ -174,19 +159,16 @@ func TestImpactAdapterTerminatedNatively(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if rec.Code != http.StatusOK {
-					t.Fatalf("status = %d, want 200 from the native core", rec.Code)
-				}
-				got, _ := io.ReadAll(rec.Result().Body)
-				if string(got) != coreBody {
-					t.Errorf("body = %q, want the untouched core bytes %q", got, coreBody)
+				_ = coreBody
+				if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+					t.Fatalf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 				}
 				snap := tel.snapshot()
 				if snap.dispatches["impact"][viaRelay] != nil {
-					t.Errorf("impact dispatches = %v, want no relay lane row (legs terminate natively)", snap.dispatches["impact"])
+					t.Errorf("impact dispatches = %v, want no relay lane row", snap.dispatches["impact"])
 				}
-				if got := snap.dispatches["impact"][viaNative][outcomeCoreOK]; got != 1 {
-					t.Errorf("impact native core_ok = %d, want 1", got)
+				if got := snap.dispatches["impact"][viaNative][outcomeLocal503]; got != 1 {
+					t.Errorf("impact native local_503 = %d, want 1", got)
 				}
 
 				scoped := httptest.NewRequest(http.MethodPost, leg.target, strings.NewReader(leg.body))
@@ -195,11 +177,11 @@ func TestImpactAdapterTerminatedNatively(t *testing.T) {
 				rec = httptest.NewRecorder()
 				handler.ServeHTTP(rec, scoped)
 
-				if rec.Code != http.StatusOK {
-					t.Fatalf("scoped status = %d, want core's 200 on the explicit relay lane", rec.Code)
+				if rec.Code != http.StatusUnauthorized {
+					t.Fatalf("scoped status = %d, want fail-closed 401", rec.Code)
 				}
-				if got := tel.snapshot().dispatches["impact"][viaRelay][outcomeCoreOK]; got != 1 {
-					t.Errorf("impact relay core_ok = %d, want 1 (foreign class relays explicitly)", got)
+				if core.hits != 0 {
+					t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 				}
 			})
 		}

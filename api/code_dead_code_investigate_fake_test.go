@@ -131,7 +131,7 @@ func deadCodeInvestigateComputeScriptedHandler(t *testing.T, queryErr error) (ht
 // investigate lane ON over handler, a live stub core, and a
 // counting transport, returning the production handler. A nil
 // handler leaves the lane unconfigured.
-func deadCodeInvestigateComputeServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func deadCodeInvestigateComputeServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -141,12 +141,11 @@ func deadCodeInvestigateComputeServer(t *testing.T, handler http.Handler, tel *T
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithDeadCodeInvestigateCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithDeadCodeInvestigateCompute(true)
 	if handler != nil {
 		srv.WithDeadCodeInvestigateHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // deadCodeInvestigateComputeRequest builds one shared-key

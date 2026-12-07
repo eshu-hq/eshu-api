@@ -25,6 +25,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -257,17 +258,19 @@ func statusScaledFinish(t *testing.T, leg statusScaledLeg, payloadBytes int, loc
 func measureStatusScaled(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, leg statusScaledLeg) {
 	t.Helper()
 
-	core := screamingCore(t)
-	defer core.Close()
-	local, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
+	local, _ := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
 
 	relayCore := httptest.NewServer(reference)
 	defer relayCore.Close()
 	offEnv := statusLiveEnv(db.roleDSN(reader, "auto"), nil)
 	offEnv[api.StatusComputeEnvVar] = ""
-	relay, _ := bootRetireLane(t, relayCore.URL, offEnv)
+	relay, _ := bootRetireLane(t, offEnv)
 	if relay.statusReader.db != nil {
 		t.Fatal("scaled relay arm opened the reader pool with the flag off")
+	}
+	offRec := bootScannerIdentical(relay.handler, "key", leg.target, "")
+	if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), "unconfigured") {
+		t.Fatalf("scaled flag-off = %d %q, want fail-closed 503 unconfigured", offRec.Code, offRec.Body.String())
 	}
 
 	serve := func(h http.Handler) (time.Duration, *httptest.ResponseRecorder) {
@@ -285,7 +288,7 @@ func measureStatusScaled(t *testing.T, db *retireLiveDB, reader liveRole, refere
 	for _, arm := range []struct {
 		name string
 		h    http.Handler
-	}{{"local", local.handler}, {"relay", relay.handler}} {
+	}{{"local", local.handler}, {"reference", reference}} {
 		for i := 0; i < statusScaledWarmups; i++ {
 			_, rec := serve(arm.h)
 			if rec.Code != http.StatusOK || scrubbedStatusBody(t, rec.Body.String()) != scrubbedStatusBody(t, want.Body.String()) {
@@ -298,7 +301,7 @@ func measureStatusScaled(t *testing.T, db *retireLiveDB, reader liveRole, refere
 	arms := []struct {
 		h       http.Handler
 		samples *[]time.Duration
-	}{{local.handler, &localSamples}, {relay.handler, &relaySamples}}
+	}{{local.handler, &localSamples}, {reference, &relaySamples}}
 	for round := 0; round < statusScaledRounds; round++ {
 		order := []int{0, 1}
 		if round%2 == 1 {
@@ -336,9 +339,7 @@ func measureStatusScaledFreshBoot(t *testing.T, db *retireLiveDB, reader liveRol
 		t.Fatalf("scaled reference = %d %q, want 200", want.Code, want.Body.String())
 	}
 	serveLocal := func() (time.Duration, *httptest.ResponseRecorder) {
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
+		b, _ := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
 		// Warm this boot's reader pool with one untimed sibling
 		// serve: production runs one long-lived pool, and the
 		// collectors leg's boundary is warm-pool on both arms —
@@ -352,17 +353,19 @@ func measureStatusScaledFreshBoot(t *testing.T, db *retireLiveDB, reader liveRol
 		rec := bootScannerIdentical(b.handler, "key", leg.target, "")
 		return time.Since(start), rec
 	}
+	offEnv := statusLiveEnv(db.roleDSN(reader, "auto"), nil)
+	offEnv[api.StatusComputeEnvVar] = ""
+	offBoot, _ := bootRetireLane(t, offEnv)
+	if offBoot.statusReader.db != nil {
+		t.Fatal("scaled flag-off boot opened the reader pool with the flag off")
+	}
+	if offRec := bootScannerIdentical(offBoot.handler, "key", leg.target, ""); offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), "unconfigured") {
+		t.Fatalf("scaled fresh-boot flag-off = %d %q, want fail-closed 503 unconfigured", offRec.Code, offRec.Body.String())
+	}
 	serveRelay := func() (time.Duration, *httptest.ResponseRecorder) {
-		relayCore := httptest.NewServer(supplyReferenceMux(t, ownerDB, nil))
-		defer relayCore.Close()
-		offEnv := statusLiveEnv(db.roleDSN(reader, "auto"), nil)
-		offEnv[api.StatusComputeEnvVar] = ""
-		b, _ := bootRetireLane(t, relayCore.URL, offEnv)
-		if b.statusReader.db != nil {
-			t.Fatal("scaled relay arm opened the reader pool with the flag off")
-		}
+		ref := supplyReferenceMux(t, ownerDB, nil)
 		start := time.Now()
-		rec := bootScannerIdentical(b.handler, "key", leg.target, "")
+		rec := bootScannerIdentical(ref, "key", leg.target, "")
 		return time.Since(start), rec
 	}
 	for _, arm := range []struct {

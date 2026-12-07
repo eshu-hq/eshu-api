@@ -38,11 +38,10 @@ func TestEcosystemProofRead(t *testing.T) {
 	t.Parallel()
 
 	library := ecosystemSeededMux(t, &ecosystemFake{})
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithEcosystemCompute(true).
 		WithEcosystemLibrary(library).
 		WithEcosystemGraphReady(true)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
@@ -90,7 +89,7 @@ func TestEcosystemProofRead(t *testing.T) {
 			WantStatuses: []int{http.StatusUnauthorized},
 		},
 	}
-	RunProof(t, handler, counter, rec, cases)
+	RunProof(t, handler, rec, cases)
 
 	spans := rec.Snapshot()
 	if len(spans) != 19 {
@@ -113,7 +112,7 @@ func TestEcosystemOnUsesNoDefaultClient(t *testing.T) {
 	t.Cleanup(func() { http.DefaultTransport = original })
 
 	library := ecosystemSeededMux(t, &ecosystemFake{})
-	_, handler, core, counter := ecosystemServer(t, library, true)
+	_, handler, core := ecosystemServer(t, library, true)
 	for _, tc := range []struct{ method, target, body string }{
 		{http.MethodGet, ecosystemOverviewPath, ""},
 		{http.MethodPost, ecosystemGraphSummaryPath, `{}`},
@@ -130,7 +129,6 @@ func TestEcosystemOnUsesNoDefaultClient(t *testing.T) {
 	if core.hits != 0 {
 		t.Fatalf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "ecosystem default transport tripwire")
 }
 
 // TestEcosystemFailClosed503NeverPanics proves the critical nil-graph
@@ -147,10 +145,10 @@ func TestEcosystemFailClosed503NeverPanics(t *testing.T) {
 		{http.MethodPost, ecosystemGraphSummaryPath, `{"repo_id":"repo-1"}`},
 	}
 
-	t.Run("core origin nil", func(t *testing.T) {
+	t.Run("standalone serves without core origin", func(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(nil)
-		srv := NewServer("", skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
 			WithEcosystemCompute(true).
 			WithEcosystemLibrary(&countingLibrary{body: `{"ok":true}`}).
@@ -158,19 +156,19 @@ func TestEcosystemFailClosed503NeverPanics(t *testing.T) {
 		handler := srv.Handler(DefaultV0Sunset)
 		for _, p := range probes {
 			rec := serveEcosystem(handler, p.method, p.target, p.body, "", nil)
-			if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-				t.Errorf("%s %s: %d Retry-After=%q %q, want 503 no Retry-After", p.method, p.target, rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
+			if rec.Code != http.StatusOK {
+				t.Errorf("%s %s: %d %q, want 200", p.method, p.target, rec.Code, rec.Body.String())
 			}
 		}
-		if got := tel.snapshot().dispatches["infra"][viaNative][outcomeLocal503]; got != uint64(len(probes)) {
-			t.Errorf("infra outcomeLocal503 = %d, want %d", got, len(probes))
+		if got := tel.snapshot().dispatches["infra"][viaNative][outcomeLocalOK]; got != uint64(len(probes)) {
+			t.Errorf("infra outcomeLocalOK = %d, want %d", got, len(probes))
 		}
 	})
 
 	t.Run("library nil", func(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(nil)
-		srv, _, core, counter := ecosystemServer(t, nil, true)
+		srv, _, core := ecosystemServer(t, nil, true)
 		srv.WithTelemetry(tel)
 		handler := srv.Handler(DefaultV0Sunset)
 		for _, p := range probes {
@@ -182,7 +180,6 @@ func TestEcosystemFailClosed503NeverPanics(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "library nil")
 		if got := tel.snapshot().dispatches["infra"][viaNative][outcomeLocal503]; got != uint64(len(probes)) {
 			t.Errorf("infra outcomeLocal503 = %d, want %d", got, len(probes))
 		}
@@ -192,7 +189,7 @@ func TestEcosystemFailClosed503NeverPanics(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(nil)
 		nilGraphMux := ecosystemSeededMux(t, nil)
-		srv, _, core, counter := ecosystemServer(t, nilGraphMux, false)
+		srv, _, core := ecosystemServer(t, nilGraphMux, false)
 		srv.WithTelemetry(tel)
 		handler := srv.Handler(DefaultV0Sunset)
 		for _, p := range probes {
@@ -204,7 +201,6 @@ func TestEcosystemFailClosed503NeverPanics(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "graphReady false")
 		if got := tel.snapshot().dispatches["infra"][viaNative][outcomeLocal503]; got != uint64(len(probes)) {
 			t.Errorf("infra outcomeLocal503 = %d, want %d", got, len(probes))
 		}
@@ -228,7 +224,7 @@ func TestEcosystemAuthMatrix(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
 		tel := NewTelemetry(nil)
-		srv, _, core, _ := ecosystemServer(t, library, true)
+		srv, _, core := ecosystemServer(t, library, true)
 		srv.WithTelemetry(tel)
 		handler := srv.Handler(DefaultV0Sunset)
 
@@ -254,20 +250,15 @@ func TestEcosystemAuthMatrix(t *testing.T) {
 		}
 		for _, rt := range routes {
 			for name, hdrs := range foreignCreds {
-				beforeCore := core.hits
 				beforeLib := library.callCount()
 				rec := serveEcosystem(handler, rt.method, rt.target, rt.body, "", hdrs)
-				if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-					t.Errorf("%s %s (%s) = %d %q, want relayed 200", rt.method, rt.target, name, rec.Code, rec.Body.String())
-				}
-				if core.hits != beforeCore+1 || library.callCount() != beforeLib {
-					t.Errorf("%s %s (%s): core %d->%d lib %d->%d, want +1 core 0 lib", rt.method, rt.target, name, beforeCore, core.hits, beforeLib, library.callCount())
+				if rec.Code != http.StatusUnauthorized || core.hits != 0 || library.callCount() != beforeLib {
+					t.Errorf("%s %s (%s) = %d core=%d lib %d->%d, want 401 zero core/lib", rt.method, rt.target, name, rec.Code, core.hits, beforeLib, library.callCount())
 				}
 			}
 		}
-		wantRelay := uint64(len(routes) * len(foreignCreds))
-		if got := tel.snapshot().dispatches["infra"][viaRelay][outcomeCoreOK]; got != wantRelay {
-			t.Errorf("infra viaRelay core_ok = %d, want %d", got, wantRelay)
+		if got := tel.snapshot().dispatches["infra"][viaRelay][outcomeCoreOK]; got != 0 {
+			t.Errorf("infra viaRelay core_ok = %d, want 0", got)
 		}
 
 		for _, rt := range routes {
@@ -275,10 +266,9 @@ func TestEcosystemAuthMatrix(t *testing.T) {
 				"no credential": {"X-None": "1"},
 				"junk cookie":   {"Cookie": "tracking=abc"},
 			} {
-				beforeCore := core.hits
 				beforeLib := library.callCount()
 				rec := serveEcosystem(handler, rt.method, rt.target, rt.body, "", hdrs)
-				if rec.Code != http.StatusUnauthorized || core.hits != beforeCore || library.callCount() != beforeLib {
+				if rec.Code != http.StatusUnauthorized || core.hits != 0 || library.callCount() != beforeLib {
 					t.Errorf("%s %s (%s) = %d (core=%d lib=%d), want local 401 zero core/lib", rt.method, rt.target, name, rec.Code, core.hits, library.callCount())
 				}
 			}
@@ -291,7 +281,7 @@ func TestEcosystemAuthMatrix(t *testing.T) {
 		upstream := newLingerServer(t, core.handler())
 		t.Cleanup(upstream.Close)
 		library := &countingLibrary{body: `{"local":true}`}
-		handler := NewServer(upstream.URL, "").
+		handler := NewServer("").
 			WithEcosystemCompute(true).
 			WithEcosystemLibrary(library).
 			WithEcosystemGraphReady(true).
@@ -311,7 +301,7 @@ func TestEcosystemAuthMatrix(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(nil)
 		library := &countingLibrary{body: `{"local":true}`}
-		srv, _, core, _ := ecosystemServer(t, library, true)
+		srv, _, core := ecosystemServer(t, library, true)
 		srv.WithTelemetry(tel)
 		for _, rt := range routes {
 			rec := httptest.NewRecorder()
@@ -360,7 +350,7 @@ func TestEcosystemFlagAndSiblingInfraRoutesUntouched(t *testing.T) {
 	if EcosystemComputeEnabled(nil) {
 		t.Error("EcosystemComputeEnabled(nil) = true in clean env, want false")
 	}
-	if s := NewServer("http://core.invalid", skeletonTestKey); s.ecosystemRequestBudget() != EcosystemRequestBudget {
+	if s := NewServer(skeletonTestKey); s.ecosystemRequestBudget() != EcosystemRequestBudget {
 		t.Fatalf("default budget = %v, want %v", s.ecosystemRequestBudget(), EcosystemRequestBudget)
 	} else {
 		s.WithEcosystemRequestBudget(5 * time.Second)
@@ -377,7 +367,7 @@ func TestEcosystemFlagAndSiblingInfraRoutesUntouched(t *testing.T) {
 	}
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, _ := ecosystemServer(t, library, true)
+	_, handler, core := ecosystemServer(t, library, true)
 	siblings := 0
 	for _, entry := range d4Wave {
 		if entry.Family != "infra" {
@@ -388,15 +378,14 @@ func TestEcosystemFlagAndSiblingInfraRoutesUntouched(t *testing.T) {
 			continue
 		}
 		siblings++
-		before := core.hits
 		body := ""
 		if entry.Method == http.MethodPost {
 			body = `{}`
 		}
 		rec := serveEcosystem(handler, entry.Method, entry.Path, body, "", nil)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) || core.hits != before+1 || library.callCount() != 0 {
-			t.Errorf("sibling infra %s %s: status=%d core=%d->%d lib=%d, want core forward untouched",
-				entry.Method, entry.Path, rec.Code, before, core.hits, library.callCount())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || library.callCount() != 0 {
+			t.Errorf("sibling infra %s %s: status=%d core=%d lib=%d, want local 503 unconfigured",
+				entry.Method, entry.Path, rec.Code, core.hits, library.callCount())
 		}
 	}
 	if siblings != 7 {

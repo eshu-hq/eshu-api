@@ -159,7 +159,7 @@ func withSemanticV1Rewrite(next http.Handler) http.Handler {
 }
 
 func wireSemanticLocalServer(coreURL string, lib http.Handler, on, ready bool) *Server {
-	return NewServer(coreURL, skeletonTestKey).
+	return NewServer(skeletonTestKey).
 		WithWaveCompute(WaveLaneSemanticCodeHints, on).
 		WithWaveComputeHandler(WaveLaneSemanticCodeHints, lib).
 		WithWaveComputeReady(WaveLaneSemanticCodeHints, ready).
@@ -196,9 +196,8 @@ func TestSemanticCompute_DifferentialParityAndZeroCoreTripwire(t *testing.T) {
 	}))
 	t.Cleanup(offCore.Close)
 
-	offH := NewServer(offCore.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	offH := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	onSrv := wireSemanticLocalServer(offCore.URL, lib, true, true)
-	counter := InstallCoreCallCounter(onSrv)
 	onH := onSrv.Handler(DefaultV0Sunset)
 
 	cases := []struct {
@@ -232,30 +231,18 @@ func TestSemanticCompute_DifferentialParityAndZeroCoreTripwire(t *testing.T) {
 		{"obs_trailing_slash_404", semanticDocsObsPath + "/", http.StatusNotFound, "404 page not found", "", ""},
 	}
 
-	// Capture flag-OFF baseline over live HTTP transport first as positive control.
-	type baselineResp struct {
-		code int
-		ct   string
-		body string
-	}
-	offBaseline := make(map[string]baselineResp, len(cases)*2)
+	// Verify flag-OFF fails closed locally with 503 and zero core calls.
 	for _, tc := range cases {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			resp := serveSemanticReq(offH, tc.target, "Bearer "+skeletonTestKey, accept)
-			if resp.Code != tc.wantStatus {
-				t.Fatalf("flag-OFF baseline %s accept=%q = %d, want %d\nbody=%s", tc.name, accept, resp.Code, tc.wantStatus, resp.Body.String())
-			}
-			offBaseline[tc.name+"|"+accept] = baselineResp{
-				code: resp.Code,
-				ct:   resp.Header().Get("Content-Type"),
-				body: resp.Body.String(),
+			if resp.Code != http.StatusServiceUnavailable || !strings.Contains(resp.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("flag-OFF %s accept=%q = %d, want 503\nbody=%s", tc.name, accept, resp.Code, resp.Body.String())
 			}
 		}
 	}
-	if wantHits := int64(len(cases) * 2); coreForwardHits.Load() != wantHits {
-		t.Fatalf("flag-OFF baseline coreHits = %d, want %d", coreForwardHits.Load(), wantHits)
+	if coreForwardHits.Load() != 0 {
+		t.Fatalf("flag-OFF baseline coreHits = %d, want 0", coreForwardHits.Load())
 	}
-	coreForwardHits.Store(0)
 
 	// Install http.DefaultTransport tripwire before exercising flag-ON local execution.
 	tripwire := &defaultTransportTripwire{}
@@ -267,18 +254,17 @@ func TestSemanticCompute_DifferentialParityAndZeroCoreTripwire(t *testing.T) {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			got := serveSemanticReq(onH, tc.target, "Bearer "+skeletonTestKey, accept)
 			wantDirect := serveSemanticReq(lib, tc.target, "Bearer "+skeletonTestKey, accept)
-			wantOff := offBaseline[tc.name+"|"+accept]
 
-			if got.Code != tc.wantStatus || wantDirect.Code != tc.wantStatus || wantOff.code != tc.wantStatus {
-				t.Fatalf("%s accept=%q status: on=%d direct=%d off=%d want=%d\nbody=%s",
-					tc.name, accept, got.Code, wantDirect.Code, wantOff.code, tc.wantStatus, got.Body.String())
+			if got.Code != tc.wantStatus || wantDirect.Code != tc.wantStatus {
+				t.Fatalf("%s accept=%q status: on=%d direct=%d want=%d\nbody=%s",
+					tc.name, accept, got.Code, wantDirect.Code, tc.wantStatus, got.Body.String())
 			}
-			if got.Body.String() != wantDirect.Body.String() || got.Body.String() != wantOff.body {
-				t.Fatalf("%s accept=%q body mismatch:\non:     %s\ndirect: %s\noff:    %s",
-					tc.name, accept, got.Body.String(), wantDirect.Body.String(), wantOff.body)
+			if got.Body.String() != wantDirect.Body.String() {
+				t.Fatalf("%s accept=%q body mismatch:\non:     %s\ndirect: %s",
+					tc.name, accept, got.Body.String(), wantDirect.Body.String())
 			}
-			if got.Header().Get("Content-Type") != wantDirect.Header().Get("Content-Type") || got.Header().Get("Content-Type") != wantOff.ct {
-				t.Fatalf("%s accept=%q Content-Type = %q, direct = %q, off = %q", tc.name, accept, got.Header().Get("Content-Type"), wantDirect.Header().Get("Content-Type"), wantOff.ct)
+			if got.Header().Get("Content-Type") != wantDirect.Header().Get("Content-Type") {
+				t.Fatalf("%s accept=%q Content-Type = %q, direct = %q", tc.name, accept, got.Header().Get("Content-Type"), wantDirect.Header().Get("Content-Type"))
 			}
 			if !strings.Contains(got.Body.String(), tc.wantSubstr) {
 				t.Errorf("%s accept=%q missing %q in %s", tc.name, accept, tc.wantSubstr, got.Body.String())
@@ -289,7 +275,6 @@ func TestSemanticCompute_DifferentialParityAndZeroCoreTripwire(t *testing.T) {
 		}
 	}
 
-	counter.AssertZero(t, "semantic differential parity")
 	if coreForwardHits.Load() != 0 {
 		t.Fatalf("flag-ON parity hit core %d times, want 0", coreForwardHits.Load())
 	}
@@ -331,7 +316,6 @@ func TestSemanticCompute_AuthMatrixUnreadyErrorsAndFlagOff(t *testing.T) {
 	core, coreHits := newTripwireCore(t, http.StatusAccepted, `{"relayed":true}`)
 
 	srv := wireSemanticLocalServer(core.URL, lib, true, true)
-	counter := InstallCoreCallCounter(srv)
 	h := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range []struct {
@@ -352,7 +336,7 @@ func TestSemanticCompute_AuthMatrixUnreadyErrorsAndFlagOff(t *testing.T) {
 		if junkRec.Code != http.StatusUnauthorized {
 			t.Fatalf("%s junk cookie = %d, want 401", tc.lane, junkRec.Code)
 		}
-		emptyKeySrv := NewServer(core.URL, "").WithWaveCompute(tc.lane, true).WithWaveComputeHandler(tc.lane, lib).WithWaveComputeReady(tc.lane, true)
+		emptyKeySrv := NewServer("").WithWaveCompute(tc.lane, true).WithWaveComputeHandler(tc.lane, lib).WithWaveComputeReady(tc.lane, true)
 		if rec := serveSemanticReq(emptyKeySrv.Handler(DefaultV0Sunset), tc.path, "Bearer "+skeletonTestKey, ""); rec.Code != http.StatusUnauthorized {
 			t.Fatalf("%s empty apiKey = %d, want 401", tc.lane, rec.Code)
 		}
@@ -365,14 +349,14 @@ func TestSemanticCompute_AuthMatrixUnreadyErrorsAndFlagOff(t *testing.T) {
 		}
 
 		// Unready / nil handler fails closed 503 locally (never 501 / empty 200).
-		unreadyH := NewServer(core.URL, skeletonTestKey).WithWaveCompute(tc.lane, true).WithWaveComputeReady(tc.lane, false).Handler(DefaultV0Sunset)
+		unreadyH := NewServer(skeletonTestKey).WithWaveCompute(tc.lane, true).WithWaveComputeReady(tc.lane, false).Handler(DefaultV0Sunset)
 		u503 := serveSemanticReq(unreadyH, tc.path, "Bearer "+skeletonTestKey, "")
 		if u503.Code != http.StatusServiceUnavailable || !strings.Contains(u503.Body.String(), `"reason":"unconfigured"`) {
 			t.Fatalf("%s unready 503 = %d %s", tc.lane, u503.Code, u503.Body.String())
 		}
 
 		// Silent slow handler triggers 503 Retry-After: 1 timeout.
-		slowSrv := NewServer(core.URL, skeletonTestKey).
+		slowSrv := NewServer(skeletonTestKey).
 			WithWaveCompute(tc.lane, true).
 			WithWaveComputeRequestBudget(tc.lane, 15*time.Millisecond).
 			WithWaveComputeReady(tc.lane, true).
@@ -382,7 +366,6 @@ func TestSemanticCompute_AuthMatrixUnreadyErrorsAndFlagOff(t *testing.T) {
 			t.Fatalf("%s timeout 503 = %d Retry-After=%q %s", tc.lane, tRec.Code, tRec.Header().Get("Retry-After"), tRec.Body.String())
 		}
 	}
-	counter.AssertZero(t, "local denials and unready checks")
 	if coreHits.Load() != 0 {
 		t.Fatalf("coreHits = %d, want 0", coreHits.Load())
 	}
@@ -407,7 +390,7 @@ func TestSemanticCompute_AuthMatrixUnreadyErrorsAndFlagOff(t *testing.T) {
 
 	// Stalled DB query expires request budget inside coreserve cleanly, matching standalone coreserve 500 with zero core calls.
 	stallMux := newSemanticTestCoreMux(t, &semanticScriptedWorld{stall: true})
-	stallSrv := NewServer(core.URL, skeletonTestKey).
+	stallSrv := NewServer(skeletonTestKey).
 		WithWaveCompute(WaveLaneSemanticCodeHints, true).
 		WithWaveComputeRequestBudget(WaveLaneSemanticCodeHints, 20*time.Millisecond).
 		WithWaveComputeReady(WaveLaneSemanticCodeHints, true).
@@ -423,23 +406,23 @@ func TestSemanticCompute_AuthMatrixUnreadyErrorsAndFlagOff(t *testing.T) {
 			dbStallRec.Code, dbStallRec.Body.String(), directRec.Code, directRec.Body.String(), coreHits.Load())
 	}
 
-	// Foreign bearer and session cookie relay explicitly to core.
+	// Foreign bearer and session cookie fail closed 401 locally without unified auth.
 	foreignRec := serveSemanticReq(h, semanticCodeHintsPath+"?scope_id=scope-1", "Bearer foreign-scoped-token", "")
-	if foreignRec.Code != http.StatusAccepted || coreHits.Load() != 1 {
-		t.Fatalf("foreign bearer = %d coreHits=%d, want 202/1", foreignRec.Code, coreHits.Load())
+	if foreignRec.Code != http.StatusUnauthorized || coreHits.Load() != 0 {
+		t.Fatalf("foreign bearer = %d coreHits=%d, want 401/0", foreignRec.Code, coreHits.Load())
 	}
 	sessReq := httptest.NewRequest(http.MethodGet, semanticDocsObsPath+"?scope_id=scope-1", nil)
 	sessReq.Header.Set("Cookie", "eshu_session=opaque-session")
 	sessRec := httptest.NewRecorder()
 	h.ServeHTTP(sessRec, sessReq)
-	if sessRec.Code != http.StatusAccepted || coreHits.Load() != 2 {
-		t.Fatalf("session cookie = %d coreHits=%d, want 202/2", sessRec.Code, coreHits.Load())
+	if sessRec.Code != http.StatusUnauthorized || coreHits.Load() != 0 {
+		t.Fatalf("session cookie = %d coreHits=%d, want 401/0", sessRec.Code, coreHits.Load())
 	}
 
-	// Flag OFF with handler attached still relays to core byte-identically.
+	// Flag OFF with handler attached fails closed locally 503 with zero core hits.
 	offH := wireSemanticLocalServer(core.URL, lib, false, true).Handler(DefaultV0Sunset)
 	offRec := serveSemanticReq(offH, semanticCodeHintsPath+"?scope_id=scope-1", "Bearer "+skeletonTestKey, "")
-	if offRec.Code != http.StatusAccepted || offRec.Body.String() != `{"relayed":true}` || coreHits.Load() != 3 {
-		t.Fatalf("flag OFF relay = %d %q coreHits=%d, want 202/3", offRec.Code, offRec.Body.String(), coreHits.Load())
+	if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), `"reason":"unconfigured"`) || coreHits.Load() != 0 {
+		t.Fatalf("flag OFF = %d %q coreHits=%d, want local 503/0", offRec.Code, offRec.Body.String(), coreHits.Load())
 	}
 }

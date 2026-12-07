@@ -138,12 +138,6 @@ func (s *Server) serveVisualizationsDeriveLocalAs(w http.ResponseWriter, r *http
 
 func (s *Server) serveG2LocalLibrary(w http.ResponseWriter, r *http.Request, allScopes bool, method, route string, library http.Handler) {
 	start := time.Now()
-	if s.coreMissingForLocal() {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	family := classifyFamily(r.URL.Path)
 	if !s.unifiedAuth && !authorizeG2SharedKey(allScopes) {
 		if tel := s.telemetry; tel != nil {

@@ -25,10 +25,8 @@ import (
 // expected series.
 func requireRefinalizeLaneServes(t *testing.T, db *retireLiveDB, writer liveRole, mode, prefix string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
 	env := refinalizeLaneEnv(db.roleDSN(writer, mode))
-	b, logs := bootRetireLane(t, core.URL, env)
+	b, logs := bootRetireLane(t, env)
 	if !strings.Contains(logs.String(), `"msg":"admin mutation lane wired","operation":"refinalize"`) {
 		t.Fatalf("refinalize lane not wired; logs:\n%s", logs.String())
 	}
@@ -242,11 +240,9 @@ func requireRefinalizeLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, pr
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			seed := refinalizeSeed(t, db, fmt.Sprintf("rf%d", i))
 			before := db.auditReasons(t)
-			b, logs := bootRetireLane(t, core.URL, refinalizeLaneEnv(tc.writerDSN))
+			b, logs := bootRetireLane(t, refinalizeLaneEnv(tc.writerDSN))
 			a := replayPost(b.handler, refinalizePath, refinalizeRequest(seed.scope))
 			if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, `"reason":"unconfigured"`) {
 				t.Fatalf("fail-closed boot = %d %s, want the local unconfigured 503", a.code, a.raw)
@@ -266,13 +262,11 @@ func requireRefinalizeLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, pr
 		})
 	}
 	t.Run("shared login refuses the boot", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
 		same := db.roleDSN(writer, "auto")
 		env := refinalizeLaneEnv(same)
 		env[retireAuditDSNEnv] = same
 		env[retireAuditMaxConnsEnv] = ""
-		if _, _, err := tryBootRetireLane(t, core.URL, env); err == nil ||
+		if _, _, err := tryBootRetireLane(t, env); err == nil ||
 			!strings.Contains(err.Error(), "share a login identity") || strings.Contains(err.Error(), writer.password) {
 			t.Fatalf("build() error = %v, want a login identity refusal without the DSN", err)
 		}
@@ -286,9 +280,7 @@ func requireRefinalizeLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, pr
 // and the store error log carry the failure.
 func requireRefinalizeLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, writer liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, refinalizeLaneEnv(db.roleDSN(writer, "auto")))
+	b, logs := bootRetireLane(t, refinalizeLaneEnv(db.roleDSN(writer, "auto")))
 	h := b.handler
 	failedBefore := replayMetric(t, h, "eshu_api_admin_mutation_lane_total", `operation="refinalize"`, `result="failed"`)
 	s := refinalizeSeed(t, db, "rv")

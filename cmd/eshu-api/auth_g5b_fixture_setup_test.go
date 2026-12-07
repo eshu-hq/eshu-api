@@ -81,8 +81,8 @@ AND recovery_code_hash = $2`, g5bSetupOwner, g5bHash(code))
 // is stored for the owner and the minted session cookie resolves on the
 // chain (session pool) for an all-scopes write.
 func TestFixture_AuthG5bSetupWizardEndToEnd(t *testing.T) {
-	core, calls := failingCore(t)
-	p := newG5bPair(t, core.URL)
+	_, calls := failingCore(t)
+	p := newG5bPair(t)
 	none := g4Case{name: "no_credential", apply: func(*http.Request) {}}
 	step := func(name, path, body string, want int) {
 		t.Helper()
@@ -138,8 +138,8 @@ func TestFixture_AuthG5bSetupWizardEndToEnd(t *testing.T) {
 // envelope at all (no seed), the three setup steps answer 410 for every
 // credential class on both sides, identically, and change no table.
 func TestFixture_AuthG5bSetupSealedAnswers410(t *testing.T) {
-	core, calls := failingCore(t)
-	p := newG5bPair(t, core.URL)
+	_, calls := failingCore(t)
+	p := newG5bPair(t)
 	creds := []g4Case{
 		{name: "no_credential", apply: func(*http.Request) {}},
 		{name: "shared_key", apply: bearer(g2FixtureKey)},

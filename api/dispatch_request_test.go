@@ -20,7 +20,7 @@ func TestDispatch_UnbuildableUpstreamRequestAnswers503(t *testing.T) {
 	origin := newLingerServer(t, core.handler())
 	defer origin.Close()
 
-	srv := NewServer(origin.URL, "key")
+	srv := NewServer("key")
 	req := &http.Request{
 		Method: "BAD METHOD",
 		URL:    &url.URL{Path: "/api/v0/repositories"},

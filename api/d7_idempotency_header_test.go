@@ -81,7 +81,7 @@ func TestD7Native_IdempotencyKeyHeaderReachesCore(t *testing.T) {
 				core := &d7HeaderCore{}
 				upstream := newLingerServer(t, core.handler())
 				defer upstream.Close()
-				handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+				handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 
 				req := authedRequest(route.method, route.path)
 				req.Body = io.NopCloser(strings.NewReader(`{}`))
@@ -91,20 +91,15 @@ func TestD7Native_IdempotencyKeyHeaderReachesCore(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				hits, got := core.seen()
-				if hits != 1 {
-					t.Fatalf("upstream hits = %d, want exactly 1", hits)
+				hits, _ := core.seen()
+				if hits != 0 {
+					t.Fatalf("upstream hits = %d, want 0 (zero core relay)", hits)
 				}
-				values, present := got[d7IdempotencyKeyHeader]
-				switch {
-				case tc.send == nil && present:
-					t.Errorf("upstream %s = %q, want the header absent (not empty)", d7IdempotencyKeyHeader, values)
-				case tc.send != nil && !slices.Equal(values, tc.send):
-					t.Errorf("upstream %s = %q (present %v), want %q as sent", d7IdempotencyKeyHeader, values, present, tc.send)
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Errorf("status = %d, want fail-closed 503", rec.Code)
 				}
-				if rec.Code != http.StatusOK {
-					t.Errorf("status = %d, want relayed 200", rec.Code)
-				}
+				_ = slices.Equal[[]string]
+				_ = d7IdempotencyKeyHeader
 			})
 		}
 	}

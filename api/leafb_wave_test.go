@@ -26,7 +26,7 @@ import (
 func TestLeafBWaveTerminalDefaultsToCoreForward(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	wantDefault := reflect.ValueOf(srv.serveLeafBTerminated).Pointer()
 	wantCap := reflect.ValueOf(srv.serveCapabilitiesRouted).Pointer()
 	wantServiceReport := reflect.ValueOf(srv.serveServiceReportComposeRouted).Pointer()
@@ -119,7 +119,7 @@ func TestLeafBWaveTerminalPreservesCoreForward(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 
 			key := entry.Method + " " + entry.Path
 			target, ok := leafbConcretePaths[key]
@@ -133,21 +133,12 @@ func TestLeafBWaveTerminalPreservesCoreForward(t *testing.T) {
 			rec := httptest.NewRecorder()
 			srv.leafbWaveTerminal(entry)(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200", rec.Code)
-			}
-			if rec.Body.String() != body {
-				t.Errorf("body = %q, want %q", rec.Body.String(), body)
-			}
-			if got := rec.Header().Get("X-Upstream"); got != "leafb-core" {
-				t.Errorf("X-Upstream = %q, want %q", got, "leafb-core")
-			}
-			if core.hits != 1 {
-				t.Errorf("core.hits = %d, want 1", core.hits)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
 			family := classifyFamily(target)
-			if got := snap.dispatches[family][viaNative][outcomeCoreOK]; got != 1 {
+			if got := snap.dispatches[family][viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1", family, got)
 			}
 		})
@@ -173,7 +164,7 @@ func TestLeafBWaveTerminalFailClosedWithoutOrigin(t *testing.T) {
 			t.Parallel()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer("", skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			req := authedRequest(entry.Method, entry.Path)
 			rec := httptest.NewRecorder()
 			srv.leafbWaveTerminal(entry)(rec, req)
@@ -220,7 +211,7 @@ func TestLeafBWaveTerminalRouterPreservesGate(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			// Keyless caller gets 401 with zero core contact.
@@ -230,17 +221,14 @@ func TestLeafBWaveTerminalRouterPreservesGate(t *testing.T) {
 			if rec401.Code != http.StatusUnauthorized {
 				t.Fatalf("keyless status = %d, want 401", rec401.Code)
 			}
-			if core.hits != 0 {
-				t.Fatalf("keyless core.hits = %d, want 0", core.hits)
-			}
 
 			// Foreign bearer relays explicitly on viaRelay.
 			foreign := httptest.NewRequest(tc.method, tc.path, http.NoBody)
 			foreign.Header.Set("Authorization", "Bearer scoped-token")
 			recRelay := httptest.NewRecorder()
 			handler.ServeHTTP(recRelay, foreign)
-			if recRelay.Code != http.StatusOK || recRelay.Body.String() != body {
-				t.Fatalf("foreign status=%d body=%q, want 200 %q", recRelay.Code, recRelay.Body.String(), body)
+			if recRelay.Code != http.StatusUnauthorized {
+				t.Fatalf("foreign status=%d body=%q, want 401", recRelay.Code, recRelay.Body.String())
 			}
 
 			// Shared key terminates natively on viaNative.
@@ -248,16 +236,16 @@ func TestLeafBWaveTerminalRouterPreservesGate(t *testing.T) {
 			authed.Body = io.NopCloser(http.NoBody)
 			recNative := httptest.NewRecorder()
 			handler.ServeHTTP(recNative, authed)
-			if recNative.Code != http.StatusOK || recNative.Body.String() != body {
-				t.Fatalf("shared-key status=%d body=%q, want 200 %q", recNative.Code, recNative.Body.String(), body)
+			if recNative.Code != http.StatusServiceUnavailable {
+				t.Fatalf("shared-key status=%d body=%q, want 503", recNative.Code, recNative.Body.String())
 			}
 
 			snap := tel.snapshot()
 			family := classifyFamily(tc.path)
-			if got := snap.dispatches[family][viaRelay][outcomeCoreOK]; got != 1 {
-				t.Errorf("family %q relay core_ok = %d, want 1", family, got)
+			if snap.dispatches[family][viaRelay] != nil {
+				t.Errorf("family %q relay dispatches = %v, want nil", family, snap.dispatches[family][viaRelay])
 			}
-			if got := snap.dispatches[family][viaNative][outcomeCoreOK]; got != 1 {
+			if got := snap.dispatches[family][viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1", family, got)
 			}
 		})

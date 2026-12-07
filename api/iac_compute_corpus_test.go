@@ -31,7 +31,7 @@ func TestIaCResourcesCypherJoinsTheScannerCorpus(t *testing.T) {
 		fake := iacSeed()
 		fake.ready = ready
 		graph := &iacGraphFake{}
-		_, handler, _, _ := iacServer(t, iacSeededMux(t, fake, graph), true, true)
+		_, handler, _ := iacServer(t, iacSeededMux(t, fake, graph), true, true)
 		for _, query := range []string{
 			"?limit=10", "?kind=module&limit=10", "?kind=data-source&limit=10",
 			"?q=bucket&type=aws_s3_bucket&provider=aws&repository=repo-1&limit=1",

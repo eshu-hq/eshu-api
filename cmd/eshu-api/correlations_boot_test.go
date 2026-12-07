@@ -70,10 +70,7 @@ func TestCorrelationsWaveWirersRegistered(t *testing.T) {
 func TestCorrelationsBootSharesOnePoolAcrossBothFlags(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
@@ -151,14 +148,7 @@ func TestCorrelationsBootIndependentFlipAndRollback(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			var coreHits atomic.Int64
-			core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				coreHits.Add(1)
-				w.WriteHeader(http.StatusAccepted)
-			}))
-			defer core.Close()
-
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			b := &boot{api: srv}
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
@@ -193,27 +183,20 @@ func TestCorrelationsBootIndependentFlipAndRollback(t *testing.T) {
 
 			recLocal := httptest.NewRecorder()
 			h.ServeHTTP(recLocal, waveBootReq(http.MethodGet, tc.localPath, "", "Bearer key"))
-			if recLocal.Code != http.StatusOK || coreHits.Load() != 0 {
-				t.Fatalf("local %s = %d coreHits=%d, want 200 and 0 core hits", tc.localPath, recLocal.Code, coreHits.Load())
+			if recLocal.Code != http.StatusOK {
+				t.Fatalf("local %s = %d, want 200", tc.localPath, recLocal.Code)
 			}
 			recRelay := httptest.NewRecorder()
 			h.ServeHTTP(recRelay, waveBootReq(http.MethodGet, tc.relayPath, "", "Bearer key"))
-			if recRelay.Code != http.StatusAccepted || coreHits.Load() != 1 {
-				t.Fatalf("relay %s = %d coreHits=%d, want 202 and 1 core hit", tc.relayPath, recRelay.Code, coreHits.Load())
+			if recRelay.Code != http.StatusServiceUnavailable || !strings.Contains(recRelay.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("unflipped %s = %d %q, want local unconfigured 503", tc.relayPath, recRelay.Code, recRelay.Body.String())
 			}
 		})
 	}
 
 	t.Run("both_off", func(t *testing.T) {
 		t.Parallel()
-		var coreHits atomic.Int64
-		core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			coreHits.Add(1)
-			w.WriteHeader(http.StatusAccepted)
-		}))
-		defer core.Close()
-
-		srv := api.NewServer(core.URL, "key")
+		srv := api.NewServer("key")
 		b := &boot{api: srv}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
@@ -242,12 +225,9 @@ func TestCorrelationsBootIndependentFlipAndRollback(t *testing.T) {
 		for _, path := range []string{"/api/v0/kubernetes/correlations", "/api/v0/observability/coverage/correlations"} {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, waveBootReq(http.MethodGet, path, "", "Bearer key"))
-			if rec.Code != http.StatusAccepted {
-				t.Fatalf("both_off %s = %d, want 202 relay", path, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("both_off %s = %d %q, want local unconfigured 503", path, rec.Code, rec.Body.String())
 			}
-		}
-		if coreHits.Load() != 2 {
-			t.Fatalf("both_off coreHits = %d, want 2", coreHits.Load())
 		}
 	})
 }
@@ -306,10 +286,8 @@ func TestCorrelationsBootFailClosed503Cases(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
 
-			srv := api.NewServer(core.URL, tc.apiKey)
+			srv := api.NewServer(tc.apiKey)
 			b := &boot{api: srv}
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 

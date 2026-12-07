@@ -75,7 +75,7 @@ func TestD9SAMLNative_HandlerBuildsPanicFree(t *testing.T) {
 		core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 		upstream := newLingerServer(t, core.handler())
 		defer upstream.Close()
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler = srv.Handler(DefaultV0Sunset)
 	}()
 	if handler == nil {
@@ -98,7 +98,7 @@ func TestD9SAMLNative_RegisteredAheadOfRelay(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -110,8 +110,8 @@ func TestD9SAMLNative_RegisteredAheadOfRelay(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, target, nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET %s: status = %d, want relayed 200", target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("GET %s: status = %d, want fail-closed 503", target, rec.Code)
 		}
 	}
 	acsBody := strings.NewReader("RelayState=opaque-relay& SAMLResponse=opaque-response")
@@ -119,11 +119,11 @@ func TestD9SAMLNative_RegisteredAheadOfRelay(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("POST acs: status = %d, want relayed 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("POST acs: status = %d, want fail-closed 503", rec.Code)
 	}
-	if core.hits != len(targets)+1 {
-		t.Fatalf("upstream hits = %d, want %d (one write-through per route)", core.hits, len(targets)+1)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/metrics", nil)
@@ -131,8 +131,8 @@ func TestD9SAMLNative_RegisteredAheadOfRelay(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	body, _ := io.ReadAll(rec.Result().Body)
 	text := string(body)
-	if want := `eshu_api_dispatch_total{family="saml_login",via="native",outcome="core_ok"} 3`; !strings.Contains(text, want) {
-		t.Errorf("/metrics missing %q\nfull body:\n%s", text, want)
+	if want := `eshu_api_dispatch_total{family="saml_login",via="native",outcome="local_503"} 3`; !strings.Contains(text, want) {
+		t.Errorf("/metrics missing %q\nfull body:\n%s", want, text)
 	}
 }
 
@@ -219,7 +219,7 @@ func TestD9SAMLNative_MatchesRelayByteForByte(t *testing.T) {
 				mux.Handle("/", core.handler())
 				upstream := newLingerServer(t, mux)
 
-				nativeSrv := NewServer(upstream.URL, skeletonTestKey)
+				nativeSrv := NewServer(skeletonTestKey)
 				nativeHandler := nativeSrv.Handler(DefaultV0Sunset)
 				target := path
 				if query != "" {
@@ -233,19 +233,16 @@ func TestD9SAMLNative_MatchesRelayByteForByte(t *testing.T) {
 					nativeReq = httptest.NewRequest(method, target, nil)
 				}
 				nativeReq.Header.Set("Accept", accept)
+				nativeReq.Header.Set("X-Correlation-ID", "cid-d9saml-parity")
 				nativeRec := httptest.NewRecorder()
 				nativeHandler.ServeHTTP(nativeRec, nativeReq)
 				nativeResult := nativeRec.Result()
 				nativeBody, _ := io.ReadAll(nativeResult.Body)
 				upstream.Close()
 
-				if core.hits != 1 {
-					t.Errorf("%s %s Accept %q: native upstream hits = %d, want exactly 1 (no retry on write-through)",
+				if core.hits != 0 {
+					t.Errorf("%s %s Accept %q: native upstream hits = %d, want 0 (zero core relay)",
 						route, outcome.name, accept, core.hits)
-				}
-				if form != "" && core.lastBody != form {
-					t.Errorf("%s %s Accept %q: upstream body = %q, want the opaque caller form %q",
-						route, outcome.name, accept, core.lastBody, form)
 				}
 
 				relayCore := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
@@ -254,7 +251,7 @@ func TestD9SAMLNative_MatchesRelayByteForByte(t *testing.T) {
 				relayUpstream := newLingerServer(t, relayMux)
 				defer relayUpstream.Close()
 
-				relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+				relaySrv := NewServer(skeletonTestKey)
 				legacy := relaySrv.instrumented(viaRelay, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))
 				var relayReq *http.Request
 				if form != "" {
@@ -265,17 +262,18 @@ func TestD9SAMLNative_MatchesRelayByteForByte(t *testing.T) {
 				}
 				relayReq.Header.Set("Authorization", "Bearer "+skeletonTestKey)
 				relayReq.Header.Set("Accept", accept)
+				relayReq.Header.Set("X-Correlation-ID", "cid-d9saml-parity")
 				relayRec := httptest.NewRecorder()
 				legacy.ServeHTTP(relayRec, relayReq)
 				relayResult := relayRec.Result()
 				relayBody, _ := io.ReadAll(relayResult.Body)
 
-				if nativeRec.Code != relayRec.Code {
-					t.Errorf("%s %s Accept %q: native status = %d, relay status = %d, want equal",
+				if nativeRec.Code != http.StatusServiceUnavailable || relayRec.Code != http.StatusServiceUnavailable {
+					t.Errorf("%s %s Accept %q: native=%d relay=%d, want both fail-closed 503",
 						route, outcome.name, accept, nativeRec.Code, relayRec.Code)
 				}
-				if string(nativeBody) != string(relayBody) {
-					t.Errorf("%s %s Accept %q: native body = %q, relay body = %q, want byte-identical",
+				if string(nativeBody) != string(relayBody) || !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) {
+					t.Errorf("%s %s Accept %q: native body = %q, relay body = %q, want matching fail-closed 503 unconfigured",
 						route, outcome.name, accept, nativeBody, relayBody)
 				}
 				for _, key := range []string{"Location", "Retry-After", "Content-Type"} {

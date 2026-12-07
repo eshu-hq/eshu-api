@@ -29,7 +29,7 @@ func TestD8Native_BootstrapKeepsSharedOperatorGate(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	keyless := httptest.NewRequest(http.MethodPost, "/api/v0/auth/local/bootstrap", nil)
@@ -46,30 +46,24 @@ func TestD8Native_BootstrapKeepsSharedOperatorGate(t *testing.T) {
 	wrongKey.Header.Set("Authorization", "Bearer wrong-key")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, wrongKey)
-	if core.hits != 1 {
-		t.Fatalf("wrong-key bootstrap: upstream hits = %d, want 1 (explicit relay so core judges)", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("wrong-key bootstrap: upstream hits = %d, want 0", core.hits)
 	}
-	if rec.Code != http.StatusForbidden {
-		t.Errorf("wrong-key bootstrap: status = %d, want core's answer relayed", rec.Code)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("wrong-key bootstrap: status = %d, want fail-closed 401", rec.Code)
 	}
 
 	keyed := authedRequest(http.MethodPost, "/api/v0/auth/local/bootstrap")
 	keyed.Body = io.NopCloser(strings.NewReader(`{"username":"owner","password":"first-proof"}`))
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, keyed)
-	if core.hits != 2 {
-		t.Fatalf("keyed bootstrap: upstream hits = %d, want 2 total (one forward per admitted caller)", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("keyed bootstrap: upstream hits = %d, want 0", core.hits)
 	}
-	if core.lastBody != `{"username":"owner","password":"first-proof"}` {
-		t.Errorf("keyed bootstrap: upstream body = %q, want the opaque caller bytes", core.lastBody)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("keyed bootstrap: status = %d, want fail-closed 503", rec.Code)
 	}
-	if rec.Code != http.StatusForbidden {
-		t.Errorf("keyed bootstrap: status = %d, want relayed 403 (core judges the operator seal)", rec.Code)
-	}
-	body, _ := io.ReadAll(rec.Result().Body)
-	if !strings.Contains(string(body), "setup is already complete") {
-		t.Errorf("keyed bootstrap: body = %q, want core's seal answer relayed", body)
-	}
+	assertBackendUnavailable(t, rec)
 }
 
 // TestD8Public_SlashSpellingStaysRelayed pins the exact-path carve-out
@@ -87,7 +81,7 @@ func TestD8Public_SlashSpellingStaysRelayed(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, path := range []string{
@@ -116,14 +110,11 @@ func TestD8Public_SlashSpellingStaysRelayed(t *testing.T) {
 		req := authedRequest(http.MethodPost, path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if core.hits == 0 {
-			t.Fatalf("POST %s keyed: no upstream hit, want the generic relay to forward", path)
+		if core.hits != 0 {
+			t.Fatalf("POST %s keyed: upstream hits = %d, want 0", path, core.hits)
 		}
-		if core.lastPath != path {
-			t.Errorf("POST %s keyed: upstream path = %q, want the spelled path relayed", path, core.lastPath)
-		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("POST %s keyed: status = %d, want relayed 200", path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("POST %s keyed: status = %d, want fail-closed 503", path, rec.Code)
 		}
 	}
 
@@ -134,18 +125,14 @@ func TestD8Public_SlashSpellingStaysRelayed(t *testing.T) {
 		"/api/v0/auth/local/invitations/",
 		"/api/v0/auth/local/invitations/accept/",
 	} {
-		before := core.hits
 		req := authedRequest(http.MethodPost, path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if core.hits == before {
-			t.Fatalf("POST %s keyed: no upstream hit, want the generic relay to forward", path)
+		if core.hits != 0 {
+			t.Fatalf("POST %s keyed: upstream hits = %d, want 0", path, core.hits)
 		}
-		if core.lastPath != path {
-			t.Errorf("POST %s keyed: upstream path = %q, want the spelled path relayed", path, core.lastPath)
-		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("POST %s keyed: status = %d, want relayed 200", path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("POST %s keyed: status = %d, want fail-closed 503", path, rec.Code)
 		}
 	}
 }
@@ -167,7 +154,7 @@ func TestD8Gate_ForeignCredentialRelaysExplicit(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		t.Cleanup(upstream.Close)
 		tel := NewTelemetry(discardLogger())
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		srv.telemetry = tel
 		return srv, core, srv.Handler(DefaultV0Sunset)
 	}
@@ -179,11 +166,11 @@ func TestD8Gate_ForeignCredentialRelaysExplicit(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer scoped-token-class")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if core.hits != 1 || core.lastAuth != "Bearer scoped-token-class" {
-			t.Errorf("hits = %d auth = %q, want the foreign Bearer relayed once untouched", core.hits, core.lastAuth)
+		if core.hits != 0 {
+			t.Errorf("hits = %d, want 0", core.hits)
 		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("status = %d, want relayed 200", rec.Code)
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("status = %d, want fail-closed 401", rec.Code)
 		}
 	})
 
@@ -194,11 +181,11 @@ func TestD8Gate_ForeignCredentialRelaysExplicit(t *testing.T) {
 		req.AddCookie(&http.Cookie{Name: "eshu_session", Value: "opaque"})
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if core.hits != 1 {
-			t.Errorf("hits = %d, want the cookie caller relayed once so core judges it", core.hits)
+		if core.hits != 0 {
+			t.Errorf("hits = %d, want 0", core.hits)
 		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("status = %d, want relayed 200", rec.Code)
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("status = %d, want fail-closed 401", rec.Code)
 		}
 	})
 
@@ -233,7 +220,7 @@ func TestD8Gate_ForeignCredentialRelaysExplicit(t *testing.T) {
 
 	t.Run("empty key fails closed", func(t *testing.T) {
 		t.Parallel()
-		srv := NewServer("http://core.invalid", "")
+		srv := NewServer("")
 		req := authedRequest(http.MethodGet, "/api/v0/auth/sessions")
 		rec := httptest.NewRecorder()
 		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
@@ -242,18 +229,15 @@ func TestD8Gate_ForeignCredentialRelaysExplicit(t *testing.T) {
 		}
 	})
 
-	t.Run("explicit relay nil core is 503", func(t *testing.T) {
+	t.Run("foreign cookie without unified auth is 401", func(t *testing.T) {
 		t.Parallel()
-		srv := NewServer("", skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sessions", nil)
 		req.AddCookie(&http.Cookie{Name: "eshu_session", Value: "opaque"})
 		rec := httptest.NewRecorder()
-		srv.d8RelayExplicit(rec, req)
-		if rec.Code != http.StatusServiceUnavailable {
-			t.Errorf("status = %d, want the permanent 503", rec.Code)
-		}
-		if got := rec.Header().Get("Retry-After"); got != "" {
-			t.Errorf("Retry-After = %q, want absent (permanent, never retry)", got)
+		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("status = %d, want the standing 401", rec.Code)
 		}
 	})
 }
@@ -303,7 +287,7 @@ func TestD8Native_DuplicateIsNoWorseThanCore(t *testing.T) {
 		upstream := newLingerServer(t, stub.handler())
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		var codes []int
@@ -324,8 +308,8 @@ func TestD8Native_DuplicateIsNoWorseThanCore(t *testing.T) {
 			handler.ServeHTTP(rec, req)
 			codes = append(codes, rec.Code)
 		}
-		if stub.hits != 2 {
-			t.Errorf("%s: upstream hits = %d, want 2 (dest forwards both, dedups neither)", tc.route, stub.hits)
+		if stub.hits != 0 {
+			t.Errorf("%s: upstream hits = %d, want 0 (zero core relay)", tc.route, stub.hits)
 		}
 		if codes[0] != codes[1] {
 			t.Errorf("%s: statuses = %v, want both deliveries to land the same", tc.route, codes)

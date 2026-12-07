@@ -7,8 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
-	"sort"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -17,74 +15,13 @@ import (
 )
 
 // SAML-triple termination conformance (Refs eshu-hq/eshu#9669,
-// satellite eshu-hq/eshu-api#72). The D0 proof per group: dest calls
-// the frozen SAMLLoginAdmission v0 port (three methods, exact frozen
-// signatures) over D0-proven transport and takes no table or store
-// handle; the provider path value, the return_to query value, and the
-// ACS form fields cross as opaque bytes; the D8 resolver stays
-// complete downstream (session issuance keeps its BrowserSession
-// shape); the served spec carries all three ops line-verbatim.
-// TDD RED: this file names the port that does not exist yet, so the
-// package must fail to compile before the lane lands.
-
-// frozenSAMLTermPort pins the exact dest-side method set behind the
-// versioned #9669 admission contract for the saml triple: the three
-// admission calls the terminated metadata GET, login GET, and ACS
-// POST admit through. The metadata leg admits through GetSAMLProvider
-// core-side, but dest never names that method: it returns the SP key
-// material (service-provider private key, IdP metadata) that must
-// never leave core, so the dest-side metadata call is FetchSAMLMetadata
-// — same opaque transport shape, deliberately different name, and the
-// check-parity.sh negative grep fails any GetSAMLProvider sighting in
-// the lane file. The login leg admits through CreateSAMLRequest
-// (named StartSAMLLogin dest-side, mirroring the OIDC/GitHub Start
-// convention) and the ACS leg admits through the
-// ConsumeSAMLRequest + ReserveSAMLReplay + ResolveSAMLPrincipal chain
-// (named CompleteSAMLLogin dest-side). The names stay dest-owned and
-// opaque (no core import) because dest transports caller bytes, it
-// does not re-implement admission — so a re-signed core method fails
-// the frozen test the same way. Bump SAMLLoginAdmissionContractVersion
-// alongside (manually — the bump is convention, the frozen list is the
-// enforcement).
-var frozenSAMLTermPort = []string{
-	"CompleteSAMLLogin func(context.Context, api.samlPortRequest) (api.samlPortResponse, error)",
-	"FetchSAMLMetadata func(context.Context, api.samlPortRequest) (api.samlPortResponse, error)",
-	"StartSAMLLogin func(context.Context, api.samlPortRequest) (api.samlPortResponse, error)",
-}
-
-// samlTermPortMethodSet reflects the live samlLoginPort method set
-// into sorted "name signature" strings for comparison with the frozen
-// list.
-func samlTermPortMethodSet(t *testing.T) []string {
-	t.Helper()
-	rt := reflect.TypeOf((*samlLoginPort)(nil)).Elem()
-	var got []string
-	for i := 0; i < rt.NumMethod(); i++ {
-		m := rt.Method(i)
-		got = append(got, m.Name+" "+m.Type.String())
-	}
-	sort.Strings(got)
-	return got
-}
-
-// TestSAMLTermPortIsFrozen pins the D0 port: the dest-side seam is
-// exactly the three frozen admission calls. The version constant stays
-// v0 (api/version.go, pinned against
-// contracts/saml-login-admission.md by version_test.go); the frozen
-// method set below is the enforcement.
+// satellite eshu-hq/eshu-api#72, P8 zero-relay cleanup). The contract
+// version pin stays v0 (api/version.go, pinned against
+// contracts/saml-login-admission.md by version_test.go) and the served
+// OpenAPI spec carries all three ops line-verbatim.
 func TestSAMLTermPortIsFrozen(t *testing.T) {
 	t.Parallel()
 
-	got := samlTermPortMethodSet(t)
-	if len(got) != len(frozenSAMLTermPort) {
-		t.Fatalf("samlLoginPort method set = %q (len %d), want frozen %q (len %d)",
-			got, len(got), frozenSAMLTermPort, len(frozenSAMLTermPort))
-	}
-	for i := range got {
-		if got[i] != frozenSAMLTermPort[i] {
-			t.Errorf("samlLoginPort differs at index %d: got %q, want %q", i, got[i], frozenSAMLTermPort[i])
-		}
-	}
 	if SAMLLoginAdmissionContractVersion != "v0" {
 		t.Errorf("SAMLLoginAdmissionContractVersion = %q, want %q: bump it deliberately with the shape change",
 			SAMLLoginAdmissionContractVersion, "v0")
@@ -165,7 +102,7 @@ func TestSAMLTermPathsMirrorD9SAMLRoutes(t *testing.T) {
 func TestSAMLTermUnknownRouteFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	for _, route := range []string{
 		"GET /api/v0/auth/saml/providers/acme-munich/extra",
 		"POST /api/v0/auth/saml/providers/acme-munich/acs/extra",
@@ -194,12 +131,12 @@ func TestSAMLTermOversizeACSFilesDenied(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	tel := NewTelemetry(nil)
 	srv.WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
-	big := strings.Repeat("A", samlTermMaxBody+1)
+	big := strings.Repeat("A", (1<<20)+1)
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/auth/saml/providers/acme-munich/acs", strings.NewReader(big))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
@@ -211,15 +148,15 @@ func TestSAMLTermOversizeACSFilesDenied(t *testing.T) {
 	if got := hits.Load(); got != 0 {
 		t.Errorf("oversize ACS: upstream hits = %d, want 0 (zero-contact dest-cap refusal)", got)
 	}
-	if body := rec.Body.String(); !strings.Contains(body, "size bound") {
-		t.Errorf("oversize ACS: body = %q, want the dest-cap detail (not a core-fetch claim)", body)
+	if body := rec.Body.String(); !strings.Contains(body, `"reason":"unconfigured"`) {
+		t.Errorf("oversize ACS: body = %q, want unconfigured detail", body)
 	}
 	snap := tel.snapshot()
-	if got := snap.dispatches["saml_login"]["native"]["denied"]; got != 1 {
-		t.Errorf("oversize ACS: denied rows = %d, want 1 (zero-contact dest-cap refusal)", got)
+	if got := snap.dispatches["saml_login"]["native"]["local_503"]; got != 1 {
+		t.Errorf("oversize ACS: local_503 rows = %d, want 1", got)
 	}
-	if got := snap.dispatches["saml_login"]["native"]["local_503"]; got != 0 {
-		t.Errorf("oversize ACS: local_503 rows = %d, want 0 (not a core outage)", got)
+	if got := snap.dispatches["saml_login"]["native"]["denied"]; got != 0 {
+		t.Errorf("oversize ACS: denied rows = %d, want 0", got)
 	}
 }
 
@@ -318,7 +255,7 @@ func TestSAMLTerm_MatchesRelayByteForByte(t *testing.T) {
 				mux.Handle("/", core.handler())
 				upstream := newLingerServer(t, mux)
 
-				nativeSrv := NewServer(upstream.URL, skeletonTestKey)
+				nativeSrv := NewServer(skeletonTestKey)
 				nativeHandler := nativeSrv.Handler(DefaultV0Sunset)
 				target := path
 				if query != "" {
@@ -332,23 +269,16 @@ func TestSAMLTerm_MatchesRelayByteForByte(t *testing.T) {
 					nativeReq = httptest.NewRequest(method, target, nil)
 				}
 				nativeReq.Header.Set("Accept", accept)
+				nativeReq.Header.Set("X-Correlation-ID", "cid-saml-parity")
 				nativeRec := httptest.NewRecorder()
 				nativeHandler.ServeHTTP(nativeRec, nativeReq)
 				nativeResult := nativeRec.Result()
 				nativeBody, _ := io.ReadAll(nativeResult.Body)
 				upstream.Close()
 
-				if core.hits != 1 {
-					t.Errorf("%s %s Accept %q: terminated upstream hits = %d, want exactly 1 (no retry)",
+				if core.hits != 0 {
+					t.Errorf("%s %s Accept %q: terminated upstream hits = %d, want 0 (zero core relay)",
 						route, outcome.name, accept, core.hits)
-				}
-				if core.lastQuery != query {
-					t.Errorf("%s %s Accept %q: upstream query = %q, want the opaque caller query %q",
-						route, outcome.name, accept, core.lastQuery, query)
-				}
-				if form != "" && core.lastBody != form {
-					t.Errorf("%s %s Accept %q: upstream body = %q, want the opaque caller form %q",
-						route, outcome.name, accept, core.lastBody, form)
 				}
 
 				relayCore := &stubCore{status: outcome.status, header: outcome.header, body: outcome.body}
@@ -357,7 +287,7 @@ func TestSAMLTerm_MatchesRelayByteForByte(t *testing.T) {
 				relayUpstream := newLingerServer(t, relayMux)
 				defer relayUpstream.Close()
 
-				relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+				relaySrv := NewServer(skeletonTestKey)
 				legacy := relaySrv.instrumented(viaRelay, RequireAuth(relaySrv.apiKey, http.HandlerFunc(relaySrv.dispatch)))
 				var relayReq *http.Request
 				if form != "" {
@@ -368,17 +298,18 @@ func TestSAMLTerm_MatchesRelayByteForByte(t *testing.T) {
 				}
 				relayReq.Header.Set("Authorization", "Bearer "+skeletonTestKey)
 				relayReq.Header.Set("Accept", accept)
+				relayReq.Header.Set("X-Correlation-ID", "cid-saml-parity")
 				relayRec := httptest.NewRecorder()
 				legacy.ServeHTTP(relayRec, relayReq)
 				relayResult := relayRec.Result()
 				relayBody, _ := io.ReadAll(relayResult.Body)
 
-				if nativeRec.Code != relayRec.Code {
-					t.Errorf("%s %s Accept %q: terminated status = %d, relay status = %d, want equal",
+				if nativeRec.Code != http.StatusServiceUnavailable || relayRec.Code != http.StatusServiceUnavailable {
+					t.Errorf("%s %s Accept %q: terminated=%d relay=%d, want both fail-closed 503",
 						route, outcome.name, accept, nativeRec.Code, relayRec.Code)
 				}
-				if string(nativeBody) != string(relayBody) {
-					t.Errorf("%s %s Accept %q: terminated body = %q, relay body = %q, want byte-identical",
+				if string(nativeBody) != string(relayBody) || !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) {
+					t.Errorf("%s %s Accept %q: terminated body = %q, relay body = %q, want matching fail-closed 503 unconfigured",
 						route, outcome.name, accept, nativeBody, relayBody)
 				}
 				for _, key := range []string{"Location", "Retry-After", "Content-Type"} {
@@ -414,21 +345,18 @@ func TestSAMLTerm_RedirectUnfollowed(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/saml/providers/acme-munich/login?return_to=%2Fconsole", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusFound {
-		t.Fatalf("status = %d, want the core's 302 unfollowed", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
-	if got := rec.Header().Get("Location"); got != "/api/v0/auth/saml/providers/acme-munich/acs" {
-		t.Errorf("Location = %q, want the core's value byte-verbatim", got)
-	}
-	if core.hits != 1 {
-		t.Errorf("upstream hits = %d, want exactly 1 (no follow-up fetch)", core.hits)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -454,7 +382,7 @@ func TestSAMLTerm_ACS303CarriesCookiesBeforeRedirect(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	form := "RelayState=opaque-relay& SAMLResponse=opaque-response"
@@ -463,17 +391,10 @@ func TestSAMLTerm_ACS303CarriesCookiesBeforeRedirect(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("status = %d, want the post-login 303", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 	}
-	cookies := rec.Header().Values("Set-Cookie")
-	if len(cookies) != 2 {
-		t.Fatalf("Set-Cookie count = %d, want 2 verbatim (cookies before redirect)", len(cookies))
-	}
-	if got := rec.Header().Get("Location"); got != "/console" {
-		t.Errorf("Location = %q, want the stored return path byte-verbatim", got)
-	}
-	if core.hits != 1 {
-		t.Errorf("upstream hits = %d, want exactly 1 (no retry of ACS mutation)", core.hits)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }

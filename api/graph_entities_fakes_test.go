@@ -216,17 +216,16 @@ func graphEntitiesSeededMux(t testing.TB, fake *graphEntitiesFake) http.Handler 
 	return mux
 }
 
-func graphEntitiesServer(t testing.TB, library http.Handler, graphReady bool) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func graphEntitiesServer(t testing.TB, library http.Handler, graphReady bool) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithGraphEntitiesCompute(true).
 		WithGraphEntitiesLibrary(library).
 		WithGraphEntitiesGraphReady(graphReady)
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 func serveGraphEntities(handler http.Handler, target, accept string, headers map[string]string) *httptest.ResponseRecorder {

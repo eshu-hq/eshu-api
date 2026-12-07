@@ -14,7 +14,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
@@ -28,7 +27,7 @@ import (
 func TestCollectorExtractionReadinessBootFlagOffReadsOnlyFlag(t *testing.T) {
 	t.Parallel()
 
-	if err := applyCollectorExtractionReadinessCompute(api.NewServer("https://core.invalid:8443", "k"), nil, "k", nil); err != nil {
+	if err := applyCollectorExtractionReadinessCompute(api.NewServer("k"), nil, "k", nil); err != nil {
 		t.Fatalf("applyCollectorExtractionReadinessCompute(nil getenv): %v", err)
 	}
 
@@ -38,12 +37,8 @@ func TestCollectorExtractionReadinessBootFlagOffReadsOnlyFlag(t *testing.T) {
 		return ""
 	}
 	var logs bytes.Buffer
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusTeapot)
-	}))
-	t.Cleanup(core.Close)
 
-	srv := api.NewServer(core.URL, "secret-key")
+	srv := api.NewServer("secret-key")
 	if err := applyCollectorExtractionReadinessCompute(srv, getenv, "secret-key", slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("applyCollectorExtractionReadinessCompute: %v", err)
 	}
@@ -57,8 +52,8 @@ func TestCollectorExtractionReadinessBootFlagOffReadsOnlyFlag(t *testing.T) {
 	for _, p := range []string{"/api/v0/collector-extraction-readiness", "/api/v0/collector-extraction-readiness/git"} {
 		rec := httptest.NewRecorder()
 		srv.Handler("").ServeHTTP(rec, g2PureAuthedReq(http.MethodGet, p, "", "secret-key"))
-		if rec.Code != http.StatusTeapot {
-			t.Fatalf("flag-off %s status = %d, want 418 from stub core", p, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
+			t.Fatalf("flag-off %s status=%d Retry-After=%q, want local 503 with empty Retry-After", p, rec.Code, rec.Header().Get("Retry-After"))
 		}
 	}
 }
@@ -69,7 +64,7 @@ func TestCollectorExtractionReadinessBootRefusesNonProductionQueryProfile(t *tes
 	for _, prof := range []string{"local_lightweight", "staging", "PRODUCTION", "dev"} {
 		t.Run("invalid_"+prof, func(t *testing.T) {
 			t.Parallel()
-			srv := api.NewServer("https://core.invalid:8443", "secret-key")
+			srv := api.NewServer("secret-key")
 			err := applyCollectorExtractionReadinessCompute(srv, g2PureBootEnv(map[string]string{
 				api.CollectorExtractionReadinessComputeEnvVar: "1",
 				g2PureQueryProfileEnv:                         prof,
@@ -85,7 +80,7 @@ func TestCollectorExtractionReadinessBootRefusesNonProductionQueryProfile(t *tes
 	for _, prof := range []string{"", "   ", "production", "  production  "} {
 		t.Run("valid_"+prof, func(t *testing.T) {
 			t.Parallel()
-			srv := api.NewServer("https://core.invalid:8443", "secret-key")
+			srv := api.NewServer("secret-key")
 			err := applyCollectorExtractionReadinessCompute(srv, g2PureBootEnv(map[string]string{
 				api.CollectorExtractionReadinessComputeEnvVar: " True ",
 				g2PureQueryProfileEnv:                         prof,
@@ -99,13 +94,8 @@ func TestCollectorExtractionReadinessBootRefusesNonProductionQueryProfile(t *tes
 
 func TestCollectorExtractionReadinessBootEmptyAPIKeyLeavesLibraryNil(t *testing.T) {
 	var logs bytes.Buffer
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		t.Error("core called unexpectedly")
-		w.WriteHeader(http.StatusTeapot)
-	}))
-	t.Cleanup(core.Close)
 
-	srv := api.NewServer(core.URL, "auth-key")
+	srv := api.NewServer("auth-key")
 	err := applyCollectorExtractionReadinessCompute(srv, g2PureBootEnv(map[string]string{
 		api.CollectorExtractionReadinessComputeEnvVar: "true",
 	}), "", slog.New(slog.NewJSONHandler(&logs, nil)))
@@ -142,7 +132,7 @@ func TestCollectorExtractionReadinessBootEmptyAPIKeyLeavesLibraryNil(t *testing.
 	g2PureClearOtherComputeEnvs(t)
 	t.Setenv(api.CollectorExtractionReadinessComputeEnvVar, "1")
 	var buildLogs bytes.Buffer
-	s := newServer(core.URL, "", slog.New(slog.NewJSONHandler(&buildLogs, nil)))
+	s := newServer("", slog.New(slog.NewJSONHandler(&buildLogs, nil)))
 	b, err := s.build()
 	if err != nil {
 		t.Fatalf("build(): %v", err)
@@ -165,15 +155,8 @@ func TestCollectorExtractionReadinessBootEndToEndHTTP(t *testing.T) {
 	g2PureClearOtherComputeEnvs(t)
 	restoreOtelGlobal(t)
 
-	var coreHits atomic.Int32
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		coreHits.Add(1)
-		w.WriteHeader(http.StatusTeapot)
-	}))
-	t.Cleanup(core.Close)
-
 	t.Setenv(api.CollectorExtractionReadinessComputeEnvVar, "1")
-	s := newServer(core.URL, "secret-key", slog.New(slog.DiscardHandler))
+	s := newServer("secret-key", slog.New(slog.DiscardHandler))
 	b, err := s.build()
 	if err != nil {
 		t.Fatalf("build(): %v", err)
@@ -211,24 +194,21 @@ func TestCollectorExtractionReadinessBootEndToEndHTTP(t *testing.T) {
 	if rec401.Code != http.StatusUnauthorized {
 		t.Fatalf("401 status=%d", rec401.Code)
 	}
-	if coreHits.Load() != 0 {
-		t.Fatalf("coreHits after shared-key + 401 calls = %d, want 0", coreHits.Load())
-	}
 
-	// Foreign credentials relay to core.
+	// Without unified auth, foreign credentials fail closed locally with 401.
 	reqForeign := g2PureAuthedReq(http.MethodGet, "/api/v0/collector-extraction-readiness/git", "", "scoped-token")
 	recForeign := httptest.NewRecorder()
 	b.handler.ServeHTTP(recForeign, reqForeign)
-	if recForeign.Code != http.StatusTeapot || coreHits.Load() != 1 {
-		t.Fatalf("foreign relay status=%d coreHits=%d, want 418 and 1", recForeign.Code, coreHits.Load())
+	if recForeign.Code != http.StatusUnauthorized {
+		t.Fatalf("foreign status=%d, want 401", recForeign.Code)
 	}
 
 	reqCookie := g2PureAuthedReq(http.MethodGet, "/api/v0/collector-extraction-readiness", "", "")
 	reqCookie.Header.Set("Cookie", "eshu_session=sess-1")
 	recCookie := httptest.NewRecorder()
 	b.handler.ServeHTTP(recCookie, reqCookie)
-	if recCookie.Code != http.StatusTeapot || coreHits.Load() != 2 {
-		t.Fatalf("cookie relay status=%d coreHits=%d, want 418 and 2", recCookie.Code, coreHits.Load())
+	if recCookie.Code != http.StatusUnauthorized {
+		t.Fatalf("cookie status=%d, want 401", recCookie.Code)
 	}
 }
 
@@ -257,7 +237,7 @@ func TestCollectorExtractionReadinessBootOTELOwnedAndReused(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read golden: %v", err)
 		}
-		s := newServer("https://core:8443", "secret-key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+		s := newServer("secret-key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 		b, err := s.build()
 		if err != nil {
 			t.Fatalf("build(): %v", err)
@@ -304,7 +284,7 @@ func TestCollectorExtractionReadinessBootOTELOwnedAndReused(t *testing.T) {
 		t.Setenv(api.SurfaceInventoryComputeEnvVar, "1")
 		t.Setenv(api.CollectorExtractionReadinessComputeEnvVar, "1")
 
-		s := newServer("https://core:8443", "secret-key", slog.New(slog.DiscardHandler))
+		s := newServer("secret-key", slog.New(slog.DiscardHandler))
 		b, err := s.build()
 		if err != nil {
 			t.Fatalf("build(): %v", err)
@@ -330,7 +310,7 @@ func TestCollectorExtractionReadinessBootOTELOwnedAndReused(t *testing.T) {
 			t.Fatalf("buildTelemetry: %v", err)
 		}
 		t.Cleanup(func() { tel.shutdown(context.Background()) })
-		srv := api.NewServer("https://core.invalid:8443", "secret-key")
+		srv := api.NewServer("secret-key")
 		bSvc := &boot{api: srv, servicesReader: &servicesReaderRuntime{tel: tel}}
 		if err := applyCollectorExtractionReadinessComputeWith(bSvc, srv, g2PureBootEnv(map[string]string{
 			api.CollectorExtractionReadinessComputeEnvVar: "1",
@@ -349,7 +329,7 @@ func TestCollectorExtractionReadinessBootOTELOwnedAndReused(t *testing.T) {
 		t.Setenv(otelsdk.EndpointEnv, "http://collector:4318")
 		t.Setenv(otelsdk.ProtocolEnv, "http/protobuf")
 
-		s := newServer("https://core:8443", "secret-key", slog.New(slog.DiscardHandler))
+		s := newServer("secret-key", slog.New(slog.DiscardHandler))
 		_, err := s.build()
 		if err == nil || !strings.Contains(err.Error(), otelsdk.ProtocolEnv) {
 			t.Fatalf("build() = %v, want protocol refusal naming %s", err, otelsdk.ProtocolEnv)
@@ -367,7 +347,7 @@ func TestCollectorExtractionReadinessBootOTELOwnedAndReused(t *testing.T) {
 		t.Cleanup(func() { collectorExtractionReadinessMuxBuilder = orig })
 
 		t.Setenv(api.CollectorExtractionReadinessComputeEnvVar, "1")
-		s := newServer("https://core:8443", "secret-key", slog.New(slog.DiscardHandler))
+		s := newServer("secret-key", slog.New(slog.DiscardHandler))
 		_, err := s.build()
 		if err == nil || !strings.Contains(err.Error(), "boom readiness mux") {
 			t.Fatalf("build() = %v, want boom readiness mux error", err)

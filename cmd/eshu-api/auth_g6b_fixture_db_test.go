@@ -165,7 +165,7 @@ func g6bFixtureEnv(t *testing.T, f *g6bFixture) map[string]string {
 
 // g6bDest boots one dest replica the production way and returns its
 // handler, its library holder, and its pools.
-func g6bDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g6bDest(t *testing.T, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
 	t.Helper()
 	restoreOtelGlobal(t)
 	cfg, err := authwrite.LoadConfig(bootEnv(env))
@@ -177,7 +177,7 @@ func g6bDest(t *testing.T, core string, env map[string]string) (http.Handler, *l
 		t.Fatalf("authwrite.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = pools.Close() })
-	srv := api.NewServer(core, g2FixtureKey)
+	srv := api.NewServer(g2FixtureKey)
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith: %v", err)
@@ -199,11 +199,11 @@ type g6bPair struct {
 }
 
 // newG6bPair builds two identical fixtures and both sides.
-func newG6bPair(t *testing.T, core string) *g6bPair {
+func newG6bPair(t *testing.T) *g6bPair {
 	t.Helper()
 	dek := testDEK(t)
 	p := &g6bPair{dest: newG6bFixture(t, dek), ref: newG6bFixture(t, dek)}
-	p.destH, p.lib, p.pools = g6bDest(t, core, g6bFixtureEnv(t, p.dest))
+	p.destH, p.lib, p.pools = g6bDest(t, g6bFixtureEnv(t, p.dest))
 	p.refH = g2Reference(t, p.ref.owner, g6bFixtureEnv(t, p.ref))
 	return p
 }

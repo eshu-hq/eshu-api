@@ -80,13 +80,13 @@ func TestW8bNarrowAuthorizerCountersPinned(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, w8bNarrowAuthedReq(leg.method, leg.path, leg.body))
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
 			if got := snap.authorizer[leg.family][decisionAllow]; got != 1 {
@@ -106,7 +106,7 @@ func TestW8bNarrowAuthorizerCountersPinned(t *testing.T) {
 func TestW8bNarrowDenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, leg := range w8bNarrowRedLegs {
 		for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -148,11 +148,11 @@ func TestW8bNarrowGateCredentialShapes(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		t.Cleanup(upstream.Close)
 		tel := NewTelemetry(nil)
-		return core, upstream, NewServer(upstream.URL, key).WithTelemetry(tel), tel
+		return core, upstream, NewServer(key).WithTelemetry(tel), tel
 	}
 	target := "/api/v0/dependencies"
 
-	t.Run("foreign bearer relays explicitly", func(t *testing.T) {
+	t.Run("foreign bearer fails closed 401", func(t *testing.T) {
 		t.Parallel()
 		core, _, srv, tel := newLane(t, skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
@@ -160,19 +160,19 @@ func TestW8bNarrowGateCredentialShapes(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer scoped-token-123")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want core's 200 on the relay lane", rec.Code)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("status = %d, want fail-closed 401", rec.Code)
 		}
-		if core.hits != 1 {
-			t.Fatalf("core hits = %d, want 1 (explicit relay reaches core)", core.hits)
+		if core.hits != 0 {
+			t.Fatalf("core hits = %d, want 0 (zero core relay)", core.hits)
 		}
 		snap := tel.snapshot()
-		if got := snap.dispatches["dependencies"][viaRelay][outcomeCoreOK]; got != 1 {
-			t.Errorf("dependencies relay core_ok = %d, want 1", got)
+		if snap.dispatches["dependencies"][viaRelay] != nil {
+			t.Errorf("dependencies relay dispatches = %v, want nil", snap.dispatches["dependencies"])
 		}
 	})
 
-	t.Run("session cookie relays explicitly", func(t *testing.T) {
+	t.Run("session cookie fails closed 401", func(t *testing.T) {
 		t.Parallel()
 		core, _, srv, tel := newLane(t, skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
@@ -180,15 +180,15 @@ func TestW8bNarrowGateCredentialShapes(t *testing.T) {
 		req.AddCookie(&http.Cookie{Name: "eshu_session", Value: "browser-1"})
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want core's 200 on the relay lane", rec.Code)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("status = %d, want fail-closed 401", rec.Code)
 		}
-		if core.hits != 1 {
-			t.Fatalf("core hits = %d, want 1 (explicit relay reaches core)", core.hits)
+		if core.hits != 0 {
+			t.Fatalf("core hits = %d, want 0 (zero core relay)", core.hits)
 		}
 		snap := tel.snapshot()
-		if got := snap.dispatches["dependencies"][viaRelay][outcomeCoreOK]; got != 1 {
-			t.Errorf("dependencies relay core_ok = %d, want 1", got)
+		if snap.dispatches["dependencies"][viaRelay] != nil {
+			t.Errorf("dependencies relay dispatches = %v, want nil", snap.dispatches["dependencies"])
 		}
 	})
 
@@ -237,24 +237,26 @@ func TestW8bNarrowGateCredentialShapes(t *testing.T) {
 		}
 	})
 
-	t.Run("no core origin files permanent local 503", func(t *testing.T) {
+	t.Run("unconfigured lane answers permanent local 503 and gate rejects foreign creds", func(t *testing.T) {
 		t.Parallel()
-		srv := NewServer("", skeletonTestKey)
-		for _, via := range []string{viaNative, viaRelay} {
-			req := w8bNarrowAuthedReq(http.MethodGet, target, "")
-			rec := httptest.NewRecorder()
-			if via == viaNative {
-				srv.serveW8bNarrowTerminatedAs(rec, req, true)
-			} else {
-				srv.w8bNarrowRelayExplicit(rec, req)
-			}
-			res := rec.Result()
-			if res.StatusCode != http.StatusServiceUnavailable {
-				t.Errorf("via %s status = %d, want 503", via, res.StatusCode)
-			}
-			if res.Header.Get("Retry-After") != "" {
-				t.Errorf("via %s Retry-After = %q, want empty (never Retry-After)", via, res.Header.Get("Retry-After"))
-			}
+		srv := NewServer(skeletonTestKey)
+		req := w8bNarrowAuthedReq(http.MethodGet, target, "")
+		rec := httptest.NewRecorder()
+		srv.serveW8bNarrowTerminatedAs(rec, req, true)
+		res := rec.Result()
+		if res.StatusCode != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want 503", res.StatusCode)
+		}
+		if res.Header.Get("Retry-After") != "" {
+			t.Errorf("Retry-After = %q, want empty (never Retry-After)", res.Header.Get("Retry-After"))
+		}
+
+		foreignReq := httptest.NewRequest(http.MethodGet, target, nil)
+		foreignReq.AddCookie(&http.Cookie{Name: "eshu_session", Value: "opaque"})
+		foreignRec := httptest.NewRecorder()
+		srv.Handler(DefaultV0Sunset).ServeHTTP(foreignRec, foreignReq)
+		if foreignRec.Code != http.StatusUnauthorized {
+			t.Errorf("foreign cookie status = %d, want 401", foreignRec.Code)
 		}
 	})
 }

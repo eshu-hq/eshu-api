@@ -38,7 +38,7 @@ func BenchmarkImpactL7LocalRead(b *testing.B) {
 			mux.Handle("/", core.handler())
 			upstream := newLingerServer(b, mux)
 			b.Cleanup(upstream.Close)
-			handler := NewServer(upstream.URL, skeletonTestKey).
+			handler := NewServer(skeletonTestKey).
 				WithImpactCompute(true).WithImpactGraphReady(true).WithImpactDBReady(true).
 				WithImpactLibrary(&countingLibrary{body: `{"local":true}`}).Handler(DefaultV0Sunset)
 			if rec := quartetBenchPost(b, handler, leg.path, leg.body); rec.Code != http.StatusOK || core.hits != 0 {
@@ -62,7 +62,7 @@ func BenchmarkImpactL7RelayRead(b *testing.B) {
 			mux.Handle("/", core.handler())
 			upstream := newLingerServer(b, mux)
 			b.Cleanup(upstream.Close)
-			handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+			handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 			if rec := quartetBenchPost(b, handler, leg.path, leg.body); rec.Code != http.StatusOK || core.hits != 1 {
 				b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
 			}

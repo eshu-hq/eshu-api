@@ -200,9 +200,8 @@ func g6bShortRole(t *testing.T, f *g6bFixture, col string) string {
 // the census columns of that revision, and every read of sealed_secret or
 // configuration is refused, including through RETURNING.
 func TestFixture_AuthG6bCannotSelectSealedSecret(t *testing.T) {
-	core, _ := failingCore(t)
 	f := newG6bFixture(t, testDEK(t))
-	dest, _, _ := g6bDest(t, core.URL, g6bFixtureEnv(t, f))
+	dest, _, _ := g6bDest(t, g6bFixtureEnv(t, f))
 	const secret = "g6b-sealed-probe-secret"
 	rec := g4Raw(dest, g6bCase("/api/v0/auth/admin/provider-configs", g6bOIDCBody("pc-g6b-sealed", "cid-g6b-sealed", secret),
 		g4Case{apply: csrfCookie(g2CookieValid, "csrf-"+g2CookieValid)}))

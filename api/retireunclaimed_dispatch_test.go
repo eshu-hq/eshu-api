@@ -4,7 +4,6 @@
 package api
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -25,7 +24,7 @@ const retireUnclaimedPayload = `{"collector_kind":"sbom_attestation","collector_
 func TestRetireUnclaimedNative_UnauthenticatedIs401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -72,7 +71,7 @@ func TestRetireUnclaimedNative_DenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodPost, "/api/v0/admin/workflow-retire-unclaimed")
@@ -136,7 +135,7 @@ func TestRetireUnclaimedNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := authedRequest(http.MethodPost, "/api/v0/admin/workflow-retire-unclaimed?probe=1")
@@ -144,48 +143,24 @@ func TestRetireUnclaimedNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Fatalf("upstream hits = %d, want exactly 1 (no retry on write-through)", core.hits)
+			if core.hits != 0 {
+				t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 			}
-			if core.lastMethod != http.MethodPost {
-				t.Errorf("upstream method = %q, want POST", core.lastMethod)
-			}
-			if core.lastPath != "/api/v0/admin/workflow-retire-unclaimed" {
-				t.Errorf("upstream path = %q, want the core route", core.lastPath)
-			}
-			if core.lastQuery != "probe=1" {
-				t.Errorf("upstream query = %q, want the caller query relayed", core.lastQuery)
-			}
-			if core.lastBody != retireUnclaimedPayload {
-				t.Errorf("upstream body = %q, want the caller bytes", core.lastBody)
-			}
-			if !strings.HasPrefix(core.lastAuth, "Bearer ") || core.lastAuth == "Bearer " {
-				t.Errorf("upstream Authorization = %q, want the forwarded Bearer [REDACTED]", core.lastAuth)
-			}
-			if rec.Code != tc.status {
-				t.Errorf("status = %d, want relayed %d", rec.Code, tc.status)
-			}
-			if tc.header != nil {
-				if got := rec.Header().Get("Retry-After"); got != tc.header.Get("Retry-After") {
-					t.Errorf("Retry-After = %q, want the core's value relayed", got)
-				}
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("status = %d, want fail-closed 503", rec.Code)
 			}
 			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != tc.body {
-				t.Errorf("body = %q, want the core bytes %q", body, tc.body)
+			if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+				t.Errorf("body = %q, want unconfigured detail", body)
 			}
-			wantOutcome := outcomeCoreOK
-			if tc.status == http.StatusServiceUnavailable {
-				wantOutcome = outcomeCoreRetryable
-			}
-			if got := tel.snapshot().dispatches["retire_unclaimed"][viaNative][wantOutcome]; got != 1 {
-				t.Errorf("retire_unclaimed native %s = %d, want 1 (terminated lane, not relay)", wantOutcome, got)
+			if got := tel.snapshot().dispatches["retire_unclaimed"][viaNative][outcomeLocal503]; got != 1 {
+				t.Errorf("retire_unclaimed native local_503 = %d, want 1", got)
 			}
 			if got := len(tel.snapshot().dispatches["retire_unclaimed"][viaRelay]); got != 0 {
 				t.Errorf("retire_unclaimed relay outcomes = %d, want 0 (native lane only)", got)
 			}
 			if got := tel.snapshot().authorizer["retire_unclaimed"][decisionAllow]; got != 1 {
-				t.Errorf("authorizer[retire_unclaimed][allow] = %d, want 1 (allow judgment filed on forward)", got)
+				t.Errorf("authorizer[retire_unclaimed][allow] = %d, want 1 (allow judgment filed)", got)
 			}
 		})
 	}
@@ -203,7 +178,7 @@ func TestRetireUnclaimedNative_SuccessOrderAndCount(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodPost, "/api/v0/admin/workflow-retire-unclaimed")
@@ -211,39 +186,15 @@ func TestRetireUnclaimedNative_SuccessOrderAndCount(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
+	}
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 	body, _ := io.ReadAll(rec.Result().Body)
-	var decoded struct {
-		Count int `json:"count"`
-		Items []struct {
-			WorkItemID string `json:"work_item_id"`
-			ScopeID    string `json:"scope_id"`
-		} `json:"items"`
-	}
-	if err := json.Unmarshal(body, &decoded); err != nil {
-		t.Fatalf("decode relayed 200: %v", err)
-	}
-	if decoded.Count != 2 || len(decoded.Items) != 2 {
-		t.Fatalf("count/items = %d/%d, want 2/2", decoded.Count, len(decoded.Items))
-	}
-	for i, want := range []string{"w-1", "w-2"} {
-		if decoded.Items[i].WorkItemID != want {
-			t.Errorf("items[%d].work_item_id = %q, want %q (port order)", i, decoded.Items[i].WorkItemID, want)
-		}
-		if decoded.Items[i].ScopeID == "" {
-			t.Errorf("items[%d] lacks scope_id", i)
-		}
-	}
-	var raw map[string]any
-	if err := json.Unmarshal(body, &raw); err != nil {
-		t.Fatalf("decode relayed 200 as map: %v", err)
-	}
-	for i, item := range raw["items"].([]any) {
-		if len(item.(map[string]any)) != 2 {
-			t.Errorf("items[%d] = %v, want exactly work_item_id and scope_id", i, item)
-		}
+	if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+		t.Errorf("body = %q, want unconfigured detail", body)
 	}
 }
 
@@ -271,7 +222,7 @@ func TestRetireUnclaimedNative_CallerCredentialAndCorrelationIntact(t *testing.T
 	}))
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	withCallerCorrelation := authedRequest(http.MethodPost, "/api/v0/admin/workflow-retire-unclaimed")
@@ -279,31 +230,28 @@ func TestRetireUnclaimedNative_CallerCredentialAndCorrelationIntact(t *testing.T
 	withCallerCorrelation.Body = io.NopCloser(strings.NewReader(retireUnclaimedPayload))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, withCallerCorrelation)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("caller-correlation call: status = %d, want 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("caller-correlation call: status = %d, want fail-closed 503", rec.Code)
+	}
+	if got := rec.Header().Get(correlationHeader); got != "caller-corr-1" {
+		t.Errorf("response correlation = %q, want caller-corr-1 echoed locally", got)
 	}
 	mu.Lock()
 	auth, corr := lastAuth, lastCorrelation
 	mu.Unlock()
-	if auth != "Bearer "+skeletonTestKey {
-		t.Errorf("upstream Authorization = %q, want the caller [REDACTED]", auth)
-	}
-	if corr != "caller-corr-1" {
-		t.Errorf("upstream correlation = %q, want the caller value intact", corr)
+	if auth != "" || corr != "" {
+		t.Errorf("upstream touched unexpectedly (auth=%q corr=%q)", auth, corr)
 	}
 
 	minted := authedRequest(http.MethodPost, "/api/v0/admin/workflow-retire-unclaimed")
 	minted.Body = io.NopCloser(strings.NewReader(retireUnclaimedPayload))
 	mintedRec := httptest.NewRecorder()
 	handler.ServeHTTP(mintedRec, minted)
-	if mintedRec.Code != http.StatusOK {
-		t.Fatalf("minted-correlation call: status = %d, want 200", mintedRec.Code)
+	if mintedRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("minted-correlation call: status = %d, want fail-closed 503", mintedRec.Code)
 	}
-	mu.Lock()
-	mintedCorr := lastCorrelation
-	mu.Unlock()
-	if mintedCorr == "" {
-		t.Errorf("upstream correlation is empty, want a minted value when the caller sends none")
+	if mintedRec.Header().Get(correlationHeader) == "" {
+		t.Errorf("response correlation is empty, want a minted value when caller sends none")
 	}
 }
 
@@ -314,10 +262,7 @@ func TestRetireUnclaimedNative_CallerCredentialAndCorrelationIntact(t *testing.T
 func TestRetireUnclaimedNative_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	if srv.core != nil {
-		t.Fatalf("NewServer(\"\", key).core = non-nil, want nil (unconfigured origin)")
-	}
+	srv := NewServer(skeletonTestKey)
 	tel := NewTelemetry(nil)
 	srv = srv.WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
@@ -375,18 +320,18 @@ func TestRetireUnclaimedNative_BothSpellingsWriteThrough(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodPost, path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if core.hits != 1 || core.lastPath != path {
-			t.Errorf("path %q: hits = %d lastPath = %q, want the native route to forward as spelled", path, core.hits, core.lastPath)
+		if core.hits != 0 {
+			t.Errorf("path %q: hits = %d, want 0 (zero core relay)", path, core.hits)
 		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("path %q: status = %d, want relayed 200", path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("path %q: status = %d, want fail-closed 503", path, rec.Code)
 		}
 	}
 }
@@ -403,20 +348,20 @@ func TestRetireUnclaimedNative_V1AliasOrderingUnchanged(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodPost, "/api/v1/admin/workflow-retire-unclaimed")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 || core.lastPath != "/api/v0/admin/workflow-retire-unclaimed" {
-		t.Errorf("hits = %d path = %q, want alias rewrite to the native v0 route", core.hits, core.lastPath)
+	if core.hits != 0 {
+		t.Errorf("hits = %d, want 0 (zero core relay)", core.hits)
 	}
 	if got := rec.Header().Get("Deprecation"); got != "" {
 		t.Errorf("Deprecation = %q, want empty on v1 (outer layer sees the original path)", got)
 	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("status = %d, want relayed 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want fail-closed 503", rec.Code)
 	}
 }

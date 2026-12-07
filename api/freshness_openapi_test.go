@@ -51,7 +51,7 @@ func TestFreshnessNative_ServesWaveSpecKeys(t *testing.T) {
 	t.Parallel()
 
 	for _, origin := range []string{"http://core.invalid", ""} {
-		srv := NewServer(origin, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodGet, "/api/v0/openapi.json")
@@ -100,7 +100,7 @@ func TestFreshnessNative_ServesWaveSpecKeys(t *testing.T) {
 func TestFreshnessOpenAPIServesPublicly(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/openapi.json", nil))

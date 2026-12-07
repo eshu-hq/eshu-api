@@ -7,7 +7,6 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"net/url"
 	"sync/atomic"
 	"time"
 
@@ -15,20 +14,18 @@ import (
 	coreserve "github.com/eshu-hq/eshu/go/coreserve"
 )
 
-// Server holds the dependencies of the dispatch surface. It answers
-// health and readiness itself and proxies the authenticated /api/*
-// subtree to the configured core origin (see dispatch.go). The server
-// carries no credential: the key gates requests and crosses to the core
-// only in the Authorization header, never in logs or health output.
+// Server holds the dependencies of the standalone API surface. It
+// answers health and readiness itself and routes the authenticated
+// /api/* subtree to wired local compute lanes (or fails closed locally
+// with 503 when a lane is unconfigured, see dispatch.go). The server
+// carries no credential at rest and maintains no outbound HTTP relay to
+// any core origin.
 // Telemetry (see telemetry.go) records per-family request, dispatch,
 // authorizer, and audit-drop signals plus the structured request log.
 type Server struct {
-	coreBaseURL string
-	apiKey      string
-	core        *url.URL
-	httpClient  *http.Client
-	telemetry   *Telemetry
-	// unifiedAuth enables P5 unified auth + zero-relay standalone mode.
+	apiKey    string
+	telemetry *Telemetry
+	// unifiedAuth enables P5 unified auth over local credential resolvers.
 	unifiedAuth     bool
 	unifiedAuthDeps *coreserve.CoreServeDeps
 	localReadyCheck func(context.Context) error

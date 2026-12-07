@@ -51,16 +51,10 @@ func replayOn(extra map[string]string) *recordingEnv {
 
 // TestAdminMutationBootOffReadsOnlyFlags pins the dark default: with
 // every flag off the boot reads exactly the eleven flag variables, calls
-// no wirer, and the route keeps its core forward.
+// no wirer, and the unconfigured route fails closed with local 503.
 func TestAdminMutationBootOffReadsOnlyFlags(t *testing.T) {
 	t.Parallel()
 
-	var coreHits atomic.Int64
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		coreHits.Add(1)
-		w.WriteHeader(http.StatusAccepted)
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{"UNRELATED_DSN": "postgres://u:pw@h/db"}}
 	wirers := map[api.AdminMutationOp]adminMutationWirer{}
 	for _, op := range api.AdminMutationOps() {
@@ -69,7 +63,7 @@ func TestAdminMutationBootOffReadsOnlyFlags(t *testing.T) {
 			return nil, nil, nil
 		}
 	}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyAdminMutationLanes(srv, env.get, wirers, adminMutationBootDeps{AuthContext: bootInject}, nil); err != nil {
 		t.Fatalf("boot error = %v, want nil", err)
 	}
@@ -83,8 +77,8 @@ func TestAdminMutationBootOffReadsOnlyFlags(t *testing.T) {
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("env reads = %v, want exactly the eleven flags %v", got, want)
 	}
-	if rec := bootMutationServe(srv); rec.Code != http.StatusAccepted || coreHits.Load() != 1 {
-		t.Fatalf("OFF replay = %d with core hits %d, want the core forward", rec.Code, coreHits.Load())
+	if rec := bootMutationServe(srv); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF replay = %d %q, want local fail-closed 503", rec.Code, rec.Body.String())
 	}
 }
 
@@ -124,8 +118,6 @@ func TestAdminMutationBootOnUnconfigured(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
 			called := false
 			wirers := map[api.AdminMutationOp]adminMutationWirer{}
 			if tc.wirer != nil {
@@ -135,7 +127,7 @@ func TestAdminMutationBootOnUnconfigured(t *testing.T) {
 				}
 			}
 			log, buf := bootLog()
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			env := replayOn(nil)
 			if err := applyAdminMutationLanes(srv, env.get, wirers, adminMutationBootDeps{AuthContext: tc.auth}, log); err != nil {
 				t.Fatalf("boot error = %v, want nil: a missing piece never refuses the boot", err)
@@ -170,7 +162,7 @@ func TestAdminMutationBootWirerErrorRefuses(t *testing.T) {
 			return nil, nil, errors.New("writer pool config invalid")
 		},
 	}
-	err := applyAdminMutationLanes(api.NewServer("http://core.invalid", "key"), env.get, wirers, adminMutationBootDeps{AuthContext: bootInject}, nil)
+	err := applyAdminMutationLanes(api.NewServer("key"), env.get, wirers, adminMutationBootDeps{AuthContext: bootInject}, nil)
 	if err == nil {
 		t.Fatal("boot error = nil, want a refusal")
 	}
@@ -186,8 +178,6 @@ func TestAdminMutationBootWirerErrorRefuses(t *testing.T) {
 func TestAdminMutationBootWiredServesLocally(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	wirers := map[api.AdminMutationOp]adminMutationWirer{
 		api.AdminMutationReplay: func(adminMutationBootDeps) (http.Handler, []string, error) {
 			return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -197,7 +187,7 @@ func TestAdminMutationBootWiredServesLocally(t *testing.T) {
 		},
 	}
 	log, buf := bootLog()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyAdminMutationLanes(srv, replayOn(nil).get, wirers, adminMutationBootDeps{AuthContext: bootInject, Log: log}, log); err != nil {
 		t.Fatalf("boot error = %v", err)
 	}
@@ -259,13 +249,11 @@ func TestAdminMutationRegisterGlobal(t *testing.T) {
 // wiring: with a lane flag set and no library auth context at this pin,
 // the route answers the local unconfigured 503 and core sees nothing.
 func TestHandlerAdminMutationFlagOnAnswersUnconfigured503(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
 	t.Setenv(api.AdminMutationComputeEnvVar(api.AdminMutationReplay), "true")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
-	handler, err := testHandler(t, newServer(core.URL, "key", slog.New(slog.NewTextHandler(io.Discard, nil))))
+	handler, err := testHandler(t, newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))))
 	if err != nil {
 		t.Fatalf("build() error = %v, want nil", err)
 	}
@@ -297,7 +285,7 @@ func TestAdminMutationBootUnifiedAuthPreparesWithNilAuthContext(t *testing.T) {
 			}), nil, nil
 		},
 	}
-	srv := api.NewServer("", "key").WithUnifiedAuth(true)
+	srv := api.NewServer("key").WithUnifiedAuth(true)
 	deps := adminMutationBootDeps{
 		UnifiedAuth: &unifiedAuthBoot{apiKey: "key"},
 		Prepare: func(ops []api.AdminMutationOp) error {
@@ -356,7 +344,7 @@ func TestAdminMutationUnifiedAuthResolvesOnce(t *testing.T) {
 			}), nil, nil
 		},
 	}
-	srv := api.NewServer("", "key").
+	srv := api.NewServer("key").
 		WithUnifiedAuth(true).
 		WithUnifiedAuthDeps(unified.coreServeDeps())
 	if err := applyAdminMutationLanes(srv, replayOn(nil).get, wirers, adminMutationBootDeps{UnifiedAuth: unified}, nil); err != nil {

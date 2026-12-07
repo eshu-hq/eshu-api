@@ -216,20 +216,19 @@ func TestInvestigationWorkflowsDifferentialParity(t *testing.T) {
 
 	sample := pickInvestigationWorkflowSample(t, directMux)
 
-	localSrv := NewServer(relayCore.URL, skeletonTestKey).
+	localSrv := NewServer(skeletonTestKey).
 		WithWaveCompute(WaveLaneInvestigationWorkflows, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflows, localMux).
 		WithWaveComputeReady(WaveLaneInvestigationWorkflows, true).
 		WithWaveCompute(WaveLaneInvestigationWorkflowsResolve, true).
 		WithWaveComputeHandler(WaveLaneInvestigationWorkflowsResolve, localMux).
 		WithWaveComputeReady(WaveLaneInvestigationWorkflowsResolve, true)
-	localCounter := InstallCoreCallCounter(localSrv)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
 
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(localSrv.instrumented(viaNative, directMux)), DefaultV0Sunset)
 
-	offHandler := NewServer(relayCore.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	offHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 
 	cases := []struct {
 		name, method, target, body string
@@ -278,7 +277,9 @@ func TestInvestigationWorkflowsDifferentialParity(t *testing.T) {
 				t.Errorf("%s: status = %d, want %d; body=%q", label, gotLocal.Code, tc.wantCode, gotLocal.Body.String())
 			}
 			assertInvWorkflowsParity(t, label+" vs direct", gotLocal, wantDirect)
-			assertInvWorkflowsParity(t, label+" vs relay", gotLocal, wantRelay)
+			if wantRelay.Code != http.StatusServiceUnavailable || !strings.Contains(wantRelay.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s vs off: status = %d %q, want local 503 unconfigured", label, wantRelay.Code, wantRelay.Body.String())
+			}
 
 			if tc.checkListPlainErr {
 				assertListErrorIsPlainJSON(t, label, gotLocal)
@@ -303,5 +304,4 @@ func TestInvestigationWorkflowsDifferentialParity(t *testing.T) {
 	if plainValidBody == "" || plainValidBody != plainUnknownBody {
 		t.Errorf("unknown JSON fields altered #430 response:\nvalid:   %s\nunknown: %s", plainValidBody, plainUnknownBody)
 	}
-	localCounter.AssertZero(t, "investigation workflows differential parity")
 }

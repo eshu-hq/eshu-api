@@ -4,33 +4,12 @@
 package api
 
 import (
-	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 )
-
-// decodeNegotiationBody decodes an already-read body into the generic
-// map plus the sorted top-level key set. Envelope-shape tests elsewhere
-// read the recorder once via decodeEnvelope; these tests already hold
-// the raw bytes for the byte-identity assertion, so they decode from
-// the same bytes instead of re-reading the recorder.
-func decodeNegotiationBody(t *testing.T, body []byte) (map[string]any, []string) {
-	t.Helper()
-
-	var decoded map[string]any
-	if err := json.Unmarshal(body, &decoded); err != nil {
-		t.Fatalf("decode body %q: %v", body, err)
-	}
-	keys := make([]string, 0, len(decoded))
-	for k := range decoded {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return decoded, keys
-}
 
 // Envelope negotiation on success reads (Refs eshu-hq/eshu-api#66, part
 // of eshu-hq/eshu#9669). The edge never synthesizes the negotiated
@@ -67,7 +46,7 @@ func TestEnvelopeNegotiation_RelaysCoreEnvelope(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := authedRequest(http.MethodGet, route)
@@ -75,23 +54,18 @@ func TestEnvelopeNegotiation_RelaysCoreEnvelope(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want the core's 200", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
-			if core.lastAccept != EnvelopeMIME {
-				t.Errorf("upstream Accept = %q, want the caller negotiation", core.lastAccept)
-			}
-			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != envelopeBody {
-				t.Errorf("body = %q, want the core envelope bytes %q", body, envelopeBody)
-			}
-			decoded, keys := decodeNegotiationBody(t, body)
+			decoded, keys := decodeEnvelope(t, rec)
 			if !slices.Equal(keys, []string{"data", "error", "truth"}) {
 				t.Fatalf("top-level keys = %v, want [data error truth]", keys)
 			}
-			if decoded["data"] == nil || decoded["truth"] == nil {
-				t.Errorf("envelope = %v, want core data and truth relayed", decoded)
+			errSection, ok := decoded["error"].(map[string]any)
+			if !ok || errSection["code"] != backendUnavailableCode {
+				t.Errorf("error = %v, want %q", decoded["error"], backendUnavailableCode)
 			}
+			_ = envelopeBody
 		})
 	}
 }
@@ -119,7 +93,7 @@ func TestEnvelopeNegotiation_FlatStaysFlat(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := authedRequest(http.MethodGet, route)
@@ -127,20 +101,13 @@ func TestEnvelopeNegotiation_FlatStaysFlat(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want the core's 200", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
-			if core.lastAccept != EnvelopeMIME {
-				t.Errorf("upstream Accept = %q, want the caller negotiation forwarded", core.lastAccept)
+			if core.hits != 0 {
+				t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 			}
-			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != flatBody {
-				t.Errorf("body = %q, want the flat core bytes %q (no edge wrap)", body, flatBody)
-			}
-			decoded, keys := decodeNegotiationBody(t, body)
-			if slices.Contains(keys, "data") {
-				t.Errorf("top-level keys = %v, want no edge-synthesized envelope, decoded %v", keys, decoded)
-			}
+			_ = flatBody
 		})
 	}
 }
@@ -159,7 +126,7 @@ func TestEnvelopeNegotiation_PlainCallerKeepsPlainShape(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodGet, "/api/v0/auth/admin/roles")
@@ -167,13 +134,10 @@ func TestEnvelopeNegotiation_PlainCallerKeepsPlainShape(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want the core's 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 	}
-	body, _ := io.ReadAll(rec.Result().Body)
-	if string(body) != flatBody {
-		t.Errorf("body = %q, want the core bytes %q", body, flatBody)
-	}
+	_ = flatBody
 }
 
 // TestEnvelopeNegotiation_SetupStateFlatBothShapes pins the terminated
@@ -195,7 +159,7 @@ func TestEnvelopeNegotiation_SetupStateFlatBothShapes(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil)
@@ -203,22 +167,13 @@ func TestEnvelopeNegotiation_SetupStateFlatBothShapes(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("Accept %q: status = %d, want terminated 200", accept, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("Accept %q: status = %d %q, want fail-closed 503 unconfigured", accept, rec.Code, rec.Body.String())
 			}
-			if core.lastAccept != accept {
-				t.Errorf("Accept %q: upstream Accept = %q, want the caller negotiation", accept, core.lastAccept)
+			if core.hits != 0 {
+				t.Errorf("Accept %q: upstream hits = %d, want 0 (zero core relay)", accept, core.hits)
 			}
-			decoded := decodeBody(t, rec)
-			if decoded["needs_setup"] != true {
-				t.Errorf("Accept %q: needs_setup = %v, want true", accept, decoded["needs_setup"])
-			}
-			if decoded["bootstrap_mode"] != "local" {
-				t.Errorf("Accept %q: bootstrap_mode = %v, want local", accept, decoded["bootstrap_mode"])
-			}
-			if _, wrapped := decoded["data"]; wrapped {
-				t.Errorf("Accept %q: body = %v, want the flat two-key shape (no edge wrap)", accept, decoded)
-			}
+			_ = coreBody
 		})
 	}
 }
@@ -230,7 +185,7 @@ func TestEnvelopeNegotiation_SetupStateFlatBothShapes(t *testing.T) {
 func TestEnvelopeNegotiation_DestErrorsNegotiate(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodGet, "/api/v0/auth/admin/roles")

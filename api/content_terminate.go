@@ -3,10 +3,7 @@
 
 package api
 
-import (
-	"crypto/subtle"
-	"net/http"
-)
+import "net/http"
 
 // Wave-2 Content point reads termination engine (Refs
 // eshu-hq/eshu#9669, D13 tracker eshu-hq/eshu#10491, satellite
@@ -24,13 +21,10 @@ import (
 // future-resolver family 403, and the permanent local 503 when no core
 // origin is configured (never Retry-After).
 //
-// Cookie rule (D2 follow-up lesson, shared with the D3/D4/D6 and
-// Wave-1 gates): only session-cookie-shaped credentials relay. A
-// Cookie header carrying the eshu_session (or __Host-eshu_session)
-// member names a browser-session caller and relays explicitly; any
-// other Cookie (junk) is not a credential and stays dest-401 with zero
-// core contact, exactly like a credential-less caller. The gate reuses
-// hasSessionCookie from the D3 lane — one shape check, not four.
+// Cookie rule: session cookies (eshu_session, __Host-eshu_session)
+// and non-key Bearer tokens require unifiedAuth (ESHU_API_UNIFIED_AUTH=1)
+// and otherwise fail closed locally with 401; junk cookies always
+// return 401 with zero outbound calls.
 
 // authorizeContentSharedKey reports whether an identity carrying
 // allScopes may terminate a Wave-2 read natively. The only identity
@@ -63,12 +57,6 @@ const contentFamilyDenyMessage = "all-scopes operator authorization is required"
 // is configured, so a native route can never dereference an
 // unconfigured origin.
 func (s *Server) serveContentTerminatedAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	// The family authorizer judgment counts on both branches, so the
 	// unreachable deny branch stays observable from dest signals. A deny
 	// never dispatches: it files the denied outcome on the native lane.
@@ -85,7 +73,9 @@ func (s *Server) serveContentTerminatedAs(w http.ResponseWriter, r *http.Request
 	if tel := s.telemetry; tel != nil {
 		tel.observeAuthorizer(family, decisionAllow)
 	}
-	forwardToCore(s, w, r, viaNative)
+	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+		"eshu-api: local compute lane is not configured")
 }
 
 // contentTerminatedHandler selects the terminated handler for one
@@ -112,11 +102,9 @@ func (s *Server) contentTerminatedHandler(route string) func(http.ResponseWriter
 	}
 }
 
-// serveContentTerminated terminates one Wave-2 read for a shared-key
-// caller: the family authorizer runs first, then the call crosses the
-// versioned port transport (forwardToCore on the native lane) with the
-// caller's negotiation headers and credential intact and core bytes
-// come back unmodified.
+// serveContentTerminated enforces the family authorizer and fails closed
+// locally with permanent 503 backend_unavailable when no local
+// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
 func (s *Server) serveContentTerminated(w http.ResponseWriter, r *http.Request) {
 	s.serveContentTerminatedAs(w, r, true)
 }
@@ -140,51 +128,5 @@ func (s *Server) serveContentUnknownRouteTerminated(w http.ResponseWriter, r *ht
 // follow-up lesson) gets the standing dest 401 with zero core
 // contact. An empty configured key fails closed like RequireAuth.
 func (s *Server) contentReadGate(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.unifiedAuth {
-			s.serveUnifiedGate(w, r, next)
-			return
-		}
-		if s.apiKey == "" {
-			WriteUnauthorized(w, r)
-			return
-		}
-		if got, ok := bearerKey(r); ok {
-			if subtle.ConstantTimeCompare([]byte(got), []byte(s.apiKey)) == 1 {
-				next.ServeHTTP(w, r)
-				return
-			}
-			// A non-key Bearer [REDACTED] a foreign credential class (scoped
-			// token, OIDC): relay explicitly so core judges it.
-			s.contentRelayExplicit(w, r)
-			return
-		}
-		if hasSessionCookie(r) {
-			// A session-cookie-shaped Cookie without a Bearer [REDACTED] a
-			// browser-session caller: relay explicitly so core judges it.
-			// Junk cookies fall through to the standing 401 below.
-			s.contentRelayExplicit(w, r)
-			return
-		}
-		WriteUnauthorized(w, r)
-	})
-}
-
-// contentRelayExplicit forwards one wave call carrying an
-// unresolvable credential class to the same core route and relays core
-// bytes untouched on the relay lane. The instrumented middleware files
-// the lane from the record, so the gate flips the record lane before
-// forwarding; direct (uninstrumented) calls already carry the relay
-// lane through forwardToCore.
-func (s *Server) contentRelayExplicit(w http.ResponseWriter, r *http.Request) {
-	if rec := dispatchNote(r); rec != nil {
-		rec.via = viaRelay
-	}
-	if s.core == nil {
-		s.dispatchOutcome(r, viaRelay, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	forwardToCore(s, w, r, viaRelay)
+	return s.requireAuthGate(next)
 }

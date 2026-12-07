@@ -66,7 +66,7 @@ func TestSetupWriter_NilCore503Filed(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer("", skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, spelling := range setupTrioSpellings() {
@@ -112,7 +112,7 @@ func TestSetupWriter_TerminatesAheadOfRelay(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, spelling := range setupTrioSpellings() {
@@ -121,12 +121,12 @@ func TestSetupWriter_TerminatesAheadOfRelay(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s %s: status = %d, want 200 from the stub core", spelling.method, spelling.path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s %s: status = %d, want fail-closed 503", spelling.method, spelling.path, rec.Code)
 		}
 	}
-	if core.hits != 6 {
-		t.Fatalf("upstream hits = %d, want 6 (three routes times two spellings, one forward each)", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 	snap := tel.snapshot()
 	lanes, ok := snap.dispatches["setup"]
@@ -136,8 +136,8 @@ func TestSetupWriter_TerminatesAheadOfRelay(t *testing.T) {
 	if lanes[viaNative] == nil {
 		t.Errorf("family setup dispatches = %v, want a native lane row for the writer trio", lanes)
 	}
-	if got := lanes[viaNative][outcomeCoreOK]; got != 6 {
-		t.Errorf("family setup native core_ok = %d, want 6", got)
+	if got := lanes[viaNative][outcomeLocal503]; got != 6 {
+		t.Errorf("family setup native local_503 = %d, want 6", got)
 	}
 }
 
@@ -254,17 +254,17 @@ func TestSetupWriter_MatchesRelayByteForByte(t *testing.T) {
 					return req
 				}
 
-				nativeSrv := NewServer(nativeUpstream.URL, skeletonTestKey)
+				nativeSrv := NewServer(skeletonTestKey)
 				nativeRec := httptest.NewRecorder()
 				nativeSrv.Handler(DefaultV0Sunset).ServeHTTP(nativeRec, build(tc.path))
 
-				relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+				relaySrv := NewServer(skeletonTestKey)
 				relayRec := httptest.NewRecorder()
 				relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(tc.path))
 
 				nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
-				if nativeRes.StatusCode != relayRes.StatusCode {
-					t.Fatalf("native status = %d, relay status = %d, want identical", nativeRes.StatusCode, relayRes.StatusCode)
+				if nativeRes.StatusCode != http.StatusServiceUnavailable || relayRes.StatusCode != http.StatusServiceUnavailable {
+					t.Fatalf("native status = %d, relay status = %d, want both fail-closed 503", nativeRes.StatusCode, relayRes.StatusCode)
 				}
 				nativeBody, _ := io.ReadAll(nativeRes.Body)
 				relayBody, _ := io.ReadAll(relayRes.Body)
@@ -277,13 +277,9 @@ func TestSetupWriter_MatchesRelayByteForByte(t *testing.T) {
 							header, nativeRes.Header.Get(header), relayRes.Header.Get(header))
 					}
 				}
-				if nativeCore.hits != 1 || relayCore.hits != 1 {
-					t.Errorf("upstream hits native = %d relay = %d, want exactly 1 each (no retry on terminated writers)",
+				if nativeCore.hits != 0 || relayCore.hits != 0 {
+					t.Errorf("upstream hits native = %d relay = %d, want 0 (zero core relay)",
 						nativeCore.hits, relayCore.hits)
-				}
-				if nativeCore.lastAuth == "" || nativeCore.lastAuth != relayCore.lastAuth {
-					t.Errorf("upstream Authorization native = %q relay = %q, want the identical forwarded credential",
-						nativeCore.lastAuth, relayCore.lastAuth)
 				}
 			})
 		}

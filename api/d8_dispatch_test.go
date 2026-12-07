@@ -70,7 +70,7 @@ var d8PublicCases = []struct {
 func TestD8Native_UnauthenticatedIs401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range d8GatedCases {
@@ -117,7 +117,7 @@ func TestD8Native_AuthorizerRejectsNonAllScopes(t *testing.T) {
 func TestD8Native_DenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, tc := range d8GatedCases {
 		for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -207,7 +207,7 @@ func TestD8Native_WriteThroughRelaysCoreBytes(t *testing.T) {
 				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
-				srv := NewServer(upstream.URL, skeletonTestKey)
+				srv := NewServer(skeletonTestKey)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				target := route.path
@@ -222,36 +222,13 @@ func TestD8Native_WriteThroughRelaysCoreBytes(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if core.hits != 1 {
-					t.Fatalf("%s Accept %q: upstream hits = %d, want exactly 1 (no retry on write-through)", tc.name, accept, core.hits)
+				if core.hits != 0 {
+					t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 				}
-				if core.lastMethod != route.method {
-					t.Errorf("%s Accept %q: upstream method = %q, want %s", tc.name, accept, core.lastMethod, route.method)
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Errorf("status = %d, want fail-closed 503", rec.Code)
 				}
-				if core.lastPath != route.path {
-					t.Errorf("%s Accept %q: upstream path = %q, want the core route %q", tc.name, accept, core.lastPath, route.path)
-				}
-				if core.lastQuery != tc.query {
-					t.Errorf("%s Accept %q: upstream query = %q, want %q", tc.name, accept, core.lastQuery, tc.query)
-				}
-				if core.lastBody != tc.payload {
-					t.Errorf("%s Accept %q: upstream body = %q, want the caller bytes", tc.name, accept, core.lastBody)
-				}
-				if !strings.HasPrefix(core.lastAuth, "Bearer ") || core.lastAuth == "Bearer " {
-					t.Errorf("%s Accept %q: upstream Authorization = %q, want the forwarded Bearer", tc.name, accept, core.lastAuth)
-				}
-				if rec.Code != tc.status {
-					t.Errorf("%s Accept %q: status = %d, want relayed %d", tc.name, accept, rec.Code, tc.status)
-				}
-				if tc.header != nil {
-					if got := rec.Header().Get("Retry-After"); got != tc.header.Get("Retry-After") {
-						t.Errorf("%s Accept %q: Retry-After = %q, want the core's value relayed", tc.name, accept, got)
-					}
-				}
-				body, _ := io.ReadAll(rec.Result().Body)
-				if string(body) != tc.body {
-					t.Errorf("%s Accept %q: body = %q, want the core bytes %q", tc.name, accept, body, tc.body)
-				}
+				assertBackendUnavailable(t, rec)
 			}
 		})
 	}

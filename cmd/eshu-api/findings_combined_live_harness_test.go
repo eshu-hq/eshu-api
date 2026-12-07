@@ -128,7 +128,7 @@ func (h *findingsCombinedLive) env(flags api.FindingsFlags) map[string]string {
 // Not parallel-safe: it sets the process environment through t.Setenv.
 func (h *findingsCombinedLive) boot(t *testing.T, flags api.FindingsFlags) (*boot, *bytes.Buffer) {
 	t.Helper()
-	return bootRetireLane(t, h.coreURL, h.env(flags))
+	return bootRetireLane(t, h.env(flags))
 }
 
 // get sends one shared-key GET through b's full handler.

@@ -33,7 +33,7 @@ func deltaEnv(extra map[string]string) func(string) string {
 // opens counts the pool opens.
 func newTestDeltaRuntime(t *testing.T, getenv func(string) string) (*deltaUnionReaderRuntime, *boot, *atomic.Int32) {
 	t.Helper()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newDeltaUnionReaderRuntime(b, srv, getenv, slog.New(slog.DiscardHandler))
 	opens := &atomic.Int32{}

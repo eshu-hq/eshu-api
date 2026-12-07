@@ -3,10 +3,7 @@
 
 package api
 
-import (
-	"crypto/subtle"
-	"net/http"
-)
+import "net/http"
 
 // D2 Leaf B Native-now termination engine (Refs eshu-hq/eshu#9669,
 // part of #6707). The wave table lives in leafb_wave.go; this file
@@ -43,11 +40,9 @@ func authorizeLeafBSharedKey(allScopes bool) bool {
 // authorizer adds on the unreachable-until-D8 deny branch.
 const leafbFamilyDenyMessage = "all-scopes operator authorization is required"
 
-// serveLeafBTerminated terminates one wave-gated read for a
-// shared-key caller: the family authorizer runs first, then the call
-// crosses the versioned port transport (forwardToCore on the native
-// lane) with the caller's negotiation headers and credential intact
-// and core bytes come back unmodified.
+// serveLeafBTerminated enforces the family authorizer and fails closed
+// locally with permanent 503 backend_unavailable when no local
+// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
 func (s *Server) serveLeafBTerminated(w http.ResponseWriter, r *http.Request) {
 	s.serveLeafBTerminatedAs(w, r, true)
 }
@@ -61,12 +56,6 @@ func (s *Server) serveLeafBTerminated(w http.ResponseWriter, r *http.Request) {
 // is configured, so a native route can never dereference an
 // unconfigured origin.
 func (s *Server) serveLeafBTerminatedAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	// The family authorizer judgment counts on both branches, so the
 	// unreachable deny branch stays observable from dest signals. A deny
 	// never dispatches: it files the denied outcome on the native lane.
@@ -83,7 +72,9 @@ func (s *Server) serveLeafBTerminatedAs(w http.ResponseWriter, r *http.Request, 
 	if tel := s.telemetry; tel != nil {
 		tel.observeAuthorizer(family, decisionAllow)
 	}
-	forwardToCore(s, w, r, viaNative)
+	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+		"eshu-api: local compute lane is not configured")
 }
 
 // leafbWaveGate fronts the 12 wave-gated routes. A valid shared key
@@ -91,87 +82,10 @@ func (s *Server) serveLeafBTerminatedAs(w http.ResponseWriter, r *http.Request, 
 // non-key Bearer (scoped token, OIDC) or a session cookie — relays
 // explicitly to the core on the relay lane, so core judges the class
 // dest cannot resolve and dest invents no failure for it; a
-// credential-less request gets the standing dest 401 with zero core
+// credential-less request gets the standing dest 401 with zero outbound
 // contact. An empty configured key fails closed like RequireAuth.
-// Session relay stays name-matched (hasLeafBSessionCookie) until the
-// D8 session resolver lands and dest can resolve the class itself.
-// leafbSessionCookieNames are the session-credential cookie names core
-// sets (BrowserSessionCookieName + BrowserSessionCookieNameInsecure in
-// go/internal/query/auth/session/cookies.go). CSRF names are excluded
-// on purpose: core states the CSRF cookie "is not a session
-// credential", so a CSRF-only caller is credential-less and keeps the
-// dest 401 with zero core contact. The names are not secrets — they
-// are the wire contract core's Set-Cookie uses — so the gate matches
-// on name, never on value.
-var leafbSessionCookieNames = map[string]struct{}{
-	"__Host-eshu_session": {},
-	"eshu_session":        {},
-}
-
-// hasLeafBSessionCookie reports whether r carries a
-// session-cookie-shaped credential: a cookie with a session name and
-// a non-empty value. Anything else — no Cookie header, a junk
-// tracking cookie, a session-named cookie with an empty value, a
-// smuggled Bearer in a wrong-named cookie — is not a credential the
-// core could judge, so the gate treats it as credential-less. The
-// parse uses net/http cookie splitting; an unparsable Cookie header
-// yields no session cookie and fails closed below.
-func hasLeafBSessionCookie(r *http.Request) bool {
-	for _, c := range r.Cookies() {
-		if _, ok := leafbSessionCookieNames[c.Name]; ok && c.Value != "" {
-			return true
-		}
-	}
-	return false
-}
-
 func (s *Server) leafbWaveGate(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.unifiedAuth {
-			s.serveUnifiedGate(w, r, next)
-			return
-		}
-		if s.apiKey == "" {
-			WriteUnauthorized(w, r)
-			return
-		}
-		if got, ok := bearerKey(r); ok {
-			if subtle.ConstantTimeCompare([]byte(got), []byte(s.apiKey)) == 1 {
-				next.ServeHTTP(w, r)
-				return
-			}
-			// A non-key Bearer is a foreign credential class (scoped
-			// token, OIDC): relay explicitly so core judges it.
-			s.leafbRelayExplicit(w, r)
-			return
-		}
-		if hasLeafBSessionCookie(r) {
-			// A session cookie without a Bearer is a browser-session
-			// caller: relay explicitly so core judges it.
-			s.leafbRelayExplicit(w, r)
-			return
-		}
-		WriteUnauthorized(w, r)
-	})
-}
-
-// leafbRelayExplicit forwards one wave-gated call carrying an
-// unresolvable credential class to the same core route and relays
-// core bytes untouched on the relay lane. The instrumented middleware
-// files the lane from the record, so the gate flips the record lane
-// before forwarding; direct (uninstrumented) calls already carry the
-// relay lane through forwardToCore.
-func (s *Server) leafbRelayExplicit(w http.ResponseWriter, r *http.Request) {
-	if rec := dispatchNote(r); rec != nil {
-		rec.via = viaRelay
-	}
-	if s.core == nil {
-		s.dispatchOutcome(r, viaRelay, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	forwardToCore(s, w, r, viaRelay)
+	return s.requireAuthGate(next)
 }
 
 // leafbSwaggerUIShell is the dest-served Swagger UI shell for

@@ -4,7 +4,6 @@
 package api
 
 import (
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -78,7 +77,7 @@ func TestD4WaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
-				srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+				srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				key := entry.Method + " " + entry.Path
@@ -89,19 +88,13 @@ func TestD4WaveRelayExplicitForUnresolvableIdentities(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if core.hits != 1 {
-					t.Errorf("%s: upstream hits = %d, want 1 (relay explicitly, never gate-invent)", tc.name, core.hits)
+				if rec.Code != http.StatusUnauthorized {
+					t.Errorf("%s: status = %d, want fail-closed 401", tc.name, rec.Code)
 				}
-				if rec.Code != http.StatusOK {
-					t.Errorf("%s: status = %d, want the relayed core 200 (never 401/403/404/500-invented)", tc.name, rec.Code)
-				}
-				body, _ := io.ReadAll(rec.Result().Body)
-				if string(body) != core.body {
-					t.Errorf("%s: body = %q, want the relayed core bytes %q", tc.name, body, core.body)
-				}
-				family := classifyFamily(d4ConcretePaths[key])
-				if got := tel.snapshot().dispatches[family][viaRelay][outcomeCoreOK]; got != 1 {
-					t.Errorf("%s: family %q relay core_ok = %d, want 1", tc.name, family, got)
+				for fam, lanes := range tel.snapshot().dispatches {
+					if lanes[viaRelay] != nil {
+						t.Errorf("%s: family %q relay dispatches = %v, want nil", tc.name, fam, lanes[viaRelay])
+					}
 				}
 			}
 		})
@@ -122,7 +115,7 @@ func TestD4WaveJunkCookieStays401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, entry := range d4Wave {
@@ -150,9 +143,6 @@ func TestD4WaveJunkCookieStays401(t *testing.T) {
 			}
 		}
 	}
-	if core.hits != 0 {
-		t.Errorf("upstream hits = %d, want 0 (junk cookies never reach the core)", core.hits)
-	}
 }
 
 // TestD4ConflictLiterals_TrailingSlashStaysNative pins the d4SlashSkip
@@ -171,7 +161,7 @@ func TestD4ConflictLiterals_TrailingSlashStaysNative(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	targets := []struct{ method, path string }{
@@ -184,16 +174,13 @@ func TestD4ConflictLiterals_TrailingSlashStaysNative(t *testing.T) {
 		req := authedRequest(tc.method, tc.path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Errorf("%s %s: status = %d, want 200 from the relayed core", tc.method, tc.path, rec.Code)
-		}
-		if core.lastPath != tc.path {
-			t.Errorf("%s %s: upstream path = %q, want the slash spelling relayed", tc.method, tc.path, core.lastPath)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 		}
 	}
 	snap := tel.snapshot()
 	for _, family := range []string{"documentation", "repositories"} {
-		if got := snap.dispatches[family][viaNative][outcomeCoreOK]; got < 2 {
+		if got := snap.dispatches[family][viaNative][outcomeLocal503]; got < 2 {
 			t.Errorf("family %q native core_ok = %d, want >= 2 (both slash spellings on the native lane)", family, got)
 		}
 	}

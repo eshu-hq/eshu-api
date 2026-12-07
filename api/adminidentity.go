@@ -3,9 +3,7 @@
 
 package api
 
-import (
-	"net/http"
-)
+import "net/http"
 
 // AdminIdentityMutations native-dispatch routes (tier C-b): the five
 // tenant-scoped admin identity mutation routes. They are registered
@@ -74,17 +72,14 @@ func (s *Server) adminIdentityWriteThrough(w http.ResponseWriter, r *http.Reques
 // is configured, so the native routes can never dereference an
 // unconfigured origin.
 func (s *Server) adminIdentityWriteThroughAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	if s.core == nil {
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	if !authorizeAdminIdentityAdmin(allScopes) {
 		writeError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden),
 			"all-scopes operator authorization is required")
 		return
 	}
-	forwardToCore(s, w, r, viaNative)
+	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+		"eshu-api: local compute lane is not configured")
 }
 
 // authorizeAdminIdentityAdmin reports whether an identity carrying

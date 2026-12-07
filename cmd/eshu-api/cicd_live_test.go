@@ -119,7 +119,7 @@ func buildCICDLiveBoot(t *testing.T, coreURL, roleDSN string, cicdOn bool) *boot
 	t.Setenv(cicdread.DSNEnv, roleDSN)
 	t.Setenv(cicdread.MaxConnsEnv, "")
 
-	b, err := newServer(coreURL, cicdLiveKey, nil).build()
+	b, err := newServer(cicdLiveKey, nil).build()
 	if err != nil {
 		t.Fatalf("server.build(cicd=%v): %v", cicdOn, err)
 	}
@@ -163,10 +163,7 @@ func TestCICDLive(t *testing.T) {
 	refMux := coreAPIChain(rawRefMux, api.DefaultV0Sunset)
 
 	t.Run("flag ON zero-core differential parity across #199 #200 #201", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
-
-		b := buildCICDLiveBoot(t, core.URL, roleDSN, true)
+		b := buildCICDLiveBoot(t, "", roleDSN, true)
 		if got := countClosersNamed(b, cicdReadPoolCloser); got != 1 {
 			t.Fatalf("cicd_read_pool closers = %d, want 1", got)
 		}
@@ -335,22 +332,23 @@ func TestCICDLive(t *testing.T) {
 		}
 	})
 
-	t.Run("flag OFF forwards to core without opening cicd pool", func(t *testing.T) {
+	t.Run("flag OFF fails closed locally without opening cicd pool", func(t *testing.T) {
 		core, hits := openCoreSpyServer(t, refMux)
 		b := buildCICDLiveBoot(t, core.URL, roleDSN, false)
 		if got := countClosersNamed(b, cicdReadPoolCloser); got != 0 {
 			t.Fatalf("flag OFF cicd_read_pool closers = %d, want 0", got)
 		}
-		for i, target := range []string{
+		for _, target := range []string{
 			"/api/v0/ci-cd/run-correlations?repository_id=payments&limit=10",
 			"/api/v0/ci-cd/run-correlations/count",
 			"/api/v0/ci-cd/run-correlations/inventory",
 		} {
 			got := issueW8bLiveReq(b.handler, http.MethodGet, target, "Bearer "+cicdLiveKey, "", "")
-			want := issueW8bLiveReq(refMux, http.MethodGet, target, "Bearer "+cicdLiveKey, "", "")
-			assertDifferentialMatch(t, target, got, want)
-			if hits.Load() != int32(i+1) {
-				t.Errorf("flag OFF core hits = %d, want %d", hits.Load(), i+1)
+			if got.status != http.StatusServiceUnavailable || !strings.Contains(got.body, "unconfigured") {
+				t.Errorf("flag OFF %s = %d %q, want fail-closed 503 unconfigured", target, got.status, got.body)
+			}
+			if hits.Load() != 0 {
+				t.Errorf("flag OFF core hits = %d, want 0", hits.Load())
 			}
 		}
 	})

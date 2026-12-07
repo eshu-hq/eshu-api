@@ -147,12 +147,6 @@ func (s *Server) waveComputeSwitch(idx int, forward http.HandlerFunc, authorize 
 // closed with local 503 backend_unavailable (never falling back to relay).
 func (s *Server) serveWaveComputeLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, idx int, authorize func(bool) bool, denyMessage string) {
 	start := time.Now()
-	if s.coreMissingForLocal() {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	family := classifyFamily(r.URL.Path)
 	if !s.unifiedAuth && !authorize(allScopes) {
 		if tel := s.telemetry; tel != nil {

@@ -107,7 +107,7 @@ func TestAuthG2ConnectFailuresOnMetrics(t *testing.T) {
 					t.Fatalf("Open: %v", err)
 				}
 				t.Cleanup(func() { _ = pools.Close() })
-				srv, _, _, err := g2Apply(t, "https://core:8443", g2BootEnv(t, nil), pools)
+				srv, _, _, err := g2Apply(t, g2BootEnv(t, nil), pools)
 				if err != nil {
 					t.Fatalf("applyAuthComputeWith() = %v", err)
 				}
@@ -192,7 +192,7 @@ func TestAuthG2ConnectFailuresFlagOffGoldenUnchanged(t *testing.T) {
 		t.Setenv(oidcBearerAudienceEnv, "")
 		t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
 		t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
-		b, err := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
+		b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 		if err != nil {
 			t.Fatalf("build(flag %v) = %v", on, err)
 		}
@@ -221,9 +221,9 @@ func TestAuthG2ConnectFailuresFlagOffGoldenUnchanged(t *testing.T) {
 // with no Retry-After for cookie and credential-less callers.
 func TestAuthG2StoreDownReturns503WithRetryAfter(t *testing.T) {
 	restoreOtelGlobal(t)
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	env := g2FixtureEnv(t, g2SessionTestDSN, g2AuditTestDSN)
-	dest, _ := g2Dest(t, core.URL, env)
+	dest, _ := g2Dest(t, env)
 
 	rawRefDB, err := sql.Open("pgx", g2SessionTestDSN)
 	if err != nil {

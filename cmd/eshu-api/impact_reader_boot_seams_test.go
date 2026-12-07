@@ -58,7 +58,7 @@ func impactReaderEnv(extra map[string]string) func(string) string {
 func newTestImpactReaderRuntime(t *testing.T, getenv func(string) string) (*impactReaderRuntime, *boot, *bytes.Buffer, *impactProbeCalls, *atomic.Int32) {
 	t.Helper()
 	log, buf := bootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newImpactReaderRuntime(b, srv, getenv, log)
 	calls := &impactProbeCalls{report: impactread.Report{Verdict: impactread.VerdictCompatible}}
@@ -78,7 +78,7 @@ func newTestImpactReaderRuntime(t *testing.T, getenv func(string) string) (*impa
 func TestImpactReaderRuntimeDefaultsNilLog(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newImpactReaderRuntime(b, srv, impactReaderEnv(nil), nil)
 	if rt.log == nil {

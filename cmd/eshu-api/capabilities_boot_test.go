@@ -32,19 +32,18 @@ func bootServeCapabilities(srv *api.Server, key, target, accept string) *httptes
 
 // TestApplyCapabilitiesComputeOffReadsOnlyFlag pins the dark default:
 // flag OFF reads ONLY ESHU_API_CAPABILITIES_COMPUTE, touches no stores
-// or scoped-token registry, attaches no library, and keeps the core
-// forward byte-identical.
+// or scoped-token registry, attaches no library, and fails closed
+// locally with 503.
 func TestApplyCapabilitiesComputeOffReadsOnlyFlag(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
 	env := &recordingEnv{vars: map[string]string{
 		api.CapabilitiesComputeEnvVar: "",
 		scopedTokensFileEnv:           "/nonexistent/scoped-tokens.json",
 		"ESHU_API_ADMIN_READ_DSN":     ":::bogus:::",
 		"ESHU_API_GRAPH_READ_URI":     ":::bogus:::",
 	}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCapabilitiesCompute(srv, env.get, "key", nil, discardLog()); err != nil {
 		t.Fatalf("OFF: err = %v, want nil", err)
 	}
@@ -54,9 +53,9 @@ func TestApplyCapabilitiesComputeOffReadsOnlyFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeCapabilities(srv, "key", "/api/v0/capabilities", "")
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits.Load() != 1 {
-		t.Errorf("OFF serve = %d %q with %d core hits, want relayed core answer",
-			rec.Code, rec.Body.String(), hits.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("OFF serve = %d %q, want local unconfigured 503",
+			rec.Code, rec.Body.String())
 	}
 }
 
@@ -68,7 +67,7 @@ func TestApplyCapabilitiesComputeOffReadsOnlyFlag(t *testing.T) {
 func TestApplyCapabilitiesComputeOnWiresLibraryZeroStores(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
+	_, hits := countingCore(t)
 	vars := map[string]string{
 		api.CapabilitiesComputeEnvVar:         "true",
 		"ESHU_SEMANTIC_SEARCH_LOCAL_EMBEDDER": "bogus-should-not-be-read",
@@ -76,7 +75,7 @@ func TestApplyCapabilitiesComputeOnWiresLibraryZeroStores(t *testing.T) {
 		"ESHU_API_GRAPH_READ_URI":             ":::bogus:::",
 		"ESHU_API_STATUS_READ_DSN":            ":::bogus:::",
 	}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCapabilitiesCompute(srv, bootEnv(vars), "key", nil, discardLog()); err != nil {
 		t.Fatalf("ON: err = %v, want nil (unrelated env must never fail mux build)", err)
 	}
@@ -120,7 +119,7 @@ func TestApplyCapabilitiesComputeOnWithoutEnforcementStaysUnmounted(t *testing.T
 
 	var logBuf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logBuf, nil))
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	env := bootEnv(map[string]string{api.CapabilitiesComputeEnvVar: "1"})
 	if err := applyCapabilitiesCompute(srv, env, "", nil, log); err != nil {
 		t.Fatalf("ON unmounted: err = %v, want nil", err)
@@ -145,7 +144,7 @@ func TestApplyCapabilitiesComputeRefusesBrokenScopedRegistry(t *testing.T) {
 		api.CapabilitiesComputeEnvVar: "1",
 		scopedTokensFileEnv:           "/nonexistent/scoped-tokens.json",
 	})
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCapabilitiesCompute(srv, env, "key", nil, discardLog())
 	if err == nil {
 		t.Fatal("applyCapabilitiesCompute = nil, want boot refusal on broken scoped registry")
@@ -160,12 +159,12 @@ func TestApplyCapabilitiesComputeRefusesBrokenScopedRegistry(t *testing.T) {
 // open while GET /api/v0/capabilities answers 200 locally with zero
 // core calls.
 func TestBootCapabilitiesComputeOnOpensZeroPools(t *testing.T) {
-	core, hits := countingCore(t)
+	_, hits := countingCore(t)
 	t.Setenv(api.CapabilitiesComputeEnvVar, "1")
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
-	b, err := newServer(core.URL, "key", discardLog()).build()
+	b, err := newServer("key", discardLog()).build()
 	if err != nil {
 		t.Fatalf("build() = %v, want nil", err)
 	}

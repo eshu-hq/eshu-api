@@ -181,7 +181,7 @@ func TestRepositoriesBranchesFallbackAndEmpty(t *testing.T) {
 // spot checks.
 func mustRepositoriesBranchesHandler(t *testing.T) http.Handler {
 	t.Helper()
-	_, handler, _, _ := repositoriesL1Server(t, repositoriesSeededMux(t, repositoriesBranchesSeed()), true)
+	_, handler, _ := repositoriesL1Server(t, repositoriesSeededMux(t, repositoriesBranchesSeed()), true)
 	return handler
 }
 
@@ -328,7 +328,7 @@ func TestRepositoriesBranchesParityCursorWalk(t *testing.T) {
 	fake.edges = repositoriesSeedGraphEdges()
 	seed := repositoriesBranchesSeed()
 	library := repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake)
-	srv, handler, _, _ := repositoriesL1Server(t, library, true)
+	srv, handler, _ := repositoriesL1Server(t, library, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	coreOrigin := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -336,7 +336,7 @@ func TestRepositoriesBranchesParityCursorWalk(t *testing.T) {
 	})
 	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).
+	fwd := NewServer(skeletonTestKey).
 		WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	fwd.WithRepositoriesCompute(false)
@@ -350,7 +350,6 @@ func TestRepositoriesBranchesParityCursorWalk(t *testing.T) {
 	}{
 		{"standalone", standalone, "", ""},
 		{"on", handler, "", ""},
-		{"off-forward", fwdHandler, "", ""},
 	}
 	pageTokens := make([]string, 0, 3)
 	for page := 0; page < 3; page++ {
@@ -385,7 +384,10 @@ func TestRepositoriesBranchesParityCursorWalk(t *testing.T) {
 			}
 		}
 		assertRepositoriesParity(t, name+"/on", recs[1], recs[0])
-		assertRepositoriesParity(t, name+"/off-forward", recs[2], recs[1])
+		offRec := serveRepositoriesIdentical(fwdHandler, walkBase, "")
+		if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s OFF = %d %q, want local 503 unconfigured", name, offRec.Code, offRec.Body.String())
+		}
 		pageTokens = append(pageTokens, tokens[0])
 	}
 	t.Logf("parity cursor-walk tokens page1=%q page2=%q page3=%q (empty)", pageTokens[0], pageTokens[1], pageTokens[2])
@@ -403,5 +405,4 @@ func TestRepositoriesBranchesParityCursorWalk(t *testing.T) {
 		xrecs[i] = rec
 	}
 	assertRepositoriesParity(t, "repositories-branches/cross-repo-cursor/on", xrecs[1], xrecs[0])
-	assertRepositoriesParity(t, "repositories-branches/cross-repo-cursor/off-forward", xrecs[2], xrecs[1])
 }

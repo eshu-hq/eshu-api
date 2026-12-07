@@ -43,14 +43,13 @@ func codeFlowCfgProofHandler(t *testing.T) http.Handler {
 func TestCodeFlowCfgSummaryProofRead(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithCodeFlowCfgSummaryCompute(true).
 		WithCodeFlowCfgSummaryHandler(codeFlowCfgProofHandler(t))
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "cfg-summary local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeFlowCfgSummaryPath, Credential: "valid", Body: codeFlowCfgCanonicalBody}},

@@ -25,7 +25,7 @@ func TestSecretsIAMSummaryScannerCorpus(t *testing.T) {
 	t.Parallel()
 
 	graph := &secretsIAMGraphFake{}
-	_, handler, _, _ := secretsIAMServer(t, secretsIAMSummaryMux(t, secretsIAMSummarySeed(), graph), true)
+	_, handler, _ := secretsIAMServer(t, secretsIAMSummaryMux(t, secretsIAMSummarySeed(), graph), true)
 	for _, accept := range []string{"", EnvelopeMIME} {
 		if rec := serveSecretsIAMIdentical(handler, secretsIAMPostureSummaryTarget, accept, nil); rec.Code != http.StatusOK {
 			t.Fatalf("summary accept=%q = %d %q, want 200", accept, rec.Code, rec.Body.String())

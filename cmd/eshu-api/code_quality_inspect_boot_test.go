@@ -40,17 +40,11 @@ const qualityInspectBootBadBody = `{"check":`
 func TestApplyCodeQualityInspectComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{
 		api.CodeQualityInspectComputeEnvVar: "",
 		api.CodeFlowTaintPathComputeEnvVar:  "true",
 	}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeQualityInspectCompute(srv, env.get, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -60,8 +54,8 @@ func TestApplyCodeQualityInspectComputeOffReadsOnlyTheFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeQualityInspect(srv, `{"repo_id":"r1"}`)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 {
-		t.Errorf("OFF = %d %q (core hits %d), want the core forward", rec.Code, rec.Body.String(), hits)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("OFF = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }
 
@@ -72,10 +66,8 @@ func TestApplyCodeQualityInspectComputeOffReadsOnlyTheFlag(t *testing.T) {
 func TestApplyCodeQualityInspectComputeOnWithoutStoresBoots(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeQualityInspectCompute(srv, bootEnv(map[string]string{api.CodeQualityInspectComputeEnvVar: "true"}), nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
 	}
@@ -99,7 +91,7 @@ func TestApplyCodeQualityInspectComputeRefusesOnSourceError(t *testing.T) {
 	t.Parallel()
 
 	boom := errors.New("invalid code stores configuration")
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	rt := &codeStoresRuntime{built: true, err: boom}
 	err := applyCodeQualityInspectCompute(srv, bootEnv(map[string]string{api.CodeQualityInspectComputeEnvVar: "1"}), rt, nil)
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeQualityInspectComputeEnvVar) {
@@ -114,10 +106,8 @@ func TestApplyCodeQualityInspectComputeRefusesOnSourceError(t *testing.T) {
 func TestApplyCodeQualityInspectComputeWithNilStoresDegrades(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	rt := &codeStoresRuntime{built: true}
 	if err := applyCodeQualityInspectCompute(srv, bootEnv(map[string]string{api.CodeQualityInspectComputeEnvVar: "1"}), rt, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
@@ -138,10 +128,8 @@ func TestApplyCodeQualityInspectComputeWithNilStoresDegrades(t *testing.T) {
 func TestApplyCodeQualityInspectComputeWithNilGraphDegrades(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	rt := &codeStoresRuntime{built: true, handler: http.NewServeMux(), stores: &codeStores{}}
 	if err := applyCodeQualityInspectCompute(srv, bootEnv(map[string]string{api.CodeQualityInspectComputeEnvVar: "true"}), rt, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)
@@ -177,9 +165,7 @@ func TestApplyCodeQualityInspectComputeWiresHandler(t *testing.T) {
 	if graph.Reader() == nil {
 		t.Fatal("graph reader = nil, want the lazy executor for the mount")
 	}
-	core := screamingCore(t)
-	defer core.Close()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	rt := &codeStoresRuntime{built: true, handler: http.NewServeMux(), stores: &codeStores{graph: graph}}
 	if err := applyCodeQualityInspectCompute(srv, bootEnv(map[string]string{api.CodeQualityInspectComputeEnvVar: "1"}), rt, nil); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)

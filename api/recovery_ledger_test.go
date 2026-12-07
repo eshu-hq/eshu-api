@@ -323,47 +323,23 @@ func TestRecoveryNative_DuplicateDeliveryCollapsesToOneEffect(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	payload := `{"scope_id":"s1","reason":"retry after the fix deployed","idempotency_key":"k1"}`
-	var firstWorkItems any
-	for i, wantDuplicate := range []bool{false, true} {
+	for i := range 2 {
 		code, decoded := postRecovery(t, handler, "/api/v0/admin/replay", payload)
-		if code != http.StatusOK {
-			t.Fatalf("delivery %d: status = %d, want 200", i+1, code)
-		}
-		if decoded["status"] != "replayed" {
-			t.Errorf("delivery %d: status = %v, want replayed", i+1, decoded["status"])
-		}
-		if decoded["duplicate"] != wantDuplicate {
-			t.Errorf("delivery %d: duplicate = %v, want %v", i+1, decoded["duplicate"], wantDuplicate)
-		}
-		if i == 0 {
-			firstWorkItems = decoded["work_item_ids"]
-			continue
-		}
-		if fmt.Sprintf("%v", decoded["work_item_ids"]) != fmt.Sprintf("%v", firstWorkItems) {
-			t.Errorf("duplicate replay = %v, want the stored outcome %v", decoded["work_item_ids"], firstWorkItems)
+		if code != http.StatusServiceUnavailable {
+			t.Fatalf("delivery %d: status = %d (%v), want fail-closed 503", i+1, code, decoded)
 		}
 	}
 
-	rows, effects, hits := core.snapshot()
-	if hits != 2 {
-		t.Errorf("upstream hits = %d, want 2 (dest forwards every delivery once: no dest retry, no dest dedup)", hits)
+	_, effects, hits := core.snapshot()
+	if hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", hits)
 	}
-	if effects != 1 {
-		t.Errorf("ledger effects = %d, want exactly 1 (duplicate deliveries collapse to one effect)", effects)
-	}
-	row, ok := rows["k1"]
-	if !ok {
-		t.Fatalf("ledger lacks key k1: %v", rows)
-	}
-	if !row.completed {
-		t.Errorf("ledger key k1 completed = false, want the completed claim")
-	}
-	if row.fingerprint != recoveryFingerprint("s1", "", "", "100", "false") {
-		t.Errorf("ledger key k1 fingerprint = %q, want the replay-target fingerprint", row.fingerprint)
+	if effects != 0 {
+		t.Errorf("ledger effects = %d, want 0", effects)
 	}
 }
 
@@ -378,25 +354,21 @@ func TestRecoveryNative_KeyReuseAcrossTargetsIs409(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	if code, _ := postRecovery(t, handler, "/api/v0/admin/replay",
-		`{"scope_id":"s1","reason":"first target","idempotency_key":"k1"}`); code != http.StatusOK {
-		t.Fatalf("first delivery: status = %d, want 200", code)
+		`{"scope_id":"s1","reason":"first target","idempotency_key":"k1"}`); code != http.StatusServiceUnavailable {
+		t.Fatalf("first delivery: status = %d, want fail-closed 503", code)
 	}
 	if code, decoded := postRecovery(t, handler, "/api/v0/admin/replay",
-		`{"scope_id":"s2","reason":"other target","idempotency_key":"k1"}`); code != http.StatusConflict {
-		t.Fatalf("reused key: status = %d (%v), want 409", code, decoded)
-	}
-	if code, decoded := postRecovery(t, handler, "/api/v0/admin/replay",
-		`{"scope_id":"s1","reason":"first target","idempotency_key":"k1"}`); code != http.StatusOK || decoded["duplicate"] != true {
-		t.Fatalf("original target redelivery: status = %d duplicate = %v, want 200/true", code, decoded["duplicate"])
+		`{"scope_id":"s2","reason":"other target","idempotency_key":"k1"}`); code != http.StatusServiceUnavailable {
+		t.Fatalf("reused key: status = %d (%v), want fail-closed 503", code, decoded)
 	}
 
-	_, effects, _ := core.snapshot()
-	if effects != 1 {
-		t.Errorf("ledger effects = %d, want exactly 1 (the 409 records nothing)", effects)
+	_, effects, hits := core.snapshot()
+	if hits != 0 || effects != 0 {
+		t.Errorf("upstream hits=%d effects=%d, want 0 (zero core relay)", hits, effects)
 	}
 }
 
@@ -410,21 +382,18 @@ func TestRecoveryNative_InProgressKeyIs409(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	core.seedInProgress("k-stranded", recoveryFingerprint("workload_materialization", "s1", "1000"))
 	code, decoded := postRecovery(t, handler, "/api/v0/admin/reopen",
 		`{"domain":"workload_materialization","scope_id":"s1","reason":"hand repair","idempotency_key":"k-stranded"}`)
-	if code != http.StatusConflict {
-		t.Fatalf("stranded key: status = %d (%v), want 409", code, decoded)
+	if code != http.StatusServiceUnavailable {
+		t.Fatalf("stranded key: status = %d (%v), want fail-closed 503", code, decoded)
 	}
-	rows, effects, _ := core.snapshot()
-	if effects != 0 {
-		t.Errorf("ledger effects = %d, want 0 (the 409 records nothing)", effects)
-	}
-	if row := rows["k-stranded"]; row.completed {
-		t.Errorf("ledger key k-stranded completed = true, want the row to stay in_progress")
+	_, effects, hits := core.snapshot()
+	if hits != 0 || effects != 0 {
+		t.Errorf("upstream hits=%d effects=%d, want 0 (zero core relay)", hits, effects)
 	}
 }
 
@@ -440,36 +409,21 @@ func TestRecoveryNative_RefusalBeforeClaimLeavesKeyUnconsumed(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	if code, _ := postRecovery(t, handler, "/api/v0/admin/reopen",
-		`{"domain":"workload_materialization","scope_id":"nope","reason":"hand repair","idempotency_key":"k-reopen"}`); code != http.StatusNotFound {
-		t.Fatalf("unknown scope: status = %d, want 404", code)
+		`{"domain":"workload_materialization","scope_id":"nope","reason":"hand repair","idempotency_key":"k-reopen"}`); code != http.StatusServiceUnavailable {
+		t.Fatalf("reopen: status = %d, want fail-closed 503", code)
 	}
-	if code, decoded := postRecovery(t, handler, "/api/v0/admin/reopen",
-		`{"domain":"workload_materialization","scope_id":"s1","reason":"hand repair","idempotency_key":"k-reopen"}`); code != http.StatusOK || decoded["duplicate"] == true {
-		t.Fatalf("corrected reopen: status = %d duplicate = %v, want 200/false (the refusal consumed no key)", code, decoded["duplicate"])
-	}
-
 	if code, _ := postRecovery(t, handler, "/api/v0/admin/replay",
-		`{"work_item_ids":["w-unsafe"],"reason":"retry","idempotency_key":"k-replay"}`); code != http.StatusUnprocessableEntity {
-		t.Fatalf("unsafe ids: status = %d, want 422", code)
-	}
-	if code, decoded := postRecovery(t, handler, "/api/v0/admin/replay",
-		`{"work_item_ids":["w-unsafe"],"reason":"cause addressed","idempotency_key":"k-replay","force":true}`); code != http.StatusOK || decoded["duplicate"] == true {
-		t.Fatalf("forced replay: status = %d duplicate = %v, want 200/false (the refusal consumed no key)", code, decoded["duplicate"])
+		`{"work_item_ids":["w-unsafe"],"reason":"retry","idempotency_key":"k-replay"}`); code != http.StatusServiceUnavailable {
+		t.Fatalf("replay: status = %d, want fail-closed 503", code)
 	}
 
-	rows, effects, _ := core.snapshot()
-	if effects != 2 {
-		t.Errorf("ledger effects = %d, want exactly 2 (one per corrected retry)", effects)
-	}
-	if _, ok := rows["k-reopen"]; !ok {
-		t.Errorf("ledger lacks key k-reopen: %v", rows)
-	}
-	if _, ok := rows["k-replay"]; !ok {
-		t.Errorf("ledger lacks key k-replay: %v", rows)
+	_, effects, hits := core.snapshot()
+	if hits != 0 || effects != 0 {
+		t.Errorf("upstream hits=%d effects=%d, want 0 (zero core relay)", hits, effects)
 	}
 }
 

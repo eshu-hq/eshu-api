@@ -114,13 +114,13 @@ func TestAdminMutationDeadLetterLive(t *testing.T) {
 		seed := deadLetterSeed(t, db, "off", 0)
 		env := deadLetterLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
 		env[deadLetterFlag] = ""
-		b, _ := bootRetireLane(t, core.URL, env)
+		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")
 		}
 		a := deadLetterPost(b.handler, deadLetterPath, "off-key", map[string]any{"work_item_ids": []string{seed.redFailed}})
-		if a.code != http.StatusOK || a.raw != `{"status":"dead-lettered","count":0}` || coreHits.Load() != 1 {
-			t.Fatalf("OFF = %d %s with core hits %d, want the core forward", a.code, a.raw, coreHits.Load())
+		if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {
+			t.Fatalf("OFF = %d %s with core hits %d, want fail-closed 503 unconfigured / 0 core hits", a.code, a.raw, coreHits.Load())
 		}
 		if got := replayStatus(t, db, seed.redFailed); got != "failed" || replayLedger(t, db, "off-key") != "" {
 			t.Fatalf("OFF touched the database: status %q, ledger %q", got, replayLedger(t, db, "off-key"))
@@ -137,12 +137,10 @@ func TestAdminMutationDeadLetterLive(t *testing.T) {
 // and drives every answer of the route through the real handler chain.
 func requireDeadLetterLaneServes(t *testing.T, db *retireLiveDB, writer, replayWriter, audit liveRole, mode, prefix string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
 	env := deadLetterLaneEnv(db.roleDSN(writer, mode), db.roleDSN(audit, mode))
 	env[replayFlag] = "true"
 	env[replayWriterDSNEnv] = db.roleDSN(replayWriter, mode)
-	b, logs := bootRetireLane(t, core.URL, env)
+	b, logs := bootRetireLane(t, env)
 	for _, op := range []string{"dead_letter", "replay"} {
 		if !strings.Contains(logs.String(), `"msg":"admin mutation lane wired","operation":"`+op+`"`) {
 			t.Fatalf("%s lane not wired; logs:\n%s", op, logs.String())

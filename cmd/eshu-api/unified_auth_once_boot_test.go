@@ -86,7 +86,7 @@ func TestBootUnifiedAuthResolvesOnceAcrossLaneFamilies(t *testing.T) {
 		sessions: sessRes,
 	}
 
-	srv := api.NewServer("", sharedKey).
+	srv := api.NewServer(sharedKey).
 		WithTelemetry(nil).
 		WithUnifiedAuth(true).
 		WithUnifiedAuthDeps(unified.coreServeDeps())

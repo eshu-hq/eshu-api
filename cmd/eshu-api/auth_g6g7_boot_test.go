@@ -20,9 +20,7 @@ import (
 // pools and the session_write pool set, the boot mounts G2 and G4 as before
 // and leaves all six G6 and G7 muxes nil.
 func TestAuthG6G7BootStubsMountNothing(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	_, lib, logs, err := g2Apply(t, core.URL, g2BootEnv(t, nil), g4TestPools(t, true, true, true))
+	_, lib, logs, err := g2Apply(t, g2BootEnv(t, nil), g4TestPools(t, true, true, true))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith() = %v", err)
 	}

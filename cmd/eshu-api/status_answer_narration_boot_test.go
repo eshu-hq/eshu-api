@@ -147,9 +147,8 @@ func oracleAnswerNarrationMux(t *testing.T, getenv func(string) string, key stri
 func TestBootStatusAnswerNarrationAndAskMatrix(t *testing.T) {
 	t.Run("status_off_ask_off_skips_build_ask", func(t *testing.T) {
 		clearBootStatusAskEnv(t)
-		core, hits := countingCore(t)
 		var buildCalls atomic.Int32
-		s := newServer(core.URL, "key", discardLog())
+		s := newServer("key", discardLog())
 		s.buildAsk = func(deps coreserve.AskDeps) coreserve.AskResult {
 			buildCalls.Add(1)
 			return coreserve.BuildAsk(deps)
@@ -165,15 +164,12 @@ func TestBootStatusAnswerNarrationAndAskMatrix(t *testing.T) {
 			t.Errorf("b.askBuild = %+v, want nil when both flags are OFF", b.askBuild)
 		}
 		recStatus := serveBootGet(b.handler, "key", "/api/v0/status/answer-narration", "")
-		if recStatus.Code != http.StatusOK || recStatus.Body.String() != `{"relayed":true}` {
-			t.Errorf("status OFF = %d %q, want core relay", recStatus.Code, recStatus.Body.String())
+		if recStatus.Code != http.StatusServiceUnavailable || !strings.Contains(recStatus.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("status OFF = %d %q, want local unconfigured 503", recStatus.Code, recStatus.Body.String())
 		}
 		recAsk := serveBootPost(b.handler, "key", "/api/v0/ask", `{"question":"hi"}`)
-		if recAsk.Code != http.StatusOK || recAsk.Body.String() != `{"relayed":true}` {
-			t.Errorf("ask OFF = %d %q, want core relay", recAsk.Code, recAsk.Body.String())
-		}
-		if hits.Load() != 2 {
-			t.Errorf("core hits = %d, want 2", hits.Load())
+		if recAsk.Code != http.StatusServiceUnavailable || !strings.Contains(recAsk.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("ask OFF = %d %q, want local unconfigured 503", recAsk.Code, recAsk.Body.String())
 		}
 	})
 
@@ -206,9 +202,8 @@ func TestBootStatusAnswerNarrationAndAskMatrix(t *testing.T) {
 				envMap["LLM_ASK_API_KEY"] = "boot-llm-secret"
 			}
 
-			core, hits := countingCore(t)
 			var buildCalls atomic.Int32
-			s := newServer(core.URL, "key", discardLog())
+			s := newServer("key", discardLog())
 			s.buildAsk = func(deps coreserve.AskDeps) coreserve.AskResult {
 				buildCalls.Add(1)
 				return coreserve.BuildAsk(deps)
@@ -254,15 +249,11 @@ func TestBootStatusAnswerNarrationAndAskMatrix(t *testing.T) {
 					}
 				}
 			}
-			if hits.Load() != 0 {
-				t.Errorf("after status reads: core hits = %d, want 0", hits.Load())
-			}
-
-			// POST /api/v0/ask MUST still relay when ASK=0.
+			// POST /api/v0/ask MUST fail closed locally when ASK=0.
 			recAsk := serveBootPost(b.handler, "key", "/api/v0/ask", `{"question":"hi"}`)
-			if recAsk.Code != http.StatusOK || recAsk.Body.String() != `{"relayed":true}` || hits.Load() != 1 {
-				t.Errorf("ASK=0 POST /api/v0/ask = %d %q (core hits=%d), want core relay with 1 hit",
-					recAsk.Code, recAsk.Body.String(), hits.Load())
+			if recAsk.Code != http.StatusServiceUnavailable || !strings.Contains(recAsk.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("ASK=0 POST /api/v0/ask = %d %q, want local unconfigured 503",
+					recAsk.Code, recAsk.Body.String())
 			}
 		})
 	}
@@ -271,9 +262,8 @@ func TestBootStatusAnswerNarrationAndAskMatrix(t *testing.T) {
 		clearBootStatusAskEnv(t)
 		t.Setenv(api.StatusComputeEnvVar, "0")
 		t.Setenv(api.AskComputeEnvVar, "1")
-		core, hits := countingCore(t)
 		var buildCalls atomic.Int32
-		s := newServer(core.URL, "key", discardLog())
+		s := newServer("key", discardLog())
 		s.buildAsk = func(deps coreserve.AskDeps) coreserve.AskResult {
 			buildCalls.Add(1)
 			return coreserve.BuildAsk(deps)
@@ -286,14 +276,14 @@ func TestBootStatusAnswerNarrationAndAskMatrix(t *testing.T) {
 			t.Fatalf("BuildAsk calls = %d, want 1", buildCalls.Load())
 		}
 		recStatus := serveBootGet(b.handler, "key", "/api/v0/status/answer-narration", "")
-		if recStatus.Code != http.StatusOK || recStatus.Body.String() != `{"relayed":true}` || hits.Load() != 1 {
-			t.Errorf("STATUS=0 answer-narration = %d %q (hits=%d), want core relay",
-				recStatus.Code, recStatus.Body.String(), hits.Load())
+		if recStatus.Code != http.StatusServiceUnavailable || !strings.Contains(recStatus.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("STATUS=0 answer-narration = %d %q, want local unconfigured 503",
+				recStatus.Code, recStatus.Body.String())
 		}
 		recAsk := serveBootPost(b.handler, "key", "/api/v0/ask", `{"question":"hi"}`)
-		if recAsk.Code != http.StatusServiceUnavailable || hits.Load() != 1 {
-			t.Errorf("ASK=1 default-off POST /api/v0/ask = %d %q (hits=%d), want local 503 and no extra core hit",
-				recAsk.Code, recAsk.Body.String(), hits.Load())
+		if recAsk.Code != http.StatusServiceUnavailable || strings.Contains(recAsk.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("ASK=1 default-off POST /api/v0/ask = %d %q, want ask local default-off 503",
+				recAsk.Code, recAsk.Body.String())
 		}
 	})
 
@@ -312,9 +302,9 @@ func TestBootStatusAnswerNarrationAndAskMatrix(t *testing.T) {
 		t.Setenv(askProviderProfilesEnvVar, profilesJSON)
 		t.Setenv("LLM_ASK_API_KEY", "boot-llm-secret")
 
-		core, hits := countingCore(t)
+		_, hits := countingCore(t)
 		var buildCalls atomic.Int32
-		s := newServer(core.URL, "key", discardLog())
+		s := newServer("key", discardLog())
 		s.buildAsk = func(deps coreserve.AskDeps) coreserve.AskResult {
 			buildCalls.Add(1)
 			return coreserve.BuildAsk(deps)
@@ -373,8 +363,8 @@ func TestBootStatusAnswerNarrationCollisionGuardFailsClosed(t *testing.T) {
 	t.Setenv("ESHU_API_KEY", "leak-me-go-test")
 	t.Setenv(askProviderProfilesEnvVar, `[{"profile_id":"p1","provider_kind":"openai_compatible","model_id":"m1","endpoint_profile_id":"http://127.0.0.1:1","source_classes":["agent_reasoning"],"credential_source":{"kind":"environment_variable","handle":"ESHU_API_KEY"}}]`)
 
-	core, hits := countingCore(t)
-	b, err := newServer(core.URL, "key", discardLog()).build()
+	_, hits := countingCore(t)
+	b, err := newServer("key", discardLog()).build()
 	if err != nil {
 		t.Fatalf("build() = %v", err)
 	}
@@ -417,7 +407,7 @@ func TestAskBuilderFallbackAndNilBuilder(t *testing.T) {
 	}
 
 	var statusFallbackCalls atomic.Int32
-	srvStatus := api.NewServer("http://core.invalid", "key")
+	srvStatus := api.NewServer("key")
 	err := applyStatusComputeWithAsk(
 		srvStatus,
 		bootEnv(map[string]string{api.StatusComputeEnvVar: "1"}),
@@ -440,7 +430,7 @@ func TestAskBuilderFallbackAndNilBuilder(t *testing.T) {
 	}
 
 	var askFallbackCalls atomic.Int32
-	srvAsk := api.NewServer("http://core.invalid", "key")
+	srvAsk := api.NewServer("key")
 	deferred := applyAskComputeBuilt(
 		srvAsk,
 		bootEnv(map[string]string{api.AskComputeEnvVar: "1"}),

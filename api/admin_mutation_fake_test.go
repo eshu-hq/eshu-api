@@ -105,7 +105,6 @@ type adminMutationRig struct {
 	srv     *Server
 	handler http.Handler
 	core    *stubCore
-	counter *CoreCallCounter
 	tel     *Telemetry
 }
 
@@ -119,9 +118,8 @@ func newAdminMutationRig(t *testing.T, tel *Telemetry) *adminMutationRig {
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
-	counter := InstallCoreCallCounter(srv)
-	return &adminMutationRig{srv: srv, handler: srv.Handler(DefaultV0Sunset), core: core, counter: counter, tel: tel}
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
+	return &adminMutationRig{srv: srv, handler: srv.Handler(DefaultV0Sunset), core: core, tel: tel}
 }
 
 // adminMutationSpellings returns the exact path, the slash twin, and

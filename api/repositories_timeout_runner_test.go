@@ -76,7 +76,7 @@ func TestRepositoriesStatsTimeoutThroughRealQueryRunner(t *testing.T) {
 			seed := repositoriesContentBSeed()
 			fake := repositoriesContentGraph(t)
 			fake.fail = map[string]error{tc.frag: errFakeHonorCtx}
-			_, handler, core, counter := repositoriesL1Server(t, repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake), true)
+			_, handler, core := repositoriesL1Server(t, repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake), true)
 
 			rec := serveRepositoriesWithContext(handler, context.Background(), tc.target)
 			body := rec.Body.String()
@@ -89,7 +89,6 @@ func TestRepositoriesStatsTimeoutThroughRealQueryRunner(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("%s: core hits = %d, want 0", tc.name, core.hits)
 			}
-			counter.AssertZero(t, "repositories stats real-runner timeout "+tc.name)
 		})
 	}
 
@@ -99,7 +98,7 @@ func TestRepositoriesStatsTimeoutThroughRealQueryRunner(t *testing.T) {
 		fake := repositoriesContentGraph(t)
 		fake.fail = map[string]error{"{id: $repo_id}": errFakeHonorCtx}
 		mux := repositoriesMuxWithReadTimeout(t, seed, fake, 40*time.Millisecond)
-		_, handler, core, counter := repositoriesL1Server(t, mux, true)
+		_, handler, core := repositoriesL1Server(t, mux, true)
 
 		rec := serveRepositoriesWithContext(handler, context.Background(), "/api/v0/repositories/repo-current/stats")
 		body := rec.Body.String()
@@ -109,7 +108,6 @@ func TestRepositoriesStatsTimeoutThroughRealQueryRunner(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "repositories stats statement-budget timeout")
 	})
 }
 
@@ -143,7 +141,7 @@ func TestRepositoriesCoverageTimeoutThroughRealQueryRunner(t *testing.T) {
 		seed := repositoriesContentBSeed()
 		fake := repositoriesContentGraph(t)
 		fake.fail = map[string]error{"$repo_selector": errFakeHonorCtx}
-		_, handler, core, counter := repositoriesL1Server(t, repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake), true)
+		_, handler, core := repositoriesL1Server(t, repositoriesMuxOverFake(t, repositoriesFakeDB(t, seed), fake), true)
 
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 		defer cancel()
@@ -158,7 +156,6 @@ func TestRepositoriesCoverageTimeoutThroughRealQueryRunner(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "repositories coverage selector caller deadline")
 	})
 
 	t.Run("statement budget expires during selector lookup", func(t *testing.T) {
@@ -167,7 +164,7 @@ func TestRepositoriesCoverageTimeoutThroughRealQueryRunner(t *testing.T) {
 		fake := repositoriesContentGraph(t)
 		fake.fail = map[string]error{"$repo_selector": errFakeHonorCtx}
 		mux := repositoriesMuxWithReadTimeout(t, seed, fake, 40*time.Millisecond)
-		_, handler, core, counter := repositoriesL1Server(t, mux, true)
+		_, handler, core := repositoriesL1Server(t, mux, true)
 
 		rec := serveRepositoriesWithContext(handler, context.Background(), "/api/v0/repositories/billing-svc/coverage")
 		body := rec.Body.String()
@@ -177,6 +174,5 @@ func TestRepositoriesCoverageTimeoutThroughRealQueryRunner(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "repositories coverage statement-budget timeout")
 	})
 }

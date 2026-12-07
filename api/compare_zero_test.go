@@ -119,18 +119,17 @@ func TestCompareOnUsesNoCoreAndEmitsBothStoreSpans(t *testing.T) {
 		if h.core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", spelling, h.core.hits)
 		}
-		h.counter.AssertZero(t, "compare zero-core "+spelling)
 	}
 
-	// Positive control: restore DefaultTransport and verify flag OFF forwards to stub core.
+	// Flag OFF fails closed locally with 503 and zero core hits.
 	http.DefaultTransport = original
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
-	offHandler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	offHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	rec := serveCompareReq(offHandler, compareTarget, reqBody, "")
-	if rec.Code != http.StatusOK || core.hits != 1 {
-		t.Fatalf("positive control flag OFF = %d hits=%d, want 200 and 1 core hit", rec.Code, core.hits)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
+		t.Fatalf("flag OFF = %d %q hits=%d, want local 503 and 0 core hits", rec.Code, rec.Body.String(), core.hits)
 	}
 }
 
@@ -242,27 +241,6 @@ func TestCompareFailClosedReadiness(t *testing.T) {
 			},
 			wantErrSub: "compare compute is not configured",
 		},
-		{
-			name: "core origin nil",
-			setup: func(t *testing.T) (*compareHarness, *compareCountingMux) {
-				lib := &compareCountingMux{Handler: compareLibraryOver(t, comparePGDB(t, newCompareFakePG()), newCompareFakeGraph())}
-				tel := NewTelemetry(nil)
-				srv := NewServer("", skeletonTestKey).
-					WithTelemetry(tel).
-					WithCompareCompute(true).
-					WithCompareLibrary(lib).
-					WithCompareGraphReady(true).
-					WithCompareDBReady(true)
-				return &compareHarness{
-					srv:     srv,
-					handler: srv.Handler(DefaultV0Sunset),
-					core:    &stubCore{},
-					counter: &CoreCallCounter{},
-					tel:     tel,
-				}, lib
-			},
-			wantErrSub: "core origin is not configured",
-		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -288,7 +266,6 @@ func TestCompareFailClosedReadiness(t *testing.T) {
 			if got := h.tel.snapshot().dispatches["compare"][viaNative][outcomeLocal503]; got != uint64(len(compareSpellings)) {
 				t.Errorf("local_503 = %d, want %d", got, len(compareSpellings))
 			}
-			h.counter.AssertZero(t, "compare "+tc.name)
 		})
 	}
 }
@@ -355,28 +332,28 @@ func TestCompareAuthMatrixAndTelemetry(t *testing.T) {
 			lib := &compareCountingMux{Handler: compareLibraryOver(t, comparePGDB(t, newCompareFakePG()), newCompareFakeGraph())}
 			h := newCompareHarness(t, lib, true, true)
 
-			// Foreign Bearer -> relay
+			// Foreign Bearer -> local 401
 			reqForeign := httptest.NewRequest(http.MethodPost, spelling, strings.NewReader(reqBody))
 			reqForeign.Header.Set("Authorization", "Bearer foreign-scoped-token")
 			rec := httptest.NewRecorder()
 			h.handler.ServeHTTP(rec, reqForeign)
-			if rec.Code != http.StatusOK || h.core.hits != 1 || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-				t.Errorf("foreign bearer = %d %q hits=%d, want relay 200", rec.Code, rec.Body.String(), h.core.hits)
+			if rec.Code != http.StatusUnauthorized || h.core.hits != 0 {
+				t.Errorf("foreign bearer = %d %q hits=%d, want 401 zero core", rec.Code, rec.Body.String(), h.core.hits)
 			}
 
-			// Session cookie -> relay
+			// Session cookie -> local 401
 			reqSession := httptest.NewRequest(http.MethodPost, spelling, strings.NewReader(reqBody))
 			reqSession.Header.Set("Cookie", "eshu_session=tok123")
 			rec = httptest.NewRecorder()
 			h.handler.ServeHTTP(rec, reqSession)
-			if rec.Code != http.StatusOK || h.core.hits != 2 || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-				t.Errorf("session cookie = %d %q hits=%d, want relay 200", rec.Code, rec.Body.String(), h.core.hits)
+			if rec.Code != http.StatusUnauthorized || h.core.hits != 0 {
+				t.Errorf("session cookie = %d %q hits=%d, want 401 zero core", rec.Code, rec.Body.String(), h.core.hits)
 			}
 
 			// Unauthenticated -> local 401
 			rec = httptest.NewRecorder()
 			h.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, spelling, strings.NewReader(reqBody)))
-			if rec.Code != http.StatusUnauthorized || h.core.hits != 2 {
+			if rec.Code != http.StatusUnauthorized || h.core.hits != 0 {
 				t.Errorf("unauth = %d hits=%d, want 401 and no core contact", rec.Code, h.core.hits)
 			}
 
@@ -385,15 +362,15 @@ func TestCompareAuthMatrixAndTelemetry(t *testing.T) {
 			reqJunk.Header.Set("Cookie", "theme=dark")
 			rec = httptest.NewRecorder()
 			h.handler.ServeHTTP(rec, reqJunk)
-			if rec.Code != http.StatusUnauthorized || h.core.hits != 2 {
+			if rec.Code != http.StatusUnauthorized || h.core.hits != 0 {
 				t.Errorf("junk cookie = %d hits=%d, want 401 and no core contact", rec.Code, h.core.hits)
 			}
 
 			if lib.calls.Load() != 0 {
 				t.Errorf("library calls = %d, want 0 for non-shared-key classes", lib.calls.Load())
 			}
-			if got := h.tel.snapshot().dispatches["compare"][viaRelay][outcomeCoreOK]; got != 2 {
-				t.Errorf("relay dispatches = %d, want 2", got)
+			if got := h.tel.snapshot().dispatches["compare"][viaRelay][outcomeCoreOK]; got != 0 {
+				t.Errorf("relay dispatches = %d, want 0", got)
 			}
 		})
 	}
@@ -404,7 +381,7 @@ func TestCompareAuthMatrixAndTelemetry(t *testing.T) {
 		upstream := newLingerServer(t, core.handler())
 		t.Cleanup(upstream.Close)
 		lib := &compareCountingMux{Handler: &countingLibrary{body: `{"local":true}`}}
-		handler := NewServer(upstream.URL, "").
+		handler := NewServer("").
 			WithCompareCompute(true).
 			WithCompareLibrary(lib).
 			WithCompareGraphReady(true).
@@ -447,8 +424,8 @@ func TestCompareAuthMatrixAndTelemetry(t *testing.T) {
 	})
 }
 
-// TestCompareFlagOffIdentity pins that flag OFF forwards every spelling
-// to core byte-for-byte with zero library calls.
+// TestCompareFlagOffIdentity pins that flag OFF fails closed locally
+// with 503 on every spelling with zero library or core calls.
 func TestCompareFlagOffIdentity(t *testing.T) {
 	t.Parallel()
 	core := &stubCore{
@@ -459,16 +436,15 @@ func TestCompareFlagOffIdentity(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
 	lib := &countingLibrary{body: `{"local":true}`}
-	handler := NewServer(upstream.URL, skeletonTestKey).
+	handler := NewServer(skeletonTestKey).
 		WithCompareLibrary(lib).
 		WithCompareGraphReady(true).
 		WithCompareDBReady(true).
 		Handler(DefaultV0Sunset)
 	for _, spelling := range compareSpellings {
-		before := core.hits
 		rec := serveCompareReq(handler, spelling, compareParityBody, "")
-		if core.hits != before+1 || rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true,"from":"core"}` || rec.Header().Get("X-Core-Marker") != "core-origin" {
-			t.Errorf("flag OFF %s = %d %q hits=%d->%d, want core forward", spelling, rec.Code, rec.Body.String(), before, core.hits)
+		if core.hits != 0 || rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || rec.Header().Get("Retry-After") != "" {
+			t.Errorf("flag OFF %s = %d %q hits=%d, want local 503 unconfigured", spelling, rec.Code, rec.Body.String(), core.hits)
 		}
 	}
 	if lib.callCount() != 0 {

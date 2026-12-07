@@ -37,25 +37,22 @@ func TestRepositoriesStoryLocalAsMatrix(t *testing.T) {
 		return authedRequest(http.MethodGet, "/api/v0/repositories/repo-current/story")
 	}
 
-	t.Run("unconfigured origin", func(t *testing.T) {
+	t.Run("standalone serves without core origin", func(t *testing.T) {
 		t.Parallel()
 		library := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer("", skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
 			WithRepositoriesLibrary(library).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		rec := httptest.NewRecorder()
 		srv.serveRepositoriesStoryLocalAs(rec, newReq(), true)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "core origin is not configured") {
-			t.Errorf("got %d %s, want the unconfigured-origin 503", rec.Code, rec.Body.String())
-		}
-		if got := library.callCount(); got != 0 {
-			t.Errorf("library calls = %d, want 0 with no core origin", got)
+		if rec.Code != http.StatusOK || library.callCount() != 1 {
+			t.Errorf("got %d %s lib=%d, want 200/1", rec.Code, rec.Body.String(), library.callCount())
 		}
 	})
 
 	t.Run("budget expiry is the retryable 503", func(t *testing.T) {
 		t.Parallel()
-		srv := NewServer("http://core.invalid", skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
 			WithRepositoriesLibrary(silentRepositoriesLibrary{}).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		srv.repositoriesBudget = repositoriesTestBudget
@@ -72,9 +69,9 @@ func TestRepositoriesStoryLocalAsMatrix(t *testing.T) {
 		}
 	})
 
-	t.Run("foreign relay with unconfigured origin", func(t *testing.T) {
+	t.Run("foreign relay fails closed 401 without core origin", func(t *testing.T) {
 		t.Parallel()
-		srv := NewServer("", skeletonTestKey).WithRepositoriesCompute(true).
+		srv := NewServer(skeletonTestKey).WithRepositoriesCompute(true).
 			WithRepositoriesLibrary(&countingLibrary{body: `{"local":true}`}).
 			WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 		gated := srv.storyReadGate(http.HandlerFunc(srv.serveRepositoriesStoryRouted))
@@ -82,8 +79,8 @@ func TestRepositoriesStoryLocalAsMatrix(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer [REDACTED]")
 		rec := httptest.NewRecorder()
 		gated.ServeHTTP(rec, req)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "core origin is not configured") {
-			t.Errorf("got %d %s, want the relay unconfigured-origin 503", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "authentication_required") {
+			t.Errorf("got %d %s, want the fail-closed 401 authentication_required", rec.Code, rec.Body.String())
 		}
 	})
 }

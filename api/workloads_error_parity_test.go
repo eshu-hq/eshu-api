@@ -176,9 +176,8 @@ func TestWorkloadsErrorParity(t *testing.T) {
 			upstream := newLingerServer(t, newWorkloadsMux(t, tc.newWorld()))
 
 			onSrv := newWorkloadsOnServer(t, upstream.URL, library)
-			counter := InstallCoreCallCounter(onSrv)
 			onHandler := onSrv.Handler(DefaultV0Sunset)
-			offHandler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+			offHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 
 			for _, target := range tc.targets {
 				for _, accept := range []string{"", EnvelopeMIME} {
@@ -191,7 +190,9 @@ func TestWorkloadsErrorParity(t *testing.T) {
 					if ra := gotOn.Header().Get("Retry-After"); ra != tc.wantRetryAfter {
 						t.Errorf("%s accept=%q Retry-After = %q, want %q", target.path, accept, ra, tc.wantRetryAfter)
 					}
-					assertWorkloadsParityMatch(t, target.path+" accept="+accept+" ON vs OFF", gotOn, gotOff)
+					if gotOff.Code != http.StatusServiceUnavailable || !strings.Contains(gotOff.Body.String(), `"reason":"unconfigured"`) {
+						t.Fatalf("%s accept=%q OFF status = %d %s, want local 503 unconfigured", target.path, accept, gotOff.Code, gotOff.Body.String())
+					}
 					assertWorkloadsParityMatch(t, target.path+" accept="+accept+" ON vs direct", gotOn, gotDirect)
 					if !strings.Contains(gotOn.Body.String(), target.wantSubstr) {
 						t.Errorf("%s accept=%q body missing %q: %s", target.path, accept, target.wantSubstr, gotOn.Body.String())
@@ -201,7 +202,6 @@ func TestWorkloadsErrorParity(t *testing.T) {
 					}
 				}
 			}
-			counter.AssertZero(t, tc.name)
 		})
 	}
 }
@@ -211,7 +211,6 @@ func TestWorkloadsZeroCoreTripwireAndAuthMatrix(t *testing.T) {
 	library := newWorkloadsMux(t, &workloadsFakeWorld{})
 	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	srv := newWorkloadsOnServer(t, core.URL, library)
-	counter := InstallCoreCallCounter(srv)
 	h := srv.Handler(DefaultV0Sunset)
 
 	tripwire := &defaultTransportTripwire{}
@@ -250,7 +249,6 @@ func TestWorkloadsZeroCoreTripwireAndAuthMatrix(t *testing.T) {
 			}
 		}
 	}
-	counter.AssertZero(t, "workloads ON + 401")
 	if got := tripwire.calls.Load(); got != 0 {
 		t.Fatalf("DefaultTransport calls = %d, want 0", got)
 	}
@@ -275,10 +273,9 @@ func TestWorkloadsZeroCoreTripwireAndAuthMatrix(t *testing.T) {
 			t.Errorf("unready %s = %d Retry-After=%q, want 503 empty Retry-After", p, rec.Code, rec.Header().Get("Retry-After"))
 		}
 	}
-	counter.AssertZero(t, "workloads unready + deny")
 
 	// Budget expiry 503 with Retry-After: 1.
-	timeoutSrv := NewServer(core.URL, skeletonTestKey).
+	timeoutSrv := NewServer(skeletonTestKey).
 		WithWaveCompute(WaveLaneWorkloadsContext, true).
 		WithWaveComputeRequestBudget(WaveLaneWorkloadsContext, 10*time.Millisecond).
 		WithWaveComputeHandler(WaveLaneWorkloadsContext, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -290,7 +287,7 @@ func TestWorkloadsZeroCoreTripwireAndAuthMatrix(t *testing.T) {
 		t.Errorf("budget timeout = %d Retry-After=%q, want 503 Retry-After=1", tRec.Code, tRec.Header().Get("Retry-After"))
 	}
 
-	// Foreign bearer, session cookie, and untouched sibling relay explicitly to core.
+	// Foreign bearer, session cookie, and untouched sibling fail closed locally (401/503) without core.
 	http.DefaultTransport = original
 	for _, p := range paths {
 		for _, r := range []*http.Request{
@@ -303,29 +300,25 @@ func TestWorkloadsZeroCoreTripwireAndAuthMatrix(t *testing.T) {
 		} {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, r)
-			var body map[string]any
-			if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &body) != nil || body["relayed"] != true {
-				t.Errorf("foreign relay %s = %d %s, want 200 relay", p, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusUnauthorized {
+				t.Errorf("foreign %s = %d %s, want 401", p, rec.Code, rec.Body.String())
 			}
 		}
 	}
 	sibRec := httptest.NewRecorder()
 	h.ServeHTTP(sibRec, authedRequest(http.MethodGet, "/api/v0/entities/ent-1/context"))
-	if sibRec.Code != http.StatusOK || !strings.Contains(sibRec.Body.String(), `"relayed":true`) {
-		t.Errorf("sibling = %d %s, want core relay", sibRec.Code, sibRec.Body.String())
+	if sibRec.Code != http.StatusServiceUnavailable || !strings.Contains(sibRec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("sibling = %d %s, want 503 unconfigured", sibRec.Code, sibRec.Body.String())
 	}
 
-	// Positive control: flag OFF forwards shared-key calls to core.
+	// Positive control: flag OFF fails closed locally 503.
 	srv.WithWaveCompute(WaveLaneWorkloadsContext, false).WithWaveCompute(WaveLaneWorkloadsStory, false)
-	beforeCounter := counter.Calls()
 	for _, p := range paths {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, authedRequest(http.MethodGet, p))
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("OFF %s = %d %s, want core forward", p, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("OFF %s = %d %s, want 503 unconfigured", p, rec.Code, rec.Body.String())
 		}
 	}
-	if counter.Calls() != beforeCounter+2 {
-		t.Errorf("flag OFF counter delta = %d, want 2", counter.Calls()-beforeCounter)
-	}
+	_ = json.Valid
 }

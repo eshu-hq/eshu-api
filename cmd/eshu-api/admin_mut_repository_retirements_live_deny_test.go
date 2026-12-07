@@ -112,11 +112,9 @@ func requireRRLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows 
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			seed := rrSeedRepo(t, db, fmt.Sprintf("f%d", i))
 			before := db.auditReasons(t)
-			b, logs := bootRetireLane(t, core.URL, rrLaneEnv(tc.writerDSN, tc.auditDSN))
+			b, logs := bootRetireLane(t, rrLaneEnv(tc.writerDSN, tc.auditDSN))
 			a := rrPost(b.handler, rrRequest([]string{seed.scope}, seed.key))
 			if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, `"reason":"unconfigured"`) {
 				t.Fatalf("fail-closed boot = %d %s, want the local unconfigured 503", a.code, a.raw)
@@ -136,10 +134,8 @@ func requireRRLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRows 
 		})
 	}
 	t.Run("shared login refuses the boot", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
 		same := db.roleDSN(writer, "auto")
-		if _, _, err := tryBootRetireLane(t, core.URL, rrLaneEnv(same, same)); err == nil ||
+		if _, _, err := tryBootRetireLane(t, rrLaneEnv(same, same)); err == nil ||
 			!strings.Contains(err.Error(), "share a login identity") || strings.Contains(err.Error(), writer.password) {
 			t.Fatalf("build() error = %v, want a login identity refusal without the DSN", err)
 		}
@@ -170,9 +166,7 @@ func withoutGrants(grants []coreserve.AdminMutationGrant, table string) []corese
 func requireRRLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, probeRows []coreserve.AdminMutationGrant, audit liveRole) {
 	t.Helper()
 	writer := db.createLoginRole(t, "rr_rev", slices.Concat(grants, probeRows))
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
+	b, logs := bootRetireLane(t, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
 	seed := rrSeedRepo(t, db, "rv1")
 	db.exec(t, fmt.Sprintf(`REVOKE DELETE ON content_files FROM %s`, writer.name))
 	a := rrPost(b.handler, rrRequest([]string{seed.scope}, seed.key))

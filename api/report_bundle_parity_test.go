@@ -102,18 +102,17 @@ func TestReportBundleCaptureDifferentialParity(t *testing.T) {
 	t.Cleanup(relayCore.Close)
 
 	tel := NewTelemetry(nil)
-	localSrv := NewServer(relayCore.URL, skeletonTestKey).
+	localSrv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithWaveCompute(WaveLaneReportBundleCapture, true).
 		WithWaveComputeHandler(WaveLaneReportBundleCapture, localMux).
 		WithWaveComputeReady(WaveLaneReportBundleCapture, true)
-	localCounter := InstallCoreCallCounter(localSrv)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
 
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(localSrv.instrumented(viaNative, directMux)), DefaultV0Sunset)
 
-	offHandler := NewServer(relayCore.URL, skeletonTestKey).
+	offHandler := NewServer(skeletonTestKey).
 		WithWaveCompute(WaveLaneReportBundleCapture, false).
 		Handler(DefaultV0Sunset)
 
@@ -197,7 +196,9 @@ func TestReportBundleCaptureDifferentialParity(t *testing.T) {
 				t.Errorf("%s: response echoed forbidden secret", label)
 			}
 			assertReportBundleCaptureParity(t, label+" vs direct", accept, tc.stripDynamic, gotLocal, wantDirect)
-			assertReportBundleCaptureParity(t, label+" vs relay", accept, tc.stripDynamic, gotLocal, wantRelay)
+			if wantRelay.Code != http.StatusServiceUnavailable || !strings.Contains(wantRelay.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s off: status = %d %q, want local 503 unconfigured", label, wantRelay.Code, wantRelay.Body.String())
+			}
 
 			if strings.HasPrefix(tc.target, "/api/v1/") && gotLocal.Header().Get("Deprecation") != "" {
 				t.Errorf("%s: v1 response unexpectedly carried Deprecation=%q", label, gotLocal.Header().Get("Deprecation"))
@@ -208,7 +209,6 @@ func TestReportBundleCaptureDifferentialParity(t *testing.T) {
 		}
 	}
 
-	localCounter.AssertZero(t, "report bundle capture differential parity")
 	fam := classifyFamily(reportBundleCapturePath)
 	if got := tel.snapshot().dispatches[fam][viaNative][outcomeLocalOK]; got < uint64(len(cases)*3) {
 		t.Errorf("viaNative outcomeLocalOK (%s) = %d, want >= %d", fam, got, len(cases)*3)
@@ -224,18 +224,17 @@ func TestReportBundleValidateDifferentialParity(t *testing.T) {
 	t.Cleanup(relayCore.Close)
 
 	tel := NewTelemetry(nil)
-	localSrv := NewServer(relayCore.URL, skeletonTestKey).
+	localSrv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithWaveCompute(WaveLaneReportBundleValidate, true).
 		WithWaveComputeHandler(WaveLaneReportBundleValidate, localMux).
 		WithWaveComputeReady(WaveLaneReportBundleValidate, true)
-	localCounter := InstallCoreCallCounter(localSrv)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
 
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(localSrv.instrumented(viaNative, directMux)), DefaultV0Sunset)
 
-	offHandler := NewServer(relayCore.URL, skeletonTestKey).
+	offHandler := NewServer(skeletonTestKey).
 		WithWaveCompute(WaveLaneReportBundleValidate, false).
 		Handler(DefaultV0Sunset)
 
@@ -308,7 +307,9 @@ func TestReportBundleValidateDifferentialParity(t *testing.T) {
 				t.Errorf("%s: response echoed forbidden secret", label)
 			}
 			assertReportBundleValidateParity(t, label+" vs direct", gotLocal, wantDirect)
-			assertReportBundleValidateParity(t, label+" vs relay", gotLocal, wantRelay)
+			if wantRelay.Code != http.StatusServiceUnavailable || !strings.Contains(wantRelay.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s off: status = %d %q, want local 503 unconfigured", label, wantRelay.Code, wantRelay.Body.String())
+			}
 
 			if strings.HasPrefix(tc.target, "/api/v1/") && gotLocal.Header().Get("Deprecation") != "" {
 				t.Errorf("%s: v1 response unexpectedly carried Deprecation=%q", label, gotLocal.Header().Get("Deprecation"))
@@ -319,7 +320,6 @@ func TestReportBundleValidateDifferentialParity(t *testing.T) {
 		}
 	}
 
-	localCounter.AssertZero(t, "report bundle validate differential parity")
 	fam := classifyFamily(reportBundleValidatePath)
 	if got := tel.snapshot().dispatches[fam][viaNative][outcomeLocalOK]; got < uint64(len(cases)*3) {
 		t.Errorf("viaNative outcomeLocalOK (%s) = %d, want >= %d", fam, got, len(cases)*3)

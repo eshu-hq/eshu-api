@@ -55,10 +55,8 @@ func bootServeCompare(srv *api.Server, target, body string) *httptest.ResponseRe
 func TestApplyCodeCallChainCompareComputeWiresHandler(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	src := &compareCountingSource{handler: http.NewServeMux(), stores: &codeStores{graph: openLazyCodeGraphForBoot(t)}}
 	if err := applyCodeCallChainCompareCompute(srv, bootEnv(map[string]string{api.CodeCallChainCompareComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)

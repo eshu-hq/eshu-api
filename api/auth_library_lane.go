@@ -46,12 +46,6 @@ func (s *Server) serveAuthLibraryLocal(w http.ResponseWriter, r *http.Request, l
 // no core origin or no library mux is configured, and reports false; both
 // library lanes call it first, so a nil mux is never served.
 func (s *Server) authLibraryReady(w http.ResponseWriter, r *http.Request, library http.Handler, entryStart time.Time) bool {
-	if s.coreMissingForLocal() {
-		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return false
-	}
 	if library == nil {
 		if s.unifiedAuth && s.unifiedAuthDeps != nil {
 			allowed := false

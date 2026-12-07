@@ -43,7 +43,7 @@ func TestG2PureBootAppendsOTELTail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read golden: %v", err)
 	}
-	srv := newServer("https://core:8443", "secret-key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("secret-key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	b, err := srv.build()
 	if err != nil {
 		t.Fatalf("build() = %v", err)
@@ -94,7 +94,7 @@ func TestG2PureBootInstallsTracerGlobalAndExportsLibrarySpans(t *testing.T) {
 	t.Setenv(api.SurfaceInventoryComputeEnvVar, "")
 	t.Setenv(api.VisualizationsComputeEnvVar, "true")
 
-	srv := newServer("https://core:8443", "secret-key", slog.New(slog.DiscardHandler))
+	srv := newServer("secret-key", slog.New(slog.DiscardHandler))
 	b, err := srv.build()
 	if err != nil {
 		t.Fatalf("build() = %v", err)
@@ -138,7 +138,7 @@ func TestG2PureBootRefusesInvalidTraceProtocol(t *testing.T) {
 	t.Setenv(otelsdk.EndpointEnv, "http://collector:4318")
 	t.Setenv(otelsdk.ProtocolEnv, "http/protobuf")
 
-	srv := newServer("https://core:8443", "secret-key", slog.New(slog.DiscardHandler))
+	srv := newServer("secret-key", slog.New(slog.DiscardHandler))
 	_, err := srv.build()
 	if err == nil || !strings.Contains(err.Error(), otelsdk.ProtocolEnv) {
 		t.Fatalf("build() = %v, want protocol refusal naming %s", err, otelsdk.ProtocolEnv)
@@ -156,7 +156,7 @@ func TestG2PureBootReusesAuthTelemetryWithoutDuplicateCloser(t *testing.T) {
 	t.Setenv(api.SurfaceInventoryComputeEnvVar, "1")
 	t.Setenv(api.VisualizationsComputeEnvVar, "1")
 
-	srv := newServer("https://core:8443", "secret-key", slog.New(slog.DiscardHandler))
+	srv := newServer("secret-key", slog.New(slog.DiscardHandler))
 	b, err := srv.build()
 	if err != nil {
 		t.Fatalf("build() = %v", err)
@@ -211,7 +211,7 @@ func TestG2PureBootReusesAllEarlierLaneTelemetrySlots(t *testing.T) {
 			}
 			t.Cleanup(func() { tel.shutdown(context.Background()) })
 
-			srv := api.NewServer("https://core.invalid:8443", "secret-key")
+			srv := api.NewServer("secret-key")
 			b := &boot{api: srv}
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 			attach(b, tel)

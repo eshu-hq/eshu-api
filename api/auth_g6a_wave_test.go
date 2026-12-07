@@ -96,10 +96,9 @@ func TestAuthG6aRouteTableIsTheSixRoutes(t *testing.T) {
 // answers exactly as a server without the library does, and the library
 // never runs.
 func TestAuthG6aFlagOffKeepsLegacyLanes(t *testing.T) {
-	core := newCountingCore(t)
 	lib := &recordingLibrary{}
-	withLib := NewServer(core.srv.URL, skeletonTestKey).WithAuthG6aLibrary(lib)
-	plain := NewServer(core.srv.URL, skeletonTestKey)
+	withLib := NewServer(skeletonTestKey).WithAuthG6aLibrary(lib)
+	plain := NewServer(skeletonTestKey)
 	for _, p := range g6aProbes() {
 		for _, c := range g2Credentials() {
 			got := g2Serve(withLib, p.method, p.path, c.apply)
@@ -116,8 +115,11 @@ func TestAuthG6aFlagOffKeepsLegacyLanes(t *testing.T) {
 	if served := lib.served(); len(served) != 0 {
 		t.Fatalf("library served %v with the flag off, want nothing", served)
 	}
-	if core.calls.Load() == 0 {
-		t.Fatal("positive control: the flag-off legacy lanes never reached core; the core detector is broken")
+	ctrl := g2Serve(plain, g6aProbes()[0].method, g6aProbes()[0].path, func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+skeletonTestKey)
+	})
+	if ctrl.Code != http.StatusServiceUnavailable {
+		t.Fatalf("flag-off control = %d %q, want local 503", ctrl.Code, ctrl.Body.String())
 	}
 }
 
@@ -127,7 +129,7 @@ func TestAuthG6aFlagOffKeepsLegacyLanes(t *testing.T) {
 // credential class, never the relay, with zero core calls.
 func TestAuthG6aFlagOnUnconfiguredAnswersG1Local503(t *testing.T) {
 	core := newCountingCore(t)
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true)
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true)
 	others := g6aOtherLibraries(srv)
 	g1 := g2Serve(srv, http.MethodGet, "/api/v0/auth/providers", func(*http.Request) {})
 	if g1.Code != http.StatusServiceUnavailable {
@@ -163,7 +165,7 @@ func TestAuthG6aFlagOnUnconfiguredAnswersG1Local503(t *testing.T) {
 func TestAuthG6aFlagOnServesLibraryVerbatim(t *testing.T) {
 	core := newCountingCore(t)
 	lib := &laneLibrary{}
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true)
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true)
 	others := g6aOtherLibraries(srv)
 	srv.WithAuthG6aLibrary(lib)
 	want := 0
@@ -204,9 +206,9 @@ func TestAuthG6aFlagOnServesLibraryVerbatim(t *testing.T) {
 // earlier-wave, G6/G7 class, or unrelated route ever reaches the G6a
 // library, including the reads that share a G6a path under another method.
 func TestAuthG6aFlagOnMountsNoOtherRoute(t *testing.T) {
-	core := newCountingCore(t)
+	_ = newCountingCore(t)
 	lib := &recordingLibrary{}
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true)
+	srv := NewServer(skeletonTestKey).WithAuthCompute(true)
 	g6aOtherLibraries(srv)
 	srv.WithAuthG6aLibrary(lib)
 	key := func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+skeletonTestKey) }

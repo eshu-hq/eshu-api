@@ -20,9 +20,7 @@ import (
 // Nothing else changes and no audit row is appended.
 func requireRecoverGenerationsLaneFence(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, _ := bootRetireLane(t, core.URL, recoverGenerationsLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
+	b, _ := bootRetireLane(t, recoverGenerationsLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
 	h := b.handler
 
 	// The seed lands before the fence is held: seeding inserts
@@ -77,13 +75,11 @@ func requireRecoverGenerationsLaneFence(t *testing.T, db *retireLiveDB, writer, 
 // hold time and the claim throughput before, during, and after the burst.
 func requireRecoverGenerationsLaneContention(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
 	env := recoverGenerationsLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
 	env[recoverGenerationsWriterMaxConnsEnv] = "4"
 	env[recoverGenerationsAuditMaxConnsEnv] = "4"
-	replicaA, _ := bootRetireLane(t, core.URL, env)
-	replicaB, _ := bootRetireLane(t, core.URL, env)
+	replicaA, _ := bootRetireLane(t, env)
+	replicaB, _ := bootRetireLane(t, env)
 	replicas := []http.Handler{replicaA.handler, replicaB.handler}
 
 	s := recoverGenerationsSeed(t, db, "rc")
@@ -174,14 +170,12 @@ VALUES ($1, $2, $3, 'reducer', 'workload_materialization', $1, 'claimed', 1, 'fl
 // proof; the core-version actor leg rests on core's committed proof.
 func requireRecoverGenerationsLaneCrossOpBurst(t *testing.T, db *retireLiveDB, writer, reopenWriter, replayWriter, audit liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
 	env := recoverGenerationsLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
 	env[reopenFlag] = "true"
 	env[reopenWriterDSNEnv] = db.roleDSN(reopenWriter, "auto")
 	env[replayFlag] = "true"
 	env[replayWriterDSNEnv] = db.roleDSN(replayWriter, "auto")
-	b, _ := bootRetireLane(t, core.URL, env)
+	b, _ := bootRetireLane(t, env)
 	h := b.handler
 
 	rec := recoverGenerationsSeed(t, db, "bx-rec")
@@ -234,9 +228,7 @@ VALUES ($1, $2, $3, 'reducer', 'workload_materialization', $1, 'claimed', 1, 'fl
 // scopes converge and the skipped counter stays put.
 func requireRecoverGenerationsLaneAllScopes(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, _ := bootRetireLane(t, core.URL, recoverGenerationsLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
+	b, _ := bootRetireLane(t, recoverGenerationsLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
 	h := b.handler
 
 	s1 := recoverGenerationsSeed(t, db, "as1")

@@ -30,7 +30,7 @@ func TestAdminMutationWriteDeadlineExtendedForLongMutations(t *testing.T) {
 		t.Run(string(op), func(t *testing.T) {
 			t.Parallel()
 
-			srv := NewServer("http://core.invalid", skeletonTestKey).
+			srv := NewServer(skeletonTestKey).
 				WithAdminMutationCompute(op, true).
 				WithAdminMutationAuthContext(adminMutationTestInject).
 				WithAdminMutationHandler(op, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -90,7 +90,7 @@ func TestAdminMutationLongWriteSurvivesShortServerWriteTimeout(t *testing.T) {
 		t.Run(string(op), func(t *testing.T) {
 			t.Parallel()
 
-			srv := NewServer("http://core.invalid", skeletonTestKey).
+			srv := NewServer(skeletonTestKey).
 				WithAdminMutationCompute(op, true).
 				WithAdminMutationAuthContext(adminMutationTestInject).
 				WithAdminMutationHandler(op, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

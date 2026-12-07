@@ -63,7 +63,7 @@ func TestServicesCombinedLive(t *testing.T) {
 		t.Fatalf("raw graph driver: %v", err)
 	}
 	t.Cleanup(func() { _ = raw.Close(context.Background()) })
-	core, coreHits := countingCore(t)
+	_, coreHits := countingCore(t)
 
 	suffix := liveHex(t, 4)
 	seed := servicesLiveSeed{
@@ -166,7 +166,7 @@ func TestServicesCombinedLive(t *testing.T) {
 	}
 
 	t.Run("flag on differential parity across all 4 routes with zero core hits", func(t *testing.T) {
-		b, logs := bootRetireLane(t, core.URL, makeEnv(true))
+		b, logs := bootRetireLane(t, makeEnv(true))
 		if !strings.Contains(logs.String(), `"graph_ready":true`) || !strings.Contains(logs.String(), `"db_ready":true`) ||
 			!strings.Contains(logs.String(), `"library":true`) {
 			t.Fatalf("services boot is not ready; logs:\n%s", logs.String())
@@ -222,9 +222,9 @@ func TestServicesCombinedLive(t *testing.T) {
 		verifyServicesLivePrivilegeChecks(ctx, t, db, role, refDB)
 	})
 
-	t.Run("flag off forwards to core", func(t *testing.T) {
+	t.Run("flag off fails closed locally", func(t *testing.T) {
 		before := coreHits.Load()
-		b, _ := bootRetireLane(t, core.URL, makeEnv(false))
+		b, _ := bootRetireLane(t, makeEnv(false))
 		for _, target := range []string{
 			"/api/v0/services/" + seed.serviceName + "/api-surface/endpoints",
 			"/api/v0/services/" + seed.serviceName + "/context",
@@ -232,12 +232,12 @@ func TestServicesCombinedLive(t *testing.T) {
 			"/api/v0/services/" + seed.serviceName + "/story",
 		} {
 			rec := getReq(b.handler, target, "")
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-				t.Errorf("flag OFF %s = %d %s, want core stub relay 200", target, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
+				t.Errorf("flag OFF %s = %d %s, want fail-closed 503 unconfigured", target, rec.Code, rec.Body.String())
 			}
 		}
-		if got := coreHits.Load(); got != before+4 {
-			t.Errorf("core hits = %d (was %d), want +4 forwards", got, before)
+		if got := coreHits.Load(); got != before {
+			t.Errorf("core hits = %d (was %d), want 0", got, before)
 		}
 	})
 }

@@ -58,7 +58,7 @@ func TestW8bNarrowTerminatedByteForByte(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			var req *http.Request
@@ -71,22 +71,14 @@ func TestW8bNarrowTerminatedByteForByte(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
-			gotBody, _ := io.ReadAll(rec.Result().Body)
-			if string(gotBody) != `{"ok":true,"lane":"native"}` {
-				t.Errorf("body = %q, want core bytes untouched", gotBody)
+			assertBackendUnavailable(t, rec)
+			if core.hits != 0 {
+				t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 			}
-			if core.lastMethod != leg.method {
-				t.Errorf("upstream method = %q, want %q", core.lastMethod, leg.method)
-			}
-			if core.lastAuth != "Bearer "+skeletonTestKey {
-				t.Errorf("upstream auth forwarded = %q, want the shared-key credential intact", core.lastAuth)
-			}
-			if core.lastBody != leg.body {
-				t.Errorf("upstream body = %q, want %q forwarded intact", core.lastBody, leg.body)
-			}
+			_ = io.Discard
 		})
 	}
 }
@@ -108,17 +100,17 @@ func TestW8bNarrowSlashSpellingsTerminateNatively(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, w8bNarrowAuthedReq(leg.method, leg.path+"/", leg.body))
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
-			if got := snap.dispatches[leg.family][viaNative][outcomeCoreOK]; got != 1 {
-				t.Errorf("family %q native core_ok = %d, want 1 for the slash twin", leg.family, got)
+			if got := snap.dispatches[leg.family][viaNative][outcomeLocal503]; got != 1 {
+				t.Errorf("family %q native local_503 = %d, want 1 for the slash twin", leg.family, got)
 			}
 		})
 	}

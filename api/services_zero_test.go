@@ -76,16 +76,14 @@ func TestServicesReadinessGateFailsClosed(t *testing.T) {
 
 	cases := []struct {
 		name       string
-		coreURL    string
 		lib        http.Handler
 		graphReady bool
 		dbReady    bool
 	}{
-		{"nil core origin", "", lib, true, true},
-		{"nil library", "placeholder", nil, true, true},
-		{"graph not ready", "placeholder", lib, false, true},
-		{"db not ready", "placeholder", lib, true, false},
-		{"neither ready", "placeholder", lib, false, false},
+		{"nil library", nil, true, true},
+		{"graph not ready", lib, false, true},
+		{"db not ready", lib, true, false},
+		{"neither ready", lib, false, false},
 	}
 
 	for _, tc := range cases {
@@ -94,11 +92,7 @@ func TestServicesReadinessGateFailsClosed(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 			upstream := newLingerServer(t, core.handler())
 			defer upstream.Close()
-			coreURL := tc.coreURL
-			if coreURL == "placeholder" {
-				coreURL = upstream.URL
-			}
-			srv := NewServer(coreURL, skeletonTestKey).
+			srv := NewServer(skeletonTestKey).
 				WithServicesCompute(true).
 				WithServicesLibrary(tc.lib).
 				WithServicesGraphReady(tc.graphReady).
@@ -128,7 +122,7 @@ func TestServicesDenyBranchShapePinned(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithServicesCompute(true).
 		WithServicesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -159,7 +153,7 @@ func TestServicesBudgetExpiryAnswersRetryable503(t *testing.T) {
 	slowLib := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 	})
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithServicesCompute(true).
 		WithServicesLibrary(slowLib).
 		WithServicesGraphReady(true).
@@ -220,7 +214,7 @@ func TestServicesAuthMatrixAndSiblingIsolation(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, `{"local":true}`)
 	})
-	h := NewServer(upstream.URL, skeletonTestKey).
+	h := NewServer(skeletonTestKey).
 		WithServicesCompute(true).
 		WithServicesLibrary(lib).
 		WithServicesGraphReady(true).
@@ -245,30 +239,29 @@ func TestServicesAuthMatrixAndSiblingIsolation(t *testing.T) {
 		t.Fatalf("after unauth/junk: localHits=%d coreHits=%d, want 0/0", localHits, core.hits)
 	}
 
-	// 2. Foreign bearer (scoped token) and session cookie relay explicitly to core.
-	beforeCore := core.hits
+	// 2. Foreign bearer (scoped token) and session cookie fail closed 401 locally without unified auth.
 	for _, target := range servicesRouteTargets {
 		reqScoped := httptest.NewRequest(http.MethodGet, target, nil)
 		reqScoped.Header.Set("Authorization", "Bearer sc_foreign_token")
 		recScoped := httptest.NewRecorder()
 		h.ServeHTTP(recScoped, reqScoped)
-		if recScoped.Code != http.StatusOK || !strings.Contains(recScoped.Body.String(), `"relayed":true`) {
-			t.Errorf("%s scoped: status=%d body=%s, want relay", target, recScoped.Code, recScoped.Body.String())
+		if recScoped.Code != http.StatusUnauthorized {
+			t.Errorf("%s scoped: status=%d body=%s, want 401", target, recScoped.Code, recScoped.Body.String())
 		}
 
 		reqCookie := httptest.NewRequest(http.MethodGet, target, nil)
 		reqCookie.Header.Set("Cookie", "eshu_session=opaque-session")
 		recCookie := httptest.NewRecorder()
 		h.ServeHTTP(recCookie, reqCookie)
-		if recCookie.Code != http.StatusOK || !strings.Contains(recCookie.Body.String(), `"relayed":true`) {
-			t.Errorf("%s session cookie: status=%d body=%s, want relay", target, recCookie.Code, recCookie.Body.String())
+		if recCookie.Code != http.StatusUnauthorized {
+			t.Errorf("%s session cookie: status=%d body=%s, want 401", target, recCookie.Code, recCookie.Body.String())
 		}
 	}
-	if localHits != 0 || core.hits != beforeCore+2*len(servicesRouteTargets) {
-		t.Fatalf("foreign creds: localHits=%d coreHits=%d", localHits, core.hits)
+	if localHits != 0 || core.hits != 0 {
+		t.Fatalf("foreign creds: localHits=%d coreHits=%d, want 0/0", localHits, core.hits)
 	}
 
-	// 3. Untouched 5 sibling entityWave routes + #280 intelligence-report still forward to core when flag is ON.
+	// 3. Unconfigured entityWave siblings + #280 intelligence-report fail closed locally 503 when services flag is ON.
 	siblings := []struct{ method, path string }{
 		{http.MethodPost, "/api/v0/entities/resolve"},
 		{http.MethodGet, "/api/v0/entities/ent-1/context"},
@@ -277,7 +270,6 @@ func TestServicesAuthMatrixAndSiblingIsolation(t *testing.T) {
 		{http.MethodGet, "/api/v0/investigations/services/payments"},
 		{http.MethodGet, "/api/v0/services/payments/intelligence-report"},
 	}
-	beforeCore = core.hits
 	for _, sib := range siblings {
 		req := authedRequest(sib.method, sib.path)
 		if sib.method == http.MethodPost {
@@ -285,12 +277,12 @@ func TestServicesAuthMatrixAndSiblingIsolation(t *testing.T) {
 		}
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("sibling %s %s: status=%d body=%s, want core relay", sib.method, sib.path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("sibling %s %s: status=%d body=%s, want local 503 unconfigured", sib.method, sib.path, rec.Code, rec.Body.String())
 		}
 	}
-	if localHits != 0 || core.hits != beforeCore+len(siblings) {
-		t.Fatalf("siblings: localHits=%d coreHits=%d (want 0 local, +%d core)", localHits, core.hits, len(siblings))
+	if localHits != 0 || core.hits != 0 {
+		t.Fatalf("siblings: localHits=%d coreHits=%d (want 0/0)", localHits, core.hits)
 	}
 }
 
@@ -316,7 +308,7 @@ func TestServicesOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
 		_, _ = io.WriteString(w, `{"local":true}`)
 	})
 
-	onHandler := NewServer(upstream.URL, skeletonTestKey).
+	onHandler := NewServer(skeletonTestKey).
 		WithServicesCompute(true).
 		WithServicesLibrary(lib).
 		WithServicesGraphReady(true).
@@ -345,7 +337,7 @@ func TestServicesOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
 	}
 	http.DefaultTransport = original
 
-	offHandler := NewServer(upstream.URL, skeletonTestKey).
+	offHandler := NewServer(skeletonTestKey).
 		WithServicesCompute(false).
 		WithServicesLibrary(lib).
 		WithServicesGraphReady(true).
@@ -355,11 +347,11 @@ func TestServicesOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
 	for _, target := range servicesRouteTargets {
 		rec := httptest.NewRecorder()
 		offHandler.ServeHTTP(rec, authedRequest(http.MethodGet, target))
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("OFF %s: status=%d body=%s, want core relay 200", target, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("OFF %s: status=%d body=%s, want local 503 unconfigured", target, rec.Code, rec.Body.String())
 		}
 	}
-	if got := core.hits; got != len(servicesRouteTargets) {
-		t.Errorf("flag OFF core hits = %d, want %d", got, len(servicesRouteTargets))
+	if got := core.hits; got != 0 {
+		t.Errorf("flag OFF core hits = %d, want 0", got)
 	}
 }

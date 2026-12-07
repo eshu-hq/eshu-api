@@ -109,9 +109,7 @@ func assertNoG4Secrets(t *testing.T, what, text string) {
 // would fail the test), the boot logs no G4 WARN, and the G4 mux is its
 // own handler.
 func TestAuthG4BootAllPoolsMountsTheLibrary(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	srv, lib, logs, err := g2Apply(t, core.URL, g2BootEnv(t, nil), g4TestPools(t, true, true, true))
+	srv, lib, logs, err := g2Apply(t, g2BootEnv(t, nil), g4TestPools(t, true, true, true))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith() = %v", err)
 	}
@@ -167,13 +165,11 @@ func TestAuthG4BootWithoutSessionWritePoolMountsNothing(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			var pools *authwrite.Pools
 			if tc.session || tc.audit || tc.sessionWrite {
 				pools = g4TestPools(t, tc.session, tc.audit, tc.sessionWrite)
 			}
-			srv, lib, logs, err := g2ApplyKey(t, core.URL, tc.key, g2BootEnv(t, nil), pools)
+			srv, lib, logs, err := g2ApplyKey(t, tc.key, g2BootEnv(t, nil), pools)
 			if err != nil {
 				t.Fatalf("applyAuthComputeWith() = %v, want a boot", err)
 			}
@@ -212,7 +208,7 @@ func TestAuthG4BootWithoutSessionWritePoolMountsNothing(t *testing.T) {
 // pools x nine reasons, all zero), and that the G4 wiring audit decorator
 // shares the one audit counter (two rows, not four).
 func TestAuthG4BootRegistersPoolStats(t *testing.T) {
-	srv, lib, _, err := g2Apply(t, "https://core:8443", g2BootEnv(t, nil), g4TestPools(t, true, true, true))
+	srv, lib, _, err := g2Apply(t, g2BootEnv(t, nil), g4TestPools(t, true, true, true))
 	if err != nil || lib.g4 == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (G4 mounted %v)", err, lib != nil && lib.g4 != nil)
 	}
@@ -259,7 +255,7 @@ func TestAuthG4ConnectFailuresCountSessionWrite(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 	t.Cleanup(func() { _ = pools.Close() })
-	srv, lib, _, err := g2Apply(t, "https://core:8443", g2BootEnv(t, nil), pools)
+	srv, lib, _, err := g2Apply(t, g2BootEnv(t, nil), pools)
 	if err != nil || lib.g4 == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (G4 mounted %v)", err, lib != nil && lib.g4 != nil)
 	}
@@ -292,7 +288,7 @@ func TestBootWiresAuthG4ThroughBuild(t *testing.T) {
 	t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
 	t.Setenv(authwrite.SessionWriteDSNEnv, g4SessionWriteTestDSN)
 	t.Setenv(oidcBearerAudienceEnv, "")
-	b, err := newServer("https://core:8443", "key", slog.New(slog.DiscardHandler)).build()
+	b, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 	if err != nil {
 		t.Fatalf("build() = %v", err)
 	}

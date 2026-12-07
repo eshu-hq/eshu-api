@@ -56,13 +56,12 @@ func AssertNoCorePath(t *testing.T, claims []RouteClaim) {
 }
 
 // zeroCoreSinkName reports whether a called function name is a core
-// sink: forwardToCore, the Server.dispatch relay entry, any func
-// matching the fetch*Core port-fetch shape, or a normalized
-// pseudo-name the call walk emits (httpGet, httpDo, netDial,
-// readclient).
+// sink: forwardToCore, any func matching the fetch*Core port-fetch
+// shape, or a normalized pseudo-name the call walk emits (httpGet,
+// httpDo, netDial, readclient).
 func zeroCoreSinkName(name string) bool {
 	switch name {
-	case "forwardToCore", "dispatch", "httpGet", "httpDo", "netDial", "readclient":
+	case "forwardToCore", "httpGet", "httpDo", "netDial", "readclient":
 		return true
 	}
 	return strings.HasPrefix(name, "fetch") && strings.HasSuffix(name, "Core")
@@ -397,103 +396,17 @@ func walkZeroCoreIndex(index map[string][]*ast.FuncDecl, rootName string, roots 
 	return nil
 }
 
-// TestZeroCore_CensusRelayPathFailsWithChain is the census positive
-// control: Server.dispatch reaches forwardToCore today, so the
-// call-graph walk must report the chain naming the route, the
-// credential class, and every hop. Without this RED today, every
-// census pass below would be vacuous.
-func TestZeroCore_CensusRelayPathFailsWithChain(t *testing.T) {
-	t.Parallel()
-
-	chain, err := findZeroCorePath(RouteClaim{
-		Pattern:    "GET /api/v0/repositories",
-		Handler:    "Server.dispatch",
-		Credential: "shared-key",
-	}, false)
+// zeroCoreSyntheticIndex parses synthetic Go source into a call-graph
+// index for non-vacuous positive-control census checks.
+func zeroCoreSyntheticIndex(t *testing.T, src string) map[string][]*ast.FuncDecl {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "synthetic.go"), []byte(src), 0o600); err != nil {
+		t.Fatalf("write synthetic package: %v", err)
+	}
+	index, err := zeroCoreFuncIndex(dir, false)
 	if err != nil {
-		t.Fatalf("findZeroCorePath error = %v, want a core-path chain", err)
+		t.Fatalf("index synthetic package: %v", err)
 	}
-	joined := strings.Join(chain, " -> ")
-	if !strings.Contains(joined, "forwardToCore") {
-		t.Fatalf("chain = %q, want it to name forwardToCore", joined)
-	}
-	if !strings.Contains(joined, "Server.dispatch") {
-		t.Fatalf("chain = %q, want it to start at the claimed handler", joined)
-	}
-}
-
-// TestZeroCore_CensusFetchCorePathFails pins the fetch*Core sink class:
-// Server.fetchGitHubCore performs the single port fetch over
-// s.httpClient.Do, so the walk must fail it even though its name never
-// mentions forwardToCore.
-func TestZeroCore_CensusFetchCorePathFails(t *testing.T) {
-	t.Parallel()
-
-	chain, err := findZeroCorePath(RouteClaim{
-		Pattern:    "POST /api/v0/auth/github/terminal-failure",
-		Handler:    "Server.fetchGitHubCore",
-		Credential: "foreign",
-	}, false)
-	if err != nil {
-		t.Fatalf("findZeroCorePath error = %v, want a core-path chain", err)
-	}
-	joined := strings.Join(chain, " -> ")
-	if !strings.Contains(joined, "fetchGitHubCore") {
-		t.Fatalf("chain = %q, want it to name the fetch*Core hop", joined)
-	}
-}
-
-// TestZeroCore_CensusLocalHandlerPasses pins the pass leg:
-// Server.health writes compiled constants and never touches a core
-// sink, so the walk must report no path.
-func TestZeroCore_CensusLocalHandlerPasses(t *testing.T) {
-	t.Parallel()
-
-	chain, err := findZeroCorePath(RouteClaim{
-		Pattern:    "GET /health",
-		Handler:    "Server.health",
-		Credential: "none",
-	}, false)
-	if err != nil {
-		t.Fatalf("findZeroCorePath error = %v, want nil", err)
-	}
-	if len(chain) != 0 {
-		t.Fatalf("chain = %q, want empty for a pure-local handler", strings.Join(chain, " -> "))
-	}
-}
-
-// TestZeroCore_CensusUnresolvableHandlerFailsClosed pins the
-// fail-closed contract: an unknown handler name is an error, never a
-// silent pass. A census that skipped what it could not resolve could
-// certify a route it never examined.
-func TestZeroCore_CensusUnresolvableHandlerFailsClosed(t *testing.T) {
-	t.Parallel()
-
-	chain, err := findZeroCorePath(RouteClaim{
-		Pattern:    "GET /api/v0/does-not-exist",
-		Handler:    "Server.noSuchHandlerZeroCore",
-		Credential: "shared-key",
-	}, false)
-	if err == nil {
-		t.Fatalf("findZeroCorePath chain = %q, want an unresolvable-handler error", strings.Join(chain, " -> "))
-	}
-}
-
-// TestZeroCore_AssertNoCorePathPassThrough pins pure-local handlers.
-func TestZeroCore_AssertNoCorePathPassThrough(t *testing.T) {
-	t.Parallel()
-	AssertNoCorePath(t, []RouteClaim{
-		{Pattern: "GET /health", Handler: "Server.health", Credential: "none"},
-		{Pattern: "POST /api/v0/service/report/compose", Handler: "Server.serveServiceReportComposeLocal", Credential: "shared-key"},
-		{Pattern: "GET /api/v0/collector-extraction-readiness", Handler: "Server.serveCollectorExtractionReadinessListLocal", Credential: "shared-key"},
-		{Pattern: "GET /api/v0/collector-extraction-readiness/{family}", Handler: "Server.serveCollectorExtractionReadinessFamilyLocal", Credential: "shared-key"},
-	})
-}
-
-// TestZeroCore_AWSRuntimeDriftClaim pins POST /api/v0/aws/runtime-drift/findings (#369).
-func TestZeroCore_AWSRuntimeDriftClaim(t *testing.T) {
-	t.Parallel()
-	AssertNoCorePath(t, []RouteClaim{
-		{Pattern: "POST /api/v0/aws/runtime-drift/findings", Handler: "Server.serveAWSRuntimeDriftFindingsLocal", Credential: "shared-key"},
-	})
+	return index
 }

@@ -120,10 +120,8 @@ func TestDeltaUnionReaderLive(t *testing.T) {
 			t.Fatal("Acquire as superuser succeeded, want the pin refusal")
 		}
 
-		core := screamingCore(t)
-		defer core.Close()
 		superEnv := deltaLiveEnv(db.dsn("", "", map[string]string{"sslmode": "disable"}))
-		superBoot, _ := bootRetireLane(t, core.URL, superEnv)
+		superBoot, _ := bootRetireLane(t, superEnv)
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/admin/delta-union/completeness?scope=s1", nil)
 		req.Header.Set("Authorization", "Bearer key")
 		rec := httptest.NewRecorder()
@@ -134,9 +132,7 @@ func TestDeltaUnionReaderLive(t *testing.T) {
 	})
 
 	t.Run("wired lane serves locally", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
-		b, logs := bootRetireLane(t, core.URL, deltaLiveEnv(db.roleDSN(role, "auto")))
+		b, logs := bootRetireLane(t, deltaLiveEnv(db.roleDSN(role, "auto")))
 		if got := logs.String(); !strings.Contains(got, `"msg":"delta-union reader pool configured"`) ||
 			!strings.Contains(got, `"msg":"delta-union compute lane wired"`) {
 			t.Fatalf("logs lack the reader pool and wired lane lines:\n%s", got)

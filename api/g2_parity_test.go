@@ -89,11 +89,11 @@ func TestG2TerminatedMatchesRelayByteForByte(t *testing.T) {
 						return req
 					}
 
-					nativeSrv := NewServer(nativeUpstream.URL, skeletonTestKey)
+					nativeSrv := NewServer(skeletonTestKey)
 					nativeRec := httptest.NewRecorder()
 					nativeSrv.Handler(DefaultV0Sunset).ServeHTTP(nativeRec, build(leg.path))
 
-					relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+					relaySrv := NewServer(skeletonTestKey)
 					relayRec := httptest.NewRecorder()
 					// The relay side crosses the same middleware chain
 					// the router builds for the generic proxy

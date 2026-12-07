@@ -85,7 +85,7 @@ func TestWireWaveComputeLane_LazyReaderReuseOverflowRefused(t *testing.T) {
 			b := &boot{
 				wavePrimaryPools: []primaryLineTerm{{name: "evidence reader", conns: halfPlus}},
 			}
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			wirers := map[api.WaveComputeLane]waveLaneWirer{
 				api.WaveLaneCloudRuntimeDrift: func(deps waveLaneBootDeps) (http.Handler, []string, error) {
 					// Simulate a wirer lazily warming an earlier reader runtime whose own
@@ -118,7 +118,7 @@ func TestWireWaveComputeLane_LazyReaderReuseOverflowRefused(t *testing.T) {
 		b := &boot{
 			wavePrimaryPools: []primaryLineTerm{{name: "evidence reader", conns: halfPlus}},
 		}
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		wirers := map[api.WaveComputeLane]waveLaneWirer{
 			api.WaveLaneEvidenceBundle: func(deps waveLaneBootDeps) (http.Handler, []string, error) {
 				deps.Boot.statusReader = &statusReaderRuntime{db: stubPoolWithMaxOpen(halfPlus)}
@@ -188,7 +188,7 @@ func TestLazyReaderReusePreservesExistingWaveTelemetry(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			b := &boot{
 				api:           srv,
 				waveTelemetry: existing,

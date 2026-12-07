@@ -40,20 +40,10 @@ package api
 // so no per-family admission alias is minted or needed here. The
 // minting rule forbids inventing one.
 
-// D4 satellite serve kind. Every D4 route is wave-gated: shared-key
-// callers terminate, unresolvable credential classes relay explicitly,
-// credential-less callers (and junk-cookie carriers) keep the standing
-// dest 401. There is no public carve-out in this lane — every D4 read
-// is an authed reader-port read.
+// D4 satellite serve kind. Every D4 route is wave-gated: unified-auth
+// or shared-key callers serve locally; unauthenticated or invalid callers
+// receive 401.
 const d4ServeGated = "gated"
-
-// d4RelayLegs is retired: the repositories story GET (the only relay
-// leg this set ever carried) terminated natively in the W5 story lane
-// (storyWave, superseding TestD4StoryRelayLegOnGenericProxy). The set
-// stays empty so the scope proof keeps compiling while no relay legs
-// remain; a future lane that needs an explicit relay registration
-// reuses this set instead of the bare catch-all.
-var d4RelayLegs = []string{}
 
 // d4SlashSkip holds the wave paths whose trailing-slash spelling must
 // NOT double-register on the native route. Go 1.22+ ServeMux panics

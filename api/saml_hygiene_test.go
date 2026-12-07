@@ -46,7 +46,7 @@ func TestSAMLTermNative_CredentialHygiene(t *testing.T) {
 
 	var logs bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -56,17 +56,11 @@ func TestSAMLTermNative_CredentialHygiene(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 {
-		t.Fatalf("upstream hits = %d, want exactly 1", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if core.lastBody != form {
-		t.Errorf("upstream body = %q, want the opaque caller form byte-exact", core.lastBody)
-	}
-	if core.lastPath != "/api/v0/auth/saml/providers/"+secretProvider+"/acs" {
-		t.Errorf("upstream path = %q, want the opaque caller path", core.lastPath)
-	}
-	if rec.Code != http.StatusSeeOther {
-		t.Errorf("status = %d, want relayed 303", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want fail-closed 503", rec.Code)
 	}
 
 	logged := logs.String()
@@ -159,7 +153,7 @@ func TestSAMLTerm_KeylessCarriesNoCredential(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range []struct {
@@ -185,7 +179,7 @@ func TestSAMLTerm_KeylessCarriesNoCredential(t *testing.T) {
 			t.Errorf("%s %s: upstream Authorization = %q, want empty (no shared-key injection on public routes)", tc.method, tc.target, core.lastAuth)
 		}
 	}
-	if core.hits != 3 {
-		t.Errorf("upstream hits = %d, want 3 (one fetch per leg)", core.hits)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }

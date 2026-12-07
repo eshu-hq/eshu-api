@@ -32,7 +32,7 @@ func codeDivergenceBenchServer(b *testing.B, body string) (*httptest.Server, *Se
 	upstream := httptest.NewServer(mux)
 	b.Cleanup(upstream.Close)
 
-	return upstream, NewServer(upstream.URL, skeletonTestKey)
+	return upstream, NewServer(skeletonTestKey)
 }
 
 // codeDivergenceBenchPost builds one shared-key divergence POST with

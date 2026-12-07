@@ -27,7 +27,7 @@ func TestD9GitHubPublic_CarveOutServesKeyless(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(tc.method, tc.path+"?"+tc.query, nil)
@@ -35,21 +35,11 @@ func TestD9GitHubPublic_CarveOutServesKeyless(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Errorf("%s Accept %q: upstream hits = %d, want exactly 1 (keyless carve-out forwards)", tc.name, accept, core.hits)
+			if core.hits != 0 {
+				t.Errorf("%s Accept %q: upstream hits = %d, want 0 (zero core relay)", tc.name, accept, core.hits)
 			}
-			if core.lastMethod != tc.method || core.lastPath != tc.path {
-				t.Errorf("%s Accept %q: upstream = %s %s, want the same core route", tc.name, accept, core.lastMethod, core.lastPath)
-			}
-			if core.lastQuery != tc.query {
-				t.Errorf("%s Accept %q: upstream query = %q, want the opaque caller query", tc.name, accept, core.lastQuery)
-			}
-			if core.lastAuth != "" {
-				t.Errorf("%s Accept %q: upstream Authorization = %q, want empty (no shared-key injection on public routes)",
-					tc.name, accept, core.lastAuth)
-			}
-			if rec.Code != http.StatusFound {
-				t.Errorf("%s Accept %q: status = %d, want relayed 302", tc.name, accept, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s Accept %q: status = %d %q, want fail-closed 503 unconfigured", tc.name, accept, rec.Code, rec.Body.String())
 			}
 		}
 	}
@@ -71,7 +61,7 @@ func TestD9GitHubPublic_CarveOutIsExactlyTwo(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -108,21 +98,18 @@ func TestD9GitHubPublic_AuthedCallerKeyCrossesUntouched(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodGet, "/api/v0/auth/github/login?provider_config_id=github-dev")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 {
-		t.Fatalf("upstream hits = %d, want 1", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if core.lastAuth != "Bearer "+skeletonTestKey {
-		t.Errorf("upstream Authorization = %q, want the caller key untouched", core.lastAuth)
-	}
-	if core.lastQuery != "provider_config_id=github-dev" {
-		t.Errorf("upstream query = %q, want the opaque caller query", core.lastQuery)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 	}
 }
 
@@ -141,7 +128,7 @@ func TestD9GitHubPublic_SlashSpellingStaysRelayed(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, path := range []string{
@@ -166,15 +153,12 @@ func TestD9GitHubPublic_SlashSpellingStaysRelayed(t *testing.T) {
 		req := authedRequest(http.MethodGet, path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if core.hits == 0 {
-			t.Fatalf("GET %s keyed: no upstream hit, want the generic relay to forward", path)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("GET %s keyed: status = %d %q, want fail-closed 503 unconfigured", path, rec.Code, rec.Body.String())
 		}
-		if core.lastPath != path {
-			t.Errorf("GET %s keyed: upstream path = %q, want the spelled path relayed", path, core.lastPath)
-		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("GET %s keyed: status = %d, want relayed 200", path, rec.Code)
-		}
+	}
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -191,21 +175,21 @@ func TestD9GitHubNative_V1AliasOrderingUnchanged(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	public := httptest.NewRequest(http.MethodGet, "/api/v1/auth/github/login?provider_config_id=github-dev", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, public)
 
-	if core.hits != 1 || core.lastPath != "/api/v0/auth/github/login" {
-		t.Errorf("public: hits = %d path = %q, want alias rewrite to the carve-out v0 route", core.hits, core.lastPath)
+	if core.hits != 0 {
+		t.Errorf("public: hits = %d, want 0 (zero core relay)", core.hits)
 	}
 	if got := rec.Header().Get("Deprecation"); got != "" {
 		t.Errorf("public: Deprecation = %q, want empty on v1 (outer layer sees the original path)", got)
 	}
-	if rec.Code != http.StatusFound {
-		t.Errorf("public: status = %d, want relayed 302", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("public: status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 	}
 }
 
@@ -228,37 +212,31 @@ func TestD9GitHubNative_NeighborLanes(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	oidc := httptest.NewRequest(http.MethodGet, "/api/v0/auth/oidc/login?provider_config_id=okta-dev", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, oidc)
-	if core.hits != 1 || core.lastPath != "/api/v0/auth/oidc/login" {
-		t.Errorf("keyless oidc login: hits = %d path = %q, want the landed OIDC lane to forward once untouched",
-			core.hits, core.lastPath)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("keyless oidc login: status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 	}
 
 	keyless := httptest.NewRequest(http.MethodGet, "/api/v0/auth/saml/providers/p1/login", nil)
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, keyless)
-	if core.hits != 2 || core.lastPath != "/api/v0/auth/saml/providers/p1/login" {
-		t.Errorf("keyless saml login: hits = %d path = %q, want the landed SAML lane to forward once untouched",
-			core.hits, core.lastPath)
-	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("keyless saml login: status = %d, want 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("keyless saml login: status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 	}
 
 	keyed := authedRequest(http.MethodGet, "/api/v0/auth/saml/providers/p1/login")
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, keyed)
-	if core.hits != 3 || core.lastPath != "/api/v0/auth/saml/providers/p1/login" {
-		t.Errorf("keyed saml login: hits = %d path = %q, want the landed SAML lane to forward once untouched",
-			core.hits, core.lastPath)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("keyed saml login: status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("keyed saml login: status = %d, want 200", rec.Code)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -274,17 +252,17 @@ func TestD9GitHubPublic_QueryCarriesNoBody(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/github/callback?state=st-opaque-123&code=cd-opaque-456", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 {
-		t.Fatalf("upstream hits = %d, want 1", core.hits)
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if core.lastBody != "" {
-		t.Errorf("upstream body = %q, want empty (login GETs carry no body)", core.lastBody)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 	}
 }

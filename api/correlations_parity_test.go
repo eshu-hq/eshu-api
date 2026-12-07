@@ -247,12 +247,11 @@ func TestCorrelationsParityAndStoreErrors(t *testing.T) {
 	t.Parallel()
 	w := newCorrScriptedWorld()
 	lib := corrLibraryMux(t, w)
-	core, coreHits := newTripwireCore(t, http.StatusAccepted, `{"relayed":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusAccepted, `{"relayed":true}`)
 
-	srv := NewServer(core.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithKubernetesCompute(true).WithKubernetesHandler(lib).WithKubernetesReady(true).
 		WithObservabilityCompute(true).WithObservabilityHandler(lib).WithObservabilityReady(true)
-	counter := InstallCoreCallCounter(srv)
 	h := srv.Handler(DefaultV0Sunset)
 
 	cases := []struct {
@@ -304,7 +303,7 @@ func TestCorrelationsParityAndStoreErrors(t *testing.T) {
 	errWorld := newCorrScriptedWorld()
 	errWorld.err = errors.New("corr-backend-secret-marker")
 	errLib := corrLibraryMux(t, errWorld)
-	errSrv := NewServer(core.URL, skeletonTestKey).
+	errSrv := NewServer(skeletonTestKey).
 		WithKubernetesCompute(true).WithKubernetesHandler(errLib).
 		WithObservabilityCompute(true).WithObservabilityHandler(errLib)
 	errH := errSrv.Handler(DefaultV0Sunset)
@@ -316,7 +315,6 @@ func TestCorrelationsParityAndStoreErrors(t *testing.T) {
 		}
 	}
 
-	counter.AssertZero(t, "correlations parity")
 	if coreHits.Load() != 0 {
 		t.Fatalf("coreHits = %d, want 0", coreHits.Load())
 	}
@@ -331,12 +329,11 @@ func TestCorrelationsDenialShapesAndZeroCoreTripwire(t *testing.T) {
 
 	w := newCorrScriptedWorld()
 	lib := corrLibraryMux(t, w)
-	core, coreHits := newTripwireCore(t, http.StatusAccepted, `{"relayed":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusAccepted, `{"relayed":true}`)
 
-	srv := NewServer(core.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithKubernetesCompute(true).WithKubernetesHandler(lib).WithKubernetesReady(true).
 		WithObservabilityCompute(true).WithObservabilityHandler(lib).WithObservabilityReady(true)
-	counter := InstallCoreCallCounter(srv)
 	h := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range []struct {
@@ -383,7 +380,7 @@ func TestCorrelationsDenialShapesAndZeroCoreTripwire(t *testing.T) {
 		}
 		srv.WithWaveComputeReady(tc.lane, true)
 		// 503 budget timeout.
-		slowSrv := NewServer(core.URL, skeletonTestKey).
+		slowSrv := NewServer(skeletonTestKey).
 			WithWaveCompute(tc.lane, true).
 			WithWaveComputeRequestBudget(tc.lane, 15*time.Millisecond).
 			WithWaveComputeHandler(tc.lane, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
@@ -393,7 +390,6 @@ func TestCorrelationsDenialShapesAndZeroCoreTripwire(t *testing.T) {
 		}
 	}
 
-	counter.AssertZero(t, "correlations denials and local serves")
 	if coreHits.Load() != 0 {
 		t.Fatalf("coreHits = %d, want 0", coreHits.Load())
 	}
@@ -408,7 +404,7 @@ func TestCorrelationsDenialShapesAndZeroCoreTripwire(t *testing.T) {
 func BenchmarkKubernetesCorrelationsLocal(b *testing.B) {
 	w := newCorrScriptedWorld()
 	lib := corrLibraryMux(b, w)
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithKubernetesCompute(true).WithKubernetesHandler(lib).WithKubernetesReady(true)
 	h := srv.Handler(DefaultV0Sunset)
 	target := corrK8sPath + "?cluster_id=cluster-a&limit=10"
@@ -425,7 +421,7 @@ func BenchmarkKubernetesCorrelationsLocal(b *testing.B) {
 func BenchmarkObservabilityCorrelationsLocal(b *testing.B) {
 	w := newCorrScriptedWorld()
 	lib := corrLibraryMux(b, w)
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithObservabilityCompute(true).WithObservabilityHandler(lib).WithObservabilityReady(true)
 	h := srv.Handler(DefaultV0Sunset)
 	target := corrObsPath + "?provider=aws_cloudwatch&limit=10"

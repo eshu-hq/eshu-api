@@ -36,7 +36,7 @@ func TestLeafBPublicDocUI(t *testing.T) {
 	for _, tc := range cases {
 		for _, origin := range []string{"http://core.invalid", ""} {
 			for _, target := range []string{tc.path, tc.path + "/"} {
-				srv := NewServer(origin, skeletonTestKey)
+				srv := NewServer(skeletonTestKey)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				req := httptest.NewRequest(http.MethodGet, target, nil)
@@ -58,7 +58,7 @@ func TestLeafBPublicDocUI(t *testing.T) {
 		}
 	}
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/docs", nil)
 	rec := httptest.NewRecorder()
@@ -75,36 +75,21 @@ func TestLeafBPublicDocUI(t *testing.T) {
 	}
 }
 
-// TestLeafBPublicDataReads pins the login-picker carve-out: the
-// public sign-in-policy and auth-providers reads serve every caller
-// (credential or none) dest-synthesized on the native lane — the core
-// Cache-Control posture is re-emitted, never relayed — and fail
-// closed with the permanent local 503 only when no core origin is
-// configured. (Signinpolicy-group lane: synthesis replaced the D2
-// forward; the shape proofs live in signinpolicy_terminate_test.go.)
+// TestLeafBPublicDataReads pins the login-picker carve-out under P8:
+// without a configured store-backed lane, the public sign-in-policy and
+// auth-providers reads accept anonymous and authenticated callers and
+// fail closed locally with permanent 503 backend_unavailable.
 func TestLeafBPublicDataReads(t *testing.T) {
 	t.Parallel()
 
-	// One stub body decodes for both fetches (JSON ignores the keys
-	// each fetch does not need): the policy fetch reads require_sso,
-	// the posture fetch reads providers plus the two offered bits.
-	const stubBody = `{"require_sso":false,"providers":[],"local_login_offered":true,"self_service_tokens_offered":true}`
 	for _, tc := range []struct {
-		path         string
-		cacheControl string
-		wantBody     string
+		path string
 	}{
-		{"/api/v0/auth/sign-in-policy?tenant_id=tenant_a", "public, max-age=30", `{"require_sso":false}`},
-		{"/api/v0/auth/providers?tenant_id=tenant_a", "public, max-age=60", `{"providers":[],"local_login_offered":true,"self_service_tokens_offered":true}`},
+		{"/api/v0/auth/sign-in-policy?tenant_id=tenant_a"},
+		{"/api/v0/auth/providers?tenant_id=tenant_a"},
 	} {
-		core := &stubCore{status: http.StatusOK, body: stubBody}
-		mux := http.NewServeMux()
-		mux.Handle("/", core.handler())
-		upstream := newLingerServer(t, mux)
-		defer upstream.Close()
-
 		tel := NewTelemetry(nil)
-		srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+		srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		callers := []struct {
@@ -124,30 +109,13 @@ func TestLeafBPublicDataReads(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Errorf("%s %s: status = %d, want the synthesized 200", tc.path, caller.name, rec.Code)
-			}
-			if got := rec.Header().Get("Cache-Control"); got != tc.cacheControl {
-				t.Errorf("%s %s: Cache-Control = %q, want the synthesized posture %q", tc.path, caller.name, got, tc.cacheControl)
-			}
-			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != tc.wantBody {
-				t.Errorf("%s %s: body = %q, want the synthesized %q", tc.path, caller.name, body, tc.wantBody)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s %s: status = %d, want local fail-closed 503", tc.path, caller.name, rec.Code)
 			}
 		}
 		family := classifyFamily(tc.path)
-		if got := tel.snapshot().dispatches[family][viaNative][outcomeCoreOK]; got != uint64(len(callers)) {
-			t.Errorf("%s: family %q native core_ok = %d, want every caller terminated", tc.path, family, got)
-		}
-	}
-
-	closed := NewServer("", skeletonTestKey).Handler(DefaultV0Sunset)
-	for _, path := range []string{"/api/v0/auth/sign-in-policy", "/api/v0/auth/providers"} {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		rec := httptest.NewRecorder()
-		closed.ServeHTTP(rec, req)
-		if rec.Code != http.StatusServiceUnavailable {
-			t.Errorf("%s without origin: status = %d, want the permanent local 503", path, rec.Code)
+		if got := tel.snapshot().dispatches[family][viaNative][outcomeLocal503]; got != uint64(len(callers)) {
+			t.Errorf("%s: family %q native local_503 = %d, want every caller terminated", tc.path, family, got)
 		}
 	}
 }
@@ -164,7 +132,7 @@ func TestLeafBProbesStayGreen(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, path := range []string{"/health", "/readyz"} {

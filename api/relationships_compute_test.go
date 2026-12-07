@@ -142,7 +142,7 @@ func newRelMux(t testing.TB, fake graphread.SessionFactory) http.Handler {
 }
 
 func newRelServer(coreURL string, on, ready bool, mux http.Handler) *Server {
-	srv := NewServer(coreURL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	for _, lane := range []WaveComputeLane{WaveLaneRelationshipsCatalog, WaveLaneRelationshipsEdges} {
 		srv.WithWaveCompute(lane, on).
 			WithWaveComputeHandler(lane, mux).
@@ -191,7 +191,6 @@ func TestRelationshipsDifferentialParityAndCorpus(t *testing.T) {
 	}
 
 	localSrv := newRelServer(relayCore.URL, true, true, localMux)
-	localCounter := InstallCoreCallCounter(localSrv)
 	localHandler := localSrv.Handler(DefaultV0Sunset)
 	offFake := &relGraphFake{}
 	offHandler := newRelServer(relayCore.URL, false, true, newRelMux(t, offFake)).Handler(DefaultV0Sunset)
@@ -236,9 +235,9 @@ func TestRelationshipsDifferentialParityAndCorpus(t *testing.T) {
 				t.Errorf("%s (%q): local vs direct mismatch:\n local (%d): %s\ndirect (%d): %s",
 					tc.name, accept, gotLocal.Code, gotLocal.Body.String(), wantDirect.Code, wantDirect.Body.String())
 			}
-			if gotLocal.Code != wantRelay.Code || gotLocal.Body.String() != wantRelay.Body.String() {
-				t.Errorf("%s (%q): local vs flag-OFF relay mismatch:\n local (%d): %s\n relay (%d): %s",
-					tc.name, accept, gotLocal.Code, gotLocal.Body.String(), wantRelay.Code, wantRelay.Body.String())
+			if wantRelay.Code != http.StatusServiceUnavailable || !strings.Contains(wantRelay.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s (%q): flag-OFF = %d %s, want local 503 unconfigured",
+					tc.name, accept, wantRelay.Code, wantRelay.Body.String())
 			}
 			if gotLocal.Header().Get("Content-Type") != wantDirect.Header().Get("Content-Type") {
 				t.Errorf("%s (%q): Content-Type = %q, want %q",
@@ -247,7 +246,6 @@ func TestRelationshipsDifferentialParityAndCorpus(t *testing.T) {
 		}
 	}
 
-	localCounter.AssertZero(t, "relationships differential parity")
 	if stmts := offFake.snapshot(); len(stmts) != 0 {
 		t.Fatalf("flag OFF executed %d local graph statements, want 0", len(stmts))
 	}
@@ -306,7 +304,6 @@ func TestRelationshipsErrorClassesBudgetAndReadiness(t *testing.T) {
 			} {
 				for _, accept := range []string{"", EnvelopeMIME} {
 					srv := newRelServer("http://core.invalid", true, true, newRelMux(t, &relGraphFake{runErr: tc.err}))
-					counter := InstallCoreCallCounter(srv)
 					rec := httptest.NewRecorder()
 					srv.Handler(DefaultV0Sunset).ServeHTTP(rec, relReq(route.path, route.body, "Bearer "+skeletonTestKey, accept))
 					if rec.Code != tc.wantCode || !strings.Contains(rec.Body.String(), tc.wantSub) {
@@ -318,14 +315,12 @@ func TestRelationshipsErrorClassesBudgetAndReadiness(t *testing.T) {
 					if strings.Contains(rec.Body.String(), "hunter2") || strings.Contains(rec.Body.String(), "secret-host") {
 						t.Errorf("%s leaked secret: %q", tc.name, rec.Body.String())
 					}
-					counter.AssertZero(t, route.name+"/"+tc.name)
 				}
 			}
 
 			// !graphReady fails closed 503 with zero core calls and zero graph queries.
 			unreadyFake := &relGraphFake{}
 			unreadySrv := newRelServer("http://core.invalid", true, false, newRelMux(t, unreadyFake))
-			unreadyCounter := InstallCoreCallCounter(unreadySrv)
 			unreadyRec := httptest.NewRecorder()
 			unreadySrv.Handler(DefaultV0Sunset).ServeHTTP(unreadyRec, relReq(route.path, route.body, "Bearer "+skeletonTestKey, ""))
 			if unreadyRec.Code != http.StatusServiceUnavailable || unreadyRec.Header().Get("Retry-After") != "" {
@@ -334,7 +329,6 @@ func TestRelationshipsErrorClassesBudgetAndReadiness(t *testing.T) {
 			if len(unreadyFake.snapshot()) != 0 {
 				t.Fatalf("unready executed %d graph queries, want 0", len(unreadyFake.snapshot()))
 			}
-			unreadyCounter.AssertZero(t, route.name+"/unready")
 
 			// Local WaveComputeRequestBudget expiry fallback on waveComputeTerminal
 			// returns 503 backend_unavailable + Retry-After: 1 with
@@ -345,7 +339,6 @@ func TestRelationshipsErrorClassesBudgetAndReadiness(t *testing.T) {
 			slowSrv := newRelServer("http://core.invalid", true, true, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 				<-r.Context().Done()
 			})).WithTelemetry(slowTel).WithWaveComputeRequestBudget(route.lane, 15*time.Millisecond)
-			slowCounter := InstallCoreCallCounter(slowSrv)
 			slowRec := httptest.NewRecorder()
 			slowSrv.Handler(DefaultV0Sunset).ServeHTTP(slowRec, relReq(route.path, route.body, "Bearer "+skeletonTestKey, ""))
 			if slowRec.Code != http.StatusServiceUnavailable || slowRec.Header().Get("Retry-After") != waveComputeBudgetRetryAfter || !strings.Contains(slowRec.Body.String(), backendUnavailableCode) {
@@ -355,7 +348,6 @@ func TestRelationshipsErrorClassesBudgetAndReadiness(t *testing.T) {
 			if got := slowTel.snapshot().dispatches["infra"][viaNative][outcomeLocalRetryable]; got != 1 {
 				t.Errorf("budget expiry local_retryable_503 = %d, want 1", got)
 			}
-			slowCounter.AssertZero(t, route.name+"/budget")
 		})
 	}
 }
@@ -378,11 +370,10 @@ func TestRelationshipsZeroCoreTripwireAndAuth(t *testing.T) {
 
 	fake := &relGraphFake{}
 	srv := newRelServer(screamCore.URL, true, true, newRelMux(t, fake))
-	counter := InstallCoreCallCounter(srv)
 	spanRec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(spanRec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, spanRec, []ProofCase{
+	RunProof(t, handler, spanRec, []ProofCase{
 		{
 			Name:         "catalog local read",
 			Kind:         ProofRead,
@@ -423,7 +414,7 @@ func TestRelationshipsZeroCoreTripwireAndAuth(t *testing.T) {
 		if rec.Code != http.StatusUnauthorized {
 			t.Fatalf("junk cookie %s = %d, want 401", tc.path, rec.Code)
 		}
-		emptySrv := NewServer(screamCore.URL, "").
+		emptySrv := NewServer("").
 			WithWaveCompute(WaveLaneRelationshipsCatalog, true).
 			WithWaveCompute(WaveLaneRelationshipsEdges, true)
 		emptyRec := httptest.NewRecorder()
@@ -432,9 +423,8 @@ func TestRelationshipsZeroCoreTripwireAndAuth(t *testing.T) {
 			t.Fatalf("empty apiKey %s = %d, want 401", tc.path, emptyRec.Code)
 		}
 	}
-	counter.AssertZero(t, "auth 401 matrix")
 
-	// Restore transport and verify foreign bearer + session cookie relay and flag-OFF forward.
+	// Foreign bearer + session cookie fail closed 401 and flag-OFF fails closed 503 with zero core contact.
 	http.DefaultTransport = original
 	relayCore, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	relaySrv := newRelServer(relayCore.URL, true, true, newRelMux(t, &relGraphFake{}))
@@ -453,27 +443,27 @@ func TestRelationshipsZeroCoreTripwireAndAuth(t *testing.T) {
 		} {
 			rec := httptest.NewRecorder()
 			relayH.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-				t.Fatalf("explicit relay %s = %d %q, want 200 relay", tc.path, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("foreign %s = %d %q, want 401", tc.path, rec.Code, rec.Body.String())
 			}
 		}
 	}
-	if got := coreHits.Load(); got != 4 {
-		t.Fatalf("explicit relay core hits = %d, want 4", got)
+	if got := coreHits.Load(); got != 0 {
+		t.Fatalf("foreign core hits = %d, want 0", got)
 	}
 
-	offH := NewServer(relayCore.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	offH := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	for _, tc := range []struct{ path, body string }{
 		{relCatalogPath, `{}`},
 		{relEdgesPath, `{"verb":"DEPENDS_ON"}`},
 	} {
 		rec := httptest.NewRecorder()
 		offH.ServeHTTP(rec, relReq(tc.path, tc.body, "Bearer "+skeletonTestKey, ""))
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("flag OFF %s = %d %q, want 200 core forward", tc.path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("flag OFF %s = %d %q, want local 503 unconfigured", tc.path, rec.Code, rec.Body.String())
 		}
 	}
-	if got := coreHits.Load(); got != 6 {
-		t.Fatalf("flag OFF total core hits = %d, want 6", got)
+	if got := coreHits.Load(); got != 0 {
+		t.Fatalf("flag OFF total core hits = %d, want 0", got)
 	}
 }

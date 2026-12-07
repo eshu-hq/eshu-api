@@ -70,7 +70,7 @@ func askDefaultOffHandler() http.Handler {
 	}).Handler
 }
 
-func askServer(t testing.TB, askHandler http.Handler, on bool, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func askServer(t testing.TB, askHandler http.Handler, on bool, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -78,14 +78,13 @@ func askServer(t testing.TB, askHandler http.Handler, on bool, tel *Telemetry) (
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithAskCompute(on).
 		WithAskHandler(askHandler)
 	if tel != nil {
 		srv.WithTelemetry(tel)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 func serveAskIdentical(handler http.Handler, target, body, accept string) *httptest.ResponseRecorder {
@@ -135,10 +134,9 @@ func TestAskDefaultOffParityVsCoreForward(t *testing.T) {
 	t.Cleanup(coreOrigin.Close)
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(coreOrigin.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithAskHandler(askH)
-	counter := InstallCoreCallCounter(srv)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	cases := []struct {
@@ -155,19 +153,22 @@ func TestAskDefaultOffParityVsCoreForward(t *testing.T) {
 		{"v1 trailing slash 404", "/api/v1/ask/", `{"question":"hi"}`, "", http.StatusNotFound},
 	}
 
+	standalone := deprecationHeadersMiddleware(
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, askH)), DefaultV0Sunset)
+
 	for _, tc := range cases {
 		srv.WithAskCompute(false)
-		want := serveAskIdentical(handler, tc.target, tc.body, tc.accept)
-		before := counter.Calls()
+		off := serveAskIdentical(handler, tc.target, tc.body, tc.accept)
+		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s off: status = %d %q, want local 503 unconfigured", tc.name, off.Code, off.Body.String())
+		}
+		want := serveAskIdentical(standalone, tc.target, tc.body, tc.accept)
 		srv.WithAskCompute(true)
 		got := serveAskIdentical(handler, tc.target, tc.body, tc.accept)
 		if got.Code != tc.wantStatus {
 			t.Errorf("%s: status = %d, want %d (body=%q)", tc.name, got.Code, tc.wantStatus, got.Body.String())
 		}
 		assertAskParity(t, tc.name, got, want)
-		if counter.Calls() != before {
-			t.Errorf("%s: flag-ON made %d core calls, want 0", tc.name, counter.Calls()-before)
-		}
 		if tc.wantStatus == http.StatusServiceUnavailable && !strings.Contains(got.Body.String(), `"ask is not enabled;`) {
 			t.Errorf("%s: body = %q, want core default-off message", tc.name, got.Body.String())
 		}
@@ -269,7 +270,7 @@ func (d *testDeferredHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	(*d.target.Load()).ServeHTTP(w, r)
 }
 
-func wireEnabledAskServer(t testing.TB, llmURL string, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func wireEnabledAskServer(t testing.TB, llmURL string, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	profilesJSON := fmt.Sprintf(
 		`[{"profile_id":"stub-ask","provider_kind":"openai_compatible","model_id":"stub-model","endpoint_profile_id":%q,"source_classes":["agent_reasoning"],"credential_source":{"kind":"environment_variable","handle":"TEST_ASK_LLM_KEY"}}]`,
@@ -292,11 +293,11 @@ func wireEnabledAskServer(t testing.TB, llmURL string, tel *Telemetry) (*Server,
 		t.Fatal("BuildAsk.AdapterReady() = false, want true")
 	}
 
-	srv, _, core, counter := askServer(t, res.Handler, true, tel)
+	srv, _, core := askServer(t, res.Handler, true, tel)
 	srv.WithCapabilitiesCompute(true).WithCapabilitiesLibrary(capabilitiesLibraryMux(t))
 	h := srv.Handler(DefaultV0Sunset)
 	deferred.target.Store(&h)
-	return srv, h, core, counter
+	return srv, h, core
 }
 
 // TestAskEnabledSyncSSEAndErrors exercises live enabled Ask through
@@ -310,7 +311,7 @@ func TestAskEnabledSyncSSEAndErrors(t *testing.T) {
 	llm := newStubAskLLMServer(t, "stub-llm-secret", 0)
 	var logBuf bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logBuf, nil)))
-	_, handler, core, counter := wireEnabledAskServer(t, llm.URL, tel)
+	_, handler, core := wireEnabledAskServer(t, llm.URL, tel)
 
 	// 1. Enabled sync JSON Ask -> 200 with query_trace showing in-process MCP dispatch.
 	rec := serveAskIdentical(handler, "/api/v0/ask", `{"question":"what capabilities exist?"}`, "")
@@ -374,7 +375,6 @@ func TestAskEnabledSyncSSEAndErrors(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core.hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "enabled ask sync+sse+errors")
 	snap := tel.snapshot()
 	if got := snap.dispatches["ask"][viaNative][outcomeLocalOK]; got < 5 {
 		t.Errorf("ask native local_ok = %d, want >= 5", got)
@@ -392,7 +392,7 @@ func TestAskLongTurnExceedsServerWriteTimeout(t *testing.T) {
 
 	// Stub LLM sleeps 300 ms per turn (> 150 ms askWriteTimeout > 100 ms server WriteTimeout).
 	llm := newStubAskLLMServer(t, "stub-llm-secret", 300*time.Millisecond)
-	srv, handler, core, counter := wireEnabledAskServer(t, llm.URL, NewTelemetry(nil))
+	srv, handler, core := wireEnabledAskServer(t, llm.URL, NewTelemetry(nil))
 	srv.WithAskWriteTimeout(150 * time.Millisecond)
 
 	ts := httptest.NewUnstartedServer(handler)
@@ -438,7 +438,6 @@ func TestAskLongTurnExceedsServerWriteTimeout(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core.hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "ask long turn past WriteTimeout")
 }
 
 // TestAskComputeEnabled pins flag parsing: default OFF, trimmed

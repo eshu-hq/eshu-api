@@ -19,7 +19,7 @@ import (
 const serviceIntelTarget = "/api/v0/services/payments/intelligence-report"
 
 func newReadyServiceIntelServer(coreURL string, lib http.Handler) *Server {
-	return NewServer(coreURL, skeletonTestKey).
+	return NewServer(skeletonTestKey).
 		WithServiceIntelligenceReportCompute(true).
 		WithServiceIntelligenceReportLibrary(lib).
 		WithServiceIntelligenceReportServicesDBReady(true).
@@ -78,21 +78,19 @@ func TestServiceIntelligenceReportThreeStoreReadinessFailsClosed(t *testing.T) {
 
 	cases := []struct {
 		name               string
-		coreURL            string
 		lib                http.Handler
 		servicesDBReady    bool
 		supplyChainDBReady bool
 		graphReady         bool
 	}{
-		{"nil core origin", "", lib, true, true, true},
-		{"nil library", "placeholder", nil, true, true, true},
-		{"services DB not ready", "placeholder", lib, false, true, true},
-		{"supply-chain DB not ready", "placeholder", lib, true, false, true},
-		{"graph not ready", "placeholder", lib, true, true, false},
-		{"only services DB ready", "placeholder", lib, true, false, false},
-		{"only supply-chain DB ready", "placeholder", lib, false, true, false},
-		{"only graph ready", "placeholder", lib, false, false, true},
-		{"no stores ready", "placeholder", lib, false, false, false},
+		{"nil library", nil, true, true, true},
+		{"services DB not ready", lib, false, true, true},
+		{"supply-chain DB not ready", lib, true, false, true},
+		{"graph not ready", lib, true, true, false},
+		{"only services DB ready", lib, true, false, false},
+		{"only supply-chain DB ready", lib, false, true, false},
+		{"only graph ready", lib, false, false, true},
+		{"no stores ready", lib, false, false, false},
 	}
 
 	for _, tc := range cases {
@@ -101,12 +99,8 @@ func TestServiceIntelligenceReportThreeStoreReadinessFailsClosed(t *testing.T) {
 			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 			upstream := newLingerServer(t, core.handler())
 			defer upstream.Close()
-			coreURL := tc.coreURL
-			if coreURL == "placeholder" {
-				coreURL = upstream.URL
-			}
 			tel := NewTelemetry(nil)
-			srv := NewServer(coreURL, skeletonTestKey).
+			srv := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
 				WithServiceIntelligenceReportCompute(true).
 				WithServiceIntelligenceReportLibrary(tc.lib).
@@ -303,12 +297,13 @@ func TestServiceIntelligenceReportAuthMatrixTrailingSlashAndSiblingIsolation(t *
 		req.Header.Set(tc.header, tc.value)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Fatalf("%s: status=%d body=%s, want relay 200", tc.name, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: status=%d body=%s, want fail-closed 401", tc.name, rec.Code, rec.Body.String())
 		}
-		if core.hits != i+1 {
-			t.Fatalf("%s: core.hits=%d, want %d", tc.name, core.hits, i+1)
+		if core.hits != 0 {
+			t.Fatalf("%s: core.hits=%d, want 0", tc.name, core.hits)
 		}
+		_ = i
 	}
 	if localHits.Load() != 0 {
 		t.Fatalf("foreign creds touched local library: localHits=%d", localHits.Load())
@@ -362,12 +357,12 @@ func TestServiceIntelligenceReportAuthMatrixTrailingSlashAndSiblingIsolation(t *
 		}
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Errorf("sibling %s %s: status=%d body=%s, want relay", sib.method, sib.path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("sibling %s %s: status=%d body=%s, want fail-closed local 503", sib.method, sib.path, rec.Code, rec.Body.String())
 		}
 	}
-	if core.hits != beforeSibs+len(siblings) || localHits.Load() != 2 {
-		t.Fatalf("siblings: coreHits=%d localHits=%d", core.hits, localHits.Load())
+	if core.hits != beforeSibs || localHits.Load() != 2 {
+		t.Fatalf("siblings: coreHits=%d localHits=%d, want %d and 2", core.hits, localHits.Load(), beforeSibs)
 	}
 }
 
@@ -409,7 +404,7 @@ func TestServiceIntelligenceReportOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
 	http.DefaultTransport = original
 
 	// Flag OFF with ServicesCompute ON still forwards #280 to core.
-	offHandler := NewServer(upstream.URL, skeletonTestKey).
+	offHandler := NewServer(skeletonTestKey).
 		WithServicesCompute(true).
 		WithServicesLibrary(lib).
 		WithServicesGraphReady(true).
@@ -423,8 +418,8 @@ func TestServiceIntelligenceReportOnUsesNoCoreAndFlagOffForwards(t *testing.T) {
 
 	recOff := httptest.NewRecorder()
 	offHandler.ServeHTTP(recOff, authedRequest(http.MethodGet, serviceIntelTarget))
-	if recOff.Code != http.StatusOK || !strings.Contains(recOff.Body.String(), `"relayed":true`) || core.hits != 1 {
-		t.Errorf("flag OFF: status=%d body=%s coreHits=%d, want 200 relay and 1 hit",
+	if recOff.Code != http.StatusServiceUnavailable || !strings.Contains(recOff.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
+		t.Errorf("flag OFF: status=%d body=%s coreHits=%d, want fail-closed local 503 and 0 hits",
 			recOff.Code, recOff.Body.String(), core.hits)
 	}
 }

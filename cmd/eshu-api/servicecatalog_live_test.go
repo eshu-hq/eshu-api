@@ -135,8 +135,8 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 	}
 	beforeOff := coreHits.Load()
 	offRes := issueW8bLiveReq(offHandler, http.MethodGet, "/api/v0/service-catalog/correlations?repository_id=repo-canon-1&limit=20", auth, "", "application/json")
-	if offRes.status != http.StatusOK || coreHits.Load() != beforeOff+1 {
-		t.Fatalf("flag OFF = %d (%s) core %d->%d, want forward 200", offRes.status, offRes.body, beforeOff, coreHits.Load())
+	if offRes.status != http.StatusServiceUnavailable || !strings.Contains(offRes.body, "unconfigured") || coreHits.Load() != beforeOff {
+		t.Fatalf("flag OFF = %d (%s) core %d->%d, want fail-closed 503 unconfigured / 0", offRes.status, offRes.body, beforeOff, coreHits.Load())
 	}
 
 	_, _, noDSNHandler, _ := newBootedW8bHarness(t, coreSpy.URL, map[string]string{api.ServiceCatalogComputeEnvVar: "1"})
@@ -148,8 +148,8 @@ func TestServiceCatalogCorrelationsLive(t *testing.T) {
 
 	beforeRel := coreHits.Load()
 	relRes := issueW8bLiveReq(handler, http.MethodGet, "/api/v0/service-catalog/correlations?repository_id=repo-canon-1", "Bearer eshu_foreign_scoped_token", "", "application/json")
-	if coreHits.Load() != beforeRel+1 {
-		t.Fatalf("foreign creds relay did not forward: status=%d core %d->%d", relRes.status, beforeRel, coreHits.Load())
+	if relRes.status != http.StatusUnauthorized || coreHits.Load() != beforeRel {
+		t.Fatalf("foreign creds without unifiedAuth = %d core %d->%d, want 401/0", relRes.status, beforeRel, coreHits.Load())
 	}
 	beforeAnon := coreHits.Load()
 	anonRes := issueW8bLiveReq(handler, http.MethodGet, "/api/v0/service-catalog/correlations?repository_id=repo-canon-1", "", "tracking=junk", "application/json")

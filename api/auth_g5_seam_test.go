@@ -129,7 +129,7 @@ func (*legacyMarker) ServeHTTP(http.ResponseWriter, *http.Request) {}
 // library ever runs. TestRouteTableGolden and TestMetricsFlagOffGolden pin
 // the registered patterns and the /metrics bytes unchanged.
 func TestAuthG5SeamEmptySetsAreByteIdentical(t *testing.T) {
-	srv := NewServer("http://core.invalid", "k")
+	srv := NewServer("k")
 	for site, table := range authG5SeamSites() {
 		for _, route := range table {
 			if inAuthG5Wave(route) {
@@ -142,11 +142,11 @@ func TestAuthG5SeamEmptySetsAreByteIdentical(t *testing.T) {
 		}
 	}
 	for _, flag := range []bool{false, true} {
-		core := newCountingCore(t)
+		_ = newCountingCore(t)
 		libA, libB := &recordingLibrary{}, &recordingLibrary{}
-		withLib := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(flag).
+		withLib := NewServer(skeletonTestKey).WithAuthCompute(flag).
 			WithAuthG5aLibrary(libA).WithAuthG5bLibrary(libB)
-		plain := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(flag)
+		plain := NewServer(skeletonTestKey).WithAuthCompute(flag)
 		mux := plain.routes()
 		withLibHandler, plainHandler := withLib.Handler(""), plain.Handler("")
 		probed := 0
@@ -203,7 +203,7 @@ func TestAuthG5RoutedSwitch(t *testing.T) {
 	}
 
 	lib := &recordingLibrary{}
-	off := NewServer(core.srv.URL, skeletonTestKey).WithAuthG5aLibrary(lib)
+	off := NewServer(skeletonTestKey).WithAuthG5aLibrary(lib)
 	if rec := serve(off, &off.authG5aLibrary); rec.Code != http.StatusTeapot {
 		t.Errorf("flag off = %d, want the legacy %d", rec.Code, http.StatusTeapot)
 	}
@@ -211,7 +211,7 @@ func TestAuthG5RoutedSwitch(t *testing.T) {
 		t.Errorf("flag off: library served %v, want none", served)
 	}
 
-	on := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true).WithAuthG5bLibrary(lib)
+	on := NewServer(skeletonTestKey).WithAuthCompute(true).WithAuthG5bLibrary(lib)
 	if rec := serve(on, &on.authG5bLibrary); rec.Code != http.StatusAccepted || rec.Body.String() != g2LibraryBody {
 		t.Errorf("flag on with library = %d %q, want the library %d %q", rec.Code, rec.Body.String(), http.StatusAccepted, g2LibraryBody)
 	}
@@ -219,7 +219,7 @@ func TestAuthG5RoutedSwitch(t *testing.T) {
 		t.Errorf("flag on: library served %v, want one call", served)
 	}
 
-	unset := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true)
+	unset := NewServer(skeletonTestKey).WithAuthCompute(true)
 	for name, field := range map[string]*http.Handler{"G5a": &unset.authG5aLibrary, "G5b": &unset.authG5bLibrary} {
 		rec := serve(unset, field)
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "auth compute store is not configured") {
@@ -274,7 +274,7 @@ func TestAuthG5SeamIsAtEveryRegistrationSite(t *testing.T) {
 
 	core := newCountingCore(t)
 	libA, libB := &laneLibrary{}, &laneLibrary{}
-	h := NewServer(core.srv.URL, skeletonTestKey).WithAuthCompute(true).
+	h := NewServer(skeletonTestKey).WithAuthCompute(true).
 		WithAuthG5aLibrary(libA).WithAuthG5bLibrary(libB).Handler("")
 	noCred := func(*http.Request) {}
 

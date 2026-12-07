@@ -38,7 +38,7 @@ func TestApplyGraphEntitiesComputeOffReadsOnlyTheFlag(t *testing.T) {
 	vars[api.GraphEntitiesComputeEnvVar] = ""
 	env := &recordingEnv{vars: vars}
 	graph := newGraphReadRuntime(&boot{}, env.get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyGraphEntitiesCompute(srv, env.get, "key", graph, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF: err = %v", err)
 	}
@@ -61,7 +61,7 @@ func TestApplyGraphEntitiesComputeNoEnforcementStaysUnmounted(t *testing.T) {
 	get := bootEnv(graphEntitiesEnv(nil))
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	if err := applyGraphEntitiesCompute(srv, get, "", graph, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with the lane unmounted", err)
 	}
@@ -81,7 +81,7 @@ func TestApplyGraphEntitiesComputeRefusesInvalidGraphConfig(t *testing.T) {
 
 	get := bootEnv(graphEntitiesEnv(map[string]string{graphread.EnvDatabase: "system"}))
 	graph := newGraphReadRuntime(&boot{}, get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyGraphEntitiesCompute(srv, get, "key", graph, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), api.GraphEntitiesComputeEnvVar) || strings.Contains(err.Error(), "pw") {
 		t.Fatalf("err = %v, want a refusal under %s without leaking password", err, api.GraphEntitiesComputeEnvVar)
@@ -100,7 +100,7 @@ func TestApplyGraphEntitiesComputeRefusesBrokenScopedRegistry(t *testing.T) {
 	}
 	get := bootEnv(graphEntitiesEnv(map[string]string{scopedTokensFileEnv: badFile}))
 	graph := newGraphReadRuntime(&boot{}, get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyGraphEntitiesCompute(srv, get, "key", graph, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), api.GraphEntitiesComputeEnvVar) {
 		t.Fatalf("err = %v, want refusal under %s", err, api.GraphEntitiesComputeEnvVar)
@@ -117,11 +117,11 @@ func TestApplyGraphEntitiesComputeRefusesBrokenScopedRegistry(t *testing.T) {
 func TestApplyGraphEntitiesComputeGraphAbsentBootsDegraded503(t *testing.T) {
 	t.Parallel()
 
-	core, coreHits := countingCore(t)
+	_, coreHits := countingCore(t)
 	get := bootEnv(map[string]string{api.GraphEntitiesComputeEnvVar: "1"})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyGraphEntitiesCompute(srv, get, "key", graph, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want degraded boot", err)
 	}
@@ -154,7 +154,7 @@ func TestApplyGraphEntitiesComputeWiresGraphReadyZeroPG(t *testing.T) {
 	get := bootEnv(graphEntitiesEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyGraphEntitiesCompute(srv, get, "key", graph, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
 	}
@@ -183,7 +183,7 @@ func TestApplyGraphEntitiesComputeSharesGraphRuntime(t *testing.T) {
 	get := bootEnv(vars)
 	graph := newGraphReadRuntime(b, get)
 	chains := &supplyChainChainSource{}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	discard := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	if err := applyImpactCompute(srv, get, "key", graph, nil, chains, discard); err != nil {
@@ -231,7 +231,7 @@ func TestApplyGraphEntitiesComputeWiresForGraphEntitiesLane(t *testing.T) {
 		"networking":       int64(0),
 	}}}
 	graph, opens := findingsFakeGraphRuntime(b, get, fake)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyGraphEntitiesCompute(srv, get, "key", graph, nil, discardLog()); err != nil {
 		t.Fatalf("applyGraphEntitiesCompute: %v", err)
 	}
@@ -295,7 +295,7 @@ func TestApplyGraphEntitiesComputeIsolatesMuxGetenv(t *testing.T) {
 		"ESHU_SEMANTIC_PROVIDER_PROFILES_JSON": "not-json",
 	}))
 	graph, _ := findingsFakeGraphRuntime(b, get, &fakeGraphFactory{})
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyGraphEntitiesCompute(srv, get, "key", graph, nil, discardLog()); err != nil {
 		t.Fatalf("applyGraphEntitiesCompute with hostile unrelated env vars = %v, want nil (Getenv must be isolated)", err)
 	}

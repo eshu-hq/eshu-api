@@ -61,9 +61,9 @@ func g5bTally(answers []g4RaceAnswer) string {
 // upstream). Status multisets equal the reference everywhere else, no answer
 // is a 5xx, no deadlock is recorded, and no request reaches core.
 func TestFixture_AuthG5bContention(t *testing.T) {
-	core, calls := failingCore(t)
-	p := newG5bPair(t, core.URL)
-	second, _, secondPools := g5bDest(t, core.URL, g5bFixtureEnv(t, p.dest))
+	_, calls := failingCore(t)
+	p := newG5bPair(t)
+	second, _, secondPools := g5bDest(t, g5bFixtureEnv(t, p.dest))
 	if got := p.pools.MaxConns(authwrite.IdentityWrite); got != authwrite.DefaultIdentityWriteMaxConns {
 		t.Fatalf("identity_write max conns = %d, want the production default %d", got, authwrite.DefaultIdentityWriteMaxConns)
 	}

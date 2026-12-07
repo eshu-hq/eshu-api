@@ -168,11 +168,11 @@ func TestCodeGraphTerminatedMatchesRelayByteForByte(t *testing.T) {
 						relayUpstream := newLingerServer(t, relayMux)
 						defer relayUpstream.Close()
 
-						nativeSrv := NewServer(nativeUpstream.URL, skeletonTestKey)
+						nativeSrv := NewServer(skeletonTestKey)
 						nativeRec := httptest.NewRecorder()
 						nativeSrv.Handler(DefaultV0Sunset).ServeHTTP(nativeRec, codeGraphAuthedPost(leg.path, body, accept))
 
-						relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+						relaySrv := NewServer(skeletonTestKey)
 						relayRec := httptest.NewRecorder()
 						relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, codeGraphAuthedPost(leg.path, body, accept))
 

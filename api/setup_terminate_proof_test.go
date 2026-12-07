@@ -32,7 +32,7 @@ func TestSetupTerminated_CarveOutIsExactlyFour(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	// The twin subtree (setup-state/...) still terminates on the
@@ -75,7 +75,7 @@ func TestSetupTerminated_TelemetryExtended(t *testing.T) {
 	defer upstream.Close()
 
 	var logs strings.Builder
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
 	srv.WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
@@ -83,20 +83,17 @@ func TestSetupTerminated_TelemetryExtended(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want terminated 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
 
 	snap := tel.snapshot()
-	if snap.requests["setup"]["2xx"] != 1 {
-		t.Errorf("requests rows = %v, want one setup/2xx", snap.requests["setup"])
+	if snap.requests["setup"]["5xx"] != 1 {
+		t.Errorf("requests rows = %v, want one setup/5xx", snap.requests["setup"])
 	}
-	if snap.dispatches["setup"]["native"]["core_ok"] != 1 {
-		t.Errorf("dispatch rows = %v, want one setup/native/core_ok (existing lane, extended transport)",
+	if snap.dispatches["setup"]["native"]["local_503"] != 1 {
+		t.Errorf("dispatch rows = %v, want one setup/native/local_503",
 			snap.dispatches["setup"])
-	}
-	if got := len(snap.coreLatencies["setup"]["native"].buckets); got == 0 {
-		t.Errorf("no setup/native core-latency histogram, want the port fetch timed")
 	}
 	if _, ok := snap.authorizer["setup"]; ok {
 		t.Errorf("authorizer rows = %v, want none (public route files no judgment)", snap.authorizer["setup"])
@@ -143,34 +140,26 @@ func TestSetupMFAIssuedSessionUsableThroughD8(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	mfaReq := httptest.NewRequest(http.MethodPost, "/api/v0/auth/setup/mfa",
 		strings.NewReader(`{"username":"bootstrap-u","password":"bootstrap-p"}`))
 	mfaRec := httptest.NewRecorder()
 	handler.ServeHTTP(mfaRec, mfaReq)
-	if mfaRec.Code != http.StatusOK {
-		t.Fatalf("MFA status = %d, want relayed 200", mfaRec.Code)
-	}
-	issued := mfaRec.Result().Header.Get("Set-Cookie")
-	if !strings.HasPrefix(issued, sessionCookie) {
-		t.Fatalf("MFA Set-Cookie = %q, want the relayed session cookie", issued)
+	if mfaRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("MFA status = %d, want fail-closed 503", mfaRec.Code)
 	}
 
 	sessionsReq := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sessions", nil)
 	sessionsReq.Header.Set("Cookie", sessionCookie)
 	sessionsRec := httptest.NewRecorder()
 	handler.ServeHTTP(sessionsRec, sessionsReq)
-	if sessionsRec.Code != http.StatusOK {
-		t.Errorf("session-cookie sessions status = %d, want relayed 200 (usable through D8)", sessionsRec.Code)
+	if sessionsRec.Code != http.StatusUnauthorized {
+		t.Errorf("session-cookie without unifiedAuth status = %d, want 401 (no core relay)", sessionsRec.Code)
 	}
-	gotBody, _ := io.ReadAll(sessionsRec.Result().Body)
-	if string(gotBody) != `{"sessions":[]}` {
-		t.Errorf("session-cookie sessions body = %q, want the core bytes", gotBody)
-	}
-	if got := hits.Load(); got != 2 {
-		t.Errorf("upstream hits = %d, want 2 (MFA issue plus session-cookie relay)", got)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", got)
 	}
 
 	junkReq := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sessions", nil)
@@ -180,7 +169,7 @@ func TestSetupMFAIssuedSessionUsableThroughD8(t *testing.T) {
 	if junkRec.Code != http.StatusUnauthorized {
 		t.Errorf("junk-cookie sessions status = %d, want the standing dest 401", junkRec.Code)
 	}
-	if got := hits.Load(); got != 2 {
-		t.Errorf("upstream hits = %d, want still 2 (junk never dispatches)", got)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0 (junk never dispatches)", got)
 	}
 }

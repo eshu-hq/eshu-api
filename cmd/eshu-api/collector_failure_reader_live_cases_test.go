@@ -167,9 +167,7 @@ func requireReaderFailsClosed(t *testing.T, db *retireLiveDB, manifest, probeRow
 			if tc.before != nil {
 				tc.before(t)
 			}
-			core := screamingCore(t)
-			defer core.Close()
-			b, logs := bootRetireLane(t, core.URL, readerLiveEnv(tc.dsn))
+			b, logs := bootRetireLane(t, readerLiveEnv(tc.dsn))
 			if n := strings.Count(logs.String(), tc.wantLog); n != 2 {
 				t.Fatalf("boot log names %q %d times, want once per ON lane:\n%s", tc.wantLog, n, logs.String())
 			}

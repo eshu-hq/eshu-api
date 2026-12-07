@@ -32,17 +32,14 @@ func TestStatusPipelineOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv, handler, core, counter := statusServer(t, library, true, nil)
+	srv, handler, core := statusServer(t, library, true, nil)
 	srv.WithStatusCompute(false)
 	for _, target := range pipelineTargets {
 		before := core.hits
 		rec := serveScanner(handler, target, "")
-		if rec.Code != http.StatusOK || rec.Body.String() != core.body || core.hits != before+1 {
-			t.Errorf("OFF %s = %d %q (core hits +%d), want the relayed core 200", target, rec.Code, rec.Body.String(), core.hits-before)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
+			t.Errorf("OFF %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
 		}
-	}
-	if library.callCount() != 0 || counter.Calls() != len(pipelineTargets) {
-		t.Fatalf("OFF: library calls %d, counter %d; want 0 and %d", library.callCount(), counter.Calls(), len(pipelineTargets))
 	}
 	srv.WithStatusCompute(true)
 	for _, target := range pipelineTargets {
@@ -54,8 +51,8 @@ func TestStatusPipelineOffRollbackRelaysByteForByte(t *testing.T) {
 	srv.WithStatusCompute(false)
 	for _, target := range pipelineTargets {
 		before := core.hits
-		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusOK || rec.Body.String() != core.body || core.hits != before+1 {
-			t.Errorf("rollback %s = %d %q (core hits +%d), want the OFF answer again", target, rec.Code, rec.Body.String(), core.hits-before)
+		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
+			t.Errorf("rollback %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
 		}
 	}
 }
@@ -68,7 +65,7 @@ func TestStatusPipelineOnRoutingAndZeroCore(t *testing.T) {
 
 	tel := NewTelemetry(nil)
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, counter := statusServer(t, library, true, tel)
+	_, handler, core := statusServer(t, library, true, tel)
 	targets := []string{
 		"/api/v0/status/pipeline",
 		"/api/v1/status/pipeline",
@@ -84,7 +81,6 @@ func TestStatusPipelineOnRoutingAndZeroCore(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status pipeline ON success")
 	if library.callCount() != int64(len(targets)) {
 		t.Errorf("library calls = %d, want %d", library.callCount(), len(targets))
 	}
@@ -102,7 +98,7 @@ func TestStatusPipelineOnNoStoreAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, counter := statusServer(t, library, false, nil)
+	_, handler, core := statusServer(t, library, false, nil)
 	for _, target := range pipelineTargets {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			rec := serveScanner(handler, target, accept)
@@ -120,7 +116,6 @@ func TestStatusPipelineOnNoStoreAnswersLocal503(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0 (never relay)", core.hits)
 	}
-	counter.AssertZero(t, "status pipeline ON no store")
 	rec := serveScanner(handler, "/api/v0/status/ingesters", "")
 	if rec.Code != http.StatusOK || rec.Body.String() != library.body || core.hits != 0 {
 		t.Errorf("ingesters list with no store = %d %q (core hits %d), want the local 200", rec.Code, rec.Body.String(), core.hits)
@@ -132,7 +127,7 @@ func TestStatusPipelineOnNoStoreAnswersLocal503(t *testing.T) {
 func TestStatusPipelineOnUnconfiguredLibrary503(t *testing.T) {
 	t.Parallel()
 
-	_, handler, core, counter := statusServer(t, nil, true, nil)
+	_, handler, core := statusServer(t, nil, true, nil)
 	for _, target := range pipelineTargets {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			rec := serveScanner(handler, target, accept)
@@ -147,7 +142,6 @@ func TestStatusPipelineOnUnconfiguredLibrary503(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0 (never relay)", core.hits)
 	}
-	counter.AssertZero(t, "status pipeline ON unconfigured")
 }
 
 // TestStatusPipelineOnBudgetExpiryAnswersRetryable503 pins the
@@ -157,7 +151,7 @@ func TestStatusPipelineOnBudgetExpiryAnswersRetryable503(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
-	srv, _, core, counter := statusServer(t, silentSupplyChainLibrary{}, true, tel)
+	srv, _, core := statusServer(t, silentSupplyChainLibrary{}, true, tel)
 	srv.statusBudget = 40 * time.Millisecond
 	rec := serveScanner(srv.Handler(DefaultV0Sunset), "/api/v0/status/pipeline", "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != statusBudgetRetryAfter {
@@ -166,7 +160,6 @@ func TestStatusPipelineOnBudgetExpiryAnswersRetryable503(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status pipeline budget expiry")
 	snap := tel.snapshot()
 	if snap.dispatches["status"][viaNative][outcomeLocalRetryable] != 1 {
 		t.Errorf("dispatches = %v, want 1 native local_retryable_503 row", snap.dispatches["status"])
@@ -181,7 +174,7 @@ func TestStatusPipelineOnGateMatrix(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, _ := statusServer(t, library, true, nil)
+	_, handler, core := statusServer(t, library, true, nil)
 	for _, target := range pipelineTargets {
 		for _, header := range []map[string]string{
 			{"Authorization": "Bearer [REDACTED]"},
@@ -194,8 +187,8 @@ func TestStatusPipelineOnGateMatrix(t *testing.T) {
 			rec := httptest.NewRecorder()
 			before := core.hits
 			handler.ServeHTTP(rec, req)
-			if core.hits != before+1 || rec.Body.String() != core.body {
-				t.Errorf("%s %v: core hits +%d body %q, want an explicit relay (hits==1)", target, header, core.hits-before, rec.Body.String())
+			if rec.Code != http.StatusUnauthorized || core.hits != before {
+				t.Errorf("foreign %s %v: %d with core hits +%d, want fail-closed 401 (hits==0)", target, header, rec.Code, core.hits-before)
 			}
 		}
 		for _, cookie := range []string{"", "theme=dark"} {
@@ -223,7 +216,7 @@ func TestStatusPipelineOnDenyBranchShapePinned(t *testing.T) {
 
 	library := &countingLibrary{body: `{"local":true}`}
 	tel := NewTelemetry(nil)
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel).WithStatusCompute(true).WithStatusStoreReady(true).WithStatusLibrary(library)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithStatusCompute(true).WithStatusStoreReady(true).WithStatusLibrary(library)
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodGet, "/api/v0/status/pipeline")
 		req.Header.Set("Accept", accept)
@@ -251,7 +244,7 @@ func TestStatusPipelineOnRealLibraryNoStoreNever500s(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
-	_, handler, core, counter := statusServer(t, library, false, nil)
+	_, handler, core := statusServer(t, library, false, nil)
 	for _, target := range pipelineTargets {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			rec := serveScanner(handler, target, accept)
@@ -266,7 +259,6 @@ func TestStatusPipelineOnRealLibraryNoStoreNever500s(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status pipeline real library no store")
 }
 
 // TestZeroCore_StatusPipelineClaim is the static half of the #293

@@ -114,7 +114,7 @@ func TestSupplyChainScannerParityVsLibraryStandalone(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
-	srv, handler, core, counter := supplyChainServer(t, library, nil)
+	srv, handler, core := supplyChainServer(t, library, nil)
 
 	// The standalone reference rides the same production outer stack
 	// the dest Handler applies around the route — the v1 rewrite
@@ -132,7 +132,6 @@ func TestSupplyChainScannerParityVsLibraryStandalone(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "supply-chain scanner parity")
 
 	// The success leg really is the static contract, not a stub.
 	rec := serveScannerIdentical(handler, scannerContractTarget, "")
@@ -149,15 +148,20 @@ func TestSupplyChainScannerParityVsCoreForward(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
-	coreServer := newLingerServer(t, library)
-	t.Cleanup(coreServer.Close)
 
-	srv := NewServer(coreServer.URL, skeletonTestKey).WithSupplyChainLibrary(library)
+	srv := NewServer(skeletonTestKey).WithSupplyChainLibrary(library)
 	handler := srv.Handler(DefaultV0Sunset)
+	standalone := deprecationHeadersMiddleware(
+		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
 	for _, in := range scannerParityInputs {
 		srv.WithSupplyChainCompute(false)
-		want := serveScannerIdentical(handler, in.target, in.accept)
+		off := serveScannerIdentical(handler, in.target, in.accept)
+		if off.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s off: status = %d %q, want 503", in.name, off.Code, off.Body.String())
+		}
+		assertBackendUnavailable(t, off)
+		want := serveScannerIdentical(standalone, in.target, in.accept)
 		srv.WithSupplyChainCompute(true)
 		got := serveScannerIdentical(handler, in.target, in.accept)
 		assertScannerParity(t, in.name, got, want)

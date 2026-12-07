@@ -121,9 +121,9 @@ func newManifestCoreMux(t testing.TB) http.Handler {
 func TestManifestDependenciesParityAndDenials(t *testing.T) {
 	t.Parallel()
 
-	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	mux := newManifestCoreMux(t)
-	srv := NewServer(core.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithManifestCompute(true).
 		WithManifestHandler(mux).
 		WithManifestReady(true)
@@ -188,13 +188,13 @@ func TestManifestDependenciesParityAndDenials(t *testing.T) {
 	})
 
 	t.Run("503 fail-closed when unwired or unready with zero core hits", func(t *testing.T) {
-		unwired := NewServer(core.URL, skeletonTestKey).WithManifestCompute(true).Handler(DefaultV0Sunset)
+		unwired := NewServer(skeletonTestKey).WithManifestCompute(true).Handler(DefaultV0Sunset)
 		rec := httptest.NewRecorder()
 		unwired.ServeHTTP(rec, waveReq(http.MethodGet, manifestDepsPath+"?repository_id=repo-alpha", "", "Bearer "+skeletonTestKey, ""))
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
 			t.Fatalf("unwired = %d %q, want local 503", rec.Code, rec.Body.String())
 		}
-		unready := NewServer(core.URL, skeletonTestKey).
+		unready := NewServer(skeletonTestKey).
 			WithManifestCompute(true).WithManifestHandler(mux).WithManifestReady(false).
 			Handler(DefaultV0Sunset)
 		rec2 := httptest.NewRecorder()
@@ -208,17 +208,17 @@ func TestManifestDependenciesParityAndDenials(t *testing.T) {
 		t.Fatalf("flag-ON core hits = %d, want 0", coreHits.Load())
 	}
 
-	t.Run("flag OFF restores core forward rollback and foreign bearer relays when ON", func(t *testing.T) {
+	t.Run("flag OFF and foreign bearer both fail closed without core", func(t *testing.T) {
 		foreignRec := httptest.NewRecorder()
 		handler.ServeHTTP(foreignRec, waveReq(http.MethodGet, manifestDepsPath+"?repository_id=repo-alpha", "", "Bearer foreign-scoped-token", ""))
-		if foreignRec.Code != http.StatusOK || foreignRec.Body.String() != `{"relayed":true}` || coreHits.Load() != 1 {
-			t.Fatalf("foreign bearer ON = %d %q coreHits=%d, want relayed 200", foreignRec.Code, foreignRec.Body.String(), coreHits.Load())
+		if foreignRec.Code != http.StatusUnauthorized || coreHits.Load() != 0 {
+			t.Fatalf("foreign bearer ON = %d %q coreHits=%d, want 401/0", foreignRec.Code, foreignRec.Body.String(), coreHits.Load())
 		}
-		offHandler := NewServer(core.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+		offHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 		rec := httptest.NewRecorder()
 		offHandler.ServeHTTP(rec, waveReq(http.MethodGet, manifestDepsPath+"?repository_id=repo-alpha", "", "Bearer "+skeletonTestKey, ""))
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || coreHits.Load() != 2 {
-			t.Fatalf("flag-OFF = %d %q coreHits=%d, want relayed 200", rec.Code, rec.Body.String(), coreHits.Load())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || coreHits.Load() != 0 {
+			t.Fatalf("flag-OFF = %d %q coreHits=%d, want local 503/0", rec.Code, rec.Body.String(), coreHits.Load())
 		}
 	})
 }
@@ -233,9 +233,9 @@ func TestManifestDependenciesZeroCoreDefaultTransport(t *testing.T) {
 	http.DefaultTransport = tripwire
 	t.Cleanup(func() { http.DefaultTransport = original })
 
-	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
+	_, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	mux := newManifestCoreMux(t)
-	handler := NewServer(core.URL, skeletonTestKey).
+	handler := NewServer(skeletonTestKey).
 		WithManifestCompute(true).
 		WithManifestHandler(mux).
 		WithManifestReady(true).
@@ -269,7 +269,7 @@ func BenchmarkManifestDependenciesLocalVsRelay(b *testing.B) {
 		upstream := newLingerServer(b, core.handler())
 		b.Cleanup(upstream.Close)
 		mux := newManifestCoreMux(b)
-		handler := NewServer(upstream.URL, skeletonTestKey).
+		handler := NewServer(skeletonTestKey).
 			WithManifestCompute(true).
 			WithManifestHandler(mux).
 			WithManifestReady(true).
@@ -291,7 +291,7 @@ func BenchmarkManifestDependenciesLocalVsRelay(b *testing.B) {
 		core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 		upstream := newLingerServer(b, core.handler())
 		b.Cleanup(upstream.Close)
-		handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+		handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, authedRequest(http.MethodGet, target))
 		if rec.Code != http.StatusOK || core.hits != 1 {

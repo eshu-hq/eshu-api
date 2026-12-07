@@ -31,7 +31,7 @@ func codeStoresLocalServer(t *testing.T) *Server {
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(upstream.Close)
-	return NewServer(upstream.URL, skeletonTestKey)
+	return NewServer(skeletonTestKey)
 }
 
 func TestServeCodeStoresLocalAsDenyBranch(t *testing.T) {
@@ -84,16 +84,16 @@ func TestServeCodeStoresLocalAsUnconfigured(t *testing.T) {
 func TestServeCodeStoresLocalAsWithoutOrigin(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	allow := func(allScopes bool) bool { return true }
 	stub := &stubLocalHandler{code: http.StatusOK, body: "ok"}
 	rec := httptest.NewRecorder()
 	srv.serveCodeStoresLocalAs(rec, httptest.NewRequest(http.MethodPost, "/api/v0/code/bundles", nil),
 		true, stub, allow, "test-family deny", "test budget", "test unconfigured")
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("nil origin = %d, want the backend-unavailable 503", rec.Code)
+	if rec.Code != http.StatusOK || rec.Body.String() != "ok" {
+		t.Fatalf("standalone = %d %q, want 200 ok", rec.Code, rec.Body.String())
 	}
-	if stub.calls != 0 {
-		t.Fatalf("nil origin reached the library %d times, want 0", stub.calls)
+	if stub.calls != 1 {
+		t.Fatalf("standalone reached the library %d times, want 1", stub.calls)
 	}
 }

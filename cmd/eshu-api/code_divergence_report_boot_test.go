@@ -46,18 +46,12 @@ func bootServeDivergenceReport(srv *api.Server, body string) *httptest.ResponseR
 func TestApplyCodeDivergenceReportComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{
 		api.CodeDivergenceReportComputeEnvVar:   "",
 		api.CodeDivergenceFindingsComputeEnvVar: "true",
 	}}
 	rt := divReportStubRuntime(http.NewServeMux(), &codeStores{}, nil, nil)
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeDivergenceReportCompute(srv, env.get, rt, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -67,8 +61,8 @@ func TestApplyCodeDivergenceReportComputeOffReadsOnlyTheFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeDivergenceReport(srv, `{"repo_id":"repository:r1","kind":"exact"}`)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 {
-		t.Errorf("OFF = %d %q (core hits %d), want the core forward", rec.Code, rec.Body.String(), hits)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Errorf("OFF = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
 }
 
@@ -87,7 +81,7 @@ func TestApplyCodeDivergenceReportComputeOnDegradedServesCore503(t *testing.T) {
 	defer core.Close()
 	rt := divReportStubRuntime(http.NewServeMux(), &codeStores{}, nil, nil)
 	env := &recordingEnv{vars: map[string]string{api.CodeDivergenceReportComputeEnvVar: "true"}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	log, buf := bootLog()
 	if err := applyCodeDivergenceReportCompute(srv, env.get, rt, log); err != nil {
 		t.Fatalf("ON = %v", err)
@@ -111,7 +105,7 @@ func TestApplyCodeDivergenceReportComputeNilRuntimeNamesMissing(t *testing.T) {
 	t.Parallel()
 
 	env := &recordingEnv{vars: map[string]string{api.CodeDivergenceReportComputeEnvVar: "1"}}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	log, buf := bootLog()
 	if err := applyCodeDivergenceReportCompute(srv, env.get, nil, log); err != nil {
 		t.Fatalf("ON nil runtime = %v", err)
@@ -129,7 +123,7 @@ func TestApplyCodeDivergenceReportComputeSourceErrorRefusesBoot(t *testing.T) {
 
 	rt := divReportStubRuntime(nil, nil, nil, errors.New("stores seam refused"))
 	env := &recordingEnv{vars: map[string]string{api.CodeDivergenceReportComputeEnvVar: "true"}}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeDivergenceReportCompute(srv, env.get, rt, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), api.CodeDivergenceReportComputeEnvVar) {
 		t.Fatalf("ON error = %v, want a refusal naming the flag", err)
@@ -170,7 +164,7 @@ func TestApplyCodeDivergenceReportComputeNilLogDefaults(t *testing.T) {
 	t.Parallel()
 
 	env := &recordingEnv{vars: map[string]string{api.CodeDivergenceReportComputeEnvVar: "true"}}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyCodeDivergenceReportCompute(srv, env.get, nil, nil); err != nil {
 		t.Fatalf("ON nil log = %v", err)
 	}
@@ -216,7 +210,7 @@ func TestApplyCodeDivergenceReportComputeCarriesLaneTelemetry(t *testing.T) {
 	rt := divReportStubRuntime(http.NewServeMux(), &codeStores{}, nil, nil)
 	rt.tel = &telemetry{}
 	env := &recordingEnv{vars: map[string]string{api.CodeDivergenceReportComputeEnvVar: "true"}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	log, buf := bootLog()
 	if err := applyCodeDivergenceReportCompute(srv, env.get, rt, log); err != nil {
 		t.Fatalf("ON with telemetry = %v", err)

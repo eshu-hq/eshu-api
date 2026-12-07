@@ -25,8 +25,8 @@ import (
 func TestApplySupplyChainComputeOnAcceptsNilLog(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
-	srv := api.NewServer(core.URL, "key")
+	_, hits := countingCore(t)
+	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
 	if err := applySupplyChainCompute(srv, env, "key", missingSupplySource(t), nil); err != nil {
 		t.Fatalf("ON nil log: err = %v, want nil", err)
@@ -46,7 +46,7 @@ func TestApplySupplyChainComputeOnAcceptsNilLog(t *testing.T) {
 func TestApplySupplyChainComputeOnRefusesBrokenScopedRegistry(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	vars := map[string]string{
 		api.SupplyChainComputeEnvVar: "1",
 		scopedTokensFileEnv:          "/nonexistent/scoped-tokens.json",
@@ -76,10 +76,10 @@ func TestApplySupplyChainComputeOnDegenerateSources(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			core, hits := countingCore(t)
+			_, hits := countingCore(t)
 			var logBuf bytes.Buffer
 			log := slog.New(slog.NewTextHandler(&logBuf, nil))
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			env := bootEnv(map[string]string{api.SupplyChainComputeEnvVar: "true"})
 			if err := applySupplyChainCompute(srv, env, "key", tc.source, log); err != nil {
 				t.Fatalf("ON degenerate source: err = %v, want nil (the lane answers its 503)", err)

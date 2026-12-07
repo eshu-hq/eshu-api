@@ -50,7 +50,7 @@ func codeStoresEnv(extra map[string]string) func(string) string {
 func newTestCodeStoresRuntime(t *testing.T, getenv func(string) string) (*codeStoresRuntime, *boot, *bytes.Buffer, *readerProbeCalls, *atomic.Int32, *atomic.Int32, *atomic.Int32) {
 	t.Helper()
 	log, buf := bootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newCodeStoresRuntime(b, srv, getenv, log)
 	calls := &readerProbeCalls{}
@@ -216,7 +216,7 @@ func TestCodeStoresVerifyFailureDegrades(t *testing.T) {
 func TestNewCodeStoresRuntimeDefaultsNilLog(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newCodeStoresRuntime(b, srv, codeStoresEnv(nil), nil)
 	if rt.log == nil {
@@ -417,7 +417,7 @@ func TestBuildCodeStoresHandlerMountsNothing(t *testing.T) {
 func TestApplyCodeStoresComputeFlagOffOpensNothing(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	called := &atomic.Int32{}
 	source := func() (http.Handler, *codeStores, []string, error) {
 		called.Add(1)
@@ -431,7 +431,7 @@ func TestApplyCodeStoresComputeFlagOffOpensNothing(t *testing.T) {
 	}
 
 	// One flag ON wires the mux once.
-	srvOn := api.NewServer("http://core.invalid", "key")
+	srvOn := api.NewServer("key")
 	env := bootEnv(map[string]string{api.CodeBundlesComputeEnvVar: "1"})
 	if err := applyCodeStoresCompute(srvOn, env, source, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatalf("flag-on apply = %v", err)
@@ -441,7 +441,7 @@ func TestApplyCodeStoresComputeFlagOffOpensNothing(t *testing.T) {
 	}
 
 	// Refusals surface wrapped.
-	srvErr := api.NewServer("http://core.invalid", "key")
+	srvErr := api.NewServer("key")
 	failing := func() (http.Handler, *codeStores, []string, error) {
 		return nil, nil, nil, errCodeStoresSeamBoom
 	}
@@ -450,7 +450,7 @@ func TestApplyCodeStoresComputeFlagOffOpensNothing(t *testing.T) {
 	}
 
 	// A missing piece logs and keeps the boot going.
-	srvMissing := api.NewServer("http://core.invalid", "key")
+	srvMissing := api.NewServer("key")
 	var buf bytes.Buffer
 	degraded := func() (http.Handler, *codeStores, []string, error) {
 		return http.NewServeMux(), &codeStores{}, []string{"content pool (x)"}, nil

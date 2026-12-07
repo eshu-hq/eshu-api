@@ -30,7 +30,7 @@ func secretsIAMBenchGet(b *testing.B, handler http.Handler, path string) *httpte
 func BenchmarkSecretsIAMLocalRead(b *testing.B) {
 	for _, p := range secretsIAMFlippedPaths {
 		b.Run(p[len("/api/v0/secrets-iam/"):], func(b *testing.B) {
-			_, handler, core, _ := secretsIAMServer(b, secretsIAMSeededMux(b, secretsIAMSeed()), true)
+			_, handler, core := secretsIAMServer(b, secretsIAMSeededMux(b, secretsIAMSeed()), true)
 			target := p + "?scope_id=S&limit=10"
 			if rec := secretsIAMBenchGet(b, handler, target); rec.Code != http.StatusOK || core.hits != 0 {
 				b.Fatalf("warmup local = %d with %d core hits, want the local 200", rec.Code, core.hits)
@@ -52,7 +52,7 @@ func BenchmarkSecretsIAMRelayRead(b *testing.B) {
 			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 			upstream := newLingerServer(b, core.handler())
 			b.Cleanup(upstream.Close)
-			handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+			handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 			target := p + "?scope_id=S&limit=10"
 			if rec := secretsIAMBenchGet(b, handler, target); rec.Code != http.StatusOK || core.hits != 1 {
 				b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
@@ -73,7 +73,7 @@ func BenchmarkSecretsIAMRelayRead(b *testing.B) {
 // time.
 func BenchmarkSecretsIAMSummaryLocalRead(b *testing.B) {
 	library := secretsIAMSummaryMux(b, secretsIAMSummarySeed(), &secretsIAMGraphFake{})
-	_, handler, core, _ := secretsIAMServer(b, library, true)
+	_, handler, core := secretsIAMServer(b, library, true)
 	if rec := secretsIAMBenchGet(b, handler, secretsIAMPostureSummaryTarget); rec.Code != http.StatusOK || core.hits != 0 {
 		b.Fatalf("warmup local = %d with %d core hits, want the local 200", rec.Code, core.hits)
 	}
@@ -90,7 +90,7 @@ func BenchmarkSecretsIAMSummaryRelayRead(b *testing.B) {
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	upstream := newLingerServer(b, core.handler())
 	b.Cleanup(upstream.Close)
-	handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	if rec := secretsIAMBenchGet(b, handler, secretsIAMPostureSummaryTarget); rec.Code != http.StatusOK || core.hits != 1 {
 		b.Fatalf("warmup relay = %d with %d core hits, want the forwarded 200", rec.Code, core.hits)
 	}

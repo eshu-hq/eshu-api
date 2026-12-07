@@ -121,7 +121,7 @@ DETACH DELETE n`, params)
 		t.Setenv(api.ImagesComputeEnvVar, flag)
 		t.Setenv(api.ImagesTagHistoryComputeEnvVar, flag)
 		var logs bytes.Buffer
-		s := newServer(coreURL, "live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
+		s := newServer("live-key", slog.New(slog.NewJSONHandler(&logs, nil)))
 		b, err := s.build()
 		if err != nil {
 			t.Fatalf("build(flag=%q): %v\nlogs:\n%s", flag, err, logs.String())
@@ -147,9 +147,7 @@ DETACH DELETE n`, params)
 	thQuery := "?repository_id=" + url.QueryEscape(repoID) + "&tag=" + url.QueryEscape(tag)
 
 	t.Run("flag on serves live Neo4j with zero core hits under screaming core", func(t *testing.T) {
-		screamCore := screamingCore(t)
-		defer screamCore.Close()
-		b, _ := buildWith(t, screamCore.URL, "1")
+		b, _ := buildWith(t, "", "1")
 
 		// #231 GET /api/v0/images (plain + envelope + v1 + 400 + 404).
 		imgQuery := "?repository_id=" + url.QueryEscape(repoID)
@@ -210,17 +208,17 @@ DETACH DELETE n`, params)
 		}
 	})
 
-	t.Run("flag off forwards both routes to core", func(t *testing.T) {
+	t.Run("flag off fails closed locally on both routes", func(t *testing.T) {
 		core, coreHits := countingCore(t)
 		b, _ := buildWith(t, core.URL, "")
 		for _, target := range []string{"/api/v0/images", "/api/v0/images/tag-history" + thQuery} {
 			rec := get(b, target, "", nil)
-			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-				t.Errorf("flag OFF %s = %d %q, want relayed 200", target, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
+				t.Errorf("flag OFF %s = %d %q, want fail-closed 503 unconfigured", target, rec.Code, rec.Body.String())
 			}
 		}
-		if got := coreHits.Load(); got != 2 {
-			t.Errorf("flag OFF core hits = %d, want 2", got)
+		if got := coreHits.Load(); got != 0 {
+			t.Errorf("flag OFF core hits = %d, want 0", got)
 		}
 	})
 }

@@ -36,10 +36,10 @@ func bootEnv(vars map[string]string) func(string) string {
 
 // serveBootSetupState wires a server through applyAuthCompute with
 // the given env and fetches the public setup-state read.
-func serveBootSetupState(t *testing.T, core *httptest.Server, vars map[string]string) *httptest.ResponseRecorder {
+func serveBootSetupState(t *testing.T, vars map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
 
-	srv := api.NewServer(core.URL, "key").WithAuthProviderStore(bootSealStore{})
+	srv := api.NewServer("key").WithAuthProviderStore(bootSealStore{})
 	lib, err := applyAuthCompute(srv, bootEnv(vars), "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("applyAuthCompute() = %v, want no error", err)
@@ -56,9 +56,7 @@ func serveBootSetupState(t *testing.T, core *httptest.Server, vars map[string]st
 // body. Dropping the WithBootstrapMode call leaves the echo empty
 // and fails this test.
 func TestApplyAuthComputeEchoesBootstrapModeWhenOn(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	rec := serveBootSetupState(t, core, map[string]string{
+	rec := serveBootSetupState(t, map[string]string{
 		"ESHU_API_AUTH_COMPUTE":    "1",
 		api.BootstrapModeEnvVar:    "sso-only",
 		"ESHU_AUTH_SECRET_ENC_KEY": testDEK(t),
@@ -71,24 +69,18 @@ func TestApplyAuthComputeEchoesBootstrapModeWhenOn(t *testing.T) {
 	}
 }
 
-// TestApplyAuthComputeLeavesLaneDarkWhenOff pins the dark default:
-// flag OFF never reads the mode variable (bogus here), never
-// switches the lane on, and the route keeps core-fetching: the stub
-// core's legacy body wins over the wired store's needs_setup=true.
+// TestApplyAuthComputeLeavesLaneDarkWhenOff pins P8 fail-closed posture
+// when flag is OFF: flag OFF never reads ESHU_BOOTSTRAP_MODE (bogus here)
+// and setup-state answers the local fail-closed 503.
 func TestApplyAuthComputeLeavesLaneDarkWhenOff(t *testing.T) {
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"needs_setup":false,"bootstrap_mode":"generated"}`)
-	}))
-	defer core.Close()
-	rec := serveBootSetupState(t, core, map[string]string{
+	rec := serveBootSetupState(t, map[string]string{
 		api.BootstrapModeEnvVar: "bogus",
 	})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("flag-OFF setup-state = %d, want the legacy 200 from the stub core", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("flag-OFF setup-state = %d, want fail-closed local 503", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), `"needs_setup":false`) {
-		t.Fatalf("flag-OFF body = %q, want the core-fetched needs_setup=false, not the store lane", rec.Body.String())
+	if !strings.Contains(rec.Body.String(), "backend_unavailable") {
+		t.Fatalf("flag-OFF body = %q, want backend_unavailable", rec.Body.String())
 	}
 }
 
@@ -96,7 +88,7 @@ func TestApplyAuthComputeLeavesLaneDarkWhenOff(t *testing.T) {
 // leg at the helper: flag ON with an invalid mode returns the error
 // that refuses the boot.
 func TestApplyAuthComputeRefusesBogusModeWhenOn(t *testing.T) {
-	srv := api.NewServer("https://core:8443", "key")
+	srv := api.NewServer("key")
 	_, err := applyAuthCompute(srv, bootEnv(map[string]string{
 		"ESHU_API_AUTH_COMPUTE": "1",
 		api.BootstrapModeEnvVar: "bogus",

@@ -49,14 +49,14 @@ func TestD6AuthorizerCountersPinned(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{"/api/v0/status/pipeline", "/api/v0/supply-chain/impact/findings"} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, authedRequest(http.MethodGet, target))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("GET %s: status = %d, want 200", target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 		}
 	}
 	snap := tel.snapshot()
@@ -83,7 +83,7 @@ func TestD6AuthorizerCountersPinned(t *testing.T) {
 func TestD6DenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	cases := []struct {
 		method string

@@ -58,9 +58,7 @@ func TestStatusPipelineLive(t *testing.T) {
 	targets := []string{"/api/v0/status/pipeline"}
 	t.Run("matrix", func(t *testing.T) {
 		requireStatusSnapshotMatrix(t, db, reader, reference, statusPipelineLiveInputs, nil)
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
+		b, _ := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
 		pipeline := bootScannerIdentical(b.handler, "key", "/api/v0/status/pipeline", "")
 		if !strings.Contains(pipeline.Body.String(), `"observation_count":3`) {
 			t.Errorf("seeded pipeline lacks collector_runtimes observation_count 3: %.400s", pipeline.Body.String())

@@ -75,9 +75,7 @@ CREATE (i:WorkloadInstance {id: 'stscale-inst-' + $sfx + '-' + toString(g), work
 func measureStatusGraphScaled(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, gates map[string]string, leg statusScaledLeg) {
 	t.Helper()
 
-	core := screamingCore(t)
-	defer core.Close()
-	local, logs := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
+	local, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
 	if !strings.Contains(logs.String(), `"graph_ready":true`) {
 		t.Fatalf("scaled local lane is not graph-ready; logs:\n%s", logs.String())
 	}
@@ -86,12 +84,15 @@ func measureStatusGraphScaled(t *testing.T, db *retireLiveDB, reader liveRole, r
 	defer relayCore.Close()
 	offEnv := statusLiveEnv(db.roleDSN(reader, "auto"), gates)
 	offEnv[api.StatusComputeEnvVar] = ""
-	relay, _ := bootRetireLane(t, relayCore.URL, offEnv)
+	relay, _ := bootRetireLane(t, offEnv)
 	if relay.statusReader.db != nil {
 		t.Fatal("scaled relay arm opened the reader pool with the flag off")
 	}
 	if relay.statusGraph.runner != nil || slices.Contains(closerNames(relay), statusGraphPoolCloser) {
 		t.Fatal("scaled relay arm opened the status graph pool with the flag off")
+	}
+	if offRec := bootScannerIdentical(relay.handler, "key", leg.target, ""); offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), "unconfigured") {
+		t.Fatalf("scaled graph flag-off = %d %q, want fail-closed 503 unconfigured", offRec.Code, offRec.Body.String())
 	}
 
 	serve := func(h http.Handler) (time.Duration, *httptest.ResponseRecorder) {
@@ -109,7 +110,7 @@ func measureStatusGraphScaled(t *testing.T, db *retireLiveDB, reader liveRole, r
 	for _, arm := range []struct {
 		name string
 		h    http.Handler
-	}{{"local", local.handler}, {"relay", relay.handler}} {
+	}{{"local", local.handler}, {"reference", reference}} {
 		for i := 0; i < statusScaledWarmups; i++ {
 			_, rec := serve(arm.h)
 			if rec.Code != http.StatusOK || scrubbedStatusBody(t, rec.Body.String()) != scrubbedStatusBody(t, want.Body.String()) {
@@ -122,7 +123,7 @@ func measureStatusGraphScaled(t *testing.T, db *retireLiveDB, reader liveRole, r
 	arms := []struct {
 		h       http.Handler
 		samples *[]time.Duration
-	}{{local.handler, &localSamples}, {relay.handler, &relaySamples}}
+	}{{local.handler, &localSamples}, {reference, &relaySamples}}
 	for round := 0; round < statusScaledRounds; round++ {
 		order := []int{0, 1}
 		if round%2 == 1 {

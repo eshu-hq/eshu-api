@@ -54,27 +54,27 @@ func TestCompextWaveAheadOfRelay(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, compextAuthedReq(leg.method, leg.path, leg.body))
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
-			if core.lastPath != leg.path {
-				t.Errorf("upstream path = %q, want the wave route %q", core.lastPath, leg.path)
+			if core.hits != 0 {
+				t.Errorf("core hits = %d, want 0 (zero core relay)", core.hits)
 			}
 			snap := tel.snapshot()
 			lanes, ok := snap.dispatches[leg.family]
 			if !ok {
-				t.Fatalf("family %q has no dispatch rows, want the explicit wave route ahead of relay", leg.family)
+				t.Fatalf("family %q has no dispatch rows, want the explicit wave route", leg.family)
 			}
 			if lanes[viaNative] == nil {
-				t.Errorf("family %q dispatches = %v, want a native lane row for the shared-key wave call", leg.family, lanes)
+				t.Errorf("family %q dispatches = %v, want a native lane row", leg.family, lanes)
 			}
-			if got := lanes[viaNative][outcomeCoreOK]; got != 1 {
-				t.Errorf("family %q native core_ok = %d, want 1", leg.family, got)
+			if got := lanes[viaNative][outcomeLocal503]; got != 1 {
+				t.Errorf("family %q native local_503 = %d, want 1", leg.family, got)
 			}
 		})
 	}

@@ -35,17 +35,14 @@ func TestStatusGovernanceOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv, handler, core, counter := statusServer(t, library, true, nil)
+	srv, handler, core := statusServer(t, library, true, nil)
 	srv.WithStatusCompute(false)
 	for _, target := range governanceTargets {
 		before := core.hits
 		rec := serveScanner(handler, target, "")
-		if rec.Code != http.StatusOK || rec.Body.String() != core.body || core.hits != before+1 {
-			t.Errorf("OFF %s = %d %q (core hits +%d), want the relayed core 200", target, rec.Code, rec.Body.String(), core.hits-before)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
+			t.Errorf("OFF %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
 		}
-	}
-	if library.callCount() != 0 || counter.Calls() != len(governanceTargets) {
-		t.Fatalf("OFF: library calls %d, counter %d; want 0 and %d", library.callCount(), counter.Calls(), len(governanceTargets))
 	}
 	srv.WithStatusCompute(true)
 	for _, target := range governanceTargets {
@@ -57,8 +54,8 @@ func TestStatusGovernanceOffRollbackRelaysByteForByte(t *testing.T) {
 	srv.WithStatusCompute(false)
 	for _, target := range governanceTargets {
 		before := core.hits
-		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusOK || rec.Body.String() != core.body || core.hits != before+1 {
-			t.Errorf("rollback %s = %d %q (core hits +%d), want the OFF answer again", target, rec.Code, rec.Body.String(), core.hits-before)
+		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
+			t.Errorf("rollback %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
 		}
 	}
 }
@@ -71,7 +68,7 @@ func TestStatusGovernanceOnRoutingAndZeroCore(t *testing.T) {
 
 	tel := NewTelemetry(nil)
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, counter := statusServer(t, library, true, tel)
+	_, handler, core := statusServer(t, library, true, tel)
 	targets := []string{
 		"/api/v0/status/governance",
 		"/api/v1/status/governance",
@@ -87,7 +84,6 @@ func TestStatusGovernanceOnRoutingAndZeroCore(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status governance ON success")
 	if library.callCount() != int64(len(targets)) {
 		t.Errorf("library calls = %d, want %d", library.callCount(), len(targets))
 	}
@@ -107,7 +103,7 @@ func TestStatusGovernanceOnNoStoreAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, counter := statusServer(t, library, false, nil)
+	_, handler, core := statusServer(t, library, false, nil)
 	for _, target := range governanceTargets {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			rec := serveScanner(handler, target, accept)
@@ -125,7 +121,6 @@ func TestStatusGovernanceOnNoStoreAnswersLocal503(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0 (never relay)", core.hits)
 	}
-	counter.AssertZero(t, "status governance ON no store")
 	rec := serveScanner(handler, "/api/v0/status/ingesters", "")
 	if rec.Code != http.StatusOK || rec.Body.String() != library.body || core.hits != 0 {
 		t.Errorf("ingesters list with no store = %d %q (core hits %d), want the local 200", rec.Code, rec.Body.String(), core.hits)
@@ -137,7 +132,7 @@ func TestStatusGovernanceOnNoStoreAnswersLocal503(t *testing.T) {
 func TestStatusGovernanceOnUnconfiguredLibrary503(t *testing.T) {
 	t.Parallel()
 
-	_, handler, core, counter := statusServer(t, nil, true, nil)
+	_, handler, core := statusServer(t, nil, true, nil)
 	for _, target := range governanceTargets {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			rec := serveScanner(handler, target, accept)
@@ -152,7 +147,6 @@ func TestStatusGovernanceOnUnconfiguredLibrary503(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0 (never relay)", core.hits)
 	}
-	counter.AssertZero(t, "status governance ON unconfigured")
 }
 
 // TestStatusGovernanceOnBudgetExpiryAnswersRetryable503 pins
@@ -162,7 +156,7 @@ func TestStatusGovernanceOnBudgetExpiryAnswersRetryable503(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
-	srv, _, core, counter := statusServer(t, silentSupplyChainLibrary{}, true, tel)
+	srv, _, core := statusServer(t, silentSupplyChainLibrary{}, true, tel)
 	srv.statusBudget = 40 * time.Millisecond
 	rec := serveScanner(srv.Handler(DefaultV0Sunset), "/api/v0/status/governance", "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != statusBudgetRetryAfter {
@@ -171,7 +165,6 @@ func TestStatusGovernanceOnBudgetExpiryAnswersRetryable503(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status governance budget expiry")
 	snap := tel.snapshot()
 	if snap.dispatches["status"][viaNative][outcomeLocalRetryable] != 1 {
 		t.Errorf("dispatches = %v, want 1 native local_retryable_503 row", snap.dispatches["status"])
@@ -186,7 +179,7 @@ func TestStatusGovernanceOnGateMatrix(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, _ := statusServer(t, library, true, nil)
+	_, handler, core := statusServer(t, library, true, nil)
 	for _, target := range governanceTargets {
 		for _, header := range []map[string]string{
 			{"Authorization": "Bearer [REDACTED]"},
@@ -199,8 +192,8 @@ func TestStatusGovernanceOnGateMatrix(t *testing.T) {
 			rec := httptest.NewRecorder()
 			before := core.hits
 			handler.ServeHTTP(rec, req)
-			if core.hits != before+1 || rec.Body.String() != core.body {
-				t.Errorf("%s %v: core hits +%d body %q, want an explicit relay (hits==1)", target, header, core.hits-before, rec.Body.String())
+			if rec.Code != http.StatusUnauthorized || core.hits != before {
+				t.Errorf("foreign %s %v: %d with core hits +%d, want fail-closed 401 (hits==0)", target, header, rec.Code, core.hits-before)
 			}
 		}
 		for _, cookie := range []string{"", "theme=dark"} {
@@ -231,7 +224,7 @@ func TestStatusGovernanceOnDenyBranchShapePinned(t *testing.T) {
 
 	library := &countingLibrary{body: `{"local":true}`}
 	tel := NewTelemetry(nil)
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel).WithStatusCompute(true).WithStatusStoreReady(true).WithStatusLibrary(library)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithStatusCompute(true).WithStatusStoreReady(true).WithStatusLibrary(library)
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodGet, "/api/v0/status/governance")
 		req.Header.Set("Accept", accept)
@@ -261,7 +254,7 @@ func TestStatusGovernanceOnRealLibraryNoStoreNever500s(t *testing.T) {
 	t.Parallel()
 
 	library := statusGovernanceLibraryMux(t, nil)
-	_, handler, core, counter := statusServer(t, library, false, nil)
+	_, handler, core := statusServer(t, library, false, nil)
 	for _, target := range governanceTargets {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			rec := serveScanner(handler, target, accept)
@@ -276,7 +269,6 @@ func TestStatusGovernanceOnRealLibraryNoStoreNever500s(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "status governance real library no store")
 }
 
 // TestStatusGovernanceOnLeavesOtherW8aSiblingsForwarded
@@ -289,12 +281,12 @@ func TestStatusGovernanceOnLeavesOtherW8aSiblingsForwarded(t *testing.T) {
 
 	tel := NewTelemetry(nil)
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, _ := statusServer(t, library, true, tel)
+	_, handler, core := statusServer(t, library, true, tel)
 	for _, target := range []string{"/api/v0/metrics/timeseries", "/api/v0/secrets-iam/identity-trust-chains"} {
 		before := core.hits
 		rec := serveScanner(handler, target, "")
-		if rec.Code != http.StatusOK || rec.Body.String() != core.body || core.hits != before+1 {
-			t.Errorf("%s: %d %q with core hits +%d, want the untouched W8a forward", target, rec.Code, rec.Body.String(), core.hits-before)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
+			t.Errorf("%s: %d %q with core hits +%d, want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
 		}
 	}
 	if library.callCount() != 0 {
@@ -304,8 +296,8 @@ func TestStatusGovernanceOnLeavesOtherW8aSiblingsForwarded(t *testing.T) {
 	if snap.dispatches["status"][viaNative][outcomeLocalOK] != 0 {
 		t.Errorf("status dispatches = %v, want no local_ok", snap.dispatches["status"])
 	}
-	if snap.dispatches["metrics"][viaNative][outcomeCoreOK] != 1 || snap.dispatches["secrets_iam"][viaNative][outcomeCoreOK] != 1 {
-		t.Errorf("sibling dispatches = %v, want 1 core_ok each for metrics and secrets_iam", snap.dispatches)
+	if snap.dispatches["metrics"][viaNative][outcomeLocal503] != 1 || snap.dispatches["secrets_iam"][viaNative][outcomeLocal503] != 1 {
+		t.Errorf("sibling dispatches = %v, want 1 local_503 each for metrics and secrets_iam", snap.dispatches)
 	}
 }
 

@@ -157,7 +157,7 @@ func testGraphOpen(cfg graphread.Config) (*graphread.Source, error) {
 
 func setupWorkloadsTestDeps(t *testing.T, coreURL string, env func(string) string, log *slog.Logger) (*api.Server, *boot, *servicesReaderRuntime, *graphReadRuntime, *atomic.Int32, *atomic.Int32) {
 	t.Helper()
-	srv := api.NewServer(coreURL, "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	var opens, probes atomic.Int32
@@ -187,14 +187,13 @@ func TestWorkloadsInitRegistersWaveLanes(t *testing.T) {
 
 func TestWorkloadsBootOffReadsOnlyFlags(t *testing.T) {
 	t.Parallel()
-	core, hits := countingCore(t)
 	vars := workloadsAllOnEnv(nil)
 	vars[api.WorkloadsContextComputeEnvVar] = ""
 	vars[api.WorkloadsStoryComputeEnvVar] = ""
 	vars[servicesread.DSNEnv] = ":::bogus:::"
 	env := &recordingEnv{vars: vars}
 
-	srv, b, _, graph, _, _ := setupWorkloadsTestDeps(t, core.URL, env.get, slog.New(slog.DiscardHandler))
+	srv, b, _, graph, _, _ := setupWorkloadsTestDeps(t, "", env.get, slog.New(slog.DiscardHandler))
 	if err := applyWaveComputeLanes(srv, workloadsWirerMap(), waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: env.get, APIKey: "key", Graph: graph,
 	}); err != nil {
@@ -212,12 +211,9 @@ func TestWorkloadsBootOffReadsOnlyFlags(t *testing.T) {
 	for _, rt := range workloadsBootRoutes {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, waveBootReq(rt.method, rt.path, "", "Bearer key"))
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Fatalf("OFF %s = %d %q, want 200 core forward", rt.path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("OFF %s = %d %q, want local unconfigured 503", rt.path, rec.Code, rec.Body.String())
 		}
-	}
-	if hits.Load() != 2 {
-		t.Fatalf("OFF core hits = %d, want 2", hits.Load())
 	}
 }
 
@@ -226,11 +222,9 @@ func TestWorkloadsBootStrictDualStoreFailClosed503(t *testing.T) {
 
 	t.Run("missing apiKey fails closed without opening stores", func(t *testing.T) {
 		t.Parallel()
-		core := screamingCore(t)
-		defer core.Close()
 		env := bootEnv(workloadsAllOnEnv(nil))
-		_, b, _, graph, _, _ := setupWorkloadsTestDeps(t, core.URL, env, nil)
-		srv := api.NewServer(core.URL, "")
+		_, b, _, graph, _, _ := setupWorkloadsTestDeps(t, "", env, nil)
+		srv := api.NewServer("")
 		if err := applyWaveComputeLanes(srv, workloadsWirerMap(), waveLaneBootDeps{
 			Boot: b, Server: srv, Getenv: env, APIKey: "", Graph: graph,
 		}); err != nil {
@@ -256,8 +250,6 @@ func TestWorkloadsBootStrictDualStoreFailClosed503(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			core := screamingCore(t)
-			defer core.Close()
 
 			vars := map[string]string{
 				api.WorkloadsContextComputeEnvVar: "1",
@@ -274,7 +266,7 @@ func TestWorkloadsBootStrictDualStoreFailClosed503(t *testing.T) {
 				vars[servicesread.DSNEnv] = servicesReaderDSN
 			}
 			log, buf := bootLog()
-			srv, b, _, graph, _, _ := setupWorkloadsTestDeps(t, core.URL, bootEnv(vars), log)
+			srv, b, _, graph, _, _ := setupWorkloadsTestDeps(t, "", bootEnv(vars), log)
 			if err := applyWaveComputeLanes(srv, workloadsWirerMap(), waveLaneBootDeps{
 				Boot: b, Server: srv, Getenv: bootEnv(vars), APIKey: "key", Graph: graph, Log: log,
 			}); err != nil {
@@ -317,13 +309,11 @@ func TestWorkloadsBootLazyServicesReaderSharing(t *testing.T) {
 	t.Setenv(api.ServicesComputeEnvVar, "1")
 	t.Setenv(api.WorkloadsContextComputeEnvVar, "1")
 	t.Setenv(api.WorkloadsStoryComputeEnvVar, "1")
-	core := screamingCore(t)
-	defer core.Close()
 
 	env := bootEnv(workloadsAllOnEnv(map[string]string{api.ServicesComputeEnvVar: "1"}))
 	log, buf := bootLog()
-	srv := newServer(core.URL, "key", log)
-	apiSrv, b, _, graph, opens, probes := setupWorkloadsTestDeps(t, core.URL, env, log)
+	srv := newServer("key", log)
+	apiSrv, b, _, graph, opens, probes := setupWorkloadsTestDeps(t, "", env, log)
 
 	var muxBuilds atomic.Int32
 	deps := waveLaneBootDeps{Boot: b, Server: apiSrv, Getenv: env, APIKey: "key", Graph: graph, Log: log}
@@ -443,12 +433,10 @@ func TestWorkloadsBootBinaryBuildFullStack(t *testing.T) {
 	for _, rt := range workloadsBootRoutes {
 		for _, flagVal := range []string{"1", "true"} {
 			t.Run(string(rt.lane)+"="+flagVal, func(t *testing.T) {
-				core := screamingCore(t)
-				defer core.Close()
 				clearWorkloadsBinaryEnv(t)
 				t.Setenv(api.WaveComputeEnvVar(rt.lane), flagVal)
 
-				h, err := testHandler(t, newServer(core.URL, "key", nil))
+				h, err := testHandler(t, newServer("key", nil))
 				if err != nil {
 					t.Fatalf("build() = %v", err)
 				}
@@ -463,11 +451,6 @@ func TestWorkloadsBootBinaryBuildFullStack(t *testing.T) {
 					t.Fatalf("keyless = %d, want 401", unauth.Code)
 				}
 
-				relayCore, relayHits := countingCore(t)
-				relayH, err := testHandler(t, newServer(relayCore.URL, "key", nil))
-				if err != nil {
-					t.Fatalf("build(relay) = %v", err)
-				}
 				for _, r := range []*http.Request{
 					waveBootReq(rt.method, rt.path, "", "Bearer foreign-scoped-token"),
 					func() *http.Request {
@@ -477,13 +460,10 @@ func TestWorkloadsBootBinaryBuildFullStack(t *testing.T) {
 					}(),
 				} {
 					rRec := httptest.NewRecorder()
-					relayH.ServeHTTP(rRec, r)
-					if rRec.Code != http.StatusOK || !strings.Contains(rRec.Body.String(), `"relayed":true`) {
-						t.Fatalf("foreign relay = %d %q, want 200 relay", rRec.Code, rRec.Body.String())
+					h.ServeHTTP(rRec, r)
+					if rRec.Code != http.StatusUnauthorized {
+						t.Fatalf("foreign cred = %d %q, want 401", rRec.Code, rRec.Body.String())
 					}
-				}
-				if relayHits.Load() != 2 {
-					t.Fatalf("relayHits = %d, want 2", relayHits.Load())
 				}
 			})
 		}

@@ -43,7 +43,7 @@ func TestStatusDirectCallFilesDispatchWithoutNote(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel).WithStatusCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithStatusCompute(true)
 
 	srv.WithStatusLibrary(retryableStatusLibrary{})
 	rec := httptest.NewRecorder()
@@ -89,7 +89,7 @@ func TestStatusLocalAsNeedsStoreGate(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithStatusCompute(true).WithStatusLibrary(library)
+	srv := NewServer(skeletonTestKey).WithStatusCompute(true).WithStatusLibrary(library)
 
 	// Not ready (zero value): local 503, library untouched.
 	rec := httptest.NewRecorder()

@@ -59,7 +59,7 @@ func TestApplyFindingsComputeSecretsIAMOpensTheSharedGraph(t *testing.T) {
 	fake := &fakeGraphFactory{rows: []map[string]any{{"total": int64(0)}}}
 	graph, opens := findingsFakeGraphRuntime(b, get, fake)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	flags := api.FindingsFlagsFromEnv(get)
 	src := &countingFindingsSource{reader: &findingsReader{DB: statusFakePool(t, 2)}}
 	if err := applyFindingsCompute(srv, get, "key", flags, graph, src.source, &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
@@ -117,7 +117,7 @@ func TestApplyFindingsLanesGraphOnlyUnderSecretsIAMOrIaC(t *testing.T) {
 			delete(vars, api.DeltaUnionComputeEnvVar)
 			get := bootEnv(vars)
 			b := &boot{}
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			b.api = srv
 			graph, opens := findingsFakeGraphRuntime(b, get, &fakeGraphFactory{})
 			if err := applyFindingsLanes(b, srv, get, "key", graph, &supplyChainChainSource{}, discardLog()); err != nil {
@@ -146,7 +146,7 @@ func TestApplyFindingsComputeInvalidGraphRefusesBeforeThePool(t *testing.T) {
 
 	get := bootEnv(graphEnv(map[string]string{api.SecretsIAMComputeEnvVar: "1", graphread.EnvDatabase: "system"}))
 	src := &countingFindingsSource{reader: &findingsReader{DB: statusFakePool(t, 2)}}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyFindingsCompute(srv, get, "key", api.FindingsFlagsFromEnv(get), newGraphReadRuntime(&boot{}, get), src.source, &supplyChainChainSource{}, discardLog())
 	if err == nil || !strings.Contains(err.Error(), api.SecretsIAMComputeEnvVar) || strings.Contains(err.Error(), "pw") {
 		t.Fatalf("err = %v, want a refusal under the flag without the password", err)
@@ -166,7 +166,7 @@ func TestApplyFindingsComputeAbsentGraphKeepsSummaryOn503(t *testing.T) {
 
 	get := bootEnv(map[string]string{api.SecretsIAMComputeEnvVar: "1"})
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	flags := api.FindingsFlagsFromEnv(get)
 	srv.WithFindingsFlags(flags)
 	src := &countingFindingsSource{reader: &findingsReader{DB: statusFakePool(t, 2)}}

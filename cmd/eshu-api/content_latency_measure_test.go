@@ -71,10 +71,8 @@ func TestContentPointReadsLatencyTable(t *testing.T) {
 	h := newContentLive(t, base, contentBootEnv(map[string]string{contentEmbedderEnv: "hash"}))
 	t.Logf("| op | lane | max conns | callers | p50 ms | p95 ms | reader WaitCount | reader WaitDuration | ref WaitCount | ref MaxIdleClosed |")
 	t.Logf("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
-	lanes := []bool{true, false}
-	if os.Getenv(contentLatencyRelayFirstEnv) == "1" {
-		slices.Reverse(lanes)
-	}
+	lanes := []bool{true}
+	_ = contentLatencyRelayFirstEnv
 	for _, op := range contentLatencyOps {
 		for _, conns := range []int{2, 4} {
 			for _, local := range lanes {

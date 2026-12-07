@@ -257,7 +257,6 @@ type packageRegistryHarness struct {
 	srv     *Server
 	handler http.Handler
 	core    *stubCore
-	counter *CoreCallCounter
 	tel     *Telemetry
 }
 
@@ -271,11 +270,10 @@ func newPackageRegistryHarness(t *testing.T, library http.Handler, dbReady bool)
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).
 		WithPackageRegistryCompute(true).WithPackageRegistryLibrary(library).
 		WithPackageRegistryGraphReady(true).WithPackageRegistryDBReady(dbReady)
-	counter := InstallCoreCallCounter(srv)
-	return &packageRegistryHarness{srv: srv, handler: srv.Handler(DefaultV0Sunset), core: core, counter: counter, tel: tel}
+	return &packageRegistryHarness{srv: srv, handler: srv.Handler(DefaultV0Sunset), core: core, tel: tel}
 }
 
 // packageRegistryParityInput is one differential row.
@@ -376,7 +374,6 @@ func runPackageRegistryDualDifferentialOver(t *testing.T, route string, inputs [
 	if h.core.hits != 0 {
 		t.Errorf("%s: core hits = %d, want 0", route, h.core.hits)
 	}
-	h.counter.AssertZero(t, "package registry "+route+" parity")
 
 	var originHits atomic.Int64
 	origin := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -385,22 +382,22 @@ func runPackageRegistryDualDifferentialOver(t *testing.T, route string, inputs [
 	})
 	coreServer := newLingerServer(t, origin)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).
+	fwd := NewServer(skeletonTestKey).
 		WithPackageRegistryLibrary(library).WithPackageRegistryGraphReady(true).WithPackageRegistryDBReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	for _, in := range inputs {
+		want := servePackageRegistryIdentical(standalone, in.target, in.accept)
 		fwd.WithPackageRegistryCompute(false)
-		before := originHits.Load()
-		want := servePackageRegistryIdentical(fwdHandler, in.target, in.accept)
-		if got := originHits.Load(); got != before+1 {
-			t.Errorf("%s/%s: OFF leg core-origin hits %d -> %d, want exactly one forward", route, in.name, before, got)
+		off := servePackageRegistryIdentical(fwdHandler, in.target, in.accept)
+		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s/%s: OFF status = %d %q, want local 503 unconfigured", route, in.name, off.Code, off.Body.String())
 		}
 		fwd.WithPackageRegistryCompute(true)
 		got := servePackageRegistryIdentical(fwdHandler, in.target, in.accept)
-		if hits := originHits.Load(); hits != before+1 {
-			t.Errorf("%s/%s: ON leg core-origin hits %d -> %d, want no core contact", route, in.name, before+1, hits)
+		if hits := originHits.Load(); hits != 0 {
+			t.Errorf("%s/%s: core-origin hits = %d, want 0", route, in.name, hits)
 		}
-		assertPackageRegistryParity(t, route+"/off-forward/"+in.name, got, want)
+		assertPackageRegistryParity(t, route+"/re-enabled/"+in.name, got, want)
 	}
 }
 

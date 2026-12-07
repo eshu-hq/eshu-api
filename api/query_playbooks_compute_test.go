@@ -46,7 +46,7 @@ func newQueryPlaybooksCoreMux(t testing.TB) http.Handler {
 }
 
 func newQueryPlaybooksServer(coreURL, apiKey string, on bool, h http.Handler, tel *Telemetry) *Server {
-	srv := NewServer(coreURL, apiKey)
+	srv := NewServer(apiKey)
 	if tel != nil {
 		srv.WithTelemetry(tel)
 	}
@@ -99,7 +99,6 @@ func TestQueryPlaybooksZeroCoreTripwireAndPositiveControl(t *testing.T) {
 
 	mux := newQueryPlaybooksCoreMux(t)
 	srv := newQueryPlaybooksServer(screamCore.URL, skeletonTestKey, true, mux, NewTelemetry(nil))
-	counter := InstallCoreCallCounter(srv)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	pb := discoverRealPlaybook(t, handler)
@@ -125,30 +124,24 @@ func TestQueryPlaybooksZeroCoreTripwireAndPositiveControl(t *testing.T) {
 		if rec.Code != tc.wantCode {
 			t.Fatalf("%s %s = %d %q, want %d", tc.method, tc.target, rec.Code, rec.Body.String(), tc.wantCode)
 		}
-		counter.AssertZero(t, tc.method+" "+tc.target)
 		if got := tripwire.calls.Load(); got != 0 {
 			t.Fatalf("%s %s: DefaultTransport calls = %d, want 0", tc.method, tc.target, got)
 		}
 	}
 
-	// Layer 4 positive control: restore DefaultTransport and verify foreign bearer relays and increments CoreCallCounter.
+	// Layer 4 control: without unified auth, foreign bearer answers local 401.
 	http.DefaultTransport = original
-	relayCore, relayHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
-	posSrv := newQueryPlaybooksServer(relayCore.URL, skeletonTestKey, true, mux, NewTelemetry(nil))
-	posCounter := InstallCoreCallCounter(posSrv)
+	posSrv := newQueryPlaybooksServer("", skeletonTestKey, true, mux, NewTelemetry(nil))
 	posH := posSrv.Handler(DefaultV0Sunset)
 
-	for i, tc := range []struct{ method, path, body string }{
+	for _, tc := range []struct{ method, path, body string }{
 		{http.MethodGet, queryPlaybooksPath, ""},
 		{http.MethodPost, queryPlaybooksResolvePath, validBody},
 	} {
 		rec := httptest.NewRecorder()
 		posH.ServeHTTP(rec, waveReq(tc.method, tc.path, tc.body, "Bearer foreign-scoped-token", ""))
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("positive control %s %s = %d %q, want 200 relay", tc.method, tc.path, rec.Code, rec.Body.String())
-		}
-		if posCounter.Calls() != i+1 || relayHits.Load() != int64(i+1) {
-			t.Fatalf("positive control counter=%d hits=%d, want %d", posCounter.Calls(), relayHits.Load(), i+1)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("foreign control %s %s = %d %q, want 401", tc.method, tc.path, rec.Code, rec.Body.String())
 		}
 	}
 }
@@ -160,7 +153,6 @@ func TestQueryPlaybooksAuthMatrixAndRelayPreservation(t *testing.T) {
 	tel := NewTelemetry(nil)
 	localH := &countingLibrary{body: `{"local":true}`}
 	srv := newQueryPlaybooksServer(relayCore.URL, skeletonTestKey, true, localH, tel)
-	counter := InstallCoreCallCounter(srv)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	routes := []struct {
@@ -195,11 +187,9 @@ func TestQueryPlaybooksAuthMatrixAndRelayPreservation(t *testing.T) {
 	if coreHits.Load() != 0 || localH.callCount() != 0 {
 		t.Fatalf("after 401s coreHits=%d local=%d, want 0/0", coreHits.Load(), localH.callCount())
 	}
-	counter.AssertZero(t, "query-playbooks 401 matrix")
 
 	// 2. Empty apiKey -> local 401 with 0 core calls.
 	emptySrv := newQueryPlaybooksServer(relayCore.URL, "", true, localH, nil)
-	emptyCounter := InstallCoreCallCounter(emptySrv)
 	emptyH := emptySrv.Handler(DefaultV0Sunset)
 	for _, rt := range routes {
 		for _, auth := range []string{"", "Bearer " + skeletonTestKey} {
@@ -210,7 +200,6 @@ func TestQueryPlaybooksAuthMatrixAndRelayPreservation(t *testing.T) {
 			}
 		}
 	}
-	emptyCounter.AssertZero(t, "query-playbooks empty apiKey")
 
 	// 3. Authorizer deny branch -> 403 with 0 core calls.
 	for _, rt := range routes {
@@ -222,7 +211,7 @@ func TestQueryPlaybooksAuthMatrixAndRelayPreservation(t *testing.T) {
 		}
 	}
 
-	// 4. Foreign bearer and session cookies relay explicitly on viaRelay with local handler untouched.
+	// 4. Foreign bearer and session cookies fail closed 401 locally without unified auth.
 	relayCreds := []map[string]string{
 		{"Authorization": "Bearer foreign-scoped-token"},
 		{"Authorization": "Bearer wrong-key"},
@@ -237,18 +226,14 @@ func TestQueryPlaybooksAuthMatrixAndRelayPreservation(t *testing.T) {
 			}
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-				t.Fatalf("relay %s %s (%v) = %d %q, want 200 core relay", rt.method, rt.path, hdr, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("foreign %s %s (%v) = %d %q, want 401", rt.method, rt.path, hdr, rec.Code, rec.Body.String())
 			}
 		}
 	}
-	wantRelay := len(routes) * len(relayCreds)
-	if coreHits.Load() != int64(wantRelay) || counter.Calls() != wantRelay || localH.callCount() != 0 {
-		t.Fatalf("relay coreHits=%d counter=%d local=%d, want %d/%d/0", coreHits.Load(), counter.Calls(), localH.callCount(), wantRelay, wantRelay)
-	}
 	snap := tel.snapshot()
-	if got := snap.dispatches["playbooks"][viaRelay][outcomeCoreOK]; got != uint64(wantRelay) {
-		t.Errorf("playbooks viaRelay core_ok = %d, want %d", got, wantRelay)
+	if got := snap.dispatches["playbooks"][viaRelay][outcomeCoreOK]; got != 0 {
+		t.Errorf("playbooks viaRelay core_ok = %d, want 0", got)
 	}
 	if got := snap.authorizer["playbooks"][decisionDeny]; got != 2 {
 		t.Errorf("playbooks authorizer deny = %d, want 2", got)
@@ -268,7 +253,7 @@ func TestQueryPlaybooksFlagOffRollbackAndFailClosed503(t *testing.T) {
 		{WaveLaneQueryPlaybooksResolve, http.MethodPost, queryPlaybooksResolvePath, `{"playbook_id":"service_story_citation"}`},
 	}
 
-	t.Run("flag OFF forwards byte-identically and never calls local handler", func(t *testing.T) {
+	t.Run("flag OFF fails closed 503 locally and never calls local handler", func(t *testing.T) {
 		t.Parallel()
 		core, coreHits := newTripwireCore(t, http.StatusOK, `{"from":"core"}`)
 		localH := &countingLibrary{body: `{"from":"local"}`}
@@ -279,15 +264,15 @@ func TestQueryPlaybooksFlagOffRollbackAndFailClosed503(t *testing.T) {
 		for _, rt := range routes {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, waveReq(rt.method, rt.path, rt.body, "Bearer "+skeletonTestKey, ""))
-			if rec.Code != http.StatusOK || rec.Body.String() != `{"from":"core"}` {
-				t.Fatalf("OFF %s %s = %d %q, want 200 core forward", rt.method, rt.path, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("OFF %s %s = %d %q, want local 503 unconfigured", rt.method, rt.path, rec.Code, rec.Body.String())
 			}
 		}
-		if coreHits.Load() != 2 || localH.callCount() != 0 {
-			t.Fatalf("OFF coreHits=%d local=%d, want 2/0", coreHits.Load(), localH.callCount())
+		if coreHits.Load() != 0 || localH.callCount() != 0 {
+			t.Fatalf("OFF coreHits=%d local=%d, want 0/0", coreHits.Load(), localH.callCount())
 		}
-		if got := tel.snapshot().dispatches["playbooks"][viaNative][outcomeCoreOK]; got != 2 {
-			t.Errorf("OFF native core_ok = %d, want 2", got)
+		if got := tel.snapshot().dispatches["playbooks"][viaNative][outcomeLocal503]; got != 2 {
+			t.Errorf("OFF native local_503 = %d, want 2", got)
 		}
 	})
 

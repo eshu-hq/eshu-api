@@ -204,13 +204,13 @@ func TestSemanticSearchComputeLive(t *testing.T) {
 			t.Fatalf("keyless status=%d coreHits=%d; want 401 / 0", req401.Code, destON.coreHits.Load())
 		}
 
-		// Foreign bearer relays directly to core via w8aReadGate.
+		// Foreign bearer without unifiedAuth fails closed locally at 401 with zero core hits.
 		reqForeign := serveSearchRequest(destON.handler, `{"query":"token","repo_id":"`+searchLiveRepoID+`","mode":"keyword","limit":10,"timeout_ms":5000}`, api.EnvelopeMIME, "Bearer eshu_tok_foreign_123")
-		if reqForeign.Code != http.StatusUnauthorized || destON.coreHits.Load() != 1 {
-			t.Fatalf("foreign relay status=%d coreHits=%d; want reference core 401 + 1 coreHit", reqForeign.Code, destON.coreHits.Load())
+		if reqForeign.Code != http.StatusUnauthorized || destON.coreHits.Load() != 0 {
+			t.Fatalf("foreign status=%d coreHits=%d; want 401 / 0", reqForeign.Code, destON.coreHits.Load())
 		}
 
-		// Flag OFF relays shared-key callers to core cleanly.
+		// Flag OFF fails closed locally with 503 unconfigured and zero core calls.
 		var coreCalls atomic.Int64
 		refMuxServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			coreCalls.Add(1)
@@ -220,8 +220,8 @@ func TestSemanticSearchComputeLive(t *testing.T) {
 		t.Cleanup(refMuxServer.Close)
 		destOFF, _ := bootSearchLiveServer(t, db, roleDSN, refMuxServer.URL, false, localHashEnv, nil)
 		recOFF := serveSearchRequest(destOFF.handler, `{"query":"token","repo_id":"`+searchLiveRepoID+`","limit":10,"timeout_ms":5000}`, api.EnvelopeMIME, auth)
-		if recOFF.Code != http.StatusOK || coreCalls.Load() != 1 || !strings.Contains(recOFF.Body.String(), `"relayed":true`) {
-			t.Fatalf("OFF rollback status=%d calls=%d body=%s", recOFF.Code, coreCalls.Load(), recOFF.Body.String())
+		if recOFF.Code != http.StatusServiceUnavailable || coreCalls.Load() != 0 || !strings.Contains(recOFF.Body.String(), "unconfigured") {
+			t.Fatalf("OFF rollback status=%d calls=%d body=%s, want 503 unconfigured / 0 calls", recOFF.Code, coreCalls.Load(), recOFF.Body.String())
 		}
 		_ = context.Background()
 	})

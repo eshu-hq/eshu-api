@@ -72,21 +72,21 @@ func g2BootEnv(t *testing.T, extra map[string]string) map[string]string {
 
 // g2Apply runs the flag-ON boot step with pools and returns the server,
 // the library holder, and the boot log.
-func g2Apply(t *testing.T, core string, vars map[string]string, pools *authwrite.Pools) (*api.Server, *libraryAuth, string, error) {
+func g2Apply(t *testing.T, vars map[string]string, pools *authwrite.Pools) (*api.Server, *libraryAuth, string, error) {
 	t.Helper()
-	srv, lib, logs, err := g2ApplyKey(t, core, "key", vars, pools)
+	srv, lib, logs, err := g2ApplyKey(t, "key", vars, pools)
 	return srv, lib, logs.String(), err
 }
 
 // g2ApplyKey is g2Apply with the shared key chosen by the caller. The
 // server's request telemetry logs to the same buffer as the boot, so a
 // caller can prove a boot-time line is not repeated per request.
-func g2ApplyKey(t *testing.T, core, key string, vars map[string]string, pools *authwrite.Pools) (*api.Server, *libraryAuth, *bytes.Buffer, error) {
+func g2ApplyKey(t *testing.T, key string, vars map[string]string, pools *authwrite.Pools) (*api.Server, *libraryAuth, *bytes.Buffer, error) {
 	t.Helper()
 	restoreOtelGlobal(t)
 	logs := &bytes.Buffer{}
 	log := slog.New(slog.NewJSONHandler(logs, nil))
-	srv := api.NewServer(core, key).WithTelemetry(api.NewTelemetry(log))
+	srv := api.NewServer(key).WithTelemetry(api.NewTelemetry(log))
 	lib, err := applyAuthComputeWith(srv, bootEnv(vars), key, pools, log)
 	shutdownLibraryAuth(t, lib)
 	return srv, lib, logs, err
@@ -225,9 +225,7 @@ func libraryUnavailable(rec *httptest.ResponseRecorder) bool {
 // fail the test) or the dest 401, and the positive control shows the dest
 // 401 differs.
 func TestAuthG2BootBothPoolsMountsTheLibrary(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	srv, lib, logs, err := g2Apply(t, core.URL, g2BootEnv(t, nil), g2TestPools(t, true, true))
+	srv, lib, logs, err := g2Apply(t, g2BootEnv(t, nil), g2TestPools(t, true, true))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith() = %v", err)
 	}
@@ -240,7 +238,7 @@ func TestAuthG2BootBothPoolsMountsTheLibrary(t *testing.T) {
 	if rec := g2Get(srv, "/api/v0/auth/browser-session", ""); !libraryAnswered(rec) {
 		t.Fatalf("GET browser-session bearer=%q = %d %q, want the library 401", "", rec.Code, rec.Body.String())
 	}
-	if control := g2Get(api.NewServer(core.URL, "key"), "/api/v0/auth/browser-session", ""); libraryAnswered(control) {
+	if control := g2Get(api.NewServer("key"), "/api/v0/auth/browser-session", ""); libraryAnswered(control) {
 		t.Fatalf("positive control: the dest 401 %q is indistinguishable from the library's", control.Body.String())
 	}
 	if !strings.Contains(logs, `"auth_g2_mounted":true`) {
@@ -276,8 +274,6 @@ func TestAuthG2BootWithoutBothPoolsMountsNothing(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			var pools *authwrite.Pools
 			if tc.session || tc.audit {
 				pools = g2TestPools(t, tc.session, tc.audit)
@@ -286,7 +282,7 @@ func TestAuthG2BootWithoutBothPoolsMountsNothing(t *testing.T) {
 			if tc.tokenFile {
 				extra = map[string]string{scopedTokensFileEnv: g2TokenFile(t)}
 			}
-			srv, lib, logs, err := g2ApplyKey(t, core.URL, tc.key, g2BootEnv(t, extra), pools)
+			srv, lib, logs, err := g2ApplyKey(t, tc.key, g2BootEnv(t, extra), pools)
 			if err != nil {
 				t.Fatalf("applyAuthComputeWith() = %v, want a boot", err)
 			}
@@ -321,9 +317,7 @@ func TestAuthG2BootWithoutBothPoolsMountsNothing(t *testing.T) {
 func TestAuthG2BootRequiresAnEnforcingKey(t *testing.T) {
 	cookieCred := func(r *http.Request) { r.AddCookie(&http.Cookie{Name: "__Host-eshu_session", Value: "g2-boot-cookie"}) }
 	t.Run("empty key", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
-		srv, lib, logs, err := g2ApplyKey(t, core.URL, "", g2BootEnv(t, nil), g2TestPools(t, true, true))
+		srv, lib, logs, err := g2ApplyKey(t, "", g2BootEnv(t, nil), g2TestPools(t, true, true))
 		if err != nil {
 			t.Fatalf("applyAuthComputeWith() = %v, want a boot", err)
 		}
@@ -338,9 +332,7 @@ func TestAuthG2BootRequiresAnEnforcingKey(t *testing.T) {
 		assertNoSecrets(t, "log", logs.String())
 	})
 	t.Run("key set", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
-		srv, lib, logs, err := g2ApplyKey(t, core.URL, "key", g2BootEnv(t, nil), g2TestPools(t, true, true))
+		srv, lib, logs, err := g2ApplyKey(t, "key", g2BootEnv(t, nil), g2TestPools(t, true, true))
 		if err != nil {
 			t.Fatalf("applyAuthComputeWith() = %v", err)
 		}
@@ -360,10 +352,8 @@ func TestAuthG2BootRequiresAnEnforcingKey(t *testing.T) {
 	// scoped-token registry file alone turns EnforcementConfigured on,
 	// so G2 mounts and the library 401s a headerless read.
 	t.Run("empty key, token file", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
 		env := g2BootEnv(t, map[string]string{scopedTokensFileEnv: g2TokenFile(t)})
-		srv, lib, logs, err := g2ApplyKey(t, core.URL, "", env, g2TestPools(t, true, true))
+		srv, lib, logs, err := g2ApplyKey(t, "", env, g2TestPools(t, true, true))
 		if err != nil {
 			t.Fatalf("applyAuthComputeWith() = %v", err)
 		}
@@ -383,7 +373,7 @@ func TestAuthG2BootRequiresAnEnforcingKey(t *testing.T) {
 // dark: with both pools set, an OIDC bearer audience refuses the boot,
 // naming the variable, and the built telemetry is shut down.
 func TestAuthG2BootRefusesOIDCBearerAudience(t *testing.T) {
-	_, lib, logs, err := g2Apply(t, "https://core:8443",
+	_, lib, logs, err := g2Apply(t,
 		g2BootEnv(t, map[string]string{oidcBearerAudienceEnv: "https://eshu.example/mcp"}), g2TestPools(t, true, true))
 	if err == nil || lib != nil {
 		t.Fatalf("applyAuthComputeWith() = (%v, %v), want a refusal", lib, err)
@@ -401,7 +391,7 @@ func TestAuthG2BootRefusesOIDCBearerAudience(t *testing.T) {
 // TestAuthG2BootRegistersPoolStats pins the pool gauges and the audit
 // counter baseline on GET /metrics.
 func TestAuthG2BootRegistersPoolStats(t *testing.T) {
-	srv, _, _, err := g2Apply(t, "https://core:8443", g2BootEnv(t, nil), g2TestPools(t, true, true))
+	srv, _, _, err := g2Apply(t, g2BootEnv(t, nil), g2TestPools(t, true, true))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith() = %v", err)
 	}
@@ -424,16 +414,14 @@ func TestAuthG2BootRegistersPoolStats(t *testing.T) {
 }
 
 // TestAuthG2BootFlagOffMountsNothing pins the dark default with pools
-// present: nothing is read or mounted and the d8 lane answers.
+// present: nothing is read or mounted and the unconfigured lane fails closed.
 func TestAuthG2BootFlagOffMountsNothing(t *testing.T) {
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
-	defer core.Close()
-	srv, lib, logs, err := g2Apply(t, core.URL, map[string]string{}, g2TestPools(t, true, true))
+	srv, lib, logs, err := g2Apply(t, map[string]string{}, g2TestPools(t, true, true))
 	if err != nil || lib != nil || logs != "" {
 		t.Fatalf("flag off = (%v, %v, %q), want nothing", lib, err, logs)
 	}
-	if rec := g2Get(srv, "/api/v0/auth/profile", "key"); rec.Code != http.StatusTeapot {
-		t.Fatalf("flag-off GET profile = %d, want the core write-through 418", rec.Code)
+	if rec := g2Get(srv, "/api/v0/auth/profile", "key"); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("flag-off GET profile = %d, want local fail-closed 503", rec.Code)
 	}
 }
 
@@ -448,7 +436,7 @@ func TestBootWiresAuthG2ThroughBuild(t *testing.T) {
 	t.Setenv(authwrite.SessionDSNEnv, g2SessionTestDSN)
 	t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
 	t.Setenv(oidcBearerAudienceEnv, "")
-	b, err := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
+	b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 	if err != nil {
 		t.Fatalf("build() = %v", err)
 	}

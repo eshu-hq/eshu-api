@@ -28,7 +28,7 @@ func TestBuildConstructsLazyServicesReaderWithZeroDSNReadsWhenOff(t *testing.T) 
 	}
 
 	var logBuf strings.Builder
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewJSONHandler(&logBuf, nil)))
+	srv := newServer("key", slog.New(slog.NewJSONHandler(&logBuf, nil)))
 	b, err := srv.build()
 	if err != nil {
 		t.Fatalf("build() with OFF flags and invalid services DSN = %v, want nil", err)
@@ -83,8 +83,8 @@ func TestLazyServicesReaderReuseSharesOnePoolWithApplyServicesCompute(t *testing
 	t.Setenv(api.WorkloadsContextComputeEnvVar, "1")
 
 	var logBuf strings.Builder
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewJSONHandler(&logBuf, nil)))
-	apiSrv := api.NewServer("https://core:8443", "key")
+	srv := newServer("key", slog.New(slog.NewJSONHandler(&logBuf, nil)))
+	apiSrv := api.NewServer("key")
 	b := &boot{api: apiSrv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
@@ -179,7 +179,7 @@ func TestPrimaryLineChecksIncludeLazyServicesReader(t *testing.T) {
 		b := &boot{
 			servicesReader: &servicesReaderRuntime{db: stubPoolWithMaxOpen(share - 1)},
 		}
-		rt := newCodeownersReaderRuntime(b, api.NewServer("http://core.invalid", "key"), codeownersReaderEnv(nil), nil)
+		rt := newCodeownersReaderRuntime(b, api.NewServer("key"), codeownersReaderEnv(nil), nil)
 		_, _, err := rt.source()
 		if err == nil || !strings.Contains(err.Error(), "services reader") || !strings.Contains(err.Error(), "codeowners reader") {
 			t.Fatalf("codeowners source() = %v, want overflow naming services reader and codeowners reader", err)
@@ -191,7 +191,7 @@ func TestPrimaryLineChecksIncludeLazyServicesReader(t *testing.T) {
 		b := &boot{
 			servicesReader: &servicesReaderRuntime{db: stubPoolWithMaxOpen(share - 1)},
 		}
-		rt := newCompareReaderRuntime(b, api.NewServer("http://core.invalid", "key"), compareReaderEnv(nil), nil)
+		rt := newCompareReaderRuntime(b, api.NewServer("key"), compareReaderEnv(nil), nil)
 		_, _, err := rt.source()
 		if err == nil || !strings.Contains(err.Error(), "services reader") || !strings.Contains(err.Error(), "compare reader") {
 			t.Fatalf("compare source() = %v, want overflow naming services reader and compare reader", err)
@@ -232,7 +232,7 @@ func TestLazyServicesReaderTelemetrySharing(t *testing.T) {
 
 	t.Run("waveTelemetry, bootTelemetry, codeowners, and compare reuse lazy servicesReader.tel", func(t *testing.T) {
 		t.Parallel()
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		b := &boot{api: srv}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 
@@ -305,7 +305,7 @@ func TestLazyServicesReaderTelemetrySharing(t *testing.T) {
 
 	t.Run("lazy servicesReader reuses earlier b.waveTelemetry", func(t *testing.T) {
 		t.Parallel()
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		existing, err := telemetryBuilder(bootEnv(nil), slog.New(slog.DiscardHandler))
 		if err != nil {
 			t.Fatalf("telemetryBuilder: %v", err)

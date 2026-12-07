@@ -24,9 +24,7 @@ import (
 //     and counts one failed lane request.
 func requireReopenLaneFence(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, _ := bootRetireLane(t, core.URL, reopenLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
+	b, _ := bootRetireLane(t, reopenLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
 	h := b.handler
 	begin := func(t *testing.T) pgx.Tx {
 		t.Helper()

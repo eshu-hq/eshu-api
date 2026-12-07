@@ -33,12 +33,6 @@ func bootServeReachingDef(srv *api.Server, body string) *httptest.ResponseRecord
 func TestApplyCodeFlowReachingDefComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{
 		api.CodeFlowReachingDefComputeEnvVar: "",
 		api.CodeFlowCfgSummaryComputeEnvVar:  "true",
@@ -46,7 +40,7 @@ func TestApplyCodeFlowReachingDefComputeOffReadsOnlyTheFlag(t *testing.T) {
 		codeflowread.DSNEnv:                  readerDSN,
 	}}
 	src := &cfgCountingSource{}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeFlowReachingDefCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -56,8 +50,8 @@ func TestApplyCodeFlowReachingDefComputeOffReadsOnlyTheFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeReachingDef(srv, `{"repo_id":"r1"}`)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 || src.calls.Load() != 0 {
-		t.Errorf("OFF = %d %q (core hits %d, source calls %d), want the core forward", rec.Code, rec.Body.String(), hits, src.calls.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || src.calls.Load() != 0 {
+		t.Errorf("OFF = %d %q (source calls %d), want local unconfigured 503", rec.Code, rec.Body.String(), src.calls.Load())
 	}
 }
 
@@ -77,7 +71,7 @@ func TestApplyCodeFlowReachingDefComputeOnServesLocally(t *testing.T) {
 	handler, _ := cfgScriptedHandler(t)
 	src := &cfgCountingSource{handler: handler}
 	env := &recordingEnv{vars: map[string]string{api.CodeFlowReachingDefComputeEnvVar: "true"}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeFlowReachingDefCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON = %v", err)
 	}
@@ -109,7 +103,7 @@ func TestApplyCodeFlowReachingDefComputeWithMissingReaderServesCore503(t *testin
 	defer core.Close()
 	src := &cfgCountingSource{handler: nilHandler, missing: []string{"reader pool (" + codeflowread.DSNEnv + ")"}}
 	env := &recordingEnv{vars: map[string]string{api.CodeFlowReachingDefComputeEnvVar: "1"}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeFlowReachingDefCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("ON missing = %v", err)
 	}

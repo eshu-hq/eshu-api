@@ -44,11 +44,9 @@ func requireReopenLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeR
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			seed := reopenSeed(t, db, fmt.Sprintf("rf%d", i), 0)
 			before := db.auditReasons(t)
-			b, logs := bootRetireLane(t, core.URL, reopenLaneEnv(tc.writerDSN, tc.auditDSN))
+			b, logs := bootRetireLane(t, reopenLaneEnv(tc.writerDSN, tc.auditDSN))
 			key := fmt.Sprintf("rf%d-key", i)
 			a := replayPost(b.handler, reopenPath, reopenRequest(key, "workload_materialization", seed.scope, nil))
 			if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, `"reason":"unconfigured"`) {
@@ -66,10 +64,8 @@ func requireReopenLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeR
 		})
 	}
 	t.Run("shared login refuses the boot", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
 		same := db.roleDSN(writer, "auto")
-		if _, _, err := tryBootRetireLane(t, core.URL, reopenLaneEnv(same, same)); err == nil ||
+		if _, _, err := tryBootRetireLane(t, reopenLaneEnv(same, same)); err == nil ||
 			!strings.Contains(err.Error(), "share a login identity") || strings.Contains(err.Error(), writer.password) {
 			t.Fatalf("build() error = %v, want a login identity refusal without the DSN", err)
 		}
@@ -122,9 +118,7 @@ func requireReopenLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, p
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writer := db.createLoginRole(t, "reopen_rev", slices.Concat(grants, probeRows))
-			core := screamingCore(t)
-			defer core.Close()
-			b, logs := bootRetireLane(t, core.URL, reopenLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
+			b, logs := bootRetireLane(t, reopenLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
 			seed := reopenSeed(t, db, "rv-"+strings.ReplaceAll(tc.name, " ", "-"), 0)
 			before := db.auditReasons(t)
 			db.exec(t, fmt.Sprintf(tc.revoke, writer.name))
@@ -181,13 +175,11 @@ func requireReopenLaneContention(t *testing.T, db *retireLiveDB, writer, audit l
 		bulk           = 250
 		clientsPerBoot = 4
 	)
-	core := screamingCore(t)
-	defer core.Close()
 	env := reopenLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
 	env[reopenWriterMaxConnsEnv] = "4"
 	env[retireAuditMaxConnsEnv] = "4"
-	replicaA, _ := bootRetireLane(t, core.URL, env)
-	replicaB, _ := bootRetireLane(t, core.URL, env)
+	replicaA, _ := bootRetireLane(t, env)
+	replicaB, _ := bootRetireLane(t, env)
 	replicas := []http.Handler{replicaA.handler, replicaB.handler}
 	seed := reopenSeed(t, db, "rc", bulk)
 	rows := append([]string{seed.succWorkload}, seed.bulk...)

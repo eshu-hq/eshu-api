@@ -17,7 +17,6 @@ func TestWaveComputeSeam_FlagOnWiredInvokesHandlerAndReadyGate(t *testing.T) {
 	for _, tc := range waveSeamCases {
 		t.Run(string(tc.lane), func(t *testing.T) {
 			t.Parallel()
-			core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 			var localHits atomic.Int64
 			local := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				localHits.Add(1)
@@ -36,7 +35,7 @@ func TestWaveComputeSeam_FlagOnWiredInvokesHandlerAndReadyGate(t *testing.T) {
 			})
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(core.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			tc.withCompute(srv, true)
 			tc.withHandler(srv, local)
 			h := srv.Handler(DefaultV0Sunset)
@@ -68,29 +67,26 @@ func TestWaveComputeSeam_FlagOnWiredInvokesHandlerAndReadyGate(t *testing.T) {
 				t.Fatalf("unready wired lane = %d localHits=%d (was %d), want 503 and 0 new handler hits",
 					rec.Code, localHits.Load(), before)
 			}
-			// Ready(true) restores serving; toggling compute OFF restores core forward.
+			// Ready(true) restores serving; toggling compute OFF restores local fail-closed 503.
 			tc.withReady(srv, true)
 			rec = httptest.NewRecorder()
 			h.ServeHTTP(rec, waveReq(tc.method, tc.concretePath, tc.body, "Bearer "+skeletonTestKey, ""))
 			if rec.Code != http.StatusOK || rec.Body.String() != `{"local":true}` {
 				t.Fatalf("re-readied status = %d %q, want 200 local", rec.Code, rec.Body.String())
 			}
-			if coreHits.Load() != 0 {
-				t.Fatalf("core hits while flag ON = %d, want 0", coreHits.Load())
-			}
 			tc.withCompute(srv, false)
 			rec = httptest.NewRecorder()
 			h.ServeHTTP(rec, waveReq(tc.method, tc.concretePath, tc.body, "Bearer "+skeletonTestKey, ""))
-			if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || coreHits.Load() != 1 {
-				t.Fatalf("toggled OFF = %d %q coreHits=%d, want core forward", rec.Code, rec.Body.String(), coreHits.Load())
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("toggled OFF = %d %q, want fail-closed local 503", rec.Code, rec.Body.String())
 			}
 
 			snap := tel.snapshot()
 			if got := snap.dispatches[tc.family][viaNative][outcomeLocalOK]; got != 4 {
 				t.Errorf("local_ok = %d, want 4", got)
 			}
-			if got := snap.dispatches[tc.family][viaNative][outcomeLocal503]; got != 2 {
-				t.Errorf("local_503 = %d, want 2", got)
+			if got := snap.dispatches[tc.family][viaNative][outcomeLocal503]; got != 3 {
+				t.Errorf("local_503 = %d, want 3", got)
 			}
 			if got := snap.dispatches[tc.family][viaNative][outcomeLocalRetryable]; got != 1 {
 				t.Errorf("local_retryable_503 = %d, want 1", got)
@@ -103,9 +99,8 @@ func TestWaveComputeSeam_BudgetOriginDenyAndSiblings(t *testing.T) {
 	t.Parallel()
 
 	// 1. Budget expiry answers retryable 503 with Retry-After: 1 and reason timeout.
-	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 	tel := NewTelemetry(nil)
-	srv := NewServer(core.URL, skeletonTestKey).WithTelemetry(tel).
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).
 		WithKubernetesCompute(true).
 		WithWaveComputeRequestBudget(WaveLaneKubernetes, 20*time.Millisecond).
 		WithKubernetesHandler(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -136,21 +131,21 @@ func TestWaveComputeSeam_BudgetOriginDenyAndSiblings(t *testing.T) {
 		t.Errorf("zero budget = %v, want %v", got, WaveComputeRequestBudget)
 	}
 
-	// 2. Unconfigured core origin and deny branch fail closed without touching handler.
+	// 2. Unwired/unready and deny branch fail closed without touching handler.
 	for _, tc := range waveSeamCases {
 		var hits atomic.Int64
 		h := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) })
-		noOrigin := NewServer("", skeletonTestKey)
-		tc.withCompute(noOrigin, true).WithWaveComputeHandler(tc.lane, h)
+		unready := NewServer(skeletonTestKey)
+		tc.withCompute(unready, true).WithWaveComputeHandler(tc.lane, h).WithWaveComputeReady(tc.lane, false)
 		req := waveReq(tc.method, tc.concretePath, tc.body, "Bearer "+skeletonTestKey, "")
 		rec := httptest.NewRecorder()
-		noOrigin.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
-		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "core origin is not configured") {
-			t.Errorf("%s unset origin = %d %q, want core-unset 503", tc.lane, rec.Code, rec.Body.String())
+		unready.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s unready = %d %q, want unconfigured 503", tc.lane, rec.Code, rec.Body.String())
 		}
 
 		idx := mustWaveComputeLaneIndex(tc.lane)
-		denySrv := NewServer(core.URL, skeletonTestKey).WithTelemetry(tel)
+		denySrv := NewServer(skeletonTestKey).WithTelemetry(tel)
 		tc.withCompute(denySrv, true).WithWaveComputeHandler(tc.lane, h)
 		denyRec := httptest.NewRecorder()
 		denySrv.serveWaveComputeLocalAs(denyRec, req, false, idx, tc.authorize, tc.denyMessage)
@@ -158,12 +153,12 @@ func TestWaveComputeSeam_BudgetOriginDenyAndSiblings(t *testing.T) {
 			t.Errorf("%s deny = %d %q, want 403 %q", tc.lane, denyRec.Code, denyRec.Body.String(), tc.denyMessage)
 		}
 		if hits.Load() != 0 {
-			t.Errorf("%s handler called %d times on unset-origin/deny, want 0", tc.lane, hits.Load())
+			t.Errorf("%s handler called %d times on unready/deny, want 0", tc.lane, hits.Load())
 		}
 	}
 
-	// 3. Sibling routes in each wave still forward even when all 7 Wave 2 flags are ON.
-	allOn := NewServer(core.URL, skeletonTestKey)
+	// 3. Unwired sibling routes fail closed locally even when all Wave flags are ON.
+	allOn := NewServer(skeletonTestKey)
 	for _, lane := range WaveComputeLanes() {
 		allOn.WithWaveCompute(lane, true)
 	}
@@ -176,12 +171,9 @@ func TestWaveComputeSeam_BudgetOriginDenyAndSiblings(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, waveReq(sib.method, sib.path, sib.body, "Bearer "+skeletonTestKey, ""))
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-			t.Errorf("sibling %s %s = %d %q, want untouched core forward", sib.method, sib.path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("sibling %s %s = %d %q, want fail-closed local 503", sib.method, sib.path, rec.Code, rec.Body.String())
 		}
-	}
-	if coreHits.Load() != 4 {
-		t.Errorf("sibling core hits = %d, want 4", coreHits.Load())
 	}
 
 	// 4. Unknown WaveComputeLane panics on setters.

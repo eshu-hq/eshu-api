@@ -67,7 +67,7 @@ func TestAuthG5bLate2xxPassesWithSecretsIntact(t *testing.T) {
 	} {
 		var logs bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-		srv := NewServer(newCountingCore(t).srv.URL, skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).
+		srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).
 			WithAuthG5bLibrary(g5bLateLibrary{})
 		srv.authG2Budget = g2TestBudget
 		rec := g2Serve(srv, http.MethodPost, tc.path, func(r *http.Request) {
@@ -138,7 +138,7 @@ func TestAuthG5bRequestLogNeverCarriesBodyOrSecrets(t *testing.T) {
 	}{{"library", lib, false}, {"late", g5bLateLibrary{}, true}, {"unconfigured", nil, false}} {
 		var logs bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-		srv := NewServer(newCountingCore(t).srv.URL, skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).
+		srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).
 			WithAuthG5bLibrary(leg.lib)
 		if leg.late {
 			srv.authG2Budget = g2TestBudget

@@ -25,7 +25,7 @@ import (
 // chain over the real pinned coreserve library mux.
 func BenchmarkStatusAnswerNarrationLocalRead(b *testing.B) {
 	library := statusAnswerNarrationLibraryMux(b, answerNarrationEnvArms[2].vars)
-	_, handler, core, _ := statusServer(b, library, false, nil)
+	_, handler, core := statusServer(b, library, false, nil)
 
 	warmup := serveScannerIdentical(handler, "/api/v0/status/answer-narration", "")
 	if warmup.Code != http.StatusOK || core.hits != 0 || !strings.Contains(warmup.Body.String(), `"state":"available"`) {
@@ -53,7 +53,7 @@ func BenchmarkStatusAnswerNarrationRelayRead(b *testing.B) {
 	upstream := newLingerServer(b, library)
 	b.Cleanup(upstream.Close)
 
-	handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	warmup := serveScannerIdentical(handler, "/api/v0/status/answer-narration", "")
 	if warmup.Code != http.StatusOK || !strings.Contains(warmup.Body.String(), `"state":"available"`) {
 		b.Fatalf("warmup relay = %d %q, want 200 available", warmup.Code, warmup.Body.String())

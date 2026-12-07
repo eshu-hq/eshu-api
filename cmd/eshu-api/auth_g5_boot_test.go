@@ -21,9 +21,7 @@ import (
 // mounts G2 and G4 exactly as before and leaves both G5 muxes nil, with no
 // mounted G5 wave on any log line.
 func TestAuthG5BootStubsMountNothing(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	_, lib, logs, err := g2Apply(t, core.URL, g2BootEnv(t, nil), g4TestPools(t, true, true, true))
+	_, lib, logs, err := g2Apply(t, g2BootEnv(t, nil), g4TestPools(t, true, true, true))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith() = %v", err)
 	}

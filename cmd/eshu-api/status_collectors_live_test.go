@@ -58,9 +58,7 @@ func TestStatusCollectorsLive(t *testing.T) {
 	targets := []string{"/api/v0/status/collectors", "/api/v0/collectors"}
 	t.Run("matrix", func(t *testing.T) {
 		requireStatusSnapshotMatrix(t, db, reader, reference, statusCollectorsLiveInputs, nil)
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
+		b, _ := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
 		list := bootScannerIdentical(b.handler, "key", "/api/v0/status/collectors", "")
 		if !strings.Contains(list.Body.String(), `"observation_count":3`) || !strings.Contains(list.Body.String(), `"instance_id":"st-coll"`) {
 			t.Errorf("seeded collectors = %s, want observation_count 3 for st-coll", list.Body.String())

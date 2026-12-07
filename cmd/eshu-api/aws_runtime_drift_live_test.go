@@ -178,15 +178,15 @@ func TestAWSRuntimeDriftLive(t *testing.T) {
 		}
 	})
 
-	t.Run("flag off forwards to core", func(t *testing.T) {
+	t.Run("flag off fails closed locally", func(t *testing.T) {
 		before := coreHits.Load()
 		offHandler := awsRuntimeDriftLiveServer(t, coreOrigin.URL, db, role, false)
 		rec := awsRuntimeDriftLiveServe(offHandler, awsDriftLivePath, `{"account_id":"123456789012","limit":10}`, "")
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Fatalf("flag OFF = %d %q, want relayed 200", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") {
+			t.Fatalf("flag OFF = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 		}
-		if got := coreHits.Load(); got != before+1 {
-			t.Errorf("core hits = %d (was %d), want +1", got, before)
+		if got := coreHits.Load(); got != before {
+			t.Errorf("core hits = %d (was %d), want 0", got, before)
 		}
 	})
 }
@@ -194,7 +194,7 @@ func TestAWSRuntimeDriftLive(t *testing.T) {
 func awsRuntimeDriftLiveServer(t *testing.T, coreURL string, db *retireLiveDB, role liveRole, on bool) http.Handler {
 	t.Helper()
 	log, logs := bootLog()
-	srv := api.NewServer(coreURL, "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 

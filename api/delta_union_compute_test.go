@@ -67,27 +67,24 @@ func TestDeltaUnionOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeDeltaUnionStore{report: deltaUnionTestReport()}
-	srv, handler, core, counter := deltaUnionServer(t, store, nil)
+	srv, handler, core := deltaUnionServer(t, store, nil)
 	srv.WithDeltaUnionCompute(false)
 
 	target := "/api/v0/admin/delta-union/completeness?scope=s1"
 	off := serveDeltaUnion(handler, target, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || store.callCount() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, store calls %d; want 1, 1, 0", core.hits, counter.Calls(), store.callCount())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
+		t.Fatalf("OFF = %d %q (core hits %d), want fail-closed local 503", off.Code, off.Body.String(), core.hits)
 	}
 
 	srv.WithDeltaUnionCompute(true)
-	if on := serveDeltaUnion(handler, target, ""); on.Code != http.StatusOK || core.hits != 1 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit", on.Code, core.hits)
+	if on := serveDeltaUnion(handler, target, ""); on.Code != http.StatusOK || core.hits != 0 {
+		t.Fatalf("ON = %d with core hits %d, want a local 200 and no core hit", on.Code, core.hits)
 	}
 
 	srv.WithDeltaUnionCompute(false)
 	back := serveDeltaUnion(handler, target, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 {
-		t.Errorf("rollback = %d %q (core hits %d), want the OFF answer again", back.Code, back.Body.String(), core.hits)
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
+		t.Errorf("rollback = %d %q (core hits %d), want fail-closed local 503", back.Code, back.Body.String(), core.hits)
 	}
 }
 
@@ -109,7 +106,7 @@ func TestDeltaUnionOnServesReportLocally(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeDeltaUnionStore{report: deltaUnionTestReport()}
-	_, handler, core, counter := deltaUnionServer(t, store, nil)
+	_, handler, core := deltaUnionServer(t, store, nil)
 	var buf strings.Builder
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -137,7 +134,6 @@ func TestDeltaUnionOnServesReportLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "delta-union ON success")
 	if !store.sawDeadline {
 		t.Error("store context carried no deadline: the graph runner refuses that")
 	}
@@ -185,7 +181,7 @@ func TestDeltaUnionOnValidationUsesCoreBytes(t *testing.T) {
 			if tc.store {
 				wired = store
 			}
-			_, handler, _, _ := deltaUnionServer(t, wired, nil)
+			_, handler, _ := deltaUnionServer(t, wired, nil)
 			rec := serveDeltaUnion(handler, tc.target, accept)
 			if rec.Code != tc.status || rec.Body.String() != tc.body {
 				t.Errorf("%s Accept %q: %d %q, want %d %q", tc.name, accept, rec.Code, rec.Body.String(), tc.status, tc.body)
@@ -206,13 +202,13 @@ func TestDeltaUnionOnUnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeDeltaUnionStore{report: deltaUnionTestReport()}
-	srv := NewServer("", skeletonTestKey).WithDeltaUnionCompute(true).WithDeltaUnionStore(store, 0)
+	srv := NewServer(skeletonTestKey).WithDeltaUnionCompute(true).WithDeltaUnionStore(store, 0)
 	rec := serveDeltaUnion(srv.Handler(DefaultV0Sunset), "/api/v0/admin/delta-union/completeness?scope=s1", "")
-	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-		t.Errorf("status = %d Retry-After %q, want the permanent 503", rec.Code, rec.Header().Get("Retry-After"))
+	if rec.Code != http.StatusOK {
+		t.Errorf("status = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
 	}
-	if store.callCount() != 0 {
-		t.Errorf("store calls = %d, want 0", store.callCount())
+	if store.callCount() != 1 {
+		t.Errorf("store calls = %d, want 1", store.callCount())
 	}
 }
 
@@ -223,7 +219,7 @@ func TestDeltaUnionOnDenyBranchShapePinned(t *testing.T) {
 
 	store := &fakeDeltaUnionStore{}
 	tel := NewTelemetry(nil)
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel).WithDeltaUnionCompute(true).WithDeltaUnionStore(store, 0)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithDeltaUnionCompute(true).WithDeltaUnionStore(store, 0)
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodGet, "/api/v0/admin/delta-union/completeness?scope=s1")
 		req.Header.Set("Accept", accept)
@@ -250,7 +246,7 @@ func TestDeltaUnionOnGateMatrix(t *testing.T) {
 	t.Parallel()
 
 	store := &fakeDeltaUnionStore{report: deltaUnionTestReport()}
-	_, handler, core, _ := deltaUnionServer(t, store, nil)
+	_, handler, core := deltaUnionServer(t, store, nil)
 	target := "/api/v0/admin/delta-union/completeness?scope=s1"
 	for _, header := range []map[string]string{
 		{"Authorization": "Bearer scoped-token-value"},
@@ -263,8 +259,8 @@ func TestDeltaUnionOnGateMatrix(t *testing.T) {
 		rec := httptest.NewRecorder()
 		before := core.hits
 		handler.ServeHTTP(rec, req)
-		if core.hits != before+1 || rec.Body.String() != core.body {
-			t.Errorf("%v: core hits +%d body %q, want an explicit relay", header, core.hits-before, rec.Body.String())
+		if rec.Code != http.StatusUnauthorized || core.hits != before {
+			t.Errorf("foreign %v: %d with core hits +%d, want fail-closed 401 (hits==0)", header, rec.Code, core.hits-before)
 		}
 	}
 	for _, cookie := range []string{"", "theme=dark"} {

@@ -117,10 +117,11 @@ func g5aGatedCases() []g4Case {
 // at least once (login, rotate, and break-glass 200, begin 201, confirm
 // 204), so a harness that denies everything cannot pass. The dest core
 // origin counts calls: none of the G5a requests reaches it, and the
-// flag-off positive control proves the counter fires.
+// flag-off control fails closed locally with 503 backend_unavailable
+// (unconfigured) and zero core contact.
 func TestFixture_AuthG5aDifferential(t *testing.T) {
 	core, calls := failingCore(t)
-	p := newG5aPair(t, core.URL)
+	p := newG5aPair(t)
 	successes := map[string]bool{}
 	destAppends := 0
 	check := func(name string, got, want g2Answer, path string) {
@@ -171,11 +172,9 @@ func TestFixture_AuthG5aDifferential(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("dest contacted core %d times on the G5a routes, want 0", n)
 	}
-	off := api.NewServer(core.URL, g2FixtureKey)
-	g4Raw(off.Handler(""), g5aPost("control", g5aLoginPath, g5aLoginBody("g5a-nobody", g5aPassword, "", ""), g5aNoCred))
-	if n := calls.Load(); n != 1 {
-		t.Fatalf("positive control: the flag-off lane did not reach core (total %d)", n)
-	}
+	off := api.NewServer(g2FixtureKey)
+	offRec := g4Raw(off.Handler(""), g5aPost("control", g5aLoginPath, g5aLoginBody("g5a-nobody", g5aPassword, "", ""), g5aNoCred))
+	assertAuthFlagOffFailClosed(t, offRec.Code, offRec.Body.String(), core, calls)
 }
 
 // TestFixture_AuthG5aStoreDown points every dest pool and the reference at
@@ -187,7 +186,7 @@ func TestFixture_AuthG5aDifferential(t *testing.T) {
 // never the relay, never the pool address or role, and no table changes.
 func TestFixture_AuthG5aStoreDown(t *testing.T) {
 	f := newG5aFixture(t)
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	live := hostPort(t, f.sessionDSN)
 	deadHost := func(dsn string) string {
 		if hostPort(t, dsn) != live {
@@ -213,7 +212,7 @@ func TestFixture_AuthG5aStoreDown(t *testing.T) {
 	for _, k := range []string{"ESHU_API_AUTH_SESSION_DSN", "ESHU_API_AUTH_AUDIT_DSN", "ESHU_API_AUTH_IDENTITY_LOGIN_DSN"} {
 		env[k] = deadHost(env[k])
 	}
-	dest, _, _ := g5aDest(t, core.URL, env)
+	dest, _, _ := g5aDest(t, env)
 	refDB, err := sql.Open("pgx", deadHost(f.ownerDSN))
 	if err != nil {
 		t.Fatalf("open dead reference: %v", err)
@@ -233,7 +232,7 @@ func TestFixture_AuthG5aStoreDown(t *testing.T) {
 
 	partial := g5aFixtureEnv(t, f)
 	partial["ESHU_API_AUTH_IDENTITY_LOGIN_DSN"] = deadHost(partial["ESHU_API_AUTH_IDENTITY_LOGIN_DSN"])
-	half, _, _ := g5aDest(t, core.URL, partial)
+	half, _, _ := g5aDest(t, partial)
 	before := g5aState(t, f.owner)
 	for _, c := range legs {
 		rec := g4Raw(half, c)

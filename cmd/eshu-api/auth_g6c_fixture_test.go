@@ -67,7 +67,8 @@ var g6cTenantAdmin = g2Case{name: "cookie_tenant_admin", apply: cookie("__Host-e
 // rides the same run: no t-xtn identifier reaches a t-active admin and no
 // t-active identifier reaches a t-xtn admin, whatever the query names. The
 // dest core origin counts calls: the reads never reach it, and the
-// flag-off positive control proves the counter fires.
+// flag-off control fails closed locally with 503 backend_unavailable
+// (unconfigured) and zero core contact.
 func TestFixture_AuthG6cDifferential(t *testing.T) {
 	f := newG6cFixture(t)
 	core, calls := failingCore(t)
@@ -117,11 +118,9 @@ func TestFixture_AuthG6cDifferential(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("dest contacted core %d times on the G6c reads, want 0", n)
 	}
-	off := api.NewServer(core.URL, g2FixtureKey)
-	g3Do(t, off.Handler(""), f.owner, "/api/v0/auth/admin/provider-configs", g2Case{name: "control", apply: bearer(g2FixtureKey)})
-	if n := calls.Load(); n != 1 {
-		t.Fatalf("positive control: the flag-off lane did not reach core (total %d)", n)
-	}
+	off := api.NewServer(g2FixtureKey)
+	offAns := g3Do(t, off.Handler(""), f.owner, "/api/v0/auth/admin/provider-configs", g2Case{name: "control", apply: bearer(g2FixtureKey)})
+	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, core, calls)
 }
 
 // TestFixture_AuthG6cNoAuditRows pins ruling section 7: the G6c wiring

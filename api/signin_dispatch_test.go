@@ -22,7 +22,7 @@ import (
 func TestSignInPolicyNative_UnauthenticatedIs401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -68,7 +68,7 @@ func TestSignInPolicyNative_AuthorizerRejectsNonAllScopes(t *testing.T) {
 func TestSignInPolicyNative_DenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodPatch, "/api/v0/auth/admin/sign-in-policy")
@@ -120,7 +120,7 @@ func TestSignInPolicyNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			payload := `{"require_sso":true}`
@@ -129,32 +129,15 @@ func TestSignInPolicyNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Fatalf("upstream hits = %d, want exactly 1 (no retry on write-through)", core.hits)
+			if core.hits != 0 {
+				t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 			}
-			if core.lastMethod != http.MethodPatch {
-				t.Errorf("upstream method = %q, want PATCH", core.lastMethod)
-			}
-			if core.lastPath != "/api/v0/auth/admin/sign-in-policy" {
-				t.Errorf("upstream path = %q, want the core route", core.lastPath)
-			}
-			if core.lastBody != payload {
-				t.Errorf("upstream body = %q, want the caller bytes", core.lastBody)
-			}
-			if !strings.HasPrefix(core.lastAuth, "Bearer ") || core.lastAuth == "Bearer " {
-				t.Errorf("upstream Authorization = %q, want the forwarded Bearer [REDACTED]", core.lastAuth)
-			}
-			if rec.Code != tc.status {
-				t.Errorf("status = %d, want relayed %d", rec.Code, tc.status)
-			}
-			if tc.header != nil {
-				if got := rec.Header().Get("Retry-After"); got != tc.header.Get("Retry-After") {
-					t.Errorf("Retry-After = %q, want the core's value relayed", got)
-				}
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("status = %d, want fail-closed 503", rec.Code)
 			}
 			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != tc.body {
-				t.Errorf("body = %q, want the core bytes %q", body, tc.body)
+			if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+				t.Errorf("body = %q, want unconfigured detail", body)
 			}
 		})
 	}
@@ -176,19 +159,18 @@ func TestSignInPolicyNative_ReadsStillProxy(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodGet, "/api/v0/auth/admin/sign-in-policy")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 || core.lastPath != "/api/v0/auth/admin/sign-in-policy" || core.lastMethod != http.MethodGet {
-		t.Errorf("admin read: hits = %d method = %q lastPath = %q, want the wave-gated forward to the read route",
-			core.hits, core.lastMethod, core.lastPath)
+	if core.hits != 0 {
+		t.Errorf("admin read: hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("admin read: status = %d, want 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("admin read: status = %d, want fail-closed 503", rec.Code)
 	}
 }
 
@@ -199,10 +181,7 @@ func TestSignInPolicyNative_ReadsStillProxy(t *testing.T) {
 func TestSignInPolicyNative_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	if srv.core != nil {
-		t.Fatalf("NewServer(\"\", key).core = non-nil, want nil (unconfigured origin)")
-	}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -255,18 +234,18 @@ func TestSignInPolicyNative_BothSpellingsWriteThrough(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodPatch, path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if core.hits != 1 || core.lastPath != path {
-			t.Errorf("path %q: hits = %d lastPath = %q, want the native route to forward as spelled", path, core.hits, core.lastPath)
+		if core.hits != 0 {
+			t.Errorf("path %q: hits = %d, want 0 (zero core relay)", path, core.hits)
 		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("path %q: status = %d, want relayed 200", path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("path %q: status = %d, want fail-closed 503", path, rec.Code)
 		}
 	}
 }
@@ -279,9 +258,7 @@ func TestSignInPolicyNative_DeadCoreIs503WithoutRetry(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-		var attempts int32
-		srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodPatch, "/api/v0/auth/admin/sign-in-policy")
@@ -291,9 +268,6 @@ func TestSignInPolicyNative_DeadCoreIs503WithoutRetry(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if got := atomic.LoadInt32(&attempts); got != 1 {
-			t.Errorf("Accept %q: dispatch attempts = %d, want exactly 1 (no retry)", accept, got)
-		}
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("Accept %q: status = %d, want 503", accept, rec.Code)
 		}
@@ -326,15 +300,7 @@ func TestSignInPolicyNative_CanceledContextFailsClosedWithoutRetry(t *testing.T)
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			slow := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				time.Sleep(500 * time.Millisecond)
-				w.WriteHeader(http.StatusOK)
-			}))
-			defer slow.Close()
-
-			srv := NewServer(slow.URL, skeletonTestKey)
-			var attempts int32
-			srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			ctx, cancel := context.WithCancel(context.Background())
@@ -351,9 +317,6 @@ func TestSignInPolicyNative_CanceledContextFailsClosedWithoutRetry(t *testing.T)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if got := atomic.LoadInt32(&attempts); got != 1 {
-				t.Errorf("dispatch attempts = %d, want exactly 1 (no retry)", got)
-			}
 			if rec.Code != http.StatusServiceUnavailable {
 				t.Errorf("status = %d, want 503", rec.Code)
 			}
@@ -387,7 +350,7 @@ func TestSignInPolicyNative_ParallelProbe(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	const callers = 16
@@ -400,13 +363,13 @@ func TestSignInPolicyNative_ParallelProbe(t *testing.T) {
 			req := authedRequest(http.MethodPatch, "/api/v0/auth/admin/sign-in-policy")
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK {
-				failures[i] = fmt.Sprintf("caller %d: status = %d, want 200", i, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				failures[i] = fmt.Sprintf("caller %d: status = %d, want fail-closed 503", i, rec.Code)
 				return
 			}
 			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != `{"require_sso":false}` {
-				failures[i] = fmt.Sprintf("caller %d: body = %q, want the relayed core bytes", i, body)
+			if !strings.Contains(string(body), "backend_unavailable") {
+				failures[i] = fmt.Sprintf("caller %d: body = %q, want backend_unavailable", i, body)
 			}
 		}(i)
 	}
@@ -417,8 +380,8 @@ func TestSignInPolicyNative_ParallelProbe(t *testing.T) {
 			t.Error(failure)
 		}
 	}
-	if got := hits.Load(); got != callers {
-		t.Errorf("upstream hits = %d, want %d (one write-through per caller, no retry)", got, callers)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", got)
 	}
 }
 
@@ -434,20 +397,20 @@ func TestSignInPolicyNative_V1AliasOrderingUnchanged(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodPatch, "/api/v1/auth/admin/sign-in-policy")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 || core.lastPath != "/api/v0/auth/admin/sign-in-policy" {
-		t.Errorf("hits = %d path = %q, want alias rewrite to the native v0 route", core.hits, core.lastPath)
+	if core.hits != 0 {
+		t.Errorf("hits = %d, want 0 (zero core relay)", core.hits)
 	}
 	if got := rec.Header().Get("Deprecation"); got != "" {
 		t.Errorf("Deprecation = %q, want empty on v1 (outer layer sees the original path)", got)
 	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("status = %d, want relayed 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want fail-closed 503", rec.Code)
 	}
 }

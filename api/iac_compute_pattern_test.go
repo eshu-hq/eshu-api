@@ -48,7 +48,7 @@ func TestIaCEveryRegisteredPatternReachesItsTerminal(t *testing.T) {
 				method, path, _ := strings.Cut(route, " ")
 				for _, target := range []string{path, path + "/", path + "/extra"} {
 					library := &countingLibrary{body: `{"local":true}`}
-					srv, handler, core, _ := iacServer(t, library, true, true)
+					srv, handler, core := iacServer(t, library, true, true)
 					srv.WithFindingsFlags(tc.flags)
 					body := ""
 					if method == http.MethodPost {
@@ -57,12 +57,12 @@ func TestIaCEveryRegisteredPatternReachesItsTerminal(t *testing.T) {
 					rec := serveIaC(handler, iacRequest{route, method, target, body}, "", nil)
 					wantLocal := (route == iacDeadRoute && tc.flags.IaCDead) || (route != iacDeadRoute && tc.flags.IaC)
 					gotLocal := library.callCount() == 1 && core.hits == 0
-					gotCore := library.callCount() == 0 && core.hits == 1
+					gotLocal503 := rec.Code == http.StatusServiceUnavailable && library.callCount() == 0 && core.hits == 0
 					switch {
 					case wantLocal && !gotLocal:
 						t.Errorf("%s %s: library %d core %d (%d), want the local terminal", method, target, library.callCount(), core.hits, rec.Code)
-					case !wantLocal && !gotCore:
-						t.Errorf("%s %s: library %d core %d (%d), want the forward", method, target, library.callCount(), core.hits, rec.Code)
+					case !wantLocal && !gotLocal503:
+						t.Errorf("%s %s: library %d core %d (%d), want fail-closed 503 without core or library", method, target, library.callCount(), core.hits, rec.Code)
 					}
 					if wantLocal && gotLocal && target == path {
 						flipped++
@@ -82,7 +82,7 @@ func TestIaCEveryRegisteredPatternReachesItsTerminal(t *testing.T) {
 func TestIaCSlashTwinsAnswerTheLibrary404(t *testing.T) {
 	t.Parallel()
 
-	srv, handler, core, _ := iacServer(t, iacSeededMux(t, iacSeed(), &iacGraphFake{}), true, true)
+	srv, handler, core := iacServer(t, iacSeededMux(t, iacSeed(), &iacGraphFake{}), true, true)
 	srv.WithFindingsFlags(FindingsFlags{IaC: true, IaCDead: true})
 	allReqs := append(iacValidRequests(), iacRequest{"dead", http.MethodPost, iacRoutePath(iacDeadRoute), `{"repo_ids":["repository:r1"]}`})
 	for _, in := range allReqs {

@@ -18,7 +18,7 @@ import (
 func TestSuppressionPilot_UnauthenticatedIs401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -64,7 +64,7 @@ func TestSuppressionPilot_AuthorizerRejectsNonAllScopes(t *testing.T) {
 func TestSuppressionPilot_DenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodPost, "/api/v0/supply-chain/impact/suppressions")
@@ -112,7 +112,7 @@ func TestSuppressionPilot_WriteThroughRelaysCoreBytes(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			payload := `{"suppression_id":"s1","justification":"accepted_risk"}`
@@ -121,30 +121,15 @@ func TestSuppressionPilot_WriteThroughRelaysCoreBytes(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Fatalf("upstream hits = %d, want exactly 1 (no retry on write-through)", core.hits)
+			if core.hits != 0 {
+				t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 			}
-			if core.lastMethod != http.MethodPost {
-				t.Errorf("upstream method = %q, want POST", core.lastMethod)
-			}
-			if core.lastPath != "/api/v0/supply-chain/impact/suppressions" {
-				t.Errorf("upstream path = %q, want the core route", core.lastPath)
-			}
-			if core.lastQuery != "dry_run=1" {
-				t.Errorf("upstream query = %q, want dry_run=1", core.lastQuery)
-			}
-			if core.lastBody != payload {
-				t.Errorf("upstream body = %q, want the caller bytes", core.lastBody)
-			}
-			if !strings.HasPrefix(core.lastAuth, "Bearer ") || core.lastAuth == "Bearer " {
-				t.Errorf("upstream Authorization = %q, want the forwarded Bearer key", core.lastAuth)
-			}
-			if rec.Code != tc.status {
-				t.Errorf("status = %d, want relayed %d", rec.Code, tc.status)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("status = %d, want fail-closed 503", rec.Code)
 			}
 			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != tc.body {
-				t.Errorf("body = %q, want the core bytes %q", body, tc.body)
+			if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+				t.Errorf("body = %q, want unconfigured detail", body)
 			}
 		})
 	}
@@ -162,18 +147,18 @@ func TestSuppressionPilot_OtherFamiliesStillProxy(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest("GET", "/api/v0/repositories?limit=1")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 || core.lastPath != "/api/v0/repositories" {
-		t.Errorf("hits = %d path = %q, want generic proxy to repositories", core.hits, core.lastPath)
+	if core.hits != 0 {
+		t.Errorf("hits = %d, want 0 (zero core relay)", core.hits)
 	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("status = %d, want 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want fail-closed 503", rec.Code)
 	}
 }
 
@@ -184,10 +169,7 @@ func TestSuppressionPilot_OtherFamiliesStillProxy(t *testing.T) {
 func TestSuppressionPilot_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	if srv.core != nil {
-		t.Fatalf("NewServer(\"\", key).core = non-nil, want nil (unconfigured origin)")
-	}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -240,18 +222,18 @@ func TestSuppressionPilot_BothSpellingsWriteThrough(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodPost, path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if core.hits != 1 || core.lastPath != path {
-			t.Errorf("path %q: hits = %d lastPath = %q, want the native route to forward as spelled", path, core.hits, core.lastPath)
+		if core.hits != 0 {
+			t.Errorf("path %q: hits = %d, want 0 (zero core relay)", path, core.hits)
 		}
-		if rec.Code != http.StatusCreated {
-			t.Errorf("path %q: status = %d, want relayed 201", path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("path %q: status = %d, want fail-closed 503", path, rec.Code)
 		}
 	}
 }
@@ -262,7 +244,7 @@ func TestSuppressionPilot_BothSpellingsWriteThrough(t *testing.T) {
 func TestSuppressionPilot_DeadCoreIs503WithoutRetryAfter(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -298,20 +280,20 @@ func TestSuppressionPilot_V1AliasOrderingUnchanged(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodPost, "/api/v1/supply-chain/impact/suppressions")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 || core.lastPath != "/api/v0/supply-chain/impact/suppressions" {
-		t.Errorf("hits = %d path = %q, want alias rewrite to the native v0 route", core.hits, core.lastPath)
+	if core.hits != 0 {
+		t.Errorf("hits = %d, want 0 (zero core relay)", core.hits)
 	}
 	if got := rec.Header().Get("Deprecation"); got != "" {
 		t.Errorf("Deprecation = %q, want empty on v1 (outer layer sees the original path)", got)
 	}
-	if rec.Code != http.StatusCreated {
-		t.Errorf("status = %d, want relayed 201", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want fail-closed 503", rec.Code)
 	}
 }

@@ -27,7 +27,7 @@ const ackPayload = `{"collector_kind":"security_alert","instance_id":"i1","scope
 func TestTerminalFailureNative_UnauthenticatedIs401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -73,7 +73,7 @@ func TestTerminalFailureNative_AuthorizerRejectsNonAllScopes(t *testing.T) {
 func TestTerminalFailureNative_DenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodPost, "/api/v0/admin/collector-failures/acknowledge")
@@ -134,7 +134,7 @@ func TestTerminalFailureNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := authedRequest(http.MethodPost, "/api/v0/admin/collector-failures/acknowledge?probe=1")
@@ -142,36 +142,18 @@ func TestTerminalFailureNative_WriteThroughRelaysCoreBytes(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Fatalf("upstream hits = %d, want exactly 1 (no retry on write-through)", core.hits)
+			if core.hits != 0 {
+				t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 			}
-			if core.lastMethod != http.MethodPost {
-				t.Errorf("upstream method = %q, want POST", core.lastMethod)
-			}
-			if core.lastPath != "/api/v0/admin/collector-failures/acknowledge" {
-				t.Errorf("upstream path = %q, want the core route", core.lastPath)
-			}
-			if core.lastQuery != "probe=1" {
-				t.Errorf("upstream query = %q, want the caller query forwarded", core.lastQuery)
-			}
-			if core.lastBody != ackPayload {
-				t.Errorf("upstream body = %q, want the caller bytes", core.lastBody)
-			}
-			if !strings.HasPrefix(core.lastAuth, "Bearer ") || core.lastAuth == "Bearer " {
-				t.Errorf("upstream Authorization = %q, want the forwarded Bearer key", core.lastAuth)
-			}
-			if rec.Code != tc.status {
-				t.Errorf("status = %d, want relayed %d", rec.Code, tc.status)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("status = %d, want fail-closed 503", rec.Code)
 			}
 			if got := rec.Header().Get("Retry-After"); got != "" {
-				t.Errorf("Retry-After = %q, want absent (dest never invents the retry signal)", got)
+				t.Errorf("Retry-After = %q, want absent", got)
 			}
 			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != tc.body {
-				t.Errorf("body = %q, want the core bytes %q", body, tc.body)
-			}
-			if !strings.Contains(string(body), tc.want) {
-				t.Errorf("body = %q, want marker %q", body, tc.want)
+			if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+				t.Errorf("body = %q, want unconfigured detail", body)
 			}
 		})
 	}
@@ -196,21 +178,21 @@ func TestTerminalFailureNative_D3ReadsForwardIntact(t *testing.T) {
 		defer upstream.Close()
 
 		tel := NewTelemetry(nil)
-		srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+		srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodPost, path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if core.hits != 1 || core.lastPath != path {
-			t.Errorf("path %s: hits = %d lastPath = %q, want the terminated read forwarded once untouched", path, core.hits, core.lastPath)
+		if core.hits != 0 {
+			t.Errorf("path %s: hits = %d, want 0 (zero core relay)", path, core.hits)
 		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("path %s: status = %d, want 200", path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("path %s: status = %d, want fail-closed 503", path, rec.Code)
 		}
-		if got := tel.snapshot().dispatches["terminal_failure"][viaNative][outcomeCoreOK]; got != 1 {
-			t.Errorf("path %s: terminal_failure native core_ok = %d, want 1 (D3 terminated lane)", path, got)
+		if got := tel.snapshot().dispatches["terminal_failure"][viaNative][outcomeLocal503]; got != 1 {
+			t.Errorf("path %s: terminal_failure native local_503 = %d, want 1", path, got)
 		}
 	}
 }
@@ -222,10 +204,7 @@ func TestTerminalFailureNative_D3ReadsForwardIntact(t *testing.T) {
 func TestTerminalFailureNative_UnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	if srv.core != nil {
-		t.Fatalf("NewServer(\"\", key).core = non-nil, want nil (unconfigured origin)")
-	}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -278,18 +257,18 @@ func TestTerminalFailureNative_BothSpellingsWriteThrough(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodPost, path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if core.hits != 1 || core.lastPath != path {
-			t.Errorf("path %q: hits = %d lastPath = %q, want the native route to forward as spelled", path, core.hits, core.lastPath)
+		if core.hits != 0 {
+			t.Errorf("path %q: hits = %d, want 0 (zero core relay)", path, core.hits)
 		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("path %q: status = %d, want relayed 200", path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("path %q: status = %d, want fail-closed 503", path, rec.Code)
 		}
 	}
 }
@@ -302,9 +281,7 @@ func TestTerminalFailureNative_DeadCoreIs503WithoutRetry(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-		var attempts int32
-		srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodPost, "/api/v0/admin/collector-failures/acknowledge")
@@ -314,9 +291,6 @@ func TestTerminalFailureNative_DeadCoreIs503WithoutRetry(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if got := atomic.LoadInt32(&attempts); got != 1 {
-			t.Errorf("Accept %q: dispatch attempts = %d, want exactly 1 (no retry)", accept, got)
-		}
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("Accept %q: status = %d, want 503", accept, rec.Code)
 		}
@@ -349,15 +323,7 @@ func TestTerminalFailureNative_CanceledContextFailsClosedWithoutRetry(t *testing
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			slow := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				time.Sleep(500 * time.Millisecond)
-				w.WriteHeader(http.StatusOK)
-			}))
-			defer slow.Close()
-
-			srv := NewServer(slow.URL, skeletonTestKey)
-			var attempts int32
-			srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			ctx, cancel := context.WithCancel(context.Background())
@@ -374,9 +340,6 @@ func TestTerminalFailureNative_CanceledContextFailsClosedWithoutRetry(t *testing
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if got := atomic.LoadInt32(&attempts); got != 1 {
-				t.Errorf("dispatch attempts = %d, want exactly 1 (no retry)", got)
-			}
 			if rec.Code != http.StatusServiceUnavailable {
 				t.Errorf("status = %d, want 503", rec.Code)
 			}
@@ -411,7 +374,7 @@ func TestTerminalFailureNative_ParallelProbe(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	const callers = 16
@@ -426,13 +389,13 @@ func TestTerminalFailureNative_ParallelProbe(t *testing.T) {
 				fmt.Sprintf(`{"collector_kind":"security_alert","instance_id":"i1","scope_id":"s%d","reason":"known outage","idempotency_key":"parallel-%d"}`, i, i)))
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK {
-				failures[i] = fmt.Sprintf("caller %d: status = %d, want 200", i, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				failures[i] = fmt.Sprintf("caller %d: status = %d, want fail-closed 503", i, rec.Code)
 				return
 			}
 			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != `{"status":"acknowledged"}` {
-				failures[i] = fmt.Sprintf("caller %d: body = %q, want the relayed core bytes", i, body)
+			if !strings.Contains(string(body), "backend_unavailable") {
+				failures[i] = fmt.Sprintf("caller %d: body = %q, want backend_unavailable", i, body)
 			}
 		}(i)
 	}
@@ -443,8 +406,8 @@ func TestTerminalFailureNative_ParallelProbe(t *testing.T) {
 			t.Error(failure)
 		}
 	}
-	if got := hits.Load(); got != callers {
-		t.Errorf("upstream hits = %d, want %d (one write-through per caller, no retry)", got, callers)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", got)
 	}
 }
 
@@ -460,20 +423,20 @@ func TestTerminalFailureNative_V1AliasOrderingUnchanged(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodPost, "/api/v1/admin/collector-failures/acknowledge")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 || core.lastPath != "/api/v0/admin/collector-failures/acknowledge" {
-		t.Errorf("hits = %d path = %q, want alias rewrite to the native v0 route", core.hits, core.lastPath)
+	if core.hits != 0 {
+		t.Errorf("hits = %d, want 0 (zero core relay)", core.hits)
 	}
 	if got := rec.Header().Get("Deprecation"); got != "" {
 		t.Errorf("Deprecation = %q, want empty on v1 (outer layer sees the original path)", got)
 	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("status = %d, want relayed 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("status = %d, want fail-closed 503", rec.Code)
 	}
 }

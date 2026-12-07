@@ -39,19 +39,18 @@ func TestIaCNative_BothSpellingsForwardAsSpelled(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodPost, spelling)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if core.hits != 1 || core.lastPath != spelling {
-			t.Errorf("%q: hits = %d lastPath = %q, want the native route to forward as spelled",
-				spelling, core.hits, core.lastPath)
+		if core.hits != 0 {
+			t.Errorf("hits = %d, want 0 (zero core relay)", core.hits)
 		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("%q: status = %d, want relayed 200", spelling, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want fail-closed 503", rec.Code)
 		}
 	}
 }
@@ -65,9 +64,7 @@ func TestIaCNative_DeadCoreIs503WithoutRetry(t *testing.T) {
 
 	for _, tc := range iacNativeCases {
 		for _, accept := range []string{EnvelopeMIME, "application/json"} {
-			srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-			var attempts int32
-			srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := authedRequest(http.MethodPost, iacRoutePath(tc.route))
@@ -75,9 +72,6 @@ func TestIaCNative_DeadCoreIs503WithoutRetry(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if got := atomic.LoadInt32(&attempts); got != 1 {
-				t.Errorf("%s Accept %q: dispatch attempts = %d, want exactly 1 (no retry)", tc.name, accept, got)
-			}
 			if rec.Code != http.StatusServiceUnavailable {
 				t.Errorf("%s Accept %q: status = %d, want 503", tc.name, accept, rec.Code)
 			}
@@ -110,15 +104,7 @@ func TestIaCNative_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			slow := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				time.Sleep(500 * time.Millisecond)
-				w.WriteHeader(http.StatusOK)
-			}))
-			defer slow.Close()
-
-			srv := NewServer(slow.URL, skeletonTestKey)
-			var attempts int32
-			srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			ctx, cancel := context.WithCancel(context.Background())
@@ -135,9 +121,6 @@ func TestIaCNative_CanceledContextFailsClosedWithoutRetry(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if got := atomic.LoadInt32(&attempts); got != 1 {
-				t.Errorf("dispatch attempts = %d, want exactly 1 (no retry)", got)
-			}
 			if rec.Code != http.StatusServiceUnavailable {
 				t.Errorf("status = %d, want 503", rec.Code)
 			}
@@ -168,7 +151,7 @@ func TestIaCNative_ParallelProbe(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	paths := []string{
@@ -188,7 +171,7 @@ func TestIaCNative_ParallelProbe(t *testing.T) {
 			req := authedRequest(http.MethodPost, paths[i%len(paths)])
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK {
+			if rec.Code != http.StatusServiceUnavailable {
 				failures[i] = paths[i%len(paths)]
 			}
 		}(i)
@@ -200,7 +183,7 @@ func TestIaCNative_ParallelProbe(t *testing.T) {
 			t.Errorf("caller %d %q: non-200 answer", i, path)
 		}
 	}
-	if got := hits.Load(); got != callers {
-		t.Errorf("upstream hits = %d, want %d (one forward per caller)", got, callers)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", got)
 	}
 }

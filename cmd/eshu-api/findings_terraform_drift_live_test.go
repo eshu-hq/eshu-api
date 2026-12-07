@@ -41,7 +41,7 @@ func TestTerraformDriftFindingsLive(t *testing.T) {
 
 	// Real boot with ONLY ESHU_API_TERRAFORM_DRIFT_COMPUTE=1, NO Neo4j,
 	// and an unreachable core origin so any accidental forward fails.
-	bOn, logsOn := bootRetireLane(t, "http://127.0.0.1:1", tdLiveEnv(true, documentationLiveRoleDSN(db, role, "UTC")))
+	bOn, logsOn := bootRetireLane(t, tdLiveEnv(true, documentationLiveRoleDSN(db, role, "UTC")))
 	for _, want := range []string{`"findings schema probe passed"`, `"db_ready":true`, `"graph_ready":false`} {
 		if !strings.Contains(logsOn.String(), want) {
 			t.Fatalf("boot logs missing %s:\n%s", want, logsOn.String())
@@ -59,8 +59,8 @@ func TestTerraformDriftFindingsLive(t *testing.T) {
 		}))
 		t.Cleanup(coreSrv.Close)
 
-		bOff, _ := bootRetireLane(t, coreSrv.URL, tdLiveEnv(false, documentationLiveRoleDSN(db, role, "UTC")))
-		bPaired, _ := bootRetireLane(t, coreSrv.URL, tdLiveEnv(true, documentationLiveRoleDSN(db, role, "UTC")))
+		bOff, _ := bootRetireLane(t, tdLiveEnv(false, documentationLiveRoleDSN(db, role, "UTC")))
+		bPaired, _ := bootRetireLane(t, tdLiveEnv(true, documentationLiveRoleDSN(db, role, "UTC")))
 
 		cases := tdLiveCases()
 		cases = append(cases, tdLiveCase{
@@ -92,26 +92,27 @@ func TestTerraformDriftFindingsLive(t *testing.T) {
 					}
 				}
 
-				// 2. Flag OFF forward vs Flag ON paired over same core server.
+				// 2. Flag OFF fails closed locally vs Flag ON standalone with 0 core hits.
 				before := coreHits.Load()
 				off := tdLivePost(bOff.handler, tc.path, tc.body, accept, nil, nil)
-				if coreHits.Load() != before+1 {
-					t.Fatalf("%s accept=%q flag-OFF hits=%d, want +1", tc.name, accept, coreHits.Load()-before)
+				if coreHits.Load() != before || off.code != http.StatusServiceUnavailable || !strings.Contains(off.body, "unconfigured") {
+					t.Fatalf("%s accept=%q flag-OFF = (%d %q, hits=%d), want fail-closed 503 unconfigured / 0 hits",
+						tc.name, accept, off.code, off.body, coreHits.Load()-before)
 				}
 				beforeOn := coreHits.Load()
 				on := tdLivePost(bPaired.handler, tc.path, tc.body, accept, nil, nil)
 				if coreHits.Load() != beforeOn {
 					t.Fatalf("%s accept=%q flag-ON hit core %d times, want 0", tc.name, accept, coreHits.Load()-beforeOn)
 				}
-				if on != off {
-					t.Errorf("%s accept=%q off-vs-on mismatch:\n on  %+v\n off %+v", tc.name, accept, on, off)
+				if on != gotUnreach {
+					t.Errorf("%s accept=%q paired-vs-standalone mismatch:\n paired %+v\n unreach %+v", tc.name, accept, on, gotUnreach)
 				}
 			}
 		}
 	})
 
 	t.Run("timezone parity America/New_York", func(t *testing.T) {
-		bNY, _ := bootRetireLane(t, "http://127.0.0.1:1", tdLiveEnv(true, documentationLiveRoleDSN(db, role, "America/New_York")))
+		bNY, _ := bootRetireLane(t, tdLiveEnv(true, documentationLiveRoleDSN(db, role, "America/New_York")))
 		coreNY := findingsLiveCoreMux(t, db, "America/New_York", nil)
 		body := fmt.Sprintf(`{"scope_id":%q}`, tdLiveMainScope)
 		for _, accept := range []string{"", "application/eshu.envelope+json"} {
@@ -130,7 +131,7 @@ func TestTerraformDriftFindingsLive(t *testing.T) {
 			coreMux.ServeHTTP(w, r)
 		}))
 		t.Cleanup(coreSrv.Close)
-		bRelay, _ := bootRetireLane(t, coreSrv.URL, tdLiveEnv(true, documentationLiveRoleDSN(db, role, "UTC")))
+		bRelay, _ := bootRetireLane(t, tdLiveEnv(true, documentationLiveRoleDSN(db, role, "UTC")))
 		body := fmt.Sprintf(`{"scope_id":%q}`, tdLiveMainScope)
 
 		for _, tc := range []struct {
@@ -156,8 +157,8 @@ func TestTerraformDriftFindingsLive(t *testing.T) {
 		} {
 			before := coreHits.Load()
 			got := tdLivePost(bRelay.handler, tdLivePath, body, "", tc.hdrs, nil)
-			if coreHits.Load() != before+1 || got.code == 0 {
-				t.Fatalf("%s: coreHits %d->%d code=%d, want +1 relay", tc.name, before, coreHits.Load(), got.code)
+			if got.code != http.StatusUnauthorized || coreHits.Load() != before {
+				t.Fatalf("%s: coreHits %d->%d code=%d, want fail-closed 401 / 0 core hits", tc.name, before, coreHits.Load(), got.code)
 			}
 		}
 	})
@@ -186,10 +187,7 @@ func TestTerraformDriftFindingsLive(t *testing.T) {
 	})
 
 	t.Run("missing DSN and short grant probe fail closed 503", func(t *testing.T) {
-		core := screamingCore(t)
-		t.Cleanup(core.Close)
-
-		bNoDSN, logsNoDSN := bootRetireLane(t, core.URL, tdLiveEnv(true, ""))
+		bNoDSN, logsNoDSN := bootRetireLane(t, tdLiveEnv(true, ""))
 		if !strings.Contains(logsNoDSN.String(), `"db_ready":false`) {
 			t.Fatalf("missing DSN logs = %s, want db_ready=false", logsNoDSN.String())
 		}
@@ -200,7 +198,7 @@ func TestTerraformDriftFindingsLive(t *testing.T) {
 
 		short := withoutColumn(findingsread.Grants(), "fact_records", coreserve.AdminMutationPrivilegeSelect, "payload")
 		weakRole := db.createLoginRole(t, "tdw", slices.Concat(short, coreserve.AdminMutationSchemaProbeGrants()))
-		bWeak, logsWeak := bootRetireLane(t, core.URL, tdLiveEnv(true, documentationLiveRoleDSN(db, weakRole, "UTC")))
+		bWeak, logsWeak := bootRetireLane(t, tdLiveEnv(true, documentationLiveRoleDSN(db, weakRole, "UTC")))
 		if !strings.Contains(logsWeak.String(), `"db_ready":false`) {
 			t.Fatalf("short grant logs = %s, want db_ready=false", logsWeak.String())
 		}

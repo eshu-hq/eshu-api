@@ -32,7 +32,7 @@ func BenchmarkRepositoriesCatalogLocalRead(b *testing.B) {
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(b, mux)
 	b.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithCatalogCompute(true).WithRepositoriesGraphReady(true).
 		WithRepositoriesDBReady(true).
 		WithRepositoriesLibrary(&countingLibrary{body: `{"local":true}`})
@@ -55,7 +55,7 @@ func BenchmarkRepositoriesCatalogRelayRead(b *testing.B) {
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(b, mux)
 	b.Cleanup(upstream.Close)
-	handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	if rec := repositoriesCatalogBenchGet(b, handler, path); rec.Code != http.StatusOK || core.hits != 1 {
 		b.Fatalf("warmup relay = %d with %d core hits, want forwarded 200", rec.Code, core.hits)
 	}

@@ -395,12 +395,6 @@ func (s *Server) serveSupplyChainAdvisoryLocalAs(w http.ResponseWriter, r *http.
 // is filed from the answer actually written.
 func (s *Server) serveSupplyChainLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, needsStore bool) {
 	start := time.Now()
-	if s.coreMissingForLocal() {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	family := classifyFamily(r.URL.Path)
 	if !s.unifiedAuth && !authorizeD6SharedKey(allScopes) {
 		if tel := s.telemetry; tel != nil {

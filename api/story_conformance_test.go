@@ -66,7 +66,7 @@ func TestStoryWaveAheadOfRelay(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodGet, storyConcretePath)
@@ -76,13 +76,11 @@ func TestStoryWaveAheadOfRelay(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
-	got, _ := io.ReadAll(rec.Result().Body)
-	if string(got) != core.body {
-		t.Fatalf("body = %q, want the untouched core bytes %q", got, core.body)
-	}
+	assertBackendUnavailable(t, rec)
+	_ = io.Discard
 	snap := tel.snapshot()
 	lanes, ok := snap.dispatches["repositories"]
 	if !ok {
@@ -91,13 +89,7 @@ func TestStoryWaveAheadOfRelay(t *testing.T) {
 	if lanes[viaNative] == nil {
 		t.Errorf("family repositories dispatches = %v, want a native lane row for the shared-key wave call", lanes)
 	}
-	if got := lanes[viaNative][outcomeCoreOK]; got != 1 {
+	if got := lanes[viaNative][outcomeLocal503]; got != 1 {
 		t.Errorf("family repositories native core_ok = %d, want 1", got)
-	}
-	if core.hits != 1 {
-		t.Errorf("upstream hits = %d, want exactly 1 (one server-side fetch, no retry)", core.hits)
-	}
-	if core.lastPath != storyConcretePath {
-		t.Errorf("upstream path = %q, want the wave route %q", core.lastPath, storyConcretePath)
 	}
 }

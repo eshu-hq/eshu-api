@@ -192,7 +192,7 @@ func TestIncidentContextLive(t *testing.T) {
 			t.Setenv(incidentread.DSNEnv, "")
 		}
 		log, logs := jsonBootLog()
-		s := newServer(coreSrv.URL, incidentLiveKey, log)
+		s := newServer(incidentLiveKey, log)
 		b, err := s.build()
 		if err != nil {
 			t.Fatalf("server.build(on=%s): %v\nlogs:\n%s", on, err, logs.String())
@@ -270,15 +270,15 @@ func TestIncidentContextLive(t *testing.T) {
 		}
 	})
 
-	t.Run("flag OFF rollback forwards to core and opens no reader pool", func(t *testing.T) {
+	t.Run("flag OFF rollback fails closed locally and opens no reader pool", func(t *testing.T) {
 		offHandler, offLogs := bootHandler(t, "0")
 		if strings.Contains(offLogs.String(), "incident_read") || strings.Contains(offLogs.String(), `"lane":"incident"`) {
 			t.Fatalf("flag OFF initialized incident lane:\n%s", offLogs.String())
 		}
 		before := coreHits.Load()
 		rec := serveReq(offHandler, "/api/v0/incidents/PLIVE123/context", "Bearer "+incidentLiveKey, "")
-		if rec.Code != http.StatusOK || coreHits.Load() != before+1 {
-			t.Fatalf("flag OFF = (%d, core=%d->%d), want 200/+1", rec.Code, before, coreHits.Load())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") || coreHits.Load() != before {
+			t.Fatalf("flag OFF = (%d %s, core=%d->%d), want fail-closed 503 unconfigured / 0", rec.Code, rec.Body.String(), before, coreHits.Load())
 		}
 	})
 

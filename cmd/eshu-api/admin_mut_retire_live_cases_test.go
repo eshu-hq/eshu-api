@@ -42,11 +42,9 @@ func requireRetireLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeR
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			seed := db.seed(t, "f"+string(rune('a'+i)), 3)
 			before := db.auditReasons(t)
-			b, logs := bootRetireLane(t, core.URL, retireLaneEnv(tc.writerDSN, tc.auditDSN))
+			b, logs := bootRetireLane(t, retireLaneEnv(tc.writerDSN, tc.auditDSN))
 			body := `{"collector_kind":"git","collector_instance_id":"` + seed.gitInstance + `"}`
 			code, answer := retirePost(b.handler, retirePath, "key", body)
 			if code != http.StatusServiceUnavailable || !strings.Contains(answer, `"reason":"unconfigured"`) {
@@ -64,10 +62,8 @@ func requireRetireLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeR
 		})
 	}
 	t.Run("shared login refuses the boot", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
 		same := db.roleDSN(writer, "auto")
-		if _, _, err := tryBootRetireLane(t, core.URL, retireLaneEnv(same, same)); err == nil ||
+		if _, _, err := tryBootRetireLane(t, retireLaneEnv(same, same)); err == nil ||
 			!strings.Contains(err.Error(), "share a login identity") || strings.Contains(err.Error(), writer.password) {
 			t.Fatalf("build() error = %v, want a login identity refusal without the DSN", err)
 		}
@@ -86,13 +82,11 @@ func requireRetireLaneContention(t *testing.T, db *retireLiveDB, writer, audit l
 		items          = 250
 		clientsPerBoot = 4
 	)
-	core := screamingCore(t)
-	defer core.Close()
 	env := retireLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
 	env[retireWriterMaxConnsEnv] = "4"
 	env[retireAuditMaxConnsEnv] = "4"
-	replicaA, _ := bootRetireLane(t, core.URL, env)
-	replicaB, _ := bootRetireLane(t, core.URL, env)
+	replicaA, _ := bootRetireLane(t, env)
+	replicaB, _ := bootRetireLane(t, env)
 	seed := db.seed(t, "c", items)
 	before := db.auditReasons(t)
 	deadlocksBefore := db.deadlocks(t)

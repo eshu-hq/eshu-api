@@ -155,7 +155,7 @@ func codeStructureInventoryScriptedHandler(t *testing.T, queryErr error) (http.H
 // over handler, a live stub core, and a counting transport,
 // returning the production handler. A nil handler leaves the lane
 // unconfigured.
-func codeStructureInventoryServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func codeStructureInventoryServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -165,12 +165,11 @@ func codeStructureInventoryServer(t *testing.T, handler http.Handler, tel *Telem
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeStructureInventoryCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeStructureInventoryCompute(true)
 	if handler != nil {
 		srv.WithCodeStructureInventoryHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // codeStructureInventoryRequest builds one shared-key POST. The v1
@@ -277,7 +276,7 @@ func TestCodeStructureInventoryOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeStructureInventoryScriptedHandler(t, nil)
-	_, production, core, counter := codeStructureInventoryServer(t, handler, nil)
+	_, production, core := codeStructureInventoryServer(t, handler, nil)
 	for _, tc := range []struct {
 		target, body, accept string
 	}{
@@ -302,7 +301,6 @@ func TestCodeStructureInventoryOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "structure-inventory ON success")
 
 	slash := serveCodeStructureInventory(production, codeStructureInventoryPath+"/", codeStructureInventoryCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
@@ -319,25 +317,22 @@ func TestCodeStructureInventoryOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeStructureInventoryScriptedHandler(t, nil)
-	srv, production, core, counter := codeStructureInventoryServer(t, handler, nil)
+	srv, production, core := codeStructureInventoryServer(t, handler, nil)
 	srv.WithCodeStructureInventoryCompute(false)
 
 	off := serveCodeStructureInventory(production, codeStructureInventoryPath, codeStructureInventoryCanonicalBody, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || db.queries.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, statements %d; want 1, 1, 0", core.hits, counter.Calls(), db.queries.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeStructureInventoryCompute(true)
-	if on := serveCodeStructureInventory(production, codeStructureInventoryPath, codeStructureInventoryCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveCodeStructureInventory(production, codeStructureInventoryPath, codeStructureInventoryCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeStructureInventoryCompute(false)
 	back := serveCodeStructureInventory(production, codeStructureInventoryPath, codeStructureInventoryCanonicalBody, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || db.queries.Load() != 1 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
 	}
 }
@@ -349,7 +344,7 @@ func TestCodeStructureInventoryOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeStructureInventoryOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := codeStructureInventoryServer(t, nil, nil)
+	_, production, core := codeStructureInventoryServer(t, nil, nil)
 	rec := serveCodeStructureInventory(production, codeStructureInventoryPath, codeStructureInventoryCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -367,7 +362,7 @@ func TestCodeStructureInventoryOnUnconfiguredFailsClosed(t *testing.T) {
 		}
 		return mux
 	}()
-	_, production2, core2, _ := codeStructureInventoryServer(t, emptyDeps, nil)
+	_, production2, core2 := codeStructureInventoryServer(t, emptyDeps, nil)
 	rec = serveCodeStructureInventory(production2, codeStructureInventoryPath, codeStructureInventoryCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"structural inventory content index is unavailable"`) || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("nil reader = %d %q Retry-After %q, want core's permanent 503", rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
@@ -385,7 +380,7 @@ func TestCodeStructureInventoryWaveTerminalSelector(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeStructureInventoryScriptedHandler(t, nil)
-	srv, _, core, _ := codeStructureInventoryServer(t, handler, nil)
+	srv, _, core := codeStructureInventoryServer(t, handler, nil)
 	foundInventory, foundTopics := false, false
 	for _, entry := range codeInvestigationWave {
 		body := codeStructureInventoryCanonicalBody
@@ -406,12 +401,8 @@ func TestCodeStructureInventoryWaveTerminalSelector(t *testing.T) {
 		if entry.Path == codeInvestigationTopicsPath {
 			foundTopics = true
 		}
-		if local {
-			t.Errorf("%s %s: answered locally, want the core forward", entry.Method, entry.Path)
-			continue
-		}
-		if core.hits != before+1 || rec.Body.String() != core.body {
-			t.Errorf("%s %s: core hits +%d body %q, want the relayed core bytes", entry.Method, entry.Path, core.hits-before, rec.Body.String())
+		if !local || rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s %s: %d (core hits +%d), want fail-closed local 503", entry.Method, entry.Path, rec.Code, core.hits-before)
 		}
 	}
 	if !foundInventory || !foundTopics {
@@ -438,7 +429,7 @@ func TestCodeStructureInventoryOnCoreOrder(t *testing.T) {
 		{"missing scope filter", `{}`},
 	} {
 		handler, _ := codeStructureInventoryScriptedHandler(t, nil)
-		_, production, core, counter := codeStructureInventoryServer(t, handler, nil)
+		_, production, core := codeStructureInventoryServer(t, handler, nil)
 		want := codeStructureInventoryReferenceAnswer(t, tc.body, "", nil)
 		rec := serveCodeStructureInventory(production, codeStructureInventoryPath, tc.body, "")
 		if rec.Code != http.StatusBadRequest || rec.Body.String() != want.Body.String() {
@@ -450,6 +441,5 @@ func TestCodeStructureInventoryOnCoreOrder(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core hits %d, want 0", tc.name, core.hits)
 		}
-		counter.AssertZero(t, tc.name)
 	}
 }

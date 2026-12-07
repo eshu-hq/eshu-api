@@ -192,9 +192,7 @@ VALUES ($1, $2, $3, 'global', $4, $5, $6, $6)`, row.id, row.typ, row.actor, row.
 // with zero core contact (screamingCore).
 func requireStatusSnapshotMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, inputs []statusSnapshotLiveInput, gates map[string]string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
+	b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), gates))
 	if !strings.Contains(logs.String(), `"msg":"status compute lane wired","flag":"ESHU_API_STATUS_COMPUTE","store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
@@ -237,8 +235,7 @@ func requireStatusSnapshotColumnDrops(t *testing.T, db *retireLiveDB, manifest, 
 	for _, drop := range drops {
 		short := withoutColumn(manifest, drop.table, coreserve.AdminMutationPrivilegeSelect, drop.column)
 		weak := db.createLoginRole(t, "ssw", slices.Concat(short, probeRows))
-		core := screamingCore(t)
-		b, logs := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(weak, "auto"), nil))
+		b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(weak, "auto"), nil))
 		if strings.Contains(logs.String(), `"msg":"status compute lane wired","flag":"ESHU_API_STATUS_COMPUTE","store_ready":true`) {
 			t.Errorf("drop %s.%s: lane wired store-ready; logs:\n%s", drop.table, drop.column, logs.String())
 		}
@@ -252,7 +249,6 @@ func requireStatusSnapshotColumnDrops(t *testing.T, db *retireLiveDB, manifest, 
 		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "queue_outstanding") {
 			t.Errorf("drop %s.%s: list = %d %q, want the static 200", drop.table, drop.column, rec.Code, rec.Body.String())
 		}
-		core.Close()
 	}
 }
 
@@ -264,9 +260,7 @@ func requireStatusSnapshotColumnDrops(t *testing.T, db *retireLiveDB, manifest, 
 // a relay. The grant is restored on return.
 func requireStatusSnapshotRevokedAfterBoot(t *testing.T, db *retireLiveDB, reader liveRole, table, column, target string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
+	b, logs := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
 	if !strings.Contains(logs.String(), `"store_ready":true`) {
 		t.Fatalf("lane not store-ready; logs:\n%s", logs.String())
 	}
@@ -283,9 +277,7 @@ func requireStatusSnapshotRevokedAfterBoot(t *testing.T, db *retireLiveDB, reade
 // never 500, and the static list keeps its 200.
 func requireStatusSnapshotDeadDSN(t *testing.T, targets []string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, _ := bootRetireLane(t, core.URL, statusLiveEnv("postgres://status_role:pw@127.0.0.1:1/eshu?sslmode=disable", nil))
+	b, _ := bootRetireLane(t, statusLiveEnv("postgres://status_role:pw@127.0.0.1:1/eshu?sslmode=disable", nil))
 	for _, target := range targets {
 		rec := bootScannerIdentical(b.handler, "key", target, "")
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "status compute is not configured") {
@@ -312,14 +304,14 @@ func requireStatusSnapshotOffRollback(t *testing.T, db *retireLiveDB, reader liv
 	defer core.Close()
 	env := statusLiveEnv(db.roleDSN(reader, "auto"), nil)
 	env[api.StatusComputeEnvVar] = ""
-	b, _ := bootRetireLane(t, core.URL, env)
+	b, _ := bootRetireLane(t, env)
 	if b.statusReader.db != nil || slices.Contains(closerNames(b), statusReadPoolCloser) {
 		t.Fatal("flag off opened the reader pool")
 	}
-	for i, target := range targets {
+	for _, target := range targets {
 		got := bootScannerIdentical(b.handler, "key", target, "")
-		if got.Code != http.StatusOK || got.Body.String() != `{"relayed":true}` || coreHits.Load() != int64(i+1) {
-			t.Errorf("OFF %s = %d %s hits %d", target, got.Code, got.Body.String(), coreHits.Load())
+		if got.Code != http.StatusServiceUnavailable || !strings.Contains(got.Body.String(), "unconfigured") || coreHits.Load() != 0 {
+			t.Errorf("OFF %s = %d %s hits %d, want fail-closed 503 unconfigured / 0", target, got.Code, got.Body.String(), coreHits.Load())
 		}
 	}
 }

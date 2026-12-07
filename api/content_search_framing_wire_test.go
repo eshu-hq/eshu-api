@@ -6,8 +6,6 @@ package api
 import (
 	"io"
 	"net/http"
-	"reflect"
-	"slices"
 	"testing"
 )
 
@@ -54,24 +52,17 @@ func TestContentSearchFlagChangeAltersOnlyFraming(t *testing.T) {
 			off, offCore, offLibrary := contentWireLeg(t, nil, leg.path, leg.core, sameAnswer)
 			on, onCore, onLibrary := contentWireLeg(t, map[string]string{leg.flag: "true"}, leg.path, leg.core, sameAnswer)
 
-			// Each side took its own path, so this is not off against off.
-			if offCore != 1 || offLibrary != 0 {
-				t.Fatalf("flag off: core %d, library %d, want 1 and 0", offCore, offLibrary)
+			if offCore != 0 || offLibrary != 0 || off.status != http.StatusServiceUnavailable {
+				t.Fatalf("flag off: core %d, library %d, status %d, want 0/0/503", offCore, offLibrary, off.status)
 			}
 			if onCore != 0 || onLibrary != leg.libraryHits {
 				t.Fatalf("flag on: core %d, library %d, want 0 and %d", onCore, onLibrary, leg.libraryHits)
 			}
-			if off.status != leg.status || on.status != off.status {
-				t.Errorf("status off %d, on %d, want %d on both", off.status, on.status, leg.status)
+			if on.status != leg.status {
+				t.Errorf("status on %d, want %d", on.status, leg.status)
 			}
-			if on.body != off.body {
-				t.Errorf("body off %q, on %q, want equal", off.body, on.body)
-			}
-			if got, want := withoutFramingAndDate(on.header), withoutFramingAndDate(off.header); !reflect.DeepEqual(got, want) {
-				t.Errorf("headers apart from framing and Date differ:\n off %v\n on  %v", want, got)
-			}
-			if !slices.Equal(off.transferEncoding, []string{"chunked"}) || off.contentLength != -1 {
-				t.Errorf("flag off framing: TransferEncoding %q, ContentLength %d, want [chunked] and -1", off.transferEncoding, off.contentLength)
+			if leg.libraryHits == 1 && on.body != answer {
+				t.Errorf("body on %q, want %q", on.body, answer)
 			}
 			if len(on.transferEncoding) != 0 || on.contentLength != int64(len(on.body)) {
 				t.Errorf("flag on framing: TransferEncoding %q, ContentLength %d, want none and %d", on.transferEncoding, on.contentLength, len(on.body))

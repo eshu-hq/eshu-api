@@ -50,9 +50,7 @@ func g7bOIDCConfigFile(t *testing.T) string {
 // line names auth-G7b, no other G6/G7 class mux is built, and every G7b
 // route is answered by the library, never the G1 local 503 or the relay.
 func TestAuthG7bBootMountsTheLibrary(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	srv, lib, logs, err := g2Apply(t, core.URL, g2BootEnv(t, nil), g7bTestPools(t, true, true, true))
+	srv, lib, logs, err := g2Apply(t, g2BootEnv(t, nil), g7bTestPools(t, true, true, true))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith() = %v", err)
 	}
@@ -84,10 +82,8 @@ func TestAuthG7bBootMountsTheLibrary(t *testing.T) {
 // variables, the wave wirings parse them), where the pre-flip boot
 // refused. No fetch happens at boot: the issuer host does not resolve.
 func TestAuthG7bBootMountsWithLiveIdP(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
 	extra := map[string]string{"ESHU_AUTH_OIDC_CONFIG_FILE": g7bOIDCConfigFile(t)}
-	_, lib, logs, err := g2ApplyKey(t, core.URL, "key", g2BootEnv(t, extra), g7bTestPools(t, true, true, true))
+	_, lib, logs, err := g2ApplyKey(t, "key", g2BootEnv(t, extra), g7bTestPools(t, true, true, true))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith() = %v, want the live mount", err)
 	}
@@ -153,13 +149,11 @@ func TestAuthG7bBootFailsFastWhenLiveIdPAndPreconditionAbsent(t *testing.T) {
 			if tc.override {
 				overrideG7bLoginClient(t, tc.client, tc.clientErr)
 			}
-			core := screamingCore(t)
-			defer core.Close()
 			var pools *authwrite.Pools
 			if tc.session || tc.audit || tc.oauth {
 				pools = g7bTestPools(t, tc.session, tc.audit, tc.oauth)
 			}
-			_, lib, logs, err := g2ApplyKey(t, core.URL, tc.key, g2BootEnv(t, live(t)), pools)
+			_, lib, logs, err := g2ApplyKey(t, tc.key, g2BootEnv(t, live(t)), pools)
 			if err == nil {
 				t.Fatal("applyAuthComputeWith() = nil, want the fail-fast refusal")
 			}
@@ -200,9 +194,7 @@ func TestAuthG7bBootRefusesWithoutGuardWhenNotLive(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			overrideG7bLoginClient(t, tc.client, tc.err)
-			core := screamingCore(t)
-			defer core.Close()
-			srv, lib, logs, err := g2Apply(t, core.URL, g2BootEnv(t, nil), g7bTestPools(t, true, true, true))
+			srv, lib, logs, err := g2Apply(t, g2BootEnv(t, nil), g7bTestPools(t, true, true, true))
 			if err != nil {
 				t.Fatalf("applyAuthComputeWith() = %v, want a boot", err)
 			}
@@ -309,7 +301,7 @@ func TestAuthLibraryProbeGetenvHidesOAuthVars(t *testing.T) {
 // pools x nine reasons, all zero), and that the G7b wiring audit
 // decorator shares the one audit counter (two rows, not four).
 func TestAuthG7bBootRegistersPoolStats(t *testing.T) {
-	srv, lib, _, err := g2Apply(t, "https://core:8443", g2BootEnv(t, nil), g7bTestPools(t, true, true, true))
+	srv, lib, _, err := g2Apply(t, g2BootEnv(t, nil), g7bTestPools(t, true, true, true))
 	if err != nil || lib.g7b == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (G7b mounted %v)", err, lib != nil && lib.g7b != nil)
 	}
@@ -337,7 +329,7 @@ func TestAuthG7bBootRegistersPoolStats(t *testing.T) {
 // oauth_login pool), sharing the chain's counter, with an append on an
 // expired request still running on a live bounded context.
 func TestAuthG7bAuditAppendSurvivesExpiredRequest(t *testing.T) {
-	_, lib, _, err := g2Apply(t, "https://core:8443", g2BootEnv(t, nil), g7bTestPools(t, true, true, true))
+	_, lib, _, err := g2Apply(t, g2BootEnv(t, nil), g7bTestPools(t, true, true, true))
 	if err != nil || lib.chain == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (chain %v)", err, lib != nil && lib.chain != nil)
 	}
@@ -399,7 +391,7 @@ func TestBootWiresAuthG7bThroughBuild(t *testing.T) {
 	t.Setenv(authwrite.AuditDSNEnv, g2AuditTestDSN)
 	t.Setenv(authwrite.OAuthLoginDSNEnv, g7bOAuthTestDSN)
 	t.Setenv(oidcBearerAudienceEnv, "")
-	b, err := newServer("https://core:8443", "key", slog.New(slog.DiscardHandler)).build()
+	b, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 	if err != nil {
 		t.Fatalf("build() = %v", err)
 	}

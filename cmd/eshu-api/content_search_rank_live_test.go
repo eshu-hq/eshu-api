@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/eshu-hq/eshu-api/api"
 )
 
 // contentRankRows is the seeded match count: ten past the window.
@@ -96,13 +98,15 @@ func TestContentSearchRankWalkLive(t *testing.T) {
 		cursor, pages := "start", 0
 		for cursor != "" {
 			// Both sides must mint the same cursor (page asserts equal
-			// bodies); then resume it on one side only, alternating.
-			side := sides.off[route]
-			if pages%2 == 1 {
-				side = sides.on[route]
+			// bodies); alternate issuing on reference vs ON standalone.
+			sideHandler := sides.on[route].handler
+			if pages%2 == 0 {
+				sideHandler = coreAPIChain(h.reference, api.DefaultV0Sunset)
 			}
 			agreed := page(cursor, http.StatusOK)
-			alone, _, _ := side.serve(contentLivePost(route, rankBody(cursor)))
+			req := contentLivePost(route, rankBody(cursor))
+			req.Header.Set("X-Correlation-ID", contentDestCorrelationID)
+			alone := contentAnswerOf(serveContentLive(sideHandler, req))
 			if alone.body != agreed.body {
 				t.Fatalf("page %d: %s, want %s", pages, alone.body, agreed.body)
 			}

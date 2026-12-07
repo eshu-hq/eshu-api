@@ -115,9 +115,7 @@ var sbomLiveInputs = []struct {
 
 func requireSBOMMatrix(t *testing.T, db *retireLiveDB, reader liveRole, reference http.Handler, mode string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, mode), nil))
+	b, logs := bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, mode), nil))
 	if !strings.Contains(logs.String(), `"msg":"supply-chain compute lane wired","flag":"ESHU_API_SUPPLY_CHAIN_COMPUTE","store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
@@ -236,8 +234,7 @@ func TestSupplyChainSBOMLive(t *testing.T) {
 		} {
 			short := withoutColumn(manifest, drop.table, coreserve.AdminMutationPrivilegeSelect, drop.column)
 			weak := db.createLoginRole(t, "sbw", slices.Concat(short, probeRows))
-			core := screamingCore(t)
-			b, _ := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(weak, "auto"), nil))
+			b, _ := bootRetireLane(t, supplyLiveEnv(db.roleDSN(weak, "auto"), nil))
 			if rec := bootServeScanner(b.api, "key"); rec.Code != http.StatusOK {
 				t.Errorf("drop %s.%s: scanner = %d, want 200", drop.table, drop.column, rec.Code)
 			}
@@ -246,13 +243,10 @@ func TestSupplyChainSBOMLive(t *testing.T) {
 					t.Errorf("drop %s.%s: %s = %d %q, want local 503 (probe must refuse store-ready)", drop.table, drop.column, target, rec.Code, rec.Body.String())
 				}
 			}
-			core.Close()
 		}
 	})
 	t.Run("grant revoked after boot", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
-		b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), nil))
+		b, logs := bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, "auto"), nil))
 		if !strings.Contains(logs.String(), `"store_ready":true`) {
 			t.Fatalf("lane not store-ready; logs:\n%s", logs.String())
 		}
@@ -276,9 +270,7 @@ func TestSupplyChainSBOMLive(t *testing.T) {
 		}
 	})
 	t.Run("store down", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, supplyLiveEnv("postgres://supply_role:pw@127.0.0.1:1/eshu?sslmode=disable", nil))
+		b, _ := bootRetireLane(t, supplyLiveEnv("postgres://supply_role:pw@127.0.0.1:1/eshu?sslmode=disable", nil))
 		if rec := bootServeScanner(b.api, "key"); rec.Code != http.StatusOK {
 			t.Errorf("scanner dead store = %d, want 200", rec.Code)
 		}
@@ -296,14 +288,14 @@ func TestSupplyChainSBOMLive(t *testing.T) {
 		defer core.Close()
 		env := supplyLiveEnv(db.roleDSN(reader, "auto"), nil)
 		env[api.SupplyChainComputeEnvVar] = ""
-		b, _ := bootRetireLane(t, core.URL, env)
+		b, _ := bootRetireLane(t, env)
 		if b.supplyChainReader.db != nil || slices.Contains(closerNames(b), supplyChainReadPoolCloser) {
 			t.Fatal("flag off opened the reader pool")
 		}
-		for i, target := range sbomTargetsLive() {
+		for _, target := range sbomTargetsLive() {
 			got := bootScannerIdentical(b.handler, "key", target, "")
-			if got.Code != http.StatusOK || got.Body.String() != `{"relayed":true}` || coreHits.Load() != int64(i+1) {
-				t.Errorf("OFF %s = %d %s hits %d", target, got.Code, got.Body.String(), coreHits.Load())
+			if got.Code != http.StatusServiceUnavailable || !strings.Contains(got.Body.String(), "unconfigured") || coreHits.Load() != 0 {
+				t.Errorf("OFF %s = %d %s hits %d, want fail-closed 503 unconfigured / 0", target, got.Code, got.Body.String(), coreHits.Load())
 			}
 		}
 	})

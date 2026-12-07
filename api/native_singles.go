@@ -7,54 +7,54 @@ import (
 	"net/http"
 )
 
-// registerNativeSingles mounts the singleton AllScopes write-through
-// routes: the suppression upsert (pilot), the sign-in-policy PATCH, the
-// retirement trigger, and the terminal-failure acknowledgement. The
-// blocks moved here verbatim from routes to hold the 500-line file cap;
-// behavior is identical and every route still registers ahead of the
-// generic proxy with its trailing-slash twin.
+// registerNativeSingles mounts the singleton AllScopes mutation routes:
+// the suppression upsert, the sign-in-policy PATCH, the retirement trigger,
+// and the terminal-failure acknowledgement. The blocks moved here verbatim
+// from routes to hold the 500-line file cap; behavior is identical and every
+// route registers ahead of the /api/ fallback (dispatch.go) with its
+// trailing-slash twin. Under P8, requireAuthGate rejects unresolved or
+// missing credentials locally with 401, and unconfigured lanes fail closed
+// locally with 503 backend_unavailable (details.reason=unconfigured) and
+// zero outbound core HTTP relay.
 func (s *Server) registerNativeSingles(mux *http.ServeMux) {
-	// Native-dispatch pilot: the suppression upsert has its explicit
-	// per-family route with the AllScopes authorizer. It is registered
-	// ahead of the generic proxy; every other family still crosses the
-	// byte-relay below. The terminal is the L-SUPPRESS flag switch
-	// (api/supplychain_suppression_compute.go): OFF is the pilot
-	// write-through byte-for-byte; ON hands ONLY this route and its
-	// trailing-slash twin to the suppression-only writer library mux
-	// — no other registration resolves to that mux (guard test in
-	// api/supplychain_suppression_compute_test.go).
+	// Native-dispatch suppression upsert: explicit per-family route with
+	// the AllScopes authorizer, registered ahead of the /api/ fallback. The
+	// terminal is the L-SUPPRESS flag switch
+	// (api/supplychain_suppression_compute.go): OFF fails closed locally
+	// with 503 backend_unavailable (details.reason=unconfigured); ON hands
+	// ONLY this route and its trailing-slash twin to the suppression-only
+	// writer library mux — no other registration resolves to that mux (guard
+	// test in api/supplychain_suppression_compute_test.go).
 	mux.Handle(suppressionRoute, s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.serveSuppressionRouted))))
-	// The trailing-slash spelling is the same upsert (core mounts the
-	// exact path and decides; dest keeps both spellings on the native
-	// route so the family is never split across dispatch paths).
+	// Keep both spellings on the native route so the family is never split
+	// across dispatch paths.
 	mux.Handle(suppressionRoute+"/", s.instrumented(viaNative, s.requireAuthGate(http.HandlerFunc(s.serveSuppressionRouted))))
 	// Native dispatch, SignInPolicyMutations (W7 writers): the admin
-	// sign-in policy PATCH terminates natively behind the family
-	// credential-class gate (see api/signin.go): shared-key callers
-	// ride the native write-through with the AllScopes authorizer,
-	// unresolvable credential classes relay explicitly on the relay
-	// lane, and credential-less callers keep the standing 401. The
-	// trailing slash stays on the native route for the same
-	// never-split reason; the family's GETs and every other family
-	// still cross the byte-relay below. The auth-G6 seam
-	// (api/auth_g6_seam.go) returns the gated chain unchanged while the
-	// PATCH is outside the G6 sets.
+	// sign-in policy PATCH registers behind signInPolicyWriterGate
+	// (requireAuthGate, which resolves configured credentials locally and
+	// rejects unresolved/missing credentials locally with 401); when the
+	// local compute lane is unconfigured it fails closed locally with 503
+	// backend_unavailable (details.reason=unconfigured) and zero outbound
+	// core HTTP relay. The trailing slash stays on the native route for the
+	// same never-split reason. The auth-G6 seam (api/auth_g6_seam.go)
+	// returns the gated chain unchanged while the PATCH is outside the G6
+	// sets.
 	gated := s.instrumented(viaNative, s.authG6Seam(signInPolicyRoute, s.signInPolicyWriterGate(http.HandlerFunc(s.signInPolicyWriteThrough))))
 	mux.Handle(signInPolicyRoute, gated)
 	mux.Handle(signInPolicyRoute+"/", gated)
-	// Native dispatch, AdminRetirement (tier C-a): the operator
-	// retirement trigger has its explicit per-family route with the
-	// AllScopes authorizer, ahead of the generic proxy. The trailing
-	// slash stays on the native route for the same never-split reason;
-	// every other family still crosses the byte-relay below.
+	// Native dispatch, AdminRetirement: the operator retirement trigger
+	// registers explicitly with the AllScopes authorizer, ahead of the /api/
+	// fallback. The trailing slash stays on the native route for the same
+	// never-split reason; unconfigured lanes fail closed locally with 503
+	// backend_unavailable (zero outbound core HTTP relay).
 	mux.Handle(retirementRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(retirementRoute, s.retirementWriteThrough))))
 	mux.Handle(retirementRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(retirementRoute, s.retirementWriteThrough))))
-	// Native dispatch, AdminTerminalFailure (tier C-a): the operator
-	// collector-failure acknowledgement POST has its explicit per-family
-	// route with the AllScopes authorizer, ahead of the generic proxy.
-	// The trailing slash stays on the native route for the same
-	// never-split reason; the family's query reads and every other
-	// family still cross the byte-relay below.
+	// Native dispatch, AdminTerminalFailure: the operator collector-failure
+	// acknowledgement POST registers explicitly with the AllScopes
+	// authorizer, ahead of the /api/ fallback. The trailing slash stays on
+	// the native route for the same never-split reason; unconfigured lanes
+	// fail closed locally with 503 backend_unavailable (zero outbound core
+	// HTTP relay).
 	mux.Handle(terminalFailureRoute, s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(terminalFailureRoute, s.terminalFailureWriteThrough))))
 	mux.Handle(terminalFailureRoute+"/", s.instrumented(viaNative, s.requireAuthGate(s.adminMutationTerminal(terminalFailureRoute, s.terminalFailureWriteThrough))))
 }

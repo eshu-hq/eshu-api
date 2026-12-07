@@ -149,7 +149,7 @@ func TestBootFlagOffIgnoresAuthPoolInputs(t *testing.T) {
 	t.Setenv(authwrite.SessionDSNEnv, "not a dsn")
 	t.Setenv(authwrite.SessionMaxConnsEnv, "lots")
 	t.Setenv(authwrite.AuditDSNEnv, g2SentinelDSN)
-	b, err := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
+	b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build()
 	if err != nil {
 		t.Fatalf("build() = %v, want a boot", err)
 	}
@@ -167,7 +167,7 @@ func TestBootAuthPoolsCloseOnLaterFailure(t *testing.T) {
 	t.Setenv(api.AuthComputeEnvVar, "1")
 	t.Setenv(api.BootstrapModeEnvVar, "bogus") // applyAuthCompute refuses after the pools open
 	t.Setenv(authwrite.SessionDSNEnv, g2SentinelDSN)
-	if b, err := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil))).build(); err == nil {
+	if b, err := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil))).build(); err == nil {
 		t.Fatalf("build() = %v, want a boot refusal", b)
 	}
 	if len(*opened) != 1 {

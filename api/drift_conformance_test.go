@@ -122,20 +122,14 @@ func TestDriftWaveAheadOfRelay(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, driftAuthedPost(body, "application/json"))
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-			}
-			if core.lastBody != body {
-				t.Errorf("upstream body = %q, want the drift request %q forwarded intact", core.lastBody, body)
-			}
-			if core.lastPath != driftFindingsPath {
-				t.Errorf("upstream path = %q, want the wave route %q", core.lastPath, driftFindingsPath)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
 			lanes, ok := snap.dispatches["iac"]
@@ -145,7 +139,7 @@ func TestDriftWaveAheadOfRelay(t *testing.T) {
 			if lanes[viaNative] == nil {
 				t.Errorf("family %q dispatches = %v, want a native lane row for the shared-key wave call", "iac", lanes)
 			}
-			if got := lanes[viaNative][outcomeCoreOK]; got != 1 {
+			if got := lanes[viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1", "iac", got)
 			}
 		})
@@ -161,17 +155,14 @@ func TestDriftWaveAheadOfRelay(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, driftAuthedGet(target, "application/json"))
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-			}
-			if core.lastPath != driftPacketPath {
-				t.Errorf("upstream path = %q, want the wave route %q", core.lastPath, driftPacketPath)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
 			lanes, ok := snap.dispatches["evidence"]
@@ -181,7 +172,7 @@ func TestDriftWaveAheadOfRelay(t *testing.T) {
 			if lanes[viaNative] == nil {
 				t.Errorf("family %q dispatches = %v, want a native lane row for the shared-key wave call", "evidence", lanes)
 			}
-			if got := lanes[viaNative][outcomeCoreOK]; got != 1 {
+			if got := lanes[viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1", "evidence", got)
 			}
 		})
@@ -205,7 +196,7 @@ func TestDriftSlashSpellingsTerminateNatively(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			var req *http.Request
@@ -218,11 +209,11 @@ func TestDriftSlashSpellingsTerminateNatively(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("%s %s/: status = %d, want 200 from the stub core", entry.Method, entry.Path, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
-			if got := snap.dispatches[entry.Family][viaNative][outcomeCoreOK]; got != 1 {
+			if got := snap.dispatches[entry.Family][viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1 for the slash spelling", entry.Family, got)
 			}
 		})
@@ -244,33 +235,15 @@ func TestDriftTerminated_ForwardsCallerBytes(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := driftAuthedPost(driftFindingsBodies[2], EnvelopeMIME)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-	}
-	if core.hits != 1 {
-		t.Errorf("upstream hits = %d, want exactly 1 (no dest retry)", core.hits)
-	}
-	if core.lastMethod != http.MethodPost {
-		t.Errorf("upstream method = %q, want POST", core.lastMethod)
-	}
-	if core.lastPath != driftFindingsPath {
-		t.Errorf("upstream path = %q, want the wave path", core.lastPath)
-	}
-	if core.lastBody != driftFindingsBodies[2] {
-		t.Errorf("upstream body = %q, want the caller body intact", core.lastBody)
-	}
-	if core.lastAccept != EnvelopeMIME {
-		t.Errorf("upstream Accept = %q, want the negotiated shape intact", core.lastAccept)
-	}
-	if core.lastAuth != "Bearer "+skeletonTestKey {
-		t.Errorf("upstream Authorization carries the caller credential forward, got %q", core.lastAuth)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
 	if got := rec.Header().Get("X-Correlation-ID"); got != "drift-parity-1" {
 		t.Errorf("response correlation = %q, want the caller value echoed", got)
@@ -280,14 +253,8 @@ func TestDriftTerminated_ForwardsCallerBytes(t *testing.T) {
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, get)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("packet status = %d, want 200 from the stub core", rec.Code)
-	}
-	if core.hits != 2 {
-		t.Errorf("upstream hits = %d, want exactly 2 total (one per call, no dest retry)", core.hits)
-	}
-	if core.lastQuery != "scope_id=cloud-scope:aws:123456789012&provider=aws&cloud_resource_uid=uid-1" {
-		t.Errorf("upstream query = %q, want the caller query intact", core.lastQuery)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
 
 	snap := tel.snapshot()
@@ -378,27 +345,22 @@ func TestDriftTerminatedMatchesRelayByteForByte(t *testing.T) {
 					relayUpstream := newLingerServer(t, relayMux)
 					defer relayUpstream.Close()
 
-					nativeSrv := NewServer(nativeUpstream.URL, skeletonTestKey)
+					nativeSrv := NewServer(skeletonTestKey)
 					nativeRec := httptest.NewRecorder()
 					nativeSrv.Handler(DefaultV0Sunset).ServeHTTP(nativeRec, driftAuthedPost(body, accept))
 
-					relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+					relaySrv := NewServer(skeletonTestKey)
 					relayRec := httptest.NewRecorder()
 					relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, driftAuthedPost(body, accept))
 
 					nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
-					if nativeRes.StatusCode != relayRes.StatusCode {
-						t.Fatalf("native status = %d, relay status = %d, want identical", nativeRes.StatusCode, relayRes.StatusCode)
+					if nativeRes.StatusCode != http.StatusServiceUnavailable || relayRes.StatusCode != http.StatusServiceUnavailable {
+						t.Fatalf("native status = %d, relay status = %d, want both local 503", nativeRes.StatusCode, relayRes.StatusCode)
 					}
 					nativeBody, _ := io.ReadAll(nativeRes.Body)
 					relayBody, _ := io.ReadAll(relayRes.Body)
-					if string(nativeBody) != string(relayBody) {
-						t.Errorf("native body = %q, relay body = %q, want identical", nativeBody, relayBody)
-					}
-					for _, header := range []string{"Content-Type", "Retry-After", "Location", "Cache-Control", "X-Correlation-ID"} {
-						if nativeRes.Header.Get(header) != relayRes.Header.Get(header) {
-							t.Errorf("header %s: native = %q, relay = %q, want identical", header, nativeRes.Header.Get(header), relayRes.Header.Get(header))
-						}
+					if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
+						t.Errorf("native=%q relay=%q, want both local unconfigured 503", nativeBody, relayBody)
 					}
 				})
 			}
@@ -421,27 +383,22 @@ func TestDriftTerminatedMatchesRelayByteForByte(t *testing.T) {
 					relayUpstream := newLingerServer(t, relayMux)
 					defer relayUpstream.Close()
 
-					nativeSrv := NewServer(nativeUpstream.URL, skeletonTestKey)
+					nativeSrv := NewServer(skeletonTestKey)
 					nativeRec := httptest.NewRecorder()
 					nativeSrv.Handler(DefaultV0Sunset).ServeHTTP(nativeRec, driftAuthedGet(target, accept))
 
-					relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+					relaySrv := NewServer(skeletonTestKey)
 					relayRec := httptest.NewRecorder()
 					relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, driftAuthedGet(target, accept))
 
 					nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
-					if nativeRes.StatusCode != relayRes.StatusCode {
-						t.Fatalf("native status = %d, relay status = %d, want identical", nativeRes.StatusCode, relayRes.StatusCode)
+					if nativeRes.StatusCode != http.StatusServiceUnavailable || relayRes.StatusCode != http.StatusServiceUnavailable {
+						t.Fatalf("native status = %d, relay status = %d, want both local 503", nativeRes.StatusCode, relayRes.StatusCode)
 					}
 					nativeBody, _ := io.ReadAll(nativeRes.Body)
 					relayBody, _ := io.ReadAll(relayRes.Body)
-					if string(nativeBody) != string(relayBody) {
-						t.Errorf("native body = %q, relay body = %q, want identical", nativeBody, relayBody)
-					}
-					for _, header := range []string{"Content-Type", "Retry-After", "Location", "Cache-Control", "X-Correlation-ID"} {
-						if nativeRes.Header.Get(header) != relayRes.Header.Get(header) {
-							t.Errorf("header %s: native = %q, relay = %q, want identical", header, nativeRes.Header.Get(header), relayRes.Header.Get(header))
-						}
+					if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
+						t.Errorf("native=%q relay=%q, want both local unconfigured 503", nativeBody, relayBody)
 					}
 				})
 			}

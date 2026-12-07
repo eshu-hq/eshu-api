@@ -213,23 +213,26 @@ func TestStatusClass_ClosedVocabulary(t *testing.T) {
 func TestTelemetry_RequestCountsPerFamily(t *testing.T) {
 	t.Parallel()
 
-	core := &stubCore{status: http.StatusOK, body: `{"ok":true}`}
-	upstream := newLingerServer(t, core.handler())
-	defer upstream.Close()
-
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	okHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	})
+	srv := NewServer(skeletonTestKey).
+		WithCapabilitiesCompute(true).
+		WithCapabilitiesLibrary(okHandler).
+		WithSupplyChainSuppressionCompute(true).
+		WithSupplyChainSuppressionWriteReady(true).
+		WithSupplyChainSuppressionLibrary(okHandler)
 	tel := NewTelemetry(discardLogger())
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, authedRequest("GET", "/api/v0/some/future/route?limit=5"))
-	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, authedRequest("POST", "/api/v0/supply-chain/impact/suppressions"))
+	handler.ServeHTTP(httptest.NewRecorder(), authedRequest("GET", "/api/v0/some/future/route?limit=5"))
+	handler.ServeHTTP(httptest.NewRecorder(), authedRequest("POST", "/api/v0/supply-chain/impact/suppressions"))
 
 	snap := tel.snapshot()
-	if snap.requests["other"]["2xx"] != 1 {
-		t.Errorf("requests[other][2xx] = %d, want 1", snap.requests["other"]["2xx"])
+	if snap.requests["other"]["5xx"] != 1 {
+		t.Errorf("requests[other][5xx] = %d, want 1", snap.requests["other"]["5xx"])
 	}
 	if snap.requests["suppression"]["2xx"] != 1 {
 		t.Errorf("requests[suppression][2xx] = %d, want 1", snap.requests["suppression"]["2xx"])
@@ -237,16 +240,17 @@ func TestTelemetry_RequestCountsPerFamily(t *testing.T) {
 }
 
 // TestTelemetry_StatusClasses pins status-class recording across the
-// gate and the lanes: 401s from the auth gate, core statuses (relayed
-// or terminated), and the local 503 each land in their class row.
+// gate and the lanes: 401s from the auth gate, local handler 4xx,
+// and the local 503 each land in their class row.
 func TestTelemetry_StatusClasses(t *testing.T) {
 	t.Parallel()
 
-	core := &stubCore{status: http.StatusTeapot, body: `{"teapot":true}`}
-	upstream := newLingerServer(t, core.handler())
-	defer upstream.Close()
-
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey).
+		WithCapabilitiesCompute(true).
+		WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusTeapot)
+			_, _ = io.WriteString(w, `{"teapot":true}`)
+		}))
 	tel := NewTelemetry(discardLogger())
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
@@ -254,10 +258,10 @@ func TestTelemetry_StatusClasses(t *testing.T) {
 	unauth := httptest.NewRequest("GET", "/api/v0/capabilities", nil)
 	handler.ServeHTTP(httptest.NewRecorder(), unauth)
 
-	relay := authedRequest("GET", "/api/v0/capabilities")
-	handler.ServeHTTP(httptest.NewRecorder(), relay)
+	authed := authedRequest("GET", "/api/v0/capabilities")
+	handler.ServeHTTP(httptest.NewRecorder(), authed)
 
-	dead := NewServer("http://127.0.0.1:1", skeletonTestKey)
+	dead := NewServer(skeletonTestKey)
 	dead.telemetry = tel
 	deadHandler := dead.Handler(DefaultV0Sunset)
 	handler503 := authedRequest("GET", "/api/v0/ask")
@@ -265,7 +269,7 @@ func TestTelemetry_StatusClasses(t *testing.T) {
 
 	snap := tel.snapshot()
 	if snap.requests["capabilities"]["4xx"] != 2 {
-		t.Errorf("requests[capabilities][4xx] = %d, want 2 (401 + terminated 418)", snap.requests["capabilities"]["4xx"])
+		t.Errorf("requests[capabilities][4xx] = %d, want 2 (401 + local 418)", snap.requests["capabilities"]["4xx"])
 	}
 	if snap.requests["ask"]["5xx"] != 1 {
 		t.Errorf("requests[ask][5xx] = %d, want 1 (local 503)", snap.requests["ask"]["5xx"])
@@ -300,74 +304,88 @@ func TestTelemetry_DurationHistogram(t *testing.T) {
 	}
 }
 
-// TestTelemetry_DispatchOutcomes pins the dispatch-outcome matrix: relay
-// vs native, core answers vs the local permanent 503, and relayed
-// retryable 503s (Retry-After preserved) vs relayed plain 503s. The
-// relay legs use an unlisted route, which still crosses the generic
-// proxy (the D4 wave terminated the repositories probe, and the
-// W8b-narrow wave terminated the dependencies probe they replaced).
+// TestTelemetry_DispatchOutcomes pins the dispatch-outcome matrix under P8:
+// local compute outcomes (local_ok, local_retryable_503, local_error,
+// local_503), unconfigured fail-closed routes (local_503), and native deny.
 func TestTelemetry_DispatchOutcomes(t *testing.T) {
 	t.Parallel()
 
-	t.Run("relay core_ok", func(t *testing.T) {
+	t.Run("native local_ok", func(t *testing.T) {
 		t.Parallel()
-		tel, handler := telemetryWithCore(t, &stubCore{status: http.StatusOK, body: `{}`}, "https://core.invalid")
-		handler.ServeHTTP(httptest.NewRecorder(), authedRequest("GET", "/api/v0/some/future/route"))
-		if got := tel.snapshot().dispatches["other"]["relay"]["core_ok"]; got != 1 {
-			t.Errorf("dispatches[other][relay][core_ok] = %d, want 1", got)
+		tel := NewTelemetry(discardLogger())
+		srv := NewServer(skeletonTestKey).
+			WithCapabilitiesCompute(true).
+			WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, `{}`)
+			}))
+		srv.telemetry = tel
+		srv.Handler(DefaultV0Sunset).ServeHTTP(httptest.NewRecorder(), authedRequest("GET", "/api/v0/capabilities"))
+		if got := tel.snapshot().dispatches["capabilities"]["native"]["local_ok"]; got != 1 {
+			t.Errorf("dispatches[capabilities][native][local_ok] = %d, want 1", got)
 		}
 	})
 
-	t.Run("relay core_retryable_503 preserves Retry-After", func(t *testing.T) {
+	t.Run("native local_retryable_503 preserves Retry-After", func(t *testing.T) {
 		t.Parallel()
-		stub := &stubCore{
-			status: http.StatusServiceUnavailable,
-			body:   `{"error":"overloaded"}`,
-			header: http.Header{"Retry-After": []string{"30"}},
-		}
-		tel, handler := telemetryWithCore(t, stub, "https://core.invalid")
+		tel := NewTelemetry(discardLogger())
+		srv := NewServer(skeletonTestKey).
+			WithCapabilitiesCompute(true).
+			WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Retry-After", "30")
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = io.WriteString(w, `{"error":"overloaded"}`)
+			}))
+		srv.telemetry = tel
 		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, authedRequest("GET", "/api/v0/some/future/route"))
+		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest("GET", "/api/v0/capabilities"))
 		if got := rec.Header().Get("Retry-After"); got != "30" {
-			t.Errorf("Retry-After = %q, want the relayed core value '30'", got)
+			t.Errorf("Retry-After = %q, want '30'", got)
 		}
-		if got := tel.snapshot().dispatches["other"]["relay"]["core_retryable_503"]; got != 1 {
-			t.Errorf("dispatches[other][relay][core_retryable_503] = %d, want 1", got)
-		}
-	})
-
-	t.Run("relay core_503 without Retry-After", func(t *testing.T) {
-		t.Parallel()
-		tel, handler := telemetryWithCore(t, &stubCore{status: http.StatusServiceUnavailable, body: `{}`}, "https://core.invalid")
-		handler.ServeHTTP(httptest.NewRecorder(), authedRequest("GET", "/api/v0/some/future/route"))
-		if got := tel.snapshot().dispatches["other"]["relay"]["core_503"]; got != 1 {
-			t.Errorf("dispatches[other][relay][core_503] = %d, want 1", got)
+		if got := tel.snapshot().dispatches["capabilities"]["native"]["local_retryable_503"]; got != 1 {
+			t.Errorf("dispatches[capabilities][native][local_retryable_503] = %d, want 1", got)
 		}
 	})
 
-	t.Run("dead core is local_503 with no Retry-After", func(t *testing.T) {
+	t.Run("native local_503 without Retry-After", func(t *testing.T) {
 		t.Parallel()
-		tel, _ := telemetryWithCore(t, nil, "http://127.0.0.1:1")
-		srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
+		tel := NewTelemetry(discardLogger())
+		srv := NewServer(skeletonTestKey).
+			WithCapabilitiesCompute(true).
+			WithCapabilitiesLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = io.WriteString(w, `{}`)
+			}))
+		srv.telemetry = tel
+		srv.Handler(DefaultV0Sunset).ServeHTTP(httptest.NewRecorder(), authedRequest("GET", "/api/v0/capabilities"))
+		if got := tel.snapshot().dispatches["capabilities"]["native"]["local_503"]; got != 1 {
+			t.Errorf("dispatches[capabilities][native][local_503] = %d, want 1", got)
+		}
+	})
+
+	t.Run("unconfigured native route is local_503 with no Retry-After", func(t *testing.T) {
+		t.Parallel()
+		tel := NewTelemetry(discardLogger())
+		srv := NewServer(skeletonTestKey)
 		srv.telemetry = tel
 		handler := srv.Handler(DefaultV0Sunset)
 		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, authedRequest("GET", "/api/v0/ask"))
+		handler.ServeHTTP(rec, authedRequest("POST", "/api/v0/ask"))
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Fatalf("status = %d, want 503", rec.Code)
 		}
 		if got := rec.Header().Get("Retry-After"); got != "" {
 			t.Errorf("Retry-After = %q, want absent on the local permanent 503", got)
 		}
-		if got := tel.snapshot().dispatches["ask"]["relay"]["local_503"]; got != 1 {
-			t.Errorf("dispatches[ask][relay][local_503] = %d, want 1", got)
+		if got := tel.snapshot().dispatches["ask"]["native"]["local_503"]; got != 1 {
+			t.Errorf("dispatches[ask][native][local_503] = %d, want 1", got)
 		}
 	})
 
-	t.Run("unconfigured core is local_503", func(t *testing.T) {
+	t.Run("unconfigured catch-all is local_503", func(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(discardLogger())
-		srv := NewServer("", skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		srv.telemetry = tel
 		handler := srv.Handler(DefaultV0Sunset)
 		handler.ServeHTTP(httptest.NewRecorder(), authedRequest("GET", "/api/v0/some/future/route"))
@@ -376,23 +394,31 @@ func TestTelemetry_DispatchOutcomes(t *testing.T) {
 		}
 	})
 
-	t.Run("native core_ok", func(t *testing.T) {
+	t.Run("native local_ok suppression", func(t *testing.T) {
 		t.Parallel()
-		tel, handler := telemetryWithCore(t, &stubCore{status: http.StatusCreated, body: `{"status":"created"}`}, "https://core.invalid")
+		tel := NewTelemetry(discardLogger())
+		srv := NewServer(skeletonTestKey).
+			WithSupplyChainSuppressionCompute(true).
+			WithSupplyChainSuppressionWriteReady(true).
+			WithSupplyChainSuppressionLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusCreated)
+				_, _ = io.WriteString(w, `{"status":"created"}`)
+			}))
+		srv.telemetry = tel
 		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, authedRequest("POST", "/api/v0/supply-chain/impact/suppressions"))
+		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest("POST", "/api/v0/supply-chain/impact/suppressions"))
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("status = %d, want 201", rec.Code)
 		}
-		if got := tel.snapshot().dispatches["suppression"]["native"]["core_ok"]; got != 1 {
-			t.Errorf("dispatches[suppression][native][core_ok] = %d, want 1", got)
+		if got := tel.snapshot().dispatches["suppression"]["native"]["local_ok"]; got != 1 {
+			t.Errorf("dispatches[suppression][native][local_ok] = %d, want 1", got)
 		}
 	})
 
 	t.Run("native deny records denied plus authorizer deny", func(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(discardLogger())
-		srv := NewServer("http://core.invalid", skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		srv.telemetry = tel
 		rec := httptest.NewRecorder()
 		srv.suppressionWriteThroughAs(rec, authedRequest("POST", "/api/v0/supply-chain/impact/suppressions"), false)
@@ -415,8 +441,10 @@ func TestTelemetry_DispatchOutcomes(t *testing.T) {
 func TestTelemetry_AuthorizerAllowDeny(t *testing.T) {
 	t.Parallel()
 
-	tel, handler := telemetryWithCore(t, &stubCore{status: http.StatusCreated, body: `{"status":"created"}`}, "https://core.invalid")
-	handler.ServeHTTP(httptest.NewRecorder(), authedRequest("POST", "/api/v0/supply-chain/impact/suppressions"))
+	tel := NewTelemetry(discardLogger())
+	srv := NewServer(skeletonTestKey)
+	srv.telemetry = tel
+	srv.Handler(DefaultV0Sunset).ServeHTTP(httptest.NewRecorder(), authedRequest("POST", "/api/v0/supply-chain/impact/suppressions"))
 
 	snap := tel.snapshot()
 	if got := snap.authorizer["suppression"]["allow"]; got != 1 {
@@ -425,28 +453,6 @@ func TestTelemetry_AuthorizerAllowDeny(t *testing.T) {
 	if got := snap.authorizer["suppression"]["deny"]; got != 0 {
 		t.Errorf("authorizer[suppression][deny] = %d, want 0 on the allow path", got)
 	}
-}
-
-// TestTelemetry_AuditDropObserver pins the dropped-audit counter wired
-// to the Leaf A observer contract: the method value satisfies the
-// GovernanceAuditDropObserver shape (ctx, sink error, event count) and
-// counts drops plus dropped events.
-
-func telemetryWithCore(t *testing.T, stub *stubCore, coreURL string) (*Telemetry, http.Handler) {
-	t.Helper()
-
-	tel := NewTelemetry(discardLogger())
-	if stub != nil {
-		stub.t = t
-		upstream := newLingerServer(t, stub.handler())
-		t.Cleanup(upstream.Close)
-		srv := NewServer(upstream.URL, skeletonTestKey)
-		srv.telemetry = tel
-		return tel, srv.Handler(DefaultV0Sunset)
-	}
-	srv := NewServer(coreURL, skeletonTestKey)
-	srv.telemetry = tel
-	return tel, srv.Handler(DefaultV0Sunset)
 }
 
 // discardLogger returns a JSON logger that drops every line: the quiet

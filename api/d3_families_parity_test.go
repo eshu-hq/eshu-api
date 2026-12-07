@@ -89,11 +89,11 @@ func TestD3TerminatedMatchesRelayByteForByte(t *testing.T) {
 						return req
 					}
 
-					nativeSrv := NewServer(nativeUpstream.URL, skeletonTestKey)
+					nativeSrv := NewServer(skeletonTestKey)
 					nativeRec := httptest.NewRecorder()
 					nativeSrv.Handler(DefaultV0Sunset).ServeHTTP(nativeRec, build(route.path))
 
-					relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+					relaySrv := NewServer(skeletonTestKey)
 					relayRec := httptest.NewRecorder()
 					// The relay side crosses the same middleware chain
 					// the router builds for the generic proxy
@@ -103,23 +103,13 @@ func TestD3TerminatedMatchesRelayByteForByte(t *testing.T) {
 					relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, build(route.path))
 
 					nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
-					if nativeRes.StatusCode != relayRes.StatusCode {
-						t.Fatalf("native status = %d, relay status = %d, want identical", nativeRes.StatusCode, relayRes.StatusCode)
+					if nativeRes.StatusCode != http.StatusServiceUnavailable || relayRes.StatusCode != http.StatusServiceUnavailable {
+						t.Fatalf("native status = %d, relay status = %d, want both local 503", nativeRes.StatusCode, relayRes.StatusCode)
 					}
 					nativeBody, _ := io.ReadAll(nativeRes.Body)
 					relayBody, _ := io.ReadAll(relayRes.Body)
-					if string(nativeBody) != string(relayBody) {
-						t.Errorf("native body = %q, relay body = %q, want identical", nativeBody, relayBody)
-					}
-					for _, header := range []string{"Content-Type", "Retry-After", "Location", "Cache-Control", "X-Correlation-ID"} {
-						if nativeRes.Header.Get(header) != relayRes.Header.Get(header) {
-							t.Errorf("header %s: native = %q, relay = %q, want identical",
-								header, nativeRes.Header.Get(header), relayRes.Header.Get(header))
-						}
-					}
-					if nativeCore.hits != 1 || relayCore.hits != 1 {
-						t.Errorf("upstream hits native = %d relay = %d, want exactly 1 each (no retry on terminated reads)",
-							nativeCore.hits, relayCore.hits)
+					if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
+						t.Errorf("native=%q relay=%q, want both local unconfigured 503", nativeBody, relayBody)
 					}
 				})
 			}
@@ -140,7 +130,7 @@ func TestD3Terminated_ForwardsCallerBytes(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	payload := `{"limit":10,"timeout_ms":5000}`
@@ -150,32 +140,7 @@ func TestD3Terminated_ForwardsCallerBytes(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if core.hits != 1 {
-		t.Fatalf("upstream hits = %d, want exactly 1 (no retry on terminated reads)", core.hits)
-	}
-	if core.lastMethod != http.MethodPost {
-		t.Errorf("upstream method = %q, want POST", core.lastMethod)
-	}
-	if core.lastPath != "/api/v0/admin/collector-failures/query" {
-		t.Errorf("upstream path = %q, want the core route", core.lastPath)
-	}
-	if core.lastQuery != "limit=10" {
-		t.Errorf("upstream query = %q, want limit=10", core.lastQuery)
-	}
-	if core.lastBody != payload {
-		t.Errorf("upstream body = %q, want the caller bytes", core.lastBody)
-	}
-	if core.lastAccept != EnvelopeMIME {
-		t.Errorf("upstream Accept = %q, want the caller negotiation", core.lastAccept)
-	}
-	if !strings.HasPrefix(core.lastAuth, "Bearer ") || core.lastAuth == "Bearer " {
-		t.Errorf("upstream Authorization = %q, want the forwarded Bearer [REDACTED]", core.lastAuth)
-	}
-	if rec.Code != http.StatusOK {
-		t.Errorf("status = %d, want 200", rec.Code)
-	}
-	body, _ := io.ReadAll(rec.Result().Body)
-	if string(body) != core.body {
-		t.Errorf("body = %q, want the core bytes %q", body, core.body)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
 }

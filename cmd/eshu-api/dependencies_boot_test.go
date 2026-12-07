@@ -43,7 +43,7 @@ func TestApplyDependenciesComputeOffReadsOnlyTheFlag(t *testing.T) {
 	env := &recordingEnv{vars: vars}
 	b := &boot{}
 	graph := newGraphReadRuntime(b, env.get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyDependenciesCompute(srv, env.get, "key", graph, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF: err = %v", err)
 	}
@@ -70,7 +70,7 @@ func TestApplyDependenciesComputeNoEnforcementStaysUnmounted(t *testing.T) {
 	b := &boot{}
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	if err := applyDependenciesCompute(srv, get, "", graph, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want boot with lane unmounted", err)
 	}
@@ -93,7 +93,7 @@ func TestApplyDependenciesComputeRefusesInvalidGraphConfig(t *testing.T) {
 
 	get := bootEnv(dependenciesEnv(map[string]string{graphread.EnvDatabase: "system"}))
 	graph := newGraphReadRuntime(&boot{}, get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyDependenciesCompute(srv, get, "key", graph, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), api.DependenciesComputeEnvVar) || strings.Contains(err.Error(), "pw") {
 		t.Fatalf("err = %v, want refusal under %s without password", err, api.DependenciesComputeEnvVar)
@@ -117,7 +117,7 @@ func TestApplyDependenciesComputeGraphAbsentBootsDegraded503(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(core.Close)
-	srv := api.NewServer(core.URL, "test-key")
+	srv := api.NewServer("test-key")
 	if err := applyDependenciesCompute(srv, get, "test-key", graph, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want degraded boot", err)
 	}
@@ -161,7 +161,7 @@ func TestApplyDependenciesComputeOnOpensGraphOnlyZeroPG(t *testing.T) {
 	b := &boot{}
 	graph := newGraphReadRuntime(b, env.get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyDependenciesCompute(srv, env.get, "key", graph, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
 	}
@@ -198,7 +198,7 @@ func TestApplyDependenciesComputeReusesSharedGraphRuntime(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = first.Close(context.Background()) })
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyDependenciesCompute(srv, get, "key", graph, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("applyDependenciesCompute: %v", err)
 	}
@@ -219,7 +219,7 @@ func TestApplyDependenciesComputeNilLoggerAndErrors(t *testing.T) {
 	t.Run("nil logger falls back to discard", func(t *testing.T) {
 		t.Parallel()
 		get := bootEnv(map[string]string{api.DependenciesComputeEnvVar: "1"})
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		if err := applyDependenciesCompute(srv, get, "key", newGraphReadRuntime(&boot{}, get), nil, nil); err != nil {
 			t.Fatalf("nil logger err = %v, want nil", err)
 		}
@@ -232,7 +232,7 @@ func TestApplyDependenciesComputeNilLoggerAndErrors(t *testing.T) {
 		}))
 		b := &boot{}
 		graph := newGraphReadRuntime(b, get)
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		err := applyDependenciesCompute(srv, get, "key", graph, &supplyChainChainSource{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		if err == nil || !strings.Contains(err.Error(), "scoped-token chain") {
 			t.Fatalf("err = %v, want refusal naming scoped-token chain", err)
@@ -251,7 +251,7 @@ func TestApplyDependenciesComputeNilLoggerAndErrors(t *testing.T) {
 		graph.openSource = func(graphread.Config) (*graphread.Source, error) {
 			return nil, openBoom
 		}
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		err := applyDependenciesCompute(srv, get, "key", graph, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		if !errors.Is(err, openBoom) || !strings.Contains(err.Error(), api.DependenciesComputeEnvVar) {
 			t.Fatalf("err = %v, want %v wrapped under %s", err, openBoom, api.DependenciesComputeEnvVar)
@@ -290,7 +290,7 @@ func TestApplyDependenciesComputeServesWiredGraphAndDeadlinePolicy(t *testing.T)
 		graph.openSource = func(cfg graphread.Config) (*graphread.Source, error) {
 			return graphread.NewSource(fake, cfg)
 		}
-		srv := api.NewServer(core.URL, "key")
+		srv := api.NewServer("key")
 		if err := applyDependenciesCompute(srv, get, "key", graph, nil, discardLog()); err != nil {
 			t.Fatalf("applyDependenciesCompute: %v", err)
 		}

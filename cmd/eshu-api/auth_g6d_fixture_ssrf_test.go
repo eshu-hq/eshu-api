@@ -24,7 +24,7 @@ import (
 // every enable is refused with the config left draft, the listener sees
 // zero hits on every path, and every refusal appends a denied audit row.
 func TestFixture_AuthG6dSSRFGuardDeniesPrivateIdP(t *testing.T) {
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	idp := newG6dIdP(t, "")
 	f := newG6dFixture(t, testDEK(t), idp)
 	env := g6dFixtureEnv(t, f)
@@ -38,7 +38,7 @@ func TestFixture_AuthG6dSSRFGuardDeniesPrivateIdP(t *testing.T) {
 		t.Fatalf("authwrite.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = pools.Close() })
-	srv := api.NewServer(core.URL, g2FixtureKey)
+	srv := api.NewServer(g2FixtureKey)
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith: %v", err)

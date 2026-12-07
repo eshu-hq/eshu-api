@@ -3,20 +3,18 @@
 Work through these in order — they're the failures you'll actually
 meet, roughly in the order you'll meet them.
 
-## 1. It won't start: `--core-base-url is required`
+## 1. It won't start: flag or boot validation error
 
-You see `eshu-api: --core-base-url is required` and exit code `1`.
-You didn't pass the flag. It's the only required one. Pass your core's
-address and retry.
-
-An unknown flag fails the run the same way, instead of booting with a
-half-parsed config. Check your spelling against
-[Reference: configuration](../reference/configuration.md).
+Unknown flags (including removed `--core-base-url`) fail closed during
+startup with exit code `1` before listening. Invalid compute or database
+configuration fails closed the same way. Check your flags and env vars
+against [Reference: configuration](../reference/configuration.md).
 
 ## 2. It's up, but every gated `/api/*` call is `401`
 
-Usually `ESHU_API_KEY` is unset (empty fails closed) or your callers
-send a different key than the one you set.
+Usually `ESHU_API_KEY` is unset (empty fails closed), your callers send
+a wrong token/cookie, or `ESHU_API_UNIFIED_AUTH=1` is not enabled for
+non-shared-key credentials.
 
 Remember the public setup, login, docs, and spec routes won't `401`,
 so test with a gated route like `/api/v0/capabilities` before you
@@ -24,16 +22,16 @@ conclude auth is broken — see [Auth setup](auth-setup.md).
 
 ## 3. `/api/*` returns `503 backend_unavailable`
 
-Check the `Retry-After` header; it tells you whose `503` this is:
+Check `details.reason` and `Retry-After`:
 
-- **No `Retry-After`** — that's our local answer when the core can't
-  be reached or the origin doesn't parse. Check `--core-base-url`
-  first, then check the core itself.
-- **Carries `Retry-After`** — that came from the core and means
-  something different.
+- **No `Retry-After` and `details.reason: "unconfigured"`** — that
+  route's local compute lane is disabled or missing required store
+  configuration (check the `ESHU_API_*_COMPUTE` flag and DSN env vars).
+- **Carries `Retry-After: 1`** — a local compute budget expired before
+  writing headers.
 
-[Telemetry](../telemetry.md) shows how the metrics tell the two apart
-and split "core is slow" from "we are slow".
+[Telemetry](../telemetry.md) shows how `/metrics` breaks down outcomes per
+family.
 
 ## 4. The port is already taken
 
@@ -42,8 +40,8 @@ process exits. Free the port or pick another `--addr`.
 
 ## Still stuck?
 
-- Confirm what the process thinks it's doing: `curl /health` shows the
-  configured core origin and served contract versions.
+- Confirm what the process serves: `curl /health` shows the contract
+  versions and `curl /readyz` runs the local readiness check.
 - Follow one request in the JSON logs by its correlation ID.
 - Re-check the picture in [Diagrams](../diagrams/README.md) — most
-  surprises are a request landing on the wrong side of the gate.
+  surprises are an unconfigured compute flag or missing credential.

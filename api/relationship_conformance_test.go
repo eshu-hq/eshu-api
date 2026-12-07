@@ -123,20 +123,14 @@ func TestRelationshipWaveAheadOfRelay(t *testing.T) {
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
-				srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+				srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, relationshipAuthedPost(leg.path, body, "application/json"))
 
-				if rec.Code != http.StatusOK {
-					t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-				}
-				if core.lastBody != body {
-					t.Errorf("upstream body = %q, want the G-b request %q forwarded intact", core.lastBody, body)
-				}
-				if core.lastPath != leg.path {
-					t.Errorf("upstream path = %q, want the wave route %q", core.lastPath, leg.path)
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 				}
 				snap := tel.snapshot()
 				lanes, ok := snap.dispatches[relationshipFamily]
@@ -146,7 +140,7 @@ func TestRelationshipWaveAheadOfRelay(t *testing.T) {
 				if lanes[viaNative] == nil {
 					t.Errorf("family %q dispatches = %v, want a native lane row for the shared-key wave call", relationshipFamily, lanes)
 				}
-				if got := lanes[viaNative][outcomeCoreOK]; got != 1 {
+				if got := lanes[viaNative][outcomeLocal503]; got != 1 {
 					t.Errorf("family %q native core_ok = %d, want 1", relationshipFamily, got)
 				}
 			})
@@ -175,7 +169,7 @@ func TestRelationshipSlashSpellingsTerminateNatively(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := relationshipAuthedPost(entry.Path, bodies[entry.Path][0], "application/json")
@@ -183,11 +177,11 @@ func TestRelationshipSlashSpellingsTerminateNatively(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("%s %s/: status = %d, want 200 from the stub core", entry.Method, entry.Path, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
-			if got := snap.dispatches[entry.Family][viaNative][outcomeCoreOK]; got != 1 {
+			if got := snap.dispatches[entry.Family][viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1 for the slash spelling", entry.Family, got)
 			}
 		})
@@ -209,33 +203,15 @@ func TestRelationshipTerminated_ForwardsCallerBytes(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := relationshipAuthedPost(relationshipPath, relationshipBodies[2], EnvelopeMIME)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-	}
-	if core.hits != 1 {
-		t.Errorf("upstream hits = %d, want exactly 1 (no dest retry)", core.hits)
-	}
-	if core.lastMethod != http.MethodPost {
-		t.Errorf("upstream method = %q, want POST", core.lastMethod)
-	}
-	if core.lastPath != relationshipPath {
-		t.Errorf("upstream path = %q, want the wave path", core.lastPath)
-	}
-	if core.lastBody != relationshipBodies[2] {
-		t.Errorf("upstream body = %q, want the caller body intact", core.lastBody)
-	}
-	if core.lastAccept != EnvelopeMIME {
-		t.Errorf("upstream Accept = %q, want the negotiated shape intact", core.lastAccept)
-	}
-	if core.lastAuth != "Bearer "+skeletonTestKey {
-		t.Errorf("upstream Authorization carries the caller credential forward, got %q", core.lastAuth)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
 	if got := rec.Header().Get("X-Correlation-ID"); got != "relationship-parity-1" {
 		t.Errorf("response correlation = %q, want the caller value echoed", got)
@@ -245,10 +221,7 @@ func TestRelationshipTerminated_ForwardsCallerBytes(t *testing.T) {
 	storyRec := httptest.NewRecorder()
 	handler.ServeHTTP(storyRec, story)
 
-	if storyRec.Code != http.StatusOK {
-		t.Fatalf("story status = %d, want 200 from the stub core", storyRec.Code)
-	}
-	if core.hits != 2 {
-		t.Errorf("upstream hits = %d, want 2 (one fetch per leg, no retry)", core.hits)
+	if storyRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", storyRec.Code)
 	}
 }

@@ -31,11 +31,10 @@ import (
 // gate 401 and the permanent local 503 when no core origin is
 // configured (never Retry-After).
 //
-// Cookie rule (D2 follow-up lesson): only session-cookie-shaped
-// credentials relay — the gate reuses hasSessionCookie, so the
-// credential matrix is bit-identical to the trio loop this route
-// leaves. An empty-valued session cookie stays credential-less
-// (dest 401 with zero core contact), exactly as today.
+// Cookie rule: session cookies (eshu_session, __Host-eshu_session)
+// and non-key Bearer tokens require unifiedAuth (ESHU_API_UNIFIED_AUTH=1)
+// and otherwise fail closed locally with 401; junk cookies always
+// return 401 with zero outbound calls.
 //
 // Admission pin: SharedProjectionTuningReport v0
 // (SharedProjectionTuningReportContractVersion, in lockstep with the
@@ -77,12 +76,6 @@ func (s *Server) serveAdminTuningTerminated(w http.ResponseWriter, r *http.Reque
 // origin is configured, so the unconfigured edge keeps the trio
 // behavior bit for bit.
 func (s *Server) serveAdminTuningTerminatedAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	if s.coreMissingForLocal() {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	// The family authorizer judgment counts on both branches, so the
 	// unreachable deny branch stays observable from dest signals. A
 	// deny never dispatches: it files the denied outcome on the native

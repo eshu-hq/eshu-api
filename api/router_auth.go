@@ -26,30 +26,30 @@ import "net/http"
 // its own auth_g<N>_wave.go. Registrars are explicit calls, never an
 // init() registry or a global slice.
 func (s *Server) registerAuthMounts(mux *http.ServeMux) {
-	// Native dispatch, AdminIdentityMutations (tier C-b): the five
-	// tenant-scoped admin identity mutation routes have their explicit
-	// per-family routes with the AllScopes authorizer, ahead of the
-	// generic proxy. Each trailing-slash spelling stays on the native
-	// route for the same never-split reason; the family's reads and
-	// every other family still cross the byte-relay below.
-	// The auth-G6 seam (api/auth_g6_seam.go) returns the native chain
-	// unchanged for every route outside the G6 sets.
+	// Native dispatch, AdminIdentityMutations: the five tenant-scoped admin
+	// identity mutation routes register explicitly with the AllScopes
+	// authorizer, ahead of the /api/ fallback (dispatch.go). Each
+	// trailing-slash spelling stays on the native route for the same
+	// never-split reason; unconfigured routes fail closed locally with 503
+	// backend_unavailable (details.reason=unconfigured) and zero outbound
+	// core HTTP relay. The auth-G6 seam (api/auth_g6_seam.go) returns the
+	// native chain unchanged for every route outside the G6 sets.
 	for _, route := range adminIdentityRoutes {
 		mux.Handle(route, s.instrumented(viaNative, s.authG6Seam(route, s.requireAuthGate(http.HandlerFunc(s.adminIdentityWriteThrough)))))
 		mux.Handle(route+"/", s.instrumented(viaNative, s.authG6Seam(route, s.requireAuthGate(http.HandlerFunc(s.adminIdentityWriteThrough)))))
 	}
 	// Native dispatch, Setup (D10 GET plus W7-writers trio): the four
-	// pre-auth first-run wizard routes are the strict
-	// arbiter-approved carve-out (C-c1 APPROVED on eshu-hq/eshu#9669,
-	// graduated to D8-grade public-route handling on the D10 wave):
-	// registered explicitly OUTSIDE RequireAuth, ahead of the generic
-	// proxy. The setup-state GET terminates dest-side via the
-	// SetupNeeded port (see setup_terminate.go); the three credential
-	// POSTs terminate natively as writers on the same native-public
-	// handler (see setup.go). Each trailing-slash spelling stays on
-	// its route's handler for the same never-split reason. No other
-	// /api/* route leaves RequireAuth in this lane: the carve-out is
-	// exactly these four.
+	// pre-auth first-run wizard routes are the strict arbiter-approved
+	// carve-out (C-c1 APPROVED on eshu-hq/eshu#9669, graduated to D8-grade
+	// public-route handling on the D10 wave): registered explicitly OUTSIDE
+	// requireAuthGate, ahead of the /api/ fallback. The setup-state GET
+	// terminates locally via the setup compute lane (see
+	// setup_terminate.go); the three credential POSTs run through the G5
+	// compute seam (unconfigured lanes fail closed locally with 503
+	// backend_unavailable and zero outbound core HTTP relay). Each
+	// trailing-slash spelling stays on its route's handler for the same
+	// never-split reason. No other /api/* route leaves requireAuthGate in
+	// this lane: the carve-out is exactly these four.
 	mux.Handle(setupStateRoute, s.instrumented(viaNative, http.HandlerFunc(s.serveSetupStateRouted)))
 	mux.Handle(setupStateRoute+"/", s.instrumented(viaNative, http.HandlerFunc(s.serveSetupStateRouted)))
 	// The auth-G5 seam (api/auth_g5_seam.go) returns the setup handler
@@ -58,36 +58,30 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 		mux.Handle(route, s.instrumented(viaNative, s.authG5Seam(route, http.HandlerFunc(s.setupWriteThrough))))
 		mux.Handle(route+"/", s.instrumented(viaNative, s.authG5Seam(route, http.HandlerFunc(s.setupWriteThrough))))
 	}
-	// Native dispatch, AdminProviderConfigMutations (tier C-b): the six
-	// admin provider-config mutation routes have their explicit
-	// per-family routes with the AllScopes authorizer, ahead of the
-	// generic proxy. Each trailing-slash spelling stays on the native
-	// route for the same never-split reason; the family's reads and
-	// every other family still cross the byte-relay below. The create
-	// and update POSTs share path keys with the family list/detail
-	// GETs, but Go matches method and path together, so the POSTs ride
-	// the native route while those GETs stay relayed. The auth-G6 seam
-	// (api/auth_g6_seam.go) returns the native chain unchanged for every
-	// route outside the G6 sets.
+	// Native dispatch, AdminProviderConfigMutations: the six admin
+	// provider-config mutation routes register explicitly with the
+	// AllScopes authorizer, ahead of the /api/ fallback. Each
+	// trailing-slash spelling stays on the native route for the same
+	// never-split reason; unconfigured routes fail closed locally with 503
+	// backend_unavailable (details.reason=unconfigured) and zero outbound
+	// core HTTP relay. The create and update POSTs share path keys with the
+	// family list/detail GETs, which Go dispatches separately by method onto
+	// their own read lanes. The auth-G6 seam (api/auth_g6_seam.go) returns
+	// the native chain unchanged for every route outside the G6 sets.
 	for _, route := range providerConfigRoutes {
 		mux.Handle(route, s.instrumented(viaNative, s.authG6Seam(route, s.requireAuthGate(http.HandlerFunc(s.providerConfigWriteThrough)))))
 		mux.Handle(route+"/", s.instrumented(viaNative, s.authG6Seam(route, s.requireAuthGate(http.HandlerFunc(s.providerConfigWriteThrough)))))
 	}
-	// Native dispatch, SessionResolver tier-C clones (D8): the 18
-	// authed session/token-lifecycle routes cross the D8
-	// credential-class gate — a valid shared key rides the native
-	// write-through with the family authorizer; a foreign credential
-	// class (scoped token, OIDC bearer, session cookie) relays
-	// explicitly on the relay lane so core judges it;
-	// credential-less callers keep the standing 401. Each
-	// trailing-slash spelling stays on the native route for the same
-	// never-split reason. See api/d8.go and
-	// contracts/d8-session-resolver.md: tier-C dispatch only, not
-	// termination. The auth-G2 seam (api/auth_g2_wave.go) returns the
-	// d8 chain unchanged for every route but the three G2 reads, which
-	// switch on the compute flag per request; the auth-G4 seam
-	// (api/auth_g4_wave.go) wraps it the same way for the seven session
-	// and token lifecycle routes, and the auth-G5 seam
+	// Native dispatch, SessionResolver auth routes (D8): the 18 authed
+	// session/token-lifecycle routes cross d8Gate (requireAuthGate, which
+	// resolves configured credentials locally and rejects unresolved or
+	// missing credentials locally with 401); unconfigured compute lanes fail
+	// closed locally with 503 backend_unavailable (details.reason=unconfigured)
+	// and zero outbound core HTTP relay. Each trailing-slash spelling stays
+	// on the native route for the same never-split reason. The auth-G2 seam
+	// (api/auth_g2_wave.go) switches the three G2 reads on the compute flag
+	// per request; the auth-G4 seam (api/auth_g4_wave.go) wraps it for the
+	// seven session and token lifecycle routes, and the auth-G5 seam
 	// (api/auth_g5_seam.go) wraps both for the G5 credential routes. The
 	// registered patterns are identical either way.
 	for _, route := range d8GatedRoutes {
@@ -96,101 +90,104 @@ func (s *Server) registerAuthMounts(mux *http.ServeMux) {
 		// The two d8SlashSkip entries skip the slash double: their
 		// slash subtree would panic against the
 		// invitations/{invite_id}/revoke wildcard sibling. Those
-		// spellings stay on the generic relay.
+		// spellings hit the /api/ fallback (dispatch.go), answering 401
+		// for unauthenticated callers and local 503 backend_unavailable
+		// (details.reason=unconfigured) for authorized callers with zero
+		// outbound core HTTP relay.
 		if !d8SlashSkip[route] {
 			mux.Handle(route+"/", gated)
 		}
 	}
-	// Native dispatch, SessionResolver public carve-out (D8, C-c1
-	// grade): the 4 pre-auth public routes register exactly those
-	// paths outside every gate, ahead of the generic proxy, on the
-	// public write-through handler. No other D8 route leaves the gate
-	// in this lane: the carve-out is exactly these four exact paths.
-	// Credential bodies cross as opaque bytes; the dest shared key is
-	// never injected here. The auth-G5 seam (api/auth_g5_seam.go)
-	// returns the public handler unchanged for every route outside the
-	// G5 sets.
+	// Native dispatch, SessionResolver public carve-out (D8, C-c1 grade):
+	// the 4 pre-auth public routes register exactly those paths outside
+	// every gate, ahead of the /api/ fallback. No other D8 route leaves
+	// requireAuthGate in this lane: the carve-out is exactly these four
+	// exact paths, and unconfigured lanes fail closed locally with 503
+	// backend_unavailable (details.reason=unconfigured) and zero outbound
+	// core HTTP relay. The auth-G5 seam (api/auth_g5_seam.go) returns the
+	// public handler unchanged for every route outside the G5 sets.
 	for _, route := range d8PublicRoutes {
 		public := s.instrumented(viaNative, s.authG5Seam(route, http.HandlerFunc(s.d8PublicWriteThrough)))
 		// Exact paths only: a trailing-slash twin would be a
 		// subtree pattern swallowing /login/* past the auth
 		// bypass, and the carve-out is exactly these four paths.
-		// The slash spellings stay on the generic relay (keyless
-		// callers keep the standing 401 there; keyed callers get
-		// core's answer for the spelled path).
+		// The slash spellings hit the /api/ fallback (dispatch.go):
+		// requireAuthGate rejects missing/unresolved credentials locally
+		// with 401, and authorized callers get local 503
+		// backend_unavailable (details.reason=unconfigured) with zero
+		// outbound core HTTP relay.
 		mux.Handle(route, public)
 	}
-	// Native termination, OIDC-login pair (see
-	// api/oidc_terminate.go): the 2 pre-auth public GETs terminate
-	// dest-side, registered exactly those paths outside every gate.
-	// GitHub/SAML ride their own lanes; non-GET spellings keep the
-	// standing 401; credentials cross as opaque bytes.
-	// The auth-G7 seam (api/auth_g7_seam.go) returns the terminated
-	// handler unchanged for every route outside the G7 sets.
+	// Native termination, OIDC-login pair (see api/oidc_terminate.go): the
+	// 2 pre-auth public GETs terminate locally, registered at exact paths
+	// outside every gate. GitHub/SAML ride their own lanes; non-GET
+	// spellings hit the /api/ fallback behind requireAuthGate (401 when
+	// unauthenticated, local 503 backend_unavailable when authorized). The
+	// auth-G7 seam (api/auth_g7_seam.go) returns the terminated handler
+	// unchanged for every route outside the G7 sets.
 	for _, route := range d9Routes {
 		terminated := s.instrumented(viaNative, s.authG7Seam(route, http.HandlerFunc(s.oidcTerminatedHandler(route))))
 		// Exact paths only: a trailing-slash twin would be a
 		// subtree pattern swallowing past the auth bypass, and the
-		// carve-out is exactly these two paths. The slash
-		// spellings stay on the generic relay (keyless callers keep
-		// the standing 401 there; keyed callers get core's answer
-		// for the spelled path).
+		// carve-out is exactly these two paths. The slash spellings hit
+		// the /api/ fallback (dispatch.go): requireAuthGate rejects
+		// missing/unresolved credentials locally with 401, and authorized
+		// callers get local 503 backend_unavailable
+		// (details.reason=unconfigured) with zero outbound core HTTP relay.
 		mux.Handle(route, terminated)
 	}
-	// Native termination, GitHub-login pair (see
-	// api/github_terminate.go): the 2 pre-auth public GETs terminate
-	// dest-side, registered exactly those paths outside every gate.
-	// OIDC stays on its own landed termination lane and SAML rides
-	// its own landed lane; non-GET spellings keep the standing 401;
-	// credentials cross as opaque bytes.
-	// The auth-G7 seam (api/auth_g7_seam.go) returns the terminated
-	// handler unchanged for every route outside the G7 sets.
+	// Native termination, GitHub-login pair (see api/github_terminate.go):
+	// the 2 pre-auth public GETs terminate locally, registered at exact
+	// paths outside every gate. OIDC and SAML ride their own lanes; non-GET
+	// spellings hit the /api/ fallback behind requireAuthGate. The auth-G7
+	// seam (api/auth_g7_seam.go) returns the terminated handler unchanged
+	// for every route outside the G7 sets.
 	for _, route := range d9GitHubRoutes {
 		terminated := s.instrumented(viaNative, s.authG7Seam(route, http.HandlerFunc(s.githubTerminatedHandler(route))))
 		// Exact paths only: a trailing-slash twin would be a
 		// subtree pattern swallowing past the auth bypass, and the
-		// carve-out is exactly these two paths. The slash
-		// spellings stay on the generic relay (keyless callers keep
-		// the standing 401 there; keyed callers get core's answer
-		// for the spelled path).
+		// carve-out is exactly these two paths. The slash spellings hit
+		// the /api/ fallback (dispatch.go): requireAuthGate rejects
+		// missing/unresolved credentials locally with 401, and authorized
+		// callers get local 503 backend_unavailable
+		// (details.reason=unconfigured) with zero outbound core HTTP relay.
 		mux.Handle(route, terminated)
 	}
-	// Native termination, SAML-login triple (see
-	// api/saml_terminate.go): the 2 pre-auth public GETs plus the
-	// pre-auth public ACS POST terminate dest-side, registered
-	// exactly those paths outside every gate. OIDC and GitHub stay
-	// on their own landed termination lanes; non-GET spellings of
-	// the metadata/login paths (plus non-POST spellings of the ACS
-	// path) keep the standing 401; credentials cross as opaque bytes.
-	// The auth-G7 seam (api/auth_g7_seam.go) returns the terminated
-	// handler unchanged for every route outside the G7 sets.
+	// Native termination, SAML-login triple (see api/saml_terminate.go):
+	// the 2 pre-auth public GETs plus the pre-auth public ACS POST
+	// terminate locally, registered at exact paths outside every gate. OIDC
+	// and GitHub ride their own lanes; non-GET spellings of the
+	// metadata/login paths (plus non-POST spellings of the ACS path) hit
+	// the /api/ fallback behind requireAuthGate. The auth-G7 seam
+	// (api/auth_g7_seam.go) returns the terminated handler unchanged for
+	// every route outside the G7 sets.
 	for _, route := range d9SAMLRoutes {
 		terminated := s.instrumented(viaNative, s.authG7Seam(route, http.HandlerFunc(s.samlTerminatedHandler(route))))
 		// Exact paths only: a trailing-slash twin would be a
 		// subtree pattern swallowing past the auth bypass, and the
-		// carve-out is exactly these three paths. The slash
-		// spellings stay on the generic relay (keyless callers keep
-		// the standing 401 there; keyed callers get core's answer
-		// for the spelled path).
+		// carve-out is exactly these three paths. The slash spellings hit
+		// the /api/ fallback (dispatch.go): requireAuthGate rejects
+		// missing/unresolved credentials locally with 401, and authorized
+		// callers get local 503 backend_unavailable
+		// (details.reason=unconfigured) with zero outbound core HTTP relay.
 		mux.Handle(route, terminated)
 	}
 	// W7-read admin sign-in-policy GET: family-owned termination
 	// (see api/signinpolicy_admin_terminate.go), ahead of the LeafB loop.
 	s.registerAdminSignInPolicyRead(mux)
 	// Signinpolicy-group native termination (Refs eshu-hq/eshu#9669,
-	// satellite eshu-hq/eshu-api#72): the two public login-picker
-	// reads terminate dest-side via the SignInPolicyReadAdmission v0
-	// port (see api/signinpolicy_terminate.go), registered explicitly
-	// OUTSIDE any gate, ahead of the generic proxy and ahead of the D2
-	// wave-public loop below. Exact paths only: the trailing-slash
-	// twins and deeper subtrees stay on the generic relay behind
-	// RequireAuth (keyless callers keep the standing 401 there; keyed
-	// callers get core's answer for the spelled path), and non-GET
-	// spellings keep the standing 401. The public registration is
-	// exactly these two; the admin sign-in-policy GET terminates on
-	// its family lane (see api/signinpolicy_admin_terminate.go) and
-	// the PATCH terminates behind its family writer gate (see
-	// api/signin.go).
+	// satellite eshu-hq/eshu-api#72): the two public login-picker reads
+	// terminate locally (see api/signinpolicy_terminate.go), registered
+	// explicitly OUTSIDE any gate, ahead of the /api/ fallback and ahead of
+	// the D2 wave-public loop. Exact paths only: the trailing-slash twins
+	// and deeper subtrees hit the /api/ fallback (dispatch.go) behind
+	// requireAuthGate (401 for missing/unresolved credentials, local 503
+	// backend_unavailable with details.reason=unconfigured for authorized
+	// callers, with zero outbound core HTTP relay), and non-GET spellings
+	// hit that same fallback. The public registration is exactly these two;
+	// the admin sign-in-policy GET terminates on its family lane (see
+	// api/signinpolicy_admin_terminate.go) and the PATCH terminates behind
+	// its family writer gate (see api/signin.go).
 	mux.Handle("GET /api/v0/auth/sign-in-policy", s.instrumented(viaNative, http.HandlerFunc(s.servePublicSignInPolicyRouted)))
 	mux.Handle("GET /api/v0/auth/providers", s.instrumented(viaNative, http.HandlerFunc(s.serveProvidersRouted)))
 

@@ -141,7 +141,7 @@ func TestCodeNative_ServesWaveSpecKeys(t *testing.T) {
 	}
 
 	for _, origin := range []string{"http://core.invalid", ""} {
-		srv := NewServer(origin, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodGet, "/api/v0/openapi.json")

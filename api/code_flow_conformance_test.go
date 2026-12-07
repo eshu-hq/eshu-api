@@ -99,20 +99,14 @@ func TestCodeFlowWaveAheadOfRelay(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, codeFlowAuthedPost(path, "application/json"))
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-			}
-			if core.lastBody != codeFlowParityBody {
-				t.Errorf("upstream body = %q, want the code-flow request %q forwarded intact", core.lastBody, codeFlowParityBody)
-			}
-			if core.lastPath != path {
-				t.Errorf("upstream path = %q, want the wave route %q", core.lastPath, path)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
 			lanes, ok := snap.dispatches["code_flow"]
@@ -122,7 +116,7 @@ func TestCodeFlowWaveAheadOfRelay(t *testing.T) {
 			if lanes[viaNative] == nil {
 				t.Errorf("family %q dispatches = %v, want a native lane row for the shared-key wave call", "code_flow", lanes)
 			}
-			if got := lanes[viaNative][outcomeCoreOK]; got != 1 {
+			if got := lanes[viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1", "code_flow", got)
 			}
 		})
@@ -146,17 +140,17 @@ func TestCodeFlowSlashSpellingsTerminateNatively(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, codeFlowAuthedPost(path+"/", "application/json"))
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
-			if got := snap.dispatches["code_flow"][viaNative][outcomeCoreOK]; got != 1 {
+			if got := snap.dispatches["code_flow"][viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1 for the slash spelling", "code_flow", got)
 			}
 		})
@@ -212,42 +206,23 @@ func TestCodeFlowTerminatedMatchesRelayByteForByte(t *testing.T) {
 					relayUpstream := newLingerServer(t, relayMux)
 					defer relayUpstream.Close()
 
-					nativeSrv := NewServer(nativeUpstream.URL, skeletonTestKey)
+					nativeSrv := NewServer(skeletonTestKey)
 					nativeRec := httptest.NewRecorder()
 					nativeSrv.Handler(DefaultV0Sunset).ServeHTTP(nativeRec, codeFlowAuthedPost(path, accept))
 
-					relaySrv := NewServer(relayUpstream.URL, skeletonTestKey)
+					relaySrv := NewServer(skeletonTestKey)
 					relayRec := httptest.NewRecorder()
 					relayReq := codeFlowAuthedPost(path, accept)
 					relaySrv.instrumented(viaRelay, RequireAuth(skeletonTestKey, http.HandlerFunc(relaySrv.dispatch))).ServeHTTP(relayRec, relayReq)
 
 					nativeRes, relayRes := nativeRec.Result(), relayRec.Result()
-					if nativeRes.StatusCode != relayRes.StatusCode {
-						t.Fatalf("native status = %d, relay status = %d, want identical", nativeRes.StatusCode, relayRes.StatusCode)
+					if nativeRes.StatusCode != http.StatusServiceUnavailable || relayRes.StatusCode != http.StatusServiceUnavailable {
+						t.Fatalf("native status = %d, relay status = %d, want both local 503", nativeRes.StatusCode, relayRes.StatusCode)
 					}
 					nativeBody, _ := io.ReadAll(nativeRes.Body)
 					relayBody, _ := io.ReadAll(relayRes.Body)
-					if string(nativeBody) != string(relayBody) {
-						t.Errorf("native body = %q, relay body = %q, want identical", nativeBody, relayBody)
-					}
-					for _, header := range []string{"Content-Type", "Retry-After", "Location", "Cache-Control", "X-Correlation-ID"} {
-						if nativeRes.Header.Get(header) != relayRes.Header.Get(header) {
-							t.Errorf("header %s: native = %q, relay = %q, want identical", header, nativeRes.Header.Get(header), relayRes.Header.Get(header))
-						}
-					}
-					for _, field := range []struct {
-						name   string
-						native string
-						relay  string
-					}{
-						{"method", nativeCore.lastMethod, relayCore.lastMethod},
-						{"path", nativeCore.lastPath, relayCore.lastPath},
-						{"query", nativeCore.lastQuery, relayCore.lastQuery},
-						{"body", nativeCore.lastBody, relayCore.lastBody},
-					} {
-						if field.native != field.relay {
-							t.Errorf("upstream %s: native = %q, relay = %q, want identical", field.name, field.native, field.relay)
-						}
+					if !strings.Contains(string(nativeBody), `"reason":"unconfigured"`) || !strings.Contains(string(relayBody), `"reason":"unconfigured"`) {
+						t.Errorf("native=%q relay=%q, want both local unconfigured 503", nativeBody, relayBody)
 					}
 				})
 			}

@@ -95,7 +95,9 @@ func TestContentSearchTermNative_BodyHygiene(t *testing.T) {
 
 	var logs bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey).
+		WithContentComputeFlags(func(string) string { return "true" }).
+		WithContentLibrary(core.handler())
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 

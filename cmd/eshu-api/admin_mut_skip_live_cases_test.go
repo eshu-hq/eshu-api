@@ -43,11 +43,9 @@ func requireSkipLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRow
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			seed := skipSeed(t, db, fmt.Sprintf("f%d", i), 0)
 			before := db.auditReasons(t)
-			b, logs := bootRetireLane(t, core.URL, skipLaneEnv(tc.writerDSN, tc.auditDSN))
+			b, logs := bootRetireLane(t, skipLaneEnv(tc.writerDSN, tc.auditDSN))
 			key := fmt.Sprintf("f%d-key", i)
 			a := skipPostKeyed(b.handler, skipPath, skipRequest(seed.scope), key)
 			if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, `"reason":"unconfigured"`) {
@@ -65,10 +63,8 @@ func requireSkipLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, probeRow
 		})
 	}
 	t.Run("shared login refuses the boot", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
 		same := db.roleDSN(writer, "auto")
-		if _, _, err := tryBootRetireLane(t, core.URL, skipLaneEnv(same, same)); err == nil ||
+		if _, _, err := tryBootRetireLane(t, skipLaneEnv(same, same)); err == nil ||
 			!strings.Contains(err.Error(), "share a login identity") || strings.Contains(err.Error(), writer.password) {
 			t.Fatalf("build() error = %v, want a login identity refusal without the DSN", err)
 		}
@@ -92,9 +88,7 @@ func requireSkipLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grants, pro
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writer := db.createLoginRole(t, "skip_rev", slices.Concat(grants, probeRows))
-			core := screamingCore(t)
-			defer core.Close()
-			b, logs := bootRetireLane(t, core.URL, skipLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
+			b, logs := bootRetireLane(t, skipLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
 			seed := skipSeed(t, db, "rv-"+strings.ReplaceAll(tc.name, " ", "-"), 0)
 			before := db.auditReasons(t)
 			db.exec(t, fmt.Sprintf(tc.revoke, writer.name))
@@ -144,13 +138,11 @@ func requireSkipLaneContention(t *testing.T, db *retireLiveDB, writer, audit liv
 		items          = 200
 		clientsPerBoot = 4
 	)
-	core := screamingCore(t)
-	defer core.Close()
 	env := skipLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
 	env[skipWriterMaxConnsEnv] = "4"
 	env[skipAuditMaxConnsEnv] = "4"
-	replicaA, _ := bootRetireLane(t, core.URL, env)
-	replicaB, _ := bootRetireLane(t, core.URL, env)
+	replicaA, _ := bootRetireLane(t, env)
+	replicaB, _ := bootRetireLane(t, env)
 	replicas := []http.Handler{replicaA.handler, replicaB.handler}
 	seed := skipSeed(t, db, "c", items)
 	before := db.auditReasons(t)

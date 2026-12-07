@@ -40,7 +40,7 @@ var repositoriesCatalogInputs = []repositoriesParityInput{
 func runRepositoriesCatalogDifferential(t *testing.T, label string, inputs []repositoriesParityInput, library http.Handler) {
 	t.Helper()
 
-	srv, handler, core, counter := catalogServer(t, library, true, true)
+	srv, handler, core := catalogServer(t, library, true, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range inputs {
@@ -51,7 +51,6 @@ func runRepositoriesCatalogDifferential(t *testing.T, label string, inputs []rep
 	if core.hits != 0 {
 		t.Errorf("%s: core hits = %d, want 0", label, core.hits)
 	}
-	counter.AssertZero(t, "catalog "+label+" parity")
 
 	coreHits := &countingLibrary{body: "unused"}
 	coreOrigin := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -60,22 +59,22 @@ func runRepositoriesCatalogDifferential(t *testing.T, label string, inputs []rep
 	})
 	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).
+	fwd := NewServer(skeletonTestKey).
 		WithRepositoriesLibrary(library).WithRepositoriesGraphReady(true).WithRepositoriesDBReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	for _, in := range inputs {
+		want := serveRepositoriesIdentical(standalone, in.target, in.accept)
 		fwd.WithCatalogCompute(false)
-		before := coreHits.callCount()
-		want := serveRepositoriesIdentical(fwdHandler, in.target, in.accept)
-		if got := coreHits.callCount(); got != before+1 {
-			t.Errorf("%s/%s: OFF leg core-origin hits %d -> %d, want exactly one forward", label, in.name, before, got)
+		off := serveRepositoriesIdentical(fwdHandler, in.target, in.accept)
+		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s/%s: OFF status = %d %q, want local 503 unconfigured", label, in.name, off.Code, off.Body.String())
 		}
 		fwd.WithCatalogCompute(true)
 		got := serveRepositoriesIdentical(fwdHandler, in.target, in.accept)
-		if hits := coreHits.callCount(); hits != before+1 {
-			t.Errorf("%s/%s: ON leg core-origin hits %d -> %d, want no core contact", label, in.name, before+1, hits)
+		if hits := coreHits.callCount(); hits != 0 {
+			t.Errorf("%s/%s: core-origin hits = %d, want 0", label, in.name, hits)
 		}
-		assertRepositoriesParity(t, label+"/off-forward/"+in.name, got, want)
+		assertRepositoriesParity(t, label+"/re-enabled/"+in.name, got, want)
 	}
 }
 
@@ -86,7 +85,7 @@ func TestRepositoriesCatalogParity(t *testing.T) {
 	library := catalogMuxOver(t, catalogFakeDB(t, pg), graph)
 	runRepositoriesCatalogDifferential(t, "populated", repositoriesCatalogInputs, library)
 
-	_, handler, _, _ := catalogServer(t, library, true, true)
+	_, handler, _ := catalogServer(t, library, true, true)
 
 	// Non-vacuous populated assertions: repositories, is_dependency,
 	// graph workloads + environments + same_name_siblings, merged
@@ -157,7 +156,7 @@ func TestRepositoriesCatalogEmptyParity(t *testing.T) {
 	}
 	runRepositoriesCatalogDifferential(t, "empty", inputs, library)
 
-	_, handler, _, _ := catalogServer(t, library, true, true)
+	_, handler, _ := catalogServer(t, library, true, true)
 	rec := serveRepositoriesIdentical(handler, "/api/v0/catalog", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("empty catalog = %d %q, want 200", rec.Code, rec.Body.String())
@@ -192,7 +191,7 @@ func TestRepositoriesCatalogDegradationAndErrorParity(t *testing.T) {
 			{"plain", "/api/v0/catalog", ""},
 			{"envelope", "/api/v0/catalog", EnvelopeMIME},
 		}, library)
-		_, handler, _, _ := catalogServer(t, library, true, true)
+		_, handler, _ := catalogServer(t, library, true, true)
 		rec := serveRepositoriesIdentical(handler, "/api/v0/catalog", "")
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"dependency_marker_evidence_incomplete"`) {
 			t.Errorf("dep degraded = %d %q, want 200 with limitation", rec.Code, rec.Body.String())
@@ -210,7 +209,7 @@ func TestRepositoriesCatalogDegradationAndErrorParity(t *testing.T) {
 		runRepositoriesCatalogDifferential(t, "corr-degraded", []repositoriesParityInput{
 			{"plain", "/api/v0/catalog", ""},
 		}, library)
-		_, handler, _, _ := catalogServer(t, library, true, true)
+		_, handler, _ := catalogServer(t, library, true, true)
 		rec := serveRepositoriesIdentical(handler, "/api/v0/catalog", "")
 		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"tier":"tier-1"`) {
 			t.Errorf("corr degraded = %d %q, want unenriched 200", rec.Code, rec.Body.String())
@@ -251,7 +250,7 @@ func TestRepositoriesCatalogDegradationAndErrorParity(t *testing.T) {
 				{"plain", "/api/v0/catalog", ""},
 				{"envelope", "/api/v0/catalog", EnvelopeMIME},
 			}, library)
-			_, handler, _, _ := catalogServer(t, library, true, true)
+			_, handler, _ := catalogServer(t, library, true, true)
 			rec := serveRepositoriesIdentical(handler, "/api/v0/catalog", "")
 			if rec.Code != http.StatusInternalServerError {
 				t.Fatalf("%s = %d %q, want 500", tc.name, rec.Code, rec.Body.String())

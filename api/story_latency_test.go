@@ -27,7 +27,7 @@ func BenchmarkStoryTerminatedRead(b *testing.B) {
 	upstream := httptest.NewServer(mux)
 	b.Cleanup(upstream.Close)
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	b.Run("story-get", func(b *testing.B) {

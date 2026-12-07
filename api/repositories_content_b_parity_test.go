@@ -39,7 +39,7 @@ func itoa(n int) string { return strconv.Itoa(n) }
 // validity spot checks.
 func mustRepositoriesContentBHandler(t *testing.T) http.Handler {
 	t.Helper()
-	_, handler, _, _ := repositoriesL1Server(t, repositoriesContentBMux(t, repositoriesContentBSeed()), true)
+	_, handler, _ := repositoriesL1Server(t, repositoriesContentBMux(t, repositoriesContentBSeed()), true)
 	return handler
 }
 

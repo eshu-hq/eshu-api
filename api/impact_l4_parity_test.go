@@ -98,7 +98,7 @@ func runL4DualDifferential(t *testing.T, tc l4RouteCase) {
 	t.Helper()
 
 	library := impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{}))
-	srv, handler, core, counter := impactBlastServer(t, library)
+	srv, handler, core := impactBlastServer(t, library)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 	for _, in := range tc.inputs {
@@ -109,19 +109,22 @@ func runL4DualDifferential(t *testing.T, tc l4RouteCase) {
 	if core.hits != 0 {
 		t.Errorf("%s: core hits = %d, want 0", tc.route, core.hits)
 	}
-	counter.AssertZero(t, "impact l4 "+tc.route+" parity")
 
 	coreServer := newLingerServer(t, library)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).
+	fwd := NewServer(skeletonTestKey).
 		WithImpactLibrary(library).WithImpactGraphReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	for _, in := range tc.inputs {
+		want := serveBlastIdentical(standalone, in.target, in.body, in.accept)
 		fwd.WithImpactCompute(false)
-		want := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
+		off := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
+		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s/off/%s: status = %d %q, want local 503 unconfigured", tc.route, in.name, off.Code, off.Body.String())
+		}
 		fwd.WithImpactCompute(true)
 		got := serveBlastIdentical(fwdHandler, in.target, in.body, in.accept)
-		assertScannerParity(t, tc.route+"/off-forward/"+in.name, got, want)
+		assertScannerParity(t, tc.route+"/re-enabled/"+in.name, got, want)
 	}
 }
 
@@ -135,7 +138,7 @@ func runL4ScopedRelayEquality(t *testing.T, tc l4RouteCase) {
 	library := impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{}))
 	coreServer := newLingerServer(t, library)
 	t.Cleanup(coreServer.Close)
-	srv := NewServer(coreServer.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithImpactLibrary(library).WithImpactGraphReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -173,7 +176,7 @@ func TestImpactL4ContractsParity(t *testing.T) {
 		t.Errorf("valid contracts = %d %q, want the handler 200", rec.Code, rec.Body.String())
 	}
 	// The deferred non-http family answers its empty 200 locally.
-	_, handler, core, _ := impactBlastServer(t,
+	_, handler, core := impactBlastServer(t,
 		impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{})))
 	rec = serveBlastIdentical(handler, impactContractsPath, `{"family":"topic","topic":"orders"}`, "")
 	if rec.Code != http.StatusOK {
@@ -195,7 +198,7 @@ func TestImpactL4ScopedRelayEquality(t *testing.T) {
 // flag-ON graph-ready dest server over the empty fake graph.
 func serveL4Valid(t *testing.T, tc l4RouteCase) *httptest.ResponseRecorder {
 	t.Helper()
-	_, handler, _, _ := impactBlastServer(t,
+	_, handler, _ := impactBlastServer(t,
 		impactBlastMux(t, deadImpactDB(t), testQueryRunner(t, &fakeGraphSessions{})))
 	return serveBlastIdentical(handler, tc.path, tc.valid, "")
 }

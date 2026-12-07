@@ -6,7 +6,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -79,11 +78,10 @@ func TestFactSchemaVersionsInitRegistersWaveLaneWirers(t *testing.T) {
 func TestFactSchemaVersionsBootOffTouchesNothing(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
 	env := &recordingEnv{vars: map[string]string{}}
 	b := &boot{}
 	var telCalls int
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyWaveComputeLanes(srv, factSchemaWirers(), waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: env.get, APIKey: "key",
 		buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
@@ -100,12 +98,9 @@ func TestFactSchemaVersionsBootOffTouchesNothing(t *testing.T) {
 	for _, target := range []string{factSchemaVersionsPath, factSchemaVersionsMissingPath} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, factSchemaReq(target, "Bearer key", ""))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("OFF %s status = %d, want 200 core forward", target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("OFF %s status = %d %q, want local 503", target, rec.Code, rec.Body.String())
 		}
-	}
-	if hits.Load() != 2 {
-		t.Fatalf("OFF core hits = %d, want 2", hits.Load())
 	}
 }
 
@@ -120,7 +115,7 @@ func TestFactSchemaVersionsBootRefusesNonProductionQueryProfile(t *testing.T) {
 				t.Parallel()
 				b := &boot{}
 				var telCalls int
-				srv := api.NewServer("https://core.invalid:8443", "key")
+				srv := api.NewServer("key")
 				err := applyWaveComputeLanes(srv, factSchemaWirers(), waveLaneBootDeps{
 					Boot: b, Server: srv, APIKey: "key",
 					Getenv: bootEnv(map[string]string{flag: "1", g2PureQueryProfileEnv: prof}),
@@ -142,7 +137,7 @@ func TestFactSchemaVersionsBootRefusesNonProductionQueryProfile(t *testing.T) {
 				t.Parallel()
 				b := &boot{}
 				t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-				srv := api.NewServer("https://core.invalid:8443", "key")
+				srv := api.NewServer("key")
 				if err := applyWaveComputeLanes(srv, factSchemaWirers(), waveLaneBootDeps{
 					Boot: b, Server: srv, APIKey: "key",
 					Getenv: bootEnv(map[string]string{flag: "true", g2PureQueryProfileEnv: prof}),
@@ -157,9 +152,6 @@ func TestFactSchemaVersionsBootRefusesNonProductionQueryProfile(t *testing.T) {
 func TestFactSchemaVersionsBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
 	b := &boot{}
 	get := bootEnv(map[string]string{
 		api.FactSchemaVersionsComputeEnvVar:     "1",
@@ -167,7 +159,7 @@ func TestFactSchemaVersionsBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 	})
 	log, buf := bootLog()
 	var telCalls int
-	srv := api.NewServer(core.URL, "")
+	srv := api.NewServer("")
 	if err := applyWaveComputeLanes(srv, factSchemaWirers(), waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: get, APIKey: "", Log: log,
 		buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
@@ -195,7 +187,7 @@ func TestFactSchemaVersionsBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 		}
 	}
 
-	unwiredSrv := api.NewServer(core.URL, "key")
+	unwiredSrv := api.NewServer("key")
 	if err := applyWaveComputeLanes(unwiredSrv, factSchemaWirers(), waveLaneBootDeps{
 		Boot: &boot{}, Server: unwiredSrv, Getenv: get, APIKey: "", Log: log,
 	}); err != nil {
@@ -214,9 +206,6 @@ func TestFactSchemaVersionsBootOnEmptyAPIKeyFailsClosed(t *testing.T) {
 func TestFactSchemaVersionsBootOnSharedMuxTelemetryAndDirectV1(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
 	get := bootEnv(map[string]string{
 		api.FactSchemaVersionsComputeEnvVar:     "1",
 		api.FactSchemaVersionsKindComputeEnvVar: "true",
@@ -224,7 +213,7 @@ func TestFactSchemaVersionsBootOnSharedMuxTelemetryAndDirectV1(t *testing.T) {
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	log, buf := bootLog()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 
 	var muxBuilds atomic.Int32
 	countingWirer := func(deps waveLaneBootDeps) (http.Handler, []string, error) {
@@ -324,10 +313,9 @@ func TestFactSchemaVersionsBootIndependentToggleAndErrorPropagation(t *testing.T
 
 	t.Run("list ON kind OFF toggles independently", func(t *testing.T) {
 		t.Parallel()
-		core, hits := countingCore(t)
 		b := &boot{}
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
-		srv := api.NewServer(core.URL, "key")
+		srv := api.NewServer("key")
 		if err := applyWaveComputeLanes(srv, factSchemaWirers(), waveLaneBootDeps{
 			Boot: b, Server: srv, APIKey: "key",
 			Getenv: bootEnv(map[string]string{api.FactSchemaVersionsComputeEnvVar: "1"}),
@@ -337,20 +325,20 @@ func TestFactSchemaVersionsBootIndependentToggleAndErrorPropagation(t *testing.T
 		h := srv.Handler(api.DefaultV0Sunset)
 		recList := httptest.NewRecorder()
 		h.ServeHTTP(recList, factSchemaReq(factSchemaVersionsPath, "Bearer key", ""))
-		if recList.Code != http.StatusOK || hits.Load() != 0 {
-			t.Fatalf("list ON = %d hits=%d, want 200 and 0 core", recList.Code, hits.Load())
+		if recList.Code != http.StatusOK {
+			t.Fatalf("list ON = %d, want 200", recList.Code)
 		}
 		recKind := httptest.NewRecorder()
 		h.ServeHTTP(recKind, factSchemaReq(factSchemaVersionsMissingPath, "Bearer key", ""))
-		if recKind.Code != http.StatusOK || hits.Load() != 1 {
-			t.Fatalf("kind OFF = %d hits=%d, want 200 and 1 core", recKind.Code, hits.Load())
+		if recKind.Code != http.StatusServiceUnavailable || !strings.Contains(recKind.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("kind OFF = %d %q, want local 503", recKind.Code, recKind.Body.String())
 		}
 	})
 
 	t.Run("telemetry error refuses boot under flag name", func(t *testing.T) {
 		t.Parallel()
 		b := &boot{}
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		errBoom := errors.New("otel boom")
 		err := applyWaveComputeLanes(srv, factSchemaWirers(), waveLaneBootDeps{
 			Boot: b, Server: srv, APIKey: "key",
@@ -399,10 +387,7 @@ func TestFactSchemaVersionsBinaryBuildFullStack(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_QUERY_PROFILE", "")
 
-	core := screamingCore(t)
-	defer core.Close()
-
-	h, err := testHandler(t, newServer(core.URL, "key", nil))
+	h, err := testHandler(t, newServer("key", nil))
 	if err != nil {
 		t.Fatalf("build() with flags ON = %v", err)
 	}
@@ -437,38 +422,23 @@ func TestFactSchemaVersionsBinaryBuildFullStack(t *testing.T) {
 		t.Fatalf("build() keyless = %d, want 401", unauthRec.Code)
 	}
 
-	var relayHits atomic.Int64
-	relayCore := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		relayHits.Add(1)
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"relayed":true}`)
-	}))
-	defer relayCore.Close()
-
-	relayH, err := testHandler(t, newServer(relayCore.URL, "key", nil))
-	if err != nil {
-		t.Fatalf("build(relayCore) = %v", err)
-	}
+	// Without unified auth, foreign credentials fail closed locally with 401.
 	for _, target := range []string{factSchemaVersionsPath, kindV0} {
 		fRec := httptest.NewRecorder()
-		relayH.ServeHTTP(fRec, factSchemaReq(target, "Bearer foreign-scoped-token", ""))
-		if fRec.Code != http.StatusOK || fRec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("foreign %s = %d %q, want 200 core relay", target, fRec.Code, fRec.Body.String())
+		h.ServeHTTP(fRec, factSchemaReq(target, "Bearer foreign-scoped-token", ""))
+		if fRec.Code != http.StatusUnauthorized {
+			t.Fatalf("foreign %s = %d %q, want 401", target, fRec.Code, fRec.Body.String())
 		}
 		cReq := factSchemaReq(target, "", "")
 		cReq.AddCookie(&http.Cookie{Name: "eshu_session", Value: "sess-1"})
 		cRec := httptest.NewRecorder()
-		relayH.ServeHTTP(cRec, cReq)
-		if cRec.Code != http.StatusOK || cRec.Body.String() != `{"relayed":true}` {
-			t.Fatalf("cookie %s = %d %q, want 200 core relay", target, cRec.Code, cRec.Body.String())
+		h.ServeHTTP(cRec, cReq)
+		if cRec.Code != http.StatusUnauthorized {
+			t.Fatalf("cookie %s = %d %q, want 401", target, cRec.Code, cRec.Body.String())
 		}
 	}
-	if relayHits.Load() != 4 {
-		t.Fatalf("relayHits = %d, want 4", relayHits.Load())
-	}
 
-	emptyH, err := testHandler(t, newServer(core.URL, "", nil))
+	emptyH, err := testHandler(t, newServer("", nil))
 	if err != nil {
 		t.Fatalf("build(empty apiKey) = %v", err)
 	}

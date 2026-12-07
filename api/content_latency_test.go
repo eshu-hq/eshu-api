@@ -31,7 +31,7 @@ func contentBenchServer(b *testing.B, body string) (*httptest.Server, *Server) {
 	upstream := httptest.NewServer(mux)
 	b.Cleanup(upstream.Close)
 
-	return upstream, NewServer(upstream.URL, skeletonTestKey)
+	return upstream, NewServer(skeletonTestKey)
 }
 
 // BenchmarkContentTerminatedRead measures the terminated path for a
@@ -96,32 +96,28 @@ func TestContentRelayLegStaysRelayed(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	rec := httptest.NewRecorder()
 	req := contentAuthedPost("/api/v0/impact/change-surface", `{"query":"render"}`, "application/json")
 	req.Header.Set("Authorization", "Bearer [REDACTED]")
 	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("foreign status = %d, want fail-closed 401", rec.Code)
 	}
-	if core.lastPath != "/api/v0/impact/change-surface" {
-		t.Errorf("upstream path = %q, want the relay leg crossed intact", core.lastPath)
+	sharedRec := httptest.NewRecorder()
+	handler.ServeHTTP(sharedRec, contentAuthedPost("/api/v0/impact/change-surface", `{"query":"render"}`, "application/json"))
+	if sharedRec.Code != http.StatusServiceUnavailable || core.hits != 0 {
+		t.Fatalf("unconfigured status = %d core=%d, want local 503 and 0 core hits", sharedRec.Code, core.hits)
 	}
 	snap := tel.snapshot()
-	for family, lanes := range snap.dispatches {
-		if lanes[viaNative] != nil {
-			t.Errorf("family %q files a native lane row, want the relay leg on the relay lane only", family)
-		}
+	if snap.dispatches["impact"][viaNative][outcomeLocal503] != 1 {
+		t.Errorf("impact dispatches = %v, want 1 native local_503", snap.dispatches["impact"])
 	}
-	found := false
 	for _, lanes := range snap.dispatches {
 		if lanes[viaRelay] != nil {
-			found = true
+			t.Errorf("dispatches = %v, want no relay lane rows in standalone mode", snap.dispatches)
 		}
-	}
-	if !found {
-		t.Errorf("dispatches = %v, want a relay lane row for the relay leg", snap.dispatches)
 	}
 }

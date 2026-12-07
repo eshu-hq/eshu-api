@@ -47,7 +47,7 @@ func TestAdminMutationPrepareGetsExactlyTheWirableOps(t *testing.T) {
 		events = append(events, "prepare")
 		return nil
 	}}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyAdminMutationLanes(srv, env.get, wirers, deps, nil); err != nil {
 		t.Fatalf("boot error = %v", err)
 	}
@@ -97,7 +97,7 @@ func TestAdminMutationPrepareNotCalledWhenNothingWires(t *testing.T) {
 			called := false
 			tc.deps.Prepare = func([]api.AdminMutationOp) error { called = true; return nil }
 			env := &recordingEnv{vars: tc.env}
-			if err := applyAdminMutationLanes(api.NewServer("http://core.invalid", "key"), env.get, tc.wirers, tc.deps, nil); err != nil {
+			if err := applyAdminMutationLanes(api.NewServer("key"), env.get, tc.wirers, tc.deps, nil); err != nil {
 				t.Fatalf("boot error = %v", err)
 			}
 			if called {
@@ -124,7 +124,7 @@ func TestAdminMutationPrepareErrorRefusesBoot(t *testing.T) {
 	deps := adminMutationBootDeps{AuthContext: bootInject, Prepare: func([]api.AdminMutationOp) error {
 		return errors.New("writer budget refused")
 	}}
-	err := applyAdminMutationLanes(api.NewServer("http://core.invalid", "key"), env.get, wirers, deps, nil)
+	err := applyAdminMutationLanes(api.NewServer("key"), env.get, wirers, deps, nil)
 	if err == nil {
 		t.Fatal("boot error = nil, want a refusal")
 	}

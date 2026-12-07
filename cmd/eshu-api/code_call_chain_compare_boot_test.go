@@ -37,7 +37,7 @@ func TestApplyCodeCallChainCompareComputeOffReadsOnlyTheFlag(t *testing.T) {
 
 	env := &recordingEnv{vars: map[string]string{api.CodeCallChainCompareComputeEnvVar: ""}}
 	src := &compareCountingSource{}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyCodeCallChainCompareCompute(srv, env.get, src.source, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -57,7 +57,7 @@ func TestApplyCodeCallChainCompareComputeRefusesOnSourceError(t *testing.T) {
 	t.Parallel()
 
 	boom := errors.New("invalid graph env")
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeCallChainCompareCompute(srv, bootEnv(map[string]string{api.CodeCallChainCompareComputeEnvVar: "1"}), (&compareCountingSource{err: boom}).source, nil)
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.CodeCallChainCompareComputeEnvVar) {
 		t.Fatalf("err = %v, want the source error naming the flag", err)
@@ -81,7 +81,7 @@ func TestApplyCodeCallChainCompareComputeWithMissingStoresLogsAndBoots(t *testin
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var logs bytes.Buffer
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			if err := applyCodeCallChainCompareCompute(srv, bootEnv(map[string]string{api.CodeCallChainCompareComputeEnvVar: "true"}), tc.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("ON = %v, want a boot", err)
 			}
@@ -100,7 +100,7 @@ func TestApplyCodeCallChainCompareComputeNilLaneHandlerStaysMissing(t *testing.T
 	t.Parallel()
 
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	src := &compareCountingSource{handler: http.NewServeMux(), stores: &codeStores{}}
 	if err := applyCodeCallChainCompareCompute(srv, bootEnv(map[string]string{api.CodeCallChainCompareComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v, want a boot", err)

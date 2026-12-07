@@ -46,10 +46,9 @@ type ProofRequest struct {
 }
 
 // ProofCase is one zero-core proof: a request sequence plus the
-// statuses and store spans it must produce with zero core-origin
-// calls. Every Kind needs both a success and a denial (401/403) case:
-// a harness that never proved denial cannot tell a closed gate from a
-// dead route.
+// statuses and store spans it must produce locally. Every Kind needs
+// both a success and a denial (401/403) case: a harness that never
+// proved denial cannot tell a closed gate from a dead route.
 type ProofCase struct {
 	// Name identifies the case in failure output.
 	Name string
@@ -88,22 +87,20 @@ func buildProofRequest(t *testing.T, pr ProofRequest) *http.Request {
 	return req
 }
 
-// RunProof executes cases through handler sharing one counter and
-// recorder, and asserts per case: the statuses in order, a zero
-// core-call delta (success AND denial paths alike), and the span
+// RunProof executes cases through handler sharing one span recorder,
+// and asserts per case: the statuses in order and the span
 // expectations over the span delta. Kind rules: P-READ success needs
 // >= 1 read span; P-WRITE success needs >= 1 write span on top of the
 // declared Min/Max pins; P-FLOW additionally needs the declared
 // (system, operation) pairs to appear in order; any all-401/403 case
 // needs absolute span silence.
-func RunProof(t *testing.T, handler http.Handler, counter *CoreCallCounter, rec *RecordingStoreSpans, cases []ProofCase) {
+func RunProof(t *testing.T, handler http.Handler, rec *RecordingStoreSpans, cases []ProofCase) {
 	t.Helper()
 	for _, tc := range cases {
 		t.Run(string(tc.Kind)+"/"+tc.Name, func(t *testing.T) {
 			if len(tc.Requests) != len(tc.WantStatuses) {
 				t.Fatalf("case %q: %d requests but %d want-statuses", tc.Name, len(tc.Requests), len(tc.WantStatuses))
 			}
-			callsBefore := counter.Calls()
 			spansBefore := len(rec.Snapshot())
 			for i, pr := range tc.Requests {
 				recorder := httptest.NewRecorder()
@@ -112,9 +109,6 @@ func RunProof(t *testing.T, handler http.Handler, counter *CoreCallCounter, rec 
 					t.Fatalf("case %q request %d (%s %s): status = %d, want %d",
 						tc.Name, i, pr.Method, pr.Path, recorder.Code, tc.WantStatuses[i])
 				}
-			}
-			if delta := counter.Calls() - callsBefore; delta != 0 {
-				t.Fatalf("case %q: core-origin calls = %d, want 0 (zero-core violation)", tc.Name, delta)
 			}
 			delta := rec.Snapshot()[spansBefore:]
 			denied := true
@@ -242,31 +236,23 @@ func zeroCoreFixtureChain(srv *Server, rec *RecordingStoreSpans, fixture http.Ha
 	return withStoreSpanRecorder(rec, srv.instrumented(viaNative, RequireAuth(srv.apiKey, fixture)))
 }
 
-// TestZeroCore_PositiveControlRelayCountsOne is the harness honesty
-// gate and must run before any zero below is believed: an authed GET
-// on an unclaimed relay path falls through to dispatch/forwardToCore
-// and MUST increment the counter to exactly 1 against a live httptest
-// core. If this ever reports 0, the counter is blind and every
-// coreCalls==0 assertion in the file is vacuous.
-func TestZeroCore_PositiveControlRelayCountsOne(t *testing.T) {
+// TestZeroCore_CatchAllDispatchFailsClosedLocally pins P8 zero-relay
+// on the fallback /api/ dispatch surface: an authenticated GET on an
+// unclaimed route answers the local permanent 503 backend_unavailable
+// with details.reason="unconfigured" and zero outbound HTTP relay.
+func TestZeroCore_CatchAllDispatchFailsClosedLocally(t *testing.T) {
 	t.Parallel()
 
-	core := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	}))
-	defer core.Close()
-
-	srv := NewServer(core.URL, skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, authedRequest("GET", "/api/v0/zerocore-unclaimed-relay-probe"))
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("relay status = %d, want 200 from the httptest core", recorder.Code)
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("dispatch status = %d, want fail-closed 503", recorder.Code)
 	}
-	if got := counter.Calls(); got != 1 {
-		t.Fatalf("core-origin calls = %d, want exactly 1 (positive control)", got)
+	if !strings.Contains(recorder.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("body = %q, want details.reason=unconfigured", recorder.Body.String())
 	}
 }
 
@@ -298,12 +284,11 @@ func TestZeroCore_FixtureCensusHolds(t *testing.T) {
 func TestZeroCore_FixtureProofProvesTemplates(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	rec := &RecordingStoreSpans{}
 	handler := zeroCoreFixtureChain(srv, rec, newZeroCoreFixture())
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name:         "read success",
 			Kind:         ProofRead,
@@ -373,8 +358,7 @@ func TestZeroCore_FixtureProofProvesTemplates(t *testing.T) {
 func TestZeroCore_RegisteredRouteDenialIsZeroCore(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	wrongRelay := httptest.NewRequest("GET", "/api/v0/zerocore-unclaimed-denial-probe", nil)
@@ -389,14 +373,10 @@ func TestZeroCore_RegisteredRouteDenialIsZeroCore(t *testing.T) {
 		{"relay wrong key", wrongRelay},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			before := counter.Calls()
 			recorder := httptest.NewRecorder()
 			handler.ServeHTTP(recorder, tc.req)
 			if recorder.Code != http.StatusUnauthorized {
 				t.Fatalf("status = %d, want 401 from the auth gate", recorder.Code)
-			}
-			if delta := counter.Calls() - before; delta != 0 {
-				t.Fatalf("core-origin calls = %d, want 0 on the denial path", delta)
 			}
 		})
 	}
@@ -409,8 +389,7 @@ func TestZeroCore_RegisteredRouteDenialIsZeroCore(t *testing.T) {
 func TestZeroCore_HealthSmokeIsZeroCore(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	recorder := httptest.NewRecorder()
@@ -418,5 +397,4 @@ func TestZeroCore_HealthSmokeIsZeroCore(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("GET /health status = %d, want 200", recorder.Code)
 	}
-	counter.AssertZero(t, "GET /health smoke")
 }

@@ -84,7 +84,7 @@ type iacParityProbe struct {
 // on these routes).
 func runIaCDifferential(t *testing.T, label string, library http.Handler, inputs []iacRequest) {
 	t.Helper()
-	srv, handler, _, onCounter := iacServer(t, library, true, true)
+	srv, handler, _ := iacServer(t, library, true, true)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -95,7 +95,7 @@ func runIaCDifferential(t *testing.T, label string, library http.Handler, inputs
 	})
 	coreServer := newLingerServer(t, coreOrigin)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).WithFindingsLibrary(library).
+	fwd := NewServer(skeletonTestKey).WithFindingsLibrary(library).
 		WithFindingsDBReady(true).WithFindingsGraphReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 
@@ -107,20 +107,18 @@ func runIaCDifferential(t *testing.T, label string, library http.Handler, inputs
 			assertRepositoriesParity(t, name+"/standalone", got, want)
 
 			fwd.WithFindingsFlags(FindingsFlags{})
-			before := coreHits.callCount()
 			off := serveIaC(fwdHandler, in, accept, nil)
-			if hits := coreHits.callCount(); hits != before+1 {
-				t.Errorf("%s: OFF leg core-origin hits %d -> %d, want exactly one forward", name, before, hits)
+			if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("%s: OFF status = %d %q, want local 503 unconfigured", name, off.Code, off.Body.String())
 			}
 			fwd.WithFindingsFlags(FindingsFlags{IaC: true})
 			on := serveIaC(fwdHandler, in, accept, nil)
-			if hits := coreHits.callCount() - (before + 1); hits != 0 {
-				t.Errorf("%s: ON leg core-origin hits = %d, want no core contact", name, hits)
+			if hits := coreHits.callCount(); hits != 0 {
+				t.Errorf("%s: core-origin hits = %d, want 0", name, hits)
 			}
-			assertRepositoriesParity(t, name+"/off-forward", on, off)
+			assertRepositoriesParity(t, name+"/re-enabled", on, want)
 		}
 	}
-	onCounter.AssertZero(t, "iac differential "+label)
 }
 
 // TestIaCParityShaped runs the census request set over the shaped seed
@@ -149,7 +147,7 @@ func TestIaCParityStatusClasses(t *testing.T) {
 	t.Parallel()
 
 	library := iacSeededMux(t, iacSeed(), &iacGraphFake{})
-	_, handler, _, _ := iacServer(t, library, true, true)
+	_, handler, _ := iacServer(t, library, true, true)
 	const arn = "arn:aws:s3:::bucket-a"
 	for _, p := range []iacParityProbe{
 		{iacRequest{"resources", http.MethodGet, iacResourcesPath + "?limit=10", ""}, http.StatusOK, `module.network.aws_vpc.c`},
@@ -200,7 +198,7 @@ func TestIaCParityEmptyAndFailure(t *testing.T) {
 	} {
 		library := iacSeededMux(t, iacSeed(), tc.graph)
 		runIaCDifferential(t, name, library, resources)
-		_, handler, _, _ := iacServer(t, library, true, true)
+		_, handler, _ := iacServer(t, library, true, true)
 		rec := serveIaC(handler, resources[0], "", nil)
 		if rec.Code != tc.code || !strings.Contains(rec.Body.String(), tc.body) {
 			t.Errorf("%s = %d %q, want %d containing %q", name, rec.Code, rec.Body.String(), tc.code, tc.body)
@@ -210,7 +208,7 @@ func TestIaCParityEmptyAndFailure(t *testing.T) {
 		}
 	}
 
-	_, handler, _, _ := iacServer(t, iacSeededMux(t, &iacFakeDB{fail: true}, &iacGraphFake{}), true, true)
+	_, handler, _ := iacServer(t, iacSeededMux(t, &iacFakeDB{fail: true}, &iacGraphFake{}), true, true)
 	for _, in := range inputs {
 		rec := serveIaC(handler, in, "", nil)
 		if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "failed") {
@@ -220,7 +218,7 @@ func TestIaCParityEmptyAndFailure(t *testing.T) {
 			t.Errorf("%s leaks store error text: %q", in.name, rec.Body.String())
 		}
 	}
-	_, handler, _, _ = iacServer(t, iacSeededMux(t, &iacFakeDB{ready: true}, &iacGraphFake{}), true, true)
+	_, handler, _ = iacServer(t, iacSeededMux(t, &iacFakeDB{ready: true}, &iacGraphFake{}), true, true)
 	for _, in := range inputs {
 		if rec := serveIaC(handler, in, "", nil); rec.Code != http.StatusOK {
 			t.Errorf("empty %s = %d %q, want 200", in.name, rec.Code, rec.Body.String())
@@ -248,7 +246,7 @@ func TestIaCParityUnsupportedProfile(t *testing.T) {
 		t.Fatalf("NewCoreServeMux: %v", err)
 	}
 	runIaCDifferential(t, "local_lightweight", mux, iacValidRequests())
-	_, handler, _, _ := iacServer(t, mux, true, true)
+	_, handler, _ := iacServer(t, mux, true, true)
 	for _, in := range iacValidRequests() {
 		if rec := serveIaC(handler, in, "", nil); rec.Code != http.StatusNotImplemented {
 			t.Errorf("%s = %d %q, want the 501 fixture", in.name, rec.Code, rec.Body.String())

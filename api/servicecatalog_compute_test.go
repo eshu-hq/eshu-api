@@ -48,17 +48,16 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 
 	const apiKey = "sc-test-shared-key"
 
-	t.Run("flag OFF forwards to core even if local handler wired", func(t *testing.T) {
+	t.Run("flag OFF fails closed locally even if local handler wired", func(t *testing.T) {
 		t.Parallel()
 		var coreHits, libHits atomic.Int32
 		core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			coreHits.Add(1)
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"source":"core"}`))
+			w.WriteHeader(http.StatusOK)
 		}))
 		defer core.Close()
 
-		srv := NewServer(core.URL, apiKey).
+		srv := NewServer(apiKey).
 			WithServiceCatalogCompute(false).
 			WithServiceCatalogDBReady(true).
 			WithServiceCatalogHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -71,11 +70,11 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		rec := httptest.NewRecorder()
 		srv.Handler("").ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"core"`) {
-			t.Fatalf("got %d %q, want core 200", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("got %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 		}
-		if coreHits.Load() != 1 || libHits.Load() != 0 {
-			t.Fatalf("hits core=%d lib=%d, want 1/0", coreHits.Load(), libHits.Load())
+		if coreHits.Load() != 0 || libHits.Load() != 0 {
+			t.Fatalf("hits core=%d lib=%d, want 0/0", coreHits.Load(), libHits.Load())
 		}
 	})
 
@@ -88,7 +87,7 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		}))
 		defer core.Close()
 
-		srv := NewServer(core.URL, apiKey).
+		srv := NewServer(apiKey).
 			WithServiceCatalogCompute(true).
 			WithServiceCatalogDBReady(true).
 			WithServiceCatalogHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -153,7 +152,7 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		}))
 		defer core.Close()
 
-		srv := NewServer(core.URL, apiKey).
+		srv := NewServer(apiKey).
 			WithServiceCatalogCompute(true).
 			WithServiceCatalogDBReady(true).
 			WithServiceCatalogHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -174,8 +173,8 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 			req.Header.Set(tc.header, tc.value)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK || coreHits.Load() != before+1 {
-				t.Fatalf("%s = %d core %d->%d, want relay 200", tc.name, rec.Code, before, coreHits.Load())
+			if rec.Code != http.StatusUnauthorized || coreHits.Load() != before {
+				t.Fatalf("%s = %d core %d->%d, want fail-closed 401/0", tc.name, rec.Code, before, coreHits.Load())
 			}
 		}
 
@@ -204,22 +203,23 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		}
 	})
 
-	t.Run("s.core nil returns permanent local 503 without Retry-After", func(t *testing.T) {
+	t.Run("standalone serves locally without core origin", func(t *testing.T) {
 		t.Parallel()
 		var libHits atomic.Int32
-		srv := NewServer("", apiKey).
+		srv := NewServer(apiKey).
 			WithServiceCatalogCompute(true).
 			WithServiceCatalogDBReady(true).
 			WithServiceCatalogHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				libHits.Add(1)
+				w.WriteHeader(http.StatusOK)
 			}))
 
 		req := httptest.NewRequest(http.MethodGet, serviceCatalogCorrelationsPath, nil)
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 		rec := httptest.NewRecorder()
 		srv.Handler("").ServeHTTP(rec, req)
-		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" || libHits.Load() != 0 {
-			t.Fatalf("code=%d Retry-After=%q libHits=%d, want 503/empty/0", rec.Code, rec.Header().Get("Retry-After"), libHits.Load())
+		if rec.Code != http.StatusOK || libHits.Load() != 1 {
+			t.Fatalf("code=%d libHits=%d, want 200/1", rec.Code, libHits.Load())
 		}
 	})
 
@@ -239,7 +239,7 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 			{"db unready even with non-nil handler", false, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { libHits.Add(1) })},
 			{"nil handler even with dbReady true", true, nil},
 		} {
-			srv := NewServer(core.URL, apiKey).
+			srv := NewServer(apiKey).
 				WithServiceCatalogCompute(true).
 				WithServiceCatalogDBReady(tc.dbReady).
 				WithServiceCatalogHandler(tc.handler)
@@ -263,7 +263,7 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		defer core.Close()
 
 		tel := NewTelemetry(nil)
-		srv := NewServer(core.URL, apiKey).
+		srv := NewServer(apiKey).
 			WithTelemetry(tel).
 			WithServiceCatalogCompute(true).
 			WithServiceCatalogDBReady(true).
@@ -296,7 +296,7 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		core := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 		defer core.Close()
 
-		srv := NewServer(core.URL, apiKey).
+		srv := NewServer(apiKey).
 			WithServiceCatalogCompute(true).
 			WithServiceCatalogDBReady(true).
 			WithServiceCatalogBudget(15 * time.Millisecond).
@@ -325,7 +325,7 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		core := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 		defer core.Close()
 
-		srv := NewServer(core.URL, apiKey).
+		srv := NewServer(apiKey).
 			WithServiceCatalogCompute(true).
 			WithServiceCatalogDBReady(true).
 			WithServiceCatalogBudget(15 * time.Millisecond).
@@ -353,7 +353,7 @@ func TestServiceCatalogCompute_RoutingAndGates(t *testing.T) {
 		defer core.Close()
 
 		started := make(chan struct{})
-		srv := NewServer(core.URL, apiKey).
+		srv := NewServer(apiKey).
 			WithServiceCatalogCompute(true).
 			WithServiceCatalogDBReady(true).
 			WithServiceCatalogBudget(5 * time.Second).

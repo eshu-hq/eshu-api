@@ -290,7 +290,7 @@ func g5aFixtureEnv(t *testing.T, f *g5aFixture) map[string]string {
 
 // g5aDest boots one dest replica the production way and returns its
 // handler, its library holder, and its pools.
-func g5aDest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
+func g5aDest(t *testing.T, env map[string]string) (http.Handler, *libraryAuth, *authwrite.Pools) {
 	t.Helper()
 	restoreOtelGlobal(t)
 	cfg, err := authwrite.LoadConfig(bootEnv(env))
@@ -302,7 +302,7 @@ func g5aDest(t *testing.T, core string, env map[string]string) (http.Handler, *l
 		t.Fatalf("authwrite.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = pools.Close() })
-	srv := api.NewServer(core, g2FixtureKey)
+	srv := api.NewServer(g2FixtureKey)
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith: %v", err)
@@ -324,10 +324,10 @@ type g5aPair struct {
 }
 
 // newG5aPair builds two identical fixtures and both sides.
-func newG5aPair(t *testing.T, core string) *g5aPair {
+func newG5aPair(t *testing.T) *g5aPair {
 	t.Helper()
 	p := &g5aPair{dest: newG5aFixture(t), ref: newG5aFixture(t)}
-	p.destH, p.lib, p.pools = g5aDest(t, core, g5aFixtureEnv(t, p.dest))
+	p.destH, p.lib, p.pools = g5aDest(t, g5aFixtureEnv(t, p.dest))
 	p.refH = g2Reference(t, p.ref.owner, g5aFixtureEnv(t, p.ref))
 	return p
 }

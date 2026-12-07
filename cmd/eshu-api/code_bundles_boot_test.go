@@ -51,15 +51,9 @@ func bootServeBundles(srv *api.Server, body string) *httptest.ResponseRecorder {
 func TestApplyCodeBundlesComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	hits := 0
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		hits++
-		_, _ = w.Write([]byte(`{"relayed":true}`))
-	}))
-	defer core.Close()
 	env := &recordingEnv{vars: map[string]string{api.CodeBundlesComputeEnvVar: ""}}
 	src := &bundlesCountingSource{}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeBundlesCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF = %v", err)
 	}
@@ -69,8 +63,8 @@ func TestApplyCodeBundlesComputeOffReadsOnlyTheFlag(t *testing.T) {
 		}
 	}
 	rec := bootServeBundles(srv, `{"query":"wire"}`)
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || hits != 1 || src.calls.Load() != 0 {
-		t.Errorf("OFF = %d %q (core hits %d, source calls %d), want the core forward", rec.Code, rec.Body.String(), hits, src.calls.Load())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || src.calls.Load() != 0 {
+		t.Errorf("OFF = %d %q (source calls %d), want local unconfigured 503", rec.Code, rec.Body.String(), src.calls.Load())
 	}
 }
 
@@ -91,7 +85,7 @@ func TestApplyCodeBundlesComputeWithMissingStoresServesLocal503(t *testing.T) {
 	var logs bytes.Buffer
 	env := &recordingEnv{vars: map[string]string{api.CodeBundlesComputeEnvVar: "1"}}
 	src := &bundlesCountingSource{stores: &codeStores{}, missing: []string{"code stores graph (verify)"}}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeBundlesCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON missing = %v", err)
 	}
@@ -115,8 +109,6 @@ func TestApplyCodeBundlesComputeWithMissingStoresServesLocal503(t *testing.T) {
 func TestApplyCodeBundlesComputeDegradedLogsDegraded(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	graph, err := coreserve.OpenCodeGraph(context.Background(), bootEnv(map[string]string{
 		"ESHU_NEO4J_URI":      "bolt://127.0.0.1:1",
 		"ESHU_NEO4J_USERNAME": "reader",
@@ -135,7 +127,7 @@ func TestApplyCodeBundlesComputeDegradedLogsDegraded(t *testing.T) {
 		stores:  &codeStores{graph: graph},
 		missing: []string{"content pool (ESHU_API_CODE_CONTENT_READ_DSN)"},
 	}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeBundlesCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON degraded = %v", err)
 	}
@@ -162,7 +154,7 @@ func TestApplyCodeBundlesComputeRefusesInvalidStores(t *testing.T) {
 
 	env := &recordingEnv{vars: map[string]string{api.CodeBundlesComputeEnvVar: "true"}}
 	src := &bundlesCountingSource{err: errors.New("boom")}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeBundlesCompute(srv, env.get, src.source, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), "code bundles compute") {
 		t.Fatalf("ON error = %v, want the lane-named refusal", err)
@@ -190,7 +182,7 @@ func TestApplyCodeBundlesComputeNilLogUsesDiscard(t *testing.T) {
 	t.Parallel()
 
 	src := &bundlesCountingSource{err: errors.New("boom")}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyCodeBundlesCompute(srv, bootEnv(map[string]string{api.CodeBundlesComputeEnvVar: "1"}), src.source, nil)
 	if err == nil || !strings.Contains(err.Error(), "code bundles compute") {
 		t.Fatalf("ON nil-log error = %v, want the lane-named refusal", err)
@@ -205,8 +197,6 @@ func TestApplyCodeBundlesComputeNilLogUsesDiscard(t *testing.T) {
 func TestApplyCodeBundlesComputeOnWiresHandlerOverSharedStores(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	db := sql.OpenDB(&structureInventoryScriptedDB{})
 	t.Cleanup(func() { _ = db.Close() })
 	var logs bytes.Buffer
@@ -214,7 +204,7 @@ func TestApplyCodeBundlesComputeOnWiresHandlerOverSharedStores(t *testing.T) {
 		handler: http.NewServeMux(),
 		stores:  &codeStores{graph: openLazyCodeGraphForBoot(t), contentDB: db},
 	}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyCodeBundlesCompute(srv, bootEnv(map[string]string{api.CodeBundlesComputeEnvVar: "1"}), src.source, slog.New(slog.NewTextHandler(&logs, nil))); err != nil {
 		t.Fatalf("ON = %v", err)
 	}

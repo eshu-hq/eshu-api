@@ -66,7 +66,7 @@ func (e *envSpy) keys() []string {
 func applyLibraryAuth(t *testing.T, getenv func(string) string) (*libraryAuth, string, error) {
 	t.Helper()
 	var logs bytes.Buffer
-	srv := api.NewServer("https://core:8443", "key")
+	srv := api.NewServer("key")
 	lib, err := applyAuthCompute(srv, getenv, "key", slog.New(slog.NewTextHandler(&logs, nil)))
 	return lib, logs.String(), err
 }
@@ -171,7 +171,7 @@ func TestBootHoldsLibraryAuthWhenOn(t *testing.T) {
 			flag = "1"
 		}
 		t.Setenv(api.AuthComputeEnvVar, flag)
-		srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+		srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 		b, err := srv.build()
 		if err != nil {
 			t.Fatalf("build() flag %q = %v, want no error", flag, err)
@@ -204,7 +204,7 @@ func TestBootGovernanceTracksAPIKey(t *testing.T) {
 		{name: "key unset", apiKey: "", want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := newServer("https://core:8443", tc.apiKey, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			srv := newServer(tc.apiKey, slog.New(slog.NewTextHandler(io.Discard, nil)))
 			b, err := srv.build()
 			if err != nil {
 				t.Fatalf("build() api key %q = %v, want no error", tc.apiKey, err)
@@ -232,7 +232,7 @@ func TestBootLibraryAuthRefusalClosesOpenedPool(t *testing.T) {
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY", "")
 	t.Setenv("ESHU_AUTH_SECRET_ENC_KEY_FILE", "")
 	pool := &closeCountPool{}
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	srv.openAdminRead = func(context.Context, adminread.Config) (*adminread.Store, error) {
 		return adminread.NewStoreFromPool(pool), nil
 	}

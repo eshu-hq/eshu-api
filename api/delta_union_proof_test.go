@@ -133,13 +133,12 @@ func deltaUnionProductionStore(t *testing.T) apilibadmin.DeltaUnionStore {
 func TestDeltaUnionProofRead(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithDeltaUnionCompute(true).
+	srv := NewServer(skeletonTestKey).WithDeltaUnionCompute(true).
 		WithDeltaUnionStore(deltaUnionProductionStore(t), 2)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "delta-union local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodGet, Path: adminDeltaUnionPath + "?scope=s1", Credential: "valid"}},
@@ -164,13 +163,12 @@ func TestDeltaUnionProofRead(t *testing.T) {
 func TestDeltaUnionProofFlow(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithDeltaUnionCompute(true).
+	srv := NewServer(skeletonTestKey).WithDeltaUnionCompute(true).
 		WithDeltaUnionStore(deltaUnionProductionStore(t), 2)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "delta-union ordered flow", Kind: ProofFlow,
 			Requests: []ProofRequest{

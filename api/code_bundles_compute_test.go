@@ -86,7 +86,7 @@ func codeBundlesReferenceAnswer(t *testing.T, body, accept string, graphErr erro
 // codeBundlesServer builds a server with the lane ON over handler, a
 // live stub core, and a counting transport, returning the production
 // handler. A nil handler leaves the lane unconfigured.
-func codeBundlesServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func codeBundlesServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -96,12 +96,11 @@ func codeBundlesServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Ser
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeBundlesCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeBundlesCompute(true)
 	if handler != nil {
 		srv.WithCodeBundlesHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // TestCodeBundlesComputeFlagParses pins the flag literal and forms:
@@ -162,7 +161,7 @@ func TestCodeBundlesOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	deps, fake := codeBundlesDeps(nil)
-	_, production, core, counter := codeBundlesServer(t, buildCodeBundlesHandler(deps), nil)
+	_, production, core := codeBundlesServer(t, buildCodeBundlesHandler(deps), nil)
 	for _, tc := range []struct {
 		body, accept string
 	}{
@@ -190,7 +189,6 @@ func TestCodeBundlesOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "bundles ON success")
 	if CodeBundlesRequestBudget != dispatchTimeout {
 		t.Errorf("budget %v, want the relay dispatch timeout %v", CodeBundlesRequestBudget, dispatchTimeout)
 	}
@@ -208,25 +206,22 @@ func TestCodeBundlesOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	deps, fake := codeBundlesDeps(nil)
-	srv, production, core, counter := codeBundlesServer(t, buildCodeBundlesHandler(deps), nil)
+	srv, production, core := codeBundlesServer(t, buildCodeBundlesHandler(deps), nil)
 	srv.WithCodeBundlesCompute(false)
 
 	off := serveCodeFlowCfg(production, codeBundlesPath, `{"query":"wire"}`, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || fake.runs.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, graph runs %d; want 1, 1, 0", core.hits, counter.Calls(), fake.runs.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeBundlesCompute(true)
-	if on := serveCodeFlowCfg(production, codeBundlesPath, `{"query":"wire"}`, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveCodeFlowCfg(production, codeBundlesPath, `{"query":"wire"}`, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeBundlesCompute(false)
 	back := serveCodeFlowCfg(production, codeBundlesPath, `{"query":"wire"}`, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || fake.runs.Load() != 2 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || fake.runs.Load() != 2 {
 		t.Errorf("rollback = %d %q (core hits %d, graph runs %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, fake.runs.Load())
 	}
 }
@@ -240,7 +235,7 @@ func TestCodeBundlesOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeBundlesOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := codeBundlesServer(t, nil, nil)
+	_, production, core := codeBundlesServer(t, nil, nil)
 	rec := serveCodeFlowCfg(production, codeBundlesPath, `{"query":"wire"}`, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -257,13 +252,13 @@ func TestCodeBundlesOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 
 	deps, fake := codeBundlesDeps(nil)
-	srv := NewServer("", skeletonTestKey).WithCodeBundlesCompute(true).WithCodeBundlesHandler(buildCodeBundlesHandler(deps))
+	srv := NewServer(skeletonTestKey).WithCodeBundlesCompute(true).WithCodeBundlesHandler(buildCodeBundlesHandler(deps))
 	rec = serveCodeFlowCfg(srv.Handler(DefaultV0Sunset), codeBundlesPath, `{"query":"wire"}`, "")
-	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-		t.Errorf("no origin = %d %q, want the permanent 503", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Errorf("standalone = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
 	}
-	if fake.runs.Load() != 0 {
-		t.Errorf("no origin: graph runs = %d, want 0", fake.runs.Load())
+	if fake.runs.Load() == 0 {
+		t.Errorf("standalone: graph runs = %d, want >0", fake.runs.Load())
 	}
 
 	// Nil Content degrades nothing on this route: the selector the
@@ -302,7 +297,7 @@ func TestCodeBundlesOnCoreOrder(t *testing.T) {
 	} {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			deps, fake := codeBundlesDeps(tc.graphErr)
-			_, production, core, counter := codeBundlesServer(t, buildCodeBundlesHandler(deps), nil)
+			_, production, core := codeBundlesServer(t, buildCodeBundlesHandler(deps), nil)
 			want := codeBundlesReferenceAnswer(t, tc.body, accept, tc.graphErr)
 			if want.Code != http.StatusBadRequest && tc.graphErr == nil {
 				t.Fatalf("%s: reference = %d %q, want core's 400", tc.name, want.Code, want.Body.String())
@@ -320,7 +315,6 @@ func TestCodeBundlesOnCoreOrder(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("%s: core hits = %d, want 0", tc.name, core.hits)
 			}
-			counter.AssertZero(t, tc.name)
 		}
 	}
 }
@@ -332,7 +326,7 @@ func TestCodeBundlesDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	deps, fake := codeBundlesDeps(nil)
-	srv, _, core, _ := codeBundlesServer(t, buildCodeBundlesHandler(deps), nil)
+	srv, _, core := codeBundlesServer(t, buildCodeBundlesHandler(deps), nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeBundlesLocalAs(rec, codeFlowCfgRequest(codeBundlesPath, `{"query":"wire"}`, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeScanFamilyDenyMessage) {
@@ -351,7 +345,7 @@ func TestCodeBundlesOnGateMatrix(t *testing.T) {
 	t.Parallel()
 
 	deps, fake := codeBundlesDeps(nil)
-	_, production, core, _ := codeBundlesServer(t, buildCodeBundlesHandler(deps), nil)
+	_, production, core := codeBundlesServer(t, buildCodeBundlesHandler(deps), nil)
 	for _, header := range []map[string]string{
 		{"Authorization": "Bearer [REDACTED]"},
 		{"Cookie": "eshu_session=sess_123"},
@@ -363,8 +357,8 @@ func TestCodeBundlesOnGateMatrix(t *testing.T) {
 		rec := httptest.NewRecorder()
 		before := core.hits
 		production.ServeHTTP(rec, req)
-		if core.hits != before+1 || rec.Body.String() != core.body {
-			t.Errorf("%v: core hits +%d body %q, want an explicit relay", header, core.hits-before, rec.Body.String())
+		if rec.Code != http.StatusUnauthorized || core.hits != before {
+			t.Errorf("foreign %v: %d with core hits +%d, want fail-closed 401 (hits==0)", header, rec.Code, core.hits-before)
 		}
 	}
 	for _, cookie := range []string{"", "theme=dark"} {
@@ -396,7 +390,7 @@ func TestCodeBundlesBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeBundlesServer(t, silent, tel)
+	srv, _, core := codeBundlesServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeFlowCfgRequest(codeBundlesPath, `{"query":"wire"}`, "").WithContext(ctx)
@@ -443,7 +437,7 @@ func TestCodeBundlesOnFilesLocalOutcome(t *testing.T) {
 
 	tel := NewTelemetry(nil)
 	deps, _ := codeBundlesDeps(nil)
-	_, production, _, _ := codeBundlesServer(t, buildCodeBundlesHandler(deps), tel)
+	_, production, _ := codeBundlesServer(t, buildCodeBundlesHandler(deps), tel)
 	rec := serveCodeFlowCfg(production, codeBundlesPath, `{"query":"wire"}`, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
@@ -467,14 +461,13 @@ func TestCodeBundlesProofRead(t *testing.T) {
 	t.Parallel()
 
 	deps, _ := codeBundlesDeps(nil)
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithCodeBundlesCompute(true).
 		WithCodeBundlesHandler(buildCodeBundlesHandler(deps))
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "bundles local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeBundlesPath, Credential: "valid", Body: `{"query":"wire"}`}},

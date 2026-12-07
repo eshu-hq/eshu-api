@@ -48,7 +48,6 @@ func g6bSpanText(spans []sdktrace.ReadOnlySpan) string {
 // span, and no GET /metrics series carries any canary, and each request
 // logs exactly one request line.
 func TestFixture_AuthG6bRealLibraryLogsCarryNoSecrets(t *testing.T) {
-	core, _ := failingCore(t)
 	f := newG6bFixture(t, testDEK(t))
 	env := g6bFixtureEnv(t, f)
 	canary := recordCanarySpans(t)
@@ -68,7 +67,7 @@ func TestFixture_AuthG6bRealLibraryLogsCarryNoSecrets(t *testing.T) {
 	prevDefault := slog.Default()
 	slog.SetDefault(log)
 	t.Cleanup(func() { slog.SetDefault(prevDefault) })
-	srv := api.NewServer(core.URL, g2FixtureKey).WithTelemetry(api.NewTelemetry(log))
+	srv := api.NewServer(g2FixtureKey).WithTelemetry(api.NewTelemetry(log))
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, log)
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith: %v", err)

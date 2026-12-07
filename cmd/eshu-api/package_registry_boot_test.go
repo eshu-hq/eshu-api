@@ -36,7 +36,7 @@ func TestApplyPackageRegistryComputeOffReadsOnlyTheFlag(t *testing.T) {
 	vars[api.PackageRegistryComputeEnvVar] = ""
 	env := &recordingEnv{vars: vars}
 	graph := newGraphReadRuntime(&boot{}, env.get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyPackageRegistryCompute(srv, env.get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF: err = %v", err)
 	}
@@ -59,7 +59,7 @@ func TestApplyPackageRegistryComputeNoEnforcementStaysUnmounted(t *testing.T) {
 	get := bootEnv(packageRegistryEnv(nil))
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	if err := applyPackageRegistryCompute(srv, get, "", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with the lane unmounted", err)
 	}
@@ -79,7 +79,7 @@ func TestApplyPackageRegistryComputeRefusesInvalidGraphConfig(t *testing.T) {
 
 	get := bootEnv(packageRegistryEnv(map[string]string{graphread.EnvDatabase: "system"}))
 	graph := newGraphReadRuntime(&boot{}, get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyPackageRegistryCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), api.PackageRegistryComputeEnvVar) || strings.Contains(err.Error(), "pw") {
 		t.Fatalf("err = %v, want a refusal under the package-registry flag without the password", err)
@@ -96,7 +96,7 @@ func TestApplyPackageRegistryComputeGraphAbsentBootsNotReady(t *testing.T) {
 	get := bootEnv(map[string]string{api.PackageRegistryComputeEnvVar: "1"})
 	graph := newGraphReadRuntime(&boot{}, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyPackageRegistryCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with the lane not-ready", err)
 	}
@@ -120,7 +120,7 @@ func TestApplyPackageRegistryComputeWiresGraphReady(t *testing.T) {
 	get := bootEnv(packageRegistryEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyPackageRegistryCompute(srv, get, "key", graph, nil, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
 	}
@@ -148,7 +148,7 @@ func TestApplyPackageRegistryComputeWiresDBReadyFromReader(t *testing.T) {
 	get := bootEnv(packageRegistryEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	ready := (&countingPackageRegistrySource{reader: &packageRegistryReader{DB: pool}}).source
 	if err := applyPackageRegistryCompute(srv, get, "key", graph, ready, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v", err)
@@ -175,7 +175,7 @@ func TestApplyPackageRegistryComputeReaderMissingKeepsGraphReady(t *testing.T) {
 	get := bootEnv(packageRegistryEnv(nil))
 	graph := newGraphReadRuntime(b, get)
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	missing := (&countingPackageRegistrySource{missing: []string{"reader pool (ESHU_API_PACKAGE_REGISTRY_READ_DSN)"}}).source
 	if err := applyPackageRegistryCompute(srv, get, "key", graph, missing, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with the PG legs unconfigured", err)
@@ -199,7 +199,7 @@ func TestApplyPackageRegistryComputeReaderErrorRefusesBoot(t *testing.T) {
 
 	get := bootEnv(packageRegistryEnv(nil))
 	graph := newGraphReadRuntime(&boot{}, get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	broken := (&countingPackageRegistrySource{err: errPackageRegistrySeamBoom}).source
 	err := applyPackageRegistryCompute(srv, get, "key", graph, broken, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil || !strings.Contains(err.Error(), api.PackageRegistryComputeEnvVar) {
@@ -216,7 +216,7 @@ func TestApplyPackageRegistryComputeOffNeverAsksSource(t *testing.T) {
 	vars[api.PackageRegistryComputeEnvVar] = ""
 	graph := newGraphReadRuntime(&boot{}, bootEnv(vars))
 	src := &countingPackageRegistrySource{reader: &packageRegistryReader{DB: statusFakePool(t, 2)}}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	if err := applyPackageRegistryCompute(srv, bootEnv(vars), "key", graph, src.source, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF: err = %v", err)
 	}

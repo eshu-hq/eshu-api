@@ -30,14 +30,13 @@ func TestCodeDivergenceFindingsProofRead(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	handler := codeDivergenceFindingsLaneHandler(t, db)
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithCodeDivergenceFindingsCompute(true).
 		WithCodeDivergenceFindingsHandler(handler)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	proofHandler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, proofHandler, counter, rec, []ProofCase{
+	RunProof(t, proofHandler, rec, []ProofCase{
 		{
 			Name: "findings local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeDivergenceFindingsPath, Credential: "valid", Body: codeDivergenceFindingsCanonicalBody}},

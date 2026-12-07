@@ -7,42 +7,42 @@ Other pages link here instead of carrying their own copies. The repo
 
 ## Where eshu-api sits
 
-*You, the front door (this repo), and the core with its stores.*
+*You, `eshu-api`, and the backing Postgres and Neo4j stores.*
 
 ```mermaid
 flowchart LR
-    U[Browser, CLI, or your app] -->|HTTP| A[eshu-api<br/>routing, auth, versions]
-    A -->|versioned HTTP contracts| C[Eshu core]
-    C --> G[(Graph)]
-    C --> D[(Tables and queues)]
+    U[Browser, CLI, or your app] -->|HTTP| A[eshu-api<br/>routing, auth, native compute]
+    A -->|least-privilege reads/writes| G[(Graph)]
+    A -->|least-privilege pools| D[(Postgres)]
 ```
 
 Text version: a caller (browser, CLI, or your app) sends HTTP to
-`eshu-api`. `eshu-api` sends versioned HTTP contracts to the Eshu core.
-The core alone talks to the graph and to its tables and queues. If the
-core moves, you change one flag (`--core-base-url`) and callers notice
-nothing.
+`eshu-api`. `eshu-api` authenticates callers locally and executes the
+configured `coreserve` compute lanes against Postgres and Neo4j (zero
+core HTTP relay remains).
 
 See also: [Boundaries](../concepts/boundaries.md) and
 [Architecture](../architecture/README.md).
 
 ## What happens to one request
 
-*Version tidy-up, token check, then we get out of the way.*
+*Version tidy-up, token check, then local compute.*
 
 ```mermaid
 sequenceDiagram
     participant U as You
     participant A as eshu-api
-    participant C as Eshu core
+    participant S as Backing stores
     U->>A: GET /api/v1/repositories with Bearer token
     A->>A: rewrite /api/v1/ to /api/v0/, check token
     alt token missing or wrong, and route is gated
         A-->>U: 401
-    else allowed through
-        A->>C: same method, path, headers, body
-        C-->>A: status, headers, body
-        A-->>U: core reply, byte for byte
+    else compute lane configured
+        A->>S: bounded store query
+        S-->>A: rows / graph facts
+        A-->>U: versioned reply
+    else compute lane off or unconfigured
+        A-->>U: 503 backend_unavailable (reason: unconfigured)
     end
 ```
 
@@ -52,11 +52,10 @@ Text version:
 2. We rewrite `/api/v1/` to `/api/v0/` and check the token when the
    route asks for one.
 3. Missing or wrong token on a gated route: you get a local `401`.
-4. Allowed through: we forward the same method, path, headers, and
-   body to the core, and the core's status, headers, and body come
-   back to you untouched.
-5. If we can't reach the core at all, you instead get a local
-   `503 backend_unavailable` with no `Retry-After` header. That missing
-   header is deliberate: the failure is on our side of the fence.
+4. Allowed through with the local compute lane configured: `eshu-api`
+   executes the lane locally and returns the versioned response.
+5. If that compute lane is off or unconfigured, you instead get a local
+   `503 backend_unavailable` (`details.reason = "unconfigured"`) with no
+   `Retry-After` header.
 
 See also: [Request story](../concepts/request-story.md).

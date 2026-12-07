@@ -29,7 +29,7 @@ var graphEntitiesBenchCases = []struct {
 func BenchmarkGraphEntitiesLocalRead(b *testing.B) {
 	for _, tc := range graphEntitiesBenchCases {
 		b.Run(tc.name, func(b *testing.B) {
-			_, handler, core, _ := graphEntitiesServer(b, graphEntitiesSeededMux(b, &graphEntitiesFake{}), true)
+			_, handler, core := graphEntitiesServer(b, graphEntitiesSeededMux(b, &graphEntitiesFake{}), true)
 			if rec := serveGraphEntities(handler, tc.target, "", nil); rec.Code != http.StatusOK || core.hits != 0 {
 				b.Fatalf("warmup local = %d (core=%d), want local 200", rec.Code, core.hits)
 			}
@@ -50,7 +50,7 @@ func BenchmarkGraphEntitiesRelayRead(b *testing.B) {
 			core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 			upstream := newLingerServer(b, core.handler())
 			b.Cleanup(upstream.Close)
-			handler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+			handler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 			if rec := serveGraphEntities(handler, tc.target, "", nil); rec.Code != http.StatusOK || core.hits != 1 {
 				b.Fatalf("warmup relay = %d (core=%d), want forwarded 200", rec.Code, core.hits)
 			}

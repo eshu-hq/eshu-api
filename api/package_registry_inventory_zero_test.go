@@ -57,18 +57,10 @@ func TestPackageRegistryInventoryDenyMatrix(t *testing.T) {
 			library := &packageRegistryCountingMux{Handler: packageRegistryLibraryOver(t, nil,
 				newPackageRegistryFakeGraph(packageRegistrySeedPackages()))}
 			h := newPackageRegistryHarness(t, library, true)
-			for _, class := range []string{"foreign", "session"} {
-				before := h.core.hits
+			for _, class := range []string{"foreign", "session", "junk", "none"} {
 				rec := servePackageRegistryClass(t, h.handler, target, class)
-				if h.core.hits != before+1 || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-					t.Errorf("%s: %d %q with core hits %d->%d, want the explicit relay", class, rec.Code, rec.Body.String(), before, h.core.hits)
-				}
-			}
-			for _, class := range []string{"junk", "none"} {
-				before := h.core.hits
-				rec := servePackageRegistryClass(t, h.handler, target, class)
-				if rec.Code != http.StatusUnauthorized || h.core.hits != before {
-					t.Errorf("%s: %d with core hits %d->%d, want the standing 401 and no core contact", class, rec.Code, before, h.core.hits)
+				if rec.Code != http.StatusUnauthorized || h.core.hits != 0 {
+					t.Errorf("%s: %d with core hits=%d, want standing 401 and no core contact", class, rec.Code, h.core.hits)
 				}
 			}
 			if got := library.calls.Load(); got != 0 {
@@ -123,7 +115,6 @@ func TestPackageRegistryInventoryDenyTelemetry(t *testing.T) {
 	if library.calls.Load() != before {
 		t.Errorf("library calls moved on a deny: %d -> %d", before, library.calls.Load())
 	}
-	denied.counter.AssertZero(t, "package registry inventory deny telemetry")
 }
 
 // TestPackageRegistryInventoryFlagOffIdentity pins the rollback: with
@@ -138,18 +129,17 @@ func TestPackageRegistryInventoryFlagOffIdentity(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
 	library := &countingLibrary{body: `{"local":true}`}
-	handler := NewServer(upstream.URL, skeletonTestKey).
+	handler := NewServer(skeletonTestKey).
 		WithPackageRegistryLibrary(library).WithPackageRegistryGraphReady(true).WithPackageRegistryDBReady(true).
 		Handler(DefaultV0Sunset)
 	for _, target := range append(append([]string(nil), packageRegistryInventorySpellings...),
 		packageRegistryInventoryTarget+"?group_by=registry&limit=2&offset=1") {
-		before := core.hits
 		rec := serveRepositoriesGet(handler, target)
-		if core.hits != before+1 {
-			t.Errorf("%s: core hits %d -> %d, want exactly one forward", target, before, core.hits)
+		if core.hits != 0 {
+			t.Errorf("%s: core hits = %d, want 0", target, core.hits)
 		}
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true,"n":42}` || rec.Header().Get("X-Core-Marker") != "core-origin" {
-			t.Errorf("%s: %d %q marker=%q, want the untouched core answer", target, rec.Code, rec.Body.String(), rec.Header().Get("X-Core-Marker"))
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || rec.Header().Get("Retry-After") != "" {
+			t.Errorf("%s: %d %q, want local 503 unconfigured", target, rec.Code, rec.Body.String())
 		}
 	}
 	if library.callCount() != 0 {
@@ -215,7 +205,6 @@ func TestPackageRegistryInventoryOnUsesNoCore(t *testing.T) {
 		if h.core.hits != 0 {
 			t.Errorf("%s: core hits = %d, want 0", target, h.core.hits)
 		}
-		h.counter.AssertZero(t, "package registry inventory "+target)
 	}
 }
 
@@ -282,7 +271,6 @@ func TestPackageRegistryInventoryReadiness(t *testing.T) {
 		if got := h.tel.snapshot().dispatches["package_registry"][viaNative][outcomeLocal503]; got != uint64(len(packageRegistryInventorySpellings)) {
 			t.Errorf("local_503 = %d, want %d", got, len(packageRegistryInventorySpellings))
 		}
-		h.counter.AssertZero(t, "package registry inventory graph unready")
 	})
 	t.Run("library absent", func(t *testing.T) {
 		t.Parallel()
@@ -318,7 +306,6 @@ func TestPackageRegistryInventoryBudgetExpiry(t *testing.T) {
 	if h.core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", h.core.hits)
 	}
-	h.counter.AssertZero(t, "package registry inventory budget expiry")
 }
 
 // TestPackageRegistryInventoryGraphFailureFilesFromWrittenAnswer pins
@@ -353,7 +340,6 @@ func TestPackageRegistryInventoryGraphFailureFilesFromWrittenAnswer(t *testing.T
 			if h.core.hits != 0 {
 				t.Errorf("core hits = %d, want 0", h.core.hits)
 			}
-			h.counter.AssertZero(t, "package registry inventory graph failure "+tc.name)
 		})
 	}
 }

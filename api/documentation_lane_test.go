@@ -27,7 +27,7 @@ import (
 func TestDocumentationSelectorClaimsExactlyTheSixRoutes(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	flipped := map[string]bool{}
 	for _, p := range documentationFlippedPatterns {
 		flipped[p] = true
@@ -82,7 +82,7 @@ func documentationSamplePath(path string) string {
 func TestDocumentationPatternsPinTheirTerminals(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	mux := srv.routes()
 	pointer := func(h http.HandlerFunc) uintptr { return reflect.ValueOf(h).Pointer() }
 	entries := map[string]d4Route{}
@@ -169,7 +169,7 @@ func TestServeD4TerminatedIgnoresDocumentationPatterns(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithFindingsFlags(FindingsFlags{Documentation: true}).
 		WithFindingsLibrary(library).WithFindingsDBReady(true)
 	for _, pattern := range []string{
@@ -182,8 +182,8 @@ func TestServeD4TerminatedIgnoresDocumentationPatterns(t *testing.T) {
 		before := core.hits
 		rec := httptest.NewRecorder()
 		srv.serveD4Terminated(rec, req)
-		if core.hits != before+1 || rec.Body.String() != `{"relayed":true}` {
-			t.Errorf("%s: %d %q with core hits %d->%d, want the plain forward", pattern, rec.Code, rec.Body.String(), before, core.hits)
+		if core.hits != before || rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s: %d %q with core hits %d->%d, want fail-closed local 503", pattern, rec.Code, rec.Body.String(), before, core.hits)
 		}
 	}
 	if library.callCount() != 0 {
@@ -204,7 +204,7 @@ func TestDocumentationSwitchLeavesOtherD4FamiliesForwarding(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	upstream := newLingerServer(t, core.handler())
 	t.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithFindingsFlags(FindingsFlags{Documentation: true, SecretsIAM: true, IaC: true, IaCDead: true}).
 		WithFindingsLibrary(library).WithFindingsDBReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
@@ -220,8 +220,8 @@ func TestDocumentationSwitchLeavesOtherD4FamiliesForwarding(t *testing.T) {
 		before := core.hits
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, authedRequest(entry.Method, path))
-		if core.hits != before+1 || rec.Body.String() != `{"relayed":true}` {
-			t.Errorf("%s %s (%s): %d %q with core hits %d->%d, want the untouched forward", entry.Method, path, entry.Family, rec.Code, rec.Body.String(), before, core.hits)
+		if core.hits != before || rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s %s (%s): %d %q with core hits %d->%d, want fail-closed local 503", entry.Method, path, entry.Family, rec.Code, rec.Body.String(), before, core.hits)
 		}
 	}
 	if repositories == 0 {
@@ -241,24 +241,16 @@ func TestDocumentationFlagOffForwardsByteForByte(t *testing.T) {
 
 	for _, target := range documentationRouteTargets {
 		library := &countingLibrary{body: `{"local":true}`}
-		core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
-		upstream := newLingerServer(t, core.handler())
-		t.Cleanup(upstream.Close)
-		srv := NewServer(upstream.URL, skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithFindingsFlags(FindingsFlags{SecretsIAM: true, IaC: true, IaCDead: true}).
 			WithFindingsLibrary(library).WithFindingsDBReady(true)
-		counter := InstallCoreCallCounter(srv)
 		rec := httptest.NewRecorder()
 		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, authedRequest(http.MethodGet, target))
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-			t.Errorf("%s: OFF = %d %q, want the core bytes", target, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("%s: OFF = %d %q, want fail-closed local 503", target, rec.Code, rec.Body.String())
 		}
-		if core.hits != 1 || counter.Calls() != 1 || library.callCount() != 0 {
-			t.Errorf("%s: OFF core hits %d, counted %d, library %d; want 1, 1, 0", target, core.hits, counter.Calls(), library.callCount())
-		}
-		path, query, _ := strings.Cut(target, "?")
-		if core.lastPath != path || core.lastQuery != query {
-			t.Errorf("%s: forwarded %s?%s, want the caller's path and query", target, core.lastPath, core.lastQuery)
+		if library.callCount() != 0 {
+			t.Errorf("%s: OFF library calls = %d, want 0", target, library.callCount())
 		}
 	}
 }
@@ -277,18 +269,18 @@ func TestDocumentationNotReadyNeverRelays(t *testing.T) {
 		"/api/v0/documentation/findings/inventory/",
 	}, documentationRouteTargets...)
 	for _, target := range targets {
-		for name, build := range map[string]func() (http.Handler, *stubCore, *CoreCallCounter, *countingLibrary){
-			"db not ready": func() (http.Handler, *stubCore, *CoreCallCounter, *countingLibrary) {
+		for name, build := range map[string]func() (http.Handler, *stubCore, *countingLibrary){
+			"db not ready": func() (http.Handler, *stubCore, *countingLibrary) {
 				library := &countingLibrary{body: `{"local":true}`}
-				_, h, core, counter := documentationServer(t, library, false)
-				return h, core, counter, library
+				_, h, core := documentationServer(t, library, false)
+				return h, core, library
 			},
-			"no library": func() (http.Handler, *stubCore, *CoreCallCounter, *countingLibrary) {
-				_, h, core, counter := documentationServer(t, nil, true)
-				return h, core, counter, &countingLibrary{}
+			"no library": func() (http.Handler, *stubCore, *countingLibrary) {
+				_, h, core := documentationServer(t, nil, true)
+				return h, core, &countingLibrary{}
 			},
 		} {
-			handler, core, counter, library := build()
+			handler, core, library := build()
 			rec := serveSecretsIAMIdentical(handler, target, "", nil)
 			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "findings compute is not configured") {
 				t.Errorf("%s %s = %d %q, want the not-configured 503", name, target, rec.Code, rec.Body.String())
@@ -299,7 +291,6 @@ func TestDocumentationNotReadyNeverRelays(t *testing.T) {
 			if core.hits != 0 || library.callCount() != 0 {
 				t.Errorf("%s %s: core %d library %d, want 0 and 0", name, target, core.hits, library.callCount())
 			}
-			counter.AssertZero(t, "documentation "+name+" "+target)
 		}
 	}
 }
@@ -312,7 +303,7 @@ func TestDocumentationDispatchOutcomes(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel).
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).
 		WithFindingsFlags(FindingsFlags{Documentation: true}).WithFindingsDBReady(true)
 	handler := srv.Handler(DefaultV0Sunset)
 	serve := func(library http.Handler) {

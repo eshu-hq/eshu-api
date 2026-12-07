@@ -3,10 +3,7 @@
 
 package api
 
-import (
-	"crypto/subtle"
-	"net/http"
-)
+import "net/http"
 
 // W8a satellite termination engine (Refs eshu-hq/eshu#9669,
 // satellite eshu-hq/eshu-api#100). The wave table lives in
@@ -33,13 +30,10 @@ import (
 // (docs/decisions/secrets-iam-graph-errors.md). The status rows' own
 // flag-on errors are in docs/decisions/status-read-census.md.
 //
-// Cookie rule (D2 follow-up lesson, shared with the D3/D4/D6 gates):
-// only session-cookie-shaped credentials relay. A Cookie header
-// carrying the eshu_session (or __Host-eshu_session) member names a
-// browser-session caller and relays explicitly; any other Cookie
-// (junk) is not a credential and stays dest-401 with zero core
-// contact, exactly like a credential-less caller. The gate reuses
-// hasSessionCookie from the D3 lane — one shape check, not five.
+// Cookie rule: session cookies (eshu_session, __Host-eshu_session)
+// and non-key Bearer tokens require unifiedAuth (ESHU_API_UNIFIED_AUTH=1)
+// and otherwise fail closed locally with 401; junk cookies always
+// return 401 with zero outbound calls.
 //
 // Rollback is revert-to-relay: remove the s.registerW8aWave(mux)
 // call in routes() (or this lane's files) and re-add the 16 routes to
@@ -68,11 +62,9 @@ func authorizeW8aSharedKey(allScopes bool) bool {
 // authorizer adds on the unreachable-until-D8 deny branch.
 const w8aFamilyDenyMessage = "all-scopes operator authorization is required"
 
-// serveW8aTerminated terminates one W8a read for a shared-key
-// caller: the family authorizer runs first, then the call crosses
-// the versioned port transport (forwardToCore on the native lane)
-// with the caller's method, path, query, body, negotiation headers,
-// and credential intact and core bytes come back unmodified.
+// serveW8aTerminated enforces the family authorizer and fails closed
+// locally with permanent 503 backend_unavailable when no local
+// compute lane is wired (P8 zero-relay, zero outbound HTTP calls).
 func (s *Server) serveW8aTerminated(w http.ResponseWriter, r *http.Request) {
 	s.serveW8aTerminatedAs(w, r, true)
 }
@@ -86,12 +78,6 @@ func (s *Server) serveW8aTerminated(w http.ResponseWriter, r *http.Request) {
 // no core origin is configured, so a native route can never
 // dereference an unconfigured origin.
 func (s *Server) serveW8aTerminatedAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
-	if s.core == nil {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	// The family authorizer judgment counts on both branches, so the
 	// unreachable deny branch stays observable from dest signals. A
 	// deny never dispatches: it files the denied outcome on the
@@ -109,7 +95,9 @@ func (s *Server) serveW8aTerminatedAs(w http.ResponseWriter, r *http.Request, al
 	if tel := s.telemetry; tel != nil {
 		tel.observeAuthorizer(family, decisionAllow)
 	}
-	forwardToCore(s, w, r, viaNative)
+	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
+	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
+		"eshu-api: local compute lane is not configured")
 }
 
 // w8aReadGate fronts the 16 W8a wave routes. A valid shared key
@@ -124,51 +112,5 @@ func (s *Server) serveW8aTerminatedAs(w http.ResponseWriter, r *http.Request, al
 // The route stays authed in this gate: no public carve-out exists in
 // this lane, and keyless callers keep the standing 401 here.
 func (s *Server) w8aReadGate(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.unifiedAuth {
-			s.serveUnifiedGate(w, r, next)
-			return
-		}
-		if s.apiKey == "" {
-			WriteUnauthorized(w, r)
-			return
-		}
-		if got, ok := bearerKey(r); ok {
-			if subtle.ConstantTimeCompare([]byte(got), []byte(s.apiKey)) == 1 {
-				next.ServeHTTP(w, r)
-				return
-			}
-			// A non-key Bearer [REDACTED] a foreign credential class (scoped
-			// token, OIDC): relay explicitly so core judges it.
-			s.w8aRelayExplicit(w, r)
-			return
-		}
-		if hasSessionCookie(r) {
-			// A session-cookie-shaped Cookie without a Bearer [REDACTED] a
-			// browser-session caller: relay explicitly so core judges it.
-			// Junk cookies fall through to the standing 401 below.
-			s.w8aRelayExplicit(w, r)
-			return
-		}
-		WriteUnauthorized(w, r)
-	})
-}
-
-// w8aRelayExplicit forwards one wave call carrying an unresolvable
-// credential class to the same core route and relays core bytes
-// untouched on the relay lane. The instrumented middleware files the
-// lane from the record, so the gate flips the record lane before
-// forwarding; direct (uninstrumented) calls already carry the relay
-// lane through forwardToCore.
-func (s *Server) w8aRelayExplicit(w http.ResponseWriter, r *http.Request) {
-	if rec := dispatchNote(r); rec != nil {
-		rec.via = viaRelay
-	}
-	if s.core == nil {
-		s.dispatchOutcome(r, viaRelay, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
-	forwardToCore(s, w, r, viaRelay)
+	return s.requireAuthGate(next)
 }

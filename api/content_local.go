@@ -66,12 +66,6 @@ func (s *Server) contentLocalTerminal(path string, forward http.HandlerFunc) htt
 // core (ADR-0002 binary ownership).
 func (s *Server) serveContentLocalAs(w http.ResponseWriter, r *http.Request, allScopes bool, route contentComputeRoute) {
 	start := time.Now()
-	if s.coreMissingForLocal() {
-		s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	authorize, denyMessage := authorizeContentSharedKey, contentFamilyDenyMessage
 	if route.search {
 		authorize, denyMessage = authorizeContentSearchSharedKey, contentSearchFamilyDenyMessage

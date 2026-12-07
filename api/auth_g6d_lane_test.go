@@ -49,7 +49,7 @@ func TestAuthG6dLate2xxPassesIntact(t *testing.T) {
 		}
 		var logs bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-		srv := NewServer(newCountingCore(t).srv.URL, skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).
+		srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).
 			WithAuthG6dLibrary(g6dLateLibrary{})
 		srv.authG2Budget = g2TestBudget
 		rec := g2Serve(srv, p.method, p.path, func(r *http.Request) {
@@ -120,7 +120,7 @@ func TestAuthG6dRequestLogNeverCarriesBodyQueryOrSecrets(t *testing.T) {
 	}{{"library", lib, false}, {"late", g6dLateLibrary{}, true}, {"unconfigured", nil, false}} {
 		var logs bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-		srv := NewServer(newCountingCore(t).srv.URL, skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).
+		srv := NewServer(skeletonTestKey).WithAuthCompute(true).WithTelemetry(tel).
 			WithAuthG6dLibrary(leg.lib)
 		if leg.late {
 			srv.authG2Budget = g2TestBudget

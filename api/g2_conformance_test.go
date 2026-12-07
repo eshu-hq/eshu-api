@@ -103,7 +103,7 @@ func TestG2WaveRoutesAheadOfRelay(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			key := entry.Method + " " + entry.Path
@@ -120,8 +120,8 @@ func TestG2WaveRoutesAheadOfRelay(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
 			family := classifyFamily(target)
@@ -135,7 +135,7 @@ func TestG2WaveRoutesAheadOfRelay(t *testing.T) {
 			if lanes[viaNative] == nil {
 				t.Errorf("family %q dispatches = %v, want a native lane row for the shared-key wave call", family, lanes)
 			}
-			if got := lanes[viaNative][outcomeCoreOK]; got != 1 {
+			if got := lanes[viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1", family, got)
 			}
 		})
@@ -149,7 +149,7 @@ func TestG2WaveRoutesAheadOfRelay(t *testing.T) {
 func TestG2UnknownRouteFailClosed(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, route := range []string{
 		"/api/v0/collector-extraction-readiness/bogus/extra",
@@ -190,7 +190,7 @@ func TestG2SlashSpellingsTerminateNatively(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			entry := g2WaveEntry(key)
@@ -203,12 +203,12 @@ func TestG2SlashSpellingsTerminateNatively(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("%s %s/: status = %d, want 200 from the stub core", entry.Method, concrete, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
 			family := classifyFamily(concrete)
-			if got := snap.dispatches[family][viaNative][outcomeCoreOK]; got != 1 {
+			if got := snap.dispatches[family][viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1 for the slash spelling", family, got)
 			}
 		})

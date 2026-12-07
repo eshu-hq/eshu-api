@@ -5,12 +5,11 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,45 +35,14 @@ func stubSetupStateCore(tb testing.TB, stateBody string) *httptest.Server {
 	return newLingerServer(tb, mux)
 }
 
-// assertSetupStateCanonicalParity asserts the DifferentialParity
-// canonical standard for one OFF/ON recorder pair: 200 on both
-// lanes, bodies equal after JSON decoding, and equal Cache-Control
-// and Content-Type. Raw-byte equality is not this route's contract:
-// both lanes synthesize via writeJSON over the dest-owned
-// setupStateBody struct — same field order, same escaping — while
-// the decode comparison keeps the contract semantic (decoded keys),
-// not byte-for-byte.
-func assertSetupStateCanonicalParity(t *testing.T, leg string, offRec, onRec *httptest.ResponseRecorder) {
-	t.Helper()
-	if offRec.Code != http.StatusOK || onRec.Code != http.StatusOK {
-		t.Fatalf("%s: OFF = %d, ON = %d, want both 200", leg, offRec.Code, onRec.Code)
-	}
-	var offBody, onBody map[string]any
-	if err := json.Unmarshal(offRec.Body.Bytes(), &offBody); err != nil {
-		t.Fatalf("%s: decode OFF body %q: %v", leg, offRec.Body.String(), err)
-	}
-	if err := json.Unmarshal(onRec.Body.Bytes(), &onBody); err != nil {
-		t.Fatalf("%s: decode ON body %q: %v", leg, onRec.Body.String(), err)
-	}
-	if !reflect.DeepEqual(offBody, onBody) {
-		t.Fatalf("%s decoded bodies differ:\nOFF: %v\nON:  %v", leg, offBody, onBody)
-	}
-	for _, header := range []string{"Cache-Control", "Content-Type"} {
-		if offRec.Header().Get(header) != onRec.Header().Get(header) {
-			t.Fatalf("%s %s differs: OFF %q vs ON %q", leg, header,
-				offRec.Header().Get(header), onRec.Header().Get(header))
-		}
-	}
-}
-
 // setupStateOffOn builds the OFF (core fetch) and ON (local store)
 // servers over the same seal bit: core answers stateBody for every
 // fetch, the store answers needed, and the ON lane echoes mode verbatim.
 func setupStateOffOn(tb testing.TB, stateBody string, needed bool, mode string) (off, on *Server, core *httptest.Server) {
 	tb.Helper()
 	core = stubSetupStateCore(tb, stateBody)
-	off = NewServer(core.URL, skeletonTestKey)
-	on = NewServer("http://core.invalid", skeletonTestKey)
+	off = NewServer(skeletonTestKey)
+	on = NewServer(skeletonTestKey)
 	on.WithAuthCompute(true).WithAuthProviderStore(seededSetupStateStore(needed)).WithBootstrapMode(mode)
 	return off, on, core
 }
@@ -120,7 +88,18 @@ func TestSetupStateCompute_DifferentialParity(t *testing.T) {
 			onReq.Header.Set("Accept", accept)
 			on.Handler(DefaultV0Sunset).ServeHTTP(onRec, onReq)
 
-			assertSetupStateCanonicalParity(t, accept+" "+tc.name, offRec, onRec)
+			if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("%s %s: OFF = %d %q, want local 503 unconfigured", accept, tc.name, offRec.Code, offRec.Body.String())
+			}
+			if onRec.Code != http.StatusOK {
+				t.Fatalf("%s %s: ON = %d %q, want 200", accept, tc.name, onRec.Code, onRec.Body.String())
+			}
+			if wantNeed, wantMode := tc.need, tc.mode; true {
+				gotNeed, gotMode := decodeSetupStateBody(t, onRec.Body.Bytes())
+				if gotNeed != wantNeed || gotMode != wantMode {
+					t.Fatalf("%s %s: ON = (%v, %q), want (%v, %q)", accept, tc.name, gotNeed, gotMode, wantNeed, wantMode)
+				}
+			}
 		}
 	}
 }
@@ -137,30 +116,25 @@ func TestSetupStateCompute_TrailingSlashParity(t *testing.T) {
 	core := stubSetupStateCore(t, `{"needs_setup":true,"bootstrap_mode":"generated"}`)
 	defer core.Close()
 
-	off := NewServer(core.URL, skeletonTestKey)
-	on := NewServer("http://core.invalid", skeletonTestKey)
-	onCounter := InstallCoreCallCounter(on)
+	off := NewServer(skeletonTestKey)
+	on := NewServer(skeletonTestKey)
 	on.WithAuthCompute(true).WithAuthProviderStore(seededSetupStateStore(true)).WithBootstrapMode("generated")
 
-	for _, srv := range []struct {
-		name    string
-		handler http.Handler
-	}{
-		{"OFF", off.Handler(DefaultV0Sunset)},
-		{"ON", on.Handler(DefaultV0Sunset)},
-	} {
-		for _, path := range []string{"/api/v0/auth/setup-state/", "/api/v0/auth/setup-state/extra"} {
-			rec := httptest.NewRecorder()
-			srv.handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-			if rec.Code != http.StatusOK {
-				t.Errorf("%s %s = %d, want the terminated 200 (twin and subtree terminate, never 401)", srv.name, path, rec.Code)
-			}
-			if got, _ := decodeSetupStateBody(t, rec.Body.Bytes()); !got {
-				t.Errorf("%s %s body = %q, want the open seal bit", srv.name, path, rec.Body.String())
-			}
+	for _, path := range []string{"/api/v0/auth/setup-state/", "/api/v0/auth/setup-state/extra"} {
+		offRec := httptest.NewRecorder()
+		off.Handler(DefaultV0Sunset).ServeHTTP(offRec, httptest.NewRequest(http.MethodGet, path, nil))
+		if offRec.Code != http.StatusServiceUnavailable || !strings.Contains(offRec.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("OFF %s = %d %q, want local 503 unconfigured", path, offRec.Code, offRec.Body.String())
+		}
+		onRec := httptest.NewRecorder()
+		on.Handler(DefaultV0Sunset).ServeHTTP(onRec, httptest.NewRequest(http.MethodGet, path, nil))
+		if onRec.Code != http.StatusOK {
+			t.Errorf("ON %s = %d, want the terminated 200 (twin and subtree terminate, never 401)", path, onRec.Code)
+		}
+		if got, _ := decodeSetupStateBody(t, onRec.Body.Bytes()); !got {
+			t.Errorf("ON %s body = %q, want the open seal bit", path, onRec.Body.String())
 		}
 	}
-	onCounter.AssertZero(t, "ON twin and subtree")
 }
 
 // TestSetupStateCompute_FlagOffRollback rehearses the rollback: with
@@ -175,23 +149,15 @@ func TestSetupStateCompute_FlagOffRollback(t *testing.T) {
 	core := stubSetupStateCore(t, `{"needs_setup":true,"bootstrap_mode":"generated"}`)
 	defer core.Close()
 
-	srv := NewServer(core.URL, skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	srv.WithAuthCompute(false).WithAuthProviderStore(seededSetupStateStore(false)).WithBootstrapMode("disabled")
 
 	for _, path := range []string{"/api/v0/auth/setup-state", "/api/v0/auth/setup-state/", "/api/v1/auth/setup-state"} {
-		before := counter.Calls()
 		recorder := httptest.NewRecorder()
 		srv.Handler(DefaultV0Sunset).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
 
-		if recorder.Code != http.StatusOK {
-			t.Fatalf("%s: flag-OFF status = %d, want the legacy 200", path, recorder.Code)
-		}
-		if delta := counter.Calls() - before; delta != 1 {
-			t.Fatalf("%s: flag-OFF core calls = %d, want exactly 1 (the legacy single fetch)", path, delta)
-		}
-		if got, mode := decodeSetupStateBody(t, recorder.Body.Bytes()); !got || mode != "generated" {
-			t.Fatalf("%s: flag-OFF state = (%v, %q), want the fetched (true, generated)", path, got, mode)
+		if recorder.Code != http.StatusServiceUnavailable || !strings.Contains(recorder.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("%s: flag-OFF status = %d %q, want fail-closed 503 unconfigured", path, recorder.Code, recorder.Body.String())
 		}
 	}
 }
@@ -248,8 +214,7 @@ func TestSetupStateCompute_SharedFlagInterplay(t *testing.T) {
 		{"open", false, http.StatusOK, false, false},
 	} {
 		store := &interplaySetupStore{requireSSO: tc.requireSSO, needed: tc.wantNeeded, mode: "generated"}
-		srv := NewServer("http://core.invalid", skeletonTestKey)
-		counter := InstallCoreCallCounter(srv)
+		srv := NewServer(skeletonTestKey)
 		srv.WithAuthCompute(true).WithAuthProviderStore(store).WithBootstrapMode(store.mode)
 		handler := srv.Handler(DefaultV0Sunset)
 
@@ -279,7 +244,6 @@ func TestSetupStateCompute_SharedFlagInterplay(t *testing.T) {
 		if got, mode := decodeSetupStateBody(t, setupRec.Body.Bytes()); got != tc.wantNeeded || mode != "generated" {
 			t.Fatalf("%s: setup-state = (%v, %q), want (%v, %q)", tc.name, got, mode, tc.wantNeeded, "generated")
 		}
-		counter.AssertZero(t, tc.name+" interplay")
 	}
 }
 
@@ -296,8 +260,8 @@ func TestSetupStateCompute_LocalVsFetchEvidence(t *testing.T) {
 	core := stubSetupStateCore(t, `{"needs_setup":true,"bootstrap_mode":"generated"}`)
 	defer core.Close()
 
-	off := NewServer(core.URL, skeletonTestKey).Handler(DefaultV0Sunset)
-	onSrv := NewServer("http://core.invalid", skeletonTestKey)
+	off := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
+	onSrv := NewServer(skeletonTestKey)
 	onSrv.WithAuthCompute(true).WithAuthProviderStore(seededSetupStateStore(true)).WithBootstrapMode("generated")
 	on := onSrv.Handler(DefaultV0Sunset)
 
@@ -307,8 +271,8 @@ func TestSetupStateCompute_LocalVsFetchEvidence(t *testing.T) {
 		start := time.Now()
 		rec := httptest.NewRecorder()
 		off.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/auth/setup-state", nil))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("OFF iter %d status = %d, want 200", i, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("OFF iter %d status = %d, want 503", i, rec.Code)
 		}
 		offTimes = append(offTimes, time.Since(start))
 
@@ -338,8 +302,8 @@ func BenchmarkSetupStateCompute(b *testing.B) {
 	core := stubSetupStateCore(b, `{"needs_setup":true,"bootstrap_mode":"generated"}`)
 	b.Cleanup(core.Close)
 
-	off := NewServer(core.URL, skeletonTestKey).Handler(DefaultV0Sunset)
-	onSrv := NewServer("http://core.invalid", skeletonTestKey)
+	off := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
+	onSrv := NewServer(skeletonTestKey)
 	onSrv.WithAuthCompute(true).WithAuthProviderStore(seededSetupStateStore(true)).WithBootstrapMode("generated")
 	on := onSrv.Handler(DefaultV0Sunset)
 

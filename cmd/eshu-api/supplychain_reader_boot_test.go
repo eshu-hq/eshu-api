@@ -47,7 +47,7 @@ func supplyReaderEnv(extra map[string]string) func(string) string {
 func newTestSupplyReaderRuntime(t *testing.T, getenv func(string) string) (*supplyChainReaderRuntime, *boot, *bytes.Buffer, *supplyProbeCalls, *atomic.Int32) {
 	t.Helper()
 	log, buf := bootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newSupplyChainReaderRuntime(b, srv, getenv, log)
 	calls := &supplyProbeCalls{report: supplyread.Report{Verdict: supplyread.VerdictCompatible}}

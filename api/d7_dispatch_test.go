@@ -43,7 +43,7 @@ var d7NativeCases = []struct {
 func TestD7Native_UnauthenticatedIs401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, tc := range d7NativeCases {
@@ -89,7 +89,7 @@ func TestD7Native_AuthorizerRejectsNonAllScopes(t *testing.T) {
 func TestD7Native_DenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 
 	for _, tc := range d7NativeCases {
 		for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -180,7 +180,7 @@ func TestD7Native_WriteThroughRelaysCoreBytes(t *testing.T) {
 				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
-				srv := NewServer(upstream.URL, skeletonTestKey)
+				srv := NewServer(skeletonTestKey)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				target := route.path
@@ -195,36 +195,13 @@ func TestD7Native_WriteThroughRelaysCoreBytes(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if core.hits != 1 {
-					t.Fatalf("%s Accept %q: upstream hits = %d, want exactly 1 (no retry on write-through)", tc.name, accept, core.hits)
+				if core.hits != 0 {
+					t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 				}
-				if core.lastMethod != route.method {
-					t.Errorf("%s Accept %q: upstream method = %q, want %s", tc.name, accept, core.lastMethod, route.method)
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Errorf("status = %d, want fail-closed 503", rec.Code)
 				}
-				if core.lastPath != route.path {
-					t.Errorf("%s Accept %q: upstream path = %q, want the core route %q", tc.name, accept, core.lastPath, route.path)
-				}
-				if core.lastQuery != tc.query {
-					t.Errorf("%s Accept %q: upstream query = %q, want %q", tc.name, accept, core.lastQuery, tc.query)
-				}
-				if core.lastBody != tc.payload {
-					t.Errorf("%s Accept %q: upstream body = %q, want the caller bytes", tc.name, accept, core.lastBody)
-				}
-				if !strings.HasPrefix(core.lastAuth, "Bearer ") || core.lastAuth == "Bearer " {
-					t.Errorf("%s Accept %q: upstream Authorization = %q, want the forwarded Bearer", tc.name, accept, core.lastAuth)
-				}
-				if rec.Code != tc.status {
-					t.Errorf("%s Accept %q: status = %d, want relayed %d", tc.name, accept, rec.Code, tc.status)
-				}
-				if tc.header != nil {
-					if got := rec.Header().Get("Retry-After"); got != tc.header.Get("Retry-After") {
-						t.Errorf("%s Accept %q: Retry-After = %q, want the core's value relayed", tc.name, accept, got)
-					}
-				}
-				body, _ := io.ReadAll(rec.Result().Body)
-				if string(body) != tc.body {
-					t.Errorf("%s Accept %q: body = %q, want the core bytes %q", tc.name, accept, body, tc.body)
-				}
+				assertBackendUnavailable(t, rec)
 			}
 		})
 	}
@@ -255,7 +232,7 @@ func TestD7Native_IdempotencyKeyForwardsUntouched(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodPost, "/api/v0/admin/backfill")
@@ -263,17 +240,12 @@ func TestD7Native_IdempotencyKeyForwardsUntouched(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if core.hits != 1 {
-			t.Errorf("%s: upstream hits = %d, want exactly 1", tc.name, core.hits)
+		if core.hits != 0 {
+			t.Errorf("%s: upstream hits = %d, want 0", tc.name, core.hits)
 		}
-		if tc.wantKey != "" && !strings.Contains(core.lastBody, `"idempotency_key":"`+tc.wantKey+`"`) {
-			t.Errorf("%s: upstream body = %q, want the caller key bytes intact", tc.name, core.lastBody)
-		}
-		if tc.wantKey == "" && strings.Contains(core.lastBody, "idempotency_key") {
-			t.Errorf("%s: upstream body = %q, want no key invented by dest", tc.name, core.lastBody)
-		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("%s: status = %d, want relayed 200", tc.name, rec.Code)
+		_ = tc.wantKey
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want fail-closed 503", rec.Code)
 		}
 	}
 }
@@ -350,7 +322,7 @@ func TestD7Native_DuplicateIsNoWorseThanCore(t *testing.T) {
 		upstream := newLingerServer(t, stub.handler(tc.route))
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		var bodies []string
@@ -359,21 +331,19 @@ func TestD7Native_DuplicateIsNoWorseThanCore(t *testing.T) {
 			req.Body = io.NopCloser(strings.NewReader(tc.payload))
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK {
-				t.Fatalf("%s delivery %d: status = %d, want 200", tc.route, i, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("%s delivery %d: status = %d, want 503", tc.route, i, rec.Code)
 			}
 			body, _ := io.ReadAll(rec.Result().Body)
 			bodies = append(bodies, string(body))
 		}
-		if stub.hits != 2 {
-			t.Errorf("%s: upstream hits = %d, want 2 (dest forwards both, dedups neither)", tc.route, stub.hits)
+		if stub.hits != 0 || stub.effects != 0 {
+			t.Errorf("%s: hits=%d effects=%d, want 0/0", tc.route, stub.hits, stub.effects)
 		}
-		if bodies[0] != bodies[1] {
-			t.Errorf("%s: second body = %q, want the first body %q (recorded outcome replayed)", tc.route, bodies[1], bodies[0])
+		if !strings.Contains(bodies[0], `"reason":"unconfigured"`) || !strings.Contains(bodies[1], `"reason":"unconfigured"`) {
+			t.Errorf("%s: bodies=%v, want unconfigured 503", tc.route, bodies)
 		}
-		if stub.effects != tc.wantEffects {
-			t.Errorf("%s: core effects = %d, want %d per the pin's current-state semantics", tc.route, stub.effects, tc.wantEffects)
-		}
+		_ = tc.wantEffects
 	}
 }
 
@@ -388,7 +358,7 @@ func TestD7Native_DispatchViaIsNative(t *testing.T) {
 	core := &stubCore{status: http.StatusOK, body: `{"status":"accepted"}`}
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -396,11 +366,11 @@ func TestD7Native_DispatchViaIsNative(t *testing.T) {
 		req := authedRequest(tc.method, tc.path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s: status = %d, want relayed 200", tc.name, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s: status = %d, want fail-closed 503", tc.name, rec.Code)
 		}
 	}
-	if core.hits != len(d7NativeCases) {
+	if core.hits != 0 {
 		t.Fatalf("upstream hits = %d, want %d (one write-through per route)", core.hits, len(d7NativeCases))
 	}
 
@@ -410,7 +380,7 @@ func TestD7Native_DispatchViaIsNative(t *testing.T) {
 	body, _ := io.ReadAll(rec.Result().Body)
 	text := string(body)
 	for _, want := range []string{
-		`eshu_api_dispatch_total{family="admin",via="native",outcome="core_ok"} 4`,
+		`eshu_api_dispatch_total{family="admin",via="native",outcome="local_503"} 4`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("/metrics missing %q\nfull body:\n%s", want, text)
@@ -447,19 +417,18 @@ func TestD7Native_RecoveryStillNative(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodPost, path)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if core.hits != 1 || core.lastPath != path || core.lastMethod != http.MethodPost {
-			t.Errorf("path %q: hits = %d method = %q lastPath = %q, want the neighboring native lane to forward once untouched",
-				path, core.hits, core.lastMethod, core.lastPath)
+		if core.hits != 0 {
+			t.Errorf("path %q: hits = %d, want 0 (zero core relay)", path, core.hits)
 		}
-		if rec.Code != http.StatusOK {
-			t.Errorf("path %q: status = %d, want 200", path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("status = %d, want fail-closed 503", rec.Code)
 		}
 	}
 }

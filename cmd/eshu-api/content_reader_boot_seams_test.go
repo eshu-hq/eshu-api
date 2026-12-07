@@ -60,7 +60,7 @@ func contentReaderEnv(extra map[string]string) func(string) string {
 func newTestContentReaderRuntime(t *testing.T, getenv func(string) string) (*contentReaderRuntime, *boot, *bytes.Buffer, *contentProbeCalls, *atomic.Int32) {
 	t.Helper()
 	log, buf := bootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newContentReaderRuntime(b, srv, getenv, log)
 	calls := &contentProbeCalls{report: contentread.Report{Verdict: contentread.VerdictCompatible}}
@@ -81,7 +81,7 @@ func newTestContentReaderRuntime(t *testing.T, getenv func(string) string) (*con
 func TestContentReaderRuntimeDefaultsNilLog(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newContentReaderRuntime(b, srv, contentReaderEnv(nil), nil)
 	if rt.log == nil {

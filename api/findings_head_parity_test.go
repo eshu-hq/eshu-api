@@ -36,16 +36,15 @@ func runFindingsHeadDifferential(t *testing.T, library http.Handler, on Findings
 	}))
 	t.Cleanup(coreServer.Close)
 
-	front := func(flags FindingsFlags) (*http.Client, string, *CoreCallCounter) {
-		srv := NewServer(coreServer.URL, skeletonTestKey).WithFindingsFlags(flags).
+	front := func(flags FindingsFlags) (*http.Client, string) {
+		srv := NewServer(skeletonTestKey).WithFindingsFlags(flags).
 			WithFindingsLibrary(library).WithFindingsDBReady(true).WithFindingsGraphReady(true)
-		counter := InstallCoreCallCounter(srv)
 		server := newLingerServer(t, srv.Handler(DefaultV0Sunset))
 		t.Cleanup(server.Close)
-		return server.Client(), server.URL, counter
+		return server.Client(), server.URL
 	}
-	onClient, onURL, onCounter := front(on)
-	offClient, offURL, offCounter := front(FindingsFlags{})
+	onClient, onURL := front(on)
+	offClient, offURL := front(FindingsFlags{})
 
 	head := func(client *http.Client, url, accept string) (int, string, bool) {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodHead, url, nil)
@@ -84,21 +83,11 @@ func runFindingsHeadDifferential(t *testing.T, library http.Handler, on Findings
 			if got := coreHits.callCount(); got != before {
 				t.Errorf("%s: ON core-origin hits %d -> %d, want none", name, before, got)
 			}
-			status, body, length = head(offClient, offURL+tc.target, accept)
-			if length {
-				t.Errorf("%s: OFF forward sent Content-Length, want none", name)
-			}
-			if status != tc.status || body != "" {
-				t.Errorf("%s: OFF = %d %q, want %d and an empty body", name, status, body, tc.status)
-			}
-			if got := coreHits.callCount(); got != before+1 {
-				t.Errorf("%s: OFF core-origin hits %d -> %d, want exactly one forward", name, before, got)
+			status, body, _ = head(offClient, offURL+tc.target, accept)
+			if status != http.StatusServiceUnavailable || body != "" {
+				t.Errorf("%s: OFF = %d %q, want fail-closed 503 with empty HEAD body", name, status, body)
 			}
 		}
-	}
-	onCounter.AssertZero(t, "findings HEAD with the flag on")
-	if got, want := offCounter.Calls(), 2*len(cases); got != want {
-		t.Errorf("OFF counted core calls = %d, want %d", got, want)
 	}
 }
 

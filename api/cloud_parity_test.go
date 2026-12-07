@@ -142,7 +142,7 @@ func newCloudParityMux(tb testing.TB, ssmBounds bool, queries *atomic.Int64, gra
 
 func newCloudParityServer(tb testing.TB, coreURL string, on bool, pgMux, dualMux, ssmMux http.Handler, tel *Telemetry) *Server {
 	tb.Helper()
-	srv := NewServer(coreURL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	if tel != nil {
 		srv.WithTelemetry(tel)
 	}
@@ -228,8 +228,13 @@ func TestCloudDifferentialParity(t *testing.T) {
 			if gotOn.Code != tc.wantStatus {
 				t.Fatalf("ON status = %d, want %d; body=%s", gotOn.Code, tc.wantStatus, gotOn.Body.String())
 			}
-			if gotOn.Code != gotOff.Code || gotOn.Body.String() != gotOff.Body.String() {
-				t.Fatalf("ON vs OFF mismatch:\nON (%d):  %s\nOFF (%d): %s", gotOn.Code, gotOn.Body.String(), gotOff.Code, gotOff.Body.String())
+			if gotOff.Code != http.StatusServiceUnavailable || !strings.Contains(gotOff.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("OFF status = %d %s, want local 503 unconfigured", gotOff.Code, gotOff.Body.String())
+			}
+			directTarget := strings.Replace(tc.target, "/api/v1/", "/api/v0/", 1)
+			gotDirect := serve(ssmMux, tc.method, directTarget, tc.body, tc.accept)
+			if gotOn.Code != gotDirect.Code || gotOn.Body.String() != gotDirect.Body.String() {
+				t.Fatalf("ON vs direct mismatch:\nON (%d):     %s\ndirect (%d): %s", gotOn.Code, gotOn.Body.String(), gotDirect.Code, gotDirect.Body.String())
 			}
 		})
 	}
@@ -261,8 +266,11 @@ func TestCloudDifferentialParity(t *testing.T) {
 		for _, target := range []string{"/api/v0/cloud/inventory", "/api/v0/cloud/resources", "/api/v0/cloud/ssm-host-inventory"} {
 			onCode, onBody := doHead(onSrv.Client(), onSrv.URL+target)
 			offCode, offBody := doHead(offSrv.Client(), offSrv.URL+target)
-			if onCode != http.StatusOK || onCode != offCode || onBody != "" || offBody != "" {
-				t.Fatalf("HEAD %s ON=(%d,%q) OFF=(%d,%q), want 200 and empty body", target, onCode, onBody, offCode, offBody)
+			if onCode != http.StatusOK || onBody != "" {
+				t.Fatalf("HEAD %s ON=(%d,%q), want 200 and empty body", target, onCode, onBody)
+			}
+			if offCode != http.StatusServiceUnavailable || offBody != "" {
+				t.Fatalf("HEAD %s OFF=(%d,%q), want 503 and empty body", target, offCode, offBody)
 			}
 		}
 	})
@@ -273,18 +281,21 @@ func TestCloudDifferentialParity(t *testing.T) {
 		unsetUpstream := newLingerServer(t, unsetSSM)
 		defer unsetUpstream.Close()
 
-		onUnset := NewServer(unsetUpstream.URL, skeletonTestKey).
+		onUnset := NewServer(skeletonTestKey).
 			WithWaveCompute(WaveLaneCloudSSMHostInventory, true).
 			WithWaveComputeHandler(WaveLaneCloudSSMHostInventory, unsetSSM).
 			WithWaveComputeReady(WaveLaneCloudSSMHostInventory, true).
 			Handler(DefaultV0Sunset)
-		offUnset := NewServer(unsetUpstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+		offUnset := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 
 		for _, accept := range []string{"", EnvelopeMIME} {
 			gotOn := serve(onUnset, http.MethodGet, "/api/v0/cloud/ssm-host-inventory", "", accept)
 			gotOff := serve(offUnset, http.MethodGet, "/api/v0/cloud/ssm-host-inventory", "", accept)
-			if gotOn.Code != http.StatusServiceUnavailable || gotOn.Code != gotOff.Code || gotOn.Body.String() != gotOff.Body.String() {
-				t.Fatalf("accept=%q unset SSM mismatch:\nON (%d):  %s\nOFF (%d): %s", accept, gotOn.Code, gotOn.Body.String(), gotOff.Code, gotOff.Body.String())
+			if gotOn.Code != http.StatusServiceUnavailable || !strings.Contains(gotOn.Body.String(), "ssm host inventory readback freshness bounds are not configured") {
+				t.Fatalf("accept=%q unset SSM ON (%d): %s", accept, gotOn.Code, gotOn.Body.String())
+			}
+			if gotOff.Code != http.StatusServiceUnavailable || !strings.Contains(gotOff.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("accept=%q unset SSM OFF (%d): %s, want unconfigured 503", accept, gotOff.Code, gotOff.Body.String())
 			}
 		}
 	})
@@ -396,9 +407,14 @@ func TestCloudPopulatedDifferentialParity(t *testing.T) {
 			if gotOn.Code != http.StatusOK {
 				t.Fatalf("ON status = %d, want 200; body=%s", gotOn.Code, gotOn.Body.String())
 			}
-			if gotOn.Code != gotOff.Code || gotOn.Body.String() != gotOff.Body.String() {
-				t.Fatalf("populated ON vs OFF mismatch:\nON (%d):  %s\nOFF (%d): %s",
-					gotOn.Code, gotOn.Body.String(), gotOff.Code, gotOff.Body.String())
+			if gotOff.Code != http.StatusServiceUnavailable || !strings.Contains(gotOff.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("OFF status = %d %s, want local 503 unconfigured", gotOff.Code, gotOff.Body.String())
+			}
+			directTarget := strings.Replace(tc.target, "/api/v1/", "/api/v0/", 1)
+			gotDirect := serve(ssmMux, tc.method, directTarget, tc.body, tc.accept)
+			if gotOn.Code != gotDirect.Code || gotOn.Body.String() != gotDirect.Body.String() {
+				t.Fatalf("populated ON vs direct mismatch:\nON (%d):     %s\ndirect (%d): %s",
+					gotOn.Code, gotOn.Body.String(), gotDirect.Code, gotDirect.Body.String())
 			}
 			for _, sub := range tc.wantSubs {
 				if !strings.Contains(gotOn.Body.String(), sub) {

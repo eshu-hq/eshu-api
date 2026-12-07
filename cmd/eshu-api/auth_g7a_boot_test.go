@@ -122,9 +122,7 @@ func assertNoG7aSecrets(t *testing.T, what, text string) {
 // auth_g7a_mounted=true and auth_g7a_saml_env=false, the wiring line names
 // auth-G7a, and no other G6 or G7 class mux is built.
 func TestAuthG7aBootMountsTheLibrary(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	srv, lib, logs, err := g2Apply(t, core.URL, g2BootEnv(t, nil), g7aTestPools(t, true, true, true))
+	srv, lib, logs, err := g2Apply(t, g2BootEnv(t, nil), g7aTestPools(t, true, true, true))
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith() = %v", err)
 	}
@@ -190,13 +188,11 @@ func TestAuthG7aBootWithoutPoolMountsNothing(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			var pools *authwrite.Pools
 			if tc.session || tc.audit || tc.samlLogin {
 				pools = g7aTestPools(t, tc.session, tc.audit, tc.samlLogin)
 			}
-			srv, lib, logs, err := g2ApplyKey(t, core.URL, tc.key, g2BootEnv(t, nil), pools)
+			srv, lib, logs, err := g2ApplyKey(t, tc.key, g2BootEnv(t, nil), pools)
 			if err != nil {
 				t.Fatalf("applyAuthComputeWith() = %v, want a boot", err)
 			}
@@ -259,14 +255,12 @@ func TestAuthG7aBootWithoutPoolMountsNothing(t *testing.T) {
 //     names the flag, the SAML variable, and every absent variable (never
 //     a value), and no library holder comes back.
 func TestAuthG7aBootSAMLEnvGates(t *testing.T) {
-	core := screamingCore(t)
-	defer core.Close()
-	if _, _, _, err := g2Apply(t, core.URL, g2BootEnv(t, g7aBootSAMLEnv()), g7aTestPools(t, true, true, false)); err == nil ||
+	if _, _, _, err := g2Apply(t, g2BootEnv(t, g7aBootSAMLEnv()), g7aTestPools(t, true, true, false)); err == nil ||
 		!strings.Contains(err.Error(), "postgres is required when SAML providers are configured") {
 		t.Fatalf("SAML env without the saml_login pool: boot err = %v, want the probe refusal", err)
 	}
 
-	srv, lib, logs, err := g2Apply(t, core.URL, g2BootEnv(t, g7aBootSAMLEnv()), g7aTestPools(t, true, true, true))
+	srv, lib, logs, err := g2Apply(t, g2BootEnv(t, g7aBootSAMLEnv()), g7aTestPools(t, true, true, true))
 	if err != nil || lib == nil || lib.g7a == nil {
 		t.Fatalf("SAML env with the saml_login pool: boot = %v (G7a mounted %v), want a mount", err, lib != nil && lib.g7a != nil)
 	}
@@ -285,7 +279,7 @@ func TestAuthG7aBootSAMLEnvGates(t *testing.T) {
 		"not json":      `{`,
 		"missing env":   `[{"provider_config_id":"p","service_provider_entity_id":"e","service_provider_acs_url":"a","identity_provider_metadata_xml_env":"G7A_UNSET_METADATA"}]`,
 	} {
-		_, lib, _, err := g2Apply(t, core.URL, g2BootEnv(t, map[string]string{authSAMLProvidersEnv: raw}), g7aTestPools(t, true, true, true))
+		_, lib, _, err := g2Apply(t, g2BootEnv(t, map[string]string{authSAMLProvidersEnv: raw}), g7aTestPools(t, true, true, true))
 		if err == nil || !strings.Contains(err.Error(), api.AuthComputeEnvVar) || !strings.Contains(err.Error(), "auth-G2 library wiring") ||
 			!strings.Contains(err.Error(), "configure saml sso") {
 			t.Errorf("malformed SAML env (%s): boot err = %v, want the auth-G2 wiring refusal naming the flag", name, err)
@@ -326,7 +320,7 @@ func TestAuthG7aBootSAMLEnvGates(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, lib, logs, err := g2ApplyKey(t, core.URL, tc.key, g2BootEnv(t, g7aBootSAMLEnv()),
+			_, lib, logs, err := g2ApplyKey(t, tc.key, g2BootEnv(t, g7aBootSAMLEnv()),
 				g7aTestPools(t, tc.session, tc.audit, tc.samlLogin))
 			if err == nil {
 				t.Fatalf("SAML env with G7a unmounted (%s): boot err = nil, want the fail-fast refusal", tc.name)
@@ -355,7 +349,7 @@ func TestAuthG7aBootSAMLEnvGates(t *testing.T) {
 // nine reasons, all zero), and that the G7a wiring audit decorator shares
 // the one audit counter (two rows, not four).
 func TestAuthG7aBootRegistersPoolStats(t *testing.T) {
-	srv, lib, _, err := g2Apply(t, "https://core:8443", g2BootEnv(t, nil), g7aTestPools(t, true, true, true))
+	srv, lib, _, err := g2Apply(t, g2BootEnv(t, nil), g7aTestPools(t, true, true, true))
 	if err != nil || lib.g7a == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (G7a mounted %v)", err, lib != nil && lib.g7a != nil)
 	}
@@ -385,7 +379,7 @@ func TestAuthG7aBootRegistersPoolStats(t *testing.T) {
 // live context bounded by core's 500ms and is counted. The ACS appends one
 // login row on every outcome through it; metadata and login append none.
 func TestAuthG7aAuditAppendSurvivesExpiredRequest(t *testing.T) {
-	_, lib, _, err := g2Apply(t, "https://core:8443", g2BootEnv(t, nil), g7aTestPools(t, true, true, true))
+	_, lib, _, err := g2Apply(t, g2BootEnv(t, nil), g7aTestPools(t, true, true, true))
 	if err != nil || lib.chain == nil {
 		t.Fatalf("applyAuthComputeWith() = %v (chain %v)", err, lib != nil && lib.chain != nil)
 	}
@@ -453,7 +447,7 @@ func TestBootWiresAuthG7aThroughBuild(t *testing.T) {
 	t.Setenv(authwrite.SAMLLoginDSNEnv, g7aSAMLLoginTestDSN)
 	t.Setenv(authSAMLProvidersEnv, "")
 	t.Setenv(oidcBearerAudienceEnv, "")
-	b, err := newServer("https://core:8443", "key", slog.New(slog.DiscardHandler)).build()
+	b, err := newServer("key", slog.New(slog.DiscardHandler)).build()
 	if err != nil {
 		t.Fatalf("build() = %v", err)
 	}

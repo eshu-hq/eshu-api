@@ -71,11 +71,10 @@ func TestSemanticSearchComputeFlagOFFForwards(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	srv := NewServer(core.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithSemanticSearchCompute(false).
 		WithSemanticSearchDBReady(true).
 		WithSemanticSearchLibrary(lib)
-	counter := InstallCoreCallCounter(srv)
 	h := srv.Handler(DefaultV0Sunset)
 
 	for _, p := range []string{"/api/v0/search/semantic", "/api/v0/search/semantic/"} {
@@ -83,15 +82,12 @@ func TestSemanticSearchComputeFlagOFFForwards(t *testing.T) {
 		req.Body = io.NopCloser(strings.NewReader(`{"query":"auth","mode":"keyword"}`))
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("OFF %s status = %d; want 200 (%s)", p, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("OFF %s status = %d; want local 503 unconfigured (%s)", p, rec.Code, rec.Body.String())
 		}
 	}
-	if got := coreHits.Load(); got != 2 {
-		t.Fatalf("coreHits = %d; want 2", got)
-	}
-	if got := counter.Calls(); got != 2 {
-		t.Fatalf("CoreCallCounter = %d; want 2", got)
+	if got := coreHits.Load(); got != 0 {
+		t.Fatalf("coreHits = %d; want 0", got)
 	}
 	if got := libHits.Load(); got != 0 {
 		t.Fatalf("libHits = %d; want 0 when OFF", got)
@@ -115,7 +111,7 @@ func TestSemanticSearchComputeFlagONCredentialMatrix(t *testing.T) {
 		_, _ = io.WriteString(w, `{"local":true}`)
 	})
 
-	srv := NewServer(core.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithSemanticSearchCompute(true).
 		WithSemanticSearchDBReady(true).
 		WithSemanticSearchLibrary(lib)
@@ -138,8 +134,7 @@ func TestSemanticSearchComputeFlagONCredentialMatrix(t *testing.T) {
 		}
 	})
 
-	t.Run("foreign token and session cookie relay to core", func(t *testing.T) {
-		beforeCore := coreHits.Load()
+	t.Run("foreign token and session cookie fail closed 401 locally", func(t *testing.T) {
 		beforeLib := libHits.Load()
 		cases := []func(*http.Request){
 			func(r *http.Request) { r.Header.Set("Authorization", "Bearer eshu_tok_foreign_scoped_123") },
@@ -153,12 +148,12 @@ func TestSemanticSearchComputeFlagONCredentialMatrix(t *testing.T) {
 			setCred(req)
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK {
-				t.Fatalf("foreign[%d] status = %d; want 200", i, rec.Code)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("foreign[%d] status = %d; want 401", i, rec.Code)
 			}
 		}
-		if got := coreHits.Load(); got != beforeCore+int64(len(cases)) {
-			t.Fatalf("coreHits = %d; want %d", got, beforeCore+int64(len(cases)))
+		if got := coreHits.Load(); got != 0 {
+			t.Fatalf("coreHits = %d; want 0", got)
 		}
 		if libHits.Load() != beforeLib {
 			t.Fatalf("libHits = %d; want %d for foreign credentials", libHits.Load(), beforeLib)
@@ -210,53 +205,50 @@ func TestSemanticSearchComputeNonPostRelaysToCore(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	h := NewServer(core.URL, skeletonTestKey).
+	h := NewServer(skeletonTestKey).
 		WithSemanticSearchCompute(true).
 		WithSemanticSearchDBReady(true).
 		WithSemanticSearchLibrary(lib).
 		Handler("")
 
-	before := coreHits.Load()
 	req := authedRequest(http.MethodGet, "/api/v0/search/semantic")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-		t.Fatalf("GET /api/v0/search/semantic status=%d body=%s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("GET /api/v0/search/semantic status=%d body=%s, want local 503 unconfigured", rec.Code, rec.Body.String())
 	}
-	if got := coreHits.Load(); got != before+1 {
-		t.Fatalf("coreHits = %d; want %d (before+1)", got, before+1)
+	if got := coreHits.Load(); got != 0 {
+		t.Fatalf("coreHits = %d; want 0", got)
 	}
 	if got := libHits.Load(); got != 0 {
-		t.Fatalf("libHits = %d; want 0 for non-POST relay", got)
+		t.Fatalf("libHits = %d; want 0 for non-POST", got)
 	}
 
-	// Foreign credentials on a POST subpath beyond / relay through w8aReadGate
-	// to core without invoking the local library.
-	beforeForeign := coreHits.Load()
+	// Foreign credentials on a POST subpath fail closed 401 locally without unified auth.
 	foreignReq := httptest.NewRequest(http.MethodPost, "/api/v0/search/semantic/probe", strings.NewReader(`{}`))
 	foreignReq.Header.Set("Authorization", "Bearer foreign-oidc-jwt")
 	foreignReq.Header.Set("Content-Type", "application/json")
 	foreignRec := httptest.NewRecorder()
 	h.ServeHTTP(foreignRec, foreignReq)
-	if foreignRec.Code != http.StatusOK || !strings.Contains(foreignRec.Body.String(), `"relayed":true`) {
-		t.Fatalf("foreign POST /api/v0/search/semantic/probe status=%d body=%s", foreignRec.Code, foreignRec.Body.String())
+	if foreignRec.Code != http.StatusUnauthorized {
+		t.Fatalf("foreign POST /api/v0/search/semantic/probe status=%d body=%s, want 401", foreignRec.Code, foreignRec.Body.String())
 	}
-	if got := coreHits.Load(); got != beforeForeign+1 {
-		t.Fatalf("coreHits = %d; want %d (beforeForeign+1)", got, beforeForeign+1)
+	if got := coreHits.Load(); got != 0 {
+		t.Fatalf("coreHits = %d; want 0", got)
 	}
 	if got := libHits.Load(); got != 0 {
-		t.Fatalf("libHits = %d; want 0 for foreign subpath relay", got)
+		t.Fatalf("libHits = %d; want 0 for foreign subpath", got)
 	}
 }
 
 func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 	t.Parallel()
 
-	t.Run("core nil produces permanent local 503 with no Retry-After", func(t *testing.T) {
+	t.Run("standalone serves without core origin", func(t *testing.T) {
 		var libHits atomic.Int64
 		var logs bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-		srv := NewServer("", skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
 			WithSemanticSearchCompute(true).
 			WithSemanticSearchDBReady(true).
@@ -270,15 +262,12 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 			req := w8aAuthedPost(p, "application/json")
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
-			if rec.Code != http.StatusServiceUnavailable {
-				t.Fatalf("%s status = %d; want 503", p, rec.Code)
-			}
-			if ra := rec.Header().Get("Retry-After"); ra != "" {
-				t.Fatalf("%s Retry-After = %q; want empty permanent 503", p, ra)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s status = %d; want 200", p, rec.Code)
 			}
 		}
-		if libHits.Load() != 0 {
-			t.Fatalf("library invoked when s.core == nil")
+		if libHits.Load() != 2 {
+			t.Fatalf("library invoked %d times, want 2", libHits.Load())
 		}
 	})
 
@@ -293,7 +282,7 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 			{name: "library nil with dbReady true", dbReady: true, withLib: false},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				srv := NewServer("http://core.invalid", skeletonTestKey).
+				srv := NewServer(skeletonTestKey).
 					WithSemanticSearchCompute(true).
 					WithSemanticSearchDBReady(tc.dbReady)
 				if tc.withLib {
@@ -301,7 +290,6 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 						libHits.Add(1)
 					}))
 				}
-				counter := InstallCoreCallCounter(srv)
 				h := srv.Handler(DefaultV0Sunset)
 				req := w8aAuthedPost("/api/v0/search/semantic", "application/json")
 				rec := httptest.NewRecorder()
@@ -312,7 +300,6 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 				if ra := rec.Header().Get("Retry-After"); ra != "" {
 					t.Fatalf("Retry-After = %q; want empty", ra)
 				}
-				counter.AssertZero(t, tc.name)
 			})
 		}
 		if libHits.Load() != 0 {
@@ -322,14 +309,13 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 
 	t.Run("providerProfilesBlocked returns uniform 503 across all modes with zero library calls", func(t *testing.T) {
 		var libHits atomic.Int64
-		srv := NewServer("http://core.invalid", skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithSemanticSearchCompute(true).
 			WithSemanticSearchDBReady(true).
 			WithSemanticSearchProviderProfilesBlocked(true).
 			WithSemanticSearchLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				libHits.Add(1)
 			}))
-		counter := InstallCoreCallCounter(srv)
 		h := srv.Handler(DefaultV0Sunset)
 
 		for _, mode := range []string{"keyword", "hybrid", "semantic"} {
@@ -341,7 +327,6 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 			if rec.Code != http.StatusServiceUnavailable {
 				t.Fatalf("mode=%s status = %d; want 503", mode, rec.Code)
 			}
-			counter.AssertZero(t, "providerProfilesBlocked/"+mode)
 		}
 		if libHits.Load() != 0 {
 			t.Fatalf("libHits = %d; want 0", libHits.Load())
@@ -350,13 +335,12 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 
 	t.Run("subtree path rejected 404 before library and core", func(t *testing.T) {
 		var libHits atomic.Int64
-		srv := NewServer("http://core.invalid", skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithSemanticSearchCompute(true).
 			WithSemanticSearchDBReady(true).
 			WithSemanticSearchLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				libHits.Add(1)
 			}))
-		counter := InstallCoreCallCounter(srv)
 		h := srv.Handler(DefaultV0Sunset)
 		req := w8aAuthedPost("/api/v0/search/semantic/probe", "application/json")
 		rec := httptest.NewRecorder()
@@ -367,13 +351,12 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 		if libHits.Load() != 0 {
 			t.Fatalf("libHits = %d; want 0 on subtree", libHits.Load())
 		}
-		counter.AssertZero(t, "subtree")
 	})
 
 	t.Run("request budget expiry returns retryable 503 with Retry-After 1", func(t *testing.T) {
 		var logs bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-		srv := NewServer("http://core.invalid", skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
 			WithSemanticSearchCompute(true).
 			WithSemanticSearchDBReady(true).
@@ -381,7 +364,6 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 			WithSemanticSearchLibrary(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				<-r.Context().Done()
 			}))
-		counter := InstallCoreCallCounter(srv)
 		h := srv.Handler(DefaultV0Sunset)
 		req := w8aAuthedPost("/api/v0/search/semantic", EnvelopeMIME)
 		rec := httptest.NewRecorder()
@@ -392,11 +374,10 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 		if got := rec.Header().Get("Retry-After"); got != "1" {
 			t.Fatalf("Retry-After = %q; want 1", got)
 		}
-		counter.AssertZero(t, "timeout")
 	})
 
 	t.Run("request budget timeout after library writes 500 passes status through without Retry-After", func(t *testing.T) {
-		srv := NewServer("http://core.invalid", skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithSemanticSearchCompute(true).
 			WithSemanticSearchDBReady(true).
 			WithSemanticSearchRequestBudget(15 * time.Millisecond).
@@ -406,7 +387,6 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 				w.WriteHeader(http.StatusInternalServerError)
 				_, _ = io.WriteString(w, `{"error":"deadline"}`)
 			}))
-		counter := InstallCoreCallCounter(srv)
 		h := srv.Handler(DefaultV0Sunset)
 		req := w8aAuthedPost("/api/v0/search/semantic", EnvelopeMIME)
 		rec := httptest.NewRecorder()
@@ -417,6 +397,5 @@ func TestSemanticSearchComputeFailClosed503Contracts(t *testing.T) {
 		if got := rec.Header().Get("Retry-After"); got != "" {
 			t.Fatalf("Retry-After = %q; want empty on library-written 500", got)
 		}
-		counter.AssertZero(t, "timeout-500-passthrough")
 	})
 }

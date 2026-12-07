@@ -103,8 +103,7 @@ func TestAdminDeadLettersTerminatesLocally(t *testing.T) {
 	}}
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithDeadLetterStore(store)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithDeadLetterStore(store)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -137,7 +136,6 @@ func TestAdminDeadLettersTerminatesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("upstream hits = %d, want 0 (shared-key terminates locally)", core.hits)
 	}
-	counter.AssertZero(t, "shared-key local termination")
 	if store.calls != 2 {
 		t.Errorf("store calls = %d, want 2 (exact path plus twin)", store.calls)
 	}
@@ -191,8 +189,7 @@ func TestAdminDeadLettersRequiredFieldsParity(t *testing.T) {
 			defer upstream.Close()
 
 			store := &fakeDeadLetterStore{}
-			srv := NewServer(upstream.URL, skeletonTestKey).WithDeadLetterStore(store)
-			counter := InstallCoreCallCounter(srv)
+			srv := NewServer(skeletonTestKey).WithDeadLetterStore(store)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -214,7 +211,6 @@ func TestAdminDeadLettersRequiredFieldsParity(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("%s: upstream hits = %d, want 0 (validation never forwards)", tc.name, core.hits)
 			}
-			counter.AssertZero(t, "required-field validation")
 		})
 	}
 }
@@ -234,7 +230,7 @@ func TestAdminDeadLettersBoundedListParity(t *testing.T) {
 	defer upstream.Close()
 
 	serve := func(store apilibadmin.DeadLetterStore, body string) *httptest.ResponseRecorder {
-		srv := NewServer(upstream.URL, skeletonTestKey).WithDeadLetterStore(store)
+		srv := NewServer(skeletonTestKey).WithDeadLetterStore(store)
 		rec := httptest.NewRecorder()
 		srv.Handler(DefaultV0Sunset).ServeHTTP(rec, deadLettersAuthedPOST(t, "/api/v0/admin/dead-letters/query", body))
 		return rec
@@ -383,12 +379,11 @@ func TestAdminDeadLettersProofRead(t *testing.T) {
 
 	at := time.Date(2026, 3, 4, 6, 6, 7, 0, time.UTC)
 	store := adminread.NewStoreFromPool(&fakeDeadLetterPool{rows: &fakeDeadLetterRows{staged: true, at: at}})
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithDeadLetterStore(store)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithDeadLetterStore(store)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "dead-letters local success",
 			Kind: ProofRead,

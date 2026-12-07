@@ -23,7 +23,7 @@ import (
 func TestCompareTerminatedAs_NilCore503(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	req := httptest.NewRequest(http.MethodPost, compareConcretePath, strings.NewReader(compareParityBody))
 	rec := httptest.NewRecorder()
 	srv.serveCompareTerminatedAs(rec, req, true)
@@ -41,7 +41,7 @@ func TestCompareTerminatedAs_NilCore503(t *testing.T) {
 func TestCompareReadGate_EmptyKey401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", "")
+	srv := NewServer("")
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("next handler ran with empty configured key")
 	})
@@ -54,19 +54,20 @@ func TestCompareReadGate_EmptyKey401(t *testing.T) {
 	}
 }
 
-// TestCompareRelayExplicit_NilCore503 pins that the explicit relay
-// with no core origin answers permanent 503 with zero core contact.
-func TestCompareRelayExplicit_NilCore503(t *testing.T) {
+// TestCompareReadGate_ForeignCredential401 pins P8: without unified
+// auth wired, foreign credential classes fail closed with 401.
+func TestCompareReadGate_ForeignCredential401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("next handler ran for unverified foreign credential")
+	})
 	req := httptest.NewRequest(http.MethodPost, compareConcretePath, strings.NewReader(compareParityBody))
+	req.Header.Set("Authorization", "Bearer scoped-foreign-token")
 	rec := httptest.NewRecorder()
-	srv.compareRelayExplicit(rec, req)
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Errorf("nil core relay status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
-	}
-	if rec.Header().Get("Retry-After") != "" {
-		t.Errorf("nil core relay Retry-After = %q, want empty (permanent, never retry)", rec.Header().Get("Retry-After"))
+	srv.compareReadGate(next).ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("foreign bearer gate status = %d, want %d", rec.Code, http.StatusUnauthorized)
 	}
 }

@@ -17,12 +17,11 @@ func TestCodeScanImportsInvestigateProofRead(t *testing.T) {
 
 	graph := &importsInvestigateGraphFake{rows: importsInvestigateListRows}
 	handler := importsInvestigateScanHandler(t, graph)
-	srv, _, _ := importsInvestigateLaneServer(t, handler, nil)
-	counter := InstallCoreCallCounter(srv)
+	srv, _ := importsInvestigateLaneServer(t, handler, nil)
 	rec := &RecordingStoreSpans{}
 	chain := importsInvestigateLaneChain(srv, rec)
 
-	RunProof(t, chain, counter, rec, []ProofCase{
+	RunProof(t, chain, rec, []ProofCase{
 		{
 			Name: "imports local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeImportsInvestigatePath, Credential: "valid", Body: importsInvestigateCanonicalBody}},

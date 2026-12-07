@@ -39,10 +39,10 @@ func g6bMustWrite(t *testing.T, h http.Handler, what string, c g4Case) g6bWrite 
 // previous request committed; and after every write the governance audit
 // row it appended on the audit pool is already visible to the owner.
 func TestFixture_AuthG6bReadYourWrites(t *testing.T) {
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	f := newG6bFixture(t, testDEK(t))
-	a, _, _ := g6bDest(t, core.URL, g6bFixtureEnv(t, f))
-	b, _, _ := g6bDest(t, core.URL, g6bFixtureEnv(t, f))
+	a, _, _ := g6bDest(t, g6bFixtureEnv(t, f))
+	b, _, _ := g6bDest(t, g6bFixtureEnv(t, f))
 	admin := g4Case{apply: csrfCookie(g2CookieValid, "csrf-"+g2CookieValid)}
 	audits := 0
 	audited := func(what string) {
@@ -133,11 +133,11 @@ func g6bProbe(t *testing.T, h http.Handler, id string) (bool, string) {
 // DEK on the same rows fails to decrypt, so the pass is the DEK and not a
 // probe that never opens the envelope.
 func TestFixture_AuthG6bSealedSecretRoundTrip(t *testing.T) {
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	issuer, hits := g6bDiscovery(t)
 	f := newG6bFixture(t, testDEK(t))
 	env := g6bFixtureEnv(t, f)
-	dest, _, _ := g6bDest(t, core.URL, env)
+	dest, _, _ := g6bDest(t, env)
 	ref := g2Reference(t, f.owner, env)
 	otherEnv := maps.Clone(env)
 	otherEnv["ESHU_AUTH_SECRET_ENC_KEY"] = testDEK(t)

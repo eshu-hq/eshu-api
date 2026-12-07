@@ -89,7 +89,7 @@ func TestUnifiedAuthResolvesCredentialOncePerRequest(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	srv := NewServer("", sharedKey).
+	srv := NewServer(sharedKey).
 		WithTelemetry(nil).
 		WithUnifiedAuth(true).
 		WithUnifiedAuthDeps(deps).

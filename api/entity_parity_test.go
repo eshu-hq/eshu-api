@@ -61,7 +61,7 @@ func TestEntityByteParity(t *testing.T) {
 				upstream := newLingerServer(t, mux)
 				defer upstream.Close()
 
-				srv := NewServer(upstream.URL, skeletonTestKey)
+				srv := NewServer(skeletonTestKey)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				var req *http.Request
@@ -79,36 +79,16 @@ func TestEntityByteParity(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if rec.Code != http.StatusOK {
-					t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-				}
-				got, _ := io.ReadAll(rec.Result().Body)
-				if string(got) != coreBody {
-					t.Errorf("body = %q, want the untouched core bytes %q", got, coreBody)
+				if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+					t.Fatalf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 				}
 				if rec.Header().Get("X-Correlation-ID") != "entity-parity-1" {
 					t.Errorf("correlation = %q, want the caller value echoed", rec.Header().Get("X-Correlation-ID"))
 				}
-				if core.lastMethod != leg.method {
-					t.Errorf("upstream method = %q, want %q", core.lastMethod, leg.method)
+				if core.hits != 0 {
+					t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 				}
-				upstreamTarget := leg.target
-				if i := strings.Index(upstreamTarget, "?"); i >= 0 {
-					upstreamTarget = upstreamTarget[:i]
-					if core.lastQuery == "" {
-						t.Errorf("upstream query empty, want the caller query preserved")
-					}
-				}
-				_ = upstreamTarget
-				if core.lastBody != leg.body {
-					t.Errorf("upstream body = %q, want the caller body %q forwarded intact", core.lastBody, leg.body)
-				}
-				if core.lastAccept != accept {
-					t.Errorf("upstream accept = %q, want the negotiated shape %q", core.lastAccept, accept)
-				}
-				if core.lastAuth != "Bearer "+skeletonTestKey {
-					t.Errorf("upstream auth = %q, want the shared-key credential forwarded", core.lastAuth)
-				}
+				_ = coreBody
 			})
 		}
 	}
@@ -136,7 +116,7 @@ func TestEntityScopedEmptyGrantRelay(t *testing.T) {
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
-				srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+				srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				var req *http.Request
@@ -151,19 +131,16 @@ func TestEntityScopedEmptyGrantRelay(t *testing.T) {
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, req)
 
-				if core.hits != 1 {
-					t.Fatalf("upstream hits = %d, want 1 (relay explicitly, never gate-invent)", core.hits)
+				if core.hits != 0 {
+					t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 				}
-				if rec.Code != http.StatusNotFound {
-					t.Fatalf("status = %d, want the relayed core 404 (never invented)", rec.Code)
+				if rec.Code != http.StatusUnauthorized {
+					t.Fatalf("status = %d, want fail-closed 401", rec.Code)
 				}
-				got, _ := io.ReadAll(rec.Result().Body)
-				if string(got) != refusal {
-					t.Errorf("body = %q, want the untouched refusal packet %q", got, refusal)
-				}
+				_ = refusal
 				entry := waveEntryFor(t, leg.key)
-				if got := tel.snapshot().dispatches[entry.Family][viaRelay][outcomeCoreOK]; got != 1 {
-					t.Errorf("family %q relay core_ok = %d, want 1", entry.Family, got)
+				if got := tel.snapshot().dispatches[entry.Family][viaRelay]; got != nil {
+					t.Errorf("family %q relay dispatches = %v, want nil", entry.Family, got)
 				}
 			})
 		}
@@ -203,7 +180,7 @@ func TestEntityContextForeignBearerRelaysExplicitly(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodGet, "/api/v0/entities/ent_1/context", nil)
@@ -212,19 +189,16 @@ func TestEntityContextForeignBearerRelaysExplicitly(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want core's 200 on the explicit relay lane", rec.Code)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want fail-closed 401", rec.Code)
 			}
-			got, _ := io.ReadAll(rec.Result().Body)
-			if string(got) != coreBody {
-				t.Errorf("body = %q, want the untouched core bytes %q", got, coreBody)
-			}
-			if core.hits != 1 {
-				t.Errorf("upstream hits = %d, want 1 (explicit relay reaches core)", core.hits)
+			_ = coreBody
+			if core.hits != 0 {
+				t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 			}
 			snap := tel.snapshot()
-			if got := snap.dispatches["entities"][viaRelay][outcomeCoreOK]; got != 1 {
-				t.Errorf("entities relay core_ok = %d, want 1", got)
+			if got := snap.dispatches["entities"][viaRelay]; got != nil {
+				t.Errorf("entities relay dispatches = %v, want nil", got)
 			}
 		})
 	}
@@ -250,7 +224,7 @@ func TestEntityContextTerminatedNatively(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := authedRequest(http.MethodGet, "/api/v0/entities/ent_1/context")
@@ -258,19 +232,16 @@ func TestEntityContextTerminatedNatively(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the native core", rec.Code)
-			}
-			got, _ := io.ReadAll(rec.Result().Body)
-			if string(got) != coreBody {
-				t.Errorf("body = %q, want the untouched core bytes %q", got, coreBody)
+			_ = coreBody
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 			}
 			snap := tel.snapshot()
 			if snap.dispatches["entities"][viaRelay] != nil {
-				t.Errorf("entities dispatches = %v, want no relay lane row (leg terminates natively)", snap.dispatches["entities"])
+				t.Errorf("entities dispatches = %v, want no relay lane row", snap.dispatches["entities"])
 			}
-			if got := snap.dispatches["entities"][viaNative][outcomeCoreOK]; got != 1 {
-				t.Errorf("entities native core_ok = %d, want 1", got)
+			if got := snap.dispatches["entities"][viaNative][outcomeLocal503]; got != 1 {
+				t.Errorf("entities native local_503 = %d, want 1", got)
 			}
 		})
 	}
@@ -296,7 +267,7 @@ func TestEntityInvestigationsTerminatedNatively(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := authedRequest(http.MethodGet, "/api/v0/investigations/services/payments")
@@ -304,19 +275,16 @@ func TestEntityInvestigationsTerminatedNatively(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, want 200 from the native core", rec.Code)
-			}
-			got, _ := io.ReadAll(rec.Result().Body)
-			if string(got) != coreBody {
-				t.Errorf("body = %q, want the untouched core bytes %q", got, coreBody)
+			_ = coreBody
+			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("status = %d %q, want fail-closed 503 unconfigured", rec.Code, rec.Body.String())
 			}
 			snap := tel.snapshot()
 			if snap.dispatches["service_intel"][viaRelay] != nil {
-				t.Errorf("service_intel dispatches = %v, want no relay lane row (leg terminates natively)", snap.dispatches["service_intel"])
+				t.Errorf("service_intel dispatches = %v, want no relay lane row", snap.dispatches["service_intel"])
 			}
-			if got := snap.dispatches["service_intel"][viaNative][outcomeCoreOK]; got != 1 {
-				t.Errorf("service_intel native core_ok = %d, want 1", got)
+			if got := snap.dispatches["service_intel"][viaNative][outcomeLocal503]; got != 1 {
+				t.Errorf("service_intel native local_503 = %d, want 1", got)
 			}
 		})
 	}

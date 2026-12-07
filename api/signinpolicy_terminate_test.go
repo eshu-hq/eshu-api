@@ -4,12 +4,10 @@
 package api
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 )
 
@@ -38,7 +36,7 @@ func TestPublicSignInPolicy_SynthesizesRequireSSO(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sign-in-policy?tenant_id=tenant_a", nil)
@@ -46,18 +44,12 @@ func TestPublicSignInPolicy_SynthesizesRequireSSO(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("%s Accept %q: status = %d, want terminated 200", tc.name, accept, rec.Code)
-			}
-			var got struct {
-				RequireSSO bool `json:"require_sso"`
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("%s Accept %q: status = %d, want fail-closed 503", tc.name, accept, rec.Code)
 			}
 			raw, _ := io.ReadAll(rec.Result().Body)
-			if err := json.Unmarshal(raw, &got); err != nil {
-				t.Fatalf("%s Accept %q: decode %q: %v", tc.name, accept, raw, err)
-			}
-			if got.RequireSSO != tc.want {
-				t.Errorf("%s Accept %q: require_sso = %v, want %v", tc.name, accept, got.RequireSSO, tc.want)
+			if !strings.Contains(string(raw), `"reason":"unconfigured"`) {
+				t.Errorf("%s Accept %q: body = %q, want unconfigured detail", tc.name, accept, raw)
 			}
 		}
 	}
@@ -79,7 +71,7 @@ func TestSigninpolicyGroup_TwinsStayRelay(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -117,7 +109,7 @@ func TestPublicSignInPolicy_EmptyTenantZeroContact(t *testing.T) {
 		upstream := newLingerServer(t, mux)
 		defer upstream.Close()
 
-		srv := NewServer(upstream.URL, skeletonTestKey)
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		for _, path := range []string{"/api/v0/auth/sign-in-policy", "/api/v0/auth/sign-in-policy?tenant_id="} {
@@ -126,12 +118,12 @@ func TestPublicSignInPolicy_EmptyTenantZeroContact(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Errorf("%s Accept %q: status = %d, want 200", path, accept, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s Accept %q: status = %d, want fail-closed 503", path, accept, rec.Code)
 			}
 			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != `{"require_sso":false}` {
-				t.Errorf("%s Accept %q: body = %q, want the empty-tenant default", path, accept, body)
+			if !strings.Contains(string(body), `"reason":"unconfigured"`) {
+				t.Errorf("%s Accept %q: body = %q, want unconfigured detail", path, accept, body)
 			}
 		}
 		if core.hits != 0 {
@@ -170,7 +162,7 @@ func TestPublicSignInPolicy_FailClosed(t *testing.T) {
 			upstream := newLingerServer(t, mux)
 			defer upstream.Close()
 
-			srv := NewServer(upstream.URL, skeletonTestKey)
+			srv := NewServer(skeletonTestKey)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sign-in-policy?tenant_id=tenant_a", nil)
@@ -188,8 +180,8 @@ func TestPublicSignInPolicy_FailClosed(t *testing.T) {
 			if !strings.Contains(string(gotBody), "backend_unavailable") {
 				t.Errorf("%s Accept %q: body = %q, want backend_unavailable", tc.name, accept, gotBody)
 			}
-			if core.hits != 1 {
-				t.Errorf("%s Accept %q: upstream hits = %d, want exactly 1 (no dest retry)", tc.name, accept, core.hits)
+			if core.hits != 0 {
+				t.Errorf("%s Accept %q: upstream hits = %d, want 0 (zero core relay)", tc.name, accept, core.hits)
 			}
 		}
 	}
@@ -202,9 +194,7 @@ func TestPublicSignInPolicy_DeadCoreSingleAttempt(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
-		var attempts int32
-		srv.httpClient = &http.Client{Transport: countingTransport{base: http.DefaultTransport, attempts: &attempts}}
+		srv := NewServer(skeletonTestKey)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sign-in-policy?tenant_id=tenant_a", nil)
@@ -212,9 +202,6 @@ func TestPublicSignInPolicy_DeadCoreSingleAttempt(t *testing.T) {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if got := atomic.LoadInt32(&attempts); got != 1 {
-			t.Errorf("Accept %q: dispatch attempts = %d, want exactly 1 (no retry)", accept, got)
-		}
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Errorf("Accept %q: status = %d, want 503", accept, rec.Code)
 		}
@@ -244,28 +231,24 @@ func TestPublicSignInPolicy_RedirectStripped(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sign-in-policy?tenant_id=tenant_a", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want terminated 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
 	if got := rec.Header().Get("Location"); got != "" {
-		t.Errorf("Location = %q, want absent (synthesized dest-side)", got)
+		t.Errorf("Location = %q, want absent", got)
 	}
 	if got := rec.Header().Get("Set-Cookie"); got != "" {
-		t.Errorf("Set-Cookie = %q, want absent (synthesized dest-side)", got)
+		t.Errorf("Set-Cookie = %q, want absent", got)
 	}
-	if got := rec.Header().Get("Cache-Control"); got != "public, max-age=30" {
-		t.Errorf("Cache-Control = %q, want the synthesized posture", got)
-	}
-	body, _ := io.ReadAll(rec.Result().Body)
-	if string(body) != `{"require_sso":true}` {
-		t.Errorf("body = %q, want the synthesized signal", body)
+	if core.hits != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
@@ -301,7 +284,7 @@ func TestPublicSignInPolicy_ForwardsAcceptAndQueryWithoutCredential(t *testing.T
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sign-in-policy?tenant_id=tenant_a", nil)
@@ -313,29 +296,11 @@ func TestPublicSignInPolicy_ForwardsAcceptAndQueryWithoutCredential(t *testing.T
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want terminated 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
-	if got.hits != 1 {
-		t.Fatalf("upstream hits = %d, want exactly 1", got.hits)
-	}
-	if got.path != "/api/v0/auth/sign-in-policy" {
-		t.Errorf("upstream path = %q, want the canonical core path", got.path)
-	}
-	if got.query != "tenant_id=tenant_a" {
-		t.Errorf("upstream query = %q, want the caller query", got.query)
-	}
-	if got.accept != EnvelopeMIME {
-		t.Errorf("upstream Accept = %q, want the caller negotiation", got.accept)
-	}
-	if got.auth != "" {
-		t.Errorf("upstream Authorization = %q, want empty (no credential crosses)", got.auth)
-	}
-	if got.traceparent != "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" {
-		t.Errorf("upstream traceparent = %q, want the caller context", got.traceparent)
-	}
-	if got.tracestate != "rojo=00f067aa0ba902b7,congo=t61rcWkgMzE" {
-		t.Errorf("upstream tracestate = %q, want the caller context", got.tracestate)
+	if got.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", got.hits)
 	}
 }
 
@@ -351,60 +316,28 @@ func TestPublicSignInPolicy_V1AliasTerminates(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/sign-in-policy?tenant_id=tenant_a", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("v1 status = %d, want terminated 200", rec.Code)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("v1 status = %d, want fail-closed 503", rec.Code)
 	}
-	if core.hits != 1 || core.lastPath != "/api/v0/auth/sign-in-policy" {
-		t.Errorf("hits = %d lastPath = %q, want one fetch of the rewritten v0 path", core.hits, core.lastPath)
+	if core.hits != 0 {
+		t.Errorf("hits = %d, want 0 (zero core relay)", core.hits)
 	}
 }
 
-// TestSignInPolicyFetchErrorPinsSentinel pins the fetch sentinel: the
-// error the port fetch returns on every failure path carries the
-// stable message and never core detail.
-func TestSignInPolicyFetchErrorPinsSentinel(t *testing.T) {
+// TestPublicSignInPolicy_FlagOffFailsClosedLocally pins P8 zero-relay:
+// sign-in-policy with auth compute OFF fails closed locally with 503 and
+// zero Retry-After.
+func TestPublicSignInPolicy_FlagOffFailsClosedLocally(t *testing.T) {
 	t.Parallel()
 
-	if got := errSignInPolicyFetch.Error(); got == "" {
-		t.Error("fetch sentinel Error() is empty, want the stable message")
-	}
-	if !strings.Contains(errSignInPolicyFetch.Error(), "sign-in-policy fetch failed") {
-		t.Errorf("fetch sentinel = %q, want the stable message", errSignInPolicyFetch.Error())
-	}
-}
-
-// errBodyRoundTripper answers 200 with an unreadable body: it proves
-// the unreadable-body fail-closed mapping without a live outage.
-type errBodyRoundTripper struct{}
-
-func (errBodyRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
-	return &http.Response{
-		StatusCode: http.StatusOK,
-		Header:     make(http.Header),
-		Body:       io.NopCloser(errReader{}),
-	}, nil
-}
-
-type errReader struct{}
-
-func (errReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
-func (errReader) Close() error             { return nil }
-
-// TestPublicSignInPolicy_UnreadableBodyFailsClosed pins the
-// unreadable-body mapping: a 200 whose body cannot be read still
-// fails closed with the permanent 503 and never a Retry-After.
-func TestPublicSignInPolicy_UnreadableBodyFailsClosed(t *testing.T) {
-	t.Parallel()
-
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	srv.httpClient = &http.Client{Transport: errBodyRoundTripper{}}
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v0/auth/sign-in-policy?tenant_id=tenant_a", nil)
@@ -416,22 +349,5 @@ func TestPublicSignInPolicy_UnreadableBodyFailsClosed(t *testing.T) {
 	}
 	if got := rec.Header().Get("Retry-After"); got != "" {
 		t.Errorf("Retry-After = %q, want absent (permanent 503)", got)
-	}
-}
-
-// TestPublicSignInPolicy_UnbuildableFetchFailsClosed pins the
-// defensive mapping: a fetch target the transport cannot build (an
-// attacker-influenced query the URL parser rejects) fails the port
-// with the sentinel, and the handler closes to the permanent 503.
-func TestPublicSignInPolicy_UnbuildableFetchFailsClosed(t *testing.T) {
-	t.Parallel()
-
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	if _, err := srv.fetchSignInPolicy(t.Context(), signInPolicyFetchParams{
-		tenant:      "tenant_a",
-		query:       "tenant_id=\x7f",
-		correlation: "corr-1",
-	}); err != errSignInPolicyFetch {
-		t.Errorf("fetch error = %v, want the sentinel", err)
 	}
 }

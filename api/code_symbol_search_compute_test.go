@@ -84,7 +84,7 @@ func TestCodeSymbolSearchOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeSymbolSearchScriptedHandler(t, nil, nil)
-	_, production, core, counter := codeSymbolSearchServer(t, handler, nil)
+	_, production, core := codeSymbolSearchServer(t, handler, nil)
 	for _, tc := range []struct {
 		target, accept string
 	}{
@@ -124,7 +124,6 @@ func TestCodeSymbolSearchOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "symbol search ON success")
 }
 
 // TestCodeSymbolSearchRankerIgnoredPinsParity pins the
@@ -140,7 +139,7 @@ func TestCodeSymbolSearchRankerIgnoredPinsParity(t *testing.T) {
 		t.Fatalf("NewCodeHybridRankerFromEnv with empty env = %#v, want nil (lexical parity)", ranker)
 	}
 	handler, _ := codeSymbolSearchScriptedHandler(t, nil, stubSymbolRanker{})
-	_, production, core, counter := codeSymbolSearchServer(t, handler, nil)
+	_, production, core := codeSymbolSearchServer(t, handler, nil)
 	for _, accept := range []string{"", EnvelopeMIME} {
 		want := codeSymbolSearchReferenceAnswer(t, codeSymbolSearchCanonicalBody, accept, nil, stubSymbolRanker{})
 		rec := serveCodeSymbolSearchLane(production, codeSymbolSearchPath, codeSymbolSearchCanonicalBody, accept)
@@ -154,7 +153,6 @@ func TestCodeSymbolSearchRankerIgnoredPinsParity(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "symbol search ranker-ignored parity")
 }
 
 // stubSymbolRanker is a non-nil ranker the symbol route must never
@@ -172,25 +170,22 @@ func TestCodeSymbolSearchOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeSymbolSearchScriptedHandler(t, nil, nil)
-	srv, production, core, counter := codeSymbolSearchServer(t, handler, nil)
+	srv, production, core := codeSymbolSearchServer(t, handler, nil)
 	srv.WithCodeSymbolSearchCompute(false)
 
 	off := serveCodeSymbolSearchLane(production, codeSymbolSearchPath, codeSymbolSearchCanonicalBody, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || db.queries.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, statements %d; want 1, 1, 0", core.hits, counter.Calls(), db.queries.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeSymbolSearchCompute(true)
-	if on := serveCodeSymbolSearchLane(production, codeSymbolSearchPath, codeSymbolSearchCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveCodeSymbolSearchLane(production, codeSymbolSearchPath, codeSymbolSearchCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeSymbolSearchCompute(false)
 	back := serveCodeSymbolSearchLane(production, codeSymbolSearchPath, codeSymbolSearchCanonicalBody, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || db.queries.Load() != 1 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
 	}
 }
@@ -203,7 +198,7 @@ func TestCodeSymbolSearchOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeSymbolSearchOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := codeSymbolSearchServer(t, nil, nil)
+	_, production, core := codeSymbolSearchServer(t, nil, nil)
 	rec := serveCodeSymbolSearchLane(production, codeSymbolSearchPath, codeSymbolSearchCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -242,7 +237,7 @@ func TestCodeSymbolSearchOnCoreOrder(t *testing.T) {
 		{"missing symbol", `{"repo_id":"repository:r1"}`, http.StatusBadRequest, 0},
 	} {
 		handler, db := codeSymbolSearchScriptedHandler(t, nil, nil)
-		_, production, core, counter := codeSymbolSearchServer(t, handler, nil)
+		_, production, core := codeSymbolSearchServer(t, handler, nil)
 		want := codeSymbolSearchReferenceAnswer(t, tc.body, "", nil, nil)
 		if want.Code != tc.wantStatus {
 			t.Fatalf("%s: reference = %d %q, want core's %d", tc.name, want.Code, want.Body.String(), tc.wantStatus)
@@ -257,7 +252,6 @@ func TestCodeSymbolSearchOnCoreOrder(t *testing.T) {
 		if got := db.queries.Load(); got != tc.wantStatements || core.hits != 0 {
 			t.Errorf("%s: statements %d core hits %d, want %d and 0", tc.name, got, core.hits, tc.wantStatements)
 		}
-		counter.AssertZero(t, tc.name)
 	}
 }
 
@@ -269,7 +263,7 @@ func TestCodeSymbolSearchStoreErrorAnswersFailure(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeSymbolSearchScriptedHandler(t, errors.New("symbol parity probe: content exploded"), nil)
-	_, production, core, counter := codeSymbolSearchServer(t, handler, nil)
+	_, production, core := codeSymbolSearchServer(t, handler, nil)
 	want := codeSymbolSearchReferenceAnswer(t, codeSymbolSearchCanonicalBody, "", errors.New("symbol parity probe: content exploded"), nil)
 	rec := serveCodeSymbolSearchLane(production, codeSymbolSearchPath, codeSymbolSearchCanonicalBody, "")
 	if rec.Code != want.Code || rec.Body.String() != want.Body.String() {
@@ -278,7 +272,6 @@ func TestCodeSymbolSearchStoreErrorAnswersFailure(t *testing.T) {
 	if db.queries.Load() == 0 || core.hits != 0 {
 		t.Errorf("store error: statements %d core hits %d, want >0 and 0", db.queries.Load(), core.hits)
 	}
-	counter.AssertZero(t, "symbol search store error")
 }
 
 // TestCodeSymbolSearchBudgetExpiryAnswersRetryable503 pins the
@@ -293,7 +286,7 @@ func TestCodeSymbolSearchBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeSymbolSearchServer(t, silent, tel)
+	srv, _, core := codeSymbolSearchServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeSearchAuthedPost(codeSymbolSearchPath, codeSymbolSearchCanonicalBody, "").WithContext(ctx)
@@ -327,7 +320,7 @@ func TestCodeSymbolSearchBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeSymbolSearchUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := codeSymbolSearchServer(t, nil, nil)
+	_, production, _ := codeSymbolSearchServer(t, nil, nil)
 	rec := serveCodeSymbolSearchLane(production, codeSymbolSearchPath, codeSymbolSearchCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -348,7 +341,7 @@ func TestCodeSymbolSearchDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeSymbolSearchScriptedHandler(t, nil, nil)
-	srv, _, core, _ := codeSymbolSearchServer(t, handler, nil)
+	srv, _, core := codeSymbolSearchServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeSymbolSearchLocalAs(rec, codeSearchAuthedPost(codeSymbolSearchPath, codeSymbolSearchCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeSearchFamilyDenyMessage) {
@@ -367,15 +360,12 @@ func TestCodeSymbolSearchLeavesSearchUntouchedByFlag(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeSymbolSearchScriptedHandler(t, nil, nil)
-	_, production, core, counter := codeSymbolSearchServer(t, handler, nil)
+	_, production, core := codeSymbolSearchServer(t, handler, nil)
 	rec := serveCodeSymbolSearchLane(production, "/api/v0/code/search", `{"query":"Handle","repo_id":"repository:r1"}`, "")
-	if rec.Code != http.StatusOK || rec.Body.String() != core.body {
-		t.Errorf("search with symbol flag ON = %d %q, want the relayed core 200 %q", rec.Code, rec.Body.String(), core.body)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
+		t.Errorf("search with symbol flag ON = %d %q (core hits %d), want fail-closed local 503", rec.Code, rec.Body.String(), core.hits)
 	}
 	if db.queries.Load() != 0 {
 		t.Errorf("search: statements = %d, want 0", db.queries.Load())
-	}
-	if core.hits != 1 || counter.Calls() != 1 {
-		t.Errorf("search: core hits %d counter %d, want 1 and 1", core.hits, counter.Calls())
 	}
 }

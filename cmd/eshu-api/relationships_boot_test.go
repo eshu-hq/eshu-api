@@ -119,7 +119,6 @@ func TestRelationshipsInitRegistersWaveLaneWirers(t *testing.T) {
 func TestRelationshipsBootOffReadsOnlyFlagsAndOpensNothing(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
 	vars := graphEnv(map[string]string{
 		"ESHU_API_ADMIN_READ_DSN":  ":::bogus:::",
 		"ESHU_API_STATUS_READ_DSN": ":::bogus:::",
@@ -128,7 +127,7 @@ func TestRelationshipsBootOffReadsOnlyFlagsAndOpensNothing(t *testing.T) {
 	env := &recordingEnv{vars: vars}
 	b := &boot{}
 	graph, opens := relBootGraphRuntime(b, env.get, &relBootGraphFake{})
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	if err := applyWaveComputeLanes(srv, relBootWirers(), waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: env.get, APIKey: "key", Graph: graph,
 	}); err != nil {
@@ -150,12 +149,9 @@ func TestRelationshipsBootOffReadsOnlyFlagsAndOpensNothing(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, relBootReq(tc.path, tc.body, "Bearer key"))
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-			t.Fatalf("OFF %s = %d %q, want 200 core forward", tc.path, rec.Code, rec.Body.String())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("OFF %s = %d %q, want local unconfigured 503", tc.path, rec.Code, rec.Body.String())
 		}
-	}
-	if hits.Load() != 2 {
-		t.Fatalf("OFF core hits = %d, want 2", hits.Load())
 	}
 }
 
@@ -164,12 +160,11 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 
 	t.Run("missing APIKey fails closed unwired without touching graph", func(t *testing.T) {
 		t.Parallel()
-		core := screamingCore(t)
 		b := &boot{}
 		get := bootEnv(relAllOnEnv(nil))
 		graph, opens := relBootGraphRuntime(b, get, &relBootGraphFake{})
 		log, buf := bootLog()
-		srv := api.NewServer(core.URL, "")
+		srv := api.NewServer("")
 		if err := applyWaveComputeLanes(srv, relBootWirers(), waveLaneBootDeps{
 			Boot: b, Server: srv, Getenv: get, APIKey: "", Graph: graph, Log: log,
 		}); err != nil {
@@ -207,7 +202,6 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 			{"nil_graph_runtime", true, false},
 			{"nil_opened_source", false, true},
 		} {
-			core := screamingCore(t)
 			vars := map[string]string{
 				api.RelationshipsCatalogComputeEnvVar: "1",
 				api.RelationshipsEdgesComputeEnvVar:   "1",
@@ -226,7 +220,7 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 			}
 			telBuilt := 0
 			log, buf := bootLog()
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			if err := applyWaveComputeLanes(srv, relBootWirers(), waveLaneBootDeps{
 				Boot: b, Server: srv, Getenv: get, APIKey: "key", Graph: graph, Log: log,
 				buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) {
@@ -234,11 +228,9 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 					return nil, errors.New("telemetry must not be built when graph is unconfigured")
 				},
 			}); err != nil {
-				core.Close()
 				t.Fatalf("%s: err = %v", tc.name, err)
 			}
 			if len(b.closers()) != 0 || b.waveTelemetry != nil || telBuilt != 0 {
-				core.Close()
 				t.Fatalf("%s: closers=%v waveTelemetry=%v telBuilt=%d, want zero closers and zero telemetry",
 					tc.name, closerNames(b), b.waveTelemetry != nil, telBuilt)
 			}
@@ -250,12 +242,10 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 				rec := httptest.NewRecorder()
 				h.ServeHTTP(rec, relBootReq(reqTC.path, reqTC.body, "Bearer key"))
 				if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-					core.Close()
 					t.Fatalf("%s %s: status=%d retry=%q body=%q, want local unconfigured 503 without Retry-After",
 						tc.name, reqTC.path, rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
 				}
 			}
-			core.Close()
 			if !strings.Contains(buf.String(), graphread.EnvURI) {
 				t.Errorf("%s: logs=%s, want missing %s", tc.name, buf.String(), graphread.EnvURI)
 			}
@@ -269,7 +259,7 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 				api.WaveComputeEnvVar(lane): "1",
 				g2PureQueryProfileEnv:       "local_lightweight",
 			})
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			err := applyWaveComputeLanes(srv, relBootWirers(), waveLaneBootDeps{
 				Boot: &boot{}, Server: srv, Getenv: env, APIKey: "key",
 			})
@@ -284,7 +274,7 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 			graphBackendEnvVar:                    "neo4j",
 		})
 		b1 := &boot{}
-		srv1 := api.NewServer("http://core.invalid", "key")
+		srv1 := api.NewServer("key")
 		if err := applyWaveComputeLanes(srv1, relBootWirers(), waveLaneBootDeps{
 			Boot: b1, Server: srv1, Getenv: badGraphEnv, APIKey: "key", Graph: newGraphReadRuntime(b1, badGraphEnv),
 		}); err == nil || !strings.Contains(err.Error(), api.RelationshipsCatalogComputeEnvVar) {
@@ -297,7 +287,7 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 		openRT.openSource = func(graphread.Config) (*graphread.Source, error) {
 			return nil, errors.New("driver open boom")
 		}
-		srv2 := api.NewServer("http://core.invalid", "key")
+		srv2 := api.NewServer("key")
 		if err := applyWaveComputeLanes(srv2, relBootWirers(), waveLaneBootDeps{
 			Boot: b2, Server: srv2, Getenv: openEnv, APIKey: "key", Graph: openRT,
 		}); err == nil || !strings.Contains(err.Error(), "driver open boom") {
@@ -307,7 +297,7 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 		b3 := &boot{}
 		t.Cleanup(func() { closePools(b3.closers(), poolCloseTimeout, nil) })
 		telRT, _ := relBootGraphRuntime(b3, openEnv, &relBootGraphFake{})
-		srv3 := api.NewServer("http://core.invalid", "key")
+		srv3 := api.NewServer("key")
 		errTel := errors.New("otel boom")
 		if err := applyWaveComputeLanes(srv3, relBootWirers(), waveLaneBootDeps{
 			Boot: b3, Server: srv3, Getenv: openEnv, APIKey: "key", Graph: telRT,
@@ -321,16 +311,13 @@ func TestRelationshipsBootFailClosedAndConfigRefusal(t *testing.T) {
 func TestRelationshipsBootOnSharesGraphMuxZeroFulltextAndDirectV1(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
 	get := bootEnv(relAllOnEnv(nil))
 	b := &boot{}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	fake := &relBootGraphFake{}
 	graph, opens := relBootGraphRuntime(b, get, fake)
 	log, buf := bootLog()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: get, APIKey: "key", Graph: graph, Log: log}
 	if err := applyWaveComputeLanes(srv, relBootWirers(), deps); err != nil {
 		t.Fatalf("applyWaveComputeLanes ON = %v", err)
@@ -443,7 +430,7 @@ func TestRelationshipsBootOnSharesGraphMuxZeroFulltextAndDirectV1(t *testing.T) 
 	b2 := &boot{}
 	t.Cleanup(func() { closePools(b2.closers(), poolCloseTimeout, nil) })
 	g2, _ := relBootGraphRuntime(b2, get, &relBootGraphFake{runErr: context.DeadlineExceeded})
-	srv2 := api.NewServer(core.URL, "key")
+	srv2 := api.NewServer("key")
 	if err := applyWaveComputeLanes(srv2, relBootWirers(), waveLaneBootDeps{
 		Boot: b2, Server: srv2, Getenv: get, APIKey: "key", Graph: g2,
 	}); err != nil {
@@ -460,8 +447,6 @@ func TestRelationshipsBootOnSharesGraphMuxZeroFulltextAndDirectV1(t *testing.T) 
 
 func TestRelationshipsBinaryBuildOutcome(t *testing.T) {
 	t.Run("flag ON without graph URI builds and fails closed 503 locally", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
 		for _, lane := range api.WaveComputeLanes() {
 			t.Setenv(api.WaveComputeEnvVar(lane), "")
 		}
@@ -469,7 +454,7 @@ func TestRelationshipsBinaryBuildOutcome(t *testing.T) {
 		t.Setenv(api.RelationshipsEdgesComputeEnvVar, "1")
 		t.Setenv(graphread.EnvURI, "")
 		t.Setenv(g2PureQueryProfileEnv, "")
-		h, err := testHandler(t, newServer(core.URL, "key", nil))
+		h, err := testHandler(t, newServer("key", nil))
 		if err != nil {
 			t.Fatalf("build() = %v", err)
 		}

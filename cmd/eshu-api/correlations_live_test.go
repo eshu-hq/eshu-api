@@ -110,7 +110,7 @@ func buildCorrelationsLiveBoot(t *testing.T, coreURL, roleDSN string, k8sOn, obs
 	t.Setenv(correlationsread.DSNEnv, roleDSN)
 	t.Setenv(correlationsread.MaxConnsEnv, "")
 
-	b, err := newServer(coreURL, corrLiveKey, nil).build()
+	b, err := newServer(corrLiveKey, nil).build()
 	if err != nil {
 		t.Fatalf("server.build(k8s=%v obs=%v): %v", k8sOn, obsOn, err)
 	}
@@ -186,8 +186,8 @@ func TestCorrelationsLive(t *testing.T) {
 			t.Fatalf("k8s ON = %d coreHits=%d body=%s", kRec.Code, coreHits.Load(), kRec.Body.String())
 		}
 		oRec := corrLiveGet(b.handler, obsAll, "Bearer "+corrLiveKey, "")
-		if oRec.Code != http.StatusAccepted || coreHits.Load() != 1 {
-			t.Fatalf("obs OFF = %d coreHits=%d, want 202 relayed", oRec.Code, coreHits.Load())
+		if oRec.Code != http.StatusServiceUnavailable || !strings.Contains(oRec.Body.String(), "unconfigured") || coreHits.Load() != 0 {
+			t.Fatalf("obs OFF = %d body=%s coreHits=%d, want fail-closed 503 unconfigured / 0", oRec.Code, oRec.Body.String(), coreHits.Load())
 		}
 	})
 
@@ -209,16 +209,13 @@ func TestCorrelationsLive(t *testing.T) {
 			t.Fatalf("obs ON = %d coreHits=%d body=%s", oRec.Code, coreHits.Load(), oRec.Body.String())
 		}
 		kRec := corrLiveGet(b.handler, k8sAll, "Bearer "+corrLiveKey, "")
-		if kRec.Code != http.StatusAccepted || coreHits.Load() != 1 {
-			t.Fatalf("k8s OFF = %d coreHits=%d, want 202 relayed", kRec.Code, coreHits.Load())
+		if kRec.Code != http.StatusServiceUnavailable || !strings.Contains(kRec.Body.String(), "unconfigured") || coreHits.Load() != 0 {
+			t.Fatalf("k8s OFF = %d body=%s coreHits=%d, want fail-closed 503 unconfigured / 0", kRec.Code, kRec.Body.String(), coreHits.Load())
 		}
 	})
 
 	t.Run("both ON share one pool with filtering pagination denials and byte parity", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
-
-		b := buildCorrelationsLiveBoot(t, core.URL, roleDSN, true, true)
+		b := buildCorrelationsLiveBoot(t, "", roleDSN, true, true)
 		if got := countClosersNamed(b, correlationsReadPoolCloser); got != 1 {
 			t.Fatalf("both ON correlations_read_pool closers = %d, want 1 (shared pool)", got)
 		}

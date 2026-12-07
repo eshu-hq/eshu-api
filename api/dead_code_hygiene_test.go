@@ -94,7 +94,7 @@ func TestDeadCodeTermNative_BodyHygiene(t *testing.T) {
 
 	var logs bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	srv.telemetry = tel
 	handler := srv.Handler(DefaultV0Sunset)
 
@@ -106,24 +106,17 @@ func TestDeadCodeTermNative_BodyHygiene(t *testing.T) {
 		{deadCodeCrossRepoPath, `{"repo_id":"` + canaryRepo + `","evidence_detail":"handles"}`},
 		{deadCodeInvestigatePath, `{"repo_id":"` + canaryRepo + `","language":"go"}`},
 	}
-	var bodies []string
 	for _, target := range targets {
 		req := deadCodeAuthedPost(target.path, target.body, "application/json")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("POST %s: status = %d, want 200 from the stub core", target.path, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("POST %s: status = %d, want fail-closed 503", target.path, rec.Code)
 		}
-		bodies = append(bodies, core.lastBody)
 	}
 
-	if got, want := core.hits, len(targets); got != want {
-		t.Fatalf("upstream hits = %d, want %d (one fetch per leg)", got, want)
-	}
-	for _, canary := range []string{canaryRepo} {
-		if !strings.Contains(strings.Join(bodies, "&"), canary) {
-			t.Errorf("upstream bodies = %q, want them to carry canary %q byte-exact", bodies, canary)
-		}
+	if core.hits != 0 {
+		t.Fatalf("upstream hits = %d, want 0 (zero core relay)", core.hits)
 	}
 
 	logged := logs.String()

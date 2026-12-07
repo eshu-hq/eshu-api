@@ -203,7 +203,7 @@ func findingsLiveServerWithGraph(t *testing.T, db *retireLiveDB, role liveRole, 
 func findingsLiveServerWithDSN(t *testing.T, dsn string, role liveRole, graph *fakeGraphFactory) http.Handler {
 	t.Helper()
 	log, logs := bootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 	vars := map[string]string{

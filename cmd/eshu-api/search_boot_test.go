@@ -62,7 +62,7 @@ func TestApplySemanticSearchComputeOFFReadsOnlyFlag(t *testing.T) {
 	}
 	src := &countingSearchSource{}
 	var builds atomic.Int32
-	srv := api.NewServer("http://core.invalid", "k")
+	srv := api.NewServer("k")
 	err := applySemanticSearchCompute(srv, getenv, "k", src.source, func(func(string) string, string, *sql.DB, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
 		builds.Add(1)
 		return http.NotFoundHandler(), nil
@@ -85,7 +85,7 @@ func TestApplySemanticSearchComputeInvalidEmbedderRefusesBoot(t *testing.T) {
 		t.Run(bad, func(t *testing.T) {
 			t.Parallel()
 			src := &countingSearchSource{}
-			srv := api.NewServer("http://core.invalid", "k")
+			srv := api.NewServer("k")
 			err := applySemanticSearchCompute(srv, func(k string) string {
 				switch k {
 				case api.SemanticSearchComputeEnvVar:
@@ -113,7 +113,7 @@ func TestApplySemanticSearchComputeNonProductionProfileRefusesBoot(t *testing.T)
 		t.Run(bad, func(t *testing.T) {
 			t.Parallel()
 			src := &countingSearchSource{}
-			srv := api.NewServer("http://core.invalid", "k")
+			srv := api.NewServer("k")
 			err := applySemanticSearchCompute(srv, func(k string) string {
 				switch k {
 				case api.SemanticSearchComputeEnvVar:
@@ -148,7 +148,7 @@ func TestApplySemanticSearchComputeProviderProfilesGuard(t *testing.T) {
 	log := slog.New(slog.NewJSONHandler(&logBuf, nil))
 	src := &countingSearchSource{reader: &searchReader{DB: statusFakePool(t, 2)}}
 	var builds atomic.Int32
-	srv := api.NewServer(core.URL, "secret-key")
+	srv := api.NewServer("secret-key")
 	err := applySemanticSearchCompute(srv, func(k string) string {
 		switch k {
 		case api.SemanticSearchComputeEnvVar:
@@ -196,7 +196,7 @@ func TestApplySemanticSearchComputeKeylessAndUnconfigured(t *testing.T) {
 	t.Run("keyless opens nothing and gate returns 401", func(t *testing.T) {
 		var logBuf bytes.Buffer
 		src := &countingSearchSource{}
-		srv := api.NewServer("http://core.invalid", "")
+		srv := api.NewServer("")
 		err := applySemanticSearchCompute(srv, func(k string) string {
 			if k == api.SemanticSearchComputeEnvVar {
 				return "1"
@@ -224,7 +224,7 @@ func TestApplySemanticSearchComputeKeylessAndUnconfigured(t *testing.T) {
 	t.Run("missing reader leaves local 503 without boot error", func(t *testing.T) {
 		var logBuf bytes.Buffer
 		src := &countingSearchSource{missing: []string{"reader pool"}}
-		srv := api.NewServer("http://core.invalid", "k")
+		srv := api.NewServer("k")
 		err := applySemanticSearchCompute(srv, func(k string) string {
 			if k == api.SemanticSearchComputeEnvVar {
 				return "1"
@@ -244,7 +244,7 @@ func TestApplySemanticSearchComputeKeylessAndUnconfigured(t *testing.T) {
 	})
 
 	t.Run("source error or build error refuses boot", func(t *testing.T) {
-		srv := api.NewServer("http://core.invalid", "k")
+		srv := api.NewServer("k")
 		srcErr := &countingSearchSource{err: errors.New("bad dsn")}
 		if err := applySemanticSearchCompute(srv, func(k string) string {
 			if k == api.SemanticSearchComputeEnvVar {

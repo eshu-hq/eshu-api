@@ -55,7 +55,7 @@ func resourceBenchRelayHandler(b *testing.B) http.Handler {
 	b.Helper()
 	coreServer := newLingerServer(b, resourceBenchLibrary(b))
 	b.Cleanup(coreServer.Close)
-	return NewServer(coreServer.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	return NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 }
 
 // benchServed runs the sequential measured loop, failing the

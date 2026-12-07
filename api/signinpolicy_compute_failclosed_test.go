@@ -32,8 +32,7 @@ func TestSignInPolicyCompute_StoreAbsentFailsClosed(t *testing.T) {
 			"/api/v0/auth/sign-in-policy?tenant_id=t1",
 			"/api/v0/auth/sign-in-policy",
 		} {
-			srv := NewServer("http://core.invalid", skeletonTestKey)
-			counter := InstallCoreCallCounter(srv)
+			srv := NewServer(skeletonTestKey)
 			srv.WithAuthCompute(true)
 
 			rec := &RecordingStoreSpans{}
@@ -55,7 +54,6 @@ func TestSignInPolicyCompute_StoreAbsentFailsClosed(t *testing.T) {
 			if strings.Contains(recorder.Body.String(), "require_sso") {
 				t.Fatalf("Accept %q path %q: 503 body carries require_sso: %q", accept, path, recorder.Body.String())
 			}
-			counter.AssertZero(t, "flag-ON without store")
 			AssertStoreSpans(t, rec, nil)
 			assertBackendUnavailable(t, recorder)
 		}
@@ -74,8 +72,7 @@ func TestSignInPolicyCompute_StoreErrorFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		srv := NewServer("http://core.invalid", skeletonTestKey)
-		counter := InstallCoreCallCounter(srv)
+		srv := NewServer(skeletonTestKey)
 		srv.WithAuthCompute(true).WithAuthProviderStore(&policyErrStore{err: errors.New("pool: connection refused")})
 
 		rec := &RecordingStoreSpans{}
@@ -97,14 +94,12 @@ func TestSignInPolicyCompute_StoreErrorFailsClosed(t *testing.T) {
 		if strings.Contains(recorder.Body.String(), "require_sso") {
 			t.Fatalf("Accept %q: 503 body carries require_sso: %q (an error must never answer 200-false)", accept, recorder.Body.String())
 		}
-		counter.AssertZero(t, "flag-ON store-error")
 		AssertStoreSpans(t, rec, nil)
 		assertBackendUnavailable(t, recorder)
 	}
 
 	// Caller cancel closes the same way.
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	srv.WithAuthCompute(true).WithAuthProviderStore(&policyErrStore{err: errors.New("pool: connection refused")})
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -117,7 +112,6 @@ func TestSignInPolicyCompute_StoreErrorFailsClosed(t *testing.T) {
 	if strings.Contains(recorder.Body.String(), "require_sso") {
 		t.Fatalf("canceled-context body carries require_sso: %q", recorder.Body.String())
 	}
-	counter.AssertZero(t, "flag-ON canceled-context")
 }
 
 // TestSignInPolicyCompute_ReaderMissingFailsClosed pins the
@@ -132,8 +126,7 @@ func TestSignInPolicyCompute_ReaderMissingFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
-		srv := NewServer("http://core.invalid", skeletonTestKey)
-		counter := InstallCoreCallCounter(srv)
+		srv := NewServer(skeletonTestKey)
 		srv.WithAuthCompute(true).WithAuthProviderStore(&listOnlyStore{})
 
 		rec := &RecordingStoreSpans{}
@@ -149,15 +142,13 @@ func TestSignInPolicyCompute_ReaderMissingFailsClosed(t *testing.T) {
 		if got := recorder.Header().Get("Retry-After"); got != "" {
 			t.Fatalf("Accept %q: Retry-After = %q, want absent (permanent 503)", accept, got)
 		}
-		counter.AssertZero(t, "flag-ON reader-less store")
 		AssertStoreSpans(t, rec, nil)
 		assertBackendUnavailable(t, recorder)
 	}
 
 	// Reader-less store plus empty tenant: still the 200 zero
 	// default with zero core, store, and span contact.
-	srv := NewServer("http://core.invalid", skeletonTestKey)
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey)
 	srv.WithAuthCompute(true).WithAuthProviderStore(&listOnlyStore{})
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
@@ -169,6 +160,5 @@ func TestSignInPolicyCompute_ReaderMissingFailsClosed(t *testing.T) {
 	if got := decodeSignInPolicyBody(t, recorder.Body.Bytes()); got {
 		t.Fatalf("reader-less empty-tenant require_sso = true, want false")
 	}
-	counter.AssertZero(t, "reader-less empty tenant")
 	AssertStoreSpans(t, rec, nil)
 }

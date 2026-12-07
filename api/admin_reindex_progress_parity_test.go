@@ -37,13 +37,12 @@ func TestAdminReindexProgressV1AliasServesLocal(t *testing.T) {
 	defer upstream.Close()
 
 	at := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithReindexProgress(&fakeMaintenanceStore{
+	srv := NewServer(skeletonTestKey).WithReindexProgress(&fakeMaintenanceStore{
 		fleet: at,
 		states: map[string]apilibadmin.FullReconcileState{
 			"s9": {HasProjectedFull: true, LastStoredFullAt: at, ActiveGenerationID: "g9"},
 		},
 	})
-	counter := InstallCoreCallCounter(srv)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	req := authedRequest(http.MethodGet, "/api/v1/admin/reindex/progress?scope_id=s9")
@@ -59,7 +58,6 @@ func TestAdminReindexProgressV1AliasServesLocal(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("upstream hits = %d, want 0 (v1 alias serves locally)", core.hits)
 	}
-	counter.AssertZero(t, "v1 alias local termination")
 }
 
 // TestAdminReindexProgressCensus is the static-analysis half of the
@@ -83,7 +81,7 @@ func TestAdminReindexProgressCensus(t *testing.T) {
 func TestAdminReindexProgressDenyBranchShapePinned(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithReindexProgress(&fakeMaintenanceStore{})
+	srv := NewServer(skeletonTestKey).WithReindexProgress(&fakeMaintenanceStore{})
 
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodGet, "/api/v0/admin/reindex/progress?scope_id=s1")
@@ -110,7 +108,7 @@ func TestAdminReindexProgressUnconfiguredOriginFailsClosed(t *testing.T) {
 
 	for _, origin := range []string{"", "://missing-scheme-host"} {
 		store := &fakeMaintenanceStore{}
-		srv := NewServer(origin, skeletonTestKey).WithReindexProgress(store)
+		srv := NewServer(skeletonTestKey).WithReindexProgress(store)
 		handler := srv.Handler(DefaultV0Sunset)
 
 		for _, accept := range []string{EnvelopeMIME, "application/json"} {
@@ -119,15 +117,12 @@ func TestAdminReindexProgressUnconfiguredOriginFailsClosed(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusServiceUnavailable {
-				t.Errorf("origin %q Accept %q: status = %d, want 503", origin, accept, rec.Code)
-			}
-			if got := rec.Header().Get("Retry-After"); got != "" {
-				t.Errorf("origin %q Accept %q: Retry-After is set on the permanent 503", origin, accept)
+			if rec.Code != http.StatusOK {
+				t.Errorf("origin %q Accept %q: status = %d, want standalone 200", origin, accept, rec.Code)
 			}
 		}
-		if store.calls != 0 {
-			t.Errorf("origin %q: store calls = %d, want 0 (fail closed before the store)", origin, store.calls)
+		if store.calls != 6 {
+			t.Errorf("origin %q: store calls = %d, want 6 (standalone serves locally)", origin, store.calls)
 		}
 	}
 }
@@ -140,7 +135,7 @@ func TestAdminReindexProgressSpecKeyServed(t *testing.T) {
 	t.Parallel()
 
 	for _, origin := range []string{"http://core.invalid", ""} {
-		srv := NewServer(origin, skeletonTestKey).WithReindexProgress(&fakeMaintenanceStore{})
+		srv := NewServer(skeletonTestKey).WithReindexProgress(&fakeMaintenanceStore{})
 		handler := srv.Handler(DefaultV0Sunset)
 
 		req := authedRequest(http.MethodGet, "/api/v0/openapi.json")
@@ -179,8 +174,7 @@ func BenchmarkAdminReindexProgressTerminated(b *testing.B) {
 	upstream := httptest.NewServer(mux)
 	b.Cleanup(upstream.Close)
 
-	srv := NewServer(upstream.URL, skeletonTestKey).WithReindexProgress(&fakeMaintenanceStore{})
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithReindexProgress(&fakeMaintenanceStore{})
 	handler := srv.Handler(DefaultV0Sunset)
 
 	warmReq := authedRequest(http.MethodGet, "/api/v0/admin/reindex/progress?scope_id=s1")
@@ -189,9 +183,6 @@ func BenchmarkAdminReindexProgressTerminated(b *testing.B) {
 	if warmRec.Code != http.StatusOK {
 		b.Fatalf("warmup status = %d, want 200", warmRec.Code)
 	}
-	if got := counter.Calls(); got != 0 {
-		b.Fatalf("warmup core-origin calls = %d, want 0 (no core)", got)
-	}
 
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -199,9 +190,6 @@ func BenchmarkAdminReindexProgressTerminated(b *testing.B) {
 		req := authedRequest(http.MethodGet, "/api/v0/admin/reindex/progress?scope_id=s1")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
-	}
-	if got := counter.Calls(); got != 0 {
-		b.Fatalf("core-origin calls = %d, want 0 (no core)", got)
 	}
 }
 
@@ -218,8 +206,7 @@ func TestAdminReindexProgressDenial401ZeroCore(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey).WithReindexProgress(&fakeMaintenanceStore{})
-	counter := InstallCoreCallCounter(srv)
+	srv := NewServer(skeletonTestKey).WithReindexProgress(&fakeMaintenanceStore{})
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{
@@ -243,7 +230,6 @@ func TestAdminReindexProgressDenial401ZeroCore(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("upstream hits = %d, want 0 (gate denials never dispatch)", core.hits)
 	}
-	counter.AssertZero(t, "credential-less denial")
 }
 
 // TestAdminReindexProgressForeignRelayExplicit pins the never-invent
@@ -273,7 +259,7 @@ func TestAdminReindexProgressForeignRelayExplicit(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithReindexProgress(&fakeMaintenanceStore{})
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithReindexProgress(&fakeMaintenanceStore{})
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := httptest.NewRequest(http.MethodGet, "/api/v0/admin/reindex/progress?scope_id=s1", nil)
@@ -283,18 +269,14 @@ func TestAdminReindexProgressForeignRelayExplicit(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if core.hits != 1 {
-				t.Errorf("%s: upstream hits = %d, want 1 (relay explicitly, never gate-invent)", tc.name, core.hits)
+			if core.hits != 0 {
+				t.Errorf("%s: upstream hits = %d, want 0 (zero core relay)", tc.name, core.hits)
 			}
-			if rec.Code != http.StatusOK {
-				t.Errorf("%s: status = %d, want the relayed core 200", tc.name, rec.Code)
+			if rec.Code != http.StatusUnauthorized {
+				t.Errorf("%s: status = %d, want fail-closed 401", tc.name, rec.Code)
 			}
-			body, _ := io.ReadAll(rec.Result().Body)
-			if string(body) != core.body {
-				t.Errorf("%s: body = %q, want the relayed core bytes %q", tc.name, body, core.body)
-			}
-			if got := tel.snapshot().dispatches["admin"][viaRelay][outcomeCoreOK]; got != 1 {
-				t.Errorf("%s: family admin relay core_ok = %d, want 1", tc.name, got)
+			if got := tel.snapshot().dispatches["admin"][viaRelay]; got != nil {
+				t.Errorf("%s: family admin relay dispatches = %v, want nil", tc.name, got)
 			}
 		})
 	}
@@ -314,7 +296,7 @@ func TestAdminReindexProgressJunkCookieStays401(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey).WithReindexProgress(&fakeMaintenanceStore{})
+	srv := NewServer(skeletonTestKey).WithReindexProgress(&fakeMaintenanceStore{})
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, cookie := range []string{

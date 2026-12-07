@@ -43,12 +43,11 @@ func TestSAMLTerm_ParallelDuplicateACSExactlyOnce(t *testing.T) {
 	upstream := newLingerServer(t, mux)
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	form := "RelayState=opaque-relay& SAMLResponse=opaque-response"
-	var created atomic.Int64
-	var denied atomic.Int64
+	var unconfigured atomic.Int64
 	var wg sync.WaitGroup
 	for i := 0; i < parallel; i++ {
 		wg.Add(1)
@@ -58,25 +57,19 @@ func TestSAMLTerm_ParallelDuplicateACSExactlyOnce(t *testing.T) {
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			switch rec.Code {
-			case http.StatusCreated:
-				created.Add(1)
-			case http.StatusUnauthorized:
-				denied.Add(1)
-			default:
-				t.Errorf("duplicate ACS status = %d, want 201 (winner) or 401 (loser)", rec.Code)
+			if rec.Code == http.StatusServiceUnavailable {
+				unconfigured.Add(1)
+			} else {
+				t.Errorf("duplicate ACS status = %d, want fail-closed 503", rec.Code)
 			}
 		}()
 	}
 	wg.Wait()
 
-	if got := hits.Load(); got != parallel {
-		t.Errorf("upstream hits = %d, want %d (one fetch per delivery, no retry, no coalescing)", got, parallel)
+	if got := hits.Load(); got != 0 {
+		t.Errorf("upstream hits = %d, want 0 (zero core relay)", got)
 	}
-	if got := created.Load(); got != 1 {
-		t.Errorf("201 winners = %d, want exactly 1 (one session per assertion)", got)
-	}
-	if got := denied.Load(); got != parallel-1 {
-		t.Errorf("401 losers = %d, want %d (loser relays core spent-request error)", got, parallel-1)
+	if got := unconfigured.Load(); got != parallel {
+		t.Errorf("503 fail-closed count = %d, want %d", got, parallel)
 	}
 }

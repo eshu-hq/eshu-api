@@ -156,8 +156,8 @@ func BenchmarkEcosystemLocalVsRelay(b *testing.B) {
 		coreSrv := httptest.NewServer(libMux)
 		b.Cleanup(coreSrv.Close)
 
-		offHandler := NewServer(coreSrv.URL, skeletonTestKey).Handler(DefaultV0Sunset)
-		onHandler := NewServer(coreSrv.URL, skeletonTestKey).
+		offHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
+		onHandler := NewServer(skeletonTestKey).
 			WithEcosystemCompute(true).
 			WithEcosystemLibrary(libMux).
 			WithEcosystemGraphReady(true).

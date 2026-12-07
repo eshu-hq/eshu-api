@@ -31,7 +31,7 @@ func TestCodeTopicsInvestigateProofRead(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeTopicsInvestigateScriptedHandler(t, nil)
-	srv, production, core, counter := codeTopicsInvestigateServer(t, handler, nil)
+	srv, production, core := codeTopicsInvestigateServer(t, handler, nil)
 
 	before := db.queries.Load()
 	rec := serveCodeTopicsInvestigate(production, codeTopicsInvestigatePath, codeTopicsInvestigateCanonicalBody, "")
@@ -44,7 +44,6 @@ func TestCodeTopicsInvestigateProofRead(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("local success: core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "topics-investigate proof-read success")
 
 	before = db.queries.Load()
 	denied := httptest.NewRecorder()
@@ -71,7 +70,7 @@ func TestCodeTopicsInvestigateBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeTopicsInvestigateServer(t, silent, tel)
+	srv, _, core := codeTopicsInvestigateServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeTopicsInvestigateRequest(codeTopicsInvestigatePath, codeTopicsInvestigateCanonicalBody, "").WithContext(ctx)
@@ -104,7 +103,7 @@ func TestCodeTopicsInvestigateBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeTopicsInvestigateUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := codeTopicsInvestigateServer(t, nil, nil)
+	_, production, _ := codeTopicsInvestigateServer(t, nil, nil)
 	rec := serveCodeTopicsInvestigate(production, codeTopicsInvestigatePath, codeTopicsInvestigateCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -126,7 +125,7 @@ func TestCodeTopicsInvestigateDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeTopicsInvestigateScriptedHandler(t, nil)
-	srv, _, core, _ := codeTopicsInvestigateServer(t, handler, nil)
+	srv, _, core := codeTopicsInvestigateServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeTopicsInvestigateLocalAs(rec, codeTopicsInvestigateRequest(codeTopicsInvestigatePath, codeTopicsInvestigateCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeInvestigationFamilyDenyMessage) {

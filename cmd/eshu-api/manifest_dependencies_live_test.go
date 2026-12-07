@@ -61,8 +61,6 @@ func TestManifestDependenciesLive(t *testing.T) {
 	}
 
 	t.Run("flag ON boots real eshu-api with byte-for-byte parity and zero core calls", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
 		for _, lane := range api.WaveComputeLanes() {
 			t.Setenv(api.WaveComputeEnvVar(lane), "")
 		}
@@ -72,7 +70,7 @@ func TestManifestDependenciesLive(t *testing.T) {
 		t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 		t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
-		handler, err := testHandler(t, newServer(core.URL, manifestLiveKey, slog.New(slog.DiscardHandler)))
+		handler, err := testHandler(t, newServer(manifestLiveKey, slog.New(slog.DiscardHandler)))
 		if err != nil {
 			t.Fatalf("eshu-api build() flag-ON: %v", err)
 		}
@@ -188,14 +186,14 @@ func TestManifestDependenciesLive(t *testing.T) {
 		t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 		t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 
-		handler, err := testHandler(t, newServer(core.URL, manifestLiveKey, slog.New(slog.DiscardHandler)))
+		handler, err := testHandler(t, newServer(manifestLiveKey, slog.New(slog.DiscardHandler)))
 		if err != nil {
 			t.Fatalf("build() flag-OFF: %v", err)
 		}
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, waveBootReq(http.MethodGet, "/api/v0/repository/manifest-dependencies?repository_id=repo-manifest-full", "", "Bearer "+manifestLiveKey))
-		if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` || coreHits.Load() != 1 {
-			t.Fatalf("flag-OFF = %d %q hits=%d, want 200 core relay", rec.Code, rec.Body.String(), coreHits.Load())
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unconfigured") || coreHits.Load() != 0 {
+			t.Fatalf("flag-OFF = %d %q hits=%d, want fail-closed 503 unconfigured / 0 core hits", rec.Code, rec.Body.String(), coreHits.Load())
 		}
 	})
 

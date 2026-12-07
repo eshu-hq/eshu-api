@@ -76,13 +76,13 @@ func TestAdminMutationRefinalizeLive(t *testing.T) {
 		seed := refinalizeSeed(t, db, "off")
 		env := refinalizeLaneEnv(db.roleDSN(writer, "auto"))
 		env[refinalizeFlag] = ""
-		b, _ := bootRetireLane(t, core.URL, env)
+		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")
 		}
 		a := replayPost(b.handler, refinalizePath, refinalizeRequest(seed.scope))
-		if a.code != http.StatusOK || a.raw != `{"status":"accepted"}` || coreHits.Load() != 1 {
-			t.Fatalf("OFF = %d %s with core hits %d, want the core forward", a.code, a.raw, coreHits.Load())
+		if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {
+			t.Fatalf("OFF = %d %s with core hits %d, want fail-closed 503 unconfigured / 0 core hits", a.code, a.raw, coreHits.Load())
 		}
 		if got := refinalizeWorkState(t, db, seed.succWorkload); got != "succeeded" {
 			t.Fatalf("OFF moved the succeeded row to %q", got)

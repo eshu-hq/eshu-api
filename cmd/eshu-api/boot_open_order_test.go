@@ -117,7 +117,7 @@ func TestBootOpenOrderPinsPrimaryLineChecks(t *testing.T) {
 					t.Setenv(k, v)
 				}
 			}
-			srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+			srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 			b, err := srv.build()
 			if err == nil {
 				closePools(b.closers(), poolCloseTimeout, nil)

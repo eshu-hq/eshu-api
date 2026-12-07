@@ -45,7 +45,6 @@ func (b *g5bLockedBuffer) String() string {
 // token), or the bootstrap or new passwords. Each request logs exactly one
 // request line.
 func TestFixture_AuthG5bRealLibraryLogsCarryNoSecrets(t *testing.T) {
-	core, _ := failingCore(t)
 	f := newG5bFixture(t, testDEK(t))
 	env := g5bFixtureEnv(t, f)
 	canary := recordCanarySpans(t)
@@ -60,7 +59,7 @@ func TestFixture_AuthG5bRealLibraryLogsCarryNoSecrets(t *testing.T) {
 	t.Cleanup(func() { _ = pools.Close() })
 	logs := &g5bLockedBuffer{}
 	log := slog.New(slog.NewJSONHandler(logs, nil))
-	srv := api.NewServer(core.URL, g2FixtureKey).WithTelemetry(api.NewTelemetry(log))
+	srv := api.NewServer(g2FixtureKey).WithTelemetry(api.NewTelemetry(log))
 	lib, err := applyAuthComputeWith(srv, bootEnv(env), g2FixtureKey, pools, log)
 	if err != nil {
 		t.Fatalf("applyAuthComputeWith: %v", err)

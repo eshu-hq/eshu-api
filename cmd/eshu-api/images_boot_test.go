@@ -54,14 +54,13 @@ func TestImagesInitRegistersWaveLaneWirers(t *testing.T) {
 func TestImagesBootOffOpensNothingAndForwardsUnchanged(t *testing.T) {
 	t.Parallel()
 
-	core, hits := countingCore(t)
 	vars := imagesAllOnEnv(map[string]string{"ESHU_API_ADMIN_READ_DSN": "postgres://u:secret@h/db"})
 	vars[api.ImagesComputeEnvVar] = ""
 	vars[api.ImagesTagHistoryComputeEnvVar] = ""
 	env := &recordingEnv{vars: vars}
 	b := &boot{}
 	graph, opens := findingsFakeGraphRuntime(b, env.get, &fakeGraphFactory{})
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 
 	if err := applyWaveComputeLanes(srv, imagesWirerMap(), waveLaneBootDeps{
 		Boot: b, Server: srv, Getenv: env.get, APIKey: "key", Graph: graph,
@@ -81,12 +80,9 @@ func TestImagesBootOffOpensNothingAndForwardsUnchanged(t *testing.T) {
 	for _, target := range []string{"/api/v0/images", "/api/v0/images/tag-history?repository_id=oci-registry://ghcr.io/a/b&tag=v1"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, waveBootReq(http.MethodGet, target, "", "Bearer key"))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("OFF %s = %d, want 200 core forward", target, rec.Code)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("OFF %s = %d %q, want local unconfigured 503", target, rec.Code, rec.Body.String())
 		}
-	}
-	if hits.Load() != 2 {
-		t.Fatalf("OFF core hits = %d, want 2", hits.Load())
 	}
 }
 
@@ -100,7 +96,7 @@ func TestImagesBootInvalidProfileRefusesBoot(t *testing.T) {
 				flag:                  "1",
 				g2PureQueryProfileEnv: "local_lightweight",
 			})
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			err := applyWaveComputeLanes(srv, imagesWirerMap(), waveLaneBootDeps{
 				Boot: &boot{}, Server: srv, Getenv: env, APIKey: "key",
 			})
@@ -116,13 +112,11 @@ func TestImagesBootFailClosedUnwiredWhenAPIKeyOrGraphMissing(t *testing.T) {
 
 	t.Run("missing apiKey stays unwired without touching graph and rejects 401 at gate", func(t *testing.T) {
 		t.Parallel()
-		core := screamingCore(t)
-		defer core.Close()
 		b := &boot{}
 		get := bootEnv(imagesAllOnEnv(nil))
 		graph, opens := findingsFakeGraphRuntime(b, get, &fakeGraphFactory{})
 		log, buf := bootLog()
-		srv := api.NewServer(core.URL, "")
+		srv := api.NewServer("")
 		if err := applyWaveComputeLanes(srv, imagesWirerMap(), waveLaneBootDeps{
 			Boot: b, Server: srv, Getenv: get, APIKey: "", Graph: graph, Log: log,
 		}); err != nil {
@@ -155,7 +149,6 @@ func TestImagesBootFailClosedUnwiredWhenAPIKeyOrGraphMissing(t *testing.T) {
 			{"nil_graph_runtime", true, false},
 			{"nil_opened_source", false, true},
 		} {
-			core := screamingCore(t)
 			vars := map[string]string{
 				api.ImagesComputeEnvVar:           "1",
 				api.ImagesTagHistoryComputeEnvVar: "true",
@@ -173,12 +166,11 @@ func TestImagesBootFailClosedUnwiredWhenAPIKeyOrGraphMissing(t *testing.T) {
 				}
 			}
 			log, buf := bootLog()
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			err := applyWaveComputeLanes(srv, imagesWirerMap(), waveLaneBootDeps{
 				Boot: b, Server: srv, Getenv: get, APIKey: "key", Graph: graph, Log: log,
 			})
 			if err != nil {
-				core.Close()
 				t.Fatalf("%s: unexpected boot err=%v", tc.name, err)
 			}
 			h := srv.Handler(api.DefaultV0Sunset)
@@ -186,11 +178,9 @@ func TestImagesBootFailClosedUnwiredWhenAPIKeyOrGraphMissing(t *testing.T) {
 				rec := httptest.NewRecorder()
 				h.ServeHTTP(rec, waveBootReq(http.MethodGet, target, "", "Bearer key"))
 				if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
-					core.Close()
 					t.Fatalf("%s %s = %d retry=%q body=%q, want local unconfigured 503", tc.name, target, rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
 				}
 			}
-			core.Close()
 			if !strings.Contains(buf.String(), graphread.EnvURI) {
 				t.Errorf("%s logs = %s, want %s", tc.name, buf.String(), graphread.EnvURI)
 			}
@@ -209,7 +199,7 @@ func TestImagesBootRefusesInvalidGraphAndSeamErrors(t *testing.T) {
 			graphBackendEnvVar:      "neo4j",
 		})
 		b := &boot{}
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		err := applyWaveComputeLanes(srv, imagesWirerMap(), waveLaneBootDeps{
 			Boot: b, Server: srv, Getenv: get, APIKey: "key", Graph: newGraphReadRuntime(b, get),
 		})
@@ -226,7 +216,7 @@ func TestImagesBootRefusesInvalidGraphAndSeamErrors(t *testing.T) {
 		bOpen := &boot{}
 		badGraph := newGraphReadRuntime(bOpen, get)
 		badGraph.openSource = func(graphread.Config) (*graphread.Source, error) { return nil, boom }
-		if err := applyWaveComputeLanes(api.NewServer("http://core.invalid", "key"), imagesWirerMap(), waveLaneBootDeps{
+		if err := applyWaveComputeLanes(api.NewServer("key"), imagesWirerMap(), waveLaneBootDeps{
 			Boot: bOpen, Getenv: get, APIKey: "key", Graph: badGraph,
 		}); !errors.Is(err, boom) {
 			t.Fatalf("graph open err = %v, want %v", err, boom)
@@ -234,7 +224,7 @@ func TestImagesBootRefusesInvalidGraphAndSeamErrors(t *testing.T) {
 
 		bTel := &boot{}
 		gTel, _ := findingsFakeGraphRuntime(bTel, get, &fakeGraphFactory{})
-		if err := applyWaveComputeLanes(api.NewServer("http://core.invalid", "key"), imagesWirerMap(), waveLaneBootDeps{
+		if err := applyWaveComputeLanes(api.NewServer("key"), imagesWirerMap(), waveLaneBootDeps{
 			Boot: bTel, Getenv: get, APIKey: "key", Graph: gTel,
 			buildTelemetry: func(func(string) string, *slog.Logger) (*telemetry, error) { return nil, boom },
 		}); !errors.Is(err, boom) {
@@ -248,7 +238,7 @@ func TestImagesBootRefusesInvalidGraphAndSeamErrors(t *testing.T) {
 		imagesRuntimeFor(deps).buildMux = func(func(string) string, string, coreserve.GraphQuery, *coreserve.Instruments, *slog.Logger) (http.Handler, error) {
 			return nil, boom
 		}
-		if err := applyWaveComputeLanes(api.NewServer("http://core.invalid", "key"), imagesWirerMap(), deps); !errors.Is(err, boom) {
+		if err := applyWaveComputeLanes(api.NewServer("key"), imagesWirerMap(), deps); !errors.Is(err, boom) {
 			t.Fatalf("mux err = %v, want %v", err, boom)
 		}
 
@@ -261,9 +251,6 @@ func TestImagesBootRefusesInvalidGraphAndSeamErrors(t *testing.T) {
 func TestImagesBootOnSharesGraphMuxSpanAndDirectV1Rewrite(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
-
 	get := bootEnv(imagesAllOnEnv(map[string]string{
 		g2PureQueryProfileEnv:         " production ",
 		"ESHU_METRICS_PROMETHEUS_URL": "http://must-stay-blocked",
@@ -273,7 +260,7 @@ func TestImagesBootOnSharesGraphMuxSpanAndDirectV1Rewrite(t *testing.T) {
 	fake := &fakeGraphFactory{rows: []map[string]any{}}
 	graph, opens := findingsFakeGraphRuntime(b, get, fake)
 	log, buf := bootLog()
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	deps := waveLaneBootDeps{Boot: b, Server: srv, Getenv: get, APIKey: "key", Graph: graph, Log: log}
 
 	var muxBuilds atomic.Int32
@@ -343,7 +330,7 @@ func TestImagesBootOnSharesGraphMuxSpanAndDirectV1Rewrite(t *testing.T) {
 	b2 := &boot{}
 	t.Cleanup(func() { closePools(b2.closers(), poolCloseTimeout, nil) })
 	g2, _ := findingsFakeGraphRuntime(b2, get, &fakeGraphFactory{runErr: context.DeadlineExceeded})
-	srv2 := api.NewServer(core.URL, "key")
+	srv2 := api.NewServer("key")
 	if err := applyWaveComputeLanes(srv2, imagesWirerMap(), waveLaneBootDeps{
 		Boot: b2, Server: srv2, Getenv: get, APIKey: "key", Graph: g2,
 	}); err != nil {

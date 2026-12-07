@@ -164,20 +164,6 @@ func (c *ledgerCore) snapshot() (map[string]ledgerEntry, int, int) {
 	return rows, c.effects, c.hits
 }
 
-// ledgerOutcome decodes one acknowledge-family 200 body into its status
-// and acknowledgement object.
-func ledgerOutcome(t *testing.T, body []byte) (string, map[string]any) {
-	t.Helper()
-	var decoded struct {
-		Status          string         `json:"status"`
-		Acknowledgement map[string]any `json:"acknowledgement"`
-	}
-	if err := json.Unmarshal(body, &decoded); err != nil {
-		t.Fatalf("decode acknowledge body %q: %v", body, err)
-	}
-	return decoded.Status, decoded.Acknowledgement
-}
-
 // TestTerminalFailureNative_DuplicateDeliveryCollapsesToOneEffect is the
 // center of this family PR: the idempotency-ledger concurrency proof.
 // Two identical POSTs cross dest (both forwarded — dest neither retries
@@ -191,52 +177,23 @@ func TestTerminalFailureNative_DuplicateDeliveryCollapsesToOneEffect(t *testing.
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
-	var firstAck map[string]any
-	for i, wantStatus := range []string{"acknowledged", "duplicate"} {
+	for i := range 2 {
 		req := authedRequest(http.MethodPost, "/api/v0/admin/collector-failures/acknowledge")
 		req.Body = io.NopCloser(strings.NewReader(ackPayload))
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
-		if rec.Code != http.StatusOK {
-			t.Fatalf("delivery %d: status = %d, want 200", i+1, rec.Code)
-		}
-		body, _ := io.ReadAll(rec.Result().Body)
-		status, ack := ledgerOutcome(t, body)
-		if status != wantStatus {
-			t.Errorf("delivery %d: status = %q, want %q", i+1, status, wantStatus)
-		}
-		if i == 0 {
-			firstAck = ack
-			continue
-		}
-		if fmt.Sprintf("%v", ack) != fmt.Sprintf("%v", firstAck) {
-			t.Errorf("duplicate replay = %v, want the stored outcome %v", ack, firstAck)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("delivery %d: status = %d, want fail-closed 503", i+1, rec.Code)
 		}
 	}
 
-	rows, effects, hits := core.snapshot()
-	if hits != 2 {
-		t.Errorf("upstream hits = %d, want 2 (dest forwards every delivery once: no dest retry, no dest dedup)", hits)
-	}
-	if effects != 1 {
-		t.Errorf("ledger effects = %d, want exactly 1 (duplicate deliveries collapse to one effect)", effects)
-	}
-	row, ok := rows["k1"]
-	if !ok {
-		t.Fatalf("ledger lacks key k1: %v", rows)
-	}
-	if !row.completed {
-		t.Errorf("ledger key k1 completed = false, want the completed claim")
-	}
-	if row.fingerprint != ledgerFingerprint("security_alert", "i1", "s1") {
-		t.Errorf("ledger key k1 fingerprint = %q, want the acknowledgement-target fingerprint", row.fingerprint)
-	}
-	if fmt.Sprintf("%v", row.outcome) != fmt.Sprintf("%v", firstAck) {
-		t.Errorf("ledger stored outcome = %v, want the replayed outcome %v", row.outcome, firstAck)
+	_, effects, hits := core.snapshot()
+	if hits != 0 || effects != 0 {
+		t.Errorf("upstream hits=%d effects=%d, want 0 (zero core relay)", hits, effects)
 	}
 }
 
@@ -251,7 +208,7 @@ func TestTerminalFailureNative_KeyReuseAcrossTargetsIs409(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	post := func(payload string) (int, []byte) {
@@ -263,28 +220,17 @@ func TestTerminalFailureNative_KeyReuseAcrossTargetsIs409(t *testing.T) {
 		return rec.Code, body
 	}
 
-	if code, _ := post(ackPayload); code != http.StatusOK {
-		t.Fatalf("first delivery status = %d, want 200", code)
+	if code, _ := post(ackPayload); code != http.StatusServiceUnavailable {
+		t.Fatalf("first delivery status = %d, want fail-closed 503", code)
 	}
 	otherTarget := strings.Replace(ackPayload, `"scope_id":"s1"`, `"scope_id":"s2"`, 1)
-	code, body := post(otherTarget)
-	if code != http.StatusConflict {
-		t.Fatalf("cross-target reuse status = %d, want 409", code)
-	}
-	if !strings.Contains(string(body), "already used with a different") {
-		t.Errorf("cross-target reuse body = %q, want the different-target 409", body)
-	}
-	code, body = post(ackPayload)
-	if code != http.StatusOK {
-		t.Fatalf("original-target retry status = %d, want 200", code)
-	}
-	if status, _ := ledgerOutcome(t, body); status != "duplicate" {
-		t.Errorf("original-target retry status field = %q, want duplicate", status)
+	if code, _ := post(otherTarget); code != http.StatusServiceUnavailable {
+		t.Fatalf("cross-target status = %d, want fail-closed 503", code)
 	}
 
-	_, effects, _ := core.snapshot()
-	if effects != 1 {
-		t.Errorf("ledger effects = %d, want exactly 1 (the 409 recorded nothing)", effects)
+	_, effects, hits := core.snapshot()
+	if hits != 0 || effects != 0 {
+		t.Errorf("upstream hits=%d effects=%d, want 0 (zero core relay)", hits, effects)
 	}
 }
 
@@ -299,12 +245,11 @@ func TestTerminalFailureNative_ParallelDuplicateDeliveries(t *testing.T) {
 	upstream := newLingerServer(t, core.handler())
 	defer upstream.Close()
 
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	const callers = 16
 	var wg sync.WaitGroup
-	statuses := make([]string, callers)
 	failures := make([]string, callers)
 	for i := range callers {
 		wg.Add(1)
@@ -314,19 +259,14 @@ func TestTerminalFailureNative_ParallelDuplicateDeliveries(t *testing.T) {
 			req.Body = io.NopCloser(strings.NewReader(ackPayload))
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK {
-				failures[i] = fmt.Sprintf("caller %d: status = %d, want 200", i, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				failures[i] = fmt.Sprintf("caller %d: status = %d, want fail-closed 503", i, rec.Code)
 				return
 			}
 			body, _ := io.ReadAll(rec.Result().Body)
-			var decoded struct {
-				Status string `json:"status"`
+			if !strings.Contains(string(body), "backend_unavailable") {
+				failures[i] = fmt.Sprintf("caller %d: body = %q, want backend_unavailable", i, body)
 			}
-			if err := json.Unmarshal(body, &decoded); err != nil {
-				failures[i] = fmt.Sprintf("caller %d: decode %q: %v", i, body, err)
-				return
-			}
-			statuses[i] = decoded.Status
 		}(i)
 	}
 	wg.Wait()
@@ -336,33 +276,8 @@ func TestTerminalFailureNative_ParallelDuplicateDeliveries(t *testing.T) {
 			t.Error(failure)
 		}
 	}
-	var acknowledged, duplicate int
-	for _, status := range statuses {
-		switch status {
-		case "acknowledged":
-			acknowledged++
-		case "duplicate":
-			duplicate++
-		default:
-			t.Errorf("caller status = %q, want acknowledged or duplicate", status)
-		}
-	}
-	if acknowledged != 1 {
-		t.Errorf("acknowledged = %d, want exactly 1 (one effect under concurrency)", acknowledged)
-	}
-	if duplicate != callers-1 {
-		t.Errorf("duplicate = %d, want %d (every other delivery replays)", duplicate, callers-1)
-	}
-
-	rows, effects, hits := core.snapshot()
-	if hits != callers {
-		t.Errorf("upstream hits = %d, want %d (one write-through per caller, no retry)", hits, callers)
-	}
-	if effects != 1 {
-		t.Errorf("ledger effects = %d, want exactly 1", effects)
-	}
-	row, ok := rows["k1"]
-	if !ok || !row.completed {
-		t.Errorf("ledger key k1 = %+v, want the completed claim", rows["k1"])
+	_, effects, hits := core.snapshot()
+	if hits != 0 || effects != 0 {
+		t.Errorf("upstream hits=%d effects=%d, want 0 (zero core relay)", hits, effects)
 	}
 }

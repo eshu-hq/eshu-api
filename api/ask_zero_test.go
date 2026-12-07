@@ -49,7 +49,7 @@ func TestAskDefaultOffUsesNoDefaultClient(t *testing.T) {
 	http.DefaultTransport = tripwire
 	t.Cleanup(func() { http.DefaultTransport = original })
 
-	_, handler, core, counter := askServer(t, askDefaultOffHandler(), true, NewTelemetry(nil))
+	_, handler, core := askServer(t, askDefaultOffHandler(), true, NewTelemetry(nil))
 
 	for _, tc := range []struct {
 		target     string
@@ -70,39 +70,31 @@ func TestAskDefaultOffUsesNoDefaultClient(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("%s: core.hits = %d, want 0", tc.target, core.hits)
 		}
-		counter.AssertZero(t, "ask "+tc.target+" default-off local serve")
 	}
 }
 
-// TestAskPositiveControl is Layer 4: proves the zero-core counter is
-// live — on the exact same flag-ON server, a foreign Bearer relays
-// through leafbWaveGate and counts exactly 1 core call with the Ask
-// handler untouched.
+// TestAskPositiveControl proves foreign Bearer credentials fail closed
+// locally with 401 when unified auth is unconfigured.
 func TestAskPositiveControl(t *testing.T) {
 	t.Parallel()
 
 	localH := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, counter := askServer(t, localH, true, NewTelemetry(nil))
+	_, handler, core := askServer(t, localH, true, NewTelemetry(nil))
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/ask", strings.NewReader(`{"question":"hi"}`))
 	req.Header.Set("Authorization", "Bearer scoped-token-abc")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-		t.Fatalf("foreign relay = %d %q, want 200 relayed", rec.Code, rec.Body.String())
-	}
-	if counter.Calls() != 1 || core.hits != 1 || localH.callCount() != 0 {
-		t.Fatalf("counter=%d core.hits=%d local=%d, want 1, 1, 0",
-			counter.Calls(), core.hits, localH.callCount())
+	if rec.Code != http.StatusUnauthorized || core.hits != 0 || localH.callCount() != 0 {
+		t.Fatalf("foreign credential = %d %q core=%d lib=%d, want 401 with zero core/local", rec.Code, rec.Body.String(), core.hits, localH.callCount())
 	}
 }
 
 // TestAskFlagOnRelayPreservation pins the auth matrix under flag ON:
-// non-key Bearers and session cookies relay explicitly on viaRelay
-// while the Ask handler stays untouched; credential-less, junk cookie,
-// CSRF-only cookie, and empty session cookie callers get the standing
-// dest 401 with zero core contact.
+// non-key Bearers, session cookies, credential-less, junk cookie,
+// CSRF-only cookie, and empty session cookie callers all get the standing
+// local 401 with zero core or library contact when unified auth is absent.
 func TestAskFlagOnRelayPreservation(t *testing.T) {
 	t.Parallel()
 
@@ -112,7 +104,7 @@ func TestAskFlagOnRelayPreservation(t *testing.T) {
 
 			tel := NewTelemetry(nil)
 			localH := &countingLibrary{body: `{"local":true}`}
-			_, handler, core, _ := askServer(t, localH, true, tel)
+			_, handler, core := askServer(t, localH, true, tel)
 
 			serve := func(headers map[string]string) *httptest.ResponseRecorder {
 				req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(`{"question":"hi"}`))
@@ -124,7 +116,7 @@ func TestAskFlagOnRelayPreservation(t *testing.T) {
 				return rec
 			}
 
-			relayCases := []struct {
+			unauthCases := []struct {
 				name    string
 				headers map[string]string
 			}{
@@ -133,31 +125,16 @@ func TestAskFlagOnRelayPreservation(t *testing.T) {
 				{"wrong key", map[string]string{"Authorization": "Bearer wrong-key"}},
 				{"browser session", map[string]string{"Cookie": "eshu_session=sess_123"}},
 				{"host-prefixed session", map[string]string{"Cookie": "__Host-eshu_session=secure_123"}},
-			}
-			for _, tc := range relayCases {
-				before := core.hits
-				rec := serve(tc.headers)
-				if rec.Code != http.StatusOK || core.hits != before+1 || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-					t.Errorf("%s: status=%d body=%q core.hits %d->%d, want explicit relay",
-						tc.name, rec.Code, rec.Body.String(), before, core.hits)
-				}
-			}
-
-			unauthCases := []struct {
-				name    string
-				headers map[string]string
-			}{
 				{"no auth", nil},
 				{"junk cookie", map[string]string{"Cookie": "tracking=abc"}},
 				{"csrf only cookie", map[string]string{"Cookie": "eshu_csrf=tok123"}},
 				{"empty session cookie", map[string]string{"Cookie": "eshu_session="}},
 			}
 			for _, tc := range unauthCases {
-				before := core.hits
 				rec := serve(tc.headers)
-				if rec.Code != http.StatusUnauthorized || core.hits != before {
-					t.Errorf("%s: status=%d core.hits %d->%d, want local 401 with zero core contact",
-						tc.name, rec.Code, before, core.hits)
+				if rec.Code != http.StatusUnauthorized || core.hits != 0 {
+					t.Errorf("%s: status=%d core.hits=%d, want local 401 with zero core contact",
+						tc.name, rec.Code, core.hits)
 				}
 			}
 
@@ -165,8 +142,8 @@ func TestAskFlagOnRelayPreservation(t *testing.T) {
 				t.Errorf("local calls = %d, want 0: gate judges before terminal", got)
 			}
 			snap := tel.snapshot()
-			if got := snap.dispatches["ask"][viaRelay][outcomeCoreOK]; got != uint64(len(relayCases)) {
-				t.Errorf("relay core_ok = %d, want %d", got, len(relayCases))
+			if got := snap.dispatches["ask"][viaRelay][outcomeCoreOK]; got != 0 {
+				t.Errorf("relay core_ok = %d, want 0", got)
 			}
 		})
 	}
@@ -179,10 +156,9 @@ func TestAskEmptyAPIKeyFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	localH := &countingLibrary{body: `{"local":true}`}
-	srv := NewServer("http://core.invalid", "").
+	srv := NewServer("").
 		WithAskCompute(true).
 		WithAskHandler(localH)
-	counter := InstallCoreCallCounter(srv)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, target := range []string{"/api/v0/ask", "/api/v0/ask/"} {
@@ -201,7 +177,6 @@ func TestAskEmptyAPIKeyFailsClosed(t *testing.T) {
 	if localH.callCount() != 0 {
 		t.Errorf("local calls = %d, want 0", localH.callCount())
 	}
-	counter.AssertZero(t, "ask empty api key")
 }
 
 // TestAskFailClosed503 pins fail-closed behavior under flag ON:
@@ -211,35 +186,29 @@ func TestAskEmptyAPIKeyFailsClosed(t *testing.T) {
 func TestAskFailClosed503(t *testing.T) {
 	t.Parallel()
 
-	t.Run("nil core origin", func(t *testing.T) {
+	t.Run("standalone serves without core origin", func(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(nil)
 		localH := &countingLibrary{body: `{"local":true}`}
-		srv := NewServer("", skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
 			WithAskCompute(true).
 			WithAskHandler(localH)
 
 		rec := serveAskIdentical(srv.Handler(DefaultV0Sunset), "/api/v0/ask", `{"question":"hi"}`, "")
-		if rec.Code != http.StatusServiceUnavailable {
-			t.Fatalf("status = %d, want 503", rec.Code)
-		}
-		if got := rec.Header().Get("Retry-After"); got != "" {
-			t.Errorf("Retry-After = %q, want empty", got)
-		}
-		if localH.callCount() != 0 {
-			t.Errorf("local calls = %d, want 0", localH.callCount())
+		if rec.Code != http.StatusOK || localH.callCount() != 1 {
+			t.Fatalf("status = %d lib=%d, want 200/1", rec.Code, localH.callCount())
 		}
 		snap := tel.snapshot()
-		if got := snap.dispatches["ask"][viaNative][outcomeLocal503]; got != 1 {
-			t.Errorf("native local_503 = %d, want 1", got)
+		if got := snap.dispatches["ask"][viaNative][outcomeLocalOK]; got != 1 {
+			t.Errorf("native local_ok = %d, want 1", got)
 		}
 	})
 
 	t.Run("nil ask handler", func(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(nil)
-		_, handler, core, counter := askServer(t, nil, true, tel)
+		_, handler, core := askServer(t, nil, true, tel)
 
 		rec := serveAskIdentical(handler, "/api/v0/ask", `{"question":"hi"}`, "")
 		if rec.Code != http.StatusServiceUnavailable {
@@ -251,7 +220,6 @@ func TestAskFailClosed503(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core.hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "ask nil handler")
 		snap := tel.snapshot()
 		if got := snap.dispatches["ask"][viaNative][outcomeLocal503]; got != 1 {
 			t.Errorf("native local_503 = %d, want 1", got)
@@ -265,7 +233,7 @@ func TestAskFailClosed503(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(nil)
 		localH := &countingLibrary{body: `{"local":true}`}
-		srv, _, core, counter := askServer(t, localH, true, tel)
+		srv, _, core := askServer(t, localH, true, tel)
 
 		req := authedRequest(http.MethodPost, "/api/v0/ask")
 		rec := httptest.NewRecorder()
@@ -280,7 +248,6 @@ func TestAskFailClosed503(t *testing.T) {
 		if localH.callCount() != 0 || core.hits != 0 {
 			t.Errorf("local=%d core.hits=%d, want 0, 0", localH.callCount(), core.hits)
 		}
-		counter.AssertZero(t, "ask deny branch")
 		snap := tel.snapshot()
 		if got := snap.authorizer["ask"][decisionDeny]; got != 1 {
 			t.Errorf("authorizer deny = %d, want 1", got)
@@ -298,7 +265,7 @@ func TestAskFailClosed503(t *testing.T) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = w.Write([]byte(`{"state":"unavailable"}`))
 		})
-		srv, _, core, counter := askServer(t, retryH, true, tel)
+		srv, _, core := askServer(t, retryH, true, tel)
 
 		req := authedRequest(http.MethodPost, "/api/v0/ask")
 		rec := httptest.NewRecorder()
@@ -310,7 +277,6 @@ func TestAskFailClosed503(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core.hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "ask direct retryable 503")
 		snap := tel.snapshot()
 		if got := snap.dispatches["ask"][viaNative][outcomeLocalRetryable]; got != 1 {
 			t.Errorf("native local_retryable_503 = %d, want 1", got)
@@ -319,28 +285,25 @@ func TestAskFailClosed503(t *testing.T) {
 }
 
 // TestAskFlagOffIdentity pins the dark default: with flag OFF (even
-// when an Ask handler is attached), shared-key calls forward to core on
-// viaNative and never touch the Ask handler.
+// when an Ask handler is attached), shared-key calls fail closed locally
+// with 503 ("reason":"unconfigured") and never touch the Ask handler.
 func TestAskFlagOffIdentity(t *testing.T) {
 	t.Parallel()
 
 	tel := NewTelemetry(nil)
 	localH := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, counter := askServer(t, localH, false, tel)
+	_, handler, core := askServer(t, localH, false, tel)
 
 	rec := serveAskIdentical(handler, "/api/v0/ask", `{"question":"hi"}`, "")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-		t.Fatalf("OFF serve = %d %q, want 200 forwarded", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || rec.Header().Get("Retry-After") != "" {
+		t.Fatalf("OFF serve = %d %q, want local 503 unconfigured", rec.Code, rec.Body.String())
 	}
-	if localH.callCount() != 0 {
-		t.Errorf("local calls = %d, want 0", localH.callCount())
-	}
-	if core.hits != 1 || counter.Calls() != 1 {
-		t.Errorf("core.hits=%d counter=%d, want 1, 1", core.hits, counter.Calls())
+	if localH.callCount() != 0 || core.hits != 0 {
+		t.Errorf("local=%d core=%d, want 0/0", localH.callCount(), core.hits)
 	}
 	snap := tel.snapshot()
-	if got := snap.dispatches["ask"][viaNative][outcomeCoreOK]; got != 1 {
-		t.Errorf("native core_ok = %d, want 1", got)
+	if got := snap.dispatches["ask"][viaNative][outcomeLocal503]; got != 1 {
+		t.Errorf("native local_503 = %d, want 1", got)
 	}
 }
 
@@ -381,7 +344,7 @@ func TestServeAskLocalAsEntryClearAndDeferredFinalFlushBound(t *testing.T) {
 			}
 		})
 
-		srv, _, core, counter := askServer(t, h, true, NewTelemetry(nil))
+		srv, _, core := askServer(t, h, true, NewTelemetry(nil))
 		srv.WithAskWriteTimeout(timeout)
 
 		before := time.Now()
@@ -398,7 +361,6 @@ func TestServeAskLocalAsEntryClearAndDeferredFinalFlushBound(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core.hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "ask entry clear no-write")
 	})
 
 	t.Run("write and flush handler", func(t *testing.T) {
@@ -421,7 +383,7 @@ func TestServeAskLocalAsEntryClearAndDeferredFinalFlushBound(t *testing.T) {
 			exitLen = len(dw.deadlines)
 		})
 
-		srv, _, core, counter := askServer(t, h, true, NewTelemetry(nil))
+		srv, _, core := askServer(t, h, true, NewTelemetry(nil))
 		srv.WithAskWriteTimeout(timeout)
 
 		before := time.Now()
@@ -450,6 +412,5 @@ func TestServeAskLocalAsEntryClearAndDeferredFinalFlushBound(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core.hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "ask entry clear write+flush")
 	})
 }

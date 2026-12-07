@@ -68,28 +68,22 @@ func TestCodeFlowCfgSummaryOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeFlowCfgScriptedHandler(t, nil)
-	srv, production, core, counter := codeFlowCfgServer(t, handler, nil)
+	srv, production, core := codeFlowCfgServer(t, handler, nil)
 	srv.WithCodeFlowCfgSummaryCompute(false)
 
 	off := serveCodeFlowCfg(production, codeFlowCfgSummaryPath, codeFlowParityBody, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || db.queries.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, statements %d; want 1, 1, 0", core.hits, counter.Calls(), db.queries.Load())
-	}
-	if core.lastBody != codeFlowParityBody || core.lastMethod != http.MethodPost {
-		t.Errorf("OFF relay sent %s %q, want the caller's POST body", core.lastMethod, core.lastBody)
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeFlowCfgSummaryCompute(true)
-	if on := serveCodeFlowCfg(production, codeFlowCfgSummaryPath, codeFlowCfgCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveCodeFlowCfg(production, codeFlowCfgSummaryPath, codeFlowCfgCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeFlowCfgSummaryCompute(false)
 	back := serveCodeFlowCfg(production, codeFlowCfgSummaryPath, codeFlowParityBody, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || db.queries.Load() != 1 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
 	}
 }
@@ -113,7 +107,7 @@ func TestCodeFlowCfgSummaryOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeFlowCfgScriptedHandler(t, nil)
-	_, production, core, counter := codeFlowCfgServer(t, handler, nil)
+	_, production, core := codeFlowCfgServer(t, handler, nil)
 	for _, tc := range []struct {
 		target, accept string
 	}{
@@ -141,7 +135,6 @@ func TestCodeFlowCfgSummaryOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "cfg-summary ON success")
 	if CodeFlowCfgSummaryRequestBudget != dispatchTimeout {
 		t.Errorf("budget %v, want the relay dispatch timeout %v", CodeFlowCfgSummaryRequestBudget, dispatchTimeout)
 	}
@@ -174,7 +167,7 @@ func TestCodeFlowCfgSummaryOnCoreOrder(t *testing.T) {
 	} {
 		for _, accept := range []string{EnvelopeMIME, "application/json"} {
 			handler, db := codeFlowCfgScriptedHandler(t, tc.queryErr)
-			_, production, core, counter := codeFlowCfgServer(t, handler, nil)
+			_, production, core := codeFlowCfgServer(t, handler, nil)
 			want := codeFlowCfgReferenceAnswer(t, tc.body, accept, tc.queryErr)
 			rec := serveCodeFlowCfg(production, codeFlowCfgSummaryPath, tc.body, accept)
 			if rec.Code != tc.status || rec.Body.String() != want.Body.String() {
@@ -189,13 +182,12 @@ func TestCodeFlowCfgSummaryOnCoreOrder(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("%s: core hits = %d, want 0", tc.name, core.hits)
 			}
-			counter.AssertZero(t, tc.name)
 		}
 	}
 
 	// The non-canonical divergence names the selector, in core's text.
 	handler, _ := codeFlowCfgScriptedHandler(t, nil)
-	_, production, _, _ := codeFlowCfgServer(t, handler, nil)
+	_, production, _ := codeFlowCfgServer(t, handler, nil)
 	rec := serveCodeFlowCfg(production, codeFlowCfgSummaryPath, codeFlowParityBody, "")
 	if !strings.Contains(rec.Body.String(), `did not match any indexed repository`) {
 		t.Errorf("divergence body = %q, want core's selector 400", rec.Body.String())
@@ -204,7 +196,7 @@ func TestCodeFlowCfgSummaryOnCoreOrder(t *testing.T) {
 	// A lane wired with a literal-nil reader (the boot's missing-DSN
 	// posture) answers core's own store-unavailable 503.
 	nilHandler := codeFlowCfgHandler(t, nil)
-	_, production, core, _ := codeFlowCfgServer(t, nilHandler, nil)
+	_, production, core := codeFlowCfgServer(t, nilHandler, nil)
 	rec = serveCodeFlowCfg(production, codeFlowCfgSummaryPath, codeFlowCfgCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"code-flow store is unavailable"`) || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("nil reader = %d %q Retry-After %q, want core's permanent 503", rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
@@ -221,7 +213,7 @@ func TestCodeFlowCfgSummaryOnCoreOrder(t *testing.T) {
 func TestCodeFlowCfgSummaryOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := codeFlowCfgServer(t, nil, nil)
+	_, production, core := codeFlowCfgServer(t, nil, nil)
 	rec := serveCodeFlowCfg(production, codeFlowCfgSummaryPath, codeFlowCfgCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -231,13 +223,13 @@ func TestCodeFlowCfgSummaryOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 
 	handler, db := codeFlowCfgScriptedHandler(t, nil)
-	srv := NewServer("", skeletonTestKey).WithCodeFlowCfgSummaryCompute(true).WithCodeFlowCfgSummaryHandler(handler)
+	srv := NewServer(skeletonTestKey).WithCodeFlowCfgSummaryCompute(true).WithCodeFlowCfgSummaryHandler(handler)
 	rec = serveCodeFlowCfg(srv.Handler(DefaultV0Sunset), codeFlowCfgSummaryPath, codeFlowCfgCanonicalBody, "")
-	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-		t.Errorf("no origin = %d %q, want the permanent 503", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Errorf("standalone = %d %q, want local 200 without core origin", rec.Code, rec.Body.String())
 	}
-	if db.queries.Load() != 0 {
-		t.Errorf("no origin: statements = %d, want 0", db.queries.Load())
+	if db.queries.Load() == 0 {
+		t.Errorf("standalone: statements = %d, want >0", db.queries.Load())
 	}
 }
 
@@ -248,7 +240,7 @@ func TestCodeFlowCfgSummaryDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeFlowCfgScriptedHandler(t, nil)
-	srv, _, core, _ := codeFlowCfgServer(t, handler, nil)
+	srv, _, core := codeFlowCfgServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeFlowCfgSummaryLocalAs(rec, codeFlowCfgRequest(codeFlowCfgSummaryPath, codeFlowCfgCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeFlowFamilyDenyMessage) {
@@ -267,7 +259,7 @@ func TestCodeFlowCfgSummaryOnGateMatrix(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeFlowCfgScriptedHandler(t, nil)
-	_, production, core, _ := codeFlowCfgServer(t, handler, nil)
+	_, production, core := codeFlowCfgServer(t, handler, nil)
 	for _, header := range []map[string]string{
 		{"Authorization": "Bearer [REDACTED]"},
 		{"Cookie": "eshu_session=sess_123"},
@@ -279,8 +271,8 @@ func TestCodeFlowCfgSummaryOnGateMatrix(t *testing.T) {
 		rec := httptest.NewRecorder()
 		before := core.hits
 		production.ServeHTTP(rec, req)
-		if core.hits != before+1 || rec.Body.String() != core.body {
-			t.Errorf("%v: core hits +%d body %q, want an explicit relay", header, core.hits-before, rec.Body.String())
+		if rec.Code != http.StatusUnauthorized || core.hits != before {
+			t.Errorf("foreign %v: %d with core hits +%d, want fail-closed 401 (hits==0)", header, rec.Code, core.hits-before)
 		}
 	}
 	for _, cookie := range []string{"", "theme=dark"} {
@@ -310,7 +302,7 @@ func TestCodeFlowCfgSummaryWaveTerminalSelector(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeFlowCfgScriptedHandler(t, nil)
-	srv, production, core, _ := codeFlowCfgServer(t, handler, nil)
+	srv, production, core := codeFlowCfgServer(t, handler, nil)
 	found := false
 	for _, entry := range codeFlowWave {
 		rec := httptest.NewRecorder()
@@ -324,8 +316,8 @@ func TestCodeFlowCfgSummaryWaveTerminalSelector(t *testing.T) {
 			}
 			continue
 		}
-		if local {
-			t.Errorf("%s %s: answered locally, want the core forward", entry.Method, entry.Path)
+		if !local || rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s %s: %d (core hits +%d), want fail-closed local 503", entry.Method, entry.Path, rec.Code, core.hits-before)
 		}
 	}
 	if !found {
@@ -356,7 +348,7 @@ func TestCodeFlowCfgSummaryBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeFlowCfgServer(t, silent, tel)
+	srv, _, core := codeFlowCfgServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeFlowCfgRequest(codeFlowCfgSummaryPath, codeFlowCfgCanonicalBody, "").WithContext(ctx)
@@ -406,7 +398,7 @@ func TestCodeFlowCfgSummaryOnFilesLocalOutcome(t *testing.T) {
 
 	tel := NewTelemetry(nil)
 	handler, _ := codeFlowCfgScriptedHandler(t, nil)
-	_, production, _, _ := codeFlowCfgServer(t, handler, tel)
+	_, production, _ := codeFlowCfgServer(t, handler, tel)
 	rec := serveCodeFlowCfg(production, codeFlowCfgSummaryPath, codeFlowCfgCanonicalBody, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())

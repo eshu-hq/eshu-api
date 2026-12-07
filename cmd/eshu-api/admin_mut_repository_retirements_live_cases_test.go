@@ -16,9 +16,7 @@ import (
 // audit pair, no ledger row, and the lane and core metrics.
 func requireRRLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveRole, mode, p string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, _ := bootRetireLane(t, core.URL, rrLaneEnv(db.roleDSN(writer, mode), db.roleDSN(audit, mode)))
+	b, _ := bootRetireLane(t, rrLaneEnv(db.roleDSN(writer, mode), db.roleDSN(audit, mode)))
 	s := rrSeedRepo(t, db, "s1-"+p)
 	before := db.auditReasons(t)
 	a := rrPost(b.handler, rrRequest([]string{s.scope}, s.key))
@@ -102,9 +100,7 @@ func requireRRLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveRole,
 // body key.
 func requireRRLaneDuplicateMatrix(t *testing.T, db *retireLiveDB, writer, audit liveRole) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, _ := bootRetireLane(t, core.URL, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
+	b, _ := bootRetireLane(t, rrLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
 	s := rrSeedRepo(t, db, "m1")
 	complete := rrPost(b.handler, rrRequest([]string{s.scope}, s.key))
 	if complete.code != http.StatusAccepted {

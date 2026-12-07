@@ -156,7 +156,7 @@ func TestImpactQueuedLegDeadline504ByteEqual(t *testing.T) {
 			base := gateQueryRunner(t, gate)
 			holderLibrary := impactBlastMux(t, nil, base)
 			library := impactBlastMux(t, nil, base.WithReadTimeout(60*time.Millisecond))
-			srv, handler, core, counter := impactBlastServer(t, library)
+			srv, handler, core := impactBlastServer(t, library)
 			standalone := deprecationHeadersMiddleware(
 				v1PrefixAliasMiddleware(srv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -179,7 +179,6 @@ func TestImpactQueuedLegDeadline504ByteEqual(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("core hits = %d, want 0", core.hits)
 			}
-			counter.AssertZero(t, "impact queued-leg 504 "+tc.name)
 
 			// Served, not refused, once the pool frees.
 			rec := serveWaitBound(handler, context.Background(), tc.path, tc.body)
@@ -213,7 +212,7 @@ func TestImpactPlainCallerDeadlineAnswers500(t *testing.T) {
 			t.Parallel()
 			gate := &gateGraphSessions{}
 			library := impactBlastMux(t, nil, gateQueryRunner(t, gate))
-			_, handler, core, counter := impactBlastServer(t, library)
+			_, handler, core := impactBlastServer(t, library)
 
 			release, saturated := saturatePool(t, library, gate)
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Millisecond)
@@ -229,7 +228,6 @@ func TestImpactPlainCallerDeadlineAnswers500(t *testing.T) {
 			if core.hits != 0 {
 				t.Errorf("core hits = %d, want 0", core.hits)
 			}
-			counter.AssertZero(t, "impact plain caller deadline 500 "+tc.name)
 		})
 	}
 }

@@ -47,10 +47,8 @@ func unopenedContentDB() *sql.DB { return sql.OpenDB(refuseConnect{}) }
 func TestApplyCodeRelationshipStoryComputeWiresHandler(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	var logs bytes.Buffer
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	stores := &codeStores{graph: openLazyCodeGraphForBoot(t), contentDB: unopenedContentDB()}
 	src := &relationshipStoryCountingSource{handler: http.NewServeMux(), stores: stores}
 	if err := applyCodeRelationshipStoryCompute(srv, bootEnv(map[string]string{api.CodeRelationshipStoryComputeEnvVar: "1"}), src.source, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
@@ -87,7 +85,7 @@ func bootServeRelationshipStoryAt(srv *api.Server, target, body string) *httptes
 func TestApplyCodeRelationshipStoryComputeNilLogBoots(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	src := &relationshipStoryCountingSource{missing: []string{"code stores graph (verify)"}}
 	if err := applyCodeRelationshipStoryCompute(srv, bootEnv(map[string]string{api.CodeRelationshipStoryComputeEnvVar: "1"}), src.source, nil); err != nil {
 		t.Fatalf("ON nil log = %v, want a boot", err)

@@ -44,7 +44,7 @@ func TestApplyFindingsComputeIaCOpensTheGraph(t *testing.T) {
 			graph := newGraphReadRuntime(&boot{}, get)
 			src := &countingFindingsSource{reader: &findingsReader{DB: statusFakePool(t, 2)}}
 			var logs bytes.Buffer
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			flags := api.FindingsFlagsFromEnv(get)
 			if err := applyFindingsCompute(srv, get, "key", flags, graph, src.source, &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("err = %v", err)
@@ -79,7 +79,7 @@ func TestApplyFindingsLanesIaCDeadBootPolicy(t *testing.T) {
 		delete(vars, api.DeltaUnionComputeEnvVar)
 		get := bootEnv(vars)
 		b := &boot{}
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		b.api = srv
 		graph := newGraphReadRuntime(b, get)
 		var logs bytes.Buffer
@@ -126,7 +126,7 @@ func TestApplyFindingsLanesIaCDeadBootPolicy(t *testing.T) {
 			}
 			get := bootEnv(vars)
 			b := &boot{}
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			b.api = srv
 			t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 			err := applyFindingsLanes(b, srv, get, "key", newGraphReadRuntime(b, get), &supplyChainChainSource{}, discardLog())
@@ -154,7 +154,7 @@ func TestApplyFindingsLanesIaCDeadBootPolicy(t *testing.T) {
 		delete(vars, api.DeltaUnionComputeEnvVar)
 		get := bootEnv(vars)
 		b := &boot{}
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		b.api = srv
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 		graph := newGraphReadRuntime(b, get)
@@ -169,7 +169,7 @@ func TestApplyFindingsLanesIaCDeadBootPolicy(t *testing.T) {
 		}
 
 		b2 := &boot{}
-		srv2 := api.NewServer("http://core.invalid", "key")
+		srv2 := api.NewServer("key")
 		b2.api = srv2
 		src := &countingFindingsSource{reader: &findingsReader{DB: statusFakePool(t, 4)}}
 		var logs bytes.Buffer
@@ -193,7 +193,7 @@ func TestApplyFindingsLanesIaCDeadBootPolicy(t *testing.T) {
 			findingsread.DSNEnv:  findingsReaderDSN,
 		})
 		b := &boot{}
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		b.api = srv
 		t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 		if err := applyFindingsLanes(b, srv, get, "key", newGraphReadRuntime(b, get), &supplyChainChainSource{}, discardLog()); err != nil {

@@ -59,9 +59,7 @@ func TestStatusFreshnessCausalityLive(t *testing.T) {
 	targets := []string{"/api/v0/status/freshness-causality"}
 	t.Run("matrix", func(t *testing.T) {
 		requireStatusSnapshotMatrix(t, db, reader, reference, statusFreshnessCausalityLiveInputs, nil)
-		core := screamingCore(t)
-		defer core.Close()
-		b, _ := bootRetireLane(t, core.URL, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
+		b, _ := bootRetireLane(t, statusLiveEnv(db.roleDSN(reader, "auto"), nil))
 		causality := bootScannerIdentical(b.handler, "key", "/api/v0/status/freshness-causality", "")
 		if !strings.Contains(causality.Body.String(), `"dead_letter":1`) || !strings.Contains(causality.Body.String(), `"superseded":1`) || !strings.Contains(causality.Body.String(), `"generation_id":"st-scope-gen-old"`) {
 			t.Errorf("seeded causality lacks dead_letter 1, superseded 1, or the superseded transition: %.400s", causality.Body.String())

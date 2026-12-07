@@ -23,7 +23,7 @@ const evidenceBootTestDSN = "postgres://evuser:evsecret@evhost.invalid:5432/evdb
 func TestEvidenceReaderBootSharesOnePoolPerBoot(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	t.Cleanup(func() { closePools(b.closers(), poolCloseTimeout, nil) })
 

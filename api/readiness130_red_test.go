@@ -4,7 +4,9 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -37,53 +39,34 @@ func r130DecodeMap(t *testing.T, rec *httptest.ResponseRecorder) map[string]any 
 	return decoded
 }
 
-// TestR130_ReadyZDeadCoreIsNotOK pins item 1: /readyz must reflect core
-// reachability. With a dead (connection-refused) core origin, /api/*
-// answers the local 503, so a 200 readyz keeps the Kubernetes readiness
-// probe routing traffic to a relay that cannot reach core.
-func TestR130_ReadyZDeadCoreIsNotOK(t *testing.T) {
+// TestR130_ReadyZFailingLocalCheckIsNotOK pins /readyz fail-closed local
+// readiness under P8: when WithLocalReadyCheck reports an error, /readyz
+// answers 503 Service Unavailable.
+func TestR130_ReadyZFailingLocalCheckIsNotOK(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
+	srv := NewServer(skeletonTestKey).WithLocalReadyCheck(func(context.Context) error {
+		return errors.New("local pool down")
+	})
 	rec := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 
 	if rec.Code != http.StatusServiceUnavailable {
-		t.Errorf("GET /readyz with dead core = %d, want 503 (probe must reflect core reachability)", rec.Code)
+		t.Errorf("GET /readyz with failing local check = %d, want 503", rec.Code)
 	}
 }
 
-// TestR130_ReadyZUnconfiguredCoreIsNotOK pins the fail-closed half of
-// item 1: with no core origin at all, /api/* answers the local 503, so
-// readyz must not answer 200 either.
-func TestR130_ReadyZUnconfiguredCoreIsNotOK(t *testing.T) {
+// TestR130_ReadyZDefaultLocalIsOK pins standalone /readyz under P8: with
+// zero core origin and no failing localReadyCheck, /readyz answers 200.
+func TestR130_ReadyZDefaultLocalIsOK(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
-	rec := httptest.NewRecorder()
-	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
-
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Errorf("GET /readyz with no core = %d, want 503 (probe must reflect core reachability)", rec.Code)
-	}
-}
-
-// TestR130_ReadyZLiveCoreIsOKControl pins the healthy leg the fix must
-// preserve: with a reachable core, readyz keeps answering 200.
-func TestR130_ReadyZLiveCoreIsOKControl(t *testing.T) {
-	t.Parallel()
-
-	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer upstream.Close()
-
-	srv := NewServer(upstream.URL, skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	rec := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 
 	if rec.Code != http.StatusOK {
-		t.Errorf("GET /readyz with live core = %d, want 200", rec.Code)
+		t.Errorf("GET /readyz standalone = %d, want 200", rec.Code)
 	}
 }
 
@@ -131,7 +114,7 @@ func TestR130_Local401EnvelopeCarriesDetails(t *testing.T) {
 func TestR130_Local403CarriesDetails(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("https://core:8443", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/supply-chain/impact/suppressions", nil)
 	rec := httptest.NewRecorder()
 	srv.suppressionWriteThroughAs(rec, req, false)
@@ -153,7 +136,7 @@ func TestR130_Local403CarriesDetails(t *testing.T) {
 func TestR130_LocalNative503CarriesDetails(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/supply-chain/impact/suppressions", nil)
 	rec := httptest.NewRecorder()
 	srv.suppressionWriteThroughAs(rec, req, true)
@@ -175,7 +158,7 @@ func TestR130_LocalNative503CarriesDetails(t *testing.T) {
 func TestR130_Relay503KeepsReasonControl(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	req := httptest.NewRequest(http.MethodPost, "/api/v0/repositories", nil)
 	rec := httptest.NewRecorder()
 	srv.dispatch(rec, req)
@@ -195,7 +178,7 @@ func TestR130_Relay503KeepsReasonControl(t *testing.T) {
 func TestR130_HealthHasNoDuplicateContractKey(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("https://core:8443", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	rec := httptest.NewRecorder()
 	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
@@ -255,12 +238,14 @@ func TestR130_ApiDocDoesNotRouteReadsThroughReadclient(t *testing.T) {
 func TestR130_ReadinessMetricFilesVerdict(t *testing.T) {
 	t.Parallel()
 
-	dead := NewServer("http://127.0.0.1:1", skeletonTestKey)
+	dead := NewServer(skeletonTestKey).WithLocalReadyCheck(func(context.Context) error {
+		return errors.New("connection refused")
+	})
 	deadHandler := dead.Handler(DefaultV0Sunset)
 	deadRec := httptest.NewRecorder()
 	deadHandler.ServeHTTP(deadRec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if deadRec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("dead-core /readyz = %d, want 503", deadRec.Code)
+		t.Fatalf("failing localReadyCheck /readyz = %d, want 503", deadRec.Code)
 	}
 	deadSnap := dead.telemetry.snapshot()
 	deadTotal := uint64(0)
@@ -270,18 +255,14 @@ func TestR130_ReadinessMetricFilesVerdict(t *testing.T) {
 		deadReason = reason
 	}
 	if deadTotal != 1 || deadReason == "" {
-		t.Errorf("dead-core readiness = %v, want one not_ready verdict with a closed reason", deadSnap.readiness)
+		t.Errorf("failing localReadyCheck readiness = %v, want one not_ready verdict with a closed reason", deadSnap.readiness)
 	}
 
-	upstream := newLingerServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer upstream.Close()
-	live := NewServer(upstream.URL, skeletonTestKey)
+	live := NewServer(skeletonTestKey)
 	liveRec := httptest.NewRecorder()
 	live.Handler(DefaultV0Sunset).ServeHTTP(liveRec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	if liveRec.Code != http.StatusOK {
-		t.Fatalf("live-core /readyz = %d, want 200", liveRec.Code)
+		t.Fatalf("standalone /readyz = %d, want 200", liveRec.Code)
 	}
 	if got := live.telemetry.snapshot().readiness[readinessReady][readinessReasonNone]; got != 1 {
 		t.Errorf("live-core readiness = %v, want one ready/none verdict", live.telemetry.snapshot().readiness)

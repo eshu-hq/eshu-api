@@ -40,7 +40,7 @@ func newLibraryPanicFixture(t *testing.T, lib http.Handler, apply ...func(*Serve
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans), sdktrace.WithoutPanicRecording())
 	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
 
-	srv := NewServer(core.srv.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithSurfaceInventoryCompute(true).
 		WithSurfaceInventoryLibrary(lib).
@@ -355,7 +355,7 @@ func TestLibraryPanicChildSpanUnderOtelSDKRecordsZeroPanicValue(t *testing.T) {
 
 			var logs bytes.Buffer
 			tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-			core := newCountingCore(t)
+			_ = newCountingCore(t)
 
 			lib := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_, child := p.TracerProvider().Tracer("child-lib").Start(r.Context(), "child-work")
@@ -367,7 +367,7 @@ func TestLibraryPanicChildSpanUnderOtelSDKRecordsZeroPanicValue(t *testing.T) {
 				panic(errors.New("child panic: " + panicSecret))
 			})
 
-			h := NewServer(core.srv.URL, skeletonTestKey).
+			h := NewServer(skeletonTestKey).
 				WithTelemetry(tel).
 				WithSurfaceInventoryCompute(true).
 				WithSurfaceInventoryLibrary(lib).

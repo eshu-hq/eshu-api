@@ -57,7 +57,7 @@ func statusReaderEnv(extra map[string]string) func(string) string {
 func newTestStatusReaderRuntime(t *testing.T, getenv func(string) string) (*statusReaderRuntime, *boot, *bytes.Buffer, *statusProbeCalls, *atomic.Int32) {
 	t.Helper()
 	log, buf := bootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newStatusReaderRuntime(b, srv, getenv, log)
 	calls := &statusProbeCalls{report: statusread.Report{Verdict: statusread.VerdictCompatible}}
@@ -87,7 +87,7 @@ func statusFakePool(t *testing.T, maxConns int) *sql.DB {
 func TestStatusReaderRuntimeDefaultsNilLog(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newStatusReaderRuntime(b, srv, statusReaderEnv(nil), nil)
 	if rt.log == nil {
@@ -444,8 +444,8 @@ func TestApplyStatusComputeChainedSeamLegs(t *testing.T) {
 
 	t.Run("nil log wires", func(t *testing.T) {
 		t.Parallel()
-		core, hits := countingCore(t)
-		srv := api.NewServer(core.URL, "key")
+		_, hits := countingCore(t)
+		srv := api.NewServer("key")
 		env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
 		if err := applyStatusComputeChained(srv, env, "key", missingStatusSource(t), nil, nil, nil); err != nil {
 			t.Fatalf("ON nil log: err = %v, want nil", err)
@@ -457,7 +457,7 @@ func TestApplyStatusComputeChainedSeamLegs(t *testing.T) {
 
 	t.Run("broken scoped registry refuses", func(t *testing.T) {
 		t.Parallel()
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		env := bootEnv(map[string]string{
 			api.StatusComputeEnvVar: "1", scopedTokensFileEnv: "/nonexistent/scoped-tokens.json",
 		})
@@ -476,10 +476,10 @@ func TestApplyStatusComputeChainedSeamLegs(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			core, hits := countingCore(t)
+			_, hits := countingCore(t)
 			var logBuf bytes.Buffer
 			log := slog.New(slog.NewTextHandler(&logBuf, nil))
-			srv := api.NewServer(core.URL, "key")
+			srv := api.NewServer("key")
 			env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
 			if err := applyStatusComputeChained(srv, env, "key", tc.source, nil, nil, log); err != nil {
 				t.Fatalf("ON degenerate source: err = %v, want nil", err)

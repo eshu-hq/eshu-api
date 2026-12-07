@@ -79,7 +79,7 @@ func deltaUnionTestReport() apilibadmin.DeltaUnionCompletenessReport {
 // deltaUnionServer builds a server with the lane ON over store, a live
 // stub core, and a counting transport, returning the production
 // handler.
-func deltaUnionServer(t *testing.T, store apilibadmin.DeltaUnionStore, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func deltaUnionServer(t *testing.T, store apilibadmin.DeltaUnionStore, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -89,12 +89,11 @@ func deltaUnionServer(t *testing.T, store apilibadmin.DeltaUnionStore, tel *Tele
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithDeltaUnionCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithDeltaUnionCompute(true)
 	if store != nil {
 		srv.WithDeltaUnionStore(store, 0)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // serveDeltaUnion sends one shared-key GET with the given Accept.

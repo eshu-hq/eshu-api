@@ -33,17 +33,14 @@ func TestSupplyChainImpactOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv, handler, core, counter := advisoryServer(t, library, true, nil)
+	srv, handler, core := advisoryServer(t, library, true, nil)
 	srv.WithSupplyChainCompute(false)
 	for _, target := range impactTargets {
 		before := core.hits
 		rec := serveScanner(handler, target, "")
-		if rec.Code != http.StatusOK || rec.Body.String() != core.body || core.hits != before+1 {
-			t.Errorf("OFF %s = %d %q (core hits +%d), want the relayed core 200", target, rec.Code, rec.Body.String(), core.hits-before)
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
+			t.Errorf("OFF %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
 		}
-	}
-	if library.callCount() != 0 || counter.Calls() != len(impactTargets) {
-		t.Fatalf("OFF: library calls %d, counter %d; want 0 and %d", library.callCount(), counter.Calls(), len(impactTargets))
 	}
 	srv.WithSupplyChainCompute(true)
 	for _, target := range impactTargets {
@@ -55,8 +52,8 @@ func TestSupplyChainImpactOffRollbackRelaysByteForByte(t *testing.T) {
 	srv.WithSupplyChainCompute(false)
 	for _, target := range impactTargets {
 		before := core.hits
-		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusOK || rec.Body.String() != core.body || core.hits != before+1 {
-			t.Errorf("rollback %s = %d %q (core hits +%d), want the OFF answer again", target, rec.Code, rec.Body.String(), core.hits-before)
+		if rec := serveScanner(handler, target, ""); rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) || core.hits != before {
+			t.Errorf("rollback %s = %d %q (core hits +%d), want fail-closed local 503", target, rec.Code, rec.Body.String(), core.hits-before)
 		}
 	}
 }
@@ -68,7 +65,7 @@ func TestSupplyChainImpactOnRoutingAndZeroCore(t *testing.T) {
 
 	tel := NewTelemetry(nil)
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, counter := advisoryServer(t, library, true, tel)
+	_, handler, core := advisoryServer(t, library, true, tel)
 	targets := []string{
 		"/api/v0/supply-chain/impact/explain",
 		"/api/v1/supply-chain/impact/explain",
@@ -96,7 +93,6 @@ func TestSupplyChainImpactOnRoutingAndZeroCore(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "supply-chain impact ON success")
 	if library.callCount() != int64(len(targets)) {
 		t.Errorf("library calls = %d, want %d", library.callCount(), len(targets))
 	}
@@ -117,7 +113,7 @@ func TestSupplyChainImpactOnNoStoreAnswersLocal503(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, counter := advisoryServer(t, library, false, nil)
+	_, handler, core := advisoryServer(t, library, false, nil)
 	for _, target := range impactTargets {
 		for _, accept := range []string{"", EnvelopeMIME} {
 			rec := serveScanner(handler, target, accept)
@@ -145,7 +141,6 @@ func TestSupplyChainImpactOnNoStoreAnswersLocal503(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "supply-chain impact ON no store")
 	if rec := serveScanner(handler, scannerContractTarget, ""); rec.Code != http.StatusOK || rec.Body.String() != library.body {
 		t.Errorf("scanner with no store = %d %q, want the local 200", rec.Code, rec.Body.String())
 	}
@@ -160,7 +155,7 @@ func TestSupplyChainImpactOnNoStoreAnswersLocal503(t *testing.T) {
 func TestSupplyChainImpactOnUnconfiguredLibrary503(t *testing.T) {
 	t.Parallel()
 
-	_, handler, core, counter := advisoryServer(t, nil, true, nil)
+	_, handler, core := advisoryServer(t, nil, true, nil)
 	for _, target := range impactTargets {
 		rec := serveScanner(handler, target, "")
 		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
@@ -173,7 +168,6 @@ func TestSupplyChainImpactOnUnconfiguredLibrary503(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0 (never relay)", core.hits)
 	}
-	counter.AssertZero(t, "supply-chain impact ON unconfigured")
 }
 
 // TestSupplyChainImpactOnGateMatrix pins the untouched D6 gate on
@@ -182,7 +176,7 @@ func TestSupplyChainImpactOnGateMatrix(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	_, handler, core, _ := advisoryServer(t, library, true, nil)
+	_, handler, core := advisoryServer(t, library, true, nil)
 	for _, target := range impactTargets {
 		for _, header := range []map[string]string{
 			{"Authorization": "Bearer [REDACTED]"},
@@ -195,8 +189,8 @@ func TestSupplyChainImpactOnGateMatrix(t *testing.T) {
 			rec := httptest.NewRecorder()
 			before := core.hits
 			handler.ServeHTTP(rec, req)
-			if core.hits != before+1 || rec.Body.String() != core.body {
-				t.Errorf("%s %v: core hits +%d body %q, want an explicit relay", target, header, core.hits-before, rec.Body.String())
+			if rec.Code != http.StatusUnauthorized || core.hits != before {
+				t.Errorf("foreign %s %v: %d with core hits +%d, want fail-closed 401 (hits==0)", target, header, rec.Code, core.hits-before)
 			}
 		}
 		for _, cookie := range []string{"", "theme=dark"} {
@@ -224,7 +218,7 @@ func TestSupplyChainImpactOnDenyBranchShapePinned(t *testing.T) {
 
 	library := &countingLibrary{body: `{"local":true}`}
 	tel := NewTelemetry(nil)
-	srv := NewServer("http://core.invalid", skeletonTestKey).WithTelemetry(tel).
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).
 		WithSupplyChainCompute(true).WithSupplyChainStoreReady(true).WithSupplyChainLibrary(library)
 	for _, accept := range []string{EnvelopeMIME, "application/json"} {
 		req := authedRequest(http.MethodGet, "/api/v0/supply-chain/impact/findings")
@@ -251,16 +245,16 @@ func TestSupplyChainImpactOnUnconfiguredOriginFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	library := &countingLibrary{body: `{"local":true}`}
-	srv := NewServer("", skeletonTestKey).WithSupplyChainCompute(true).
+	srv := NewServer(skeletonTestKey).WithSupplyChainCompute(true).
 		WithSupplyChainStoreReady(true).WithSupplyChainLibrary(library)
 	for _, target := range impactTargets {
 		rec := serveScanner(srv.Handler(DefaultV0Sunset), target, "")
-		if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
-			t.Errorf("%s: status = %d Retry-After %q, want the permanent 503", target, rec.Code, rec.Header().Get("Retry-After"))
+		if rec.Code != http.StatusOK || rec.Body.String() != library.body {
+			t.Errorf("%s: status = %d %q, want local 200 without core origin", target, rec.Code, rec.Body.String())
 		}
 	}
-	if library.callCount() != 0 {
-		t.Errorf("library calls = %d, want 0", library.callCount())
+	if library.callCount() != int64(len(impactTargets)) {
+		t.Errorf("library calls = %d, want %d", library.callCount(), len(impactTargets))
 	}
 }
 
@@ -270,7 +264,7 @@ func TestSupplyChainImpactOnRealLibraryNoStoreNever500s(t *testing.T) {
 	t.Parallel()
 
 	library := supplyChainLibraryMux(t)
-	_, handler, core, counter := advisoryServer(t, library, false, nil)
+	_, handler, core := advisoryServer(t, library, false, nil)
 	for _, target := range []string{
 		"/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0001",
 		"/api/v0/supply-chain/impact/findings/count?cve_id=CVE-2024-0001",
@@ -288,7 +282,6 @@ func TestSupplyChainImpactOnRealLibraryNoStoreNever500s(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "supply-chain impact real library no store")
 }
 
 // TestZeroCore_SupplyChainImpactClaim is the static half of the

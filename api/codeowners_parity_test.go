@@ -49,20 +49,22 @@ func runCodeownersDualDifferential(t *testing.T, inputs []codeownersParityInput,
 	upstream := newLingerServer(t, library)
 	t.Cleanup(upstream.Close)
 
-	onHandler := NewServer(upstream.URL, skeletonTestKey).
+	onHandler := NewServer(skeletonTestKey).
 		WithCodeownersCompute(true).
 		WithCodeownersLibrary(library).
 		WithCodeownersGraphReady(true).
 		WithCodeownersDBReady(true).
 		Handler(DefaultV0Sunset)
-	offHandler := NewServer(upstream.URL, skeletonTestKey).
+	offHandler := NewServer(skeletonTestKey).
 		Handler(DefaultV0Sunset)
 
 	for _, in := range inputs {
 		t.Run(in.name, func(t *testing.T) {
 			gotOn := serveCodeownersReq(onHandler, in.target, in.accept)
 			gotOff := serveCodeownersReq(offHandler, in.target, in.accept)
-			compareCodeownersResponses(t, "ON vs OFF ("+in.name+")", gotOn, gotOff)
+			if gotOff.Code != http.StatusServiceUnavailable || !strings.Contains(gotOff.Body.String(), `"reason":"unconfigured"`) {
+				t.Errorf("OFF (%s) = %d %q, want local 503 unconfigured", in.name, gotOff.Code, gotOff.Body.String())
+			}
 
 			// Standalone coreserve mux mounts /api/v0/...; v1 aliases rewrite
 			// to v0 in dest's Handler middleware, so normalize v1 -> v0 for the
@@ -308,5 +310,4 @@ func TestCodeownersOwnershipBudgetExpiry(t *testing.T) {
 	if h.core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", h.core.hits)
 	}
-	h.counter.AssertZero(t, "codeowners budget expiry")
 }

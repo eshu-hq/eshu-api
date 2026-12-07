@@ -23,6 +23,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -59,8 +60,8 @@ func TestImpactL6ExposureClassifiedParity(t *testing.T) {
 	t.Parallel()
 
 	library := impactBlastMux(t, fakeContentDB(t), testQueryRunner(t, &fakeGraphSessions{}))
-	_, handler, core, counter := impactQuartetServer(t, library)
-	standaloneSrv, _, _, _ := impactBlastServer(t, library)
+	_, handler, core := impactQuartetServer(t, library)
+	standaloneSrv, _, _ := impactBlastServer(t, library)
 	standalone := deprecationHeadersMiddleware(
 		v1PrefixAliasMiddleware(standaloneSrv.instrumented(viaNative, library)), DefaultV0Sunset)
 
@@ -87,20 +88,23 @@ func TestImpactL6ExposureClassifiedParity(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "impact l6 exposure classified parity")
 
 	// OFF-forward leg over the same shaped mux as core origin.
 	coreServer := newLingerServer(t, library)
 	t.Cleanup(coreServer.Close)
-	fwd := NewServer(coreServer.URL, skeletonTestKey).
+	fwd := NewServer(skeletonTestKey).
 		WithImpactLibrary(library).WithImpactGraphReady(true).WithImpactDBReady(true)
 	fwdHandler := fwd.Handler(DefaultV0Sunset)
 	for _, body := range bodies {
+		want := serveBlastIdentical(standalone, impactTraceExposurePathPath, body, "")
 		fwd.WithImpactCompute(false)
-		want := serveBlastIdentical(fwdHandler, impactTraceExposurePathPath, body, "")
+		off := serveBlastIdentical(fwdHandler, impactTraceExposurePathPath, body, "")
+		if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+			t.Errorf("classified/off/%s: status = %d %q, want local 503 unconfigured", body, off.Code, off.Body.String())
+		}
 		fwd.WithImpactCompute(true)
 		got := serveBlastIdentical(fwdHandler, impactTraceExposurePathPath, body, "")
-		assertScannerParity(t, "classified/off-forward/"+body, got, want)
+		assertScannerParity(t, "classified/re-enabled/"+body, got, want)
 	}
 }
 

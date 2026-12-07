@@ -98,18 +98,22 @@ func TestServiceReportFlagOffByteIdenticalAndNeverCallsLibrary(t *testing.T) {
 		w.WriteHeader(http.StatusTeapot)
 	})
 
-	bare := NewServer(core.URL, skeletonTestKey).Handler("")
-	withOff := NewServer(core.URL, skeletonTestKey).
+	bare := NewServer(skeletonTestKey).Handler("")
+	withOff := NewServer(skeletonTestKey).
 		WithServiceReportCompute(false).
 		WithServiceReportLibrary(lib).
 		Handler("")
 
 	const body = `{"dossier":{"service":"checkout"}}`
+	reqBare := g2AuthedReq(http.MethodPost, serviceReportComposePath, body)
+	reqBare.Header.Set("X-Correlation-ID", "service-report-off")
 	recBare := httptest.NewRecorder()
-	bare.ServeHTTP(recBare, g2AuthedReq(http.MethodPost, serviceReportComposePath, body))
+	bare.ServeHTTP(recBare, reqBare)
 
+	reqOff := g2AuthedReq(http.MethodPost, serviceReportComposePath, body)
+	reqOff.Header.Set("X-Correlation-ID", "service-report-off")
 	recOff := httptest.NewRecorder()
-	withOff.ServeHTTP(recOff, g2AuthedReq(http.MethodPost, serviceReportComposePath, body))
+	withOff.ServeHTTP(recOff, reqOff)
 
 	if recOff.Code != recBare.Code || recOff.Body.String() != recBare.Body.String() {
 		t.Fatalf("flag-off diverged:\ngot:  %d %s\nwant: %d %s",
@@ -133,7 +137,7 @@ func TestServiceReportFlagOnSharedKeyZeroCoreAndForeignRelay(t *testing.T) {
 	})
 
 	tel := NewTelemetry(nil)
-	h := NewServer(core.srv.URL, skeletonTestKey).
+	h := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithServiceReportCompute(true).
 		WithServiceReportLibrary(wrappedLib).
@@ -168,20 +172,17 @@ func TestServiceReportFlagOnSharedKeyZeroCoreAndForeignRelay(t *testing.T) {
 		{"eshu_session cookie", "Cookie", "eshu_session=sess-123"},
 		{"__Host-eshu_session cookie", "Cookie", "__Host-eshu_session=host-sess-123"},
 	}
-	for i, tc := range foreignCases {
+	for _, tc := range foreignCases {
 		req := g2UnauthedReq(http.MethodPost, serviceReportComposePath, body)
 		req.Header.Set(tc.header, tc.value)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
-		if rec.Code != http.StatusTeapot {
-			t.Fatalf("foreign %s status = %d, want 418 from relay core", tc.name, rec.Code)
-		}
-		if core.calls.Load() != int64(i+1) {
-			t.Fatalf("foreign %s coreCalls = %d, want %d", tc.name, core.calls.Load(), i+1)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("foreign %s status = %d, want fail-closed 401", tc.name, rec.Code)
 		}
 	}
-	if libHits.Load() != 1 {
-		t.Fatalf("libHits after foreign relay = %d, want 1", libHits.Load())
+	if core.calls.Load() != 0 || libHits.Load() != 1 {
+		t.Fatalf("after foreign reject: coreCalls=%d (want 0), libHits=%d (want 1)", core.calls.Load(), libHits.Load())
 	}
 
 	// 3. Keyless, non-Bearer, junk cookie, and CSRF-only cookie fail closed at 401.
@@ -220,21 +221,24 @@ func TestServiceReportFailClosed503And403Branches(t *testing.T) {
 		t.Fatal("library must not be called when fail-closed precondition fails")
 	})
 
-	// s.core == nil -> permanent local 503 without Retry-After.
-	nilCoreSrv := NewServer("", skeletonTestKey).
+	// Wired standalone server without any core origin invokes library locally.
+	var standaloneHits atomic.Int32
+	standaloneSrv := NewServer(skeletonTestKey).
 		WithServiceReportCompute(true).
-		WithServiceReportLibrary(lib)
-	recNilCore := httptest.NewRecorder()
-	nilCoreSrv.Handler("").ServeHTTP(recNilCore, g2AuthedReq(http.MethodPost, serviceReportComposePath, `{}`))
-	if recNilCore.Code != http.StatusServiceUnavailable || recNilCore.Header().Get("Retry-After") != "" {
-		t.Fatalf("core=nil status=%d Retry-After=%q, want 503 empty Retry-After",
-			recNilCore.Code, recNilCore.Header().Get("Retry-After"))
+		WithServiceReportLibrary(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			standaloneHits.Add(1)
+			w.WriteHeader(http.StatusOK)
+		}))
+	recStandalone := httptest.NewRecorder()
+	standaloneSrv.Handler("").ServeHTTP(recStandalone, g2AuthedReq(http.MethodPost, serviceReportComposePath, `{}`))
+	if recStandalone.Code != http.StatusOK || standaloneHits.Load() != 1 {
+		t.Fatalf("standalone status=%d hits=%d, want 200 and 1", recStandalone.Code, standaloneHits.Load())
 	}
 
 	// library == nil -> local 503 with outcomeLocal503 and no Retry-After.
 	core := newCountingCore(t)
 	tel := NewTelemetry(nil)
-	nilLibSrv := NewServer(core.srv.URL, skeletonTestKey).
+	nilLibSrv := NewServer(skeletonTestKey).
 		WithTelemetry(tel).
 		WithServiceReportCompute(true)
 	recNilLib := httptest.NewRecorder()
@@ -259,7 +263,7 @@ func TestServiceReportFailClosed503And403Branches(t *testing.T) {
 
 	// Unreachable deny branch (allScopes=false) -> 403.
 	denyTel := NewTelemetry(nil)
-	denySrv := NewServer(core.srv.URL, skeletonTestKey).
+	denySrv := NewServer(skeletonTestKey).
 		WithTelemetry(denyTel).
 		WithServiceReportCompute(true).
 		WithServiceReportLibrary(lib)
@@ -290,7 +294,7 @@ func TestServiceReportPathAndMethodConfinement(t *testing.T) {
 		libHits.Add(1)
 		w.WriteHeader(http.StatusOK)
 	})
-	srv := NewServer(core.srv.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithServiceReportCompute(true).
 		WithServiceReportLibrary(lib)
 	h := srv.Handler("")
@@ -314,14 +318,14 @@ func TestServiceReportPathAndMethodConfinement(t *testing.T) {
 		t.Fatalf("direct GET status=%d libHits=%d, want 404 and 0", recWrongMethod.Code, libHits.Load())
 	}
 
-	// Wired HTTP mux: non-POST methods fall through to the generic /api/ relay (0 library hits).
+	// Wired HTTP mux: non-POST methods fail closed locally without touching library.
 	for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodOptions} {
 		before := core.calls.Load()
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, g2AuthedReq(method, serviceReportComposePath, ""))
-		if core.calls.Load() != before+1 || libHits.Load() != 0 {
-			t.Fatalf("wired %s %s coreDelta=%d libHits=%d, want 1 and 0",
-				method, serviceReportComposePath, core.calls.Load()-before, libHits.Load())
+		if rec.Code != http.StatusServiceUnavailable || core.calls.Load() != before || libHits.Load() != 0 {
+			t.Fatalf("wired %s %s status=%d coreDelta=%d libHits=%d, want 503/0/0",
+				method, serviceReportComposePath, rec.Code, core.calls.Load()-before, libHits.Load())
 		}
 	}
 }
@@ -329,8 +333,8 @@ func TestServiceReportPathAndMethodConfinement(t *testing.T) {
 func TestServiceReportLocalOutcomeMeasuresLatencyOn404AndNilLibrary(t *testing.T) {
 	t.Parallel()
 
-	core := newCountingCore(t)
-	srv := NewServer(core.srv.URL, skeletonTestKey).WithServiceReportCompute(true)
+	_ = newCountingCore(t)
+	srv := NewServer(skeletonTestKey).WithServiceReportCompute(true)
 
 	rec404 := &dispatchRecord{via: viaNative}
 	req404 := g2AuthedReq(http.MethodPost, serviceReportComposePath+"/extra", `{}`)
@@ -415,12 +419,12 @@ func TestServiceReportBoundedTimeoutAndPanicContainment(t *testing.T) {
 		})
 		var logs bytes.Buffer
 		tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logs, nil)))
-		core := newCountingCore(t)
+		_ = newCountingCore(t)
 		spans := tracetest.NewSpanRecorder()
 		tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans), sdktrace.WithoutPanicRecording())
 		t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
 
-		h := NewServer(core.srv.URL, skeletonTestKey).
+		h := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
 			WithServiceReportCompute(true).
 			WithServiceReportLibrary(lib).

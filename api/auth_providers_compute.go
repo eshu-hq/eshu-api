@@ -149,12 +149,6 @@ func (s *Server) dispatchLocalOutcome(r *http.Request, outcome string, elapsed t
 
 func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 	entryStart := time.Now()
-	if s.coreMissingForLocal() {
-		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
-		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core origin is not configured; no core routes are served")
-		return
-	}
 	store := s.authProviders
 	if store == nil {
 		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
@@ -174,13 +168,13 @@ func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 			writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-				"eshu-api: core is unavailable")
+				"eshu-api: auth compute backend is unavailable")
 			return
 		}
 		if requireSSO {
 			s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 			writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-				"eshu-api: core is unavailable")
+				"eshu-api: auth compute backend is unavailable")
 			return
 		}
 	}
@@ -195,7 +189,7 @@ func (s *Server) serveProvidersLocal(w http.ResponseWriter, r *http.Request) {
 	if captured.status != http.StatusOK {
 		s.dispatchLocalOutcome(r, outcomeLocal503, time.Since(entryStart))
 		writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,
-			"eshu-api: core is unavailable")
+			"eshu-api: auth compute backend is unavailable")
 		return
 	}
 	s.dispatchLocalOutcome(r, outcomeLocalOK, time.Since(entryStart))

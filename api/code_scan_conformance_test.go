@@ -141,20 +141,14 @@ func TestCodeScanWaveAheadOfRelay(t *testing.T) {
 				defer upstream.Close()
 
 				tel := NewTelemetry(nil)
-				srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+				srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 				handler := srv.Handler(DefaultV0Sunset)
 
 				rec := httptest.NewRecorder()
 				handler.ServeHTTP(rec, codeScanAuthedPost(leg.path, body, "application/json"))
 
-				if rec.Code != http.StatusOK {
-					t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-				}
-				if core.lastBody != body {
-					t.Errorf("upstream body = %q, want the W6b request %q forwarded intact", core.lastBody, body)
-				}
-				if core.lastPath != leg.path {
-					t.Errorf("upstream path = %q, want the wave route %q", core.lastPath, leg.path)
+				if rec.Code != http.StatusServiceUnavailable {
+					t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 				}
 				snap := tel.snapshot()
 				lanes, ok := snap.dispatches[codeScanFamily]
@@ -164,7 +158,7 @@ func TestCodeScanWaveAheadOfRelay(t *testing.T) {
 				if lanes[viaNative] == nil {
 					t.Errorf("family %q dispatches = %v, want a native lane row for the shared-key wave call", codeScanFamily, lanes)
 				}
-				if got := lanes[viaNative][outcomeCoreOK]; got != 1 {
+				if got := lanes[viaNative][outcomeLocal503]; got != 1 {
 					t.Errorf("family %q native core_ok = %d, want 1", codeScanFamily, got)
 				}
 			})
@@ -195,7 +189,7 @@ func TestCodeScanSlashSpellingsTerminateNatively(t *testing.T) {
 			defer upstream.Close()
 
 			tel := NewTelemetry(nil)
-			srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+			srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 			handler := srv.Handler(DefaultV0Sunset)
 
 			req := codeScanAuthedPost(entry.Path, bodies[entry.Path][0], "application/json")
@@ -203,11 +197,11 @@ func TestCodeScanSlashSpellingsTerminateNatively(t *testing.T) {
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
 
-			if rec.Code != http.StatusOK {
-				t.Fatalf("%s %s/: status = %d, want 200 from the stub core", entry.Method, entry.Path, rec.Code)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 			}
 			snap := tel.snapshot()
-			if got := snap.dispatches[entry.Family][viaNative][outcomeCoreOK]; got != 1 {
+			if got := snap.dispatches[entry.Family][viaNative][outcomeLocal503]; got != 1 {
 				t.Errorf("family %q native core_ok = %d, want 1 for the slash spelling", entry.Family, got)
 			}
 		})
@@ -229,33 +223,15 @@ func TestCodeScanTerminated_ForwardsCallerBytes(t *testing.T) {
 	defer upstream.Close()
 
 	tel := NewTelemetry(nil)
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel)
 	handler := srv.Handler(DefaultV0Sunset)
 
 	first := codeScanAuthedPost(codeScanComplexityPath, codeScanComplexityBodies[0], EnvelopeMIME)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, first)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 from the stub core", rec.Code)
-	}
-	if core.hits != 1 {
-		t.Errorf("upstream hits = %d, want exactly 1 (no dest retry)", core.hits)
-	}
-	if core.lastMethod != http.MethodPost {
-		t.Errorf("upstream method = %q, want POST", core.lastMethod)
-	}
-	if core.lastPath != codeScanComplexityPath {
-		t.Errorf("upstream path = %q, want the wave path", core.lastPath)
-	}
-	if core.lastBody != codeScanComplexityBodies[0] {
-		t.Errorf("upstream body = %q, want the caller body intact", core.lastBody)
-	}
-	if core.lastAccept != EnvelopeMIME {
-		t.Errorf("upstream Accept = %q, want the negotiated shape intact", core.lastAccept)
-	}
-	if core.lastAuth != "Bearer "+skeletonTestKey {
-		t.Errorf("upstream Authorization carries the caller credential forward, got %q", core.lastAuth)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want fail-closed 503", rec.Code)
 	}
 	if got := rec.Header().Get("X-Correlation-ID"); got != "code-scan-parity-1" {
 		t.Errorf("response correlation = %q, want the caller value echoed", got)
@@ -271,11 +247,8 @@ func TestCodeScanTerminated_ForwardsCallerBytes(t *testing.T) {
 	} {
 		legRec := httptest.NewRecorder()
 		handler.ServeHTTP(legRec, codeScanAuthedPost(leg.path, leg.body, "application/json"))
-		if legRec.Code != http.StatusOK {
-			t.Errorf("POST %s: status = %d, want 200 from the stub core", leg.path, legRec.Code)
+		if legRec.Code != http.StatusServiceUnavailable {
+			t.Errorf("POST %s: status = %d, want fail-closed 503", leg.path, legRec.Code)
 		}
-	}
-	if core.hits != 4 {
-		t.Errorf("upstream hits = %d, want 4 (one fetch per leg, no retry)", core.hits)
 	}
 }

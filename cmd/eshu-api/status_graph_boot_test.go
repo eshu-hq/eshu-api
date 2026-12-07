@@ -291,7 +291,7 @@ func TestApplyStatusComputeOffNeverAsksGraph(t *testing.T) {
 	t.Parallel()
 
 	graphs := &countingStatusGraphSource{}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{api.StatusComputeEnvVar: ""})
 	if err := applyStatusComputeChained(srv, env, "key", missingStatusSource(t), nil, graphs.source, discardLog()); err != nil {
 		t.Fatalf("OFF: err = %v, want nil", err)
@@ -322,8 +322,8 @@ func TestApplyStatusComputeOnGraphReadyMatrix(t *testing.T) {
 
 			var logBuf bytes.Buffer
 			log := slog.New(slog.NewJSONHandler(&logBuf, nil))
-			core, hits := countingCore(t)
-			srv := api.NewServer(core.URL, "key")
+			_, hits := countingCore(t)
+			srv := api.NewServer("key")
 			env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
 			if err := applyStatusComputeChained(srv, env, "key", missingStatusSource(t), nil, tc.graphs.source, log); err != nil {
 				t.Fatalf("ON: err = %v, want nil", err)
@@ -358,7 +358,7 @@ func TestApplyStatusComputeOnGraphRefusalRefusesBoot(t *testing.T) {
 
 	boom := errors.New("graph config refused")
 	graphs := &countingStatusGraphSource{err: boom}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	env := bootEnv(map[string]string{api.StatusComputeEnvVar: "true"})
 	err := applyStatusComputeChained(srv, env, "key", missingStatusSource(t), nil, graphs.source, discardLog())
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), api.StatusComputeEnvVar) {

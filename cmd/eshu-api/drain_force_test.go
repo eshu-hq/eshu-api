@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"syscall"
 	"testing"
@@ -156,8 +155,6 @@ func TestDrainRealSIGTERM(t *testing.T) {
 	t.Setenv("ESHU_API_ADMIN_READ_DSN", "")
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv("ESHU_API_DELTA_UNION_COMPUTE", "")
-	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
-	t.Cleanup(core.Close)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -174,7 +171,7 @@ func TestDrainRealSIGTERM(t *testing.T) {
 	logs := &syncBuffer{}
 	done := make(chan error, 1)
 	go func() {
-		done <- runWith([]string{"--addr", addr, "--core-base-url", core.URL}, slog.New(slog.NewJSONHandler(logs, nil)), listen)
+		done <- runWith([]string{"--addr", addr}, slog.New(slog.NewJSONHandler(logs, nil)), listen)
 	}()
 
 	client := &http.Client{Timeout: time.Second}

@@ -52,7 +52,7 @@ func TestApplyFindingsLanesOffOpensNothing(t *testing.T) {
 	env := &recordingEnv{vars: map[string]string{findingsread.DSNEnv: findingsReaderDSN}}
 	b := &boot{}
 	graph := newGraphReadRuntime(b, env.get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b.api = srv
 	if err := applyFindingsLanes(b, srv, env.get, "key", graph, &supplyChainChainSource{}, discardLog()); err != nil {
 		t.Fatalf("OFF: err = %v", err)
@@ -86,7 +86,7 @@ func TestApplyFindingsLanesEachFlagOpensTheReader(t *testing.T) {
 			t.Parallel()
 			get := bootEnv(map[string]string{flag: "true"})
 			b := &boot{}
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			b.api = srv
 			var logs bytes.Buffer
 			if err := applyFindingsLanes(b, srv, get, "key", newGraphReadRuntime(b, get), &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
@@ -111,7 +111,7 @@ func TestApplyFindingsComputeNoEnforcementStaysUnmounted(t *testing.T) {
 	get := bootEnv(map[string]string{api.SecretsIAMComputeEnvVar: "1"})
 	src := &countingFindingsSource{}
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "")
+	srv := api.NewServer("")
 	flags := api.FindingsFlagsFromEnv(get)
 	srv.WithFindingsFlags(flags)
 	if err := applyFindingsCompute(srv, get, "", flags, newGraphReadRuntime(&boot{}, get), src.source, nil, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
@@ -132,7 +132,7 @@ func TestApplyFindingsComputeRefusesABrokenScopedRegistry(t *testing.T) {
 
 	get := bootEnv(map[string]string{api.SecretsIAMComputeEnvVar: "1", scopedTokensFileEnv: "/nonexistent/scoped-tokens.json"})
 	flags := api.FindingsFlagsFromEnv(get)
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	err := applyFindingsCompute(srv, get, "key", flags, newGraphReadRuntime(&boot{}, get), (&countingFindingsSource{}).source, &supplyChainChainSource{}, discardLog())
 	if err == nil || !strings.Contains(err.Error(), "scoped-token chain") {
 		t.Fatalf("err = %v, want a refusal naming the scoped-token chain", err)
@@ -148,7 +148,7 @@ func TestApplyFindingsComputeMissingDSNServesLocal503(t *testing.T) {
 
 	get := bootEnv(map[string]string{api.SecretsIAMComputeEnvVar: "1"})
 	b := &boot{}
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b.api = srv
 	var logs bytes.Buffer
 	if err := applyFindingsLanes(b, srv, get, "key", newGraphReadRuntime(b, get), &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
@@ -185,7 +185,7 @@ func TestApplyFindingsComputeReadyReaderWiresDBReady(t *testing.T) {
 			get := bootEnv(map[string]string{api.SecretsIAMComputeEnvVar: "1"})
 			graph := newGraphReadRuntime(&boot{}, get)
 			var logs bytes.Buffer
-			srv := api.NewServer("http://core.invalid", "key")
+			srv := api.NewServer("key")
 			flags := api.FindingsFlagsFromEnv(get)
 			if err := applyFindingsCompute(srv, get, "key", flags, graph, tc.src.source, &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 				t.Fatalf("err = %v", err)
@@ -306,7 +306,7 @@ func TestApplyFindingsComputeAWSRuntimeDriftOpensPGOnlyNoGraph(t *testing.T) {
 	graph := newGraphReadRuntime(b, get)
 	src := &countingFindingsSource{reader: &findingsReader{DB: statusFakePool(t, 2)}}
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	flags := api.FindingsFlagsFromEnv(get)
 	srv.WithFindingsFlags(flags)
 	if err := applyFindingsCompute(srv, get, "key", flags, graph, src.source, &supplyChainChainSource{}, slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
@@ -321,7 +321,7 @@ func TestApplyFindingsComputeAWSRuntimeDriftOpensPGOnlyNoGraph(t *testing.T) {
 
 	// Missing DSN on AWSRuntimeDrift=true alone boots degraded and serves local 503.
 	b2 := &boot{}
-	srv2 := api.NewServer("http://core.invalid", "key")
+	srv2 := api.NewServer("key")
 	b2.api = srv2
 	get2 := bootEnv(map[string]string{api.AWSRuntimeDriftComputeEnvVar: "true"})
 	if err := applyFindingsLanes(b2, srv2, get2, "key", newGraphReadRuntime(b2, get2), &supplyChainChainSource{}, discardLog()); err != nil {

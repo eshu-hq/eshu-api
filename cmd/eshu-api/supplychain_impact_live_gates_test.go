@@ -54,9 +54,7 @@ func impactGateReference(reference http.Handler) []*httptest.ResponseRecorder {
 // force_generic_plan as well as auto.
 func requireImpactGateMatrix(t *testing.T, db *retireLiveDB, reader liveRole, wants []*httptest.ResponseRecorder, gates map[string]string, mode string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, impactWidePoolEnv(db, reader, mode, gates))
+	b, logs := bootRetireLane(t, impactWidePoolEnv(db, reader, mode, gates))
 	if !strings.Contains(logs.String(), `"store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}
@@ -102,8 +100,7 @@ func requireImpactGateInequalities(t *testing.T, db *retireLiveDB, reader liveRo
 	}
 	answers := map[string]map[string]string{}
 	for _, combo := range supplyGateCombos() {
-		core := screamingCore(t)
-		b, logs := bootRetireLane(t, core.URL, impactWidePoolEnv(db, reader, "auto", combo.gates))
+		b, logs := bootRetireLane(t, impactWidePoolEnv(db, reader, "auto", combo.gates))
 		if !strings.Contains(logs.String(), `"store_ready":true`) {
 			t.Fatalf("%s: lane not wired store-ready; logs:\n%s", combo.name, logs.String())
 		}
@@ -116,7 +113,6 @@ func requireImpactGateInequalities(t *testing.T, db *retireLiveDB, reader liveRo
 			}
 			answers[combo.name][probes[i].name] = rec.Body.String()
 		}
-		core.Close()
 	}
 	// Winners axis at each rollup setting.
 	for _, pair := range []struct{ name, on, off string }{
@@ -161,8 +157,7 @@ func requireImpactSuppressionOutcomes(t *testing.T, db *retireLiveDB, reader liv
 	t.Helper()
 	for _, winners := range []string{"false", "true"} {
 		gates := map[string]string{supplyChainRollupGateEnv: "false", supplyChainWinnersGateEnv: winners}
-		core := screamingCore(t)
-		b, _ := bootRetireLane(t, core.URL, impactWidePoolEnv(db, reader, "auto", gates))
+		b, _ := bootRetireLane(t, impactWidePoolEnv(db, reader, "auto", gates))
 		base := "/api/v0/supply-chain/impact/findings?limit=10&profile=comprehensive&repository_id=repo:acme/widgets"
 		served := serveImpactConcurrent(b.handler, []string{
 			base,
@@ -184,7 +179,6 @@ func requireImpactSuppressionOutcomes(t *testing.T, db *retireLiveDB, reader liv
 		if countHidden.Body.String() == countShown.Body.String() {
 			t.Errorf("winners=%s: count identical with and without include_suppressed; suppression proof is vacuous", winners)
 		}
-		core.Close()
 	}
 }
 
@@ -226,21 +220,17 @@ func requireImpactNotReady(t *testing.T, db *retireLiveDB, reader liveRole, owne
 
 	db.exec(t, `INSERT INTO supply_chain_impact_finding_supports_dirty (scope_id) VALUES ('imp-repo') ON CONFLICT (scope_id) DO NOTHING`)
 	reference := supplyReferenceMux(t, ownerDB, gates)
-	core := screamingCore(t)
-	b, _ := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
+	b, _ := bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
 	parityAll(b, reference, []parityCase{
 		{"dirty fence image list", "/api/v0/supply-chain/impact/findings?limit=10&image_ref=ghcr.io/acme/gadgets:1", http.StatusServiceUnavailable},
 		{"dirty fence explain", "/api/v0/supply-chain/impact/explain?finding_id=" + url.QueryEscape("finding:imp-f1"), http.StatusServiceUnavailable},
 		{"dirty fence winners list", "/api/v0/supply-chain/impact/findings?limit=10&cve_id=CVE-2024-0005&profile=comprehensive", http.StatusOK},
 	})
-	core.Close()
 	db.exec(t, `DELETE FROM supply_chain_impact_finding_supports_dirty WHERE scope_id = 'imp-repo'`)
 
 	db.exec(t, `DELETE FROM supply_chain_impact_winners_materialization`)
 	defer db.exec(t, `INSERT INTO supply_chain_impact_winners_materialization (singleton, shard_id, shard_count, materialized_at) VALUES (1, 0, 1, now()) ON CONFLICT (singleton, shard_id) DO UPDATE SET materialized_at = now()`)
-	core = screamingCore(t)
-	defer core.Close()
-	b, _ = bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
+	b, _ = bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
 	parityAll(b, reference, []parityCase{
 		{"no watermark count", "/api/v0/supply-chain/impact/findings/count?cve_id=CVE-2024-0001", http.StatusServiceUnavailable},
 		{"no watermark inventory", "/api/v0/supply-chain/impact/inventory?group_by=severity", http.StatusServiceUnavailable},
@@ -253,9 +243,7 @@ func requireImpactNotReady(t *testing.T, db *retireLiveDB, reader liveRole, owne
 func requireImpactGrantRevoked(t *testing.T, db *retireLiveDB, reader liveRole) {
 	t.Helper()
 	gates := map[string]string{supplyChainRollupGateEnv: "false", supplyChainWinnersGateEnv: "true"}
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
+	b, logs := bootRetireLane(t, supplyLiveEnv(db.roleDSN(reader, "auto"), gates))
 	if !strings.Contains(logs.String(), `"store_ready":true`) {
 		t.Fatalf("lane not wired store-ready; logs:\n%s", logs.String())
 	}

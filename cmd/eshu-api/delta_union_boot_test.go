@@ -120,15 +120,13 @@ func bootServe(srv *api.Server) *httptest.ResponseRecorder {
 func TestApplyDeltaUnionComputeOffReadsOnlyTheFlag(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	env := &recordingEnv{vars: graphEnv(map[string]string{
 		api.DeltaUnionComputeEnvVar: "",
 		"ESHU_API_ADMIN_READ_DSN":   "postgres://shared:5768/x",
 		deltaunionread.DSNEnv:       "postgres://delta:1/x",
 		deltaunionread.MaxConnsEnv:  "5",
 	})}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	var calls atomic.Int32
 	if err := applyDeltaUnionCompute(srv, env.get, fakeDeltaSource(&calls, nil, 0, nil, nil), newGraphReadRuntime(&boot{}, env.get), slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("OFF: err = %v, want no error", err)
@@ -154,7 +152,7 @@ func TestApplyDeltaUnionComputeRefusesInvalidGraphConfig(t *testing.T) {
 		"system db":      {graphread.EnvDatabase: "system"},
 		"oversized pool": {graphread.EnvMaxConns: "9"},
 	} {
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		get := bootEnv(graphEnv(extra))
 		err := applyDeltaUnionCompute(srv, get, fakeDeltaSource(nil, adminread.NewStoreFromPool(emptyDeltaPool{}), 3, nil, nil), newGraphReadRuntime(&boot{}, get), slog.New(slog.NewTextHandler(io.Discard, nil)))
 		if err == nil || strings.Contains(err.Error(), "pw") {
@@ -186,9 +184,8 @@ func TestApplyDeltaUnionComputeMissingHalfStaysUnconfigured(t *testing.T) {
 			fakeDeltaSource(nil, nil, 0, []string{"reader pool (" + deltaunionread.DSNEnv + ")"}, nil), deltaunionread.DSNEnv,
 		},
 	} {
-		core := screamingCore(t)
 		var logs bytes.Buffer
-		srv := api.NewServer(core.URL, "key")
+		srv := api.NewServer("key")
 		get := bootEnv(tc.vars)
 		if err := applyDeltaUnionCompute(srv, get, tc.source, newGraphReadRuntime(&boot{}, get), slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 			t.Fatalf("%s: err = %v, want a boot with no runner opened", tc.name, err)
@@ -200,7 +197,6 @@ func TestApplyDeltaUnionComputeMissingHalfStaysUnconfigured(t *testing.T) {
 		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"status":"unavailable"`) {
 			t.Errorf("%s: %d %s, want the unconfigured 503", tc.name, rec.Code, rec.Body.String())
 		}
-		core.Close()
 	}
 }
 
@@ -211,10 +207,8 @@ func TestApplyDeltaUnionComputeMissingHalfStaysUnconfigured(t *testing.T) {
 func TestApplyDeltaUnionComputeNeverRepinsTheSharedReader(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	env := &recordingEnv{vars: graphEnv(map[string]string{"ESHU_API_ADMIN_READ_DSN": "postgres://shared:1/db"})}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	var calls atomic.Int32
 	missing := []string{"reader pool (" + deltaunionread.DSNEnv + ")"}
 	if err := applyDeltaUnionCompute(srv, env.get, fakeDeltaSource(&calls, nil, 0, missing, nil), newGraphReadRuntime(&boot{}, env.get), slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
@@ -239,10 +233,8 @@ func TestApplyDeltaUnionComputeNeverRepinsTheSharedReader(t *testing.T) {
 func TestApplyDeltaUnionComputeWiresTheDedicatedStore(t *testing.T) {
 	t.Parallel()
 
-	core := screamingCore(t)
-	defer core.Close()
 	env := &recordingEnv{vars: graphEnv(nil)}
-	srv := api.NewServer(core.URL, "key")
+	srv := api.NewServer("key")
 	store := adminread.NewStoreFromPool(emptyDeltaPool{})
 	graph := newGraphReadRuntime(&boot{}, env.get)
 	err := applyDeltaUnionCompute(srv, env.get, fakeDeltaSource(nil, store, 3, nil, nil), graph, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -280,7 +272,7 @@ func TestApplyDeltaUnionComputeRefusals(t *testing.T) {
 			graphEnv(map[string]string{graphread.EnvMaxConns: "1"}), "admission",
 		},
 	} {
-		srv := api.NewServer("http://core.invalid", "key")
+		srv := api.NewServer("key")
 		get := bootEnv(tc.vars)
 		err := applyDeltaUnionCompute(srv, get, tc.source, newGraphReadRuntime(&boot{}, get), discard)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -296,7 +288,7 @@ func TestApplyDeltaUnionComputeRefusesWithoutSource(t *testing.T) {
 	t.Parallel()
 
 	var logs bytes.Buffer
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	get := bootEnv(graphEnv(nil))
 	if err := applyDeltaUnionCompute(srv, get, nil, newGraphReadRuntime(&boot{}, get), slog.New(slog.NewJSONHandler(&logs, nil))); err != nil {
 		t.Fatalf("err = %v, want a boot with no runner opened", err)
@@ -311,7 +303,7 @@ func TestApplyDeltaUnionComputeNilLogger(t *testing.T) {
 	t.Parallel()
 
 	get := bootEnv(map[string]string{api.DeltaUnionComputeEnvVar: "1"})
-	if err := applyDeltaUnionCompute(api.NewServer("http://c", "k"), get, nil, newGraphReadRuntime(&boot{}, get), nil); err != nil {
+	if err := applyDeltaUnionCompute(api.NewServer("k"), get, nil, newGraphReadRuntime(&boot{}, get), nil); err != nil {
 		t.Errorf("nil logger: err = %v", err)
 	}
 }
@@ -325,7 +317,7 @@ func TestHandlerDeltaUnionOnWithoutReaderBoots(t *testing.T) {
 	t.Setenv(deltaunionread.DSNEnv, "")
 	t.Setenv(deltaunionread.MaxConnsEnv, "")
 	t.Setenv(graphread.EnvURI, "")
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if _, err := testHandler(t, srv); err != nil {
 		t.Fatalf("build() = %v, want a boot", err)
 	}
@@ -341,7 +333,7 @@ func TestBuildRefusesInvalidDeltaUnionReaderConfiguration(t *testing.T) {
 	t.Setenv(deltaunionread.DSNEnv, "")
 	t.Setenv(deltaunionread.MaxConnsEnv, "4")
 	t.Setenv(graphread.EnvURI, "")
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	_, err := srv.build()
 	if err == nil || !strings.Contains(err.Error(), deltaunionread.MaxConnsEnv) {
 		t.Fatalf("build() = %v, want the dedicated reader configuration refusal", err)
@@ -362,7 +354,7 @@ func TestBuildRefusesDeltaUnionPrimaryLineOverflow(t *testing.T) {
 	t.Setenv(graphread.EnvUsername, "reader")
 	t.Setenv(graphread.EnvPassword, "pw")
 	t.Setenv(graphread.EnvDatabase, "neo4j")
-	srv := newServer("https://core:8443", "key", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := newServer("key", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	_, err := srv.build()
 	if err == nil || !strings.Contains(err.Error(), "primary-line pool budget") {
 		t.Fatalf("build() = %v, want the primary-line refusal", err)

@@ -56,7 +56,7 @@ func codeFlowReachingDefScriptedHandler(t *testing.T, queryErr error) (http.Hand
 // codeFlowReachingDefServer builds a server with the reaching-def
 // lane ON over handler, a live stub core, and a counting transport.
 // A nil handler leaves the lane unconfigured.
-func codeFlowReachingDefServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func codeFlowReachingDefServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -66,12 +66,11 @@ func codeFlowReachingDefServer(t *testing.T, handler http.Handler, tel *Telemetr
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeFlowReachingDefCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeFlowReachingDefCompute(true)
 	if handler != nil {
 		srv.WithCodeFlowReachingDefHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // codeFlowReachingDefReferenceAnswer is what the pinned coreserve
@@ -145,7 +144,7 @@ func TestCodeFlowReachingDefOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeFlowReachingDefScriptedHandler(t, nil)
-	_, production, core, counter := codeFlowReachingDefServer(t, handler, nil)
+	_, production, core := codeFlowReachingDefServer(t, handler, nil)
 	for _, tc := range []struct {
 		target, accept string
 	}{
@@ -169,7 +168,6 @@ func TestCodeFlowReachingDefOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "reaching-def ON success")
 
 	slash := serveCodeFlowCfg(production, codeFlowReachingDefPath+"/", codeFlowCfgCanonicalBody, "")
 	if slash.Code != http.StatusNotFound {
@@ -184,25 +182,22 @@ func TestCodeFlowReachingDefOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeFlowReachingDefScriptedHandler(t, nil)
-	srv, production, core, counter := codeFlowReachingDefServer(t, handler, nil)
+	srv, production, core := codeFlowReachingDefServer(t, handler, nil)
 	srv.WithCodeFlowReachingDefCompute(false)
 
 	off := serveCodeFlowCfg(production, codeFlowReachingDefPath, codeFlowParityBody, "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || db.queries.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, statements %d; want 1, 1, 0", core.hits, counter.Calls(), db.queries.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeFlowReachingDefCompute(true)
-	if on := serveCodeFlowCfg(production, codeFlowReachingDefPath, codeFlowCfgCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveCodeFlowCfg(production, codeFlowReachingDefPath, codeFlowCfgCanonicalBody, ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeFlowReachingDefCompute(false)
 	back := serveCodeFlowCfg(production, codeFlowReachingDefPath, codeFlowParityBody, "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || db.queries.Load() != 1 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || db.queries.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, statements %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, db.queries.Load())
 	}
 }
@@ -214,7 +209,7 @@ func TestCodeFlowReachingDefOffRollbackRelaysByteForByte(t *testing.T) {
 func TestCodeFlowReachingDefOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := codeFlowReachingDefServer(t, nil, nil)
+	_, production, core := codeFlowReachingDefServer(t, nil, nil)
 	rec := serveCodeFlowCfg(production, codeFlowReachingDefPath, codeFlowCfgCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -224,7 +219,7 @@ func TestCodeFlowReachingDefOnUnconfiguredFailsClosed(t *testing.T) {
 	}
 
 	nilHandler := codeFlowReachingDefHandler(t, nil)
-	_, production, core, _ = codeFlowReachingDefServer(t, nilHandler, nil)
+	_, production, core = codeFlowReachingDefServer(t, nilHandler, nil)
 	rec = serveCodeFlowCfg(production, codeFlowReachingDefPath, codeFlowCfgCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"code-flow store is unavailable"`) || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("nil reader = %d %q Retry-After %q, want core's permanent 503", rec.Code, rec.Body.String(), rec.Header().Get("Retry-After"))
@@ -251,14 +246,13 @@ func TestCodeFlowReachingDefProofRead(t *testing.T) {
 		t.Fatalf("MountCodeFlowReachingDef: %v", err)
 	}
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithCodeFlowReachingDefCompute(true).
 		WithCodeFlowReachingDefHandler(mux)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "reaching-def local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeFlowReachingDefPath, Credential: "valid", Body: codeFlowCfgCanonicalBody}},
@@ -289,7 +283,7 @@ func TestCodeFlowReachingDefOnCoreOrder(t *testing.T) {
 		{"name selector", `{"repo_id":"my-repo"}`},
 	} {
 		handler, db := codeFlowReachingDefScriptedHandler(t, nil)
-		_, production, core, counter := codeFlowReachingDefServer(t, handler, nil)
+		_, production, core := codeFlowReachingDefServer(t, handler, nil)
 		want := codeFlowReachingDefReferenceAnswer(t, tc.body, "", nil)
 		rec := serveCodeFlowCfg(production, codeFlowReachingDefPath, tc.body, "")
 		if rec.Code != http.StatusBadRequest || rec.Body.String() != want.Body.String() {
@@ -301,7 +295,6 @@ func TestCodeFlowReachingDefOnCoreOrder(t *testing.T) {
 		if db.queries.Load() != 0 || core.hits != 0 {
 			t.Errorf("%s: statements %d core hits %d, want 0 and 0", tc.name, db.queries.Load(), core.hits)
 		}
-		counter.AssertZero(t, tc.name)
 	}
 }
 
@@ -317,7 +310,7 @@ func TestCodeFlowReachingDefBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeFlowReachingDefServer(t, silent, tel)
+	srv, _, core := codeFlowReachingDefServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeFlowCfgRequest(codeFlowReachingDefPath, codeFlowCfgCanonicalBody, "").WithContext(ctx)
@@ -351,7 +344,7 @@ func TestCodeFlowReachingDefBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeFlowReachingDefUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := codeFlowReachingDefServer(t, nil, nil)
+	_, production, _ := codeFlowReachingDefServer(t, nil, nil)
 	rec := serveCodeFlowCfg(production, codeFlowReachingDefPath, codeFlowCfgCanonicalBody, "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -373,7 +366,7 @@ func TestCodeFlowReachingDefDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	handler, db := codeFlowReachingDefScriptedHandler(t, nil)
-	srv, _, core, _ := codeFlowReachingDefServer(t, handler, nil)
+	srv, _, core := codeFlowReachingDefServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeFlowReachingDefLocalAs(rec, codeFlowCfgRequest(codeFlowReachingDefPath, codeFlowCfgCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeFlowFamilyDenyMessage) {

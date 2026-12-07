@@ -213,7 +213,7 @@ func TestComponentExtensionsDifferentialParity(t *testing.T) {
 
 			refMux := newRefCompextMux(t, mode.home)
 			localMux := newRefCompextMux(t, mode.home)
-			h := NewServer(upstream.URL, skeletonTestKey).
+			h := NewServer(skeletonTestKey).
 				WithComponentExtensionsCompute(true).
 				WithComponentExtensionsLibrary(localMux).
 				Handler(DefaultV0Sunset)

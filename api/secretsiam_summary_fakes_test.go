@@ -207,9 +207,9 @@ func secretsIAMSummaryMux(t testing.TB, db *secretsIAMFakeDB, graph *secretsIAMG
 // secretsIAMSummaryServer builds a dest server with the secrets/IAM
 // flag ON over library with explicit readiness for each store, a live
 // stub core, and a counting transport.
-func secretsIAMSummaryServer(t testing.TB, library http.Handler, dbReady, graphReady bool) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func secretsIAMSummaryServer(t testing.TB, library http.Handler, dbReady, graphReady bool) (*Server, http.Handler, *stubCore) {
 	t.Helper()
-	srv, handler, core, counter := secretsIAMServer(t, library, dbReady)
+	srv, handler, core := secretsIAMServer(t, library, dbReady)
 	srv.WithFindingsGraphReady(graphReady)
-	return srv, handler, core, counter
+	return srv, handler, core
 }

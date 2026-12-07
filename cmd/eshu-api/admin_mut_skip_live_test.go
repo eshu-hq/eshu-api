@@ -102,12 +102,12 @@ func TestAdminMutationSkipLive(t *testing.T) {
 		seed := skipSeed(t, db, "off", 0)
 		env := skipLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
 		env[skipFlag] = ""
-		b, _ := bootRetireLane(t, core.URL, env)
+		b, _ := bootRetireLane(t, env)
 		if b.adminMutation != nil {
 			t.Fatal("flag off opened the lane pools")
 		}
-		if a := skipPost(b.handler, skipPath, skipRequest(seed.scope)); a.code != http.StatusOK || a.raw != `{"status":"skipped","skipped_count":0}` || coreHits.Load() != 1 {
-			t.Fatalf("OFF = %d %s with core hits %d, want the core forward", a.code, a.raw, coreHits.Load())
+		if a := skipPost(b.handler, skipPath, skipRequest(seed.scope)); a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, "unconfigured") || coreHits.Load() != 0 {
+			t.Fatalf("OFF = %d %s with core hits %d, want fail-closed 503 unconfigured / 0 core hits", a.code, a.raw, coreHits.Load())
 		}
 		if got := skipStatus(t, db, seed.failedRed); got != "failed" || skipLedgerCount(t, db, "off-key") != 0 {
 			t.Fatalf("OFF touched the database: status %q", got)
@@ -123,9 +123,7 @@ func TestAdminMutationSkipLive(t *testing.T) {
 // every answer of the route through the real handler chain.
 func requireSkipLaneServes(t *testing.T, db *retireLiveDB, writer, audit liveRole, mode, prefix string) {
 	t.Helper()
-	core := screamingCore(t)
-	defer core.Close()
-	b, logs := bootRetireLane(t, core.URL, skipLaneEnv(db.roleDSN(writer, mode), db.roleDSN(audit, mode)))
+	b, logs := bootRetireLane(t, skipLaneEnv(db.roleDSN(writer, mode), db.roleDSN(audit, mode)))
 	if !strings.Contains(logs.String(), `"msg":"admin mutation lane wired","operation":"skip"`) {
 		t.Fatalf("lane not wired; logs:\n%s", logs.String())
 	}

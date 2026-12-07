@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-func freshnessLocalServer(t *testing.T, library http.Handler, dbReady bool) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func freshnessLocalServer(t *testing.T, library http.Handler, dbReady bool) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -36,12 +36,11 @@ func freshnessLocalServer(t *testing.T, library http.Handler, dbReady bool) (*Se
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
 
-	srv := NewServer(upstream.URL, skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithFreshnessCompute(true).
 		WithFreshnessComputeLibrary(library).
 		WithFreshnessDBReady(dbReady)
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 func freshnessServe(handler http.Handler, method, target string, headers map[string]string) *httptest.ResponseRecorder {
@@ -118,34 +117,28 @@ func TestFreshnessComputeFlagAndBudget(t *testing.T) {
 func TestFreshnessComputeReadinessFailClosed(t *testing.T) {
 	t.Parallel()
 
-	t.Run("core nil", func(t *testing.T) {
+	t.Run("standalone serves without core origin", func(t *testing.T) {
 		t.Parallel()
 		lib := &countingLibrary{body: `{"local":true}`}
 		tel := NewTelemetry(nil)
-		srv := NewServer("", skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithTelemetry(tel).
 			WithFreshnessCompute(true).
 			WithFreshnessComputeLibrary(lib).
 			WithFreshnessDBReady(true)
 		rec := freshnessServe(srv.Handler(DefaultV0Sunset), http.MethodGet, freshnessGenerationsPath, nil)
-		if rec.Code != http.StatusServiceUnavailable {
-			t.Fatalf("status = %d %q, want 503", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusOK || lib.callCount() != 1 {
+			t.Fatalf("status = %d %q lib=%d, want 200/1", rec.Code, rec.Body.String(), lib.callCount())
 		}
-		if rec.Header().Get("Retry-After") != "" {
-			t.Errorf("Retry-After = %q, want empty", rec.Header().Get("Retry-After"))
-		}
-		if lib.callCount() != 0 {
-			t.Errorf("library calls = %d, want 0", lib.callCount())
-		}
-		if got := tel.snapshot().dispatches["freshness"][viaNative][outcomeLocal503]; got != 1 {
-			t.Errorf("outcomeLocal503 = %d, want 1", got)
+		if got := tel.snapshot().dispatches["freshness"][viaNative][outcomeLocalOK]; got != 1 {
+			t.Errorf("outcomeLocalOK = %d, want 1", got)
 		}
 	})
 
 	t.Run("library nil", func(t *testing.T) {
 		t.Parallel()
 		tel := NewTelemetry(nil)
-		srv, handler, core, counter := freshnessLocalServer(t, nil, true)
+		srv, handler, core := freshnessLocalServer(t, nil, true)
 		srv.WithTelemetry(tel)
 		for _, path := range []string{
 			freshnessChangedSincePath,
@@ -164,7 +157,6 @@ func TestFreshnessComputeReadinessFailClosed(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "freshness nil library")
 		if got := tel.snapshot().dispatches["freshness"][viaNative][outcomeLocal503]; got != 4 {
 			t.Errorf("outcomeLocal503 = %d, want 4", got)
 		}
@@ -184,7 +176,7 @@ func TestFreshnessComputeReadinessFailClosed(t *testing.T) {
 		} {
 			lib := &countingLibrary{body: `{"local":true}`}
 			tel := NewTelemetry(nil)
-			srv, handler, core, counter := freshnessLocalServer(t, lib, false)
+			srv, handler, core := freshnessLocalServer(t, lib, false)
 			srv.WithTelemetry(tel)
 			rec := freshnessServe(handler, http.MethodGet, path, nil)
 			if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "freshness compute is not configured") {
@@ -196,7 +188,6 @@ func TestFreshnessComputeReadinessFailClosed(t *testing.T) {
 			if lib.callCount() != 0 || core.hits != 0 {
 				t.Errorf("%s: lib=%d core=%d, want 0 and 0", path, lib.callCount(), core.hits)
 			}
-			counter.AssertZero(t, "freshness !dbReady "+path)
 		}
 	})
 
@@ -204,7 +195,7 @@ func TestFreshnessComputeReadinessFailClosed(t *testing.T) {
 		t.Parallel()
 		lib := &countingLibrary{body: `{"local":true}`}
 		tel := NewTelemetry(nil)
-		srv, _, core, counter := freshnessLocalServer(t, lib, true)
+		srv, _, core := freshnessLocalServer(t, lib, true)
 		srv.WithTelemetry(tel)
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, freshnessChangedSincePath, nil)
@@ -216,7 +207,6 @@ func TestFreshnessComputeReadinessFailClosed(t *testing.T) {
 		if lib.callCount() != 0 || core.hits != 0 {
 			t.Errorf("lib=%d core=%d, want 0 and 0", lib.callCount(), core.hits)
 		}
-		counter.AssertZero(t, "freshness deny")
 		snap := tel.snapshot()
 		if snap.authorizer["freshness"][decisionDeny] != 1 || snap.dispatches["freshness"][viaNative][outcomeDenied] != 1 {
 			t.Errorf("telemetry deny=%d outcomeDenied=%d, want 1 and 1",
@@ -230,7 +220,7 @@ func TestFreshnessComputeReadinessFailClosed(t *testing.T) {
 			<-r.Context().Done()
 		})
 		tel := NewTelemetry(nil)
-		srv, handler, core, counter := freshnessLocalServer(t, blocking, true)
+		srv, handler, core := freshnessLocalServer(t, blocking, true)
 		srv.WithTelemetry(tel).WithFreshnessBudget(15 * time.Millisecond)
 		rec := freshnessServe(handler, http.MethodGet, freshnessGenerationsPath, nil)
 		if rec.Code != http.StatusServiceUnavailable {
@@ -248,7 +238,6 @@ func TestFreshnessComputeReadinessFailClosed(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("core hits = %d, want 0", core.hits)
 		}
-		counter.AssertZero(t, "freshness budget expiry")
 		snap := tel.snapshot()
 		if snap.dispatches["freshness"][viaNative][outcomeLocalRetryable] != 1 {
 			t.Errorf("outcomeLocalRetryable = %d, want 1", snap.dispatches["freshness"][viaNative][outcomeLocalRetryable])
@@ -263,11 +252,10 @@ func TestFreshnessProofReadAndAuthMatrix(t *testing.T) {
 		t.Parallel()
 		db, _ := openFreshnessScriptedDB(t, freshnessScriptedConfig{})
 		lib := buildFreshnessTestMux(t, db, "")
-		srv := NewServer("http://core.invalid", skeletonTestKey).
+		srv := NewServer(skeletonTestKey).
 			WithFreshnessCompute(true).
 			WithFreshnessComputeLibrary(lib).
 			WithFreshnessDBReady(true)
-		counter := InstallCoreCallCounter(srv)
 		rec := &RecordingStoreSpans{}
 		handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
@@ -309,21 +297,18 @@ func TestFreshnessProofReadAndAuthMatrix(t *testing.T) {
 				WantStatuses: []int{http.StatusUnauthorized},
 			},
 		}
-		RunProof(t, handler, counter, rec, cases)
+		RunProof(t, handler, rec, cases)
 
-		// Positive control: flag OFF forwards to core.
-		srvOff, handlerOff, coreOff, offCounter := freshnessLocalServer(t, lib, true)
+		// Positive control: flag OFF fails closed locally 503.
+		srvOff, handlerOff, _ := freshnessLocalServer(t, lib, true)
 		srvOff.WithFreshnessCompute(false)
 		recOff := freshnessServe(handlerOff, http.MethodGet, freshnessChangedSincePath, nil)
-		if recOff.Code != http.StatusOK || !strings.Contains(recOff.Body.String(), `"relayed":true`) {
-			t.Fatalf("flag OFF status = %d %q, want 200 core forward", recOff.Code, recOff.Body.String())
-		}
-		if coreOff.hits != 1 || offCounter.Calls() != 1 {
-			t.Fatalf("flag OFF coreHits=%d counter=%d, want 1 and 1", coreOff.hits, offCounter.Calls())
+		if recOff.Code != http.StatusServiceUnavailable || !strings.Contains(recOff.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("flag OFF status = %d %q, want 503 unconfigured", recOff.Code, recOff.Body.String())
 		}
 	})
 
-	t.Run("foreign credentials relay and unauth or junk cookie 401", func(t *testing.T) {
+	t.Run("foreign credentials, unauth, and junk cookie all fail closed 401", func(t *testing.T) {
 		t.Parallel()
 		for name, headers := range map[string]map[string]string{
 			"scoped bearer":       {"Authorization": "Bearer eshu_tok_scoped"},
@@ -335,23 +320,23 @@ func TestFreshnessProofReadAndAuthMatrix(t *testing.T) {
 				t.Parallel()
 				lib := &countingLibrary{body: `{"local":true}`}
 				tel := NewTelemetry(nil)
-				srv, handler, core, _ := freshnessLocalServer(t, lib, true)
+				srv, handler, core := freshnessLocalServer(t, lib, true)
 				srv.WithTelemetry(tel)
 				rec := freshnessServe(handler, http.MethodGet, freshnessChangedSincePath, headers)
-				if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"relayed":true`) {
-					t.Fatalf("%s: status = %d %q, want relayed 200", name, rec.Code, rec.Body.String())
+				if rec.Code != http.StatusUnauthorized {
+					t.Fatalf("%s: status = %d %q, want 401", name, rec.Code, rec.Body.String())
 				}
-				if core.hits != 1 || lib.callCount() != 0 {
-					t.Errorf("%s: core=%d lib=%d, want 1 and 0", name, core.hits, lib.callCount())
+				if core.hits != 0 || lib.callCount() != 0 {
+					t.Errorf("%s: core=%d lib=%d, want 0 and 0", name, core.hits, lib.callCount())
 				}
-				if got := tel.snapshot().dispatches["freshness"][viaRelay][outcomeCoreOK]; got != 1 {
-					t.Errorf("%s: viaRelay core_ok = %d, want 1", name, got)
+				if got := tel.snapshot().dispatches["freshness"][viaRelay]; got != nil {
+					t.Errorf("%s: viaRelay = %v, want nil", name, got)
 				}
 			})
 		}
 
 		lib := &countingLibrary{body: `{"local":true}`}
-		_, handler, core, counter := freshnessLocalServer(t, lib, true)
+		_, handler, core := freshnessLocalServer(t, lib, true)
 		for name, headers := range map[string]map[string]string{
 			"no credential": {"X-Test": "1"},
 			"junk cookie":   {"Cookie": "tracking=abc"},
@@ -364,26 +349,16 @@ func TestFreshnessProofReadAndAuthMatrix(t *testing.T) {
 		if core.hits != 0 || lib.callCount() != 0 {
 			t.Errorf("core=%d lib=%d, want 0 and 0", core.hits, lib.callCount())
 		}
-		counter.AssertZero(t, "freshness unauth 401")
 
-		emptySrv := NewServer(core.handlerURL(t), "").
+		emptySrv := NewServer("").
 			WithFreshnessCompute(true).
 			WithFreshnessComputeLibrary(lib).
 			WithFreshnessDBReady(true)
-		emptyCounter := InstallCoreCallCounter(emptySrv)
 		rec := freshnessServe(emptySrv.Handler(DefaultV0Sunset), http.MethodGet, freshnessServiceChangedSincePath, nil)
 		if rec.Code != http.StatusUnauthorized {
 			t.Fatalf("empty apiKey status = %d %q, want 401", rec.Code, rec.Body.String())
 		}
-		emptyCounter.AssertZero(t, "freshness empty apiKey")
 	})
-}
-
-func (c *stubCore) handlerURL(t *testing.T) string {
-	t.Helper()
-	srv := newLingerServer(t, c.handler())
-	t.Cleanup(srv.Close)
-	return srv.URL
 }
 
 type blockingRoundTripper struct {
@@ -403,7 +378,7 @@ func TestFreshnessDefaultTransportTripwire(t *testing.T) {
 
 	db, _ := openFreshnessScriptedDB(t, freshnessScriptedConfig{})
 	lib := buildFreshnessTestMux(t, db, "")
-	srv := NewServer("http://127.0.0.1:1", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithFreshnessCompute(true).
 		WithFreshnessComputeLibrary(lib).
 		WithFreshnessDBReady(true)

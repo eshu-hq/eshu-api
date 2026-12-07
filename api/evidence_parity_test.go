@@ -256,10 +256,9 @@ func TestEvidenceDifferentialParity(t *testing.T) {
 
 	var logBuf bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logBuf, nil)))
-	onSrv := wireAllEvidenceLanes(NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel), pgMux, bundleMux)
-	counter := InstallCoreCallCounter(onSrv)
+	onSrv := wireAllEvidenceLanes(NewServer(skeletonTestKey).WithTelemetry(tel), pgMux, bundleMux)
 	onHandler := onSrv.Handler(DefaultV0Sunset)
-	offHandler := NewServer(upstream.URL, skeletonTestKey).Handler(DefaultV0Sunset)
+	offHandler := NewServer(skeletonTestKey).Handler(DefaultV0Sunset)
 	standalonePG := deprecationHeadersMiddleware(v1PrefixAliasMiddleware(onSrv.instrumented(viaNative, pgMux)), DefaultV0Sunset)
 	standaloneBundle := deprecationHeadersMiddleware(v1PrefixAliasMiddleware(onSrv.instrumented(viaNative, bundleMux)), DefaultV0Sunset)
 
@@ -325,15 +324,13 @@ func TestEvidenceDifferentialParity(t *testing.T) {
 				t.Fatalf("ON body = %s, want substring %q", gotOn.Body.String(), tc.wantSubstr)
 			}
 			onBody := normalizeEvidenceParityBody(gotOn.Body.String())
-			offBody := normalizeEvidenceParityBody(gotOff.Body.String())
 			directBody := normalizeEvidenceParityBody(gotDirect.Body.String())
-			if tc.method == http.MethodHead {
-				if gotOn.Code != gotOff.Code || gotOn.Header().Get("Content-Type") != gotOff.Header().Get("Content-Type") {
-					t.Fatalf("HEAD ON vs OFF mismatch: ON=(%d %q) OFF=(%d %q)",
-						gotOn.Code, gotOn.Header().Get("Content-Type"), gotOff.Code, gotOff.Header().Get("Content-Type"))
-				}
-			} else if gotOn.Code != gotOff.Code || onBody != offBody {
-				t.Fatalf("ON vs OFF mismatch:\nON  (%d): %s\nOFF (%d): %s", gotOn.Code, onBody, gotOff.Code, offBody)
+			if gotOff.Code != http.StatusServiceUnavailable || !strings.Contains(gotOff.Body.String(), `"reason":"unconfigured"`) {
+				t.Fatalf("OFF = %d %s, want local 503 unconfigured", gotOff.Code, gotOff.Body.String())
+			}
+			if tc.method == http.MethodHead && gotOn.Header().Get("Content-Type") != gotDirect.Header().Get("Content-Type") {
+				t.Fatalf("HEAD Content-Type mismatch: ON=%q direct=%q",
+					gotOn.Header().Get("Content-Type"), gotDirect.Header().Get("Content-Type"))
 			}
 			if gotOn.Code != gotDirect.Code || onBody != directBody {
 				t.Fatalf("ON vs direct mismatch:\nON     (%d): %s\ndirect (%d): %s", gotOn.Code, onBody, gotDirect.Code, directBody)
@@ -341,7 +338,6 @@ func TestEvidenceDifferentialParity(t *testing.T) {
 		})
 	}
 
-	counter.AssertZero(t, "evidence differential parity")
 	logs := logBuf.String()
 	if !strings.Contains(logs, `"via":"native"`) || !strings.Contains(logs, `"outcome":"local_ok"`) || !strings.Contains(logs, `"core_latency_ms":0`) {
 		t.Fatalf("logs missing native/local_ok/core_latency_ms=0: %s", logs)
@@ -350,7 +346,7 @@ func TestEvidenceDifferentialParity(t *testing.T) {
 
 func benchmarkEvidenceLocal(b *testing.B, method, target, body string) {
 	pgMux, bundleMux := newEvidenceParityMuxes(b)
-	h := wireAllEvidenceLanes(NewServer("http://core.invalid", skeletonTestKey), pgMux, bundleMux).Handler(DefaultV0Sunset)
+	h := wireAllEvidenceLanes(NewServer(skeletonTestKey), pgMux, bundleMux).Handler(DefaultV0Sunset)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {

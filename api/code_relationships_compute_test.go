@@ -143,7 +143,7 @@ func codeRelationshipsReference(t *testing.T, stub *codeRelationshipsGraphStub, 
 // codeRelationshipsServer builds a server with the lane ON over
 // handler, a live stub core, and a counting transport. A nil
 // handler leaves the lane unconfigured.
-func codeRelationshipsServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func codeRelationshipsServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -153,12 +153,11 @@ func codeRelationshipsServer(t *testing.T, handler http.Handler, tel *Telemetry)
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeRelationshipsCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeRelationshipsCompute(true)
 	if handler != nil {
 		srv.WithCodeRelationshipsHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // TestCodeRelationshipsComputeFlagParses pins the flag forms and
@@ -219,7 +218,7 @@ func TestCodeRelationshipsOnServesLocally(t *testing.T) {
 	t.Parallel()
 
 	stub := &codeRelationshipsGraphStub{row: codeRelationshipsGraphRow(), emitSpans: true}
-	_, production, core, counter := codeRelationshipsServer(t, codeRelationshipsHandler(t, stub), nil)
+	_, production, core := codeRelationshipsServer(t, codeRelationshipsHandler(t, stub), nil)
 	for _, tc := range []struct {
 		target, accept string
 	}{
@@ -244,7 +243,6 @@ func TestCodeRelationshipsOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "relationships ON success")
 
 	slash := httptest.NewRecorder()
 	production.ServeHTTP(slash, relationshipAuthedPost(relationshipPath+"/", codeRelationshipsCanonicalBody, ""))
@@ -261,42 +259,39 @@ func TestCodeRelationshipsOffRollbackRelaysByteForByte(t *testing.T) {
 	t.Parallel()
 
 	stub := &codeRelationshipsGraphStub{row: codeRelationshipsGraphRow()}
-	srv, production, core, counter := codeRelationshipsServer(t, codeRelationshipsHandler(t, stub), nil)
+	srv, production, core := codeRelationshipsServer(t, codeRelationshipsHandler(t, stub), nil)
 	srv.WithCodeRelationshipsCompute(false)
 
 	off := httptest.NewRecorder()
 	production.ServeHTTP(off, relationshipAuthedPost(relationshipPath, codeRelationshipsCanonicalBody, ""))
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || stub.singles.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, graph reads %d; want 1, 1, 0", core.hits, counter.Calls(), stub.singles.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	story := httptest.NewRecorder()
 	production.ServeHTTP(story, relationshipAuthedPost(relationshipStoryPath, relationshipStoryBodies[0], ""))
-	if story.Code != http.StatusOK || story.Body.String() != core.body {
-		t.Fatalf("story ON-lane = %d %q, want the relayed core 200 (untouched by #390)", story.Code, story.Body.String())
+	if story.Code != http.StatusServiceUnavailable || !strings.Contains(story.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("story ON-lane = %d %q, want fail-closed local 503 (untouched by #390)", story.Code, story.Body.String())
 	}
 
 	srv.WithCodeRelationshipsCompute(true)
 	on := httptest.NewRecorder()
 	production.ServeHTTP(on, relationshipAuthedPost(relationshipPath, codeRelationshipsCanonicalBody, ""))
-	if on.Code != http.StatusOK || core.hits != 2 {
-		t.Fatalf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
+	if on.Code != http.StatusOK || core.hits != 0 {
+		t.Fatalf("ON = %d with core hits %d, want a local 200 and no core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	storyOn := httptest.NewRecorder()
 	production.ServeHTTP(storyOn, relationshipAuthedPost(relationshipStoryPath, relationshipStoryBodies[0], ""))
-	if storyOn.Code != http.StatusOK || storyOn.Body.String() != core.body || core.hits != 3 {
-		t.Errorf("story flag-ON = %d %q (core hits %d), want the relayed core 200", storyOn.Code, storyOn.Body.String(), core.hits)
+	if storyOn.Code != http.StatusServiceUnavailable || !strings.Contains(storyOn.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 {
+		t.Errorf("story flag-ON = %d %q (core hits %d), want fail-closed local 503", storyOn.Code, storyOn.Body.String(), core.hits)
 	}
 
 	srv.WithCodeRelationshipsCompute(false)
 	back := httptest.NewRecorder()
 	production.ServeHTTP(back, relationshipAuthedPost(relationshipPath, codeRelationshipsCanonicalBody, ""))
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 4 || stub.singles.Load() != 1 {
-		t.Errorf("rollback = %d %q (core hits %d, graph reads %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, stub.singles.Load())
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || stub.singles.Load() != 1 {
+		t.Errorf("rollback = %d %q (core hits %d, graph reads %d), want fail-closed local 503", back.Code, back.Body.String(), core.hits, stub.singles.Load())
 	}
 }
 
@@ -309,7 +304,7 @@ func TestCodeRelationshipsOnUnknownEntityFailsClosed(t *testing.T) {
 
 	for _, body := range []string{codeRelationshipsCanonicalBody, `{"name":"handleWire"}`} {
 		stub := &codeRelationshipsGraphStub{}
-		_, production, core, counter := codeRelationshipsServer(t, codeRelationshipsHandler(t, stub), nil)
+		_, production, core := codeRelationshipsServer(t, codeRelationshipsHandler(t, stub), nil)
 		want := codeRelationshipsReference(t, &codeRelationshipsGraphStub{}, body, "")
 		rec := httptest.NewRecorder()
 		production.ServeHTTP(rec, relationshipAuthedPost(relationshipPath, body, ""))
@@ -319,7 +314,6 @@ func TestCodeRelationshipsOnUnknownEntityFailsClosed(t *testing.T) {
 		if core.hits != 0 {
 			t.Errorf("body %q: core hits = %d, want 0", body, core.hits)
 		}
-		counter.AssertZero(t, body)
 	}
 }
 
@@ -330,7 +324,7 @@ func TestCodeRelationshipsOnUnknownEntityFailsClosed(t *testing.T) {
 func TestCodeRelationshipsOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := codeRelationshipsServer(t, nil, nil)
+	_, production, core := codeRelationshipsServer(t, nil, nil)
 	rec := httptest.NewRecorder()
 	production.ServeHTTP(rec, relationshipAuthedPost(relationshipPath, codeRelationshipsCanonicalBody, ""))
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
@@ -348,14 +342,13 @@ func TestCodeRelationshipsProofRead(t *testing.T) {
 	t.Parallel()
 
 	stub := &codeRelationshipsGraphStub{row: codeRelationshipsGraphRow(), emitSpans: true}
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithCodeRelationshipsCompute(true).
 		WithCodeRelationshipsHandler(codeRelationshipsHandler(t, stub))
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "relationships local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: relationshipPath, Credential: "valid", Body: codeRelationshipsCanonicalBody}},
@@ -380,7 +373,7 @@ func TestCodeRelationshipsBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeRelationshipsServer(t, silent, tel)
+	srv, _, core := codeRelationshipsServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := relationshipAuthedPost(relationshipPath, codeRelationshipsCanonicalBody, "").WithContext(ctx)
@@ -413,7 +406,7 @@ func TestCodeRelationshipsBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeRelationshipsUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := codeRelationshipsServer(t, nil, nil)
+	_, production, _ := codeRelationshipsServer(t, nil, nil)
 	rec := httptest.NewRecorder()
 	production.ServeHTTP(rec, relationshipAuthedPost(relationshipPath, codeRelationshipsCanonicalBody, ""))
 	if rec.Code != http.StatusServiceUnavailable {
@@ -436,7 +429,7 @@ func TestCodeRelationshipsDenyBranch(t *testing.T) {
 	t.Parallel()
 
 	stub := &codeRelationshipsGraphStub{row: codeRelationshipsGraphRow()}
-	srv, _, core, _ := codeRelationshipsServer(t, codeRelationshipsHandler(t, stub), nil)
+	srv, _, core := codeRelationshipsServer(t, codeRelationshipsHandler(t, stub), nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeRelationshipsLocalAs(rec, relationshipAuthedPost(relationshipPath, codeRelationshipsCanonicalBody, ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), relationshipFamilyDenyMessage) {

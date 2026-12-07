@@ -28,7 +28,7 @@ func TestReportBundleQueryProfileAccepted(t *testing.T) {
 				t.Parallel()
 
 				b := &boot{waveTelemetry: &telemetry{}}
-				srv := api.NewServer("http://127.0.0.1:1", "key")
+				srv := api.NewServer("key")
 				get := bootEnv(map[string]string{
 					lane.envVar:           "1",
 					g2PureQueryProfileEnv: profile,
@@ -108,11 +108,8 @@ func TestReportBundleBinaryBuildRefusesNonProductionProfile(t *testing.T) {
 	t.Setenv("ESHU_API_AUTH_READ_DSN", "")
 	t.Setenv(g2PureQueryProfileEnv, "local_lightweight")
 
-	core := screamingCore(t)
-	defer core.Close()
-
 	// OFF succeeds even with non-production profile in env.
-	if _, err := testHandler(t, newServer(core.URL, "key", nil)); err != nil {
+	if _, err := testHandler(t, newServer("key", nil)); err != nil {
 		t.Fatalf("build() with flags OFF and non-production profile = %v", err)
 	}
 
@@ -124,7 +121,7 @@ func TestReportBundleBinaryBuildRefusesNonProductionProfile(t *testing.T) {
 			t.Setenv(api.ReportBundleCaptureComputeEnvVar, "")
 			t.Setenv(api.ReportBundleValidateComputeEnvVar, "")
 			t.Setenv(envVar, "1")
-			_, err := testHandler(t, newServer(core.URL, "key", nil))
+			_, err := testHandler(t, newServer("key", nil))
 			if err == nil || !strings.Contains(err.Error(), g2PureQueryProfileEnv) || !strings.Contains(err.Error(), "local_lightweight") {
 				t.Fatalf("build(%s=1) err = %v, want %s refusal", envVar, err, g2PureQueryProfileEnv)
 			}

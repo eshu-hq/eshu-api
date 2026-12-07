@@ -43,11 +43,9 @@ func requireDeadLetterLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, pr
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			core := screamingCore(t)
-			defer core.Close()
 			seed := deadLetterSeed(t, db, fmt.Sprintf("f%d", i), 0)
 			before := db.auditReasons(t)
-			b, logs := bootRetireLane(t, core.URL, deadLetterLaneEnv(tc.writerDSN, tc.auditDSN))
+			b, logs := bootRetireLane(t, deadLetterLaneEnv(tc.writerDSN, tc.auditDSN))
 			key := fmt.Sprintf("f%d-key", i)
 			a := deadLetterPost(b.handler, deadLetterPath, key, map[string]any{"work_item_ids": []string{seed.redFailed}})
 			if a.code != http.StatusServiceUnavailable || !strings.Contains(a.raw, `"reason":"unconfigured"`) {
@@ -65,10 +63,8 @@ func requireDeadLetterLaneFailsClosed(t *testing.T, db *retireLiveDB, grants, pr
 		})
 	}
 	t.Run("shared login refuses the boot", func(t *testing.T) {
-		core := screamingCore(t)
-		defer core.Close()
 		same := db.roleDSN(writer, "auto")
-		if _, _, err := tryBootRetireLane(t, core.URL, deadLetterLaneEnv(same, same)); err == nil ||
+		if _, _, err := tryBootRetireLane(t, deadLetterLaneEnv(same, same)); err == nil ||
 			!strings.Contains(err.Error(), "share a login identity") || strings.Contains(err.Error(), writer.password) {
 			t.Fatalf("build() error = %v, want a login identity refusal without the DSN", err)
 		}
@@ -120,9 +116,7 @@ func requireDeadLetterLaneRevokedAfterBoot(t *testing.T, db *retireLiveDB, grant
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			writer := db.createLoginRole(t, "dead_letter_rev", slices.Concat(grants, probeRows))
-			core := screamingCore(t)
-			defer core.Close()
-			b, logs := bootRetireLane(t, core.URL, deadLetterLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
+			b, logs := bootRetireLane(t, deadLetterLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto")))
 			seed := deadLetterSeed(t, db, "rv-"+strings.ReplaceAll(tc.name, " ", "-"), 0)
 			before := db.auditReasons(t)
 			db.exec(t, fmt.Sprintf(tc.revoke, writer.name))
@@ -192,15 +186,13 @@ func requireDeadLetterLaneContention(t *testing.T, db *retireLiveDB, writer, aud
 		items          = 200
 		clientsPerBoot = 4
 	)
-	core := screamingCore(t)
-	defer core.Close()
 	env := deadLetterLaneEnv(db.roleDSN(writer, "auto"), db.roleDSN(audit, "auto"))
 	env[deadLetterWriterMaxConnsEnv] = "4"
 	env[deadLetterAuditMaxConnsEnv] = "4"
 	db.exec(t, fmt.Sprintf(`ALTER ROLE %s SET deadlock_timeout = '2s'`, writer.name))
 	db.exec(t, fmt.Sprintf(`ALTER ROLE %s SET deadlock_timeout = '2s'`, audit.name))
-	replicaA, logsA := bootRetireLane(t, core.URL, env)
-	replicaB, logsB := bootRetireLane(t, core.URL, env)
+	replicaA, logsA := bootRetireLane(t, env)
+	replicaB, logsB := bootRetireLane(t, env)
 	replicas := []http.Handler{replicaA.handler, replicaB.handler}
 	defer func() {
 		if t.Failed() {

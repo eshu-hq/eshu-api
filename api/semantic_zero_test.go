@@ -31,7 +31,6 @@ func TestSemanticZeroCoreAndTelemetry(t *testing.T) {
 	var logBuf bytes.Buffer
 	tel := NewTelemetry(slog.New(slog.NewJSONHandler(&logBuf, nil)))
 	srv := wireSemanticLocalServer(core.URL, lib, true, true).WithTelemetry(tel)
-	counter := InstallCoreCallCounter(srv)
 	h := srv.Handler(DefaultV0Sunset)
 
 	localSrv := newLingerServer(t, h)
@@ -69,7 +68,6 @@ func TestSemanticZeroCoreAndTelemetry(t *testing.T) {
 			t.Fatalf("HEAD %s = %d len=%d, want 200 empty body", rt.v0, resp.StatusCode, headBody.Len())
 		}
 	}
-	counter.AssertZero(t, "semantic native local serve")
 	if coreHits.Load() != 0 {
 		t.Fatalf("local serve coreHits = %d, want 0", coreHits.Load())
 	}
@@ -120,12 +118,11 @@ func TestSemanticZeroCoreAndTelemetry(t *testing.T) {
 			}
 		}
 	}
-	counter.AssertZero(t, "semantic 401 gates")
 	if coreHits.Load() != 0 || w.factReads.Load() != readsBefore {
 		t.Fatalf("after 401s coreHits=%d reads=%d->%d, want 0 and unchanged", coreHits.Load(), readsBefore, w.factReads.Load())
 	}
 
-	// 3. Foreign bearer and session cookie explicitly relay to core with via="relay".
+	// 3. Foreign bearer and session cookie fail closed 401 locally without unified auth.
 	logBuf.Reset()
 	for _, rt := range targets {
 		for _, rel := range []*http.Request{
@@ -138,33 +135,20 @@ func TestSemanticZeroCoreAndTelemetry(t *testing.T) {
 		} {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, rel)
-			if rec.Code != http.StatusOK || rec.Body.String() != `{"relayed":true}` {
-				t.Fatalf("relay %s = %d %q, want 200 core relay", rt.v0, rec.Code, rec.Body.String())
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("foreign %s = %d %q, want 401", rt.v0, rec.Code, rec.Body.String())
 			}
 		}
 	}
-	if coreHits.Load() != 4 || counter.Calls() != 4 {
-		t.Fatalf("relay coreHits=%d counter=%d, want 4/4", coreHits.Load(), counter.Calls())
-	}
-	relayLines := strings.Split(strings.TrimSpace(logBuf.String()), "\n")
-	if len(relayLines) != 4 {
-		t.Fatalf("relay telemetry log lines = %d, want 4", len(relayLines))
-	}
-	for _, line := range relayLines {
-		var entry map[string]any
-		if err := json.Unmarshal([]byte(line), &entry); err != nil {
-			t.Fatalf("decode relay log line %q: %v", line, err)
-		}
-		if entry["family"] != "semantic" || entry["via"] != viaRelay || entry["outcome"] != outcomeCoreOK {
-			t.Errorf("relay log entry = %v, want family=semantic via=relay outcome=core_ok", entry)
-		}
+	if coreHits.Load() != 0 {
+		t.Fatalf("foreign creds coreHits = %d, want 0", coreHits.Load())
 	}
 	afterRelay := tel.snapshot()
-	if got := afterRelay.dispatches["semantic"][viaRelay][outcomeCoreOK]; got != 4 {
-		t.Errorf("semantic relay core_ok = %d, want 4", got)
+	if got := afterRelay.dispatches["semantic"][viaRelay][outcomeCoreOK]; got != 0 {
+		t.Errorf("semantic relay core_ok = %d, want 0", got)
 	}
 	if got := afterRelay.authorizer["semantic"][decisionAllow]; got != 6 {
-		t.Errorf("semantic authorizer allow after relay = %d, want 6", got)
+		t.Errorf("semantic authorizer allow = %d, want 6", got)
 	}
 
 	// 4. Local family authorizer deny (403) and unready seam (503) record telemetry cleanly.
@@ -208,7 +192,6 @@ func TestSemanticProofRead(t *testing.T) {
 	core, coreHits := newTripwireCore(t, http.StatusOK, `{"relayed":true}`)
 
 	srv := wireSemanticLocalServer(core.URL, lib, true, true)
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
@@ -235,7 +218,7 @@ func TestSemanticProofRead(t *testing.T) {
 			},
 		)
 	}
-	RunProof(t, handler, counter, rec, cases)
+	RunProof(t, handler, rec, cases)
 
 	for _, span := range rec.Snapshot() {
 		if span.System != StoreSystemPostgreSQL || span.Operation != StoreOpRead || span.Name != "findings read" {
@@ -270,23 +253,20 @@ func TestSemanticProofRead(t *testing.T) {
 		t.Fatalf("DefaultTransport=%d coreHits=%d, want 0/0", tripwire.calls.Load(), coreHits.Load())
 	}
 
-	// Positive control: restore DefaultTransport and verify flag OFF relays to core.
+	// Flag OFF fails closed locally with 503 and zero core hits.
 	http.DefaultTransport = original
 	offSrv := wireSemanticLocalServer(core.URL, lib, false, true)
-	offCounter := InstallCoreCallCounter(offSrv)
 	offHandler := offSrv.Handler(DefaultV0Sunset)
-	readsBefore := w.factReads.Load()
 	for _, target := range []string{
 		semanticCodeHintsPath + "?scope_id=scope-1",
 		semanticDocsObsPath + "?scope_id=scope-1",
 	} {
 		resp := serveSemanticReq(offHandler, target, "Bearer "+skeletonTestKey, "")
-		if resp.Code != http.StatusOK || resp.Body.String() != `{"relayed":true}` {
-			t.Fatalf("positive control flag OFF %s = %d %q, want 200 core relay", target, resp.Code, resp.Body.String())
+		if resp.Code != http.StatusServiceUnavailable || !strings.Contains(resp.Body.String(), `"reason":"unconfigured"`) {
+			t.Fatalf("flag OFF %s = %d %q, want local 503 unconfigured", target, resp.Code, resp.Body.String())
 		}
 	}
-	if offCounter.Calls() != 2 || coreHits.Load() != 2 || w.factReads.Load() != readsBefore {
-		t.Fatalf("positive control offCounter=%d coreHits=%d reads=%d->%d, want 2/2/unchanged",
-			offCounter.Calls(), coreHits.Load(), readsBefore, w.factReads.Load())
+	if coreHits.Load() != 0 {
+		t.Fatalf("flag OFF coreHits = %d, want 0", coreHits.Load())
 	}
 }

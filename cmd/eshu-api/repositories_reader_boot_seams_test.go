@@ -62,7 +62,7 @@ func repositoriesReaderEnv(extra map[string]string) func(string) string {
 func newTestRepositoriesReaderRuntime(t *testing.T, getenv func(string) string) (*repositoriesReaderRuntime, *boot, *bytes.Buffer, *repositoriesProbeCalls, *atomic.Int32) {
 	t.Helper()
 	log, buf := bootLog()
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newRepositoriesReaderRuntime(b, srv, getenv, log)
 	calls := &repositoriesProbeCalls{report: repositoriesread.Report{Verdict: repositoriesread.VerdictCompatible}}
@@ -83,7 +83,7 @@ func newTestRepositoriesReaderRuntime(t *testing.T, getenv func(string) string) 
 func TestRepositoriesReaderRuntimeDefaultsNilLog(t *testing.T) {
 	t.Parallel()
 
-	srv := api.NewServer("http://core.invalid", "key")
+	srv := api.NewServer("key")
 	b := &boot{api: srv}
 	rt := newRepositoriesReaderRuntime(b, srv, repositoriesReaderEnv(nil), nil)
 	if rt.log == nil {

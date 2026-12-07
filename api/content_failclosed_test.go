@@ -23,7 +23,7 @@ import (
 func TestContentPointReadsTerminatedAs_NilCore503(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	req := httptest.NewRequest(http.MethodPost, contentFilesReadPath, strings.NewReader(`{}`))
 	rec := httptest.NewRecorder()
 	srv.serveContentTerminatedAs(rec, req, true)
@@ -42,7 +42,7 @@ func TestContentPointReadsTerminatedAs_NilCore503(t *testing.T) {
 func TestContentPointReadsTerminatedAs_Deny403(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("http://127.0.0.1:1", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	req := httptest.NewRequest(http.MethodPost, contentFilesLinesPath, strings.NewReader(`{}`))
 	rec := httptest.NewRecorder()
 	srv.serveContentTerminatedAs(rec, req, false)
@@ -57,7 +57,7 @@ func TestContentPointReadsTerminatedAs_Deny403(t *testing.T) {
 func TestContentPointReadsGate_EmptyKey401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", "")
+	srv := NewServer("")
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("next handler ran with empty configured key")
 	})
@@ -70,21 +70,18 @@ func TestContentPointReadsGate_EmptyKey401(t *testing.T) {
 	}
 }
 
-// TestContentPointReadsRelayExplicit_NilCore503 pins that the explicit
-// relay with no core origin answers permanent 503 with zero core
-// contact.
-func TestContentPointReadsRelayExplicit_NilCore503(t *testing.T) {
+// TestContentPointReadsGate_ForeignCookie401 pins P8: without unified
+// auth wired, session cookies fail closed at the gate with 401.
+func TestContentPointReadsGate_ForeignCookie401(t *testing.T) {
 	t.Parallel()
 
-	srv := NewServer("", skeletonTestKey)
+	srv := NewServer(skeletonTestKey)
 	req := httptest.NewRequest(http.MethodPost, contentFilesReadPath, strings.NewReader(`{}`))
+	req.AddCookie(&http.Cookie{Name: "eshu_session", Value: "opaque"})
 	rec := httptest.NewRecorder()
-	srv.contentRelayExplicit(rec, req)
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Errorf("nil core relay status = %d, want %d", rec.Code, http.StatusServiceUnavailable)
-	}
-	if rec.Header().Get("Retry-After") != "" {
-		t.Errorf("nil core relay Retry-After = %q, want empty (permanent, never retry)", rec.Header().Get("Retry-After"))
+	srv.Handler(DefaultV0Sunset).ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("foreign cookie status = %d, want %d", rec.Code, http.StatusUnauthorized)
 	}
 }
 
@@ -106,7 +103,7 @@ func TestContentWaveGatesEmptyKey401EveryRoute(t *testing.T) {
 	mux.Handle("/", core.handler())
 	upstream := newLingerServer(t, mux)
 	t.Cleanup(upstream.Close)
-	srv := NewServer(upstream.URL, "").WithContentComputeFlags(contentEnvOf(allContentFlagsOn()))
+	srv := NewServer("").WithContentComputeFlags(contentEnvOf(allContentFlagsOn()))
 	handler := srv.Handler(DefaultV0Sunset)
 
 	for _, route := range contentComputeRoutes {

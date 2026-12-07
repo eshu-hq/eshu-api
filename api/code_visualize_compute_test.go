@@ -120,7 +120,7 @@ func codeVisualizeScriptedHandler(t *testing.T, run func(ctx context.Context, cy
 // codeVisualizeServer builds a server with the visualize lane ON
 // over handler, a live stub core, and a counting transport. A nil
 // handler leaves the lane unconfigured.
-func codeVisualizeServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore, *CoreCallCounter) {
+func codeVisualizeServer(t *testing.T, handler http.Handler, tel *Telemetry) (*Server, http.Handler, *stubCore) {
 	t.Helper()
 	core := &stubCore{status: http.StatusOK, body: `{"relayed":true}`}
 	mux := http.NewServeMux()
@@ -130,12 +130,11 @@ func codeVisualizeServer(t *testing.T, handler http.Handler, tel *Telemetry) (*S
 	if tel == nil {
 		tel = NewTelemetry(nil)
 	}
-	srv := NewServer(upstream.URL, skeletonTestKey).WithTelemetry(tel).WithCodeVisualizeCompute(true)
+	srv := NewServer(skeletonTestKey).WithTelemetry(tel).WithCodeVisualizeCompute(true)
 	if handler != nil {
 		srv.WithCodeVisualizeHandler(handler)
 	}
-	counter := InstallCoreCallCounter(srv)
-	return srv, srv.Handler(DefaultV0Sunset), core, counter
+	return srv, srv.Handler(DefaultV0Sunset), core
 }
 
 // serveCodeVisualize sends one shared-key POST through handler,
@@ -229,7 +228,7 @@ func TestCodeVisualizeOnServesLocally(t *testing.T) {
 		return codeVisualizeSuccessRows(), nil
 	}
 	handler, graph := codeVisualizeScriptedHandler(t, success)
-	_, production, core, counter := codeVisualizeServer(t, handler, nil)
+	_, production, core := codeVisualizeServer(t, handler, nil)
 	for _, tc := range []struct {
 		target, accept string
 	}{
@@ -253,7 +252,6 @@ func TestCodeVisualizeOnServesLocally(t *testing.T) {
 	if core.hits != 0 {
 		t.Errorf("core hits = %d, want 0", core.hits)
 	}
-	counter.AssertZero(t, "visualize ON success")
 	slash := serveCodeVisualize(production, codeVisualizeComputePath+"/", codeCypherVisualizeBodies[0], "")
 	if slash.Code != http.StatusNotFound {
 		t.Errorf("slash twin = %d %q, want the library 404", slash.Code, slash.Body.String())
@@ -270,25 +268,22 @@ func TestCodeVisualizeOffRollbackRelaysByteForByte(t *testing.T) {
 		return codeVisualizeSuccessRows(), nil
 	}
 	handler, graph := codeVisualizeScriptedHandler(t, success)
-	srv, production, core, counter := codeVisualizeServer(t, handler, nil)
+	srv, production, core := codeVisualizeServer(t, handler, nil)
 	srv.WithCodeVisualizeCompute(false)
 
 	off := serveCodeVisualize(production, codeVisualizeComputePath, codeCypherVisualizeBodies[0], "")
-	if off.Code != http.StatusOK || off.Body.String() != core.body {
-		t.Fatalf("OFF = %d %q, want the relayed core 200 %q", off.Code, off.Body.String(), core.body)
-	}
-	if core.hits != 1 || counter.Calls() != 1 || graph.calls.Load() != 0 {
-		t.Fatalf("OFF: core hits %d, counter %d, graph calls %d; want 1, 1, 0", core.hits, counter.Calls(), graph.calls.Load())
+	if off.Code != http.StatusServiceUnavailable || !strings.Contains(off.Body.String(), `"reason":"unconfigured"`) {
+		t.Fatalf("OFF = %d %q, want fail-closed local 503", off.Code, off.Body.String())
 	}
 
 	srv.WithCodeVisualizeCompute(true)
-	if on := serveCodeVisualize(production, codeVisualizeComputePath, codeCypherVisualizeBodies[0], ""); on.Code != http.StatusOK || core.hits != 1 {
+	if on := serveCodeVisualize(production, codeVisualizeComputePath, codeCypherVisualizeBodies[0], ""); on.Code != http.StatusOK || core.hits != 0 {
 		t.Errorf("ON = %d with core hits %d, want a local 200 and no new core hit (body %s)", on.Code, core.hits, on.Body.String())
 	}
 
 	srv.WithCodeVisualizeCompute(false)
 	back := serveCodeVisualize(production, codeVisualizeComputePath, codeCypherVisualizeBodies[0], "")
-	if back.Code != off.Code || back.Body.String() != off.Body.String() || core.hits != 2 || graph.calls.Load() != 1 {
+	if back.Code != off.Code || !strings.Contains(back.Body.String(), `"reason":"unconfigured"`) || core.hits != 0 || graph.calls.Load() != 1 {
 		t.Errorf("rollback = %d %q (core hits %d, graph calls %d), want the OFF answer again", back.Code, back.Body.String(), core.hits, graph.calls.Load())
 	}
 }
@@ -309,7 +304,7 @@ func TestCodeVisualizeWriteRejectedParity(t *testing.T) {
 		_, _ = protest(ctx, cypher, params)
 		return nil, nil
 	})
-	_, production, core, counter := codeVisualizeServer(t, handler, nil)
+	_, production, core := codeVisualizeServer(t, handler, nil)
 	for _, accept := range []string{"", EnvelopeMIME} {
 		want := codeVisualizeReferenceAnswer(t, codeVisualizeMutationBody, accept, protest)
 		if want.Code != http.StatusBadRequest {
@@ -323,7 +318,6 @@ func TestCodeVisualizeWriteRejectedParity(t *testing.T) {
 	if graph.calls.Load() != 0 || core.hits != 0 {
 		t.Errorf("graph calls %d core hits %d, want 0 and 0", graph.calls.Load(), core.hits)
 	}
-	counter.AssertZero(t, "visualize write rejection")
 }
 
 // TestCodeVisualizeTruncationParity pins the row-window truncation
@@ -338,7 +332,7 @@ func TestCodeVisualizeTruncationParity(t *testing.T) {
 		return []map[string]any{{"n": 1}, {"n": 2}, {"n": 3}}, nil
 	}
 	handler, graph := codeVisualizeScriptedHandler(t, three)
-	_, production, core, counter := codeVisualizeServer(t, handler, nil)
+	_, production, core := codeVisualizeServer(t, handler, nil)
 	want := codeVisualizeReferenceAnswer(t, codeVisualizeTruncatedBody, "", three)
 	if want.Code != http.StatusOK || !strings.Contains(want.Body.String(), `"truncated":true`) {
 		t.Fatalf("reference answer = %d %q, want the truncated 200 packet", want.Code, want.Body.String())
@@ -350,7 +344,6 @@ func TestCodeVisualizeTruncationParity(t *testing.T) {
 	if graph.calls.Load() != 1 || core.hits != 0 {
 		t.Errorf("graph calls %d core hits %d, want 1 and 0", graph.calls.Load(), core.hits)
 	}
-	counter.AssertZero(t, "visualize truncation")
 }
 
 // TestCodeVisualizeOnUnconfiguredFailsClosed pins the unconfigured
@@ -360,7 +353,7 @@ func TestCodeVisualizeTruncationParity(t *testing.T) {
 func TestCodeVisualizeOnUnconfiguredFailsClosed(t *testing.T) {
 	t.Parallel()
 
-	_, production, core, _ := codeVisualizeServer(t, nil, nil)
+	_, production, core := codeVisualizeServer(t, nil, nil)
 	rec := serveCodeVisualize(production, codeVisualizeComputePath, codeCypherVisualizeBodies[0], "")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
 		t.Errorf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -395,14 +388,13 @@ func TestCodeVisualizeProofRead(t *testing.T) {
 		t.Fatalf("runner: %v", err)
 	}
 
-	srv := NewServer("http://core.invalid", skeletonTestKey).
+	srv := NewServer(skeletonTestKey).
 		WithCodeVisualizeCompute(true).
 		WithCodeVisualizeHandler(codeVisualizeBuild(t, runner))
-	counter := InstallCoreCallCounter(srv)
 	rec := &RecordingStoreSpans{}
 	handler := withStoreSpanRecorder(rec, srv.Handler(DefaultV0Sunset))
 
-	RunProof(t, handler, counter, rec, []ProofCase{
+	RunProof(t, handler, rec, []ProofCase{
 		{
 			Name: "visualize local success", Kind: ProofRead,
 			Requests:     []ProofRequest{{Method: http.MethodPost, Path: codeVisualizeComputePath, Credential: "valid", Body: codeCypherVisualizeBodies[0]}},
@@ -428,7 +420,7 @@ func TestCodeVisualizeBudgetExpiryAnswersRetryable503(t *testing.T) {
 
 	silent := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
 	tel := NewTelemetry(nil)
-	srv, _, core, _ := codeVisualizeServer(t, silent, tel)
+	srv, _, core := codeVisualizeServer(t, silent, tel)
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	req := codeCypherAuthedPost(codeVisualizeComputePath, codeCypherVisualizeBodies[0], "")
@@ -462,7 +454,7 @@ func TestCodeVisualizeBudgetExpiryAnswersRetryable503(t *testing.T) {
 func TestCodeVisualizeUnconfiguredMessageText(t *testing.T) {
 	t.Parallel()
 
-	_, production, _, _ := codeVisualizeServer(t, nil, nil)
+	_, production, _ := codeVisualizeServer(t, nil, nil)
 	rec := serveCodeVisualize(production, codeVisualizeComputePath, codeCypherVisualizeBodies[0], "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("no handler = %d %q, want the permanent 503", rec.Code, rec.Body.String())
@@ -487,7 +479,7 @@ func TestCodeVisualizeDenyBranch(t *testing.T) {
 		return codeVisualizeSuccessRows(), nil
 	}
 	handler, graph := codeVisualizeScriptedHandler(t, success)
-	srv, _, core, _ := codeVisualizeServer(t, handler, nil)
+	srv, _, core := codeVisualizeServer(t, handler, nil)
 	rec := httptest.NewRecorder()
 	srv.serveCodeVisualizeLocalAs(rec, codeCypherAuthedPost(codeVisualizeComputePath, codeCypherVisualizeBodies[0], ""), false)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), codeCypherFamilyDenyMessage) {
