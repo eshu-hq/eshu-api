@@ -79,6 +79,9 @@ func fullCensusRows() [][]driver.Value {
 		}
 		rows = append(rows, []driver.Value{"column", tables[i] + "." + columns[i] + " " + privileges[i], true, true, true})
 	}
+	for i := 0; i < len(seenTable)*5+len(seenSchema)+9; i++ {
+		rows = append(rows, []driver.Value{"excess", "role pg_read_all_data", true, false, true})
+	}
 	return rows
 }
 
@@ -308,5 +311,66 @@ func TestProbeQueryErrorPropagates(t *testing.T) {
 	boom := errors.New("dial failed")
 	if _, err := Probe(context.Background(), probeDB(t, nil, boom)); !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want the wrapped query failure", err)
+	}
+}
+
+// TestProbeIncompatibleOnExcessPrivilege pins the #709 verdict
+// mapping: one held excess row over an otherwise full census files
+// incompatible naming only the excess, while the all-unheld excess
+// rows fullCensusRows carries stay compatible (the compatible
+// verdict cases above).
+func TestProbeIncompatibleOnExcessPrivilege(t *testing.T) {
+	rows := fullCensusRows()
+	flipped := false
+	for i, row := range rows {
+		if row[0] == "excess" {
+			rows[i] = []driver.Value{"excess", "table fact_records DELETE", true, true, true}
+			flipped = true
+			break
+		}
+	}
+	if !flipped {
+		t.Fatal("fullCensusRows carries no excess rows")
+	}
+	report, err := Probe(context.Background(), probeDB(t, rows, nil))
+	if err != nil || report.Verdict != VerdictIncompatible {
+		t.Fatalf("Probe = (%v, %v), want incompatible for held excess privilege", report, err)
+	}
+	if !slices.Equal(report.Missing, []string{"excess table fact_records DELETE"}) {
+		t.Fatalf("Missing = %v, want only the held excess", report.Missing)
+	}
+}
+
+// TestProbeQueryChecksExcessPrivilege pins the #709 writer variant
+// in the statement text: DELETE and TRUNCATE at table level,
+// INSERT/UPDATE only on non-census columns, owner membership,
+// schema CREATE, and the role rows — never the reader write
+// refusal, which would refuse every correctly provisioned writer
+// (its census INSERT/UPDATE columns are the lane's purpose). The
+// fake driver cannot evaluate SQL, so this pins the text.
+func TestProbeQueryChecksExcessPrivilege(t *testing.T) {
+	for _, want := range []string{
+		"'excess'",
+		"has_table_privilege(rel.relid, 'DELETE')",
+		"has_table_privilege(rel.relid, 'TRUNCATE')",
+		"has_column_privilege(rel.relid, ea.attnum, 'INSERT')",
+		"has_column_privilege(rel.relid, ea.attnum, 'UPDATE')",
+		"w.privilege_name = 'INSERT'",
+		"pg_has_role(rel.relowner, 'MEMBER')",
+		"has_schema_privilege(n.oid, 'CREATE')",
+		"pg_catalog.pg_roles",
+		"pg_has_role('pg_write_all_data', 'MEMBER')",
+		"pg_has_role('pg_read_all_data', 'MEMBER')",
+		"pg_has_role('pg_write_server_files', 'MEMBER')",
+		"pg_has_role('pg_execute_server_program', 'MEMBER')",
+	} {
+		if !strings.Contains(probeQuery, want) {
+			t.Errorf("probeQuery lacks excess check %q", want)
+		}
+	}
+	for _, banned := range []string{"has_table_privilege(rel.relid, 'INSERT')", "has_table_privilege(rel.relid, 'UPDATE')", "has_table_privilege(rel.relid, 'MAINTAIN')"} {
+		if strings.Contains(probeQuery, banned) {
+			t.Errorf("probeQuery contains %q: excess privileges must be judged one call per privilege with the lane's own predicate", banned)
+		}
 	}
 }

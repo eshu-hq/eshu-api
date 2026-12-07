@@ -157,3 +157,60 @@ func TestClassifyProbeRowsVerdicts(t *testing.T) {
 		}
 	})
 }
+
+func TestClassifyProbeRowsExcess(t *testing.T) {
+	base := []probeDriverRow{
+		{kind: "schema", schemaName: "public", existsOK: true, privOK: true, typeOK: true},
+		{kind: "table", schemaName: "public", tableName: "eshu_search_index_terms", existsOK: true, privOK: true, typeOK: true},
+		{kind: "column", schemaName: "public", tableName: "eshu_search_index_documents", columnName: "document", existsOK: true, privOK: true, typeOK: true},
+	}
+
+	t.Run("unheld excess stays compatible", func(t *testing.T) {
+		rows := append(append([]probeDriverRow(nil), base...),
+			probeDriverRow{kind: "excess", columnName: "table eshu_search_index_terms INSERT", existsOK: true, privOK: true, typeOK: true})
+		db := sql.OpenDB(fakeProbeConnector{rows: rows})
+		defer func() { _ = db.Close() }()
+		report, err := Probe(context.Background(), db)
+		if err != nil || report.Verdict != VerdictCompatible || len(report.Missing) != 0 {
+			t.Fatalf("got (%+v, %v); want compatible", report, err)
+		}
+	})
+
+	t.Run("held excess files incompatible naming it", func(t *testing.T) {
+		rows := append(append([]probeDriverRow(nil), base...),
+			probeDriverRow{kind: "excess", columnName: "table eshu_search_index_terms INSERT", existsOK: true, privOK: false, typeOK: true})
+		db := sql.OpenDB(fakeProbeConnector{rows: rows})
+		defer func() { _ = db.Close() }()
+		report, err := Probe(context.Background(), db)
+		if err != nil || report.Verdict != VerdictIncompatible {
+			t.Fatalf("got (%+v, %v); want incompatible", report, err)
+		}
+		if len(report.Missing) != 1 || report.Missing[0] != "excess table eshu_search_index_terms INSERT" {
+			t.Fatalf("Missing = %v; want only the held excess", report.Missing)
+		}
+	})
+}
+
+// TestProbeQueryChecksExcessPrivilege pins the #709 excess half of
+// the statement in this lane's 7-column shape: 'excess' rows carry
+// priv_ok = NOT excess, judged per privilege over catalog OIDs.
+func TestProbeQueryChecksExcessPrivilege(t *testing.T) {
+	for _, want := range []string{
+		"'excess'",
+		"has_table_privilege(rel.relid, 'INSERT')",
+		"has_table_privilege(rel.relid, 'UPDATE')",
+		"has_table_privilege(rel.relid, 'DELETE')",
+		"has_table_privilege(rel.relid, 'TRUNCATE')",
+		"has_table_privilege(rel.relid, 'MAINTAIN')",
+		"has_column_privilege(rel.relid, ea.attnum, 'INSERT')",
+		"pg_has_role(rel.relowner, 'MEMBER')",
+		"has_schema_privilege(n.oid, 'CREATE')",
+		"pg_catalog.pg_roles",
+		"pg_has_role('pg_write_all_data', 'MEMBER')",
+		"pg_has_role('pg_read_all_data', 'MEMBER')",
+	} {
+		if !strings.Contains(probeQuery, want) {
+			t.Errorf("probeQuery lacks excess check %q", want)
+		}
+	}
+}

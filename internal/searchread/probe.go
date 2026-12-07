@@ -30,7 +30,10 @@ const (
 	VerdictAbsent Verdict = "absent"
 )
 
-// Report is the structured result of Probe.
+// Report is the structured result of Probe. Missing also lists
+// "excess table <name> <PRIVILEGE>", "excess owner table <name>",
+// "excess schema <name> CREATE", and "excess role <attribute or
+// predefined role>" for excess privilege the role holds (#709).
 type Report struct {
 	Verdict Verdict
 	Missing []string
@@ -45,7 +48,13 @@ type columnSpec struct {
 // probeQuery checks census schemas (USAGE), tables (relkind IN ('r','p')), and
 // columns (existence, SELECT privilege, and pg_catalog.jsonb type on
 // payload/metadata/document columns) strictly from pg_catalog. It never queries
-// eshu_schema_migrations.
+// eshu_schema_migrations. The trailing 'excess' rows judge excess privilege in
+// the same statement (#709), adapted to this lane's row shape: the excess
+// label rides column_name and priv_ok = NOT excess, covering per census table
+// INSERT, UPDATE, DELETE, TRUNCATE, and MAINTAIN (INSERT and UPDATE also by
+// column), census-table owner membership, per census schema CREATE, five
+// pg_roles attributes (fail-closed), and four predefined escalation-role
+// memberships.
 const probeQuery = `
 WITH want_schemas AS (
     SELECT s AS schema_name
@@ -120,6 +129,15 @@ col_check AS (
       ON ty.oid = a.atttypid
     LEFT JOIN pg_catalog.pg_namespace tn
       ON tn.oid = ty.typnamespace
+),
+excess_rel AS (
+    SELECT DISTINCT wt.schema_name, wt.table_name, c.oid AS relid, c.relowner
+    FROM want_tables wt
+    LEFT JOIN pg_catalog.pg_namespace n
+      ON n.nspname = wt.schema_name
+    LEFT JOIN pg_catalog.pg_class c
+      ON c.relnamespace = n.oid
+     AND c.relname = wt.table_name
 )
 SELECT kind, schema_name, table_name, column_name, exists_ok, priv_ok, type_ok
 FROM schema_check
@@ -130,6 +148,55 @@ UNION ALL
 SELECT kind, schema_name, table_name, column_name, exists_ok, priv_ok, type_ok
 FROM col_check
 WHERE table_exists
+UNION ALL
+SELECT 'excess'::text, rel.schema_name, rel.table_name, 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' INSERT', TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE has_table_privilege(rel.relid, 'INSERT') OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute AS ea WHERE ea.attrelid = rel.relid AND ea.attnum > 0 AND NOT ea.attisdropped AND has_column_privilege(rel.relid, ea.attnum, 'INSERT')) END), TRUE
+FROM excess_rel AS rel
+UNION ALL
+SELECT 'excess'::text, rel.schema_name, rel.table_name, 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' UPDATE', TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE has_table_privilege(rel.relid, 'UPDATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute AS ea WHERE ea.attrelid = rel.relid AND ea.attnum > 0 AND NOT ea.attisdropped AND has_column_privilege(rel.relid, ea.attnum, 'UPDATE')) END), TRUE
+FROM excess_rel AS rel
+UNION ALL
+SELECT 'excess'::text, rel.schema_name, rel.table_name, 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' DELETE', TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE has_table_privilege(rel.relid, 'DELETE') END), TRUE
+FROM excess_rel AS rel
+UNION ALL
+SELECT 'excess'::text, rel.schema_name, rel.table_name, 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' TRUNCATE', TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE has_table_privilege(rel.relid, 'TRUNCATE') END), TRUE
+FROM excess_rel AS rel
+UNION ALL
+SELECT 'excess'::text, rel.schema_name, rel.table_name, 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' MAINTAIN', TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE has_table_privilege(rel.relid, 'MAINTAIN') END), TRUE
+FROM excess_rel AS rel
+UNION ALL
+SELECT 'excess'::text, rel.schema_name, rel.table_name, 'owner table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END), TRUE, NOT (CASE WHEN rel.relid IS NULL THEN FALSE ELSE COALESCE(pg_has_role(rel.relowner, 'MEMBER'), FALSE) END), TRUE
+FROM excess_rel AS rel
+UNION ALL
+SELECT 'excess'::text, ws.schema_name, '', 'schema ' || ws.schema_name || ' CREATE', TRUE,
+       NOT COALESCE((SELECT has_schema_privilege(n.oid, 'CREATE') FROM pg_catalog.pg_namespace n WHERE n.nspname = ws.schema_name), FALSE), TRUE
+FROM want_schemas ws
+UNION ALL
+SELECT 'excess'::text, '', '', 'role rolsuper', TRUE,
+       NOT COALESCE((SELECT r.rolsuper FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+UNION ALL
+SELECT 'excess'::text, '', '', 'role rolcreaterole', TRUE,
+       NOT COALESCE((SELECT r.rolcreaterole FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+UNION ALL
+SELECT 'excess'::text, '', '', 'role rolcreatedb', TRUE,
+       NOT COALESCE((SELECT r.rolcreatedb FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+UNION ALL
+SELECT 'excess'::text, '', '', 'role rolreplication', TRUE,
+       NOT COALESCE((SELECT r.rolreplication FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+UNION ALL
+SELECT 'excess'::text, '', '', 'role rolbypassrls', TRUE,
+       NOT COALESCE((SELECT r.rolbypassrls FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+UNION ALL
+SELECT 'excess'::text, '', '', 'role pg_write_all_data', TRUE,
+       NOT COALESCE(pg_has_role('pg_write_all_data', 'MEMBER'), FALSE), TRUE
+UNION ALL
+SELECT 'excess'::text, '', '', 'role pg_read_all_data', TRUE,
+       NOT COALESCE(pg_has_role('pg_read_all_data', 'MEMBER'), FALSE), TRUE
+UNION ALL
+SELECT 'excess'::text, '', '', 'role pg_write_server_files', TRUE,
+       NOT COALESCE(pg_has_role('pg_write_server_files', 'MEMBER'), FALSE), TRUE
+UNION ALL
+SELECT 'excess'::text, '', '', 'role pg_execute_server_program', TRUE,
+       NOT COALESCE(pg_has_role('pg_execute_server_program', 'MEMBER'), FALSE), TRUE
 `
 
 type probeRow struct {
@@ -232,6 +299,10 @@ func classifyProbeRows(rows []probeRow) (Report, error) {
 		case "column":
 			if !r.existsOK || !r.privOK || !r.typeOK {
 				missing = append(missing, qualifyObject(r.schemaName, r.tableName)+"."+r.columnName)
+			}
+		case "excess":
+			if !r.privOK {
+				missing = append(missing, "excess "+r.columnName)
 			}
 		default:
 			return Report{}, fmt.Errorf("searchread: unexpected probe row kind %q", r.kind)

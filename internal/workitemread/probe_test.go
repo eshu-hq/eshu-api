@@ -15,6 +15,7 @@ import (
 )
 
 type stubProbeSpec struct {
+	excess      map[string]bool
 	schemaUsage bool
 	relExists   map[string]bool
 	badRelkind  map[string]bool
@@ -65,7 +66,48 @@ func (c stubProbeConn) QueryContext(_ context.Context, query string, args []driv
 			tableOK,
 			colOK,
 			isJSONB,
+			"",
+			false,
 		})
+	}
+	// Trailing excess rows mirror buildProbeSQL (#709): per distinct
+	// census table five write privileges plus owner, per distinct
+	// schema CREATE, and the nine role rows, held per spec.excess.
+	seenSchemas := map[string]bool{}
+	seenTables := map[string]string{}
+	var schemaOrder, tableOrder []string
+	for i := 0; i+3 < len(args); i += 4 {
+		schema, _ := args[i].Value.(string)
+		table, _ := args[i+1].Value.(string)
+		if !seenSchemas[schema] {
+			seenSchemas[schema] = true
+			schemaOrder = append(schemaOrder, schema)
+		}
+		if table != "" {
+			key := schema + "." + table
+			if _, ok := seenTables[key]; !ok {
+				seenTables[key] = schema
+				tableOrder = append(tableOrder, key)
+			}
+		}
+	}
+	excessRow := func(schema, label string) []driver.Value {
+		return []driver.Value{schema, "", "", false, true, true, true, true, false, label, c.spec.excess[label]}
+	}
+	for _, key := range tableOrder {
+		schema := seenTables[key]
+		table := strings.TrimPrefix(key, schema+".")
+		disp := qualifyTable(schema, table)
+		for _, priv := range []string{"INSERT", "UPDATE", "DELETE", "TRUNCATE", "MAINTAIN"} {
+			out = append(out, excessRow(schema, "table "+disp+" "+priv))
+		}
+		out = append(out, excessRow(schema, "owner table "+disp))
+	}
+	for _, schema := range schemaOrder {
+		out = append(out, excessRow(schema, "schema "+schema+" CREATE"))
+	}
+	for _, role := range []string{"rolsuper", "rolcreaterole", "rolcreatedb", "rolreplication", "rolbypassrls", "pg_write_all_data", "pg_read_all_data", "pg_write_server_files", "pg_execute_server_program"} {
+		out = append(out, excessRow("", "role "+role))
 	}
 	return &stubProbeRows{rows: out}, nil
 }
@@ -76,7 +118,7 @@ type stubProbeRows struct {
 }
 
 func (*stubProbeRows) Columns() []string {
-	return []string{"schema_name", "table_name", "column_name", "expect_jsonb", "has_schema_usage", "rel_exists", "table_ok", "col_ok", "is_jsonb"}
+	return []string{"schema_name", "table_name", "column_name", "expect_jsonb", "has_schema_usage", "rel_exists", "table_ok", "col_ok", "is_jsonb", "excess_name", "excess_held"}
 }
 func (*stubProbeRows) Close() error { return nil }
 func (r *stubProbeRows) Next(dest []driver.Value) error {
@@ -101,6 +143,12 @@ func TestProbe_VerdictsAndNoMigrationsTable(t *testing.T) {
 			name:        "compatible",
 			spec:        stubProbeSpec{schemaUsage: true},
 			wantVerdict: VerdictCompatible,
+		},
+		{
+			name:        "held excess privilege",
+			spec:        stubProbeSpec{schemaUsage: true, excess: map[string]bool{"table fact_records INSERT": true}},
+			wantVerdict: VerdictIncompatible,
+			wantMissing: []string{"excess table fact_records INSERT"},
 		},
 		{
 			name:        "missing schema usage",
@@ -181,5 +229,50 @@ func TestEvaluateProbeRows_NonPublicSchemaQualifiesNames(t *testing.T) {
 	}
 	if !slices.Equal(rep.Missing, want) {
 		t.Fatalf("Missing = %v, want %v", rep.Missing, want)
+	}
+}
+
+func TestEvaluateProbeRows_ExcessPrivilege(t *testing.T) {
+	t.Parallel()
+
+	rep := evaluateProbeRows([]probeRow{
+		{schemaName: "public", hasSchemaUsage: true},
+		{schemaName: "public", tableName: "fact_records", relExists: true, tableOK: true},
+		{excessName: "table fact_records INSERT", excessHeld: true},
+		{excessName: "role pg_write_all_data", excessHeld: false},
+	})
+	if rep.Verdict != VerdictIncompatible {
+		t.Fatalf("Verdict = %q, want %q", rep.Verdict, VerdictIncompatible)
+	}
+	if !slices.Equal(rep.Missing, []string{"excess table fact_records INSERT"}) {
+		t.Fatalf("Missing = %v, want only the held excess", rep.Missing)
+	}
+}
+
+// TestBuildProbeSQLChecksExcessPrivilege pins the #709 excess half of
+// the built statement: trailing excess rows judged per privilege
+// over catalog OIDs in the same statement as the census rows.
+func TestBuildProbeSQLChecksExcessPrivilege(t *testing.T) {
+	t.Parallel()
+
+	query, _ := buildProbeSQL(censusSpecsFromManifest())
+	for _, want := range []string{
+		"has_table_privilege(rel.rel_oid, 'INSERT')",
+		"has_table_privilege(rel.rel_oid, 'UPDATE')",
+		"has_table_privilege(rel.rel_oid, 'DELETE')",
+		"has_table_privilege(rel.rel_oid, 'TRUNCATE')",
+		"has_table_privilege(rel.rel_oid, 'MAINTAIN')",
+		"has_column_privilege(rel.rel_oid, ea.attnum, 'INSERT')",
+		"pg_has_role(rel.relowner, 'MEMBER')",
+		"has_schema_privilege(rel.schema_oid, 'CREATE')",
+		"pg_catalog.pg_roles",
+		"pg_has_role('pg_write_all_data', 'MEMBER')",
+		"pg_has_role('pg_read_all_data', 'MEMBER')",
+		"excess_name",
+		"excess_held",
+	} {
+		if !strings.Contains(query, want) {
+			t.Errorf("built probe SQL lacks excess check %q", want)
+		}
 	}
 }

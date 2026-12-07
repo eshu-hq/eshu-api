@@ -29,5 +29,18 @@
 // omitting content_files.content, content_files.content_lower, and
 // eshu_schema_migrations. Probe judges the manifest in one catalog
 // query (including pg_catalog.jsonb checks on metadata and payload)
-// without probing eshu_schema_migrations.
+// without probing eshu_schema_migrations.//
+// Probe also judges excess privilege in the same statement
+// (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
+// TRUNCATE, or MAINTAIN on a census table, membership in a census
+// table's owner role, CREATE on a census schema, an elevated role
+// attribute (superuser, CREATEROLE, CREATEDB, REPLICATION, or
+// BYPASSRLS), or membership in pg_write_all_data, pg_read_all_data,
+// pg_write_server_files, or pg_execute_server_program probes
+// incompatible naming "excess ...", never absent and never a probe
+// error, so a documented-grants role carrying any of those no longer
+// boots its lane compatible. SELECT beyond the census, REFERENCES,
+// and TRIGGER remain unjudged: the shared mux runs non-lane handlers
+// over the same handle beyond the censused legs.
+
 package entityread

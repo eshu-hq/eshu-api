@@ -39,8 +39,8 @@
 //     versions by name, so any bump or any edit to those files
 //     fails a test here until the census is retaken.
 //
-// The probe is at-least and additive: a role holding more than Grants
-// still probes compatible. The manifest names fact_records,
+// The probe is not at-least: excess privilege probes
+// incompatible (see the excess paragraph below). The manifest names fact_records,
 // ingestion_scopes, scope_generations, and collector_instances
 // columns. The #248 leaf added ingestion_scopes scope_kind and
 // payload: under the shared key, any repository_id selector that is
@@ -54,5 +54,18 @@
 // TestPackageRegistryCombinedLive (live-impact) boots eshu-api over
 // both live stores across all seven package-registry routes (#248-#254).
 // Remaining non-blocking deferrals are tracked in
-// docs/decisions/package-registry-census.md.
+// docs/decisions/package-registry-census.md.//
+// Probe also judges excess privilege in the same statement
+// (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
+// TRUNCATE, or MAINTAIN on a census table, membership in a census
+// table's owner role, CREATE on a census schema, an elevated role
+// attribute (superuser, CREATEROLE, CREATEDB, REPLICATION, or
+// BYPASSRLS), or membership in pg_write_all_data, pg_read_all_data,
+// pg_write_server_files, or pg_execute_server_program probes
+// incompatible naming "excess ...", never absent and never a probe
+// error, so a documented-grants role carrying any of those no longer
+// boots its lane compatible. SELECT beyond the census, REFERENCES,
+// and TRIGGER remain unjudged: the shared mux runs non-lane handlers
+// over the same handle beyond the censused legs.
+
 package packageregistryread

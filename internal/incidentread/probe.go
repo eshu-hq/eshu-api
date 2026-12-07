@@ -54,6 +54,10 @@ type Report struct {
 	// "<table>.<column>" for an absent column, missing SELECT privilege, or a
 	// payload/metadata column that is not pg_catalog.jsonb. Per-column rows of
 	// an absent or mis-shaped relation are suppressed.
+	// It also lists "excess table <name> <PRIVILEGE>", "excess owner
+	// table <name>", "excess schema <name> CREATE", and "excess role
+	// <attribute or predefined role>" for excess privilege the
+	// session role holds (#709).
 	Missing []string
 }
 
@@ -62,13 +66,28 @@ const currentSupportsView = "container_image_identity_current_supports"
 // probeQuery judges schema USAGE, relation existence/relkind/reloptions, and
 // per-column existence/SELECT privilege/jsonb type in one catalog query using
 // OID joins.
+//
+// The trailing 'excess' branches judge excess privilege in the same
+// statement (#709): kind 'excess', present TRUE, granted = excess
+// held, shaped TRUE — per distinct census table INSERT, UPDATE,
+// DELETE, TRUNCATE, and MAINTAIN (INSERT and UPDATE also by column,
+// which has_table_privilege cannot see), census-table owner
+// membership, per census schema CREATE, and nine constant role rows
+// (the pg_roles attributes rolsuper, rolcreaterole, rolcreatedb,
+// rolreplication, rolbypassrls for current_user, fail-closed when
+// the row is missing, and membership in pg_write_all_data,
+// pg_read_all_data, pg_write_server_files, and
+// pg_execute_server_program). Each privilege gets its own
+// has_*_privilege call; Probe files any held excess as a Missing
+// "excess ..." row, which the verdict rule below reads
+// incompatible, never absent and never a probe error.
 const probeQuery = `
 WITH want AS (
     SELECT w.schema_name, w.table_name, w.column_name
     FROM unnest($1::text[], $2::text[], $3::text[]) AS w(schema_name, table_name, column_name)
 ),
 rel AS (
-    SELECT DISTINCT want.schema_name, want.table_name, c.oid AS relid, c.relkind, c.reloptions
+    SELECT DISTINCT want.schema_name, want.table_name, c.oid AS relid, c.relkind, c.reloptions, c.relowner
     FROM want
     LEFT JOIN pg_catalog.pg_namespace AS n ON n.nspname = want.schema_name
     LEFT JOIN pg_catalog.pg_class AS c ON c.relnamespace = n.oid AND c.relname = want.table_name
@@ -108,6 +127,89 @@ JOIN rel ON rel.schema_name = want.schema_name AND rel.table_name = want.table_n
 LEFT JOIN pg_catalog.pg_attribute AS a
        ON a.attrelid = rel.relid AND a.attname = want.column_name AND NOT a.attisdropped
 LEFT JOIN pg_catalog.pg_type AS t ON t.oid = a.atttypid
+UNION ALL
+SELECT 'excess', 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' INSERT', TRUE,
+       CASE WHEN rel.relid IS NULL THEN FALSE
+            ELSE has_table_privilege(rel.relid, 'INSERT')
+                 OR EXISTS (
+                     SELECT 1
+                     FROM pg_catalog.pg_attribute AS ea
+                     WHERE ea.attrelid = rel.relid
+                       AND ea.attnum > 0
+                       AND NOT ea.attisdropped
+                       AND has_column_privilege(rel.relid, ea.attnum, 'INSERT')
+                 )
+       END, TRUE
+FROM rel
+UNION ALL
+SELECT 'excess', 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' UPDATE', TRUE,
+       CASE WHEN rel.relid IS NULL THEN FALSE
+            ELSE has_table_privilege(rel.relid, 'UPDATE')
+                 OR EXISTS (
+                     SELECT 1
+                     FROM pg_catalog.pg_attribute AS ea
+                     WHERE ea.attrelid = rel.relid
+                       AND ea.attnum > 0
+                       AND NOT ea.attisdropped
+                       AND has_column_privilege(rel.relid, ea.attnum, 'UPDATE')
+                 )
+       END, TRUE
+FROM rel
+UNION ALL
+SELECT 'excess', 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' DELETE', TRUE,
+       CASE WHEN rel.relid IS NULL THEN FALSE
+            ELSE has_table_privilege(rel.relid, 'DELETE')
+       END, TRUE
+FROM rel
+UNION ALL
+SELECT 'excess', 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' TRUNCATE', TRUE,
+       CASE WHEN rel.relid IS NULL THEN FALSE
+            ELSE has_table_privilege(rel.relid, 'TRUNCATE')
+       END, TRUE
+FROM rel
+UNION ALL
+SELECT 'excess', 'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' MAINTAIN', TRUE,
+       CASE WHEN rel.relid IS NULL THEN FALSE
+            ELSE has_table_privilege(rel.relid, 'MAINTAIN')
+       END, TRUE
+FROM rel
+UNION ALL
+SELECT 'excess', 'owner table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END), TRUE,
+       CASE WHEN rel.relid IS NULL THEN FALSE
+            ELSE COALESCE(pg_has_role(rel.relowner, 'MEMBER'), FALSE)
+       END, TRUE
+FROM rel
+UNION ALL
+SELECT 'excess', 'schema ' || s.schema_name || ' CREATE', TRUE,
+       COALESCE((SELECT has_schema_privilege(n.oid, 'CREATE') FROM pg_catalog.pg_namespace AS n WHERE n.nspname = s.schema_name), FALSE), TRUE
+FROM (SELECT DISTINCT schema_name FROM rel) AS s
+UNION ALL
+SELECT 'excess', 'role rolsuper', TRUE,
+       COALESCE((SELECT r.rolsuper FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+UNION ALL
+SELECT 'excess', 'role rolcreaterole', TRUE,
+       COALESCE((SELECT r.rolcreaterole FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+UNION ALL
+SELECT 'excess', 'role rolcreatedb', TRUE,
+       COALESCE((SELECT r.rolcreatedb FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+UNION ALL
+SELECT 'excess', 'role rolreplication', TRUE,
+       COALESCE((SELECT r.rolreplication FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+UNION ALL
+SELECT 'excess', 'role rolbypassrls', TRUE,
+       COALESCE((SELECT r.rolbypassrls FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user), TRUE), TRUE
+UNION ALL
+SELECT 'excess', 'role pg_write_all_data', TRUE,
+       COALESCE(pg_has_role('pg_write_all_data', 'MEMBER'), FALSE), TRUE
+UNION ALL
+SELECT 'excess', 'role pg_read_all_data', TRUE,
+       COALESCE(pg_has_role('pg_read_all_data', 'MEMBER'), FALSE), TRUE
+UNION ALL
+SELECT 'excess', 'role pg_write_server_files', TRUE,
+       COALESCE(pg_has_role('pg_write_server_files', 'MEMBER'), FALSE), TRUE
+UNION ALL
+SELECT 'excess', 'role pg_execute_server_program', TRUE,
+       COALESCE(pg_has_role('pg_execute_server_program', 'MEMBER'), FALSE), TRUE
 `
 
 // Probe judges the database behind db against Grants in one statement as the
@@ -140,7 +242,7 @@ func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 	if err := rows.Err(); err != nil {
 		return Report{}, fmt.Errorf("incidentread: probe rows: %w", err)
 	}
-	if want := censusSchemaCount() + len(columns) + censusTableCount(); len(found) != want {
+	if want := censusSchemaCount() + len(columns) + censusTableCount() + excessRowCount(); len(found) != want {
 		return Report{}, fmt.Errorf("incidentread: probe read %d rows, want %d", len(found), want)
 	}
 	report := Report{Verdict: VerdictCompatible}
@@ -149,6 +251,8 @@ func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 		switch {
 		case row.kind == "schema" && !row.granted:
 			report.Missing = append(report.Missing, "schema "+row.name)
+		case row.kind == "excess" && row.granted:
+			report.Missing = append(report.Missing, "excess "+row.name)
 		case row.kind == "table" && !row.present:
 			report.Missing = append(report.Missing, "table "+row.name)
 			suppressed[row.name] = true
@@ -217,6 +321,21 @@ func censusTableCount() int {
 		}
 	}
 	return n
+}
+
+// excessRowCount is the number of trailing excess rows probeQuery
+// emits (#709): per distinct census table INSERT, UPDATE, DELETE,
+// TRUNCATE, MAINTAIN, and owner membership, per distinct census
+// schema CREATE, and the nine constant role rows.
+func excessRowCount() int {
+	schemas, tables, _ := censusColumns()
+	distinctSchemas := map[string]bool{}
+	distinctTables := map[string]bool{}
+	for i := range tables {
+		distinctSchemas[schemas[i]] = true
+		distinctTables[schemas[i]+"."+tables[i]] = true
+	}
+	return len(distinctTables)*6 + len(distinctSchemas) + 9
 }
 
 func textArray(values []string) string {

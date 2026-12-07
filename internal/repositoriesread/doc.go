@@ -79,5 +79,18 @@
 //     non-repositories handlers run over the same DB handle).
 //     Grants covers only the 11 D4 repositories/catalog legs plus
 //     the story single named in grants.go; it is not a general
-//     content-read role, and no other lane may ride this pool.
+//     content-read role, and no other lane may ride this pool.//
+// Probe also judges excess privilege in the same statement
+// (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
+// TRUNCATE, or MAINTAIN on a census table, membership in a census
+// table's owner role, CREATE on a census schema, an elevated role
+// attribute (superuser, CREATEROLE, CREATEDB, REPLICATION, or
+// BYPASSRLS), or membership in pg_write_all_data, pg_read_all_data,
+// pg_write_server_files, or pg_execute_server_program probes
+// incompatible naming "excess ...", never absent and never a probe
+// error, so a documented-grants role carrying any of those no longer
+// boots its lane compatible. SELECT beyond the census, REFERENCES,
+// and TRIGGER remain unjudged: the shared mux runs non-lane handlers
+// over the same handle beyond the censused legs.
+
 package repositoriesread
