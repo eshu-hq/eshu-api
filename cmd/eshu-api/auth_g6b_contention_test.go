@@ -58,9 +58,9 @@ func g6bChanged(t *testing.T, answers []g4RaceAnswer) int {
 // Status multisets equal the reference's on every leg, no answer is a 5xx,
 // no deadlock is recorded, and no request reaches core.
 func TestFixture_AuthG6bContention(t *testing.T) {
-	core, calls := failingCore(t)
-	p := newG6bPair(t, core.URL)
-	second, _, secondPools := g6bDest(t, core.URL, g6bFixtureEnv(t, p.dest))
+	_, calls := failingCore(t)
+	p := newG6bPair(t)
+	second, _, secondPools := g6bDest(t, g6bFixtureEnv(t, p.dest))
 	if got := p.pools.MaxConns(authwrite.ProviderWrite); got != authwrite.DefaultProviderWriteMaxConns {
 		t.Fatalf("provider_write max conns = %d, want the production default %d", got, authwrite.DefaultProviderWriteMaxConns)
 	}

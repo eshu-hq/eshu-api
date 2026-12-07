@@ -30,9 +30,9 @@ func g5aSessionRead(h http.Handler, c *http.Cookie) *httptest.ResponseRecorder {
 // at once and its code is spent at once. Every auth library pool is
 // primary-pinned, so this holds on a replicated primary too.
 func TestFixture_AuthG5aReadYourWrites(t *testing.T) {
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	f := newG5aFixture(t)
-	dest, _, _ := g5aDest(t, core.URL, g5aFixtureEnv(t, f))
+	dest, _, _ := g5aDest(t, g5aFixtureEnv(t, f))
 	login := func(password, totp string) *httptest.ResponseRecorder {
 		return g4Raw(dest, g5aPost("login", g5aLoginPath, g5aLoginBody(g5aRYW, password, "", totp), g5aNoCred))
 	}
@@ -83,10 +83,10 @@ func TestFixture_AuthG5aReadYourWrites(t *testing.T) {
 // secret), and a TOTP login on either side opens the other side's seal. A
 // dest on a different DEK cannot confirm a factor the first one sealed.
 func TestFixture_AuthG5aTOTPBeginConfirmSameDEK(t *testing.T) {
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	f := newG5aFixture(t)
 	env := g5aFixtureEnv(t, f)
-	dest, _, _ := g5aDest(t, core.URL, env)
+	dest, _, _ := g5aDest(t, env)
 	ref := g2Reference(t, f.owner, env)
 	admin := csrfCookie(g5aCookieTOTP, "csrf-"+g5aCookieTOTP)
 	begin := g5aPost("begin", g5aBeginPath, `{"account_label":"g5a-dek"}`, admin)
@@ -122,7 +122,7 @@ func TestFixture_AuthG5aTOTPBeginConfirmSameDEK(t *testing.T) {
 		other[k] = v
 	}
 	other["ESHU_AUTH_SECRET_ENC_KEY"] = testDEK(t)
-	otherDest, _, _ := g5aDest(t, core.URL, other)
+	otherDest, _, _ := g5aDest(t, other)
 	lastFactor, lastSecret := g5aBegun(t, g4Raw(dest, begin))
 	if code := confirm(otherDest, lastFactor, lastSecret); code != http.StatusBadRequest {
 		t.Fatalf("confirm on a different DEK = %d, want 400", code)
@@ -153,8 +153,8 @@ WHERE subject_id_hash = $1`, g2Hash(g5aBoot)).Scan(&blank, &consumedAt); err != 
 // the first stamp. The owner-backed reference on its own database answers
 // and ends the same at every step.
 func TestFixture_AuthG5aLoginConsumesBootstrapEnvelope(t *testing.T) {
-	core, calls := failingCore(t)
-	p := newG5aPair(t, core.URL)
+	_, calls := failingCore(t)
+	p := newG5aPair(t)
 	step := func(name string, c g4Case, wantStatus int) {
 		t.Helper()
 		want := g5aDo(t, p.refH, p.ref.owner, c)

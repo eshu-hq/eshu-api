@@ -63,9 +63,9 @@ func TestFixture_AuthG5aContention(t *testing.T) {
 	if g5aRaceDetector {
 		t.Fatal("run TestFixture_AuthG5aContention without -race: bcrypt under the race detector cannot meet the 4s lane budget at a 2 x 32 burst")
 	}
-	core, calls := failingCore(t)
-	p := newG5aPair(t, core.URL)
-	second, _, secondPools := g5aDest(t, core.URL, g5aFixtureEnv(t, p.dest))
+	_, calls := failingCore(t)
+	p := newG5aPair(t)
+	second, _, secondPools := g5aDest(t, g5aFixtureEnv(t, p.dest))
 	if got := p.pools.MaxConns(authwrite.IdentityLogin); got != authwrite.DefaultIdentityLoginMaxConns {
 		t.Fatalf("identity_login max conns = %d, want the production default %d", got, authwrite.DefaultIdentityLoginMaxConns)
 	}
@@ -219,9 +219,9 @@ func TestFixture_AuthG5aContention(t *testing.T) {
 // on either replica, and the reference mux on its own database gives the
 // same answers in the same order.
 func TestFixture_AuthG5aLockoutAcrossReplicas(t *testing.T) {
-	core, calls := failingCore(t)
-	p := newG5aPair(t, core.URL)
-	second, _, _ := g5aDest(t, core.URL, g5aFixtureEnv(t, p.dest))
+	_, calls := failingCore(t)
+	p := newG5aPair(t)
+	second, _, _ := g5aDest(t, g5aFixtureEnv(t, p.dest))
 	replicas := []http.Handler{p.destH, second}
 	wrong := g5aPost("wrong", g5aLoginPath, g5aLoginBody(g5aLockout, "wrong", "", ""), g5aNoCred)
 	right := g5aPost("right", g5aLoginPath, g5aLoginBody(g5aLockout, g5aPassword, "", ""), g5aNoCred)

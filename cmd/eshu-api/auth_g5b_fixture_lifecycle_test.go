@@ -20,9 +20,9 @@ import (
 //     and the very next request with it answers what the chain answers for
 //     the seeded revoked session, never 204.
 func TestFixture_AuthG5bReadYourWrites(t *testing.T) {
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	f := newG5bFixture(t, testDEK(t))
-	dest, _, _ := g5bDest(t, core.URL, g5bFixtureEnv(t, f))
+	dest, _, _ := g5bDest(t, g5bFixtureEnv(t, f))
 	shared := g4Case{apply: bearer(g2FixtureKey)}
 	none := g4Case{apply: func(*http.Request) {}}
 

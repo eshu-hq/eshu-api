@@ -76,7 +76,7 @@ func TestFixture_AuthG6aDifferential(t *testing.T) {
 	off := api.NewServer(g2FixtureKey)
 	offAns := g6aDo(t, off.Handler(""), p.dest.owner, g6aCase(http.MethodPost, "/api/v0/auth/admin/role-assignments", g6aGrantBody(g6aMember, "r-reader"),
 		g4Case{name: "control", apply: bearer(g2FixtureKey)}))
-	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, calls)
+	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, core, calls)
 }
 
 // TestFixture_AuthG6aStoreDown points every dest pool and the reference at

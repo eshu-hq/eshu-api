@@ -28,11 +28,11 @@ import (
 // answers 401 with zero core contact.
 func TestFixture_AuthG2EmptyKeyNeverServesAValidCookie(t *testing.T) {
 	f := newG2Fixture(t)
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	env := g2FixtureEnv(t, f.sessionDSN, f.auditDSN)
 	valid := g2Case{name: "cookie_valid", apply: cookie("__Host-eshu_session", g2CookieValid)}
 
-	keyed, _ := g2Dest(t, core.URL, env)
+	keyed, _ := g2Dest(t, env)
 	if got := g2Do(t, keyed, f.owner, "/api/v0/auth/browser-session", valid); got.status != http.StatusOK {
 		t.Fatalf("positive control: keyed dest = %d %q, want 200 (the cookie must be valid)", got.status, got.body)
 	}
@@ -41,7 +41,7 @@ func TestFixture_AuthG2EmptyKeyNeverServesAValidCookie(t *testing.T) {
 		t.Fatalf("hazard probe: the empty-key library = %d %q, want 200 (dev-mode open)", got.status, got.body)
 	}
 
-	empty, mounted := g2EmptyKeyDest(t, core.URL, env)
+	empty, mounted := g2EmptyKeyDest(t, env)
 	off := api.NewServer("").Handler("")
 	for _, path := range g2Paths {
 		for _, c := range []g2Case{valid, {name: "no_credential", apply: func(*http.Request) {}}} {
@@ -70,7 +70,7 @@ func TestFixture_AuthG2EmptyKeyNeverServesAValidCookie(t *testing.T) {
 
 // g2EmptyKeyDest boots one dest replica the production way with an empty
 // shared key and reports whether the boot mounted the G2 library.
-func g2EmptyKeyDest(t *testing.T, core string, env map[string]string) (http.Handler, bool) {
+func g2EmptyKeyDest(t *testing.T, env map[string]string) (http.Handler, bool) {
 	t.Helper()
 	restoreOtelGlobal(t)
 	cfg, err := authwrite.LoadConfig(bootEnv(env))
@@ -96,15 +96,32 @@ func g2EmptyKeyDest(t *testing.T, core string, env map[string]string) (http.Hand
 
 // assertAuthFlagOffFailClosed pins P8 zero-relay semantics for a flag-OFF auth
 // control request: the server fails closed locally with 503 backend_unavailable
-// (reason unconfigured) and never contacts core.
-func assertAuthFlagOffFailClosed(t *testing.T, status int, body string, coreCalls *atomic.Int64) {
+// (reason unconfigured) and never contacts core. A positive control probes core
+// directly to prove failingCore and coreCalls genuinely observe HTTP requests.
+func assertAuthFlagOffFailClosed(t *testing.T, status int, body string, core *httptest.Server, coreCalls *atomic.Int64) {
 	t.Helper()
+	if core == nil {
+		t.Fatal("assertAuthFlagOffFailClosed: core server must not be nil")
+	}
 	if status != http.StatusServiceUnavailable || !strings.Contains(body, "backend_unavailable") || !strings.Contains(body, "unconfigured") {
 		t.Fatalf("flag-off control = %d %q, want 503 backend_unavailable (unconfigured)", status, body)
 	}
 	if n := coreCalls.Load(); n != 0 {
 		t.Fatalf("flag-off control reached core %d times, want 0", n)
 	}
+	resp, err := core.Client().Get(core.URL)
+	if err != nil {
+		t.Fatalf("positive control GET %s: %v", core.URL, err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusTeapot {
+		t.Fatalf("positive control status = %d, want %d", resp.StatusCode, http.StatusTeapot)
+	}
+	if n := coreCalls.Load(); n != 1 {
+		t.Fatalf("positive control coreCalls = %d, want 1", n)
+	}
+	coreCalls.Store(0)
 }
 
 // TestAuthGFlagOffControlsFailClosed pins that every auth-G2..G7a differential
@@ -114,7 +131,7 @@ func assertAuthFlagOffFailClosed(t *testing.T, status int, body string, coreCall
 func TestAuthGFlagOffControlsFailClosed(t *testing.T) {
 	t.Parallel()
 
-	_, calls := failingCore(t)
+	core, calls := failingCore(t)
 	h := api.NewServer(g2FixtureKey).Handler("")
 	cases := []struct {
 		name   string
@@ -145,7 +162,7 @@ func TestAuthGFlagOffControlsFailClosed(t *testing.T) {
 			}
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
-			assertAuthFlagOffFailClosed(t, rec.Code, rec.Body.String(), calls)
+			assertAuthFlagOffFailClosed(t, rec.Code, rec.Body.String(), core, calls)
 		})
 	}
 }

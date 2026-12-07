@@ -28,7 +28,7 @@ import (
 // printed.
 func TestFixture_AuthG5bDifferential(t *testing.T) {
 	core, calls := failingCore(t)
-	p := newG5bPair(t, core.URL)
+	p := newG5bPair(t)
 	successes := map[string]bool{}
 	destAppends := 0
 	for _, r := range g5bRoutes() {
@@ -76,7 +76,7 @@ func TestFixture_AuthG5bDifferential(t *testing.T) {
 	off := api.NewServer(g2FixtureKey)
 	offAns := g5bDo(t, off.Handler(""), p.dest.owner, g5bCase("/api/v0/auth/local/users/"+g5bTarget+"/disable", `{}`,
 		g4Case{name: "control", apply: bearer(g2FixtureKey)}))
-	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, calls)
+	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, core, calls)
 }
 
 // TestFixture_AuthG5bStoreDown points every dest pool and the reference at
@@ -89,7 +89,7 @@ func TestFixture_AuthG5bDifferential(t *testing.T) {
 // address or role, and no table changes.
 func TestFixture_AuthG5bStoreDown(t *testing.T) {
 	f := newG5bFixture(t, testDEK(t))
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	live := hostPort(t, f.sessionDSN)
 	deadHost := func(dsn string) string {
 		if hostPort(t, dsn) != live {
@@ -105,7 +105,7 @@ func TestFixture_AuthG5bStoreDown(t *testing.T) {
 	for _, k := range []string{"ESHU_API_AUTH_SESSION_DSN", "ESHU_API_AUTH_AUDIT_DSN", "ESHU_API_AUTH_IDENTITY_WRITE_DSN"} {
 		env[k] = deadHost(env[k])
 	}
-	dest, _, _ := g5bDest(t, core.URL, env)
+	dest, _, _ := g5bDest(t, env)
 	refDB, err := sql.Open("pgx", deadHost(f.ownerDSN))
 	if err != nil {
 		t.Fatalf("open dead reference: %v", err)
@@ -128,7 +128,7 @@ func TestFixture_AuthG5bStoreDown(t *testing.T) {
 
 	partial := g5bFixtureEnv(t, f)
 	partial["ESHU_API_AUTH_IDENTITY_WRITE_DSN"] = deadHost(partial["ESHU_API_AUTH_IDENTITY_WRITE_DSN"])
-	half, _, _ := g5bDest(t, core.URL, partial)
+	half, _, _ := g5bDest(t, partial)
 	before := g5bState(t, f.owner)
 	for _, r := range g5bRoutes() {
 		for _, c := range []g4Case{

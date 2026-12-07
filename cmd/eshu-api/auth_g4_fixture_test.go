@@ -75,7 +75,7 @@ func TestFixture_AuthG4Differential(t *testing.T) {
 		name: "control", method: http.MethodGet,
 		path: "/api/v0/auth/local/api-tokens", apply: bearer(g2FixtureKey),
 	})
-	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, calls)
+	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, core, calls)
 }
 
 // TestFixture_AuthG4StoreDown points every dest pool and the reference at

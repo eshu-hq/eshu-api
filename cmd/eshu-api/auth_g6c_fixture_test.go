@@ -120,7 +120,7 @@ func TestFixture_AuthG6cDifferential(t *testing.T) {
 	}
 	off := api.NewServer(g2FixtureKey)
 	offAns := g3Do(t, off.Handler(""), f.owner, "/api/v0/auth/admin/provider-configs", g2Case{name: "control", apply: bearer(g2FixtureKey)})
-	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, calls)
+	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, core, calls)
 }
 
 // TestFixture_AuthG6cNoAuditRows pins ruling section 7: the G6c wiring

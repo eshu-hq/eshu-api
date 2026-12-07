@@ -189,7 +189,7 @@ func TestFixture_AuthG7aDifferential(t *testing.T) {
 	}
 	off := api.NewServer(g2FixtureKey)
 	offRec := g7aRaw(off.Handler(""), g7aCase{method: http.MethodGet, path: g7aBase + "/metadata"})
-	assertAuthFlagOffFailClosed(t, offRec.Code, offRec.Body.String(), calls)
+	assertAuthFlagOffFailClosed(t, offRec.Code, offRec.Body.String(), core, calls)
 }
 
 // TestFixture_AuthG7aStoreDown points every dest pool and the reference at

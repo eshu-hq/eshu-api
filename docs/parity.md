@@ -156,9 +156,10 @@ The frozen 18 routes / 8 families terminate natively per
 ahead of the `/api/` fallback, the family authorizer with the
 documented deny shape, byte-parity dispatch/conformance proof vs the
 historical reference, `viaNative` telemetry, and the satellite-owned
-read-latency gate (`docs/leafb-latency.md`). (Under P8 standalone
+read-latency gate (`docs/leafb-latency.md`). Under P8 standalone
 serving and P5 unified auth, all credential classes resolve locally and
-zero outbound core HTTP relay remains.)
+zero outbound core HTTP relay remains. Termination claims stay
+provisional until the arbiter re-reviews the D0 evidence (blocker B1).
 
 ## Native termination (D3)
 
@@ -170,7 +171,8 @@ historical reference, `viaNative` telemetry, and the satellite-owned
 read-latency gate (`docs/d3-latency.md`: GET 0.55x, POST 0.79x vs the
 1.50 budget). Under P8 standalone serving, all mounted routes execute
 natively or fail closed locally (`503 backend_unavailable`) with zero
-outbound core HTTP relay.
+outbound core HTTP relay. Termination claims stay provisional until the
+arbiter re-reviews the D0 evidence (blocker B1).
 
 ## Native termination (D4)
 
@@ -193,6 +195,8 @@ terminate under the parent subtree), and dependencies/change-surface
 have since terminated natively (dependencies in W8b-narrow,
 change-surface in the impact lane's Wave-3). In P8 standalone mode,
 zero outbound core HTTP relay exists for any credential class.
+Termination claims stay provisional until the arbiter re-reviews the D0
+evidence (blocker B1).
 
 Six documentation GETs in this wave serve locally behind
 `ESHU_API_DOCUMENTATION_COMPUTE` (default off; failing closed locally
@@ -224,7 +228,8 @@ Compare terminated in its gap-04 lane on `CompareReadAdmission v0`
 dependencies terminated natively in W8b-narrow, and the status reads
 fragment ports the seven snapshot lane keys (the phase-2 index and
 operations keys ride their own fragments). Under P8 standalone serving,
-zero outbound core HTTP relay remains.
+zero outbound core HTTP relay remains. Termination claims stay
+provisional until the arbiter re-reviews the D0 evidence (blocker B1).
 
 ## Native termination (Wave-1 Freshness)
 
@@ -240,7 +245,8 @@ satellite-owned read-latency gate (`docs/freshness-latency.md`: 1.02x,
 `FreshnessReadAdmission v0`; the three spec fragments port whole-file
 byte-identical. Earlier-lane freshness-path reads keep their own lanes
 and families, and under P8 standalone serving zero outbound core HTTP
-relay exists.
+relay exists. Termination claims stay provisional until the arbiter
+re-reviews the D0 evidence (blocker B1).
 
 ## Native termination (Wave-2 Content)
 
@@ -255,7 +261,8 @@ read-latency gate (`docs/content-latency.md`: 0.98x, 0.99x, 1.04x vs the
 1.50 budget). The transport pin is `ContentPointReadAdmission v0`; the
 three spec entries port as a line-verbatim subset. Subsequent waves
 terminated content search/list/scoped-entity natively and P8 deleted the
-outbound core HTTP relay.
+outbound core HTTP relay. Termination claims stay provisional until the
+arbiter re-reviews the D0 evidence (blocker B1).
 
 ## D7 admin-four mutations (historically Tier-C clones, now local P8 compute)
 
@@ -306,8 +313,10 @@ The O2 audit-append pin (`AuditAppendAdmission v0` in
 `TerraformDriftReadAdmission v0`,
 `contracts/terraform-drift-read-admission.md`; widened
 `IaCReadAdmission v0`, `contracts/iac-read-admission.md`) are
-recorded at `14a5bf8a52`; every mounted route executes on its local P8
-compute lane or fails closed locally (`503 backend_unavailable`).
+recorded byte-identical at `14a5bf8a52`; under P8 standalone serving,
+every mounted route executes on its local compute lane or fails closed
+locally (`503 backend_unavailable`) with zero outbound core HTTP relay,
+while formal termination acceptance remains subject to arbiter review.
 
 ## What stays in the core
 

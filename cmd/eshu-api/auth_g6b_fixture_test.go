@@ -28,7 +28,7 @@ import (
 // redacted: no body secret is printed.
 func TestFixture_AuthG6bDifferential(t *testing.T) {
 	core, calls := failingCore(t)
-	p := newG6bPair(t, core.URL)
+	p := newG6bPair(t)
 	successes := map[string]bool{}
 	destAppends := 0
 	compare := func(name string, c g4Case) g2Answer {
@@ -79,7 +79,7 @@ func TestFixture_AuthG6bDifferential(t *testing.T) {
 	off := api.NewServer(g2FixtureKey)
 	offAns := g6bDo(t, off.Handler(""), p.dest.owner, g6bCase("/api/v0/auth/admin/provider-configs/"+g6bSeed+"/disable", `{}`,
 		g4Case{name: "control", apply: bearer(g2FixtureKey)}))
-	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, calls)
+	assertAuthFlagOffFailClosed(t, offAns.status, offAns.body, core, calls)
 }
 
 // TestFixture_AuthG6bStoreDown points every dest pool and the reference at
@@ -92,7 +92,7 @@ func TestFixture_AuthG6bDifferential(t *testing.T) {
 // address or role, and no table changes.
 func TestFixture_AuthG6bStoreDown(t *testing.T) {
 	f := newG6bFixture(t, testDEK(t))
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	live := hostPort(t, f.sessionDSN)
 	deadHost := func(dsn string) string {
 		if hostPort(t, dsn) != live {
@@ -108,7 +108,7 @@ func TestFixture_AuthG6bStoreDown(t *testing.T) {
 	for _, k := range []string{"ESHU_API_AUTH_SESSION_DSN", "ESHU_API_AUTH_AUDIT_DSN", "ESHU_API_AUTH_PROVIDER_WRITE_DSN"} {
 		env[k] = deadHost(env[k])
 	}
-	dest, _, _ := g6bDest(t, core.URL, env)
+	dest, _, _ := g6bDest(t, env)
 	refDB, err := sql.Open("pgx", deadHost(f.ownerDSN))
 	if err != nil {
 		t.Fatalf("open dead reference: %v", err)
@@ -131,7 +131,7 @@ func TestFixture_AuthG6bStoreDown(t *testing.T) {
 
 	partial := g6bFixtureEnv(t, f)
 	partial["ESHU_API_AUTH_PROVIDER_WRITE_DSN"] = deadHost(partial["ESHU_API_AUTH_PROVIDER_WRITE_DSN"])
-	half, _, _ := g6bDest(t, core.URL, partial)
+	half, _, _ := g6bDest(t, partial)
 	before := g6bState(t, f.owner)
 	failures := 0
 	for _, r := range g6bRoutes() {

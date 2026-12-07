@@ -5,34 +5,22 @@ package api
 
 import "net/http"
 
-// Session-resolver tier-C dispatch clones (Refs eshu-hq/eshu#9669, part
-// of #6707; pins minted as SessionResolver, BrowserSession,
-// LocalIdentity, and APIToken Admission v0; arbiter
-// APPROVED-WITH-CONDITIONS on that wave). The 18 authed routes have
-// their explicit per-family routes inside the D8 credential-class gate,
-// ahead of the generic proxy; the 4 pre-auth public routes register
-// exactly those paths outside every gate, ahead of the relay, with
-// credential bodies crossing as opaque bytes. Route registration has no
-// path-key collision: the native paths share no prefix with each other
-// beyond /api/v0/auth, and Go matches method and path together, so each
-// POST rides its native route while every other method and every other
-// path stays on its existing lane — except the two d8SlashSkip
-// spellings, whose slash twins would panic against the
-// invitations/{invite_id}/revoke wildcard sibling and stay on the
-// generic relay instead. The OpenAPI entries are line-verbatim subsets
-// of the pinned core file (see contracts/d8-session-resolver.md).
+// Session-resolver auth routes (D8; Refs eshu-hq/eshu#9669, part of #6707;
+// contracts/d8-session-resolver.md). The 18 authed routes register explicitly
+// inside d8Gate (requireAuthGate), ahead of the /api/ fallback; the 4 pre-auth
+// public routes register at exact paths outside every gate, ahead of the /api/
+// fallback. Route registration has no path-key collision: the native paths
+// share no prefix beyond /api/v0/auth, and Go matches method and path together
+// — except the two d8SlashSkip spellings, whose slash twins would panic against
+// the invitations/{invite_id}/revoke wildcard sibling and therefore hit the
+// /api/ fallback (dispatch.go) instead.
 //
-// Scope honesty (binding): this lane is tier-C dispatch only — HTTP
-// write-through to the current core handlers — not termination, not
-// removal readiness. Dest holds no session, identity, token, or TOTP
-// state, mints no credential or idempotency value, keeps no ledger,
-// appends no audit event, and runs no finalize: the session mint, the
-// token hash, the TOTP seal, the allow/deny audit append, and the
-// bounded finalize all run inside the core handlers that still serve
-// every forwarded request. The ledger deficit stays open in the
-// contract; serialization dest-side (queues, dedup caches) is not a
-// substitute for it. Termination stays last on D0-proven transport
-// only.
+// Under ADR-0002 Phase P8, zero outbound core HTTP relay exists: enabled
+// auth-G2/G4/G5 compute lanes serve these routes locally in eshu-api, while
+// unconfigured/disabled lanes fail closed locally with 503 backend_unavailable
+// (details.reason=unconfigured). requireAuthGate resolves configured
+// credentials locally and rejects unresolved/missing credentials locally with
+// 401.
 const (
 	d8BrowserSessionCreate  = "POST /api/v0/auth/browser-session"
 	d8BrowserSessionRead    = "GET /api/v0/auth/browser-session"
@@ -58,11 +46,11 @@ const (
 	d8TOTPConfirm           = "POST /api/v0/auth/local/mfa/totp/confirm"
 )
 
-// d8GatedRoutes lists the authed D8 routes in registration order: the
-// 18 routes that cross the D8 credential-class gate (shared-key callers
-// ride the native write-through; unresolvable credential classes relay
-// explicitly so core judges them; credential-less callers keep the
-// standing 401).
+// d8GatedRoutes lists the 18 authed D8 routes in registration order. Each
+// crosses d8Gate (requireAuthGate: resolves configured credentials locally and
+// rejects unresolved/missing credentials locally with 401) before entering the
+// auth-G2/G4/G5 compute seams or failing closed locally with 503
+// backend_unavailable (details.reason=unconfigured).
 var d8GatedRoutes = []string{
 	d8BrowserSessionCreate,
 	d8BrowserSessionRead,
@@ -85,13 +73,11 @@ var d8GatedRoutes = []string{
 }
 
 // d8PublicRoutes lists the D8 pre-auth public carve-out in registration
-// order: exactly the four paths core serves pre-auth
-// (TestHandleAcceptInvitationHandleBreakGlassSessionLocalIdentityPublicPathsAreNarrow
-// at the D8 pin). They register OUTSIDE every gate, ahead of the relay,
-// one exact path each — the C-c1 carve-out grade. No other D8 route
-// leaves the gate in this lane, and no shared key is ever injected on
-// these routes: a caller key that happens to arrive crosses as an
-// ordinary header, untouched and unjudged.
+// order: exactly the four pre-auth paths registered OUTSIDE every gate,
+// ahead of the /api/ fallback, one exact path each (C-c1 carve-out grade).
+// No other D8 route leaves requireAuthGate in this lane, and unconfigured
+// compute lanes fail closed locally with 503 backend_unavailable
+// (details.reason=unconfigured) and zero outbound core HTTP relay.
 var d8PublicRoutes = []string{
 	d8Login,
 	d8InvitationsAccept,
@@ -108,77 +94,34 @@ var d8Routes = append(append([]string(nil), d8GatedRoutes...), d8PublicRoutes...
 // panic against the admin-identity wildcard sibling (POST
 // /api/v0/auth/local/invitations/{invite_id}/revoke/): the subtree
 // twin "invitations/" and "invitations/accept/" both overlap that
-// sibling with no precedence either way. Those two spellings stay on
-// the generic relay (keyed callers get core's answer for the spelled
-// path; keyless callers keep the standing 401) while the exact
-// spellings ride the native lane — the same never-split compromise
-// the D4 lane records in d4SlashSkip.
+// sibling with no precedence either way. Those two spellings hit the
+// /api/ fallback (dispatch.go), where requireAuthGate rejects
+// missing/unresolved credentials locally with 401 and authorized callers
+// receive local 503 backend_unavailable (details.reason=unconfigured) with
+// zero outbound core HTTP relay, while the exact spellings ride the native
+// lane — the same never-split compromise the D4 lane records in d4SlashSkip.
 var d8SlashSkip = map[string]bool{
 	"POST /api/v0/auth/local/invitations":        true,
 	"POST /api/v0/auth/local/invitations/accept": true,
 }
 
-// d8WriteThrough is the tier-C clone for the 18 authed D8 routes: each
-// request crosses an explicit per-family route inside the D8 gate with
-// the family authorizer instead of the generic byte-relay. The shape is
-// HTTP write-through — method, path, query, headers (including the
-// original Authorization header), and body forward to the same core
-// route, and core bytes come back unmodified. Dest holds no session,
-// identity, token, or TOTP state and performs no mutation of its own:
-// the session mint and hash comparison, the token hash, the TOTP seal,
-// the audit append, and the bounded finalize all run core-side on every
-// forwarded request.
-//
-// Per-operation obligations (from the pin contracts, still core-side):
-//
-//   - BrowserSessions (BrowserSessionAdmission v0): dest creates no
-//     session, revokes none, switches no workspace, and lists none —
-//     the Current flag stays server-computed by hash comparison
-//     core-side. A retried create mints a second session; dest dedups
-//     nothing.
-//   - SessionList (same pin): metadata-only core-side; hashes never
-//     cross to dest because dest never reads the rows — it relays the
-//     core bytes.
-//   - Profile and LocalIdentity (LocalIdentityAdmission v0): dest
-//     verifies no password, proof, code, or secret — raw proofs cross
-//     as opaque bytes and core judges them. Login client secrets and
-//     SAML keys are NOT in this lane (D9 NEVER-list).
-//   - API tokens (APITokenAdmission v0): dest creates hash-only tokens
-//     never — creation, revocation, rotation, and the metadata-only
-//     list all run core-side. Token hashes never cross to dest.
-//
-// Trust model, binding: dest's only constructible identity is the
-// shared key, which core maps to AllScopes (so the dest allow branch is
-// the live one and core re-judges every forwarded call as backstop —
-// tenant scope, the permission catalog, and the session/cookie
-// judgments — which is also where the live 403s and 401s come from).
-// Dest has no session resolver, so the deny branch is unreachable in
-// production until one lands; it is recorded as such, not faked, and
-// the tests pin its shape for that day. Dest adds no handler
-// validation: request/response semantics stay core-owned. Governance
-// audit stays core-side on forwarded requests. Dest emits none.
-//
-// Cancel and timeout parity: dest never retries a forwarded mutation,
-// so a caller cancel or dispatch-timeout answer is the permanent local
-// 503 with exactly one upstream attempt — and core still records the
-// committed outcome on its cancel-proof finalize context where the core
-// handler has one. Transport 500s/503s are retryable only end-to-end by
-// the client, never by dest: a retried clone is a new single forward.
+// d8WriteThrough is the fallback terminal for the 18 authed D8 routes when
+// the auth-G2/G4/G5 compute seams are off or unconfigured: after passing the
+// family authorizer check, it fails closed locally with 503
+// backend_unavailable (details.reason=unconfigured) and zero outbound core
+// HTTP relay.
 func (s *Server) d8WriteThrough(w http.ResponseWriter, r *http.Request) {
 	s.d8WriteThroughAs(w, r, true)
 }
 
-// d8WriteThroughAs is the testable core of the tier-C clone:
-// allScopes is the resolved caller scope. The gate always passes true
-// today (the shared key maps to AllScopes in core); the false branch is
-// the hookup point for the day dest gains a session resolver, and it
-// stays a plain deny until then. Like dispatch, it fails closed with
-// the permanent 503 when no core origin is configured, so the native
-// routes can never dereference an unconfigured origin.
+// d8WriteThroughAs runs the D8 family authorizer check and, when allowed,
+// fails closed locally with 503 backend_unavailable
+// (details.reason=unconfigured) because no local auth compute lane handled the
+// request. Zero outbound core HTTP relay exists after ADR-0002 Phase P8.
 func (s *Server) d8WriteThroughAs(w http.ResponseWriter, r *http.Request, allScopes bool) {
 	// The family authorizer judgment counts on both branches, so the
-	// unreachable deny branch stays observable from dest signals. A deny
-	// never dispatches: it files the denied outcome on the native lane.
+	// deny branch stays observable from dest signals. A deny never
+	// reaches the fallback 503: it files the denied outcome on viaNative.
 	family := classifyFamily(r.URL.Path)
 	if !authorizeD8(allScopes) {
 		if tel := s.telemetry; tel != nil {
@@ -197,43 +140,28 @@ func (s *Server) d8WriteThroughAs(w http.ResponseWriter, r *http.Request, allSco
 		"eshu-api: local compute lane is not configured")
 }
 
-// d8FamilyDenyMessage is the single deny shape for the D8 lane: the
-// only identity dest can construct today is the shared-key (AllScopes)
-// holder, so anything the gate resolved but the authorizer refused is a
-// future-resolver identity. The branch is unreachable in production
-// until the session resolver lands; the live 403s and 401s on these
-// routes are core's. The contract records the branch as such.
+// d8FamilyDenyMessage is the single deny shape for the D8 lane when the
+// family authorizer refuses a non-all-scopes caller.
 const d8FamilyDenyMessage = "all-scopes authorization is required"
 
 // authorizeD8 reports whether an identity carrying allScopes may call
-// the D8 lane. The only identity dest can construct today is the
-// shared-key holder, which core maps to AllScopes, so callers pass true
-// and core re-judges (tenant scope, permission catalog, session and
-// cookie judgments) as backstop. The false branch exists for the day
-// dest gains a session resolver; until then it is unreachable in
-// production and must stay a plain deny (no invented reason codes, no
-// audit widening).
+// the D8 fallback terminal.
 func authorizeD8(allScopes bool) bool {
 	return allScopes
 }
 
-// d8Gate fronts the 18 authed D8 routes. A valid shared key rides the
-// native write-through (next); a request carrying any other credential
-// — a non-key Bearer [REDACTED] foreign credential class (scoped
-// token, OIDC) or a session-cookie-shaped Cookie — relays explicitly to
-// the same core route on the relay lane, so core judges the class dest
-// cannot resolve and dest invents no failure for it; a credential-less
-// request (or a junk-cookie carrier, per the D2 follow-up lesson) gets
-// the standing dest 401 with zero core contact. An empty configured key
-// fails closed like RequireAuth.
+// d8Gate fronts the 18 authed D8 routes via requireAuthGate: configured
+// credentials resolve locally and unresolved or missing credentials (including
+// junk cookies) are rejected locally with 401. An empty configured enforcement
+// source fails closed with 401. Zero outbound core HTTP relay occurs.
 func (s *Server) d8Gate(next http.Handler) http.Handler {
 	return s.requireAuthGate(next)
 }
 
-// d8PublicWriteThrough is the tier-C clone for the 4 pre-auth public
 // d8PublicWriteThrough fails closed locally with 503 backend_unavailable
-// whenever the local G5 auth compute lane is off or unconfigured; zero
-// core HTTP relay exists after ADR-0002 Phase P8.
+// (details.reason=unconfigured) whenever the local G5 auth compute lane is off
+// or unconfigured; zero outbound core HTTP relay exists after ADR-0002 Phase
+// P8.
 func (s *Server) d8PublicWriteThrough(w http.ResponseWriter, r *http.Request) {
 	s.dispatchOutcome(r, viaNative, outcomeLocal503, 0, false)
 	writeError(w, r, http.StatusServiceUnavailable, backendUnavailableCode,

@@ -221,9 +221,9 @@ func TestAuthG2ConnectFailuresFlagOffGoldenUnchanged(t *testing.T) {
 // with no Retry-After for cookie and credential-less callers.
 func TestAuthG2StoreDownReturns503WithRetryAfter(t *testing.T) {
 	restoreOtelGlobal(t)
-	core, calls := failingCore(t)
+	_, calls := failingCore(t)
 	env := g2FixtureEnv(t, g2SessionTestDSN, g2AuditTestDSN)
-	dest, _ := g2Dest(t, core.URL, env)
+	dest, _ := g2Dest(t, env)
 
 	rawRefDB, err := sql.Open("pgx", g2SessionTestDSN)
 	if err != nil {

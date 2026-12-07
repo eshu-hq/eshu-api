@@ -168,9 +168,8 @@ WHERE r.rolname = $1`, f.iwRole).Scan(&memberships); err != nil {
 // hashes (the owner sees them), the role can read the census columns of
 // those rows, and every read of a hash or secret column is refused.
 func TestFixture_AuthG5bIdentityWriteCannotReadPasswordHash(t *testing.T) {
-	core, _ := failingCore(t)
 	f := newG5bFixture(t, testDEK(t))
-	dest, _, _ := g5bDest(t, core.URL, g5bFixtureEnv(t, f))
+	dest, _, _ := g5bDest(t, g5bFixtureEnv(t, f))
 	admin := csrfCookie(g2CookieValid, "csrf-"+g2CookieValid)
 	for _, c := range []g4Case{
 		g5bCase("/api/v0/auth/local/users/"+g5bTarget+"/password", `{"password":"g5b-hash-probe-pw-1"}`, g4Case{apply: admin}),

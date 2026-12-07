@@ -297,8 +297,8 @@ func g2FixtureEnv(t *testing.T, sessionDSN, auditDSN string) map[string]string {
 }
 
 // g2Dest boots one dest replica the production way and returns its
-// handler. core is the origin the server would relay to.
-func g2Dest(t *testing.T, core string, env map[string]string) (http.Handler, *libraryAuth) {
+// handler and library holder.
+func g2Dest(t *testing.T, env map[string]string) (http.Handler, *libraryAuth) {
 	t.Helper()
 	restoreOtelGlobal(t)
 	cfg, err := authwrite.LoadConfig(bootEnv(env))
