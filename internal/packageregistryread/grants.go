@@ -51,9 +51,10 @@ import (
 //     this Content store from the same pool (serve_router.go), so the
 //     shared key reaches it whenever the pool is present.
 //
-// Probe semantics are at-least and additive: a role holding more than
-// Grants still probes compatible, because the probe judges only that
-// every census privilege is present.
+// Probe semantics are at-least only on sufficiency, not on
+// destructive or uncensused privilege (#709): the probe judges
+// that every census privilege is present and files held excess
+// incompatible naming it.
 //
 // The role also holds the schema probe's own rows
 // (coreserve.AdminMutationSchemaProbeGrants: USAGE plus SELECT on

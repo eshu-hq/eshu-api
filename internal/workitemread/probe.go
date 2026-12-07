@@ -36,7 +36,10 @@ type Report struct {
 	Verdict Verdict
 	// Missing lists sorted missing requirements ("schema public",
 	// "table <name>", or "<table>.<column>"). Per-column rows of an
-	// absent or mis-shaped table are suppressed.
+	// absent or mis-shaped table are suppressed. It also lists
+	// "excess table <name> <PRIVILEGE>", "excess owner table <name>",
+	// "excess schema <name> CREATE", and "excess role <attribute or
+	// predefined role>" for excess privilege (#709).
 	Missing []string
 }
 
@@ -93,6 +96,7 @@ rel AS (
         w.expect_jsonb,
         n.oid AS schema_oid,
         c.oid AS rel_oid,
+        c.relowner AS relowner,
         c.relkind::text AS relkind
     FROM want w
     LEFT JOIN pg_catalog.pg_namespace n
@@ -130,6 +134,11 @@ col AS (
         AND a.attname = r.column_name
         AND a.attnum > 0
         AND NOT a.attisdropped
+),
+dist_rel AS (
+    SELECT DISTINCT schema_name, table_name, rel_oid, relowner, schema_oid
+    FROM rel
+    WHERE table_name IS NOT NULL
 )
 SELECT
     schema_name,
@@ -140,8 +149,88 @@ SELECT
     rel_exists,
     table_ok,
     col_ok,
-    is_jsonb
-FROM col`)
+    is_jsonb,
+    ''::text AS excess_name,
+    false AS excess_held
+FROM col
+UNION ALL
+SELECT rel.schema_name, '', '', false, true, true, true, true, false,
+    'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' INSERT',
+    CASE WHEN rel.rel_oid IS NULL THEN FALSE
+        ELSE has_table_privilege(rel.rel_oid, 'INSERT') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.rel_oid, 'INSERT'))
+            OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute AS ea WHERE ea.attrelid = rel.rel_oid AND ea.attnum > 0 AND NOT ea.attisdropped AND (has_column_privilege(rel.rel_oid, ea.attnum, 'INSERT') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_column_privilege(mr.oid, rel.rel_oid, ea.attnum, 'INSERT'))))
+    END
+FROM dist_rel AS rel
+UNION ALL
+SELECT rel.schema_name, '', '', false, true, true, true, true, false,
+    'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' UPDATE',
+    CASE WHEN rel.rel_oid IS NULL THEN FALSE
+        ELSE has_table_privilege(rel.rel_oid, 'UPDATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.rel_oid, 'UPDATE'))
+            OR EXISTS (SELECT 1 FROM pg_catalog.pg_attribute AS ea WHERE ea.attrelid = rel.rel_oid AND ea.attnum > 0 AND NOT ea.attisdropped AND (has_column_privilege(rel.rel_oid, ea.attnum, 'UPDATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_column_privilege(mr.oid, rel.rel_oid, ea.attnum, 'UPDATE'))))
+    END
+FROM dist_rel AS rel
+UNION ALL
+SELECT rel.schema_name, '', '', false, true, true, true, true, false,
+    'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' DELETE',
+    CASE WHEN rel.rel_oid IS NULL THEN FALSE ELSE has_table_privilege(rel.rel_oid, 'DELETE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.rel_oid, 'DELETE')) END
+FROM dist_rel AS rel
+UNION ALL
+SELECT rel.schema_name, '', '', false, true, true, true, true, false,
+    'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' TRUNCATE',
+    CASE WHEN rel.rel_oid IS NULL THEN FALSE ELSE has_table_privilege(rel.rel_oid, 'TRUNCATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.rel_oid, 'TRUNCATE')) END
+FROM dist_rel AS rel
+UNION ALL
+SELECT rel.schema_name, '', '', false, true, true, true, true, false,
+    'table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END) || ' MAINTAIN',
+    CASE WHEN rel.rel_oid IS NULL THEN FALSE ELSE has_table_privilege(rel.rel_oid, 'MAINTAIN') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_table_privilege(mr.oid, rel.rel_oid, 'MAINTAIN')) END
+FROM dist_rel AS rel
+UNION ALL
+SELECT rel.schema_name, '', '', false, true, true, true, true, false,
+    'owner table ' || (CASE WHEN rel.schema_name = 'public' THEN rel.table_name ELSE rel.schema_name || '.' || rel.table_name END),
+    CASE WHEN rel.rel_oid IS NULL THEN FALSE ELSE COALESCE(pg_has_role(rel.relowner, 'MEMBER'), FALSE) END
+FROM dist_rel AS rel
+UNION ALL
+SELECT rel.schema_name, '', '', false, true, true, true, true, false,
+    'schema ' || rel.schema_name || ' CREATE',
+    CASE WHEN rel.schema_oid IS NULL THEN FALSE ELSE has_schema_privilege(rel.schema_oid, 'CREATE') OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles AS mr WHERE pg_has_role(mr.oid,'MEMBER') AND has_schema_privilege(mr.oid, rel.schema_oid, 'CREATE')) END
+FROM (SELECT DISTINCT schema_name, schema_oid FROM rel) AS rel
+UNION ALL
+SELECT '', '', '', false, true, true, true, true, false,
+    'role rolsuper',
+    COALESCE((SELECT bool_or(r.rolsuper) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE)
+UNION ALL
+SELECT '', '', '', false, true, true, true, true, false,
+    'role rolcreaterole',
+    COALESCE((SELECT bool_or(r.rolcreaterole) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE)
+UNION ALL
+SELECT '', '', '', false, true, true, true, true, false,
+    'role rolcreatedb',
+    COALESCE((SELECT bool_or(r.rolcreatedb) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE)
+UNION ALL
+SELECT '', '', '', false, true, true, true, true, false,
+    'role rolreplication',
+    COALESCE((SELECT bool_or(r.rolreplication) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE)
+UNION ALL
+SELECT '', '', '', false, true, true, true, true, false,
+    'role rolbypassrls',
+    COALESCE((SELECT bool_or(r.rolbypassrls) FROM pg_catalog.pg_roles AS r WHERE pg_has_role(r.oid,'MEMBER')), TRUE)
+UNION ALL
+SELECT '', '', '', false, true, true, true, true, false,
+    'role pg_write_all_data',
+    COALESCE(pg_has_role('pg_write_all_data', 'MEMBER'), FALSE)
+UNION ALL
+SELECT '', '', '', false, true, true, true, true, false,
+    'role pg_read_all_data',
+    COALESCE(pg_has_role('pg_read_all_data', 'MEMBER'), FALSE)
+UNION ALL
+SELECT '', '', '', false, true, true, true, true, false,
+    'role pg_write_server_files',
+    COALESCE(pg_has_role('pg_write_server_files', 'MEMBER'), FALSE)
+UNION ALL
+SELECT '', '', '', false, true, true, true, true, false,
+    'role pg_execute_server_program',
+    COALESCE(pg_has_role('pg_execute_server_program', 'MEMBER'), FALSE)
+`)
 	return b.String(), args
 }
 
@@ -162,12 +251,22 @@ type probeRow struct {
 	tableOK        bool
 	colOK          bool
 	isJSONB        bool
+	excessName     string
+	excessHeld     bool
 }
 
 // Probe judges the database behind db against Grants in one statement as
 // the pool's own role. It resolves names via pg_catalog OIDs so missing
 // schema USAGE yields VerdictIncompatible instead of a permission error,
-// and never queries eshu_schema_migrations. A nil db is refused.
+// and never queries eshu_schema_migrations. It also judges excess
+// privilege (#709) in the same statement: trailing excess rows file
+// incompatible naming "excess ..." — absent only when a census
+// table is also absent, which still names the excess in Missing.
+// Privileges are judged held directly or through any role the
+// session role is a member of, inherited or not, so a NOINHERIT
+// write group reachable by SET ROLE files excess; an INHERIT FALSE,
+// SET FALSE membership still files excess, an accepted
+// over-approximation. A nil db is refused.
 func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 	if db == nil {
 		return Report{}, errors.New("workitemread: Probe called with nil *sql.DB")
@@ -193,6 +292,8 @@ func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 			&r.tableOK,
 			&r.colOK,
 			&r.isJSONB,
+			&r.excessName,
+			&r.excessHeld,
 		); err != nil {
 			return Report{}, fmt.Errorf("workitemread: census probe scan: %w", err)
 		}
@@ -201,8 +302,8 @@ func Probe(ctx context.Context, db *sql.DB) (Report, error) {
 	if err := rows.Err(); err != nil {
 		return Report{}, fmt.Errorf("workitemread: census probe rows: %w", err)
 	}
-	if len(parsed) != len(specs) {
-		return Report{}, fmt.Errorf("workitemread: census probe returned %d rows, want %d", len(parsed), len(specs))
+	if want := len(specs) + excessRowCount(specs); len(parsed) != want {
+		return Report{}, fmt.Errorf("workitemread: census probe returned %d rows, want %d", len(parsed), want)
 	}
 	return evaluateProbeRows(parsed), nil
 }
@@ -214,6 +315,13 @@ func evaluateProbeRows(rows []probeRow) Report {
 	hasIncompatible := false
 
 	for _, r := range rows {
+		if r.excessName != "" {
+			if r.excessHeld {
+				missing = append(missing, "excess "+r.excessName)
+				hasIncompatible = true
+			}
+			continue
+		}
 		if r.tableName == "" && r.columnName == "" {
 			if !r.hasSchemaUsage {
 				missing = append(missing, "schema "+r.schemaName)
@@ -251,6 +359,22 @@ func evaluateProbeRows(rows []probeRow) Report {
 		verdict = VerdictIncompatible
 	}
 	return Report{Verdict: verdict, Missing: missing}
+}
+
+// excessRowCount is the number of trailing excess rows the built
+// probe statement emits (#709): per distinct census table INSERT,
+// UPDATE, DELETE, TRUNCATE, MAINTAIN, and owner membership, per
+// distinct census schema CREATE, and the nine constant role rows.
+func excessRowCount(specs []censusSpec) int {
+	distinctSchemas := map[string]bool{}
+	distinctTables := map[string]bool{}
+	for _, s := range specs {
+		distinctSchemas[s.schema] = true
+		if s.table != "" {
+			distinctTables[s.schema+"."+s.table] = true
+		}
+	}
+	return len(distinctTables)*6 + len(distinctSchemas) + 9
 }
 
 func qualifyTable(schema, table string) string {

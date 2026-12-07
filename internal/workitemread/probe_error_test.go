@@ -48,7 +48,7 @@ func (shortRowsConn) QueryContext(context.Context, string, []driver.NamedValue) 
 type shortRows struct{ emitted bool }
 
 func (*shortRows) Columns() []string {
-	return []string{"schema_name", "table_name", "column_name", "expect_jsonb", "has_schema_usage", "rel_exists", "table_ok", "col_ok", "is_jsonb"}
+	return []string{"schema_name", "table_name", "column_name", "expect_jsonb", "has_schema_usage", "rel_exists", "table_ok", "col_ok", "is_jsonb", "excess_name", "excess_held"}
 }
 func (*shortRows) Close() error { return nil }
 func (r *shortRows) Next(dest []driver.Value) error {
@@ -56,7 +56,7 @@ func (r *shortRows) Next(dest []driver.Value) error {
 		return io.EOF
 	}
 	r.emitted = true
-	copy(dest, []driver.Value{"public", "", "", false, true, false, false, false, false})
+	copy(dest, []driver.Value{"public", "", "", false, true, false, false, false, false, "", false})
 	return nil
 }
 
@@ -115,7 +115,7 @@ func (c customRowsConn) QueryContext(context.Context, string, []driver.NamedValu
 type badScanRows struct{ emitted bool }
 
 func (*badScanRows) Columns() []string {
-	return []string{"schema_name", "table_name", "column_name", "expect_jsonb", "has_schema_usage", "rel_exists", "table_ok", "col_ok", "is_jsonb"}
+	return []string{"schema_name", "table_name", "column_name", "expect_jsonb", "has_schema_usage", "rel_exists", "table_ok", "col_ok", "is_jsonb", "excess_name", "excess_held"}
 }
 func (*badScanRows) Close() error { return nil }
 func (r *badScanRows) Next(dest []driver.Value) error {
@@ -123,7 +123,7 @@ func (r *badScanRows) Next(dest []driver.Value) error {
 		return io.EOF
 	}
 	r.emitted = true
-	copy(dest, []driver.Value{"public", "", "", "not-a-bool", true, false, false, false, false})
+	copy(dest, []driver.Value{"public", "", "", "not-a-bool", true, false, false, false, false, "", false})
 	return nil
 }
 
@@ -133,7 +133,7 @@ type iterErrRows struct {
 }
 
 func (*iterErrRows) Columns() []string {
-	return []string{"schema_name", "table_name", "column_name", "expect_jsonb", "has_schema_usage", "rel_exists", "table_ok", "col_ok", "is_jsonb"}
+	return []string{"schema_name", "table_name", "column_name", "expect_jsonb", "has_schema_usage", "rel_exists", "table_ok", "col_ok", "is_jsonb", "excess_name", "excess_held"}
 }
 func (*iterErrRows) Close() error { return nil }
 func (r *iterErrRows) Next(dest []driver.Value) error {
@@ -141,6 +141,6 @@ func (r *iterErrRows) Next(dest []driver.Value) error {
 		return r.err
 	}
 	r.emitted = true
-	copy(dest, []driver.Value{"public", "", "", false, true, false, false, false, false})
+	copy(dest, []driver.Value{"public", "", "", false, true, false, false, false, false, "", false})
 	return nil
 }

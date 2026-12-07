@@ -36,7 +36,8 @@ import (
 //
 // Note: unlike sibling lanes that call content_reader_repository_catalog.go,
 // IncidentHandler reads neither ingestion_scopes.{payload,scope_kind,source_key,status}
-// nor collector_instances. Probe semantics are at-least and additive.
+// nor collector_instances. Probe semantics are at-least only on
+// sufficiency, not on destructive or uncensused privilege (#709).
 var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
 	{

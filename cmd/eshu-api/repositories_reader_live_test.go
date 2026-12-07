@@ -152,9 +152,9 @@ func TestRepositoriesReaderLive(t *testing.T) {
 
 	// Destructive: runs last. Renaming the table away on the
 	// scratch database turns the role's probe absent: the probe
-	// resolves the census name via to_regclass, which is NULL
-	// once the name is gone, while dependent views track the
-	// table by OID and keep working, so (unlike DROP TABLE)
+	// resolves the census name through a pg_class join, which no
+	// longer matches once the name is gone, while dependent views
+	// track the table by OID and keep working, so (unlike DROP TABLE)
 	// the rename cannot fail on dependents the full core
 	// schema adds after the branch's minimal-schema probe.
 	t.Run("dropped table probes absent", func(t *testing.T) {

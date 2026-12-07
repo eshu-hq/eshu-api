@@ -41,4 +41,22 @@
 // via Wave 2 reservePrimaryLinePool; 71 of 124 per replica across all
 // twenty-two primary-line consumers, 53 spare, 894 of 1000 on 1+1
 // replicas, 965 of 1000 on 2+1 replicas on ops-qa).
+//
+// Probe also judges excess privilege in the same statement
+// (eshu-hq/eshu-api#709): table or column INSERT, UPDATE, DELETE,
+// TRUNCATE, or MAINTAIN on a census table, membership in a census
+// table's owner role, CREATE on a census schema, an elevated role
+// attribute (superuser, CREATEROLE, CREATEDB, REPLICATION, or
+// BYPASSRLS), or membership in pg_write_all_data, pg_read_all_data,
+// pg_write_server_files, or pg_execute_server_program probes
+// incompatible naming "excess ..." — absent only when a census
+// table is also absent, which still names the excess in Missing —
+// and never a probe error, so a documented-grants role carrying
+// any of those no longer boots its lane compatible. Privileges are
+// judged held directly or through any role the session role is a
+// member of, inherited or not, so a write group reachable only by
+// SET ROLE still files excess. SELECT beyond the census, REFERENCES,
+// and TRIGGER remain unjudged: the shared mux runs non-lane handlers
+// over the same handle beyond the censused legs.
+
 package correlationsread

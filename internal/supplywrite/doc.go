@@ -49,9 +49,19 @@
 // hands this pool only to core's store (the writer mux builds
 // the suppression mutation store from CoreServeDeps.DB and no
 // other), so the only statements the role ever serves are the
-// Upsert transaction's (grants.go). The boot probe is at-least:
-// it proves the role holds every census grant, so a role
-// carrying excess grants still boots compatible; least-privilege
-// exactness is the provisioning instruction, not a probe
-// verdict.
+// Upsert transaction's (grants.go). The boot probe is not
+// at-least on destructive or uncensused privilege
+// (eshu-hq/eshu-api#709): DELETE or TRUNCATE on a census table,
+// INSERT or UPDATE on a non-census column, census-table owner
+// membership, schema CREATE, an elevated role attribute, or a
+// predefined escalation-role membership probes incompatible naming
+// the excess, so least-privilege exactness on those axes is a probe
+// verdict, not only a provisioning instruction. Privileges are
+// judged held directly or through any role the session role is a
+// member of, inherited or not, so a NOINHERIT group DELETE or
+// non-census write reachable only by SET ROLE still files excess.
+// The census
+// INSERT/UPDATE/SELECT columns are never excess — they are the
+// lane's purpose — and SELECT beyond the census remains unjudged,
+// exactly as on the reader lanes.
 package supplywrite

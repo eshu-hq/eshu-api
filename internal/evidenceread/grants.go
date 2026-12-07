@@ -22,7 +22,8 @@ import (
 //   - POST /api/v0/evidence/citations (#409):
 //     content_files (8 cols) and content_entities (10 cols).
 //
-// Probe semantics are at-least and additive; zero views, zero SQL
+// Probe semantics are at-least only on sufficiency, not on
+// destructive or uncensused privilege (#709); zero views, zero SQL
 // functions, and zero write privileges are included.
 var grants = []coreserve.AdminMutationGrant{
 	{Kind: coreserve.AdminMutationObjectSchema, Schema: "public", Privilege: coreserve.AdminMutationPrivilegeUsage},
