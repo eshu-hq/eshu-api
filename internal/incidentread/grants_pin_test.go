@@ -77,8 +77,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261207000314-097414b9d2f8"
-	pinnedCoreserveVersion = "v0.9.6"
+	pinnedParentVersion    = "v0.0.0-20261207114903-db6deb4e5fa1"
+	pinnedCoreserveVersion = "v0.9.7"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

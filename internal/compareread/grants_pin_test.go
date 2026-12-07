@@ -15,8 +15,8 @@ import (
 
 // pinnedCensusSources pins, by sha256, the 14 core files the Grants
 // census rests on at the linked parent module
-// (github.com/eshu-hq/eshu/go v0.0.0-20261207000314-097414b9d2f8,
-// coreserve v0.9.6): every non-test source of internal/query/compare,
+// (github.com/eshu-hq/eshu/go v0.0.0-20261207114903-db6deb4e5fa1,
+// coreserve v0.9.7): every non-test source of internal/query/compare,
 // the service evidence loader (query_evidence.go,
 // query_evidence_types.go), ContentReader (content_reader.go),
 // ListStatement/GetFileStatement (content/artifacts/statements.go),
@@ -28,7 +28,7 @@ var pinnedCensusSources = map[string]string{
 	"internal/query/compare/doc.go":                              "d075b20c14f11f0c2309524ed057ba0c1ac5e97f9a2698b0de108102ddfaeb7e",
 	"internal/query/compare/evidence.go":                         "728d076a27038aa0d00e57aa064a907bf2b4b911b51f39be0ce6222a3272cb41",
 	"internal/query/compare/failure.go":                          "f8741b542ca4adf1087ebd99767186208c38394252a6ff9f491b89cf6d8e512c",
-	"internal/query/compare/handler.go":                          "7a2a02eb5be860b0288a2162d27e4cabee97186e5f6e70f21e3ecd3f1c99e69d",
+	"internal/query/compare/handler.go":                          "d119cbfaaae3a4727f4064bad352b2988c81cbdd8c9e8b7ced516a4a68008264",
 	"internal/query/compare/read_admission.go":                   "9c9c2f350d4fe18f056435b8a8bca82b58ed03175ef8bbb79633d58f89fcce6a",
 	"internal/query/compare/story.go":                            "5da8c7cfce4961280b1c4e297a885646ab07031fbab0a14e2cf9cfdacc9c9c0e",
 	"internal/query/compare/workload_lookup.go":                  "24ddc34e3ec91039f806e6686f79d8157b36f73a858fab864e8b502e03cb3eb2",
@@ -54,8 +54,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261207000314-097414b9d2f8"
-	pinnedCoreserveVersion = "v0.9.6"
+	pinnedParentVersion    = "v0.0.0-20261207114903-db6deb4e5fa1"
+	pinnedCoreserveVersion = "v0.9.7"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

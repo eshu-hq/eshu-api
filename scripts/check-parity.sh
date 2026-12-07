@@ -63,14 +63,16 @@ trap 'rm -rf "$tmpdir"' EXIT
 # (eshu-hq/eshu-api#446 N1, first consumed by eshu-hq/eshu-api#191):
 # the pinned github.com/eshu-hq/eshu/go/apilib v0.5.0 — versioned,
 # stdlib-only, per-family mounts, no replace — and the pinned
-# github.com/eshu-hq/eshu/go/coreserve v0.9.6 — versioned, per-handler
-# mounts, no replace (re-pinned from v0.9.5 on parent 097414b9d2f8 with
-# 465 migrations (+9: 400, 401, 434-440), carrying 297-column probe
-# shapes for CodeFlowReadGrants and CodeContentReadGrants (#12261);
-# tag go/coreserve/v0.9.6 sits on eshu-hq/eshu cff6180eab, and
-# coreserve_want below holds the pinned version. The v0.9.6 closure
-# golden records +1 package vs v0.9.5, 543 lines:
-# internal/reducer/maintenance/backstop).
+# github.com/eshu-hq/eshu/go/coreserve v0.9.7 — versioned, per-handler
+# mounts, no replace (re-pinned from v0.9.6 on parent db6deb4e5fa1 with
+# 471 migrations (+6: 441-446), carrying DEK-less degraded startup
+# (#12273), strict JSON request decoding (#12278), readiness query
+# gating/collector_kind narrowing (#12288), and cross-scope AWS/tfstate
+# joins (#12271/#12286); tag go/coreserve/v0.9.7 sits on eshu-hq/eshu
+# b6961fa4e9, and coreserve_want below holds the pinned version. The
+# v0.9.7 closure golden records +3 packages vs v0.9.6, 546 lines:
+# internal/oci/registry, internal/projector/cloud/tfstate, and
+# internal/reducer/cloud/tfstate).
 # Everything else under
 # eshu-hq/eshu (go/internal
 # query tree, sdk, any other sibling) stays banned, and a
@@ -86,8 +88,8 @@ trap 'rm -rf "$tmpdir"' EXIT
 # scratch modules carrying their own golden.
 check_no_core_import() {
   local root="$1"
-  local coreserve_want="v0.9.6"
-  local closure_golden="scripts/coreserve-v0.9.6-closure.txt"
+  local coreserve_want="v0.9.7"
+  local closure_golden="scripts/coreserve-v0.9.7-closure.txt"
   if ! (cd "${root}" && go list -deps ./api/... ./internal/... ./cmd/...) >"${tmpdir}/deps" 2>"${tmpdir}/deps.err"; then
     echo "FAIL: go list -deps failed, no-core-import unproven" >&2
     cat "${tmpdir}/deps.err" >&2

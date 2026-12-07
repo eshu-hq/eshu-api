@@ -15,14 +15,14 @@ import (
 
 // pinnedCensusSources pins, by sha256, every core file the Grants census
 // and replatforming route dispatch rest on at
-// github.com/eshu-hq/eshu/go v0.0.0-20261207000314-097414b9d2f8
-// (coreserve v0.9.6), including all 36 non-test .go files in
+// github.com/eshu-hq/eshu/go v0.0.0-20261207114903-db6deb4e5fa1
+// (coreserve v0.9.7), including all 36 non-test .go files in
 // internal/query/iac/ guarded by the whole-package glob check below.
 var pinnedCensusSources = map[string]string{
 	"internal/query/iac/aws_runtime_drift.go":                        "fe71e5b574889aa3f98ffd6e76f004ff2d5d2d5e11a275e2b49d3bcee74baede",
 	"internal/query/iac/capabilities.go":                             "d69e9599229f362da0bab78903b0af04903090e7349e70bf6ac553e6b99439a3",
 	"internal/query/iac/config_shape_hints.go":                       "d3914b02d9276d2b9809d91d0a1bdd41678b04b6acb5ebeaa4c7851edd72ef58",
-	"internal/query/iac/dead_bounds.go":                              "7bacf226a335d9afc8ad19f6439e9b39b2968750872dc98a3087be59f07bb064",
+	"internal/query/iac/dead_bounds.go":                              "4e90e630db7a9e904ffaf3cc1a196e693e06604bb55e676b24c89cc16b027ca7",
 	"internal/query/iac/dead_content_admission.go":                   "3f4d1bb0ff0f3b1779476292985d96d9af043a1b3085b76fe8fdfccf3c0cb92f",
 	"internal/query/iac/doc.go":                                      "db773a2b7d63f93b04a032e906463496a50b9d881fde1e5b24d2617d751184f5",
 	"internal/query/iac/drifted_attributes.go":                       "f5f9a62b2a60c212e278d96aa9cbfc47d8e1f2cca574d58b745a406844e99903",
@@ -80,8 +80,8 @@ var legDispatchSources = []string{
 }
 
 const (
-	pinnedParentVersion    = "v0.0.0-20261207000314-097414b9d2f8"
-	pinnedCoreserveVersion = "v0.9.6"
+	pinnedParentVersion    = "v0.0.0-20261207114903-db6deb4e5fa1"
+	pinnedCoreserveVersion = "v0.9.7"
 )
 
 func TestPinnedDispatchSourcesPresent(t *testing.T) {

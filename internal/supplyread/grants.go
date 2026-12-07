@@ -181,8 +181,10 @@ import (
 //     the graph probe first), so neither widens the census.
 //     Readiness adds the package-consumption key tables and
 //     markers, vulnerability_source_states (+ packages),
-//     workflow_runs, and the container-image current view columns
-//     L-CIMG already grants.
+//     workflow_runs, ingestion_scopes.collector_kind (v0.9.7 / #12288
+//     narrows scanner_worker and package_registry readiness CTEs by
+//     scope.collector_kind), and the container-image current view
+//     columns L-CIMG already grants.
 //
 // L-SECALERT (#307/#308/#309) extends the same role. The primary
 // paths add ZERO new columns: the list (alerts/queries.go
@@ -299,7 +301,7 @@ var grants = []coreserve.AdminMutationGrant{
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "ingestion_scopes", Privilege: coreserve.AdminMutationPrivilegeSelect,
-		Columns: []string{"active_generation_id", "payload", "scope_id", "scope_kind", "source_key", "status"},
+		Columns: []string{"active_generation_id", "collector_kind", "payload", "scope_id", "scope_kind", "source_key", "status"},
 	},
 	{
 		Kind: coreserve.AdminMutationObjectTable, Schema: "public", Table: "package_manifest_consumption_key_backfill_markers", Privilege: coreserve.AdminMutationPrivilegeSelect,

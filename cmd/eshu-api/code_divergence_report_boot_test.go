@@ -60,7 +60,7 @@ func TestApplyCodeDivergenceReportComputeOffReadsOnlyTheFlag(t *testing.T) {
 			t.Errorf("OFF read %q; only the flag may be read", key)
 		}
 	}
-	rec := bootServeDivergenceReport(srv, `{"repo_id":"repository:r1","kind":"exact"}`)
+	rec := bootServeDivergenceReport(srv, `{"repo_id":"repository:r1"}`)
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"reason":"unconfigured"`) {
 		t.Errorf("OFF = %d %q, want local unconfigured 503", rec.Code, rec.Body.String())
 	}
@@ -86,7 +86,7 @@ func TestApplyCodeDivergenceReportComputeOnDegradedServesCore503(t *testing.T) {
 	if err := applyCodeDivergenceReportCompute(srv, env.get, rt, log); err != nil {
 		t.Fatalf("ON = %v", err)
 	}
-	rec := bootServeDivergenceReport(srv, `{"repo_id":"repository:r1","kind":"exact"}`)
+	rec := bootServeDivergenceReport(srv, `{"repo_id":"repository:r1"}`)
 	if rec.Code != http.StatusServiceUnavailable || hits != 0 {
 		t.Fatalf("degraded = %d %q core hits %d, want core's staying 503 with no forward", rec.Code, rec.Body.String(), hits)
 	}
@@ -147,7 +147,7 @@ func TestBuildCodeDivergenceReportHandlerMatchesApiBuilder(t *testing.T) {
 	if apiHandler == nil {
 		t.Fatal("api build = nil, want the mounted lane")
 	}
-	body := `{"repo_id":"repository:r1","kind":"exact"}`
+	body := `{"repo_id":"repository:r1"}`
 	bootRec := httptest.NewRecorder()
 	bootHandler.ServeHTTP(bootRec, httptest.NewRequest(http.MethodPost, "/api/v0/code/divergence/report", strings.NewReader(body)))
 	apiRec := httptest.NewRecorder()
@@ -168,7 +168,7 @@ func TestApplyCodeDivergenceReportComputeNilLogDefaults(t *testing.T) {
 	if err := applyCodeDivergenceReportCompute(srv, env.get, nil, nil); err != nil {
 		t.Fatalf("ON nil log = %v", err)
 	}
-	rec := bootServeDivergenceReport(srv, `{"repo_id":"repository:r1","kind":"exact"}`)
+	rec := bootServeDivergenceReport(srv, `{"repo_id":"repository:r1"}`)
 	if rec.Code != http.StatusServiceUnavailable ||
 		!strings.Contains(rec.Body.String(), "code-divergence report compute is not configured") {
 		t.Errorf("nil log = %d %q, want the report unconfigured 503", rec.Code, rec.Body.String())
@@ -215,7 +215,7 @@ func TestApplyCodeDivergenceReportComputeCarriesLaneTelemetry(t *testing.T) {
 	if err := applyCodeDivergenceReportCompute(srv, env.get, rt, log); err != nil {
 		t.Fatalf("ON with telemetry = %v", err)
 	}
-	rec := bootServeDivergenceReport(srv, `{"repo_id":"repository:r1","kind":"exact"}`)
+	rec := bootServeDivergenceReport(srv, `{"repo_id":"repository:r1"}`)
 	if rec.Code != http.StatusServiceUnavailable || hits != 0 {
 		t.Fatalf("telemetry = %d %q core hits %d, want core's staying 503 with no forward",
 			rec.Code, rec.Body.String(), hits)
@@ -240,7 +240,7 @@ func TestBuildCodeDivergenceReportHandlerLazyGraphMounts(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost,
-		"/api/v0/code/divergence/report", strings.NewReader(`{"repo_id":"repository:r1","kind":"exact"}`)))
+		"/api/v0/code/divergence/report", strings.NewReader(`{"repo_id":"repository:r1"}`)))
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "unavailable") {
 		t.Errorf("lazy-graph = %d %q, want core's staying content-unavailable 503",
 			rec.Code, rec.Body.String())
