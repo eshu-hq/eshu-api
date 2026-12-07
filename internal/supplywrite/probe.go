@@ -84,115 +84,93 @@ type Report struct {
 // exist on the domain. The $1 quadruples are (schema, table,
 // column, privilege) rows from censusColumns; the result carries
 // one row per triple plus sentinel rows for each census schema
-// and each distinct census table. The privilege functions sit
-// behind existence guards: has_schema_privilege raises (does not
-// return false) when the schema is absent, and
-// has_column_privilege likewise for an absent column, so
-// unguarded calls would file a failed probe where the Report
-// contract names a missing schema or column (settled against
-// PostgreSQL 18 on the reader lane).
+// and each distinct census table.
+//
+// Every object resolves to an OID through pg_catalog joins, and the
+// privilege functions take that OID: on PostgreSQL 18 a
+// schema-qualified text name (to_regclass, to_regprocedure, or the
+// text forms of has_*_privilege) raises "permission denied for
+// schema" when the role lacks USAGE, and the privilege functions
+// raise on an absent object, so a name-resolving probe would file a
+// failed probe where the Report contract names the missing piece
+// (eshu-hq/eshu-api#712).
 const probeQuery = `
+WITH want AS (
+    SELECT w.schema_name, w.table_name, w.column_name, w.privilege_name
+    FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS w(schema_name, table_name, column_name, privilege_name)
+),
+rel AS (
+    SELECT DISTINCT want.schema_name, want.table_name, c.oid AS relid, c.relkind
+    FROM want
+    LEFT JOIN pg_catalog.pg_namespace AS n ON n.nspname = want.schema_name
+    LEFT JOIN pg_catalog.pg_class AS c ON c.relnamespace = n.oid AND c.relname = want.table_name
+)
 SELECT DISTINCT 'schema', want.schema_name, TRUE,
-       CASE WHEN EXISTS (
-           SELECT 1
+       COALESCE((
+           SELECT has_schema_privilege(n.oid, 'USAGE')
            FROM pg_catalog.pg_namespace AS n
            WHERE n.nspname = want.schema_name
-       ) THEN has_schema_privilege(want.schema_name, 'USAGE')
-            ELSE FALSE
-       END, TRUE
-FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS want(schema_name, table_name, column_name, privilege_name)
+       ), FALSE), TRUE
+FROM want
 UNION ALL
-SELECT DISTINCT 'table', want.table_name,
-       to_regclass(want.schema_name || '.' || want.table_name) IS NOT NULL, TRUE,
-       EXISTS (
-           SELECT 1
-           FROM pg_catalog.pg_class AS c
-           JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-           WHERE n.nspname = want.schema_name
-             AND c.relname = want.table_name
-             AND c.relkind IN ('r', 'p')
-             -- The Upsert transaction's ON CONFLICT clauses need
-             -- their arbiter indexes at request time
-             -- (ensureVulnerabilitySuppressionScopeQuery ON
-             -- CONFLICT (scope_id), upsertFactBatchClassified ON
-             -- CONFLICT (fact_id), enqueueProjectorWorkQuery ON
-             -- CONFLICT (work_item_id), and the scope-insert
-             -- trigger's ON CONFLICT (scope_id) on
-             -- projector_scope_claim_fences): a schema missing an
-             -- arbiter probes compatible on relkind alone and 500s
-             -- at request time. scope_generations carries no
-             -- ON CONFLICT on this path, so only its relkind is
-             -- judged. The arbiter test is exact: one single-column
-             -- unique key on exactly the arbiter column (indnkeyatts
-             -- = 1, so a wider unique containing the column does
-             -- not satisfy inference), which a primary key backs.
-             AND CASE want.table_name
-                 WHEN 'scope_generations' THEN TRUE
-                 ELSE EXISTS (
-                     SELECT 1
-                     FROM pg_catalog.pg_index AS i
-                     WHERE i.indrelid = c.oid
-                       AND i.indisunique
-                       AND i.indnkeyatts = 1
-                       AND i.indkey[0] = (
-                           SELECT a.attnum
-                           FROM pg_catalog.pg_attribute AS a
-                           WHERE a.attrelid = c.oid
-                             AND a.attname = CASE want.table_name
-                                 WHEN 'fact_records' THEN 'fact_id'
-                                 WHEN 'fact_work_items' THEN 'work_item_id'
-                                 ELSE 'scope_id' END
-                             AND NOT a.attisdropped
-                       )
-                 )
-             END
-       )
-FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS want(schema_name, table_name, column_name, privilege_name)
+SELECT 'table', rel.table_name,
+       rel.relid IS NOT NULL, TRUE,
+       -- The Upsert transaction's ON CONFLICT clauses need their
+       -- arbiter indexes at request time
+       -- (ensureVulnerabilitySuppressionScopeQuery ON CONFLICT
+       -- (scope_id), upsertFactBatchClassified ON CONFLICT
+       -- (fact_id), enqueueProjectorWorkQuery ON CONFLICT
+       -- (work_item_id), and the scope-insert trigger's ON
+       -- CONFLICT (scope_id) on projector_scope_claim_fences): a
+       -- schema missing an arbiter probes compatible on relkind
+       -- alone and 500s at request time. scope_generations carries
+       -- no ON CONFLICT on this path, so only its relkind is
+       -- judged. The arbiter test is exact: one single-column
+       -- unique key on exactly the arbiter column (indnkeyatts = 1,
+       -- so a wider unique containing the column does not satisfy
+       -- inference), which a primary key backs.
+       CASE WHEN rel.relid IS NULL THEN FALSE
+            ELSE rel.relkind IN ('r', 'p')
+                 AND CASE rel.table_name
+                     WHEN 'scope_generations' THEN TRUE
+                     ELSE EXISTS (
+                         SELECT 1
+                         FROM pg_catalog.pg_index AS i
+                         WHERE i.indrelid = rel.relid
+                           AND i.indisunique
+                           AND i.indnkeyatts = 1
+                           AND i.indkey[0] = (
+                               SELECT a.attnum
+                               FROM pg_catalog.pg_attribute AS a
+                               WHERE a.attrelid = rel.relid
+                                 AND a.attname = CASE rel.table_name
+                                     WHEN 'fact_records' THEN 'fact_id'
+                                     WHEN 'fact_work_items' THEN 'work_item_id'
+                                     ELSE 'scope_id' END
+                                 AND NOT a.attisdropped
+                           )
+                     )
+                 END
+       END
+FROM rel
 UNION ALL
 SELECT 'column', want.table_name || '.' || want.column_name || ' ' || want.privilege_name,
-       EXISTS (
-           SELECT 1
-           FROM pg_catalog.pg_attribute AS a
-           JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
-           JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-           WHERE n.nspname = want.schema_name
-             AND c.relname = want.table_name
-             AND a.attname = want.column_name
-             AND NOT a.attisdropped
-       ),
-       CASE WHEN to_regclass(want.schema_name || '.' || want.table_name) IS NULL THEN FALSE
-            WHEN NOT EXISTS (
-           SELECT 1
-           FROM pg_catalog.pg_attribute AS a
-           JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
-           JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-           WHERE n.nspname = want.schema_name
-             AND c.relname = want.table_name
-             AND a.attname = want.column_name
-             AND NOT a.attisdropped
-       ) THEN FALSE
-            ELSE has_column_privilege(want.schema_name || '.' || want.table_name, want.column_name, want.privilege_name)
+       a.attnum IS NOT NULL,
+       CASE WHEN a.attnum IS NULL THEN FALSE
+            ELSE has_column_privilege(rel.relid, a.attnum, want.privilege_name)
        END,
        -- Every census payload column the transaction writes
        -- (fact_records, ingestion_scopes, scope_generations, and
        -- fact_work_items) is pg_catalog.jsonb in the migrated
        -- schema, and the store SQL's jsonb handling needs it.
        CASE WHEN want.column_name <> 'payload' THEN TRUE
-            ELSE EXISTS (
-                SELECT 1
-                FROM pg_catalog.pg_attribute AS a
-                JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
-                JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-                JOIN pg_catalog.pg_type AS t ON t.oid = a.atttypid
-                WHERE n.nspname = want.schema_name
-                  AND c.relname = want.table_name
-                  AND a.attname = want.column_name
-                  AND NOT a.attisdropped
-                  AND t.typname = 'jsonb'
-                  AND t.typnamespace = 'pg_catalog'::regnamespace
-            )
+            ELSE COALESCE(t.typname = 'jsonb' AND t.typnamespace = 'pg_catalog'::regnamespace, FALSE)
        END
-FROM unnest($1::text[], $2::text[], $3::text[], $4::text[]) AS want(schema_name, table_name, column_name, privilege_name)
+FROM want
+JOIN rel ON rel.schema_name = want.schema_name AND rel.table_name = want.table_name
+LEFT JOIN pg_catalog.pg_attribute AS a
+       ON a.attrelid = rel.relid AND a.attname = want.column_name AND NOT a.attisdropped
+LEFT JOIN pg_catalog.pg_type AS t ON t.oid = a.atttypid
 `
 
 // censusColumns flattens Grants to parallel (schema, table, column,

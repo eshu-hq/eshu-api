@@ -76,79 +76,57 @@ type Report struct {
 // $1 triples are (schema, table, column) rows from censusColumns;
 // the result carries one row per triple plus sentinel rows for each
 // census schema and each table. Display names stay unqualified in
-// public and qualify with the schema anywhere else. The privilege
-// functions sit behind existence guards: has_schema_privilege
-// raises (does not return false) when the schema is absent, and
-// has_column_privilege likewise for an absent column, so unguarded
-// calls would file a failed probe where the Report contract names
-// a missing schema or column (settled against PostgreSQL 18).
+// public and qualify with the schema anywhere else.
+//
+// Every object resolves to an OID through pg_catalog joins, and the
+// privilege functions take that OID: on PostgreSQL 18 a
+// schema-qualified text name (to_regclass, to_regprocedure, or the
+// text forms of has_*_privilege) raises "permission denied for
+// schema" when the role lacks USAGE, and the privilege functions
+// raise on an absent object, so a name-resolving probe would file a
+// failed probe where the Report contract names the missing piece
+// (eshu-hq/eshu-api#712).
 const probeQuery = `
+WITH want AS (
+    SELECT w.schema_name, w.table_name, w.column_name
+    FROM unnest($1::text[], $2::text[], $3::text[]) AS w(schema_name, table_name, column_name)
+),
+rel AS (
+    SELECT DISTINCT want.schema_name, want.table_name, c.oid AS relid, c.relkind
+    FROM want
+    LEFT JOIN pg_catalog.pg_namespace AS n ON n.nspname = want.schema_name
+    LEFT JOIN pg_catalog.pg_class AS c ON c.relnamespace = n.oid AND c.relname = want.table_name
+)
 SELECT DISTINCT 'schema', want.schema_name, TRUE,
-       CASE WHEN EXISTS (
-           SELECT 1
+       COALESCE((
+           SELECT has_schema_privilege(n.oid, 'USAGE')
            FROM pg_catalog.pg_namespace AS n
            WHERE n.nspname = want.schema_name
-       ) THEN has_schema_privilege(want.schema_name, 'USAGE')
-            ELSE FALSE
-       END, TRUE
-FROM unnest($1::text[], $2::text[], $3::text[]) AS want(schema_name, table_name, column_name)
+       ), FALSE), TRUE
+FROM want
 UNION ALL
-SELECT DISTINCT 'table',
-       CASE WHEN want.schema_name = 'public' THEN want.table_name
-            ELSE want.schema_name || '.' || want.table_name END,
-       to_regclass(want.schema_name || '.' || want.table_name) IS NOT NULL, TRUE,
-       EXISTS (
-           SELECT 1
-           FROM pg_catalog.pg_class AS c
-           JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-           WHERE n.nspname = want.schema_name
-             AND c.relname = want.table_name
-             AND c.relkind IN ('r', 'p')
-       )
-FROM unnest($1::text[], $2::text[], $3::text[]) AS want(schema_name, table_name, column_name)
+SELECT 'table',
+       CASE WHEN rel.schema_name = 'public' THEN rel.table_name
+            ELSE rel.schema_name || '.' || rel.table_name END,
+       rel.relid IS NOT NULL, TRUE,
+       COALESCE(rel.relkind IN ('r', 'p'), FALSE)
+FROM rel
 UNION ALL
 SELECT 'column',
        CASE WHEN want.schema_name = 'public' THEN want.table_name || '.' || want.column_name
             ELSE want.schema_name || '.' || want.table_name || '.' || want.column_name END,
-       EXISTS (
-           SELECT 1
-           FROM pg_catalog.pg_attribute AS a
-           JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
-           JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-           WHERE n.nspname = want.schema_name
-             AND c.relname = want.table_name
-             AND a.attname = want.column_name
-             AND NOT a.attisdropped
-       ),
-       CASE WHEN to_regclass(want.schema_name || '.' || want.table_name) IS NULL THEN FALSE
-            WHEN NOT EXISTS (
-           SELECT 1
-           FROM pg_catalog.pg_attribute AS a
-           JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
-           JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-           WHERE n.nspname = want.schema_name
-             AND c.relname = want.table_name
-             AND a.attname = want.column_name
-             AND NOT a.attisdropped
-       ) THEN FALSE
-            ELSE has_column_privilege(want.schema_name || '.' || want.table_name, want.column_name, 'SELECT')
+       a.attnum IS NOT NULL,
+       CASE WHEN a.attnum IS NULL THEN FALSE
+            ELSE has_column_privilege(rel.relid, a.attnum, 'SELECT')
        END,
        CASE WHEN want.column_name NOT IN ('payload', 'budget_metadata') THEN TRUE
-            ELSE EXISTS (
-                SELECT 1
-                FROM pg_catalog.pg_attribute AS a
-                JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid
-                JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-                JOIN pg_catalog.pg_type AS t ON t.oid = a.atttypid
-                WHERE n.nspname = want.schema_name
-                  AND c.relname = want.table_name
-                  AND a.attname = want.column_name
-                  AND NOT a.attisdropped
-                  AND t.typname = 'jsonb'
-                  AND t.typnamespace = 'pg_catalog'::regnamespace
-            )
+            ELSE COALESCE(t.typname = 'jsonb' AND t.typnamespace = 'pg_catalog'::regnamespace, FALSE)
        END
-FROM unnest($1::text[], $2::text[], $3::text[]) AS want(schema_name, table_name, column_name)
+FROM want
+JOIN rel ON rel.schema_name = want.schema_name AND rel.table_name = want.table_name
+LEFT JOIN pg_catalog.pg_attribute AS a
+       ON a.attrelid = rel.relid AND a.attname = want.column_name AND NOT a.attisdropped
+LEFT JOIN pg_catalog.pg_type AS t ON t.oid = a.atttypid
 `
 
 // censusColumns flattens Grants to parallel (schema, table,
