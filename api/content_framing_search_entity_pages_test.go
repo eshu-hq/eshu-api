@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// TestContentEntityPageSearchesAlterOnlyFraming is the small-answer framing
+// TestContentEntityPageSearchesAlterStatusBodyAndPinSmallAnswerFraming is the small-answer framing
 // row of the dockerfile-installs and php-config searches (#400, #406):
 // over real HTTP/1.1, flag off fails closed with a locally written 503
 // and flag on serves the local answer, and both small legs carry the body
@@ -17,7 +17,7 @@ import (
 // large flag-on answers chunk at or above net/http's 2048-byte write
 // buffer, pinned by TestContentLargeAnswerFramingChunked), on each route
 // and on one subtree spelling of each.
-func TestContentEntityPageSearchesAlterOnlyFraming(t *testing.T) {
+func TestContentEntityPageSearchesAlterStatusBodyAndPinSmallAnswerFraming(t *testing.T) {
 	t.Parallel()
 
 	const answer = `{"from":"either side"}`

@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// TestContentSearchFlagChangeAltersOnlyFraming is the files and
+// TestContentSearchFlagChangeAltersStatusBodyAndPinsSmallAnswerFraming is the files and
 // entities search (#405, #402) small-answer rows of the declared framing
 // delta (contracts/content-point-reads-wave.md), over real HTTP/1.1:
 // flag off fails closed with a locally written 503 and flag on serves the
@@ -18,7 +18,7 @@ import (
 // chunk at or above net/http's 2048-byte write buffer, pinned by
 // TestContentLargeAnswerFramingChunked). Each route has a served row
 // and a subtree row the library never sees.
-func TestContentSearchFlagChangeAltersOnlyFraming(t *testing.T) {
+func TestContentSearchFlagChangeAltersStatusBodyAndPinsSmallAnswerFraming(t *testing.T) {
 	t.Parallel()
 
 	const answer = `{"from":"either side"}`

@@ -130,7 +130,7 @@ standard `404 page not found` on both sides, the local lane with no
 core or library contact.
 
 Declared framing delta (proved by
-`TestContentFlagChangeAltersOnlyFraming`,
+`TestContentFlagChangeAltersStatusBodyAndPinsSmallAnswerFraming`,
 `TestContentLargeAnswerFramingChunked`, and
 `TestDispatchFallbackFramingIsContentLength`). In this contract "byte for
 byte" covers status, body and every response header except the

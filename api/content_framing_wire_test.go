@@ -75,14 +75,15 @@ func withoutFramingAndDate(h http.Header) http.Header {
 	return out
 }
 
-// TestContentFlagChangeAltersOnlyFraming pins standalone P8 behavior over real
-// HTTP/1.1 for small answers: flag off fails closed locally with 503
-// unconfigured (zero core and zero library contact), while flag on serves
-// the locally buffered answer (Content-Length set, no chunked
-// Transfer-Encoding). Large flag-on answers (at or above net/http's
-// 2048-byte write buffer) go out chunked instead; that half of the delta
-// is pinned by TestContentLargeAnswerFramingChunked.
-func TestContentFlagChangeAltersOnlyFraming(t *testing.T) {
+// TestContentFlagChangeAltersStatusBodyAndPinsSmallAnswerFraming pins
+// standalone P8 behavior over real HTTP/1.1 for small answers: flag off
+// fails closed locally with 503 unconfigured (zero core and zero library
+// contact), while flag on serves the locally buffered answer
+// (Content-Length set, no chunked Transfer-Encoding). Large flag-on
+// answers (at or above net/http's 2048-byte write buffer) go out chunked
+// instead; that half of the delta is pinned by
+// TestContentLargeAnswerFramingChunked.
+func TestContentFlagChangeAltersStatusBodyAndPinsSmallAnswerFraming(t *testing.T) {
 	t.Parallel()
 
 	const answer = `{"from":"either side"}`

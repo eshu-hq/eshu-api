@@ -48,6 +48,20 @@ ESHU_API_REPOSITORIES_COMPUTE), and — when ESHU_API_REPOSITORIES_COMPUTE
 is on — the retryable 503 with Retry-After on request-budget expiry
 (pinned by TestRepositoriesStoryLocalAsMatrix).
 
+Wire framing (`eshu-hq/eshu-api#716`, post-P8): since ADR-0002 Phase
+P8 (`#818`) there is no relay leg that flushes as it copies, so both
+flag legs are single buffered writes with no flush (OFF via
+`writeError` through `writeJSON` in `serveStoryTerminated`, ON via the
+local library lane). The small flag-off 503 always carries
+`Content-Length` with no `Transfer-Encoding`; a flag-on answer carries
+`Content-Length` below net/http's 2048-byte write buffer and
+`Transfer-Encoding: chunked` at or above it — so a flag change alters
+status and body always, and framing on large answers only. This lane's
+parity proofs compare status, headers and body through a recorder,
+which is framing-neutral by design; the shared wire mechanism is pinned
+over real HTTP/1.1 by `TestDispatchFallbackFramingIsContentLength` and
+`TestContentLargeAnswerFramingChunked`.
+
 ## Proofs
 
 - Frozen wave: TestStoryWaveFrozen (story_conformance_test.go).

@@ -59,7 +59,7 @@ Live tests in `cmd/eshu-api`, run by `live-postgres-content`; corpora in
   replays every flipped route's rows, both shapes, from 16 concurrent
   callers on the default reader pool. Neither route has a time budget or a
   partial answer, so no row is excluded.
-- Wire framing: `TestContentEntityPageSearchesAlterOnlyFraming`.
+- Wire framing: `TestContentEntityPageSearchesAlterStatusBodyAndPinSmallAnswerFraming`.
 - No governance-audit row: the wiring guarantee is
   `TestContentMuxDepsCarryNoResolverOrAudit`; the live counts are
   observations.

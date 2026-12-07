@@ -64,7 +64,7 @@ writes through `writeJSON`. The small flag-off 503 always carries
 `Content-Length` below net/http's 2048-byte write buffer and
 `Transfer-Encoding: chunked` at or above it — so a flag change alters
 status and body always, and framing on large answers only.
-`TestContentSearchFlagChangeAltersOnlyFraming` pins the framing delta for
+`TestContentSearchFlagChangeAltersStatusBodyAndPinsSmallAnswerFraming` pins the framing delta for
 both, served and subtree rows.
 
 ## Proof

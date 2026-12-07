@@ -127,7 +127,21 @@ Known divergences (disclosed, not hidden):
   locally for shared-key callers when `ESHU_API_FRESHNESS_COMPUTE` is
   on). Under flag OFF, the out-of-pin legs stay out with no wire
   change (the changed-since link-ledger read path stays on core's
-  behavior). Under flag ON, `freshnessGateGetenv` forwards
+  behavior).
+- Wire framing (`eshu-hq/eshu-api#716`, post-P8): since ADR-0002 Phase
+  P8 (`#818`) there is no relay leg that flushes as it copies, so both
+  flag legs are single buffered writes with no flush (OFF via
+  `writeError` through `writeJSON` in `serveFreshnessTerminated`, ON
+  via the local library lane). The small flag-off 503 always carries
+  `Content-Length` with no `Transfer-Encoding`; a flag-on answer
+  carries `Content-Length` below net/http's 2048-byte write buffer and
+  `Transfer-Encoding: chunked` at or above it — so a flag change
+  alters status and body always, and framing on large answers only.
+  This lane's parity proofs compare status, headers and body through a
+  recorder, which is framing-neutral by design; the shared wire
+  mechanism is pinned over real HTTP/1.1 by
+  `TestDispatchFallbackFramingIsContentLength` and
+  `TestContentLargeAnswerFramingChunked`. Under flag ON, `freshnessGateGetenv` forwards
   `ESHU_CHANGED_SINCE_LEDGER_READ_ENABLED` so the changed-since
   link-ledger read path can be enabled in parity with core-api (default
   ledger-off when unset); the stored-summary reader is never acquired,
@@ -164,7 +178,7 @@ the only served marker stays the permanently-public login-picker entry
 
 - Flag-ON local compute rollback: unset `ESHU_API_FRESHNESS_COMPUTE`
   (no pool opens, no data migrates, and all 3 routes immediately return
-  byte-for-byte to the flag-OFF core-forwarding path).
+  to the flag-OFF locally written 503).
 - Full wave termination revert (flag-OFF baseline): single-commit
   revert removing `s.registerFreshnessWave(mux)` in `api/router.go`
   (with `api/freshness_wave.go`, `api/freshness_terminate.go`, and

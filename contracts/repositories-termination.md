@@ -66,6 +66,22 @@ here. No serialization anywhere in this lane.
   `d4FamilyTerminal`; the repositories switch names no
   route, so every terminal is the untouched forward (OFF-leg
   test).
+- Wire framing (`eshu-hq/eshu-api#716`, post-P8): since ADR-0002 Phase
+  P8 (`#818`) there is no relay leg that flushes as it copies — the
+  flag-OFF leg on the flipped repositories routes is the locally
+  written `503 backend_unavailable` (`serveD4Terminated` /
+  `serveStoryTerminated` via `writeError` through `writeJSON`), and
+  the flag-ON leg is the local library lane; both are single buffered
+  writes with no flush. The small flag-off 503 always carries
+  `Content-Length` with no `Transfer-Encoding`; a flag-on answer
+  carries `Content-Length` below net/http's 2048-byte write buffer and
+  `Transfer-Encoding: chunked` at or above it — so a flag change
+  alters status and body always, and framing on large answers only.
+  This lane's parity proofs compare status, headers and body through a
+  recorder, which is framing-neutral by design; the shared wire
+  mechanism is pinned over real HTTP/1.1 by
+  `TestDispatchFallbackFramingIsContentLength` and
+  `TestContentLargeAnswerFramingChunked`.
 - Ahead of relay / byte parity / zero-core / latency-pool:
   owed per leaf (L1–L5), not claimed here.
 

@@ -43,10 +43,10 @@ only from the findings leg.
 
 - Shared-key (`AllScopes`) callers terminate on the native lane:
   with dark compute flags at their default OFF state, the family authorizer
-  (`authorizeDriftSharedKey`) runs first, then the call crosses the
-  versioned port transport (`forwardToCore` on the native lane) with
-  method, path, query, body, negotiation headers, and credential intact;
-  core bytes come back unmodified. When `ESHU_API_CLOUD_RUNTIME_DRIFT_COMPUTE`
+  (`authorizeDriftSharedKey`) runs first, then the call fails closed
+  with the locally written `503 backend_unavailable` (post-P8 there is
+  no versioned port transport leg: `serveDriftTerminated` answers via
+  `writeError` through `writeJSON`). When `ESHU_API_CLOUD_RUNTIME_DRIFT_COMPUTE`
   is ON (`POST /api/v0/cloud/runtime-drift/findings`, `#370`), shared-key
   calls serve locally through the pinned `coreserve` mux with zero
   core-origin calls (see `contracts/cloud-compute.md`). When
@@ -54,8 +54,20 @@ only from the findings leg.
   (`GET /api/v0/investigations/drift/packet`, `#241`), shared-key calls
   serve locally via pinned `coreserve.NewCoreServeMux`
   (`internal/findingsread`, zero core-origin calls — see
-  `contracts/investigations-compute.md`), while flag OFF stays forward
-  transport byte for byte.
+  `contracts/investigations-compute.md`).
+- Wire framing (`eshu-hq/eshu-api#716`, post-P8): since ADR-0002 Phase
+  P8 (`#818`) there is no relay leg that flushes as it copies, so both
+  flag legs are single buffered writes with no flush (OFF via
+  `writeError` through `writeJSON`, ON via the local library lane).
+  The small flag-off 503 always carries `Content-Length` with no
+  `Transfer-Encoding`; a flag-on answer carries `Content-Length` below
+  net/http's 2048-byte write buffer and `Transfer-Encoding: chunked` at
+  or above it — so a flag change alters status and body always, and
+  framing on large answers only. This lane's parity proofs compare
+  status, headers and body through a recorder, which is framing-neutral
+  by design; the shared wire mechanism is pinned over real HTTP/1.1 by
+  `TestDispatchFallbackFramingIsContentLength` and
+  `TestContentLargeAnswerFramingChunked`.
   Byte parity with the generic relay on the forward transport is pinned by
   `TestDriftTerminatedMatchesRelayByteForByte` across the
   fragment's documented outcomes (200 found and scoped-empty zero
