@@ -410,7 +410,7 @@ cloud probe):
 | `supply_chain_impact_canonical_winners` | on | advisory_id, canonical_key, cve_id, detection_profile, ecosystem, finding_id, image_ref, impact_status, match_reason, observed_version, package_id, payload, priority_bucket, priority_score, repository_id, severity_bucket, source_confidence, subject_digest, suppression_expires_at, suppression_state, winner_fact_id, winner_scope_id |
 | `supply_chain_impact_winners_materialization` | on | materialized_at, shard_count, shard_id, singleton (v0.6.2 shards the watermark per eshu#11940, migration 383) |
 | `supply_chain_impact_finding_supports` (widens L-ADV) | on | every column (25): the grant-arm and image CTEs select `*` |
-| `ingestion_scopes` (widens) | both | adds source_key, status |
+| `ingestion_scopes` (widens) | both | adds collector_kind (v0.9.7 / eshu#12288 readiness scope filter), source_key, status |
 | `collector_instances` (widens) | both | adds claims_enabled, configuration, instance_id |
 | `graph_node_owner` | both | uid, winning_row |
 | `package_manifest_consumption_keys` + `package_registry_identity_keys` | both | all 6 columns each |
